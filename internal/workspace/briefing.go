@@ -117,7 +117,6 @@ func (c PaneContext) render(viaPrompt bool) string {
 	}
 
 	c.writeTeam(&b)
-	c.writeTasks(&b)
 
 	rights := c.spawnRights()
 	c.writeCapabilities(&b, !viaPrompt)
@@ -370,50 +369,6 @@ func (c PaneContext) writeStructuredMessages(b *strings.Builder) {
 	}
 	b.WriteString("Mail is not available to this pane: no message text is delivered to it. " +
 		"Your task and the user's own prompts are what you have.\n")
-}
-
-// canManageTasks says the pane's role is the one that assigns and prunes tasks,
-// or that it has none. A role the catalog has lost is refused both, as any role but manager is.
-func (c PaneContext) canManageTasks() bool {
-	return c.Role == "" || c.Role == "manager"
-}
-
-// writeTasks writes the "Task board" section: the commands, the rules that
-// change what the reader does, and a snapshot of what the board holds for this
-// pane. The full table of moves and the messages a change sends are on the
-// command line page.
-func (c PaneContext) writeTasks(b *strings.Builder) {
-	if !c.CanSpawn || c.Shell {
-		return
-	}
-	flockdeck := c.command()
-	b.WriteString("\n## Task board\n\n")
-	b.WriteString("One board per project, shared by every agent in it whatever worktree it is in:\n\n```sh\n")
-	fmt.Fprintf(b, "%[1]s task list [-state s] [-role r] [-mine]   # open tasks; -state all adds finished ones\n", flockdeck)
-	fmt.Fprintf(b, "%[1]s task show <id>                           # one task with its body and notes\n", flockdeck)
-	fmt.Fprintf(b, "%[1]s task add <title> [-body text] [-role r]  # a new planned task\n", flockdeck)
-	fmt.Fprintf(b, "%[1]s task status <id> <state> [-note text]\n", flockdeck)
-	fmt.Fprintf(b, "%[1]s task note <id> <text...>\n", flockdeck)
-	fmt.Fprintf(b, "%[1]s task branch <id> <branch>\n", flockdeck)
-	fmt.Fprintf(b, "%[1]s task baton <id> <baton-id>               # a baton that gives the task its context\n", flockdeck)
-	if c.canManageTasks() {
-		fmt.Fprintf(b, "%[1]s task assign <id> <role|name|pane>        # manager role only\n", flockdeck)
-		fmt.Fprintf(b, "%[1]s task prune [-days N]                     # manager role only: drop finished tasks older than N days (30)\n", flockdeck)
-	}
-	b.WriteString("```\n\n")
-	b.WriteString("States are planned, assigned, in-progress, in-review, done, blocked and cancelled. " +
-		"The owner of a task moves it to in-progress, in-review or blocked, and hands finished work over with " +
-		"in-review: it cannot close its own task, and only the manager role, a reviewer or a tester moves a task from " +
-		"in-review to done, or sends it back to in-progress with `-note`. The creator of a task, or the manager role, may cancel it. " +
-		"A pane with no role has the manager role's powers only while no pane in the manager role is running." +
-		" A refused move says why.\n")
-	if c.HasCounts {
-		when := "when you were briefed"
-		if !c.Taken.IsZero() {
-			when += fmt.Sprintf(", at %s", c.Taken.Format("15:04 MST"))
-		}
-		fmt.Fprintf(b, "\nThe board %s: %s. This is a snapshot; `%s task list` is current.\n", when, c.TaskCounts.Phrase(), flockdeck)
-	}
 }
 
 // writeStructuredSpawn is the Starting agents section for a pane with no

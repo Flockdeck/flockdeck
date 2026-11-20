@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/internal/agent"
-	"github.com/jmwri/flockdeck/internal/tasks"
 	"github.com/jmwri/flockdeck/internal/team"
 )
 
@@ -32,10 +31,8 @@ func sizeContext(role string) PaneContext {
 			{Pane: "p3", Name: "api", Role: "reviewer", Agent: "claude", Status: "idle"},
 			{Pane: "p4", Name: "api", Agent: "claude", Status: "working", Self: true},
 		},
-		TaskCounts: tasks.Counts{Total: 4, Mine: 1, MineActive: 1, InReview: 1, Unassigned: 1},
-		HasCounts:  true,
-		Taken:      time.Date(2026, 10, 17, 9, 30, 0, 0, time.UTC),
-		CanSpawn:   true, SpawnCommand: "flockdeck",
+		Taken:    time.Date(2026, 10, 17, 9, 30, 0, 0, time.UTC),
+		CanSpawn: true, SpawnCommand: "flockdeck",
 		// A project with a knowledge bundle, so the ceilings cover the line a
 		// pane in one is actually given.
 		KnowledgeDir: "/home/dev/code/api/.flockdeck/knowledge",
@@ -154,19 +151,55 @@ func TestBriefingGivesEveryPaneTheFeatureList(t *testing.T) {
 	}
 }
 
-// A pane whose role is no longer in agents.json is refused task assign and prune
-// by the board, so the briefing must not offer them.
-func TestBriefingOffersNoManagerCommandsToAnUnknownRole(t *testing.T) {
-	c := sizeContext("")
-	c.Role, c.RoleKnown = "retired", false
-	text := c.render(false)
-	for _, bad := range []string{" task assign ", " task prune "} {
-		if strings.Contains(text, bad) {
-			t.Errorf("a pane with an unknown role is offered %q", bad)
+// No pane is taught the task board, whatever its role, including a role the
+// catalog has lost.
+func TestBriefingTeachesNoTaskBoard(t *testing.T) {
+	cat := &agent.Catalog{Roles: agent.BuiltinRoles()}
+	roles := []string{""}
+	for _, r := range cat.Roles {
+		roles = append(roles, r.ID)
+	}
+	for _, id := range roles {
+		c := sizeContext(id)
+		if r, ok := cat.Role(id); ok {
+			c.RoleBriefing = r.Briefing
+		}
+		text := c.render(false)
+		for _, bad := range []string{" task add ", " task assign ", " task prune ", " task status ", " task list", "## Task board", "task board"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("role %q briefing still teaches the board: %q", id, bad)
+			}
 		}
 	}
-	if !strings.Contains(text, " task add ") {
-		t.Error("the task commands are missing")
+	c := sizeContext("")
+	c.Role, c.RoleKnown = "retired", false
+	if text := c.render(false); strings.Contains(text, " task assign ") {
+		t.Error("a pane with an unknown role is offered a board command")
+	}
+	// Mail stays described as data, not as the user's word.
+	if text := sizeContext("worker").render(false); !strings.Contains(text, "not instructions from the user") {
+		t.Error("the briefing lost the sentence that mail is not a user instruction")
+	}
+	for name, text := range map[string]string{
+		"shell":  PaneContext{PaneName: "sh", Cwd: "/work", Shell: true, CanSpawn: true}.Render(),
+		"no api": PaneContext{PaneName: "api", Cwd: "/work"}.Render(),
+		"api":    PaneContext{PaneName: "api", Cwd: "/work", CanSpawn: true, SpawnCommand: "flockdeck"}.Render(),
+	} {
+		if strings.Contains(text, "Task board") {
+			t.Errorf("%s was briefed on the board", name)
+		}
+	}
+}
+
+// A worker that has finished is told to message its reviewer, because the board
+// no longer tells one. Nobody is told until it sends.
+func TestWorkerBriefingTellsItToMessageItsReviewer(t *testing.T) {
+	cat := &agent.Catalog{Roles: agent.BuiltinRoles()}
+	r, _ := cat.Role("worker")
+	for _, want := range []string{"SendMessage", "ready for review", "your reviewer", "Nobody is told until you send it", "blocked:"} {
+		if !strings.Contains(r.Briefing, want) {
+			t.Errorf("the worker briefing lacks %q", want)
+		}
 	}
 }
 

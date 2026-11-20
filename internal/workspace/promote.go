@@ -52,7 +52,7 @@ func (w *Workspace) PromotePane(id, role string) error {
 	w.mu.Lock()
 	p.Role = role
 	w.mu.Unlock()
-	w.team.inbox.SendSystem(id, "The person has made you the "+role+" of this project's team. Run `flockdeck team` to see the team and the shape of the work, and `flockdeck task list` for the board.")
+	w.team.inbox.SendSystem(id, "The person has made you the "+role+" of this project's team. Run `flockdeck team` to see the team and the shape of the work.")
 	w.wake()
 	return nil
 }
