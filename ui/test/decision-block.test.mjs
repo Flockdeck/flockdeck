@@ -19,10 +19,10 @@ const graph = (needs) => ({
 });
 const need = (kind, pane, over = {}) => ({ id: kind + pane, kind, pane, time: new Date(Date.now() - 120000).toISOString(), text: "", ...over });
 const items = [
-  need("permission", "api", { text: "go test ./... -race", task: "T4" }),
+  need("permission", "api", { text: "go test ./... -race" }),
   need("ask", "cfg", { text: "which flag store should T2 use?" }),
   need("conflict", "api", { other: "cfg", text: "cfg/limits.yaml" }),
-  need("down", "lint", { text: "exited with code 2", task: "T10" }),
+  need("down", "lint", { text: "exited with code 2" }),
 ];
 
 async function mount(ctxOver = {}, pane = "api", skip = []) {
@@ -47,7 +47,7 @@ async function mount(ctxOver = {}, pane = "api", skip = []) {
 
 test("only the four kinds are decisions, and a conflict is drawn under its first pane only", () => {
   const model = buildGraphModel(graph(items));
-  assert.ok(isDecision(items[0]) && !isDecision(need("returned", "api")));
+  assert.ok(isDecision(items[0]) && !isDecision(need("stale-unread", "api")));
   assert.deepEqual(decisionsOf(model, "api").map((n) => n.kind), ["permission", "conflict"]);
   assert.deepEqual(decisionsOf(model, "cfg").map((n) => n.kind), ["ask"], "the other pane carries no block");
 });
@@ -56,7 +56,6 @@ test("decisionOf words each kind and hides a text that was replaced for the rela
   const model = buildGraphModel(graph(items));
   const [perm, , conflict, down] = model.needs.length ? items.map((n) => decisionOf(model, model.needs.find((m) => m.id === n.id) || n)) : [];
   assert.equal(perm.command, "go test ./... -race");
-  assert.equal(perm.task, "T4");
   assert.match(conflict.line, /^ both change cfg\/limits\.yaml\./);
   assert.equal(conflict.who2, "cfg");
   assert.match(down.line, /exited with code 2/);
@@ -118,7 +117,7 @@ test("a down block restarts through the row's handler and opens the drawer; no h
   const a = await mount({ onRestart: (p) => calls.push("r" + p), onOpen: (p) => calls.push("o" + p) }, "lint");
   try {
     const b = a.container.findAll(".dec-btn").map((x) => x.textContent);
-    assert.deepEqual(b, ["Restart", "Ask mgr to reassign T10", "See terminal"]);
+    assert.deepEqual(b, ["Restart", "See terminal"]);
     a.container.find(".dec-btn--primary").click();
     a.container.find(".dec-btn--ghost").click();
     assert.deepEqual(calls, ["rlint", "olint"]);
@@ -127,7 +126,7 @@ test("a down block restarts through the row's handler and opens the drawer; no h
   }
   const bare = await mount({}, "lint");
   try {
-    assert.deepEqual(bare.container.findAll(".dec-btn").map((b) => b.textContent), ["Ask mgr to reassign T10"], "no Restart without its handler");
+    assert.deepEqual(bare.container.findAll(".dec-btn").map((b) => b.textContent), [], "no Restart without its handler");
   } finally {
     await bare.done();
   }
@@ -166,25 +165,6 @@ test("a permission says it asks to run only when there is a command", () => {
   assert.equal(decisionOf(model, p, Date.now(), { summary: "Edit mw/limiter.go" }).line, "asks permission", "the card body has the summary");
   assert.equal(decisionOf(model, p, Date.now(), {}).line, "asks permission");
   assert.equal(decisionOf(model, { ...p, text: "" }).line, "asks permission");
-});
-
-test("Ask mgr to reassign sends once, then says the manager was asked", async () => {
-  const a = await mount({ onRestart() {} }, "lint");
-  try {
-    const btn = () => a.container.findAll(".dec-btn").find((b) => /reassign|Manager asked/.test(b.textContent));
-    btn().click();
-    btn().click();
-    await settle();
-    const sent = a.ws.commands("paneSend");
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0].id, "m");
-    assert.notEqual(btn().textContent, "Manager asked", "the desk has not taken it yet");
-    a.ws.frame({ type: "paneSend", id: "m", queued: true, shell: false, req: sent[0].req });
-    await settle();
-    assert.equal(btn().textContent, "Manager asked");
-  } finally {
-    await a.done();
-  }
 });
 
 test("Open sits last in the answer row of a question, and a conflict names both agents in bold", async () => {

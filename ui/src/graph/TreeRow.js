@@ -17,7 +17,7 @@ export function toneOf(node, needs) {
 /** TreeHead is the row of column names over the outline. It is for the eye only. */
 export function TreeHead() {
   return html`<div class="tree-head" aria-hidden="true">
-    <span class="tree-lead"></span><span class="tree-c tree-c--name">Agent</span><span class="tree-c tree-c--role">Role</span><span class="tree-c tree-c--task">Task</span>
+    <span class="tree-lead"></span><span class="tree-c tree-c--name">Agent</span><span class="tree-c tree-c--role">Role</span>
     <span class="tree-c tree-c--doing">Doing now</span><span class="tree-c tree-c--age">Age</span><span class="tree-c tree-c--cost">Cost</span>
   </div>`;
 }
@@ -28,7 +28,7 @@ export function TreeRow({ row, node, name: given = "", nameRole = "", needs, doi
   const tone = toneOf(node, needs);
   const name = given || node.name || node.pane;
   const full = nameRole + name;
-  const label = [name, node.role, state.word, doing, node.task ? "task " + node.task.id : "", ...chips.map((c) => c.text), roll ? roll.below + " below" + (roll.needYou > 0 ? ", " + roll.needYou + " need you" : "") : ""].filter(Boolean).join(", ");
+  const label = [name, node.role, state.word, doing, ...chips.map((c) => c.text), roll ? roll.below + " below" + (roll.needYou > 0 ? ", " + roll.needYou + " need you" : "") : ""].filter(Boolean).join(", ");
   return html`<div
     class=${"tree-row" + (tone ? " tree-row--" + tone : "") + (selected ? " is-open" : "") + (lit ? " is-lit" : "")}
     role="treeitem"
@@ -50,7 +50,6 @@ export function TreeRow({ row, node, name: given = "", nameRole = "", needs, doi
     <span class=${"tree-glyph tree-glyph--" + state.key} aria-hidden="true"></span>
     <span class="tree-c tree-c--name" title=${full}>${nameRole ? html`<span class="tree-name-role">${nameRole}</span>` : null}${clip(name, 40)}</span>
     <span class="tree-c tree-c--role">${clip(node.role || (node.shell ? "shell" : ""), 12)}</span>
-    <span class="tree-c tree-c--task">${node.task ? clip(node.task.id, 6) : ""}</span>
     <span class="tree-c tree-c--doing">
       <span class="tree-doing-text" title=${tip || doing}>${clip(doing, 160)}</span>
       ${roll ? html`<span class="tree-roll">${roll.below} below${roll.needYou > 0 ? html`<span class="tree-need"> · ${roll.needYou} need you</span>` : null}</span>` : null}

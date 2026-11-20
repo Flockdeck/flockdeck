@@ -132,7 +132,7 @@ test("the views are on a row of their own, not inside the strip", () =>
     await m.connect();
     const bar = m.container.find(".viewbar");
     assert.ok(bar);
-    assert.deepEqual(bar.findAll(".tabs-view").map((b) => b.textContent.trim()), ["Team", "Dependencies", "Board", "Changes", "Replay"]);
+    assert.deepEqual(bar.findAll(".tabs-view").map((b) => b.textContent.trim()), ["Team", "Changes", "Replay"]);
     assert.equal(m.container.find(".goaltabs").findAll(".tabs-view").length, 0);
     assert.equal(m.container.find(".goaltabs").findAll(".viewbar").length, 0);
     assert.equal(m.container.find(".tabs"), null, "the desk's tab strip is gone");
@@ -361,18 +361,15 @@ const click = async (m, el) => { await m.click(el); };
 const viewBtn = (m, id) => m.container.findAll(".tabs-view").find((b) => b.getAttribute("data-view") === id);
 const isOn = (b) => b.attributes.class.includes("is-on");
 
-test("choosing a tab on a project-wide view shows the Team view; on Dependencies it stays", () =>
+test("choosing a tab on a project-wide view shows the Team view", () =>
   withPage({}, async (m) => {
     await m.connect();
-    await click(m, viewBtn(m, "board"));
-    assert.equal(isOn(viewBtn(m, "board")), true);
+    await click(m, viewBtn(m, "changes"));
+    assert.equal(isOn(viewBtn(m, "changes")), true);
     await click(m, m.tabs()[1].find(".tab-pick"));
     assert.equal(isOn(viewBtn(m, "tree")), true, "the tab did something the person can see");
-    assert.equal(isOn(viewBtn(m, "board")), false);
-    await click(m, viewBtn(m, "deps"));
-    await click(m, m.tabs()[0].find(".tab-pick"));
-    assert.equal(isOn(viewBtn(m, "deps")), true, "Dependencies follows the tab, so it stays");
-    await click(m, viewBtn(m, "changes"));
+    assert.equal(isOn(viewBtn(m, "changes")), false);
+    await click(m, viewBtn(m, "replay"));
     await m.key("Alt+2");
     assert.equal(isOn(viewBtn(m, "tree")), true, "the keys do the same");
   }));

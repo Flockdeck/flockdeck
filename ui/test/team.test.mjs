@@ -12,8 +12,7 @@ import { html } from "../src/html.js";
 import { Live } from "../src/shell/Live.js";
 import { PENDING_MS, deliveryWords } from "../src/shell/Team.js";
 import {
-  TEAM_RELAY_WORDS, addTaskCommand, assignCommand, boardOf, branchCommand, mergeTasks, noteCommand, pruneCommand, resultOf, resultWords, seenCommand,
-  sendMessageCommand, statusCommand, taskGetCommand, taskOf, teamOf,
+  TEAM_RELAY_WORDS, resultOf, resultWords, seenCommand, sendMessageCommand, teamOf,
 } from "../src/lib/team.js";
 import { filterLive, GROUPS } from "../src/shell/palette.js";
 import { agentsOf, byProject, needsYou, revealAgentCommand } from "../src/lib/agents.js";
@@ -43,47 +42,28 @@ const teamPush = (over = {}) => ({
 
 // ---------------------------------------------------------------- pure parts
 
-test("team: a push is read defensively, grouped by state, and the full list is laid over it", () => {
+test("team: a push is read defensively and its board fields are not read", () => {
   assert.equal(teamOf(null), null);
-  const t = teamOf(teamPush({ tasks: [task(), null, { id: 5 }, task({ id: "T3", state: "done", moves: "x" }), task({ id: "T2", state: "in-progress", notes: -3 })], boardError: 4 }));
-  assert.deepEqual(t.tasks.map((x) => x.id), ["T1", "T3", "T2"], "a task with no string id is dropped");
-  assert.equal(t.tasks[1].moves.length, 0);
-  assert.equal(t.tasks[2].notes, 0);
-  assert.equal(t.boardError, "");
-  assert.deepEqual(boardOf(t.tasks).map((g) => g.state), ["assigned", "in-progress", "done"], "in the order of the states, empty groups left out");
-  assert.deepEqual(mergeTasks([taskOf(task({ id: "T10" })), taskOf(task({ id: "T2" }))], [taskOf(task({ id: "T2" })), taskOf(task({ id: "T1", state: "done" }))]).map((x) => x.id), ["T1", "T2", "T10"]);
+  const t = teamOf(teamPush({ tasks: [task(), null, { id: 5 }], boardError: "broken", openHidden: 4 }));
+  assert.equal(t.tasks, undefined);
+  assert.equal(t.boardError, undefined);
+  assert.equal(t.openHidden, undefined);
   assert.equal(t.messages[0].from.name, "api");
   assert.equal(t.roster[1].role, "worker");
 });
 
 test("team: commands carry the project and request, and one the desktop would refuse is not made", () => {
   const A = "/work/a";
-  assert.deepEqual(addTaskCommand(A, { title: "  Fix it ", body: " why ", role: "", branch: " b " }, "u1"), { cmd: "taskAdd", root: A, req: "u1", title: "Fix it", spec: "why", branch: "b" });
-  assert.equal(addTaskCommand(A, { title: "  " }, "u1"), null);
-  const t = taskOf(task());
-  assert.deepEqual(statusCommand(A, t, "in-progress", "", "u2"), { cmd: "taskStatus", root: A, req: "u2", id: "T1", state: "in-progress" });
-  assert.equal(statusCommand(A, t, "cancelled", "  ", "u2"), null, "a move that needs a note");
-  assert.deepEqual(statusCommand(A, t, "cancelled", "no longer wanted", "u2").text, "no longer wanted");
-  assert.equal(statusCommand(A, t, "done", "x", "u2"), null, "a move the desktop did not offer");
-  assert.deepEqual(noteCommand(A, "T1", " hi ", "u3"), { cmd: "taskNote", root: A, req: "u3", id: "T1", text: "hi" });
-  assert.equal(noteCommand(A, "T1", " ", "u3"), null);
-  assert.deepEqual(assignCommand(A, "T1", " worker ", "u4"), { cmd: "taskAssign", root: A, req: "u4", id: "T1", target: "worker" });
-  assert.equal(assignCommand(A, "T1", "", "u4"), null);
-  assert.deepEqual(branchCommand(A, "T1", " b ", "u5"), { cmd: "taskBranch", root: A, req: "u5", id: "T1", branch: "b" });
-  assert.deepEqual(pruneCommand(A, "30", "u6"), { cmd: "taskPrune", root: A, req: "u6", size: 30 });
-  for (const bad of ["0", "-2", "1.5", "abc", "", "99999"]) assert.equal(pruneCommand(A, bad, "u6"), null, bad);
   assert.deepEqual(sendMessageCommand(A, " worker ", " hello ", "u7"), { cmd: "msgSend", root: A, req: "u7", target: "worker", text: "hello" });
   assert.equal(sendMessageCommand(A, "worker", " ", "u7"), null);
   assert.deepEqual(seenCommand(A, { id: 7, to: "p1" }, "u8"), { cmd: "msgSeen", root: A, req: "u8", id: "p1", msgId: 7 });
   assert.equal(seenCommand(A, { id: 7, to: "" }, "u8"), null);
-  assert.equal(taskGetCommand(A, "", "u9"), null);
 });
 
 test("team: an answer is said in a sentence", () => {
   assert.equal(resultWords(resultOf({ ok: false, error: "no such task" })), "no such task");
   assert.equal(resultWords(resultOf({ ok: true, op: "msgSend", sent: 2 })), "Sent to 2 panes.");
   assert.equal(resultWords(resultOf({ ok: true, op: "msgSend", sent: 1, warning: "Not delivered to p3" })), "Sent to 1 pane. Not delivered to p3");
-  assert.equal(resultWords(resultOf({ ok: true, op: "taskPrune", pruned: 3 })), "Removed 3 finished tasks.");
   assert.equal(resultWords(resultOf({ ok: true, op: "taskStatus", told: 1 })), "1 pane was told.");
   assert.equal(resultWords(resultOf({ ok: true, op: "taskNote" })), "");
 });
@@ -111,7 +91,7 @@ test("the store watches the team, sends it again after a reconnect, and keeps wh
   store.start();
   const ws = FakeWebSocket.last;
   ws.open();
-  assert.equal(store.send({ cmd: "taskAdd", title: "x" }), false, "nothing is sent before the hello says this is not a relay window");
+  assert.equal(store.send({ cmd: "msgSend", text: "x" }), false, "nothing is sent before the hello says this is not a relay window");
   ws.frame(hello({}));
   assert.equal(store.watchTeam("/work/a"), true);
   assert.deepEqual(ws.commands("teamWatch").map((c) => c.root), ["/work/a"]);
@@ -119,14 +99,15 @@ test("the store watches the team, sends it again after a reconnect, and keeps wh
   assert.equal(store.getState().team.project, "alpha");
   assert.equal(store.getState().team.seq, 1);
   ws.frame({ type: "tasks", root: "/work/a", tasks: [task()] });
+  assert.equal(store.getState().teamTasks ?? null, null, "the tasks message from an older desktop is not kept");
   ws.frame({ type: "messages", root: "/work/a", messages: [message()] });
-  ws.frame({ type: "teamResult", op: "taskAdd", ok: true, req: "u1", task: task({ id: "T9" }) });
-  assert.equal(store.getState().teamResult.task.id, "T9");
+  ws.frame({ type: "teamResult", op: "msgSend", ok: true, req: "u1", sent: 2 });
+  assert.equal(store.getState().teamResult.sent, 2);
   assert.equal(store.getState().teamResult.seq, 1);
-  assert.ok(store.getState().teamTasks && store.getState().teamMessages);
-  ws.frame({ type: "teamResult", op: "taskAdd", ok: false, req: "u2", error: "no" });
+  assert.ok(store.getState().teamMessages);
+  ws.frame({ type: "teamResult", op: "msgSend", ok: false, req: "u2", error: "no" });
   assert.equal(store.getState().teamResult.seq, 2);
-  assert.equal(store.send({ cmd: "taskAdd", title: "x" }), true);
+  assert.equal(store.send({ cmd: "msgSend", text: "x" }), true);
   ws.frame({ type: "agents", items: [{ paneId: "p1" }] });
   assert.equal(store.getState().agentsList.items.length, 1);
   // The project goes away: shown as gone, and not asked for again.
@@ -150,7 +131,7 @@ test("a relay window sends no Team command, is told so, and still has the Agents
   const ws = FakeWebSocket.last;
   ws.open();
   ws.frame(hello({ remote: true }));
-  for (const c of ["teamSnapshot", "teamWatch", "teamUnwatch", "taskList", "taskGet", "taskAdd", "taskAssign", "taskStatus", "taskNote", "taskBranch", "taskPrune", "msgList", "msgSend", "msgSeen", "teamClose"]) {
+  for (const c of ["teamSnapshot", "teamWatch", "teamUnwatch", "msgList", "msgSend", "msgSeen", "teamClose"]) {
     assert.equal(store.send({ cmd: c }), false, c);
   }
   assert.equal(store.watchTeam("/work/a"), false);
@@ -256,107 +237,27 @@ const valueIn = (el) => (el.value !== undefined ? el.value : el.attributes.value
 const closeBtn = (m) => m.container.findAll(".dialog-btn").find((b) => b.textContent === "Close");
 const reqOf = (cmds) => cmds[cmds.length - 1].req;
 
-test("Team: the key opens it, asks for the project, shows the board and the messages as text, and closing lets go", () =>
+test("Team: the key opens it, asks for the project, shows the messages as text, has no Tasks tab, and closing lets go", () =>
   withPage({}, async (m) => {
     await m.connect();
     await m.key("Ctrl+Shift+M");
     assert.deepEqual(m.sent("teamWatch").map((c) => c.root), ["/work/a"]);
     assert.ok(m.container.find("#team-loading"), "until the desktop answers");
-    await m.push(teamPush({ tasks: [task({ title: MARKUP }), task({ id: "T2", title: "Review", state: "in-review", owner: "", branch: "", notes: 0 })], messages: [message({ text: MARKUP })] }));
+    await m.push(teamPush({ tasks: [task({ title: MARKUP })], messages: [message({ text: MARKUP })] }));
     assert.equal(m.container.find("#team-loading"), null);
     assert.match(m.container.find("#team-title").textContent, /Team, alpha/);
-    assert.equal(m.container.findAll(".team-group").length, 2);
-    assert.match(m.container.find("#team-tab-tasks").textContent, /1 open/);
+    assert.equal(m.container.find("#team-tab-tasks"), null, "the board is not drawn");
+    assert.equal(m.container.findAll(".team-group").length, 0);
+    assert.deepEqual(m.container.findAll(".team-tab").map((t) => t.attributes.id), ["team-tab-messages", "team-tab-agents"]);
     assert.match(m.container.find("#team-tab-messages").textContent, /1 new/);
-    assert.ok(m.text().includes(MARKUP));
-    assert.equal(m.container.findAll("img").length, 0, "nothing an agent wrote is markup");
-    await m.click(m.container.find("#team-tab-messages"));
     assert.ok(m.container.find("#team-messages").textContent.includes(MARKUP));
+    assert.ok(!m.text().includes("Write the parser"), "a task of the push is not shown");
+    assert.equal(m.container.findAll("img").length, 0, "nothing an agent wrote is markup");
     assert.match(m.container.find(".team-who").textContent, /api \(worker\) to boss \(manager\), 2 minutes ago/);
     m.clear();
     await m.click(closeBtn(m));
     assert.equal(m.container.find("#team-title"), null);
     assert.equal(m.sent("teamUnwatch").length, 1);
-  }));
-
-test("Team: opening a task asks for it, shows its notes and history, and the moves it is offered send a status", () =>
-  withPage({}, async (m) => {
-    await m.connect();
-    await m.key("Ctrl+Shift+M");
-    await m.push(teamPush());
-    m.clear();
-    await m.click(m.container.find(".team-task-head"));
-    const get = m.sent("taskGet");
-    assert.deepEqual(get.map((c) => [c.id, c.root]), [["T1", "/work/a"]]);
-    await m.push({ type: "teamResult", op: "taskGet", ok: true, req: reqOf(get), task: task({
-      body: "Parse the file.", baton: "", noteList: [{ author: { name: "api", role: "worker" }, time: iso(NOW - 3600000), text: "started" }],
-      historyList: [{ actor: { name: "you", user: true }, time: iso(NOW - 7200000), what: "created" }] }) });
-    assert.match(m.container.find("#team-detail").textContent, /Parse the file\./);
-    assert.match(m.container.find(".team-notes").textContent, /api \(worker\), 1 hour ago started/);
-    assert.match(m.container.find(".team-history").textContent, /created you, 2 hours ago/);
-    const moves = m.container.findAll(".team-move");
-    assert.deepEqual(moves.map((b) => b.attributes["data-to"]), ["in-progress", "cancelled"]);
-    assert.equal(!!moves[1].disabled || moves[1].attributes.disabled !== undefined, true, "a move that needs a note waits for one");
-    m.clear();
-    await m.click(moves[0]);
-    const first = m.sent("taskStatus");
-    assert.deepEqual(first.map(({ req, ...c }) => c), [{ cmd: "taskStatus", root: "/work/a", id: "T1", state: "in-progress" }]);
-    // A move is sent one at a time: the next waits for this one's answer.
-    await m.type("#team-note", "no longer wanted");
-    await m.click(m.container.findAll(".team-move")[1]);
-    assert.equal(m.sent("taskStatus").length, 1, "a second move was sent before the first was answered");
-    await m.push({ type: "teamResult", op: "taskStatus", ok: true, req: reqOf(first), task: task({ state: "in-progress" }), told: 0 });
-    await m.type("#team-note", "no longer wanted");
-    m.clear();
-    await m.click(m.container.findAll(".team-move")[1]);
-    assert.deepEqual(m.sent("taskStatus").map(({ req, ...c }) => c), [{ cmd: "taskStatus", root: "/work/a", id: "T1", state: "cancelled", text: "no longer wanted" }]);
-    // Note, assignment and branch.
-    await m.type("#team-note", "a note");
-    m.clear();
-    await m.click(m.container.find("#team-note-add"));
-    assert.equal(m.sent("taskNote")[0].text, "a note");
-    await m.type("#team-assign", "worker");
-    await m.click(m.container.find("#team-assign-go"));
-    assert.equal(m.sent("taskAssign")[0].target, "worker");
-    await m.type("#team-branch", "feat/other");
-    await m.click(m.container.find("#team-branch-go"));
-    assert.equal(m.sent("taskBranch")[0].branch, "feat/other");
-  }));
-
-test("Team: a task the person may not assign or edit has no controls for it, and a refusal is shown", () =>
-  withPage({}, async (m) => {
-    await m.connect();
-    await m.key("Ctrl+Shift+M");
-    await m.push(teamPush({ tasks: [task({ canAssign: false, canEdit: false, moves: [] })] }));
-    await m.click(m.container.find(".team-task-head"));
-    assert.equal(m.container.find("#team-assign"), null);
-    assert.equal(m.container.find("#team-branch"), null);
-    assert.equal(m.container.findAll(".team-move").length, 0);
-    await m.type("#team-note", "x");
-    m.clear();
-    await m.click(m.container.find("#team-note-add"));
-    const req = reqOf(m.sent("taskNote"));
-    await m.push({ type: "teamResult", op: "taskNote", ok: false, req, error: "only the manager may do that" });
-    assert.match(m.container.find("#team-problem").textContent, /only the manager may do that/);
-    assert.equal(valueIn(m.container.find("#team-note")), "x", "what was typed is kept for another try");
-  }));
-
-test("Team: a second click on Add task before the answer sends nothing more, and the button is ready after it", () =>
-  withPage({}, async (m) => {
-    await m.connect();
-    await m.key("Ctrl+Shift+M");
-    await m.push(teamPush({}));
-    await m.type("#team-new-title", "New thing");
-    m.clear();
-    await m.click(m.container.find("#team-add"));
-    await m.click(m.container.find("#team-add"));
-    const add = m.sent("taskAdd");
-    assert.equal(add.length, 1, "the task was added twice");
-    assert.equal(!!m.container.find("#team-add").disabled, true);
-    await m.push({ type: "teamResult", op: "taskAdd", ok: true, req: reqOf(add), task: task({ id: "T5" }), told: 0 });
-    await m.type("#team-new-title", "Another");
-    await m.click(m.container.find("#team-add"));
-    assert.equal(m.sent("taskAdd").length, 2);
   }));
 
 // The 20 s wait that frees a send whose answer does not come, with setTimeout held so the test fires it.
@@ -379,24 +280,47 @@ async function withHeldTimers(fn) {
   }
 }
 
+const compose = async (m, text) => {
+  await m.type("#team-to", "worker");
+  await m.type("#team-text", text);
+};
+
+test("Team: a second click on Send before the answer sends nothing more, and the button is ready after it", () =>
+  withPage({}, async (m) => {
+    await m.connect();
+    await m.key("Ctrl+Shift+M");
+    await m.push(teamPush({}));
+    await compose(m, "First");
+    m.clear();
+    await m.click(m.container.find("#team-send"));
+    await m.click(m.container.find("#team-send"));
+    const sent = m.sent("msgSend");
+    assert.equal(sent.length, 1, "the message was sent twice");
+    assert.equal(!!m.container.find("#team-send").disabled, true);
+    await m.push({ type: "teamResult", op: "msgSend", ok: true, req: reqOf(sent), sent: 1 });
+    await m.type("#team-text", "Another");
+    await m.click(m.container.find("#team-send"));
+    assert.equal(m.sent("msgSend").length, 2);
+  }));
+
 test("Team: a send whose answer is lost frees its button after the wait", () =>
   withHeldTimers((held) => withPage({}, async (m) => {
     await m.connect();
     await m.key("Ctrl+Shift+M");
     await m.push(teamPush({}));
-    await m.type("#team-new-title", "New thing");
+    await compose(m, "First");
     m.clear();
-    await m.click(m.container.find("#team-add"));
-    assert.equal(m.sent("taskAdd").length, 1);
-    assert.equal(!!m.container.find("#team-add").disabled, true, "it waits for the answer");
+    await m.click(m.container.find("#team-send"));
+    assert.equal(m.sent("msgSend").length, 1);
+    assert.equal(!!m.container.find("#team-send").disabled, true, "it waits for the answer");
     assert.equal(held.size, 1);
     // The answer never comes: the wait ends.
     for (const f of [...held.values()]) f();
     held.clear();
     await settle();
-    assert.equal(!!m.container.find("#team-add").disabled, false, "the button is ready again");
-    await m.click(m.container.find("#team-add"));
-    assert.equal(m.sent("taskAdd").length, 2);
+    assert.equal(!!m.container.find("#team-send").disabled, false, "the button is ready again");
+    await m.click(m.container.find("#team-send"));
+    assert.equal(m.sent("msgSend").length, 2);
   })));
 
 test("Team: the wait is cleared by the answer, and by closing the dialog", () =>
@@ -404,17 +328,17 @@ test("Team: the wait is cleared by the answer, and by closing the dialog", () =>
     await m.connect();
     await m.key("Ctrl+Shift+M");
     await m.push(teamPush({}));
-    await m.type("#team-new-title", "New thing");
-    await m.click(m.container.find("#team-add"));
-    const add = m.sent("taskAdd");
+    await compose(m, "First");
+    await m.click(m.container.find("#team-send"));
+    const sent = m.sent("msgSend");
     assert.equal(held.size, 1);
-    await m.push({ type: "teamResult", op: "taskAdd", ok: true, req: reqOf(add), task: task({ id: "T5" }), told: 0 });
+    await m.push({ type: "teamResult", op: "msgSend", ok: true, req: reqOf(sent), sent: 1 });
     assert.equal(held.size, 0, "an answered send holds no timer");
-    await m.type("#team-new-title", "Another");
-    await m.click(m.container.find("#team-add"));
+    await m.type("#team-text", "Another");
+    await m.click(m.container.find("#team-send"));
     assert.equal(held.size, 1);
     await m.click(closeBtn(m));
-    assert.equal(m.container.find("#team-detail"), null);
+    assert.equal(m.container.find("#team-messages"), null);
     assert.equal(held.size, 0, "a closed dialog holds no timer");
   })));
 
@@ -423,46 +347,34 @@ test("Team: a dropped connection frees the buttons at once, not after the wait",
     await m.connect();
     await m.key("Ctrl+Shift+M");
     await m.push(teamPush({}));
-    await m.type("#team-new-title", "New thing");
-    await m.click(m.container.find("#team-add"));
-    assert.equal(!!m.container.find("#team-add").disabled, true);
+    await compose(m, "First");
+    await m.click(m.container.find("#team-send"));
+    assert.equal(!!m.container.find("#team-send").disabled, true);
     m.ws().drop();
     await settle();
-    assert.equal(!!m.container.find("#team-add").disabled, false, "the answer went with the connection");
+    assert.equal(!!m.container.find("#team-send").disabled, false, "the answer went with the connection");
     assert.equal(held.size, 0);
   })));
 
-test("Team: adding a task, messaging, marking seen, the whole text, finished tasks and pruning", () =>
+test("Team: a refusal is shown and what was typed is kept for another try", () =>
   withPage({}, async (m) => {
     await m.connect();
     await m.key("Ctrl+Shift+M");
-    await m.push(teamPush({ finishedHidden: 4, messages: [message({ cut: true, text: "Begin" }), message({ id: 8, seen: true, from: { name: "you", user: true } })] }));
-    assert.equal(!!m.container.find("#team-add").disabled, true, "no title yet");
-    await m.type("#team-new-title", "New thing");
-    await m.type("#team-new-body", "Do it");
-    await m.type("#team-new-role", "worker");
+    await m.push(teamPush({}));
+    await compose(m, "x");
     m.clear();
-    await m.click(m.container.find("#team-add"));
-    const add = m.sent("taskAdd");
-    assert.deepEqual(add.map(({ req, ...c }) => c), [{ cmd: "taskAdd", root: "/work/a", title: "New thing", spec: "Do it", role: "worker" }]);
-    await m.push({ type: "teamResult", op: "taskAdd", ok: true, req: reqOf(add), task: task({ id: "T5" }), told: 1 });
-    assert.equal(valueIn(m.container.find("#team-new-title")), "", "the form is emptied when it worked");
-    assert.match(m.container.find("#team-said").textContent, /1 pane was told\./);
-    // Show finished.
-    m.clear();
-    await m.click(m.container.find("#team-show-finished"));
-    assert.deepEqual(m.sent("taskList").map((c) => c.state), ["all"]);
-    await m.push({ type: "tasks", root: "/work/a", state: "all", tasks: [task(), task({ id: "T0", title: "Old", state: "done", moves: [] })] });
-    assert.ok(m.container.find("[data-state=done]") || m.container.findAll(".team-group").some((g) => g.attributes["data-state"] === "done"));
-    assert.equal(m.container.find("#team-show-finished"), null);
-    // Prune, after a question.
-    await m.click(m.container.find("#team-prune"));
-    assert.ok(m.container.find(".confirm"));
-    m.clear();
-    await m.click(m.container.findAll(".dialog-btn--danger").find((b) => b.textContent === "Remove them"));
-    assert.deepEqual(m.sent("taskPrune").map((c) => c.size), [30]);
-    // Messages.
-    await m.click(m.container.find("#team-tab-messages"));
+    await m.click(m.container.find("#team-send"));
+    const req = reqOf(m.sent("msgSend"));
+    await m.push({ type: "teamResult", op: "msgSend", ok: false, req, error: "no such pane" });
+    assert.match(m.container.find("#team-problem").textContent, /no such pane/);
+    assert.equal(valueIn(m.container.find("#team-text")), "x");
+  }));
+
+test("Team: messaging, marking seen and the whole text", () =>
+  withPage({}, async (m) => {
+    await m.connect();
+    await m.key("Ctrl+Shift+M");
+    await m.push(teamPush({ messages: [message({ cut: true, text: "Begin" }), message({ id: 8, seen: true, from: { name: "you", user: true } })] }));
     await m.type("#team-to", "worker");
     await m.type("#team-text", "Please start");
     m.clear();
@@ -490,7 +402,7 @@ test("Team: a project that can no longer be read is said, and a relay window is 
     await m.push(teamPush());
     await m.push({ type: "teamGone", root: "/work/a", error: "The project was closed." });
     assert.match(m.container.find("#team-gone").textContent, /The project was closed\./);
-    assert.equal(m.container.find("#team-board"), null);
+    assert.equal(m.container.find("#team-messages"), null);
   });
   await withPage({ helloOver: { remote: true } }, async (m) => {
     await m.connect();
@@ -539,26 +451,14 @@ test("Agents: a relay window has the list too", () =>
 
 const viewButton = (m, id) => m.container.findAll(".tabs-view").find((b) => b.attributes["data-view"] === id);
 
-test("Views: the Board view watches the team, draws the tasks in columns as text, opens the owner or the Team dialog, and lets go when left", () =>
+test("Views: the switch has no Board or Dependencies view, and a team push does not make the page watch the team", () =>
   withPage({}, async (m) => {
     await m.connect();
+    assert.equal(viewButton(m, "board"), undefined);
+    assert.equal(viewButton(m, "deps"), undefined);
     m.clear();
-    await m.click(viewButton(m, "board"));
-    assert.deepEqual(m.sent("teamWatch").map((c) => c.root), ["/work/a"]);
-    assert.equal(viewButton(m, "board").attributes["aria-pressed"], "true");
-    assert.equal(viewButton(m, "tree").attributes["aria-pressed"], "false");
-    await m.push(teamPush({ tasks: [task({ title: MARKUP }), task({ id: "T2", title: "Review", state: "in-review", owner: "", ownerOpen: false, ownerPane: "", branch: "", notes: 0 })] }));
-    assert.equal(m.container.findAll(".board-col").length, 7 - 1, "every state but cancelled has a column");
-    assert.ok(m.container.findAll(".board-col").find((c) => c.attributes["data-state"] === "assigned").textContent.includes(MARKUP));
-    assert.equal(m.container.findAll("img").length, 0, "nothing an agent wrote is markup");
-    // A card of an agent that is open opens it; one with no open owner opens the Team dialog.
-    await m.click(m.container.findAll(".board-card").find((c) => c.attributes["data-task"] === "T2"));
-    assert.ok(m.container.find("#team-title"), "the Team dialog");
-    await m.click(closeBtn(m));
-    m.clear();
-    await m.click(viewButton(m, "tree"));
-    assert.equal(m.sent("teamUnwatch").length, 1);
-    assert.equal(m.container.find(".board"), null);
+    await m.click(viewButton(m, "changes"));
+    assert.deepEqual(m.sent("teamWatch"), [], "no view watches the team; only the dialog does");
   }));
 
 test("Views: Replay says what it will show and that there is nothing to replay yet", () =>
@@ -590,12 +490,13 @@ test("Palette: live items sit under headings before the actions, find by name, o
     const heads = () => m.container.findAll(".palette-group").map((h) => h.textContent);
     assert.deepEqual(heads(), ["Needs you", "Agents", "Views", "Actions"]);
     const names = () => m.container.findAll(".palette-row").map((r) => r.querySelector(".palette-name").textContent);
-    assert.ok(names().includes("Show Board"));
+    assert.ok(names().includes("Show Changes"));
+    assert.ok(!names().includes("Show Board") && !names().includes("Show Dependencies"));
     assert.ok(names().some((n) => /^Open tax: /.test(n)), "a needs-you row for the agent that waits");
     assert.ok(names().includes("Open tax"), "an agent row");
     assert.ok(!names().some((n) => /approve|deny/i.test(n.replace(/Auto-approve/i, ""))), "no row answers a permission");
-    await m.type(".palette-input", "board");
-    assert.equal(names()[0], "Show Board");
+    await m.type(".palette-input", "show changes");
+    assert.equal(names()[0], "Show Changes");
     await m.type(".palette-input", "open tax");
     const row = m.container.findAll(".palette-row").find((r) => r.querySelector(".palette-name").textContent === "Open tax");
     await m.click(row);
@@ -617,7 +518,7 @@ test("Palette: filterLive keeps the order of the groups, finds by name or detail
   const items = [
     { id: "a", group: "Agents", name: "Open api", detail: "worker · idle", run() {} },
     { id: "n", group: "Needs you", name: "Open tax: asks a question", detail: "which one", run() {} },
-    { id: "v", group: "Views", name: "Show Board", detail: "", run() {} },
+    { id: "v", group: "Views", name: "Show Changes", detail: "", run() {} },
   ];
   assert.deepEqual(filterLive(items, "").map((r) => r.live.id), ["n", "a", "v"]);
   assert.deepEqual(filterLive(items, "idle").map((r) => r.live.id), ["a"], "found in the detail");
@@ -658,17 +559,17 @@ const StubTree = ({ model, open, onOpen }) => html`<ul class="stub-tree" data-op
 </ul>`;
 const viewButtons = (m) => m.container.findAll(".tabs-view").map((b) => b.getAttribute("data-view"));
 
-test("Team view: with no tree the switch has no Team and the page starts on the board", () =>
+test("Team view: with no tree the switch has no Team and the page starts on Changes", () =>
   withPage({ treeView: null }, async (m) => {
     await m.connect();
-    assert.deepEqual(viewButtons(m), ["board", "changes", "replay"]);
+    assert.deepEqual(viewButtons(m), ["changes", "replay"]);
     assert.equal(m.container.find(".stub-tree"), null);
   }));
 
 test("Team view: with a tree the switch leads with Team, the page starts there, and the goal line, the tree and the feed share the home", () =>
   withPage({ treeView: StubTree }, async (m) => {
     await m.connect();
-    assert.deepEqual(viewButtons(m), ["tree", "deps", "board", "changes", "replay"]);
+    assert.deepEqual(viewButtons(m), ["tree", "changes", "replay"]);
     const team = m.container.findAll(".tabs-view")[0];
     assert.equal(team.textContent, "Team");
     assert.equal(team.getAttribute("aria-pressed"), "true");
@@ -681,11 +582,11 @@ test("Team view: with a tree the switch leads with Team, the page starts there, 
     assert.match(tree.find(".home-split").getAttribute("class"), /home-split--feed-empty/, "and a narrow column");
   }));
 
-test("Team view: choosing Board and back, a row opening the drawer (which takes the feed's place), and the palette", () =>
+test("Team view: choosing Changes and back, a row opening the drawer (which takes the feed's place), and the palette", () =>
   withPage({ treeView: StubTree }, async (m) => {
     await m.connect();
     const choose = async (id) => m.click(m.container.findAll(".tabs-view").find((b) => b.getAttribute("data-view") === id));
-    await choose("board");
+    await choose("changes");
     assert.equal(m.container.find(".stub-tree"), null, "the tree is not drawn under another view");
     await choose("tree");
     assert.ok(m.container.find(".stub-tree"));
@@ -705,7 +606,7 @@ test("Feed: eleven entries show and the rest scroll, and it stacks under the hom
   assert.ok(app.includes("  .home-split.home-split--feed, .home-split.home-split--feed.home-split--feed-empty { grid-template-columns: minmax(0, 1fr); }"), "below 1000 px the feed stacks under the home, empty or not");
 });
 
-test("a viewer cannot open Team: the key says so and no dialog opens; the Board has no manage button", () =>
+test("a viewer cannot open Team: the key says so and no dialog opens", () =>
   withPage({ helloOver: { role: "viewer" } }, async (m) => {
     await m.connect();
     await m.key("Ctrl+Shift+M");

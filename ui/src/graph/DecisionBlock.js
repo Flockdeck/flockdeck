@@ -78,7 +78,6 @@ export function decisionOf(model, need, now = Date.now(), card = null) {
     kind: need.kind,
     head: HEADS[need.kind] || need.kind,
     who,
-    task: need.task || "",
     age: ageOf(need.time, now),
     line: "",
     command: "",
@@ -198,16 +197,12 @@ function ConflictWaiting({ model, need, ctx }) {
     ${state === "failed" ? html`<p class="dec-status dec-status--error" role="alert">${showControls(clip(why, 160))}</p>` : null}`;
 }
 
-function Down({ need, who, ctx }) {
-  const [state, send, why] = useAsk(ctx);
-  const manager = ctx.manager || null;
-  const reassign = manager && need.task && ctx.store
-    ? html`<button type="button" tabindex=${tabOf(ctx)} class="dec-btn" aria-disabled=${state === "sent" || state === "sending" ? "true" : undefined} onClick=${() => send(manager.pane, "Please reassign " + need.task + ": " + who + " is down.")}>${state === "sent" ? "Manager asked" : "Ask mgr to reassign " + need.task}</button>`
-    : null;
+function Down({ need, ctx }) {
+  const [state, , why] = useAsk(ctx);
   const terminal = ctx.onOpen ? html`<button type="button" tabindex=${tabOf(ctx)} class="dec-btn dec-btn--ghost" onClick=${() => ctx.onOpen(need.pane)}>See terminal</button>` : null;
   return html`<${Buttons}>
       ${ctx.onRestart && ctx.store ? html`<button type="button" tabindex=${tabOf(ctx)} class="dec-btn dec-btn--primary" onClick=${() => ctx.onRestart(need.pane)}>Restart</button>` : null}
-      ${reassign}${terminal}
+      ${terminal}
     <//>
     ${ctx.store ? null : html`<p class="dec-more">${DESK_WORDS}</p>`}
     ${state === "failed" ? html`<p class="dec-status dec-status--error" role="alert">${showControls(clip(why, 160))}</p>` : null}`;
@@ -234,7 +229,7 @@ export function DecisionBlock({ model, need, ctx = {} }) {
   else if (need.kind === "ask") body = html`<${Question} need=${need} ctx=${ctx} options=${questionOptions(ctx.panes && ctx.panes.get(need.pane))} tail=${open} />`;
   else if (waiting) body = html`<${ConflictWaiting} key="waiting" model=${model} need=${need} ctx=${ctx} />`;
   else if (need.kind === "conflict") body = html`<${Conflict} key="first" model=${model} need=${need} ctx=${ctx} />`;
-  else if (need.kind === "down") body = html`<${Down} need=${need} who=${d.who} ctx=${ctx} />`;
+  else if (need.kind === "down") body = html`<${Down} need=${need} ctx=${ctx} />`;
   const age = need.kind === "down" ? d.age + " ago" : need.kind === "conflict" ? d.age : "waiting " + d.age;
   return html`<section class=${"ask dec dec--" + d.tone + (waiting ? " dec--quiet" : "")} data-asked=${waiting ? "true" : undefined} role="group" aria-label=${d.head + " for " + d.who} data-decision=${need.kind} data-pane=${need.pane} onClick=${() => { pressed.current = true; }}>
     <header class="dec-head">
@@ -244,7 +239,7 @@ export function DecisionBlock({ model, need, ctx = {} }) {
     </header>
     <p class="dec-line">${need.kind === "conflict"
       ? html`<b>${d.who}</b>${d.who2 ? html` and <b>${d.who2}</b>` : null}`
-      : html`<span class="dec-who">${d.who}</span>${d.task ? html` <span class="dec-task">${d.task}</span>` : null} `}${d.line}</p>
+      : html`<span class="dec-who">${d.who}</span> `}${d.line}</p>
     ${d.command && !structuredCard ? html`<pre class="dec-command" aria-label="Command">${clip(d.command, 600)}</pre>` : null}
     ${need.kind === "permission" && !structuredCard ? html`<p class="dec-more">${ctx.store ? TERMINAL_WORDS : DESK_WORDS}</p>` : null}
     ${body}

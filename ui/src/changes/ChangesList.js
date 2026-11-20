@@ -47,7 +47,7 @@ function Row({ branch: b, names, selected, stop, onPick, onActive }) {
       <span class="ct-agent">${nameOf(names, b.pane)}</span>
       ${b.error
         ? html`<span class="ct-branch ct-branch--error">${words(b.error, 160)}</span>`
-        : html`<span class="ct-branch">${words(b.branch, 120) || "detached"}${b.taskId ? html` <span class="ct-task">${words(b.taskId, 20)}</span>` : null}</span>
+        : html`<span class="ct-branch">${words(b.branch, 120) || "detached"}</span>
           <${Lines} added=${lines[0]} removed=${lines[1]} />
           <${Bar} branch=${b} />
           <span class="ct-files">${plural(b.files.length + b.omitted, "file", "files")}</span>

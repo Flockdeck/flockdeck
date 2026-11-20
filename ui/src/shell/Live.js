@@ -22,10 +22,8 @@ import { feedStep } from "../graph/FeedDiff.js";
 import { nextNeedsYou, paneAt, prevNeedsYou } from "../graph/keys.js";
 import { Shell, useMedia, useNarrow } from "./app.js";
 import { FootButton } from "./rail.js";
-import { teamOf } from "../lib/team.js";
 import { Tree, totalOf } from "../graph/Tree.js";
-import { Deps } from "../graph/DepsView.js";
-import { Board, ChangesView, Replay, firstViewOf, viewsOf } from "./Views.js";
+import { ChangesView, Replay, firstViewOf, viewsOf } from "./Views.js";
 import { GoalLine } from "../graph/GoalLine.js";
 import { NeedsYou } from "../graph/NeedsYou.js";
 import { TreeNotes } from "../graph/TreeNotes.js";
@@ -104,7 +102,7 @@ function nodeOfPane(p) {
 export function Live({ store, matchMedia, window: win, terminalOptions = null, patchWaitMs = PATCH_WAIT_MS, treeView = Tree }) {
   // The Team view is the outline, a component given here: it is drawn with { model,
   // open, onOpen, send } in the home column, beside the activity feed. With none
-  // the switch has no Team view and the page starts on the Board.
+  // the switch has no Team view and the page starts on Changes.
   const hasTree = !!treeView;
   const views = viewsOf(hasTree);
   const narrow = useNarrow(matchMedia);
@@ -338,7 +336,6 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     if (!snap.remote && change("drawerW", px)) setLocalDrawerW(null);
     else setLocalDrawerW(px);
   };
-  const teamTasks = useMemo(() => { const t = snap.remote ? null : teamOf(snap.team); return t ? t.tasks : null; }, [snap.team, snap.remote]);
   const savedTabs = useMemo(() => localTabs || tabsStateOf(prefs.ui), [localTabs, prefs.ui]);
   const goal = useMemo(() => goalTabsOf(current, savedTabs), [current, savedTabs]);
   const activeTab = activeTabOf(goal.tabs, chosenTab);
@@ -353,11 +350,11 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     else setLocalTabs(next);
   };
   // Choosing a goal tab shows that goal's Team view, unless the page is on a view that
-  // follows the tab (the outline and Dependencies): the others are project-wide, so a
+  // follows the tab (the outline): the others are project-wide, so a
   // click there would change nothing the person can see.
   const showTab = (id) => {
     setChosenTab(id);
-    if (view !== "tree" && view !== "deps") setView("tree");
+    if (view !== "tree") setView("tree");
   };
   // The tab that holds a pane: its goal, else Solo; "" for a pane the graph does not have.
   const paneTab = (pane) => {
@@ -594,10 +591,10 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
   };
   // The Team dialog keeps a watch on the project chosen in the rail while it is open.
   useEffect(() => {
-    if (!teamOpen && view !== "board" && view !== "deps") return undefined;
+    if (!teamOpen) return undefined;
     store.watchTeam(selected);
     return () => store.unwatchTeam();
-  }, [teamOpen, view === "board" || view === "deps", selected]);
+  }, [teamOpen, selected]);
   // The team-wide Changes view keeps a watch on the project chosen in the rail while it is shown and the desktop offers it.
   const changesTeam = view === "changes" && hasCap(snap.hello, CHANGES_TEAM_CAP) && !snap.remote && !viewer;
   useEffect(() => {
@@ -873,18 +870,11 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
               ${scoped ? html`<${GoalLine} model=${scoped} shownAs=${(goal.tabs.find((t) => t.id === activeTab) || {}).label || ""} />` : null}
               ${scoped ? html`<${TreeNotes} model=${scoped} onOpen=${drawer.open} />` : null}
               ${activeTab === SOLO && scoped && scoped.ok && scoped.nodes.length === 0 ? html`<p class="solo-empty">No panes outside a goal.</p>` : null}
-              <${treeView} model=${scoped} tasks=${teamTasks} open=${drawer.pane} onOpen=${drawer.open} send=${snap.remote ? null : send} decisions=${decisionCtx} />
+              <${treeView} model=${scoped} open=${drawer.pane} onOpen=${drawer.open} send=${snap.remote ? null : send} decisions=${decisionCtx} />
             </div>
             ${showFeed ? html`<${Feed} feed=${scopedFeed} onFocus=${goTo} />` : null}
           </div>
         </div>`
-      : null}
-    ${view === "deps"
-      ? html`<${Deps} team=${snap.team} model=${scoped} whole=${current} remote=${!!snap.remote} onOpen=${drawer.open} send=${snap.remote ? null : send} snap=${snap} />`
-      : null}
-    ${view === "board"
-      ? html`<${Board} team=${snap.team} remote=${!!snap.remote} gone=${snap.teamGone ? snap.teamGone.error || "This project can no longer be read." : ""}
-          onOpenPane=${drawer.open} onTeam=${viewer ? null : () => setTeamOpen(true)} />`
       : null}
     ${view === "changes"
       ? html`<${ChangesView} nodes=${current ? current.nodes : []} statePanes=${statePanes} openPane=${drawer.pane} snap=${snap} store=${store} />`
@@ -909,7 +899,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     <${Toasts} toasts=${toasts} onOpen=${(id) => { drawer.open(id); setToasts((cur) => cur.filter((t) => t.id !== id)); }} onDismiss=${(id) => setToasts((cur) => cur.filter((t) => t.id !== id))} />
     <${Approvals} approvals=${snap.approvals} dismissed=${putAway} send=${send} onDismiss=${(id) => setPutAway((s) => new Set(s).add(id))} />
     ${teamOpen
-      ? html`<${Team} team=${snap.team} tasks=${snap.teamTasks} messages=${snap.teamMessages} result=${snap.teamResult} root=${selected} connection=${snap.connection}
+      ? html`<${Team} team=${snap.team} messages=${snap.teamMessages} result=${snap.teamResult} root=${selected} connection=${snap.connection}
           gone=${snap.teamGone ? snap.teamGone.error || "This project can no longer be read." : snap.teamRefused ? TEAM_RELAY_WORDS : ""}
           send=${send} onClose=${() => setTeamOpen(false)} />`
       : null}

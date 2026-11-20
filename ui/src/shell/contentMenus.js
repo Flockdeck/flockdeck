@@ -1,9 +1,9 @@
-// The right-click menus for what the page shows rather than what it runs: a task
-// or message on the team board, a changed file, a row of a conversation, a link
+// The right-click menus for what the page shows rather than what it runs: a message
+// in the Team dialog, a changed file, a row of a conversation, a link
 // and a review comment. They are merged into MENUS (menus.js).
 //
 // Each reads its element, and where the part already has a button for an action
-// (open a task, show all of a message, pick a file) the item clicks that button,
+// (show all of a message, pick a file) the item clicks that button,
 // so a disabled button, a guard and a viewer's refusal are the ones the button has.
 // An item that copies reads the text from the element or an attribute on it.
 
@@ -25,20 +25,7 @@ function copying(ctx, id, label, value, what) {
   return { id, label, run: () => ctx.copy(value, what), hidden: !value || !ctx.copy };
 }
 
-/** Menus for the team board, in Team.js. */
-const task = (el, ctx) => {
-  const id = attr(el, "data-task");
-  const head = first(el, ".team-task-head");
-  const open = !!head && attr(head, "aria-expanded") === "true";
-  const moves = all(el, ".team-move");
-  return [
-    head ? pressing("toggle", open ? "Close details" : "Open", head) : { hidden: true },
-    ...moves.map((b) => pressing("move-" + attr(b, "data-to"), text(b), b)),
-    { separator: true },
-    copying(ctx, "copy-id", "Copy task id", id, "the task id"),
-  ];
-};
-
+/** Menus for the Team dialog (Team.js): a message and an agent. */
 const message = (el, ctx) => {
   const whole = first(el, ".team-whole");
   // A cut message is drawn with an ellipsis that is not part of what was said.
@@ -108,4 +95,4 @@ const comment = (el, ctx) => [
   copying(ctx, "copy-where", "Copy location", text(first(el, ".dv-cmt-where")), "the location"),
 ];
 
-export const CONTENT = { task, message, rosterRow, diffFile, convRow, link, comment };
+export const CONTENT = { message, rosterRow, diffFile, convRow, link, comment };

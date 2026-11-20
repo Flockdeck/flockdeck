@@ -29,12 +29,11 @@ import { askedRecords, isCovered } from "./overlapAsked.js";
 const DETAILS_ON_DESKTOP = "details on the desktop";
 
 // The kinds of needs-you item the graph can carry, in the order the schema lists them.
-const NEED_KINDS = ["permission", "ask", "returned", "conflict", "down", "setup", "stale-unread", "stuck"];
+const NEED_KINDS = ["permission", "ask", "conflict", "down", "setup", "stale-unread", "stuck"];
 
 const NEED_LABELS = {
   permission: "Wants to run something",
   ask: "Asks a question",
-  returned: "Task came back from review",
   conflict: "Changes the same file as another pane",
   down: "Ended",
   setup: "Needs setting up",
@@ -112,7 +111,6 @@ function needOf(raw, team) {
     team,
   };
   if (str(n.other)) item.other = str(n.other);
-  if (str(n.task)) item.task = str(n.task);
   return item;
 }
 
@@ -123,7 +121,6 @@ function waitingOf(raw) {
 
 function nodeOf(raw) {
   const n = isObject(raw) ? raw : {};
-  const t = isObject(n.task) ? n.task : null;
   return {
     pane: str(n.pane),
     kind: str(n.kind) || "terminal",
@@ -131,7 +128,6 @@ function nodeOf(raw) {
     structured: n.kind === "structured",
     parent: str(n.parent),
     children: ids(n.children),
-    depth: num(n.depth),
     team: str(n.team),
     orphaned: n.orphaned === true,
     waitingOn: waitingOf(n.waitingOn),
@@ -151,20 +147,13 @@ function nodeOf(raw) {
     untracked: num(n.untracked),
     ahead: num(n.ahead),
     behind: num(n.behind),
-    task: t ? { id: str(t.id), title: str(t.title), state: str(t.state) } : null,
     unread: num(n.unread),
     autoReview: n.autoReview === true,
     autoApproved: num(n.autoApproved),
     spendUSD: num(n.spendUSD),
-    spendPartial: n.spendPartial === true,
     // Messages this pane sent that are still only queued (the push counts them all).
     undelivered: num(n.undelivered),
     lastOutput: str(n.lastOutput),
-    // The desk's own figures. stuckOf and rollupOf work these out from the tree
-    // and the times and use these only when that is not possible.
-    stuck: n.stuck === true,
-    below: num(n.below),
-    needYou: num(n.needYou),
   };
 }
 
@@ -192,21 +181,18 @@ function teamOf(raw, byPane) {
     manager: str(t.manager),
     members: ids(t.members),
     goal: str(t.goal),
-    // The task this team was started for, "" when none.
-    taskId: str(t.taskId),
     started: str(t.started),
-    spendUSD: num(t.spendUSD),
-    spendPartial: t.spendPartial === true,
-    spendIncludesPartial: t.spendIncludesPartial === true,
+    // The panes under each capped pane are counted from the tree below, not read from the push.
     caps: list(t.caps)
       .filter(isObject)
-      .map((c) => ({ pane: str(c.pane), used: num(c.used), max: num(c.max) })),
+      .map((c) => ({ pane: str(c.pane), used: 0, max: num(c.max) })),
     needs: list(t.needs).map((n) => needOf(n, id)),
     needsHidden: num(t.needsHidden),
     tree: null,
   };
   const built = treeOf(team.manager || team.id, byPane, team.members);
   team.tree = built.tree;
+  for (const c of team.caps) c.used = below(team.tree, c.pane);
   // A member the tree does not reach: the manager is not a node, or a member is
   // not linked to it. It is listed here so that it does not vanish.
   team.unlinked = [];
@@ -215,6 +201,27 @@ function teamOf(raw, byPane) {
     if (n && !built.seen.has(m)) team.unlinked.push(n);
   }
   return team;
+}
+
+// below counts the panes under pane in a tree built by treeOf, 0 when it is not in the tree.
+function below(tree, pane) {
+  if (!tree) return 0;
+  const stack = [tree];
+  while (stack.length > 0) {
+    const n = stack.pop();
+    if (n.pane === pane) {
+      let count = 0;
+      const sub = n.children.slice();
+      while (sub.length > 0) {
+        const c = sub.pop();
+        count++;
+        for (const k of c.children) sub.push(k);
+      }
+      return count;
+    }
+    for (const c of n.children) stack.push(c);
+  }
+  return 0;
 }
 
 // The tree of a team, built from each node's children, with a pane that names
@@ -281,7 +288,6 @@ export function emptyModel() {
     undelivered: [],
     panesHidden: 0,
     sendMessageUnread: 0,
-    boardError: "",
   };
 }
 
@@ -363,7 +369,6 @@ export function buildGraphModel(msg, asked = askedRecords()) {
     undelivered: edges.message.filter((e) => !isDelivered(e.delivery)),
     panesHidden: num(msg.panesHidden),
     sendMessageUnread: num(msg.sendMessageUnread),
-    boardError: str(msg.boardError),
   };
 }
 
@@ -402,12 +407,12 @@ function timeOf(iso) {
  * stuckOf says a pane is working and has written nothing to its terminal for
  * STUCK_MS: { minutes } (how long it has been quiet), or null. A structured pane
  * has no output stream and is never stuck. A pane with no last-output time is
- * stuck only when the desk said so, and then its minutes are 0 ("" is drawn).
+ * not stuck.
  */
 export function stuckOf(node, now) {
   if (!node || node.structured || stateKey(node) !== "working") return null;
   const t = timeOf(node.lastOutput);
-  if (Number.isNaN(t)) return node.stuck ? { minutes: 0 } : null;
+  if (Number.isNaN(t)) return null;
   const quiet = now - t;
   return quiet >= STUCK_MS ? { minutes: Math.floor(quiet / 60000) } : null;
 }
@@ -449,8 +454,7 @@ function framesOf(model) {
 /**
  * rollupOf counts the panes below one: { below, needYou }, over the team's tree
  * (the same panes the outline lists under it). It walks with a stack, so a chain
- * of any length is counted. A pane the tree does not hold, or with no helpers in
- * it, is the desk's figures when it sent some.
+ * of any length is counted.
  */
 export function rollupOf(model, pane) {
   const node = model.byPane.get(pane);
@@ -470,7 +474,6 @@ export function rollupOf(model, pane) {
       for (const c of f.children) stack.push(c);
     }
   }
-  if (below === 0 && node.below > 0) return { below: node.below, needYou: node.needYou };
   return { below, needYou };
 }
 
@@ -504,7 +507,7 @@ export function labelOf(model, pane) {
         continue;
       }
       // Stable text only: never the live line or a message, which change under the row and repeat the Doing column.
-      const what = x.label || (x.task && x.task.title) || x.name || "";
+      const what = x.label || x.name || "";
       const label = [x.role, what].filter(Boolean).join(" · ") || nameOf(x);
       made.set(label, (made.get(label) || 0) + 1);
       labels.set(x.pane, label);
@@ -516,23 +519,4 @@ export function labelOf(model, pane) {
     labelsOf.set(model, labels);
   }
   return labels.get(pane) || pane;
-}
-
-/**
- * taskOfTeam is the task a team was started for, as { id, title }, or null when
- * the team has none (no `taskId`). The title is read from the task cards if the
- * caller has them, else from a pane that carries the task (the manager's first),
- * else it is "".
- */
-export function taskOfTeam(model, team, tasks = null) {
-  if (!model || !model.ok || !team || !team.taskId) return null;
-  const card = Array.isArray(tasks) ? tasks.find((t) => t && t.id === team.taskId) : null;
-  const carries = (n) => (n && n.task && n.task.id === team.taskId ? n.task.title : "");
-  const title = (card && card.title) || carries(model.byPane.get(team.manager)) || model.nodes.map(carries).find(Boolean) || "";
-  return { id: team.taskId, title };
-}
-
-/** taskLabelOf is a task as one short label: "T4 · Limiter middleware", or just the id. */
-export function taskLabelOf(task) {
-  return task ? (task.title ? task.id + " · " + task.title : task.id) : "";
 }

@@ -26,7 +26,6 @@ import { Message } from "./Message.js";
 import { isViewer } from "../lib/role.js";
 import { managerTimeline, timelineEntries, isManager, mailFloor, withFloor } from "../graph/ManagerTimeline.js";
 import { Lifecycle } from "./Lifecycle.js";
-import { Task } from "./Task.js";
 import { Changes } from "./Changes.js";
 import { canTranscribe } from "../lib/paneinfo.js";
 import { Tools } from "./Tools.js";
@@ -143,7 +142,6 @@ function DrawerBody({ store, snap = null, node, pane = null, now, maximised = fa
     return () => store.unwatchConversation();
   }, [store, node.pane]);
   const [tab, setTab] = useState("terminal");
-  const [taskOpen, setTaskOpen] = useState(false);
   // The pane's actions (restart, lock, close, info, find, recording, export) are
   // behind one button in the header: eight buttons in three rows were 130 px of
   // the drawer before any of its content.
@@ -151,7 +149,6 @@ function DrawerBody({ store, snap = null, node, pane = null, now, maximised = fa
   useEffect(() => {
     setTab("terminal");
     setMore(false);
-    setTaskOpen(false);
     setFinding(false);
     setMatches(null);
   }, [node.pane]);
@@ -272,9 +269,8 @@ function DrawerBody({ store, snap = null, node, pane = null, now, maximised = fa
     <${ChipsContext.Provider} value=${chips}>
     <section class=${"drawer-body" + (maximised ? " drawer-body--max" : "")} data-drawer-pane=${node.pane} tabindex="-1" ref=${rootRef} onKeyDown=${onKeyDown}>
       <${Header} node=${node} pane=${pane} now=${now} maximised=${maximised} onClose=${onClose} onToggleMax=${onToggleMax}
-        taskOpen=${taskOpen} onTask=${() => setTaskOpen(!taskOpen)} onStep=${order.length > 1 ? step : null} moreOpen=${showMore} onMore=${life || tx ? () => setMore(!more) : null}
+        onStep=${order.length > 1 ? step : null} moreOpen=${showMore} onMore=${life || tx ? () => setMore(!more) : null}
         onStartTeam=${onStartTeam && !node.team && !node.shell ? onStartTeam : null} layout=${layout} onLayout=${onLayout} />
-      ${taskOpen && node.task ? html`<${Task} key=${node.task.id} node=${node} snap=${state} store=${store} onOpenPane=${onOpenPane} onClose=${() => setTaskOpen(false)} />` : null}
       ${showMore
         ? html`<div class="drawer-more-panel" id="drawer-more">
             ${life ? html`<${Lifecycle} node=${node} pane=${pane} life=${life} />` : null}

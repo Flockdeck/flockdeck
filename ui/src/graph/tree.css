@@ -24,7 +24,6 @@
 .tree-name-role { color: var(--fg-dim); display: none; font-weight: 400; }
 .tree-c--name { flex: 0 0 max(48px, calc(112px - var(--depth, 0) * 24px)); font-size: 13px; font-weight: 600; }
 .tree-c--role { color: var(--fg-dim); flex: 0 0 64px; font-size: 12px; }
-.tree-c--task { color: var(--fg-dim); flex: 0 0 30px; font-family: var(--mono, monospace); font-size: 11.5px; }
 .tree-c--doing { color: var(--fg-dim); flex: 1 1 0; font-family: var(--mono, monospace); font-size: 12px; }
 .tree-row--ask .tree-c--doing, .tree-row--down .tree-c--doing { color: var(--fg); }
 .tree-c--age { color: var(--fg-dim); flex: 0 0 34px; font-family: var(--mono, monospace); font-size: 12px; text-align: right; }
@@ -48,7 +47,7 @@ button.tree-toggle { cursor: pointer; }
 /* The columns follow the width of the main column, so an open drawer counts. */
 @container main (max-width: 680px) {
   .tree-head { display: none; }
-  .tree-c--role, .tree-c--task, .tree-c--age { display: none; }
+  .tree-c--role, .tree-c--age { display: none; }
   .tree-name-role { display: inline; }
   .tree-indent { flex-basis: 5px; }
   .tree-c--name { flex-basis: max(48px, calc(80px - var(--depth, 0) * 13px)); }
@@ -64,7 +63,6 @@ button.tree-toggle { cursor: pointer; }
   .tree-c--cost { margin-left: auto; }
 }
 .tree--shared-names .tree-c--name { flex-basis: max(64px, calc(176px - var(--depth, 0) * 24px)); }
-.tree--no-task .tree-c--task { display: none; }
 .tree--no-cost .tree-c--cost { display: none; }
 .tree-chip--blocked { background: var(--bg-inset); border-color: var(--line-strong); color: var(--fg); }
 .tree-chip--est { color: var(--fg-dim); }

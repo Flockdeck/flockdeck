@@ -274,11 +274,12 @@ test("a need whose text was replaced for the relay says so", () => {
   assert.equal(attentionOf(m, "nobody").level, "none");
 });
 
-test("all seven kinds of need have a label, and an unknown one is shown as it is", () => {
-  for (const k of ["permission", "ask", "returned", "conflict", "down", "setup", "stale-unread"]) {
+test("the kinds of need have a label, and an unknown one is shown as it is", () => {
+  for (const k of ["permission", "ask", "conflict", "down", "setup", "stale-unread"]) {
     assert.notEqual(needLabel(k), k);
   }
   assert.equal(needLabel("next-kind"), "next-kind");
+  assert.equal(needLabel("returned"), "returned", "a kind from an older desktop is shown as it is");
   assert.equal(needLabel(undefined), "");
   assert.equal(needLabel("toString"), "toString");
 });

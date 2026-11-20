@@ -268,7 +268,6 @@
 .dec-age { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--fg-dim); }
 .dec-line { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .dec-who { font-weight: 600; }
-.dec-task { color: var(--fg-dim); }
 .dec-command { margin: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-inset); font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dec-more, .dec-status { margin: 0; font-size: 12px; color: var(--fg-dim); }
 .dec-status--error { color: var(--exited); }

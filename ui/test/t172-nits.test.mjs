@@ -45,25 +45,25 @@ test("Team: the tabs take arrow keys, Home and End, with one tab stop and a tabp
   const m = await mount(teamView([]));
   try {
     const tabs = m.container.findAll(".team-tab");
-    assert.deepEqual(tabs.map((t) => t.getAttribute("tabindex")), ["0", "-1", "-1"]);
+    assert.deepEqual(tabs.map((t) => t.getAttribute("tabindex")), ["0", "-1"]);
     assert.ok(tabs.every((t) => t.getAttribute("aria-controls") === "team-panel"));
-    assert.equal(m.container.find("#team-panel").getAttribute("aria-labelledby"), "team-tab-tasks");
+    assert.equal(m.container.find("#team-panel").getAttribute("aria-labelledby"), "team-tab-messages");
     tabs[0].keydown("ArrowRight");
     await settle();
-    assert.equal(activeTab(m), "team-tab-messages");
-    assert.equal(m.container.find("#team-panel").getAttribute("aria-labelledby"), "team-tab-messages");
-    m.container.find("#team-tab-messages").keydown("End");
-    await settle();
     assert.equal(activeTab(m), "team-tab-agents");
+    assert.equal(m.container.find("#team-panel").getAttribute("aria-labelledby"), "team-tab-agents");
     m.container.find("#team-tab-agents").keydown("ArrowRight");
     await settle();
-    assert.equal(activeTab(m), "team-tab-tasks", "the arrows wrap");
-    m.container.find("#team-tab-tasks").keydown("ArrowLeft");
+    assert.equal(activeTab(m), "team-tab-messages", "the arrows wrap");
+    m.container.find("#team-tab-messages").keydown("ArrowLeft");
     await settle();
     assert.equal(activeTab(m), "team-tab-agents");
     m.container.find("#team-tab-agents").keydown("Home");
     await settle();
-    assert.equal(activeTab(m), "team-tab-tasks");
+    assert.equal(activeTab(m), "team-tab-messages");
+    m.container.find("#team-tab-messages").keydown("End");
+    await settle();
+    assert.equal(activeTab(m), "team-tab-agents");
   } finally {
     m.done();
   }

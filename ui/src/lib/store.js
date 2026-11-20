@@ -15,7 +15,7 @@
 //   store.send(cmd)                          // a command object; false if not sent
 //   store.watchGraph(root)                   // "" is the project on screen
 //   store.unwatchGraph()
-//   store.watchTeam(root)                    // the Team panel's board and messages
+//   store.watchTeam(root)                    // the Team panel's agents and messages
 //   store.unwatchTeam()
 //   store.watchStructured(id)                // one structured pane, local window only
 //   store.unwatchStructured()
@@ -123,7 +123,6 @@
 //                 the desktop put before a commit, push or pull, and changesBusy
 //                 the action in flight ("commit", "push", "pull", "fetch") or "".
 //                 changesNote is the last notice that came while the panel was open.
-//   taskDetail    the answer to requestTask: { id, req, state, task, error }, or null.
 //                 state is "loading", "ok" (task is the desktop's task view: body,
 //                 notes, owner, branch) or "error". It is for a window on the desk;
 //                 a window through the relay is refused and sends none.
@@ -162,11 +161,11 @@
 //                 to turning it on or off, each with a seq like the ones above.
 //   agentsList    the latest agents answer (every pane in every open project) as
 //                 { items, seq }, or null. A remote window is sent it scrubbed.
-//   team          the picture of the project watchTeam asked for (roster, task
-//                 board, messages) as the desktop sent it plus seq, or null.
+//   team          the picture of the project watchTeam asked for (roster and
+//                 messages) as the desktop sent it plus seq, or null.
 //                 teamGone is { root, error } when that project can no longer be
-//                 read, teamTasks and teamMessages the latest taskList and
-//                 msgList answers, teamResult the latest answer to a command that
+//                 read, teamMessages the latest msgList
+//                 answer, teamResult the latest answer to a command that
 //                 changed something, and teamRefused is true in a remote window,
 //                 which is never sent any of it.
 //   radar         what the version of git came to for the conflict radar, as
@@ -276,10 +275,10 @@ const DESK_SETTINGS = ["keySet", "keyClear", "jevKey", "remotePair", "remoteEnab
 
 const GRAPH_OPS = new Set(["graphSnapshot", "graphWatch", "graphUnwatch"]);
 
-/** TEAM_COMMANDS are the Team panel's: the board, the messages and the watch that
+/** TEAM_COMMANDS are the Team panel's: the messages, the roster commands and the watch that
  *  keeps them current. The desktop refuses them all to a window reached through the
  *  relay (internal/server/teamui.go), so the store does not send them from one. */
-const TEAM_COMMANDS = ["teamSnapshot", "teamWatch", "teamUnwatch", "taskList", "taskGet", "taskAdd", "taskAssign", "taskStatus", "taskNote", "taskBranch", "taskPrune", "msgList", "msgSend", "msgSeen", "teamClose"];
+const TEAM_COMMANDS = ["teamSnapshot", "teamWatch", "teamUnwatch", "msgList", "msgSend", "msgSeen", "teamClose"];
 const TEAM_OPS = new Set(TEAM_COMMANDS.filter((c) => c !== "teamWatch" && c !== "teamUnwatch"));
 
 /** LOAD_MS is how long a request for older messages, an entry's detail or a search is waited on before it is given up. */
@@ -634,9 +633,6 @@ export function createStore(opts) {
           }
         }
         break;
-      case "tasks":
-        if (!snap.remote) set({ teamTasks: { ...msg, seq: ++teamSeq } });
-        break;
       case "messages":
         if (!snap.remote) set({ teamMessages: { ...msg, seq: ++teamSeq } });
         break;
@@ -671,10 +667,6 @@ export function createStore(opts) {
           } else {
             set({ teamResult: { ...msg, seq: ++teamResultSeq } });
           }
-        }
-        if (msg.op === "taskGet" && snap.taskDetail && snap.taskDetail.req === msg.req) {
-          const t = msg.task && typeof msg.task === "object" ? msg.task : null;
-          set({ taskDetail: msg.ok && t && t.id === snap.taskDetail.id ? { ...snap.taskDetail, state: "ok", task: t, error: "" } : { ...snap.taskDetail, state: "error", task: null, error: String(msg.error || "That task could not be read") } });
         }
         if (!msg.ok && msg.op === "structuredWatch" && watchingPane !== null) {
           set({ structuredError: { error: String(msg.error || "") } });
@@ -1047,7 +1039,7 @@ export function createStore(opts) {
       if (snap.hello) sendGraphWatch();
       return true;
     },
-    /** watchTeam asks for the task board and messages of a project, now and whenever
+    /** watchTeam asks for the roster and messages of a project, now and whenever
      *  they change. It replaces the project watched before, and returns false, asking
      *  for nothing, in a remote window. */
     watchTeam(root) {
@@ -1063,7 +1055,7 @@ export function createStore(opts) {
     unwatchTeam() {
       if (watchingTeam !== null && watchSent()) socket.send({ cmd: "teamUnwatch" });
       watchingTeam = null;
-      if (snap.team || snap.teamTasks || snap.teamMessages) set({ team: null, teamTasks: null, teamMessages: null });
+      if (snap.team || snap.teamMessages) set({ team: null, teamMessages: null });
     },
     /** watchChangesTeam asks for the branches of a project, now and whenever they change.
      *  It replaces the project watched before, and returns false, asking for nothing, in a remote window. */
@@ -1217,19 +1209,6 @@ export function createStore(opts) {
       set({ details: items });
       guardDetail(entry);
       return true;
-    },
-    /** requestTask asks the desktop for one task of the project on screen: its
-     *  text, owner, notes and branch. It returns false when nothing was asked
-     *  (a window through the relay, no hello, no project, or the socket is down). */
-    requestTask(id) {
-      if (!id || typeof id !== "string" || snap.remote || !snap.hello || !snap.graph) return false;
-      const req = "t" + ++reqSeq;
-      if (!socket.send({ cmd: "taskGet", id, root: snap.graph.root, req })) return false;
-      set({ taskDetail: { id, req, state: "loading", task: null, error: "" } });
-      return true;
-    },
-    clearTask() {
-      if (snap.taskDetail) set({ taskDetail: null });
     },
     /** requestChanges asks the desktop what has changed in the working tree at
      *  path (a pane's directory). follow is a re-read the panel makes itself. */

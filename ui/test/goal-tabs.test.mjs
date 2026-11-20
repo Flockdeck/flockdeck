@@ -156,7 +156,7 @@ test("a goal archived in one project stays archived after a change made in anoth
   assert.deepEqual(back.archived.map((t) => t.id), ["t1"]);
 });
 
-test("a goal started for a task is labelled with the task's title, and the tooltip has the id", () => {
+test("a goal tab is labelled with the goal text, whatever board task the push names", () => {
   const model = buildGraphModel({
     type: "graph",
     nodes: [node("m1", { task: { id: "T4", title: "Limiter middleware" } }), node("m2")],
@@ -167,9 +167,9 @@ test("a goal started for a task is labelled with the task's title, and the toolt
     solo: [],
   });
   const [a, b] = goalTabsOf(model, emptyTabs()).tabs;
-  assert.equal(a.label, "Limiter middleware");
-  assert.equal(a.title, "T4 · Limiter middleware · Add rate limiting");
-  assert.equal(b.label, "T9", "no title and no goal: the id");
+  assert.equal(a.label, "Add rate limiting");
+  assert.equal(a.title, "Add rate limiting");
+  assert.equal(b.label, "Goal", "no goal: the tab is called Goal");
   const named = goalTabsOf(model, { names: { t1: "Mine" }, order: [], archived: [] }).tabs[0];
   assert.equal(named.label, "Mine", "the person's name wins");
 });

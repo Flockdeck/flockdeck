@@ -59,7 +59,7 @@ const slowdowns = opt("slowdown", "1,4").split(",").map(Number);
 const repeat = Number(opt("repeat", "3"));
 const only = opt("only", ""); // a fixture number, to run one
 const shotDir = opt("shot", "");
-const shotView = opt("shot-view", ""); // a view of the strip's switch to choose first: board, changes, replay
+const shotView = opt("shot-view", ""); // a view of the strip's switch to choose first: changes, replay
 const shotSize = opt("shot-size", "1440x900").split("x").map(Number);
 const shotResize = Number(args[args.indexOf("--shot-resize") + 1]) || 0; // with --shot-open: press Shift+Left on the drawer's border this many times
 const shotLight = args.includes("--shot-light"); // draw the light theme instead of the dark one
@@ -130,7 +130,8 @@ function tempDir(prefix) {
 const WORDS = {
   permission: "asks to run a command",
   ask: "asks a question",
-  returned: "task returned from review",
+  // The desktop still sends this kind until the board leaves the API. The page no longer knows it and shows the kind as it is.
+  returned: "returned",
   conflict: "files overlap",
   "stale-unread": "has unread mail",
 };
@@ -372,7 +373,7 @@ async function screenshot(page, file) {
     const push = (edit) => page.eval(`(() => { const g = JSON.parse(JSON.stringify(window.__graph)); (${edit})(g); window.__graph = g; window.__ws.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(g) })); })()`);
     await push(`(g) => { const h = g.nodes.filter((n) => n.parent); const t = g.teams[0]; if (h[0]) t.needs = (t.needs || []).concat([{ id: "ask:" + h[0].pane, kind: "ask", pane: h[0].pane, time: new Date().toISOString(), text: "which flag store should T2 use?" }]); if (h[1]) h[1].status = "exited"; if (h[1] && h[2]) g.edges.push({ kind: "message", from: h[1].pane, to: h[2].pane, id: 9001, time: new Date().toISOString(), text: "T3 is ready for review", delivery: "queued" }); }`);
     await sleep(100);
-    await push(`(g) => { for (const e of g.edges) if (e.id === 9001) e.delivery = "read"; const h = g.nodes.filter((n) => n.parent); if (h[3]) h[3].task = { id: "T9", title: "x", state: "in-review" }; }`);
+    await push(`(g) => { for (const e of g.edges) if (e.id === 9001) e.delivery = "read"; const h = g.nodes.filter((n) => n.parent); }`);
     await sleep(200);
   }
   if (shotOpen) await page.eval(`(() => { const r = document.querySelector(".tree-row"); if (r) r.click(); })()`);
@@ -428,7 +429,7 @@ async function screenshot(page, file) {
 // The decision blocks draw four kinds of item (ui/src/graph/DecisionBlock.js), with these heads.
 const HEADS = { permission: "Permission", ask: "Question", conflict: "Files overlap", down: "Down" };
 // The chip a row carries for an item of each kind, in the words of ui/src/graph/chips.js.
-const CHIP_WORDS = { permission: "Permission", ask: "Question", returned: "Returned", down: "Down" };
+const CHIP_WORDS = { permission: "Permission", ask: "Question", down: "Down" };
 
 function fixtureChecks(ex, seen) {
   const results = [];
