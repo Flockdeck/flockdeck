@@ -559,8 +559,6 @@ type Workspace struct {
 	// renameTrails are bursts of renames waiting to be told, and renameNotify is who is told (panelabel.go). Guarded by mu.
 	renameTrails map[string]*renameTrail
 	renameNotify func(RenameInfo)
-	// tasks is the task boards of the open projects; see tasks.go.
-	tasks taskState
 
 	selfExe     string
 	spawnCmd    string

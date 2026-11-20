@@ -109,7 +109,7 @@ func TestMCPEndpointsRefuseEveryTokenButAPaneToken(t *testing.T) {
 		}
 	}
 	// A pane's token is good for these two endpoints and no other.
-	for _, path := range []string{"/msg", "/team", "/inbox", "/spawn", "/close", "/task", "/pane-name"} {
+	for _, path := range []string{"/msg", "/team", "/inbox", "/spawn", "/close", "/pane-name"} {
 		code, _ := rawMCP(t, srv, path, a, `{"pane":"pA","token":"`+a+`"}`)
 		if code == http.StatusOK {
 			t.Errorf("a pane token worked on %s", path)
@@ -332,7 +332,7 @@ func TestMCPSpawnActsAsThePaneOfTheTokenAndMirrorsTheCLI(t *testing.T) {
 		g.Branch != "feat/x" || !g.Split || g.Agent != "claude" || g.Model != "m" || g.Ctx == nil {
 		t.Errorf("first request = %+v", g)
 	}
-	if g.Shell || g.Baton != "" || g.TaskID != "" || g.Record || g.BatonElsewhere || g.Token != "" {
+	if g.Shell || g.Baton != "" || g.Record || g.BatonElsewhere || g.Token != "" {
 		t.Errorf("a field the tool does not offer was set: %+v", g)
 	}
 	if seen[1].Parent != "pB" || !seen[1].NoWorktree {

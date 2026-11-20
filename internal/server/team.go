@@ -9,12 +9,12 @@ import (
 )
 
 // This file is the desktop side of `flockdeck team`, `flockdeck msg`,
-// `flockdeck inbox` and `flockdeck task`. Each request names the pane it comes from, and the
+// and `flockdeck inbox`. Each request names the pane it comes from, and the
 // workspace refuses one whose pane is not open; see workspace.Roster. Every
 // handler runs on the workspace goroutine, like the spawn and close handlers.
 
 // installTeamHandlers lets a pane list its project's agents, exchange messages
-// with them and use the project's task board.
+// with them.
 func (s *Server) installTeamHandlers() {
 	s.ws.SetRenameNotifier(func(r workspace.RenameInfo) { s.noticeDesk(renameNotice(r), false) })
 	hookSrv := s.ws.HookServer()
@@ -80,19 +80,6 @@ func (s *Server) installTeamHandlers() {
 			return hooks.PaneNameResult{}, errShuttingDown
 		}
 		s.Wake()
-		return out.res, out.err
-	})
-	hookSrv.SetTaskHandler(func(req hooks.TaskRequest) (hooks.TaskResult, error) {
-		out, ok := ask(s, func() outcome[hooks.TaskResult] {
-			r, err := s.ws.Task(req)
-			return outcome[hooks.TaskResult]{r, err}
-		})
-		if !ok {
-			return hooks.TaskResult{}, errShuttingDown
-		}
-		if req.Op != hooks.TaskList && req.Op != hooks.TaskShow {
-			s.Wake()
-		}
 		return out.res, out.err
 	})
 }

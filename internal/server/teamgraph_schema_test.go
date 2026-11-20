@@ -53,7 +53,7 @@ func rawGraph(t *testing.T, e *graphEnv) []byte {
 	}
 }
 
-// A realistic graph, with a prompt, a task, a message and a solo pane, validates
+// A realistic graph, with a prompt, a message and a solo pane, validates
 // against the schema.
 func TestGraphMatchesThePublishedSchema(t *testing.T) {
 	schema := loadGraphSchema(t)
@@ -61,9 +61,6 @@ func TestGraphMatchesThePublishedSchema(t *testing.T) {
 	hookSrv := e.ws.HookServer()
 	api, token := hookSrv.BaseURL(), hookSrv.Token()
 	if _, err := hooks.Msg(api, token, e.dev, "manager", "need a decision"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := hooks.Task(api, token, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "Build it"}); err != nil {
 		t.Fatal(err)
 	}
 	ask(e.srv, func() bool {
