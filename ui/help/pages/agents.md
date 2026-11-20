@@ -48,7 +48,7 @@ so.
 
 ## Structured agents
 
-> Direction (27 Oct 2026, updated 6 Nov 2026): new Claude Code and opencode panes start structured. The shell inbox, `flockdeck msg` and typed wake are the mail routes of terminal panes, which stay as the opt-out and for agents with no structured route. A structured pane sends with `send_message`, looks at the team with `list_peers`, and gets mail as prompts. The task board is a planned removal. See docs/acp-direction.md in the repository.
+> Direction (27 Oct 2026, updated 6 Nov 2026): new Claude Code and opencode panes start structured. The shell inbox, `flockdeck msg` and typed wake are the mail routes of terminal panes, which stay as the opt-out and for agents with no structured route. A structured pane sends with `send_message`, looks at the team with `list_peers`, and gets mail as prompts. The task board is no longer shown or taught and is being removed. See docs/acp-direction.md in the repository.
 
 A structured agent is one Flockdeck talks to over the Agent Client Protocol
 instead of in a terminal. Its pane has no screen: the drawer
@@ -421,13 +421,12 @@ The briefing follows those limits. A pane in a role that may start nothing, such
 or `reviewer`, gets no section on starting agents. A pane in a role with `spawns` gets
 examples that name those roles, such as `flockdeck spawn -role worker -worktree <branch>
 "<task>"`, and is told to use the pane id that `spawn` prints, or `flockdeck team -json`
-shows, when it assigns a task or sends a message, because pane names are shared.
+shows, when it hands out work or sends a message, because pane names are shared.
 
 The pane is briefed for its role: the briefing gains a "Your role" section with the
 role's text (and, for a role that may start others, the ids of every role in the catalog), and the pane's environment
 carries `FLOCKDECK_ROLE`. The role is saved with the layout, so a restored pane is
-briefed for the same job. Agents in a project can see each other, message each other and
-share a task board (see below).
+briefed for the same job. Agents in a project can see each other and message each other.
 
 A role may name an `agent` and a `model`, or a `tier` (`small`, `mid` or `top`) in
 place of a model. They apply only to a spawn that names neither `-agent` nor
@@ -516,10 +515,10 @@ then starts the rest. With no `manager` role in the catalog the dialog says so a
 
 Given a goal, a manager works through it without being asked at each step:
 
-1. It breaks the goal into tasks and puts them on the task board, starting a `planner`
+1. It breaks the goal into steps and keeps its own list of them, starting a `planner`
    first when the goal is more than one obvious change.
 2. It starts a `worker` for each task with `spawn -role worker`, so each is given a branch
-   of its own, and assigns the task to it. Planners and reviewers read and share the
+   of its own, and puts the whole assignment in the helper's task: the title, the details, the branch and who it reports to. Planners and reviewers read and share the
    manager's checkout. Every agent it starts for one task gets the same
    `-tab "<task title>"`, so the planner, worker, reviewer and tester for a task share one
    tab named after it, and another task gets another tab. The tab is forgotten when Flockdeck
@@ -534,12 +533,12 @@ Given a goal, a manager works through it without being asked at each step:
    inside its turn with `inbox -wait 90s` (90 seconds stays inside the 120 second limit of an
    agent's shell command). The other roles arm the stream too, and stop once they have reported.
    Flockdeck writes to the manager's inbox when a
-   helper sends a message, exits, or finishes a turn and stays idle, and when a task is
-   blocked or ready for review.
+   helper sends a message, exits, or finishes a turn and stays idle. A worker tells its
+   reviewer and the manager that its change is ready, or blocked, with a message.
 4. It starts a `reviewer`, and a `tester` if the change needs one, on each worker's
-   branch, moves a task to `done` when the verdict is good, and sends work that needs
+   branch, marks the step done in its list when the verdict is good, and sends work that needs
    changes back.
-5. It closes a task's helpers when the task is done, which also removes the task's tab,
+5. It closes a step's helpers when it is done, which also removes the step's tab,
    and reports to you: what is done and on which branches, what is blocked, and what it
    needs you to decide.
 
@@ -587,32 +586,12 @@ write to the manager when they are blocked. Planners, workers, reviewers, tester
 agents also send their final report to the manager with SendMessage, because the
 manager cannot read their panes; it is still their last message too.
 
-### The task board
-
-Each project has one task board, which every agent in it reaches with `flockdeck task`
-whatever worktree it works in. A task has a title, a body, an owner role and pane, a state, a
-branch, an optional baton id for context and a thread of notes. A task points at a baton and
-does not replace it: a baton stays the handoff document it was written as. The states, the
-table of who may move a task where, the messages a change sends and how the board is stored
-are in [The command line](#cli).
-
-The built-in roles use it this way. The planner adds a task for each step of a plan. The
-manager assigns them to the workers it starts, and moves a task to `done` once a reviewer
-says the change is good. A worker moves its task to `in-progress` when it starts, sets the
-branch, and moves it to `in-review` when the change is committed, which messages the
-reviewers and testers. A reviewer or tester reads a task in `in-review` and either adds a
-note and tells the manager, or moves it back to `in-progress` with a note that says why,
-which messages the worker. Every agent's briefing has a "Task board" section with the
-commands and a snapshot of the counts for that pane, such as "2 tasks assigned to you,
-1 in review", or "2 tasks for your role, none claimed yet" for tasks assigned to a role that
-no pane has started.
-
 ### The Team panel
 
-[[action:team]] opens a sheet for the project on screen, with three tabs: Tasks, Messages and
+[[action:team]] opens a sheet for the project on screen, with two tabs: Messages and
 Agents. It shows what the command line shows, and lets you steer from the window. It updates as
-the team works: a task that moves, a message that arrives and a pane that starts, stops or
-changes status appear without reopening it, and an open task, the text you are typing and your
+the team works: a message that arrives and a pane that starts, stops or
+changes status appear without reopening it, and the text you are typing and your
 place in the list stay as they were.
 
 **Agents** lists every agent pane of the project with its name, role, what it is doing and how
@@ -621,22 +600,6 @@ many messages it has not read. The Team view shows the rest of a pane's detail. 
 first, and each pane is checked again as it closes, so one that has started working since the
 list was drawn is left open. A pane locked against closing keeps its button disabled. To start
 an agent, use the agent picker; the sheet has no button for it.
-
-**Tasks** is the board, one column for each of planned, assigned, in progress, in review and
-done. In a window narrower than 900 pixels the columns are one list, grouped by state. Blocked and
-cancelled tasks are behind a button. Each card shows the id, title, who the task is for, the
-branch and the number of notes; the arrow keys move between cards and Enter opens one. Open a task
-to read its details, notes and history and to assign it to a role or a pane, set its branch, add a
-note, or move it. **Move** offers only the moves the rules allow you for that task, and a move that
-undoes progress needs a note in the note box. **Add task** adds one, and **Prune finished…**
-removes done and cancelled tasks last changed over 30 days ago.
-
-You act as the manager, whether or not a pane has that role, and as no pane: a task you add or a
-note you write shows **you** as its author, and the agents are told it was the user. The
-notices are the ones a manager pane's change would send, so an agent hears when a task is assigned
-to it, goes to review, is blocked or done, or gets a note. Agents see you as `the user (at the
-window)`, in notices, `flockdeck task show` and `flockdeck inbox`; an agent that names itself `the user`, `you`
-or `flockdeck` is shown as `(agent) the user`, so no agent can sign as you.
 
 **Messages** lists the project's messages, newest first, with sender, recipient, time, text and
 whether the recipient has read it. The filter narrows them to a pane or a role. Message text is
@@ -648,7 +611,7 @@ seen** sets only your own mark and the count on the tab; the agent's inbox and i
 are unchanged.
 
 The panel works on the machine Flockdeck runs on. A window reached through the relay is refused
-its commands. A board of more than 300 open tasks lists the newest 300, with a button for the rest.
+its commands.
 
 ## Routing
 
