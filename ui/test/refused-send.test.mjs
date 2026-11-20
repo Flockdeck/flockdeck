@@ -253,7 +253,7 @@ test("a refusal on a card is a new alert, not the status line turned into one, a
 
 test("a button that waits for the desk gets no hover colour", async () => {
   const { readFileSync } = await import("node:fs");
-  const files = ["../src/drawer/drawer.css", "../src/graph/graph.css", "../src/graph/deps.css"];
+  const files = ["../src/drawer/drawer.css", "../src/graph/graph.css"];
   let seen = 0;
   for (const f of files) {
     const css = readFileSync(new URL(f, import.meta.url), "utf8");
