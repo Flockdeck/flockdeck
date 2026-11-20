@@ -59,7 +59,7 @@ table, run `go test ./ui/help -run TestKeysDocShortcuts -update`.
 | `Ctrl+Shift+A` | All agents across projects |
 | Command palette | Close finished panes — idle agents and cleanly exited panes, in every open project |
 | Command palette | Start a team — a manager agent that starts the rest |
-| `Ctrl+Shift+M` | Team — this project's roster, task board and messages |
+| `Ctrl+Shift+M` | Team — this project's agents and messages |
 | Command palette | API keys… |
 
 ## Git
