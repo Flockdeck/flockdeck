@@ -98,22 +98,22 @@ func TestRelayPassListHoldsWhatAPhoneNeeds(t *testing.T) {
 
 // A team result reaches a relay window only as the refusal of a team command.
 func TestRelayTeamResultIsOnlyTheRefusal(t *testing.T) {
-	if got := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Req: "r", Op: "taskList", OK: true, Pane: planted})); got != nil {
+	if got := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Req: "r", Op: "msgList", OK: true, Pane: planted})); got != nil {
 		t.Errorf("an answer with data was sent: %s", got)
 	}
-	if got := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Req: "r", Op: "taskList", OK: true, Error: "also an error", Pane: planted})); got != nil {
+	if got := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Req: "r", Op: "msgList", OK: true, Error: "also an error", Pane: planted})); got != nil {
 		t.Errorf("an answer that says ok was sent: %s", got)
 	}
-	if out := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Op: "taskAdd", Error: "failed " + relaySecrets[0]})); len(relayLeaks(out)) > 0 {
+	if out := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Op: "msgSend", Error: "failed " + relaySecrets[0]})); len(relayLeaks(out)) > 0 {
 		t.Errorf("the refusal holds a secret: %s", out)
 	}
-	out := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Req: "r", Op: "taskAdd", Error: teamDeskOnly, Code: teamDeskOnlyCode,
+	out := scrubForRemote(mustJSON(t, teamResultMsg{Type: "teamResult", Req: "r", Op: "msgSend", Error: teamDeskOnly, Code: teamDeskOnlyCode,
 		Warning: planted, Skipped: []string{planted}, Pane: planted}))
 	if bytes.Contains(out, []byte(planted)) {
 		t.Errorf("the refusal holds the marker: %s", out)
 	}
 	var back teamResultMsg
-	if err := json.Unmarshal(out, &back); err != nil || back.OK || back.Req != "r" || back.Op != "taskAdd" || back.Error != teamDeskOnly || back.Code != teamDeskOnlyCode {
+	if err := json.Unmarshal(out, &back); err != nil || back.OK || back.Req != "r" || back.Op != "msgSend" || back.Error != teamDeskOnly || back.Code != teamDeskOnlyCode {
 		t.Errorf("refusal = %+v, %v", back, err)
 	}
 	if scrubForRemote([]byte(`{"type":"teamResult","ok":false}`)) != nil {
@@ -384,7 +384,7 @@ func TestRelayRedactsASecretSplitByAFormatCharacter(t *testing.T) {
 			for name, raw := range map[string][]byte{
 				"notice":           mustJSON(t, noticeMsg{Type: "notice", Text: "failed with " + hidden, Error: true}),
 				"batonError":       mustJSON(t, batonErrorMsg{Type: "batonError", PaneID: "p", Req: "r", Cmd: "saveBaton", Error: "bad " + hidden}),
-				"teamResult":       mustJSON(t, teamResultMsg{Type: "teamResult", Op: "taskAdd", Error: "failed " + hidden}),
+				"teamResult":       mustJSON(t, teamResultMsg{Type: "teamResult", Op: "msgSend", Error: "failed " + hidden}),
 				"permissionAnswer": mustJSON(t, permissionAnswerMsg{Type: "permissionAnswer", Req: "r", ID: "p", Error: "no " + hidden}),
 			} {
 				out := scrubForRemote(raw)

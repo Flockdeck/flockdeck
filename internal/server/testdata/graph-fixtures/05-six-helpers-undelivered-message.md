@@ -12,10 +12,10 @@ The team is a manager and 6 helpers. The graph is judged at 2026-10-21T09:00:00Z
 ## The other helpers
 
 - copy (bcaec151): working (Edit onboarding/welcome.md)
-- auth (e8918e34): idle, its task "Magic link sign-in" is in review and waits on a reviewer
+- auth (e8918e34): idle, nothing owed
 - tests (2023df34): idle, nothing owed
 - icons (77843dc7): exited cleanly
-- i18n (a2153c58): idle, its task "Extract the new strings" is blocked: waiting on the translation vendor's key format
+- i18n (a2153c58): idle, nothing owed
 
 ## The message
 

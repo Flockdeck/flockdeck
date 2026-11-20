@@ -19,16 +19,13 @@
       ],
       "goal": "Ship 06-rate-limiting-tree-home",
       "started": "2026-10-21T07:00:00Z",
-      "spendUSD": 17.5,
       "caps": [
         {
           "pane": "683601e3",
-          "used": 8,
           "max": 8
         },
         {
           "pane": "dc608d0f",
-          "used": 2,
           "max": 8
         }
       ],
@@ -83,7 +80,6 @@
         "02f43567",
         "5caf410e"
       ],
-      "depth": 0,
       "team": "683601e3",
       "waitingOn": {
         "kind": "helpers",
@@ -98,9 +94,7 @@
       "activity": "working",
       "since": "2026-10-21T08:20:00Z",
       "branch": "main",
-      "spendUSD": 6.1,
-      "below": 8,
-      "needYou": 4
+      "spendUSD": 6.1
     },
     {
       "pane": "dc608d0f",
@@ -109,7 +103,6 @@
         "b5377bc4",
         "d7fa6ec5"
       ],
-      "depth": 1,
       "team": "683601e3",
       "waitingOn": {
         "kind": "user",
@@ -124,13 +117,11 @@
       "since": "2026-10-21T08:58:00Z",
       "branch": "work/api",
       "unread": 1,
-      "spendUSD": 3.82,
-      "below": 2
+      "spendUSD": 3.82
     },
     {
       "pane": "b5377bc4",
       "parent": "dc608d0f",
-      "depth": 2,
       "team": "683601e3",
       "waitingOn": {
         "kind": "none"
@@ -151,7 +142,6 @@
     {
       "pane": "d7fa6ec5",
       "parent": "dc608d0f",
-      "depth": 2,
       "team": "683601e3",
       "waitingOn": {
         "kind": "none"
@@ -171,7 +161,6 @@
     {
       "pane": "4a6766e4",
       "parent": "683601e3",
-      "depth": 1,
       "team": "683601e3",
       "waitingOn": {
         "kind": "user",
@@ -190,12 +179,9 @@
     {
       "pane": "a45592cb",
       "parent": "683601e3",
-      "depth": 1,
       "team": "683601e3",
       "waitingOn": {
-        "kind": "reviewer",
-        "text": "T1 is in review by reviewer",
-        "ref": "T1"
+        "kind": "none"
       },
       "kind": "terminal",
       "name": "cfg",
@@ -205,17 +191,11 @@
       "activity": "idle",
       "since": "2026-10-21T08:57:00Z",
       "branch": "work/cfg",
-      "task": {
-        "id": "T1",
-        "title": "Config flags",
-        "state": "in-review"
-      },
       "spendUSD": 1.35
     },
     {
       "pane": "9a1d60ea",
       "parent": "683601e3",
-      "depth": 1,
       "team": "683601e3",
       "waitingOn": {
         "kind": "none"
@@ -235,7 +215,6 @@
     {
       "pane": "02f43567",
       "parent": "683601e3",
-      "depth": 1,
       "team": "683601e3",
       "waitingOn": {
         "kind": "none"
@@ -250,13 +229,11 @@
       "live": "Bash go build ./store/...",
       "branch": "work/cdx",
       "spendUSD": 1.5,
-      "lastOutput": "2026-10-21T08:48:00Z",
-      "stuck": true
+      "lastOutput": "2026-10-21T08:48:00Z"
     },
     {
       "pane": "5caf410e",
       "parent": "683601e3",
-      "depth": 1,
       "team": "683601e3",
       "waitingOn": {
         "kind": "down",

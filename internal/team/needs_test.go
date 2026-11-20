@@ -10,9 +10,9 @@ import (
 
 var t0 = time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 
-func needsFor(panes []GraphPane, tasks []GraphTask, cf []PaneConflict, mv []TaskMove) map[string][]NeedsItem {
+func needsFor(panes []GraphPane, cf []PaneConflict) map[string][]NeedsItem {
 	out := map[string][]NeedsItem{}
-	for k, v := range NeedsYou(BuildGraph(panes, tasks), panes, tasks, cf, mv, t0) {
+	for k, v := range NeedsYou(BuildGraph(panes), panes, cf, t0) {
 		out[k] = v.Items
 	}
 	return out
@@ -41,7 +41,7 @@ func TestNeedsPromptKinds(t *testing.T) {
 	ps[2].Activity, ps[2].HasPrompt, ps[2].PromptText, ps[2].PromptKind = "blocked", true, "rm -rf build", PromptPermission
 	ps[2].StatusSince = t0.Add(-time.Hour)
 
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if want := []string{"permission:b", "ask:a"}; !reflect.DeepEqual(kinds(got), want) {
 		t.Fatalf("items = %v, want %v (longest waiting first)", kinds(got), want)
 	}
@@ -50,31 +50,10 @@ func TestNeedsPromptKinds(t *testing.T) {
 	}
 }
 
-func TestNeedsReturned(t *testing.T) {
-	ps := team2()
-	tasks := []GraphTask{
-		{ID: "T1", State: "in-progress", OwnerPane: "a"},
-		{ID: "T2", State: "in-progress", OwnerPane: "b"},
-		{ID: "T3", State: "in-review", OwnerPane: "b"},
-		{ID: "T4", State: "in-progress", OwnerPane: "b"},
-	}
-	mv := []TaskMove{
-		{Task: "T1", From: "in-review", To: "in-progress", Time: t0.Add(-time.Hour), Note: "tests missing"},
-		{Task: "T1", From: "in-review", To: "in-progress", Time: t0.Add(-2 * time.Hour), Note: "older"},
-		{Task: "T2", From: "in-review", To: "in-progress", Time: t0.Add(-25 * time.Hour), Note: "too old"},
-		{Task: "T3", From: "in-review", To: "in-progress", Time: t0.Add(-time.Hour), Note: "back in review since"},
-		{Task: "T4", From: "blocked", To: "in-progress", Time: t0.Add(-time.Hour), Note: "not from review"},
-	}
-	got := needsFor(ps, tasks, nil, mv)["m"]
-	if len(got) != 1 || got[0].ID != "returned:T1" || got[0].Pane != "a" || got[0].Task != "T1" || got[0].Text != "tests missing" {
-		t.Errorf("items = %+v", got)
-	}
-}
-
 func TestNeedsConflictText(t *testing.T) {
 	ps := team2()
 	paths := []string{"a.go", "b.go", "c.go", "d.go", "e.go", "f.go", "g.go"}
-	got := needsFor(ps, nil, []PaneConflict{{A: "b", B: "a", Paths: paths}}, nil)["m"]
+	got := needsFor(ps, []PaneConflict{{A: "b", B: "a", Paths: paths}})["m"]
 	if len(got) != 1 || got[0].Kind != NeedConflict || got[0].Pane != "a" || got[0].Other != "b" {
 		t.Fatalf("items = %+v", got)
 	}
@@ -82,7 +61,7 @@ func TestNeedsConflictText(t *testing.T) {
 		t.Errorf("text = %q, want %q", got[0].Text, want)
 	}
 	// The id does not depend on which side the radar listed first.
-	swapped := needsFor(ps, nil, []PaneConflict{{A: "a", B: "b", Paths: paths}}, nil)["m"]
+	swapped := needsFor(ps, []PaneConflict{{A: "a", B: "b", Paths: paths}})["m"]
 	if swapped[0].ID != got[0].ID {
 		t.Errorf("ids differ: %q and %q", swapped[0].ID, got[0].ID)
 	}
@@ -95,7 +74,7 @@ func TestNeedsDown(t *testing.T) {
 	ps = append(ps, pane("c", "m", "worker", "failed"))
 	ps[3].Failed, ps[3].Exited = true, true
 
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if want := []string{"down:a", "down:c"}; !reflect.DeepEqual(kinds(got), want) {
 		t.Fatalf("items = %v, want %v (a clean exit is not listed)", kinds(got), want)
 	}
@@ -111,7 +90,7 @@ func TestNeedsStaleUnread(t *testing.T) {
 	ps = append(ps, pane("c", "m", "worker", "working"))
 	ps[3].Unread, ps[3].UnreadMail, ps[3].UnreadSince = 1, 1, t0.Add(-time.Hour)
 
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if len(got) != 1 || got[0].ID != "stale-unread:a" || got[0].Text != "2 unread" {
 		t.Errorf("items = %+v, want only the idle pane unread for over half an hour", got)
 	}
@@ -124,7 +103,7 @@ func TestStaleUnreadOfSeveralPanesIsOneItem(t *testing.T) {
 		p.Unread, p.UnreadMail, p.UnreadSince = 10, 10, t0.Add(-time.Duration(mins)*time.Minute)
 		ps = append(ps, p)
 	}
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if len(got) != 1 || got[0].ID != "stale-unread:w1" || got[0].Text != "3 agents, 30 unread" {
 		t.Errorf("items = %+v, want one item for the oldest pane counting all three", got)
 	}
@@ -133,7 +112,7 @@ func TestStaleUnreadOfSeveralPanesIsOneItem(t *testing.T) {
 func TestMailOfFlockdeckAloneIsNotStale(t *testing.T) {
 	ps := team2()
 	ps[1].Unread, ps[1].UnreadSince = 5, t0.Add(-time.Hour) // UnreadMail is 0: all five are notices
-	if got := needsFor(ps, nil, nil, nil); len(got) != 0 {
+	if got := needsFor(ps, nil); len(got) != 0 {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -152,12 +131,10 @@ func TestNeedsOrder(t *testing.T) {
 	ps[2].Failed, ps[2].Exited = true, true
 	ps[3].HasPrompt, ps[3].PromptKind, ps[3].StatusSince = true, PromptAsk, t0.Add(-time.Minute)
 	ps[4].HasPrompt, ps[4].PromptKind, ps[4].StatusSince = true, PromptPermission, t0.Add(-time.Hour)
-	tasks := []GraphTask{{ID: "T9", State: "in-progress", OwnerPane: "ret"}}
-	mv := []TaskMove{{Task: "T9", From: "in-review", To: "in-progress", Time: t0.Add(-time.Hour)}}
 	cf := []PaneConflict{{A: "x", B: "ret", Paths: []string{"p"}}}
 
-	got := kinds(needsFor(ps, tasks, cf, mv)["m"])
-	want := []string{"permission:perm", "ask:ask", "returned:ret", "conflict:ret", "down:down", "stale-unread:unread"}
+	got := kinds(needsFor(ps, cf)["m"])
+	want := []string{"permission:perm", "ask:ask", "conflict:ret", "down:down", "stale-unread:unread"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("order = %v, want %v", got, want)
 	}
@@ -167,11 +144,11 @@ func TestNeedsIDsStable(t *testing.T) {
 	ps := team2()
 	ps[1].Activity, ps[1].HasPrompt, ps[1].PromptText = "waiting", true, "ok?"
 	ps[2].Failed, ps[2].Exited = true, true
-	first := needsFor(ps, nil, nil, nil)["m"]
+	first := needsFor(ps, nil)["m"]
 
 	// Later, with the wait longer and the text changed, the ids hold.
 	ps[1].PromptText = "ok? really?"
-	second := NeedsYou(BuildGraph(ps, nil), ps, nil, nil, nil, t0.Add(time.Hour))["m"].Items
+	second := NeedsYou(BuildGraph(ps), ps, nil, t0.Add(time.Hour))["m"].Items
 	if len(first) != 2 || len(second) != 2 {
 		t.Fatalf("items = %+v, %+v", first, second)
 	}
@@ -190,7 +167,7 @@ func TestNeedsBounded(t *testing.T) {
 		p.StatusSince = t0.Add(-time.Duration(i) * time.Minute)
 		ps = append(ps, p)
 	}
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if len(got) != MaxNeeds {
 		t.Fatalf("len = %d, want %d", len(got), MaxNeeds)
 	}
@@ -208,14 +185,14 @@ func TestNeedsPerTeamAndSolo(t *testing.T) {
 		pane("solo", "", "", "failed"),
 	}
 	ps[1].Failed, ps[3].Failed = true, true
-	got := needsFor(ps, nil, nil, nil)
+	got := needsFor(ps, nil)
 	if len(got["m1"]) != 1 || len(got[""]) != 1 || len(got["m2"]) != 0 {
 		t.Errorf("got %+v", got)
 	}
 }
 
-func rawNeeds(panes []GraphPane, tasks []GraphTask, cf []PaneConflict, mv []TaskMove) map[string]TeamNeeds {
-	return NeedsYou(BuildGraph(panes, tasks), panes, tasks, cf, mv, t0)
+func rawNeeds(panes []GraphPane, cf []PaneConflict) map[string]TeamNeeds {
+	return NeedsYou(BuildGraph(panes), panes, cf, t0)
 }
 
 func TestNeedsConflictInBothTeams(t *testing.T) {
@@ -225,7 +202,7 @@ func TestNeedsConflictInBothTeams(t *testing.T) {
 		pane("solo", "", "", "idle"),
 	}
 	cf := []PaneConflict{{A: "b", B: "a", Paths: []string{"x.go"}}, {A: "a", B: "b", Paths: []string{"x.go"}}}
-	got := needsFor(ps, nil, cf, nil)
+	got := needsFor(ps, cf)
 	if len(got["m1"]) != 1 || len(got["m2"]) != 1 || got["m1"][0].ID != got["m2"][0].ID {
 		t.Fatalf("got %+v, want one item with one id in both teams (and the repeated pair listed once)", got)
 	}
@@ -234,13 +211,13 @@ func TestNeedsConflictInBothTeams(t *testing.T) {
 	}
 
 	// With a solo pane the item is in its team and the solo list.
-	got = needsFor(ps, nil, []PaneConflict{{A: "solo", B: "a", Paths: []string{"y"}}}, nil)
+	got = needsFor(ps, []PaneConflict{{A: "solo", B: "a", Paths: []string{"y"}}})
 	if len(got["m1"]) != 1 || len(got[""]) != 1 || len(got["m2"]) != 0 {
 		t.Errorf("got %+v", got)
 	}
 	// Both panes in one team: listed once.
 	ps2 := team2()
-	got = needsFor(ps2, nil, []PaneConflict{{A: "a", B: "b"}}, nil)
+	got = needsFor(ps2, []PaneConflict{{A: "a", B: "b"}})
 	if len(got["m"]) != 1 {
 		t.Errorf("same-team conflict listed %d times", len(got["m"]))
 	}
@@ -248,11 +225,11 @@ func TestNeedsConflictInBothTeams(t *testing.T) {
 
 func TestNeedsConflictPaneMissing(t *testing.T) {
 	ps := team2()
-	got := needsFor(ps, nil, []PaneConflict{{A: "gone", B: "a", Paths: []string{"x"}}}, nil)
+	got := needsFor(ps, []PaneConflict{{A: "gone", B: "a", Paths: []string{"x"}}})
 	if len(got["m"]) != 1 || got["m"][0].Other != "gone" && got["m"][0].Pane != "gone" {
 		t.Errorf("got %+v, want the conflict kept in a's team", got)
 	}
-	if got := needsFor(ps, nil, []PaneConflict{{A: "gone", B: "also"}}, nil); len(got) != 0 {
+	if got := needsFor(ps, []PaneConflict{{A: "gone", B: "also"}}); len(got) != 0 {
 		t.Errorf("got %+v, want nothing", got)
 	}
 }
@@ -260,7 +237,7 @@ func TestNeedsConflictPaneMissing(t *testing.T) {
 func TestNeedsConflictTextKeepsCount(t *testing.T) {
 	long := strings.Repeat("d/", 100)
 	paths := []string{long, long, long, long, long, "x", "y"}
-	got := needsFor(team2(), nil, []PaneConflict{{A: "a", B: "b", Paths: paths}}, nil)["m"]
+	got := needsFor(team2(), []PaneConflict{{A: "a", B: "b", Paths: paths}})["m"]
 	if !strings.HasSuffix(got[0].Text, " and 2 more") {
 		t.Errorf("text = %q", got[0].Text)
 	}
@@ -274,7 +251,7 @@ func TestNeedsDownRules(t *testing.T) {
 	ps[3].Shell, ps[3].Failed, ps[3].Exited = true, true, true
 	ps[4].Exited, ps[4].ExitCode, ps[4].HasPrompt, ps[4].PromptText = true, 3, true, "ok?"
 
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	// a was closed by the person, b is a shell that exited non-zero: neither
 	// is listed. A failed shell is. A dead pane shows as down, not as a prompt.
 	if want := []string{"down:dead", "down:sh"}; !reflect.DeepEqual(kinds(got), want) {
@@ -288,7 +265,7 @@ func TestNeedsPromptKindFallback(t *testing.T) {
 		ps[i].Activity, ps[i].HasPrompt = "waiting", true
 	}
 	ps[2].PromptKind = PromptPermission
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	k := map[string]string{}
 	for _, it := range got {
 		k[it.Pane] = it.Kind
@@ -298,72 +275,13 @@ func TestNeedsPromptKindFallback(t *testing.T) {
 	}
 }
 
-func TestNeedsReturnedClearsOnceOwnerWorks(t *testing.T) {
-	tasks := []GraphTask{{ID: "T1", State: "in-progress", OwnerPane: "a"}}
-	mv := []TaskMove{{Task: "T1", From: "in-review", To: "in-progress", Time: t0.Add(-time.Hour), Note: "fix the findings"}}
-	for name, set := range map[string]func(p *GraphPane){
-		"idle since the return":                 func(p *GraphPane) {},
-		"echo of the return note":               func(p *GraphPane) { p.LastOutput = t0.Add(-time.Hour + time.Second) },
-		"output long after, still idle":         func(p *GraphPane) { p.LastOutput = t0.Add(-time.Minute) },
-		"working since before the return":       func(p *GraphPane) { p.Activity, p.StatusSince = "working", t0.Add(-2*time.Hour) },
-		"working from the moment of the return": func(p *GraphPane) { p.Activity, p.StatusSince = "working", t0.Add(-time.Hour) },
-		"working with no status time":           func(p *GraphPane) { p.Activity = "working" },
-	} {
-		ps := team2()
-		set(&ps[1])
-		if got := needsFor(ps, tasks, nil, mv)["m"]; len(got) != 1 || got[0].Kind != NeedReturned {
-			t.Errorf("%s: items = %+v, want the returned item", name, got)
-		}
-	}
-	// The appraisable shape: the worker is working after the return.
+func TestNeedsConflictIDsStable(t *testing.T) {
 	ps := team2()
-	ps[1].Activity, ps[1].StatusSince, ps[1].LastOutput = "working", t0.Add(-30*time.Minute), t0.Add(-time.Second)
-	if got := needsFor(ps, tasks, nil, mv)["m"]; len(got) != 0 {
-		t.Errorf("working since the return: items = %+v, want none", got)
-	}
-	// The owner worked and went idle with the task still in progress: it counts again.
-	ps[1].Activity, ps[1].StatusSince = "idle", t0.Add(-time.Minute)
-	if got := needsFor(ps, tasks, nil, mv)["m"]; len(got) != 1 || got[0].Kind != NeedReturned {
-		t.Errorf("working then idle: items = %+v, want the returned item", got)
-	}
-	// A duplicate pane id does not let a later copy decide.
-	dup := append(team2(), ps[1])
-	if len(dup) != 4 {
-		t.Fatalf("team2 has %d panes, test expects 3", len(dup)-1)
-	}
-	dup[3].ID, dup[3].Activity, dup[3].StatusSince = "a", "working", t0.Add(-30*time.Minute)
-	if got := needsFor(dup, tasks, nil, mv)["m"]; len(got) != 1 {
-		t.Errorf("duplicate id: items = %+v, want the first pane's view (idle): one item", got)
-	}
-}
-
-func TestNeedsReturnedEdges(t *testing.T) {
-	ps := team2()
-	tasks := []GraphTask{
-		{ID: "T1", State: "in-progress", OwnerPane: "a"},
-		{ID: "T2", State: "in-progress", OwnerPane: "gone"},
-		{ID: "T3", State: "in-progress"},
-	}
-	mv := []TaskMove{
-		{Task: "T1", From: "in-review", To: "in-progress", Time: t0.Add(time.Minute), Note: "future"},
-		{Task: "T2", From: "in-review", To: "in-progress", Time: t0.Add(-time.Minute)},
-		{Task: "T3", From: "in-review", To: "in-progress", Time: t0.Add(-time.Minute)},
-	}
-	if got := needsFor(ps, tasks, nil, mv); len(got) != 0 {
-		t.Errorf("got %+v, want nothing: a future move, an owner not in the snapshot and no owner", got)
-	}
-}
-
-func TestNeedsReturnedAndConflictIDsStable(t *testing.T) {
-	ps := team2()
-	tasks := []GraphTask{{ID: "T1", State: "in-progress", OwnerPane: "a"}}
-	mv := []TaskMove{{Task: "T1", From: "in-review", To: "in-progress", Time: t0.Add(-time.Hour)}}
 	cf := []PaneConflict{{A: "a", B: "b", Paths: []string{"p"}}}
-	one := needsFor(ps, tasks, cf, mv)["m"]
+	one := needsFor(ps, cf)["m"]
 	cf = []PaneConflict{{A: "b", B: "a", Paths: []string{"q", "p"}}}
-	mv[0].Note = "again"
-	two := needsFor(ps, tasks, cf, mv)["m"]
-	if len(one) != 2 || len(two) != 2 {
+	two := needsFor(ps, cf)["m"]
+	if len(one) != 1 || len(two) != 1 {
 		t.Fatalf("items %+v, %+v", one, two)
 	}
 	for i := range one {
@@ -377,7 +295,7 @@ func TestNeedsZeroTimeLast(t *testing.T) {
 	ps := team2()
 	ps[1].Activity, ps[1].HasPrompt = "waiting", true // StatusSince is zero
 	ps[2].Activity, ps[2].HasPrompt, ps[2].StatusSince = "waiting", true, t0.Add(-time.Second)
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if want := []string{"ask:b", "ask:a"}; !reflect.DeepEqual(kinds(got), want) {
 		t.Errorf("order = %v, want %v", kinds(got), want)
 	}
@@ -395,7 +313,7 @@ func TestNeedsBoundMixed(t *testing.T) {
 		p.HasPrompt = true
 		ps = append(ps, p)
 	}
-	got := rawNeeds(ps, nil, nil, nil)["m"]
+	got := rawNeeds(ps, nil)["m"]
 	if len(got.Items) != MaxNeeds || got.Hidden != 13 {
 		t.Fatalf("items %d hidden %d, want %d and 13", len(got.Items), got.Hidden, MaxNeeds)
 	}
@@ -413,7 +331,7 @@ func TestNeedsSoloBounded(t *testing.T) {
 		p.Failed = true
 		ps = append(ps, p)
 	}
-	got := rawNeeds(ps, nil, nil, nil)[""]
+	got := rawNeeds(ps, nil)[""]
 	if len(got.Items) != MaxNeeds || got.Hidden != 5 {
 		t.Errorf("items %d hidden %d", len(got.Items), got.Hidden)
 	}
@@ -423,7 +341,7 @@ func TestNeedsDuplicatePaneIDs(t *testing.T) {
 	ps := team2()
 	ps[1].Failed = true
 	ps = append(ps, ps[1])
-	if got := needsFor(ps, nil, nil, nil)["m"]; len(got) != 1 {
+	if got := needsFor(ps, nil)["m"]; len(got) != 1 {
 		t.Errorf("items = %+v", got)
 	}
 }
@@ -431,7 +349,7 @@ func TestNeedsDuplicatePaneIDs(t *testing.T) {
 func TestNeedsStaleUnreadNeedsTime(t *testing.T) {
 	ps := team2()
 	ps[1].Unread, ps[1].UnreadMail = 3, 3 // no UnreadSince
-	if got := needsFor(ps, nil, nil, nil); len(got) != 0 {
+	if got := needsFor(ps, nil); len(got) != 0 {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -439,11 +357,11 @@ func TestNeedsStaleUnreadNeedsTime(t *testing.T) {
 func TestFailureReasonIsCarried(t *testing.T) {
 	ps := team2()
 	ps[1].Failed, ps[1].Exited, ps[1].FailureReason = true, true, "exit code 2"
-	g := BuildGraph(ps, nil)
+	g := BuildGraph(ps)
 	if n, _ := g.Node("a"); n.WaitingOn.Text != "failed: exit code 2" {
 		t.Errorf("waiting on = %+v", n.WaitingOn)
 	}
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if len(got) != 1 || got[0].Text != "failed: exit code 2" {
 		t.Errorf("items = %+v", got)
 	}
@@ -461,7 +379,7 @@ func TestNeedsSetup(t *testing.T) {
 	ps[3].SetupText = strings.Repeat("Install Node. ", 40)
 	ps[3].StatusSince = t0.Add(-time.Minute)
 
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if want := []string{"down:down", "setup:setup", "stale-unread:unread"}; !reflect.DeepEqual(kinds(got), want) {
 		t.Fatalf("order = %v, want %v", kinds(got), want)
 	}
@@ -475,11 +393,11 @@ func TestNeedsSetup(t *testing.T) {
 
 	// The same pane gives the same id on the next read, and the item is gone
 	// once the pane no longer needs setup.
-	if again := needsFor(ps, nil, nil, nil)["m"]; again[1].ID != s.ID {
+	if again := needsFor(ps, nil)["m"]; again[1].ID != s.ID {
 		t.Errorf("id changed: %q then %q", s.ID, again[1].ID)
 	}
 	ps[3].SetupText, ps[3].Activity = "", "working"
-	if left := kinds(needsFor(ps, nil, nil, nil)["m"]); !reflect.DeepEqual(left, []string{"down:down", "stale-unread:unread"}) {
+	if left := kinds(needsFor(ps, nil)["m"]); !reflect.DeepEqual(left, []string{"down:down", "stale-unread:unread"}) {
 		t.Errorf("after the start = %v", left)
 	}
 }
@@ -487,7 +405,7 @@ func TestNeedsSetup(t *testing.T) {
 func TestASetupPaneWaitsOnTheUser(t *testing.T) {
 	ps := team2()
 	ps[1].Activity, ps[1].SetupText = "blocked", "Install Node 20 or later. Then start the pane again."
-	for _, n := range BuildGraph(ps, nil).Nodes {
+	for _, n := range BuildGraph(ps).Nodes {
 		if n.Pane == "a" && (n.WaitingOn.Kind != WaitUser || n.WaitingOn.Text != ps[1].SetupText) {
 			t.Errorf("waiting on = %+v", n.WaitingOn)
 		}
@@ -502,7 +420,7 @@ func TestNeedsStuck(t *testing.T) {
 	// ps[5] has no output time, as a structured pane has none: never stuck.
 	ps[6].LastOutput = t0.Add(-time.Hour) // not working, so it is a wait the person already sees
 	ps[1].LastOutput = t0.Add(-time.Hour) // idle: finished, not stuck
-	got := needsFor(ps, nil, nil, nil)["m"]
+	got := needsFor(ps, nil)["m"]
 	if len(got) != 1 || got[0].ID != "stuck:c" || got[0].Text != "no output for 11m" {
 		t.Errorf("items = %+v, want only the working pane quiet for over ten minutes", got)
 	}
@@ -511,7 +429,7 @@ func TestNeedsStuck(t *testing.T) {
 	}
 	// A stuck pane sorts after the items that ask something of the person.
 	ps[2].Unread, ps[2].UnreadMail, ps[2].UnreadSince = 1, 1, t0.Add(-time.Hour)
-	if k := kinds(needsFor(ps, nil, nil, nil)["m"]); !reflect.DeepEqual(k, []string{"stale-unread:b", "stuck:c"}) {
+	if k := kinds(needsFor(ps, nil)["m"]); !reflect.DeepEqual(k, []string{"stale-unread:b", "stuck:c"}) {
 		t.Errorf("order = %v", k)
 	}
 }

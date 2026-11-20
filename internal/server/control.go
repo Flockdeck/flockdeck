@@ -738,10 +738,6 @@ type command struct {
 	// decided by cmd.Type, the same as every other field this struct reuses
 	// across commands.
 	Roots []string `json:"roots"`
-	// Title and Spec are the task a Team panel's taskAdd creates: its title and
-	// its brief.
-	Title string `json:"title,omitempty"`
-	Spec  string `json:"spec,omitempty"`
 	// Watch is setDeviceRole's own: whether a viewer may also watch panes.
 	Watch bool `json:"watch,omitempty"`
 	// On is setDeviceApprove's own: whether the device ID may approve agent
@@ -753,19 +749,12 @@ type command struct {
 	Nonce string `json:"nonce,omitempty"`
 	V     int    `json:"v,omitempty"`
 	// State and MsgID are the Team panel's own, with Root naming the project and
-	// Req the id the window gave the command, repeated in the answer: State is
-	// the task state a taskStatus moves to or a taskList lists, and MsgID the
-	// message a msgSeen marks or a msgList returns whole. A task is named by ID,
-	// its body is Spec, a new task's role is Role and its branch Branch, an
-	// assign or a message names its recipient with Target, a note or a message
-	// is Text, and taskPrune takes the age in days as Size. For msgSeen, ID is
-	// the pane whose inbox the message is in. See teamui.go.
+	// Req the id the window gave the command, repeated in the answer: MsgID is
+	// the message a msgSeen marks or a msgList returns whole. A message names its
+	// recipient with Target and is Text. For msgSeen, ID is the pane whose inbox
+	// the message is in. See teamui.go.
 	State string `json:"state,omitempty"`
 	MsgID int    `json:"msgId,omitempty"`
-	// Depends is the task ids taskDepends sets the task ID to wait on (none
-	// clears), and taskEstimate takes the minutes as Size. taskTeam gives the
-	// task ID to the team whose root pane is Target (empty clears it).
-	Depends []string `json:"depends,omitempty"`
 	// Panes are the panes teamClose is asked to close.
 	Panes []string `json:"panes,omitempty"`
 }
@@ -1744,8 +1733,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 	case "deskConfirmAnswer":
 		s.answerDeskConfirm(c, cmd)
 		return
-	case "teamSnapshot", "teamWatch", "teamUnwatch", "taskList", "taskGet", "taskAdd", "taskAssign",
-		"taskStatus", "taskNote", "taskBranch", "taskDepends", "taskEstimate", "taskTeam", "taskPrune", "msgList", "msgSend", "msgSeen", "teamClose":
+	case "teamSnapshot", "teamWatch", "teamUnwatch", "msgList", "msgSend", "msgSeen", "teamClose":
 		s.teamCommand(c, cmd)
 		return
 	case "graphSnapshot", "graphWatch", "graphUnwatch":

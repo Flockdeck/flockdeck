@@ -5,10 +5,10 @@ import (
 	"time"
 )
 
-// This file derives the team graph from a snapshot of one project's panes and
-// tasks. It reads nothing but its arguments: the caller fills the structs from
-// the workspace, the task board and the pane views, and gets back teams, nodes
-// and what each pane is waiting on.
+// This file derives the team graph from a snapshot of one project's panes. It
+// reads nothing but its arguments: the caller fills the structs from the
+// workspace and the pane views, and gets back teams, nodes and what each pane is
+// waiting on.
 
 // MaxWaitText is the most characters a waiting-on text keeps.
 const MaxWaitText = 200
@@ -21,24 +21,15 @@ const (
 	activityBlocked = "blocked"
 )
 
-// Task states the derivation looks at. They match tasks.State.
-const (
-	taskInReview   = "in-review"
-	taskBlocked    = "blocked"
-	taskInProgress = "in-progress"
-)
-
 // ManagerRole is the id of the role that leads a team.
 const ManagerRole = "manager"
 
 // Kinds of waiting-on, in the order they are tried.
 const (
-	WaitUser     = "user"
-	WaitDown     = "down"
-	WaitReviewer = "reviewer"
-	WaitTask     = "task"
-	WaitHelpers  = "helpers"
-	WaitNone     = "none"
+	WaitUser    = "user"
+	WaitDown    = "down"
+	WaitHelpers = "helpers"
+	WaitNone    = "none"
 )
 
 // GraphPane is one pane of the project as the caller sees it.
@@ -94,29 +85,12 @@ type GraphPane struct {
 	UnreadSince time.Time
 }
 
-// GraphTask is one task of the board.
-type GraphTask struct {
-	ID        string
-	State     string
-	OwnerRole string
-	OwnerPane string
-	// ReviewerRole says who the task waits on while it is in review. Review is
-	// bound to a role ("reviewer" or "tester"), not to a pane, so this is the
-	// usual input. ReviewerPane is set only when a pane has claimed or been
-	// given the review. With both empty an in-review task still shows as
-	// waiting on a reviewer, with text saying nobody is set to take it.
-	ReviewerPane string
-	ReviewerRole string
-	Title        string
-	LastNote     string
-}
-
 // WaitingOn is what a pane is held up by.
 type WaitingOn struct {
 	Kind string `json:"kind"`
 	Text string `json:"text,omitempty"`
-	// Ref is a task id for reviewer and task, the first busy helper's pane id
-	// for helpers, and empty otherwise.
+	// Ref is the pane id of what the pane waits on: the first busy helper for
+	// helpers, the pane itself for down, and empty otherwise.
 	Ref string `json:"ref,omitempty"`
 }
 
@@ -125,8 +99,6 @@ type GraphNode struct {
 	Pane     string   `json:"pane"`
 	Parent   string   `json:"parent,omitempty"`
 	Children []string `json:"children,omitempty"`
-	// Depth is 0 for a root and for a pane in no team.
-	Depth int `json:"depth"`
 	// Team is the id of the team the pane is in, empty for a solo pane.
 	Team string `json:"team,omitempty"`
 	// Orphaned says the pane named a parent that is not in the snapshot, or is
@@ -169,7 +141,7 @@ func (g Graph) Node(pane string) (GraphNode, bool) {
 // A team is a root pane and every pane below it by parent. A root is a pane
 // with no parent, or whose parent is not in the snapshot, that has children or
 // the manager role. Other panes with no team are solo.
-func BuildGraph(panes []GraphPane, tasks []GraphTask) Graph {
+func BuildGraph(panes []GraphPane) Graph {
 	// A pane id counts once: the first pane with it is kept.
 	seen := make(map[string]bool, len(panes))
 	uniq := make([]GraphPane, 0, len(panes))
@@ -218,7 +190,6 @@ func BuildGraph(panes []GraphPane, tasks []GraphTask) Graph {
 			team.Members = append(team.Members, g.Nodes[cur].Pane)
 			for _, c := range g.Nodes[cur].Children {
 				ci := index[c]
-				g.Nodes[ci].Depth = g.Nodes[cur].Depth + 1
 				queue = append(queue, ci)
 			}
 		}
@@ -231,7 +202,7 @@ func BuildGraph(panes []GraphPane, tasks []GraphTask) Graph {
 	}
 
 	for i, p := range panes {
-		g.Nodes[i].WaitingOn = waitingOn(p, g.Nodes[i], panes, index, tasks)
+		g.Nodes[i].WaitingOn = waitingOn(p, g.Nodes[i], panes, index)
 	}
 	return g
 }
@@ -280,7 +251,7 @@ func failedText(p GraphPane) string {
 	return PlainText("failed: "+p.FailureReason, MaxWaitText)
 }
 
-func waitingOn(p GraphPane, n GraphNode, panes []GraphPane, index map[string]int, tasks []GraphTask) WaitingOn {
+func waitingOn(p GraphPane, n GraphNode, panes []GraphPane, index map[string]int) WaitingOn {
 	if p.Exited || p.Failed {
 		text := "exited"
 		if p.Failed {
@@ -293,23 +264,6 @@ func waitingOn(p GraphPane, n GraphNode, panes []GraphPane, index map[string]int
 	}
 	if p.SetupText != "" {
 		return WaitingOn{Kind: WaitUser, Text: PlainText(p.SetupText, MaxWaitText)}
-	}
-	if !p.Shell {
-		for _, t := range tasks {
-			if t.OwnerPane != p.ID || t.State != taskInReview {
-				continue
-			}
-			text := t.ID + " is in review, and nobody is set to review it"
-			if by := reviewerLabel(t, p.ID, panes, index); by != "" {
-				text = t.ID + " is in review by " + by
-			}
-			return WaitingOn{Kind: WaitReviewer, Text: PlainText(text, MaxWaitText), Ref: t.ID}
-		}
-		for _, t := range tasks {
-			if t.OwnerPane == p.ID && t.State == taskBlocked {
-				return WaitingOn{Kind: WaitTask, Text: PlainText(t.LastNote, MaxWaitText), Ref: t.ID}
-			}
-		}
 	}
 	busy, first := 0, ""
 	for _, c := range n.Children {
@@ -332,29 +286,4 @@ func waitingOn(p GraphPane, n GraphNode, panes []GraphPane, index map[string]int
 		return WaitingOn{Kind: WaitHelpers, Text: fmt.Sprintf("%d %s busy", busy, noun), Ref: first}
 	}
 	return WaitingOn{Kind: WaitNone}
-}
-
-// reviewerLabel names who a task in review waits on, or returns "" when it
-// names nobody but the owner itself.
-func reviewerLabel(t GraphTask, owner string, panes []GraphPane, index map[string]int) string {
-	if t.ReviewerPane != "" && t.ReviewerPane != owner {
-		if i, ok := index[t.ReviewerPane]; ok {
-			return paneLabel(panes[i])
-		}
-		return t.ReviewerPane
-	}
-	return t.ReviewerRole
-}
-
-func paneLabel(p GraphPane) string {
-	if p.Label != "" {
-		return p.Label
-	}
-	if p.Peer != "" {
-		return p.Peer
-	}
-	if p.Name != "" {
-		return p.Name
-	}
-	return p.ID
 }

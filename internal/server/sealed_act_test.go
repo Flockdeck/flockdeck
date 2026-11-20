@@ -181,13 +181,13 @@ func TestSealedWriteOfTierBMessages(t *testing.T) {
 			t.Errorf("the success of %s was dropped", op)
 		}
 	}
-	for _, op := range []string{"taskAdd", "teamSnapshot", "structuredSet", ""} {
+	for _, op := range []string{"teamClose", "teamSnapshot", "structuredSet", ""} {
 		if got := sealedWrite(ok(op), yes); got != nil {
 			t.Errorf("the success of %q was written: %s", op, got)
 		}
 	}
 	// A success holds no more than the op: any other field is cut.
-	if got := sealedWrite([]byte(`{"type":"teamResult","req":"r","op":"structuredCancel","ok":true,"task":{"title":"secret plan"}}`), yes); got == nil || bytes.Contains(got, []byte("secret plan")) {
+	if got := sealedWrite([]byte(`{"type":"teamResult","req":"r","op":"structuredCancel","ok":true,"files":[{"name":"secret plan"}]}`), yes); got == nil || bytes.Contains(got, []byte("secret plan")) {
 		t.Errorf("a success carried team data: %s", got)
 	}
 	// A refusal is told as before, with a device that may act or not.

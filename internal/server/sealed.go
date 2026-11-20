@@ -199,9 +199,8 @@ var sealedCommands = map[string]string{
 
 	// Tier B, stage 7: a message from the person to a pane, a name or a role of
 	// the project (as the Team panel sends it), and the person's own "seen" mark
-	// on a message. Not here, on purpose: the task board (taskList, taskAdd and the
-	// rest: T203 removes it), teamClose (it closes panes), setRouting and
-	// clearRoutingLog (who gets a task is the desk's), merges.
+	// on a message. Not here, on purpose: teamClose (it closes panes), setRouting
+	// and clearRoutingLog (who gets a task is the desk's), merges.
 	"msgSend": sealedTierB, "msgSeen": sealedTierB,
 
 	// Stage 8 (API 1.42). Tier A: the push preferences as they stand; the list of
@@ -281,11 +280,10 @@ var sealedMessages = map[string]sealedMessage{
 	"diffHunks": {Tier: sealedTierA}, "diffContext": {Tier: sealedTierA}, "ghChecks": {Tier: sealedTierA},
 	"recents": {Tier: sealedTierA},
 	"browse":  {Tier: sealedTierA},
-	// The team view (1.41). The team message is the Team panel's whole picture; its
-	// task board is taken out (T203 removes the board and no task command runs
-	// here), which leaves the roster, the counts and the mail. teamGone says a
-	// project can no longer be read, in one redacted line.
-	"team":     {Tier: sealedTierA, strip: []string{"tasks", "openHidden", "finishedHidden", "boardError"}},
+	// The team view (1.41). The team message is the Team panel's whole picture:
+	// the roster, the counts and the mail. teamGone says a project can no longer
+	// be read, in one redacted line.
+	"team":     {Tier: sealedTierA},
 	"messages": {Tier: sealedTierA},
 	"graph":    {Tier: sealedTierA},
 	"teamGone": {Tier: sealedTierA, scrub: scrubTeamGone},

@@ -116,7 +116,7 @@ Each branch is one pane's checkout:
   `baseSha..headSha`. A detached head has `detached` and no `branch`.
 - `upstream`, `ahead` and `behind`. These count against the upstream, or against
   `base` when there is none. `uncommitted` and `untracked` count files.
-- `lastCommit`, `taskId` (from the task board) and `pr` (from the GitHub
+- `lastCommit` and `pr` (from the GitHub
   integration, when it is on).
 - `files`, `omitted`, `checks`, `reviews`, `comments` and `gate`.
 
@@ -282,7 +282,7 @@ too, so the author `you` is a record and not proof.
 Flockdeck's config directory, `changes/<project name>-<8 hex>.json`, as
 `{ "checks": [{ "name": "...", "cmd": "..." }] }` (at most 20 checks, a name of
 60 characters, a command of 1000). A command never comes from a window, from the
-repository or from an agent: the team file, the task board and the branch are
+repository or from an agent: the team file and the branch are
 all written by agents and are not read for commands. A `runChecks` that finds no
 such file is `notFound`, and its error gives the path to write. A file that is not
 valid, or holds a command that cannot be shown as it runs (below), is `badRequest`.

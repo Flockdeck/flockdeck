@@ -161,8 +161,8 @@ test("a goal tab is labelled with the goal text, whatever board task the push na
     type: "graph",
     nodes: [node("m1", { task: { id: "T4", title: "Limiter middleware" } }), node("m2")],
     teams: [
-      { id: "t1", manager: "m1", members: ["m1"], goal: "Add rate limiting", taskId: "T4" },
-      { id: "t2", manager: "m2", members: ["m2"], goal: "", taskId: "T9" },
+      { id: "t1", manager: "m1", members: ["m1"], goal: "Add rate limiting" },
+      { id: "t2", manager: "m2", members: ["m2"], goal: "" },
     ],
     solo: [],
   });

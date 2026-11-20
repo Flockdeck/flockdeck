@@ -58,7 +58,7 @@ export function resultOf(msg) {
   const x = obj(msg);
   return {
     req: str(x.req), op: str(x.op), ok: x.ok === true, error: str(x.error), warning: str(x.warning),
-    told: num(x.told), sent: num(x.sent), closed: num(x.closed), skipped: list(x.skipped).filter((v) => typeof v === "string"),
+    sent: num(x.sent), closed: num(x.closed), skipped: list(x.skipped).filter((v) => typeof v === "string"),
   };
 }
 
@@ -71,7 +71,6 @@ export function resultWords(r) {
     said.push(r.closed ? "Closed " + r.closed + (r.closed === 1 ? " pane." : " panes.") : "No pane was closed.");
     if (r.skipped.length) said.push("Left open: " + r.skipped.join("; ") + ".");
   }
-  if (r.told && r.op !== "msgSend") said.push(r.told === 1 ? "1 pane was told." : r.told + " panes were told.");
   if (r.warning) said.push(r.warning);
   return said.join(" ");
 }

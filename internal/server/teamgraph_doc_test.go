@@ -176,7 +176,6 @@ func TestGraphPageQuotesTheCodesLimits(t *testing.T) {
 		{teamInterval == 500*time.Millisecond, "500 milliseconds"},
 		{graphTickInterval == 30*time.Second, "Every 30 seconds"},
 		{team.StaleUnreadAfter == 30*time.Minute, "more than 30 minutes"},
-		{team.ReturnedWindow == 24*time.Hour, "last 24 hours"},
 		{team.MaxWaitText == 200, "waiting-on text 200 characters"},
 		{graphLiveCut == 140 && graphEdgeCut == 140, "a live line 140; an edge's first line 140"},
 		{graphGoalCut == 300, "a team's goal 300"},
@@ -206,7 +205,7 @@ func TestGraphPageQuotesTheCodesLimits(t *testing.T) {
 // kind and needs-you kind, in the order the code tries them.
 func TestGraphPageListsTheKindsInOrder(t *testing.T) {
 	doc := readGraphDoc(t)
-	waiting := []string{team.WaitDown, team.WaitUser, team.WaitReviewer, team.WaitTask, team.WaitHelpers, team.WaitNone}
+	waiting := []string{team.WaitDown, team.WaitUser, team.WaitHelpers, team.WaitNone}
 	last := -1
 	for n, k := range waiting {
 		i := strings.Index(doc, fmt.Sprintf("| %d | `%s` |", n+1, k))
@@ -219,7 +218,7 @@ func TestGraphPageListsTheKindsInOrder(t *testing.T) {
 		}
 		last = i
 	}
-	needs := []string{team.NeedPermission, team.NeedAsk, team.NeedReturned, team.NeedConflict, team.NeedDown, team.NeedSetup, team.NeedStaleUnread, team.NeedStuck}
+	needs := []string{team.NeedPermission, team.NeedAsk, team.NeedConflict, team.NeedDown, team.NeedSetup, team.NeedStaleUnread, team.NeedStuck}
 	last = -1
 	for _, k := range needs {
 		i := strings.LastIndex(doc, "| `"+k+"` |")

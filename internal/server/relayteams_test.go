@@ -85,18 +85,17 @@ func fuzzGraph() graphMsg {
 	g := graphMsg{
 		Type: "graph", Root: "/r", Project: "Proj",
 		Teams: []graphTeamView{{ID: "m1", Manager: "m1", Members: []string{"m1", "w1", "s1"},
-			Needs: []team.NeedsItem{{ID: "n1", Kind: team.NeedPermission, Pane: "w1", Other: "o", Task: "t", Text: "x"}}, Caps: []graphCap{{Pane: "m1"}}}},
+			Needs: []team.NeedsItem{{ID: "n1", Kind: team.NeedPermission, Pane: "w1", Other: "o", Text: "x"}}, Caps: []graphCap{{Pane: "m1"}}}},
 		Nodes: []graphNodeView{
 			{GraphNode: team.GraphNode{Pane: "m1", Team: "m1", WaitingOn: team.WaitingOn{Kind: team.WaitHelpers, Text: "x", Ref: "w1"}},
-				Kind: graphKindTerminal, Role: "manager", Status: "working", Activity: "working", Task: &graphTaskChip{ID: "t", Title: "x", State: "x"}},
-			{GraphNode: team.GraphNode{Pane: "w1", Parent: "m1", Depth: 1, Team: "m1", WaitingOn: team.WaitingOn{Kind: team.WaitUser, Text: "x"}},
+				Kind: graphKindTerminal, Role: "manager", Status: "working", Activity: "working"},
+			{GraphNode: team.GraphNode{Pane: "w1", Parent: "m1", Team: "m1", WaitingOn: team.WaitingOn{Kind: team.WaitUser, Text: "x"}},
 				Kind: graphKindTerminal, Role: "ZZ", Status: "waiting", Activity: "waiting", Unread: 2},
-			{GraphNode: team.GraphNode{Pane: "s1", Parent: "m1", Depth: 1, Team: "m1", WaitingOn: team.WaitingOn{Kind: team.WaitUser}},
+			{GraphNode: team.GraphNode{Pane: "s1", Parent: "m1", Team: "m1", WaitingOn: team.WaitingOn{Kind: team.WaitUser}},
 				Kind: graphKindStructured, Role: "worker", Status: "working", Activity: "working", Unread: 9},
 		},
 		Edges: []graphEdge{{Kind: "message", From: "m1", To: "w1", Text: "x"}},
 		Solo:  []string{}, SoloNeeds: []team.NeedsItem{{ID: "n2", Kind: team.NeedAsk, Pane: "m1", Text: "x"}},
-		BoardError: "x",
 	}
 	return g
 }
@@ -164,7 +163,7 @@ func TestRelayTeamsScrubChecksEveryFieldAgain(t *testing.T) {
 	evil := planted + " rm -rf"
 	in := relayTeamsMsg{Type: "relayTeams", V: relayTeamsVersion, Projects: []relayTeamProject{{
 		ID: evil, Project: evil,
-		Teams: []relayTeam{{ID: "a", Label: evil, Manager: "a", Members: []string{"a", evil, "b"}, Needs: []relayNeed{{Pane: "a", Kind: evil}, {Pane: evil, Kind: "permission"}, {Pane: "b", Kind: "returned"}}}},
+		Teams: []relayTeam{{ID: "a", Label: evil, Manager: "a", Members: []string{"a", evil, "b"}, Needs: []relayNeed{{Pane: "a", Kind: evil}, {Pane: evil, Kind: "permission"}, {Pane: "b", Kind: "conflict"}}}},
 		Panes: []relayPane{
 			{ID: "a", Kind: "terminal", Label: evil, Status: evil, Role: evil, Activity: evil, Wait: &relayWait{Kind: "user", Prompt: evil}},
 			{ID: "b", Parent: evil, Team: evil, Kind: evil, Label: evil, Status: "idle", Wait: &relayWait{Kind: "helpers", On: evil}},
@@ -544,16 +543,15 @@ func TestRelayTeamsLeaveOutAStuckPane(t *testing.T) {
 	}
 }
 
-// The per-node figures of the graph (spend, undelivered mail, last output, the
-// rollup) stay on the desk: the relay form is built from the fields it names, so
+// The per-node figures of the graph (spend, undelivered mail, last output) stay on the desk: the relay form is built from the fields it names, so
 // none of them can reach a phone. This pins it with a graph that has all of them.
 func TestRelayTeamsLeaveOutTheNodeFigures(t *testing.T) {
 	g := graphMsg{
 		Type: "graph", Project: "p",
 		Teams: []graphTeamView{{ID: "m", Manager: "m", Members: []string{"m", "a"}}},
 		Nodes: []graphNodeView{
-			{Pane: "m", Team: "m", Activity: "working", Status: "working", Below: 1, NeedYou: 1, SpendUSD: 12.34, SpendPartial: true, Undelivered: 7, LastOutput: "2026-10-24T10:00:00Z", Stuck: true},
-			{Pane: "a", Parent: "m", Team: "m", Activity: "working", Status: "working", SpendUSD: 5.5, SpendIncludesPartial: true, Undelivered: 3, LastOutput: "2026-10-24T09:00:00Z", Stuck: true},
+			{Pane: "m", Team: "m", Activity: "working", Status: "working", SpendUSD: 12.34, Undelivered: 7, LastOutput: "2026-10-24T10:00:00Z"},
+			{Pane: "a", Parent: "m", Team: "m", Activity: "working", Status: "working", SpendUSD: 5.5, Undelivered: 3, LastOutput: "2026-10-24T09:00:00Z"},
 		},
 	}
 	out, err := json.Marshal(relayProjectFromGraph(g))

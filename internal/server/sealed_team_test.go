@@ -12,10 +12,11 @@ import (
 )
 
 // Stage 7 of /ws/sealed (API 1.41, cap sealedTeam): the team view. Reads are tier
-// A and for a full device; msgSend and msgSeen are tier B. The task board, closing
-// panes and routing stay off the socket. The rules held here: a viewer is refused
-// the reads, nothing in the clear, text is redacted, the board is not sent, the
-// unsealed socket still refuses all of it, and the audit holds no text.
+// A and for a full device; msgSend and msgSeen are tier B. Closing panes and
+// routing stay off the socket, and so do the task commands API 2.0 removed. The
+// rules held here: a viewer is refused the reads, nothing in the clear, text is
+// redacted, the unsealed socket still refuses all of it, and the audit holds no
+// text.
 
 const teamSecret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789"
 
@@ -41,9 +42,8 @@ func TestSealedTeamTables(t *testing.T) {
 			t.Errorf("%s is not an op a device that may act is told succeeded", n)
 		}
 	}
-	// The board, closing panes and routing are not on the socket.
-	for _, n := range []string{"taskList", "taskGet", "taskAdd", "taskAssign", "taskStatus", "taskNote", "taskBranch", "taskDepends",
-		"taskEstimate", "taskTeam", "taskPrune", "teamClose", "setRouting", "clearRoutingLog", "mergeBranch", "closePane", "promote"} {
+	// Closing panes and routing are not on the socket.
+	for _, n := range []string{"teamClose", "setRouting", "clearRoutingLog", "mergeBranch", "closePane", "promote"} {
 		if sealedCommands[n] != "" {
 			t.Errorf("%s is on the sealed socket", n)
 		}
@@ -53,7 +53,7 @@ func TestSealedTeamTables(t *testing.T) {
 			t.Errorf("message %s is tier %q", typ, sealedMessages[typ].Tier)
 		}
 	}
-	for _, typ := range []string{"tasks", "relayTeams"} {
+	for _, typ := range []string{"relayTeams"} {
 		if sealedMessages[typ].Tier != "" {
 			t.Errorf("message %s is sent to a sealed device", typ)
 		}
@@ -74,11 +74,10 @@ func TestSealedTeamReadsAreForFullDevices(t *testing.T) {
 	}
 }
 
-// A full device with no switch reads the roster, the graph and the mail; the
-// task board is not in what it is sent, and what a person typed is redacted.
+// A full device with no switch reads the roster, the graph and the mail, and
+// what a person typed is redacted.
 func TestSealedTeamReads(t *testing.T) {
 	e, te := teamSealedEnv(t)
-	te.mustDo(t, command{Cmd: "taskAdd", Title: "T-title-must-not-travel", Spec: "body"})
 	te.mustDo(t, command{Cmd: "msgSend", Target: te.dev, Text: "deploy with " + teamSecret})
 	p, hello := e.open(t, "full")
 	for _, n := range []string{"teamSnapshot", "graphSnapshot", "msgList"} {
@@ -97,7 +96,7 @@ func TestSealedTeamReads(t *testing.T) {
 	}
 	for _, k := range []string{"tasks", "openHidden", "finishedHidden", "boardError"} {
 		if _, ok := tm[k]; ok {
-			t.Errorf("the team message carries %q", k)
+			t.Errorf("the team message carries %q, which API 2.0 removed", k)
 		}
 	}
 	if msgs, _ := tm["messages"].([]any); len(msgs) != 1 {
@@ -122,11 +121,10 @@ func TestSealedTeamReads(t *testing.T) {
 	}
 }
 
-// Every frame a team read produces is checked for the secret and the task
-// title, in whole, not by field.
-func TestSealedTeamFramesHoldNoSecretAndNoBoard(t *testing.T) {
+// Every frame a team read produces is checked for the secret, in whole, not by
+// field.
+func TestSealedTeamFramesHoldNoSecret(t *testing.T) {
 	e, te := teamSealedEnv(t)
-	te.mustDo(t, command{Cmd: "taskAdd", Title: "board-title-xyz", Spec: "body"})
 	te.mustDo(t, command{Cmd: "msgSend", Target: te.dev, Text: "use " + teamSecret})
 	p, _ := e.open(t, "full")
 	for _, c := range []command{{Cmd: "teamSnapshot", Root: te.root}, {Cmd: "msgList", Root: te.root}, {Cmd: "graphSnapshot", Root: te.root}} {
@@ -140,9 +138,6 @@ func TestSealedTeamFramesHoldNoSecretAndNoBoard(t *testing.T) {
 		f := p.frame()
 		if bytes.Contains(f, []byte(teamSecret)) {
 			t.Errorf("%s: a frame holds the secret", c.Cmd)
-		}
-		if c.Cmd == "teamSnapshot" && bytes.Contains(f, []byte("board-title-xyz")) {
-			t.Errorf("the team frame holds a task title")
 		}
 	}
 }
@@ -304,13 +299,14 @@ func TestSealedTeamMailRegates(t *testing.T) {
 	}
 }
 
-// What the board and desk-only commands get on this socket: not run.
-func TestSealedTeamBoardIsRefused(t *testing.T) {
+// What the removed task commands and the desk-only ones get on this socket: not
+// run.
+func TestSealedTeamRemovedAndDeskOnlyCommandsAreRefused(t *testing.T) {
 	e, te := teamSealedEnv(t)
 	e.grantControl(t, "full")
 	p, _ := e.open(t, "full")
-	for _, n := range []string{"taskAdd", "taskList", "taskStatus", "teamClose", "setRouting"} {
-		p.send(command{Cmd: n, Root: te.root, Title: "x", Req: "r-" + n})
+	for _, n := range append([]string{"teamClose", "setRouting"}, removedTaskCommands...) {
+		p.send(command{Cmd: n, Root: te.root, Req: "r-" + n})
 		got := p.readType("sealedRefused")
 		if got["code"] != sealedCodeCommand || got["cmd"] != n {
 			t.Errorf("%s was answered %v", n, got)
@@ -335,7 +331,7 @@ func TestSealedTeamLiftsOnlyTheTable(t *testing.T) {
 			t.Errorf("%s is lifted on the unsealed socket", n)
 		}
 	}
-	for _, n := range []string{"taskAdd", "teamClose", "taskList"} {
+	for _, n := range append([]string{"teamClose"}, removedTaskCommands...) {
 		if sealed.liftsRelayRefusal(n) {
 			t.Errorf("%s is lifted on a sealed connection", n)
 		}
@@ -350,10 +346,6 @@ func TestSealedTeamGoneIsRedacted(t *testing.T) {
 	}
 	if bytes.Contains(out, []byte(teamSecret)) || bytes.Contains(out, []byte(`\n`)) {
 		t.Errorf("teamGone = %s", out)
-	}
-	// The task list is never sent, whatever sends it.
-	if sealedWrite([]byte(`{"type":"tasks","root":"r","tasks":[]}`), func() bool { return true }) != nil {
-		t.Error("a tasks message was sent")
 	}
 }
 

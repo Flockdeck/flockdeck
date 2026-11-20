@@ -51,7 +51,6 @@ type Branch struct {
 	Uncommitted *int        `json:"uncommitted,omitempty"`
 	Untracked   *int        `json:"untracked,omitempty"`
 	LastCommit  *LastCommit `json:"lastCommit,omitempty"`
-	TaskID      string      `json:"taskId,omitempty"`
 	Files       []File      `json:"files,omitempty"`
 	Omitted     int         `json:"omitted,omitempty"`
 	Checks      *[]Check    `json:"checks,omitempty"`

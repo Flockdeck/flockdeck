@@ -35,7 +35,6 @@ function expectedNeeds(name) {
     let kind = "";
     if (/^asks to run /.test(reason)) kind = "permission";
     else if (/^asks: /.test(reason)) kind = "ask";
-    else if (/^task returned from review/.test(reason)) kind = "returned";
     else if (/ both change /.test(line)) kind = "conflict";
     else if (/^exited with /.test(reason)) kind = "down";
     else if (/ unread: /.test(reason)) kind = "stale-unread";
@@ -49,7 +48,6 @@ const WORDS = {
   permission: "asks to run a command",
   ask: "asks a question",
   // The desktop still sends this kind until the board is gone from the API; the page no longer knows it and shows the kind as it is.
-  returned: "returned",
   conflict: "files overlap",
   "stale-unread": "has unread mail",
   stuck: "has gone quiet",
@@ -176,7 +174,7 @@ test("ageOf says how long ago, and nothing for an unknown or future time", () =>
 });
 
 test("the left column draws at most three cards, loud first, counts the rest and keeps old unread mail quiet", () => {
-  const msg = load("04-eight-helpers-three-waiting");
+  const msg = load("04-eight-helpers-two-waiting");
   const model = buildGraphModel(msg);
   const mk = (kind, i) => ({ id: kind + ":x" + i, kind, pane: model.nodes[0].pane, time: "2026-10-24T11:00:00Z", text: "t" + i });
   model.needs = [mk("stale-unread", 0), mk("ask", 1), mk("permission", 2), mk("down", 3), mk("ask", 4), mk("conflict", 5)];

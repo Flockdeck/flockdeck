@@ -16,8 +16,8 @@ import (
 	"github.com/jmwri/flockdeck/internal/session"
 )
 
-// The graph fixtures of api/fixtures, recorded from a real server: panes and a
-// board are put in the states of graphFixtureSpecs and the push is read with the
+// The graph fixtures of api/fixtures, recorded from a real server: panes are put
+// in the states of graphFixtureSpecs and the push is read with the
 // same code a window's graphSnapshot runs, then made repeatable (see
 // normalizeRecording) and compared with the file. testdata/graph-fixtures holds
 // the same scenarios built without a server; these are what the server wrote.
@@ -35,8 +35,8 @@ import (
 var recordedFixtures = []string{
 	"01-six-helpers-one-permission",
 	"02-eight-helpers-permission-and-question",
-	"03-nested-helper-question-and-returned-task",
-	"04-eight-helpers-three-waiting",
+	"03-nested-helper-and-question",
+	"04-eight-helpers-two-waiting",
 	"05-six-helpers-undelivered-message",
 }
 
@@ -88,12 +88,6 @@ func recordGraphFixture(t *testing.T, spec fxSpec) []byte {
 		return true
 	})
 
-	task := func(pane string, req hooks.TaskRequest) {
-		t.Helper()
-		if _, err := hooks.Task(api, token, pane, req); err != nil {
-			t.Fatalf("%s %+v: %v", spec.name, req, err)
-		}
-	}
 	status := func(name string, s session.Status, tool, input string) {
 		ask(srv, func() bool {
 			p := ws.Pane(ids[name])
@@ -105,25 +99,6 @@ func recordGraphFixture(t *testing.T, spec fxSpec) []byte {
 			return true
 		})
 	}
-	// onTask gives a helper a task and takes it as far as the state needs.
-	onTask := func(h fxHelper, id string, to ...string) {
-		mgr, me := ids[fxManagerID], ids[h.name]
-		task(mgr, hooks.TaskRequest{Op: hooks.TaskAdd, Title: h.task})
-		task(mgr, hooks.TaskRequest{Op: hooks.TaskAssign, ID: id, Target: me})
-		for _, s := range to {
-			req := hooks.TaskRequest{Op: hooks.TaskStatus, ID: id, State: s}
-			actor := me
-			if s == "in-progress" && h.state == fxReturned && len(to) > 2 {
-				actor = mgr
-			}
-			if s == "blocked" || (s == "in-progress" && h.state == fxReturned && actor == mgr) {
-				req.Note = h.text
-			}
-			task(actor, req)
-		}
-	}
-
-	n := 0
 	for _, h := range spec.helpers {
 		switch h.state {
 		case fxWorking:
@@ -136,18 +111,6 @@ func recordGraphFixture(t *testing.T, spec fxSpec) []byte {
 		case fxAsk:
 			in, _ := json.Marshal(map[string]any{"questions": []map[string]string{{"question": h.text}}})
 			status(h.name, session.StatusWaiting, "AskUserQuestion", string(in))
-		case fxInReview:
-			n++
-			onTask(h, fmt.Sprintf("T%d", n), "in-progress", "in-review")
-		case fxBlocked:
-			n++
-			onTask(h, fmt.Sprintf("T%d", n), "in-progress", "blocked")
-		case fxReturned:
-			n++
-			// Working before the return, as a worker that was sent back while at something else: one that
-			// began work after the return is not listed as returned.
-			status(h.name, session.StatusWorking, "Reading the review note", "")
-			onTask(h, fmt.Sprintf("T%d", n), "in-progress", "in-review", "in-progress")
 		}
 	}
 	if spec.managerIdle {

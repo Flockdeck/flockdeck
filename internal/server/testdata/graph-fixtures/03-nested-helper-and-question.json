@@ -1,72 +1,60 @@
 {
   "type": "graph",
-  "root": "/work/03-nested-helper-question-and-returned-task",
-  "project": "03-nested-helper-question-and-returned-task",
+  "root": "/work/03-nested-helper-and-question",
+  "project": "03-nested-helper-and-question",
   "teams": [
     {
-      "id": "6e7bb3af",
-      "manager": "6e7bb3af",
+      "id": "6b562b31",
+      "manager": "6b562b31",
       "members": [
-        "6e7bb3af",
-        "025b0446",
-        "839bba23",
-        "bf058d75",
-        "49e9335b",
-        "ef584c9e",
-        "ce2ebf6f",
-        "21c76d4a"
+        "6b562b31",
+        "0f1e539e",
+        "465b3a50",
+        "b239d830",
+        "4ba6e27e",
+        "d9dd71f0",
+        "36445a70",
+        "a0c661b9"
       ],
-      "goal": "Ship 03-nested-helper-question-and-returned-task",
+      "goal": "Ship 03-nested-helper-and-question",
       "started": "2026-10-21T07:00:00Z",
-      "spendUSD": 8.75,
       "caps": [
         {
-          "pane": "6e7bb3af",
-          "used": 7,
+          "pane": "6b562b31",
           "max": 8
         },
         {
-          "pane": "025b0446",
-          "used": 1,
+          "pane": "0f1e539e",
           "max": 8
         }
       ],
       "needs": [
         {
-          "id": "ask:839bba23",
+          "id": "ask:465b3a50",
           "kind": "ask",
-          "pane": "839bba23",
+          "pane": "465b3a50",
           "time": "2026-10-21T08:55:00Z",
           "text": "Boost exact title matches over body matches?"
-        },
-        {
-          "id": "returned:T1",
-          "kind": "returned",
-          "pane": "bf058d75",
-          "task": "T1",
-          "time": "2026-10-21T08:48:00Z",
-          "text": "Focus is lost after a page change. Please fix before it goes in."
         }
       ]
     }
   ],
   "nodes": [
     {
-      "pane": "6e7bb3af",
+      "pane": "6b562b31",
       "children": [
-        "025b0446",
-        "839bba23",
-        "bf058d75",
-        "49e9335b",
-        "ef584c9e",
-        "ce2ebf6f"
+        "0f1e539e",
+        "465b3a50",
+        "b239d830",
+        "4ba6e27e",
+        "d9dd71f0",
+        "36445a70"
       ],
-      "depth": 0,
-      "team": "6e7bb3af",
+      "team": "6b562b31",
       "waitingOn": {
         "kind": "helpers",
         "text": "3 helpers are busy",
-        "ref": "025b0446"
+        "ref": "0f1e539e"
       },
       "kind": "terminal",
       "name": "manager",
@@ -75,22 +63,19 @@
       "status": "working",
       "activity": "working",
       "since": "2026-10-21T08:20:00Z",
-      "branch": "main",
-      "below": 7,
-      "needYou": 2
+      "branch": "main"
     },
     {
-      "pane": "025b0446",
-      "parent": "6e7bb3af",
+      "pane": "0f1e539e",
+      "parent": "6b562b31",
       "children": [
-        "21c76d4a"
+        "a0c661b9"
       ],
-      "depth": 1,
-      "team": "6e7bb3af",
+      "team": "6b562b31",
       "waitingOn": {
         "kind": "helpers",
         "text": "1 helper is busy",
-        "ref": "21c76d4a"
+        "ref": "a0c661b9"
       },
       "kind": "terminal",
       "name": "indexer",
@@ -100,14 +85,12 @@
       "activity": "working",
       "since": "2026-10-21T08:58:00Z",
       "live": "Edit search/index.go",
-      "branch": "work/indexer",
-      "below": 1
+      "branch": "work/indexer"
     },
     {
-      "pane": "21c76d4a",
-      "parent": "025b0446",
-      "depth": 2,
-      "team": "6e7bb3af",
+      "pane": "a0c661b9",
+      "parent": "0f1e539e",
+      "team": "6b562b31",
       "waitingOn": {
         "kind": "none"
       },
@@ -122,10 +105,9 @@
       "branch": "work/shards"
     },
     {
-      "pane": "839bba23",
-      "parent": "6e7bb3af",
-      "depth": 1,
-      "team": "6e7bb3af",
+      "pane": "465b3a50",
+      "parent": "6b562b31",
+      "team": "6b562b31",
       "waitingOn": {
         "kind": "user",
         "text": "Boost exact title matches over body matches?"
@@ -140,10 +122,9 @@
       "branch": "work/ranking"
     },
     {
-      "pane": "bf058d75",
-      "parent": "6e7bb3af",
-      "depth": 1,
-      "team": "6e7bb3af",
+      "pane": "b239d830",
+      "parent": "6b562b31",
+      "team": "6b562b31",
       "waitingOn": {
         "kind": "none"
       },
@@ -154,19 +135,13 @@
       "status": "working",
       "activity": "working",
       "since": "2026-10-21T08:48:00Z",
-      "live": "Reading the review note",
-      "branch": "work/ui",
-      "task": {
-        "id": "T1",
-        "title": "Result list keyboard focus",
-        "state": "in-progress"
-      }
+      "live": "Edit search/results.go",
+      "branch": "work/ui"
     },
     {
-      "pane": "49e9335b",
-      "parent": "6e7bb3af",
-      "depth": 1,
-      "team": "6e7bb3af",
+      "pane": "4ba6e27e",
+      "parent": "6b562b31",
+      "team": "6b562b31",
       "waitingOn": {
         "kind": "none"
       },
@@ -180,14 +155,13 @@
       "branch": "work/analytics"
     },
     {
-      "pane": "ef584c9e",
-      "parent": "6e7bb3af",
-      "depth": 1,
-      "team": "6e7bb3af",
+      "pane": "d9dd71f0",
+      "parent": "6b562b31",
+      "team": "6b562b31",
       "waitingOn": {
         "kind": "down",
         "text": "exited",
-        "ref": "ef584c9e"
+        "ref": "d9dd71f0"
       },
       "kind": "terminal",
       "name": "synonyms",
@@ -199,14 +173,11 @@
       "branch": "work/synonyms"
     },
     {
-      "pane": "ce2ebf6f",
-      "parent": "6e7bb3af",
-      "depth": 1,
-      "team": "6e7bb3af",
+      "pane": "36445a70",
+      "parent": "6b562b31",
+      "team": "6b562b31",
       "waitingOn": {
-        "kind": "reviewer",
-        "text": "T2 is in review by reviewer",
-        "ref": "T2"
+        "kind": "none"
       },
       "kind": "terminal",
       "name": "perf",
@@ -215,49 +186,44 @@
       "status": "idle",
       "activity": "idle",
       "since": "2026-10-21T08:52:00Z",
-      "branch": "work/perf",
-      "task": {
-        "id": "T2",
-        "title": "Cut query latency",
-        "state": "in-review"
-      }
+      "branch": "work/perf"
     }
   ],
   "edges": [
     {
       "kind": "spawn",
-      "from": "6e7bb3af",
-      "to": "025b0446"
+      "from": "6b562b31",
+      "to": "0f1e539e"
     },
     {
       "kind": "spawn",
-      "from": "025b0446",
-      "to": "21c76d4a"
+      "from": "0f1e539e",
+      "to": "a0c661b9"
     },
     {
       "kind": "spawn",
-      "from": "6e7bb3af",
-      "to": "839bba23"
+      "from": "6b562b31",
+      "to": "465b3a50"
     },
     {
       "kind": "spawn",
-      "from": "6e7bb3af",
-      "to": "bf058d75"
+      "from": "6b562b31",
+      "to": "b239d830"
     },
     {
       "kind": "spawn",
-      "from": "6e7bb3af",
-      "to": "49e9335b"
+      "from": "6b562b31",
+      "to": "4ba6e27e"
     },
     {
       "kind": "spawn",
-      "from": "6e7bb3af",
-      "to": "ef584c9e"
+      "from": "6b562b31",
+      "to": "d9dd71f0"
     },
     {
       "kind": "spawn",
-      "from": "6e7bb3af",
-      "to": "ce2ebf6f"
+      "from": "6b562b31",
+      "to": "36445a70"
     }
   ],
   "solo": [],

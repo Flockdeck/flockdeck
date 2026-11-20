@@ -44,7 +44,6 @@
   "nodes": [
     {
       "activity": "starting",
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "project",
@@ -58,7 +57,6 @@
     },
     {
       "activity": "idle",
-      "below": 8,
       "children": [
         "af5f14f7",
         "48211787",
@@ -69,18 +67,15 @@
         "476ff4dc",
         "ea5e3f24"
       ],
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "manager",
-      "needYou": 2,
       "pane": "b206ac1a",
       "role": "manager",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
       "team": "b206ac1a",
-      "unread": 3,
+      "unread": 1,
       "waitingOn": {
         "kind": "helpers",
         "ref": "af5f14f7",
@@ -89,7 +84,6 @@
     },
     {
       "activity": "waiting",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Bash",
@@ -98,7 +92,6 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "waiting",
       "team": "b206ac1a",
       "waitingOn": {
@@ -108,7 +101,6 @@
     },
     {
       "activity": "waiting",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "AskUserQuestion",
@@ -117,7 +109,6 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "waiting",
       "team": "b206ac1a",
       "waitingOn": {
@@ -127,7 +118,6 @@
     },
     {
       "activity": "working",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Edit ledger/post.go",
@@ -136,7 +126,6 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "working",
       "team": "b206ac1a",
       "waitingOn": {
@@ -145,7 +134,6 @@
     },
     {
       "activity": "working",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Bash go build ./...",
@@ -154,7 +142,6 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "working",
       "team": "b206ac1a",
       "waitingOn": {
@@ -163,7 +150,6 @@
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "webhooks",
@@ -171,7 +157,6 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
       "team": "b206ac1a",
       "waitingOn": {
@@ -180,7 +165,6 @@
     },
     {
       "activity": "exited",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "fixtures",
@@ -188,7 +172,6 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "exited",
       "team": "b206ac1a",
       "waitingOn": {
@@ -199,7 +182,6 @@
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "emails",
@@ -207,24 +189,14 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "task": {
-        "id": "T1",
-        "state": "in-review",
-        "title": "Receipt email copy"
-      },
       "team": "b206ac1a",
-      "unread": 1,
       "waitingOn": {
-        "kind": "reviewer",
-        "ref": "T1",
-        "text": "T1 is in review, and nobody is set to review it"
+        "kind": "none"
       }
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "retries",
@@ -232,19 +204,10 @@
       "parent": "b206ac1a",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "task": {
-        "id": "T2",
-        "state": "blocked",
-        "title": "Retry failed charges"
-      },
       "team": "b206ac1a",
-      "unread": 1,
       "waitingOn": {
-        "kind": "task",
-        "ref": "T2",
-        "text": "waiting on the payment sandbox keys"
+        "kind": "none"
       }
     }
   ],
@@ -259,8 +222,7 @@
       "caps": [
         {
           "max": 8,
-          "pane": "b206ac1a",
-          "used": 8
+          "pane": "b206ac1a"
         }
       ],
       "id": "b206ac1a",
@@ -292,8 +254,6 @@
           "time": "2026-10-21T08:55:00Z"
         }
       ],
-      "spendPartial": true,
-      "spendUSD": 0,
       "started": "2026-10-21T08:55:00Z"
     }
   ],

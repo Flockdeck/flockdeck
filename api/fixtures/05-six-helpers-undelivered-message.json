@@ -34,7 +34,7 @@
       "cut": false,
       "delivery": "queued",
       "from": "2023df34",
-      "id": 6,
+      "id": 2,
       "kind": "message",
       "text": "The sign-up form submits twice on a slow connection. Needs a decision before I write the fix.",
       "time": "2026-10-21T08:55:00Z",
@@ -44,7 +44,6 @@
   "nodes": [
     {
       "activity": "starting",
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "project",
@@ -58,7 +57,6 @@
     },
     {
       "activity": "idle",
-      "below": 6,
       "children": [
         "c2e39f87",
         "bcaec151",
@@ -67,18 +65,15 @@
         "77843dc7",
         "a2153c58"
       ],
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "manager",
-      "needYou": 1,
       "pane": "c2beaec2",
       "role": "manager",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
       "team": "c2beaec2",
-      "unread": 4,
+      "unread": 2,
       "waitingOn": {
         "kind": "helpers",
         "ref": "c2e39f87",
@@ -87,7 +82,6 @@
     },
     {
       "activity": "waiting",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "AskUserQuestion",
@@ -96,7 +90,6 @@
       "parent": "c2beaec2",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "waiting",
       "team": "c2beaec2",
       "waitingOn": {
@@ -106,7 +99,6 @@
     },
     {
       "activity": "working",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Edit onboarding/welcome.md",
@@ -115,7 +107,6 @@
       "parent": "c2beaec2",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "working",
       "team": "c2beaec2",
       "waitingOn": {
@@ -124,7 +115,6 @@
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "auth",
@@ -132,24 +122,14 @@
       "parent": "c2beaec2",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "task": {
-        "id": "T1",
-        "state": "in-review",
-        "title": "Magic link sign-in"
-      },
       "team": "c2beaec2",
-      "unread": 1,
       "waitingOn": {
-        "kind": "reviewer",
-        "ref": "T1",
-        "text": "T1 is in review, and nobody is set to review it"
+        "kind": "none"
       }
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "tests",
@@ -157,7 +137,6 @@
       "parent": "c2beaec2",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
       "team": "c2beaec2",
       "undelivered": 1,
@@ -167,7 +146,6 @@
     },
     {
       "activity": "exited",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "icons",
@@ -175,7 +153,6 @@
       "parent": "c2beaec2",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "exited",
       "team": "c2beaec2",
       "waitingOn": {
@@ -186,7 +163,6 @@
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "i18n",
@@ -194,19 +170,10 @@
       "parent": "c2beaec2",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "task": {
-        "id": "T2",
-        "state": "blocked",
-        "title": "Extract the new strings"
-      },
       "team": "c2beaec2",
-      "unread": 1,
       "waitingOn": {
-        "kind": "task",
-        "ref": "T2",
-        "text": "waiting on the translation vendor's key format"
+        "kind": "none"
       }
     }
   ],
@@ -221,8 +188,7 @@
       "caps": [
         {
           "max": 8,
-          "pane": "c2beaec2",
-          "used": 6
+          "pane": "c2beaec2"
         }
       ],
       "id": "c2beaec2",
@@ -245,8 +211,6 @@
           "time": "2026-10-21T08:55:00Z"
         }
       ],
-      "spendPartial": true,
-      "spendUSD": 0,
       "started": "2026-10-21T08:55:00Z"
     }
   ],

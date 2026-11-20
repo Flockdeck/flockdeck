@@ -64,7 +64,6 @@ test("team: an answer is said in a sentence", () => {
   assert.equal(resultWords(resultOf({ ok: false, error: "no such task" })), "no such task");
   assert.equal(resultWords(resultOf({ ok: true, op: "msgSend", sent: 2 })), "Sent to 2 panes.");
   assert.equal(resultWords(resultOf({ ok: true, op: "msgSend", sent: 1, warning: "Not delivered to p3" })), "Sent to 1 pane. Not delivered to p3");
-  assert.equal(resultWords(resultOf({ ok: true, op: "taskStatus", told: 1 })), "1 pane was told.");
   assert.equal(resultWords(resultOf({ ok: true, op: "taskNote" })), "");
 });
 

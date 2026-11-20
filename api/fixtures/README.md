@@ -6,8 +6,8 @@ Graph pushes (`type: "graph"`) written by a real server, for a client in another
 | --- | --- |
 | `01-six-helpers-one-permission.json` | Six helpers; one asks to run a command. |
 | `02-eight-helpers-permission-and-question.json` | Eight helpers; one asks to run a command and one asks a question. |
-| `03-nested-helper-question-and-returned-task.json` | Seven helpers, one with a helper of its own; one asks a question and one has a task back from review. |
-| `04-eight-helpers-three-waiting.json` | Eight helpers; a command, a question and a returned task. |
+| `03-nested-helper-and-question.json` | Seven helpers, one with a helper of its own; one asks a question. |
+| `04-eight-helpers-two-waiting.json` | Eight helpers; a command and a question. |
 | `05-six-helpers-undelivered-message.json` | Six helpers; one asks a question and the manager is idle with an unread message. |
 | `06-rate-limiting-tree-home` | Built, not recorded. See below. |
 
@@ -21,7 +21,7 @@ Graph pushes (`type: "graph"`) written by a real server, for a client in another
 
 ## How they are made
 
-`internal/server/api_fixtures_test.go` starts a server, puts panes in the states of the scenario (statuses, a board with tasks moved through their states, a message), and reads the push with the code a window's `graphSnapshot` runs. `TestAPIFixturesAreCurrent` fails when a file differs from what the server writes now. To write them again: `API_FIXTURES_UPDATE=1 go test -run TestAPIFixturesAreCurrent ./internal/server`.
+`internal/server/api_fixtures_test.go` starts a server, puts panes in the states of the scenario (statuses, a message), and reads the push with the code a window's `graphSnapshot` runs. `TestAPIFixturesAreCurrent` fails when a file differs from what the server writes now. To write them again: `API_FIXTURES_UPDATE=1 go test -run TestAPIFixturesAreCurrent ./internal/server`.
 
 Made repeatable by the test, not by the server:
 

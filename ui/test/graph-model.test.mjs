@@ -61,7 +61,6 @@ function expectedNeeds(name) {
     let kind = "";
     if (/^asks to run /.test(reason)) kind = "permission";
     else if (/^asks: /.test(reason)) kind = "ask";
-    else if (/^task returned from review/.test(reason)) kind = "returned";
     else if (/ both change /.test(line)) kind = "conflict";
     else if (/^exited with /.test(reason)) kind = "down";
     else if (/ unread: /.test(reason)) kind = "stale-unread";
@@ -123,7 +122,7 @@ for (const name of names) {
 }
 
 test("fixture 03 nests a helper under the helper that started it", () => {
-  const m = buildGraphModel(load("03-nested-helper-question-and-returned-task"));
+  const m = buildGraphModel(load("03-nested-helper-and-question"));
   const t = m.teams[0];
   const indexer = t.tree.children.find((c) => c.children.length > 0);
   assert.ok(indexer, "one helper has a helper of its own");
@@ -279,7 +278,6 @@ test("the kinds of need have a label, and an unknown one is shown as it is", () 
     assert.notEqual(needLabel(k), k);
   }
   assert.equal(needLabel("next-kind"), "next-kind");
-  assert.equal(needLabel("returned"), "returned", "a kind from an older desktop is shown as it is");
   assert.equal(needLabel(undefined), "");
   assert.equal(needLabel("toString"), "toString");
 });

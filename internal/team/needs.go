@@ -11,7 +11,6 @@ import (
 const (
 	NeedPermission  = "permission"
 	NeedAsk         = "ask"
-	NeedReturned    = "returned"
 	NeedConflict    = "conflict"
 	NeedDown        = "down"
 	NeedSetup       = "setup"
@@ -34,9 +33,6 @@ const (
 	MaxConflictPaths = 5
 	// maxConflictPath is the most characters of one path a conflict item keeps.
 	maxConflictPath = 80
-	// ReturnedWindow is how long after a task goes back from review that it
-	// still counts as returned.
-	ReturnedWindow = 24 * time.Hour
 	// StaleUnreadAfter is how long unread mail may wait in an idle pane before
 	// it is listed. Mail younger than this is the ordinary lag of an agent that
 	// is between turns, not something for the person to chase.
@@ -56,26 +52,16 @@ type PaneConflict struct {
 	Since time.Time
 }
 
-// TaskMove is one change of a task's state from the board's history.
-type TaskMove struct {
-	Task string
-	From string
-	To   string
-	Time time.Time
-	Note string
-}
-
 // NeedsItem is one thing that wants the user.
 type NeedsItem struct {
 	// ID stays the same across calls while the item stands, so a window can keep
-	// its selection. It is made from the kind and the pane or task.
+	// its selection. It is made from the kind and the pane.
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
 	Pane string `json:"pane"`
 	// Other is the second pane of a conflict. For a conflict, Pane and Other are
 	// the pair in sorted order, whichever way the radar listed it.
 	Other string    `json:"other,omitempty"`
-	Task  string    `json:"task,omitempty"`
 	Time  time.Time `json:"time"`
 	Text  string    `json:"text,omitempty"`
 }
@@ -92,16 +78,15 @@ type TeamNeeds struct {
 // the same bound as a team. Teams and the empty key with nothing to show are
 // left out. A conflict between panes of two teams is listed in both.
 //
-// Order: permission and ask prompts, longest waiting first; then returned
-// tasks, newest first, except while the owner pane is working and has been since
-// the return; then conflicts; then panes that are down; then stale
+// Order: permission and ask prompts, longest waiting first; then conflicts;
+// then panes that are down; then stale
 // unread mail, which is one item for the team: the oldest pane's, with a count
 // when more than one pane has such mail. An item with an unknown time goes after the others
 // of its kind. Each list keeps at most MaxNeeds items and counts the rest.
 //
-// panes and tasks are the snapshot BuildGraph was given, and the caller fills
-// them from the same view: Activity, not Status, is what idle and waiting mean
-// here. moves is the task history, and now is the time the lists are judged at.
+// panes is the snapshot BuildGraph was given, and the caller fills it from the
+// same view: Activity, not Status, is what idle and waiting mean here. now is
+// the time the lists are judged at.
 //
 // Down is a pane that failed, or that exited with a code other than zero. The
 // caller sets ClosedByUser on a pane the person closed or killed, which is not
@@ -109,7 +94,7 @@ type TeamNeeds struct {
 // listed as waiting on a prompt, since it cannot be answered. Stale unread
 // needs UnreadSince: a pane with unread mail and a zero UnreadSince is never
 // listed. It counts UnreadMail, which leaves out the notices Flockdeck wrote.
-func NeedsYou(g Graph, panes []GraphPane, tasks []GraphTask, conflicts []PaneConflict, moves []TaskMove, now time.Time) map[string]TeamNeeds {
+func NeedsYou(g Graph, panes []GraphPane, conflicts []PaneConflict, now time.Time) map[string]TeamNeeds {
 	team := make(map[string]string, len(g.Nodes))
 	for _, n := range g.Nodes {
 		team[n.Pane] = n.Team
@@ -182,38 +167,6 @@ func NeedsYou(g Graph, panes []GraphPane, tasks []GraphTask, conflicts []PaneCon
 		lists[t] = append(lists[t], it)
 	}
 
-	byID := make(map[string]GraphPane, len(panes))
-	for _, p := range panes {
-		if _, dup := byID[p.ID]; !dup {
-			byID[p.ID] = p
-		}
-	}
-	latest := map[string]TaskMove{}
-	for _, m := range moves {
-		if m.From != taskInReview || m.To != taskInProgress || m.Time.After(now) || now.Sub(m.Time) > ReturnedWindow {
-			continue
-		}
-		if cur, ok := latest[m.Task]; !ok || m.Time.After(cur.Time) {
-			latest[m.Task] = m
-		}
-	}
-	for _, t := range tasks {
-		m, ok := latest[t.ID]
-		if !ok || t.State != taskInProgress || t.OwnerPane == "" {
-			continue
-		}
-		// While the owner is working and began after the return, the person has
-		// nothing to do about it. If it goes idle with the task still in progress
-		// the item comes back: that is a stall worth a look, and the badge changing
-		// then is intended. Terminal output is not used, since the return note is
-		// typed into the pane and echoed. A pane without hooks counts as working on
-		// any output that is not a redraw, so there an echo can clear the item.
-		if o, found := byID[t.OwnerPane]; found && o.Activity == activityWorking && o.StatusSince.After(m.Time) {
-			continue
-		}
-		add(t.OwnerPane, NeedsItem{ID: NeedReturned + ":" + t.ID, Kind: NeedReturned, Pane: t.OwnerPane, Task: t.ID, Time: m.Time, Text: PlainText(m.Note, MaxWaitText)})
-	}
-
 	pairs := map[string]bool{}
 	for _, c := range conflicts {
 		a, b := c.A, c.B
@@ -246,16 +199,6 @@ func NeedsYou(g Graph, panes []GraphPane, tasks []GraphTask, conflicts []PaneCon
 		out[k] = n
 	}
 	return out
-}
-
-// IsStuck says whether a needs item is the stuck rule's.
-func IsStuck(kind string) bool { return kind == NeedStuck }
-
-// AsksPerson says an item of this kind wants something from the person, as
-// opposed to the quiet kinds (old unread mail, a pane gone quiet), which only say
-// where to look.
-func AsksPerson(kind string) bool {
-	return kind != NeedStaleUnread && kind != NeedStuck
 }
 
 // quietFor is a quiet time as "12m" or "2h 5m".
@@ -294,20 +237,18 @@ func needRank(kind string) int {
 	switch kind {
 	case NeedPermission, NeedAsk:
 		return 0
-	case NeedReturned:
-		return 1
 	case NeedConflict:
-		return 2
+		return 1
 	case NeedDown:
-		return 3
+		return 2
 	case NeedSetup:
-		return 4
+		return 3
 	case NeedStaleUnread:
-		return 5
+		return 4
 	case NeedStuck:
-		return 6
+		return 5
 	}
-	return 7
+	return 6
 }
 
 func compareNeeds(a, b NeedsItem) int {
@@ -322,10 +263,7 @@ func compareNeeds(a, b NeedsItem) int {
 		return -1
 	}
 	if c := a.Time.Compare(b.Time); c != 0 {
-		// Everything lists the oldest first except returned tasks, newest first.
-		if a.Kind == NeedReturned {
-			return -c
-		}
+		// Everything lists the oldest first.
 		return c
 	}
 	return strings.Compare(a.ID, b.ID)

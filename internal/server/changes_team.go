@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/internal/changes"
-	"github.com/jmwri/flockdeck/internal/tasks"
 )
 
 // The team-wide branch list (docs/changes-api.md, sections 2 and 3): changesWatch,
@@ -122,38 +121,12 @@ func (s *Server) changesTargetOf(root string) changesTarget {
 			t.project = p.Name
 		}
 	}
-	taskOf := s.changesTasks(resolved)
 	for _, p := range panes {
 		if agents[p.ID] && p.Cwd != "" {
-			t.panes = append(t.panes, changes.PaneRef{ID: p.ID, Cwd: p.Cwd, TaskID: taskOf[p.ID]})
+			t.panes = append(t.panes, changes.PaneRef{ID: p.ID, Cwd: p.Cwd})
 		}
 	}
 	return t
-}
-
-// changesTasks maps each pane of the project to the task it is working on: the
-// newest of its tasks that is assigned, in progress or in review. Without a board
-// it is empty.
-func (s *Server) changesTasks(root string) map[string]string {
-	out := map[string]string{}
-	board, err := s.ws.TeamBoard(root)
-	if err != nil || board == nil {
-		return out
-	}
-	list, _, err := board.List(tasks.Filter{})
-	if err != nil {
-		return out
-	}
-	newest := map[string]time.Time{}
-	for _, t := range list {
-		if t.OwnerPane == "" || (t.State != tasks.Assigned && t.State != tasks.InProgress && t.State != tasks.InReview) {
-			continue
-		}
-		if at, ok := newest[t.OwnerPane]; !ok || t.Updated.After(at) || (t.Updated.Equal(at) && t.ID > out[t.OwnerPane]) {
-			newest[t.OwnerPane], out[t.OwnerPane] = t.Updated, t.ID
-		}
-	}
-	return out
 }
 
 // changesCommand answers the commands of the team-wide branch list. A window
