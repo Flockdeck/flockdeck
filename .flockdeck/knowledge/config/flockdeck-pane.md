@@ -9,7 +9,7 @@ code_paths: [cli_team.go, main.go]
 ---
 Set by the instance in each pane's environment.
 
-- [team](/cli/team.md), [msg](/cli/msg.md), [inbox](/cli/inbox.md) and [task](/cli/task.md) require it (`paneCaller`), along with [FLOCKDECK_API](/config/flockdeck-api.md) and [FLOCKDECK_TOKEN](/config/flockdeck-token.md).
+- [team](/cli/team.md), [msg](/cli/msg.md) and [inbox](/cli/inbox.md) require it (`paneCaller`), along with [FLOCKDECK_API](/config/flockdeck-api.md) and [FLOCKDECK_TOKEN](/config/flockdeck-token.md).
 - [spawn](/cli/spawn.md), [peer-name](/cli/peer-name.md) and [close](/cli/close.md) require only API and token, and pass the pane id along when it is set.
 
 Read with `paneEnv("PANE")`.

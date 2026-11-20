@@ -23,7 +23,6 @@ Carries lifecycle events from panes to Flockdeck. It is also the callback API be
 | `/peer-name` | [peer-name](/api/hooks-peer-name.md) |
 | `/close` | [close](/api/hooks-close.md) |
 | `/team`, `/msg`, `/inbox` | [team messaging](/api/hooks-team-messaging.md) |
-| `/task` | [task board](/api/hooks-task.md) |
 
 The application installs handlers with `SetContextHandler`, `SetNoticeHandler`, `SetReviewHandler`, `SetSpawnHandler`, `SetUsageHandler`, `SetPeerNameHandler`, `SetCloseHandler`, `SetTeamHandler`, `SetMsgHandler`, `SetInboxHandler` and `SetTaskHandler`. A route with no handler answers 503.
 
@@ -34,6 +33,6 @@ The application installs handlers with `SetContextHandler`, `SetNoticeHandler`, 
 ## Other
 
 - `Event` ([hook event data](/data/hook-event.md)), `ParseTaskNotification` (strict reader for Claude Code's `<task-notification>` block), `ValidTaskID`, `CleanTabName` (at most 60 runes, no control or format characters), `LaunchEnv`.
-- Imports [record](/packages/record.md) (redaction), [spend](/packages/spend.md), [team](/packages/team.md) and [tasks](/packages/tasks.md).
+- Imports [record](/packages/record.md) (redaction), [spend](/packages/spend.md), and [team](/packages/team.md).
 
 See [launch token](/gotchas/hook-launch-token.md) and [notices not typed](/gotchas/notices-not-typed.md).

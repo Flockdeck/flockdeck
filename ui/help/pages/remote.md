@@ -378,7 +378,7 @@ with anything that looks like a secret redacted. A full device is also sent what
 start something: the recent projects, the folders inside them, the past
 conversations of a folder and the worktrees and branches of a repo, and the team
 view of a project: its agents, what each needs from you, each team's goal and the
-mail between agents. The task board is not sent. A full device is also sent the
+mail between agents. A full device is also sent the
 pull requests and issues of a project and whether GitHub is signed in, with long
 bodies and comment threads cut short, and the names and last-seen times of your
 paired devices, never their keys. Any device can read the push settings. That is

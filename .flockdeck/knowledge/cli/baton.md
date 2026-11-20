@@ -31,4 +31,4 @@ Any shell. Batons are files in the state directory ([baton package](/packages/ba
 
 ## Exit behaviour
 
-No arguments prints the usage and exits 1. `-h` exits 0. An unknown subcommand exits 1. [spawn](/cli/spawn.md) `-baton` starts a helper from a baton; [task](/cli/task.md) `baton` attaches one to a task.
+No arguments prints the usage and exits 1. `-h` exits 0. An unknown subcommand exits 1. [spawn](/cli/spawn.md) `-baton` starts a helper from a baton.

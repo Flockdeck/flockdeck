@@ -225,30 +225,6 @@ sits in `Workspace.reviewTool` ahead of the auto-approve setting, for a known pa
 id only, and does not count towards `AutoApproved`. It applies to agents whose hooks send PreToolUse
 reviews (Claude Code); other CLI agents keep their own approval modes.
 
-## The task board
-
-> Briefings no longer mention the board (20 Nov 2026), and the interface no longer shows it. The board and `flockdeck task` still work for a pane started before that, and are being removed. See [ACP direction](acp-direction.md).
-
-`flockdeck task` posts to the same loopback server, with the same `FLOCKDECK_API`,
-`FLOCKDECK_TOKEN` and `FLOCKDECK_PANE`, to `/task`. The board is the application's: the
-workspace opens it, applies the rules and writes the file, so a pane in any worktree sees the
-same board and none reads or writes the file itself. Who acts is the pane named in the request,
-which has to be an open agent pane, with the role it was started with; the request cannot name
-another role. That is the trust `spawn`, `close` and `msg` rely on, and the board adds nothing
-to it.
-
-- The rules for who may move a task where are one table, `Transitions` in `internal/tasks`,
-  and the tests walk every pair of states against it. The command line page prints it.
-- Writes read the file, change it and write it back under one lock per board, through a
-  temporary file that is flushed and renamed over the old one. Another process that changes the
-  file between two writes is not overwritten; two writing in the same instant could still lose
-  one change. The board has a single writer, the Flockdeck server of the project.
-- The workspace works out from the roster at each request whether a pane with no role holds
-  the manager's powers.
-- Changes message panes through the inbox, from `flockdeck`, so they are told and counted the same
-  way as any message. The pane that made the change, a pane that is closed
-  and a pane whose process has exited are left out.
-
 ## Isolation between panes
 
 The isolation is real, not advisory. Each pane is a separate top-level session with

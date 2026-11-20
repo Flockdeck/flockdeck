@@ -117,7 +117,7 @@ Severity is for a daily Claude Code user switching from the TUI. Blocker means t
 
 ### Things Flockdeck terminal panes have that structured panes lose
 
-Phone approval and view, the hook-driven status, and the task board (being removed on purpose). Phone approval is the one a daily user will notice.
+Phone approval and view, the hook-driven status, and the task board (removed on purpose in 0.10). Phone approval is the one a daily user will notice.
 
 ## Other agents
 

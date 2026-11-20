@@ -45,7 +45,7 @@ Any device the socket serves, a viewer included:
 A full device only (a viewer is refused with code `role`, because these name every pane or folder):
 
 - The start flow reads: `recents`, `browse` (inside known projects), `conversations` (history), `worktrees`, `structuredSessions`.
-- The team view: `teamSnapshot/Watch/Unwatch`, `graphSnapshot/Watch/Unwatch`, `msgList`. The task board is not sent.
+- The team view: `teamSnapshot/Watch/Unwatch`, `graphSnapshot/Watch/Unwatch`, `msgList`.
 - The device list, cut to name, created, last seen and which one is this device (`remoteDevices`). No keys, roles or other devices' ids.
 - GitHub reads: `ghStatus`, `ghPRs`, `ghPR`, `ghIssues`, `ghIssue`, with bodies and comments cut to a size.
 
@@ -70,7 +70,7 @@ Held for a yes at the desk (see below): `commit`, `gitPush`, `gitPull`, `ghPRCom
 - Creating a PR or issue, signing in or out of GitHub.
 - Provider API keys, agent defaults and the other settings, updates, quit, restart.
 - Anything that changes who can reach or control this machine: pairing links, renaming other devices, roles, the Control agents and approval switches, key verification, enabling or removing Remote.
-- The task board and routing rules (T203 removes the board).
+- Routing rules.
 
 ## The Control agents switch
 

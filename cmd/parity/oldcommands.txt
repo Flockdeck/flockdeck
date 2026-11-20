@@ -132,14 +132,6 @@ startAgent 1
 startFromBaton 0
 statusLine 1
 swapPanes 1
-taskAdd 1
-taskAssign 1
-taskBranch 1
-taskGet 1
-taskList 1
-taskNote 1
-taskPrune 1
-taskStatus 1
 teamClose 1
 teamUnwatch 2
 teamWatch 1

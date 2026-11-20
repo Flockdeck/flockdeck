@@ -21,7 +21,7 @@ Lets the panes of one project know about each other and talk. Holds no panes, se
 | `Message`, `Sender`, `Store` | Inboxes: [team message](/data/team-message.md). `Send`, `SendSystem`, `List`, `Read`, `MarkSeen`, `Forget`, `Snapshot`, `Load`, `NewestUnread` |
 | `Notifier`, `Notice`, `Reminder`, `FollowLine`, `FollowDigest` | Mail notices. Never contain message text |
 | `PlainLabel`, `PlainText`, `AgentLabel`, `Impersonates`, `Block` | Sanitising of agent-chosen names and multi-line text; see [message sender spoofing](/security/team-sender-labels.md) |
-| `BuildGraph(panes, tasks)` | [team graph](/data/team-graph.md) |
+| `BuildGraph(panes)` | [team graph](/data/team-graph.md) |
 
 ## Limits
 
@@ -29,4 +29,4 @@ Lets the panes of one project know about each other and talk. Holds no panes, se
 
 ## Used by
 
-[hooks](/packages/hooks.md) (the roster and message routes), [tasks](/packages/tasks.md), the workspace. See [notices not typed](/gotchas/notices-not-typed.md).
+[hooks](/packages/hooks.md) (the roster and message routes), the workspace. See [notices not typed](/gotchas/notices-not-typed.md).

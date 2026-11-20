@@ -3,7 +3,7 @@
 This page covers the main design choices. [Building from source](building.md)
 covers how to work on the code.
 
-> Direction (27 Oct 2026): Flockdeck is moving to run every agent over ACP: no terminal-pane agents, no inbox or typed wake, no task board. The sections below describe the code as it is today; the removals are planned, not done. See [ACP direction](acp-direction.md).
+> Direction (27 Oct 2026): Flockdeck is moving to run every agent over ACP: no terminal-pane agents, no inbox or typed wake. The task board is gone (T203, desktop 0.10). The sections below describe the code as it is today; the other removals are planned, not done. See [ACP direction](acp-direction.md).
 
 ## The window
 
@@ -272,7 +272,7 @@ A window can ask for a picture of a project's team and keep it up to date. The
 `graphSnapshot` and `graphWatch` commands on the control WebSocket answer with a
 `graph` message: the project's panes placed in teams, what each is doing and what
 it is waiting on, who sent mail to whom, and what needs the person. It is derived
-from what the workspace, the task board and the inboxes already hold, by
+from what the workspace and the inboxes already hold, by
 `team.BuildGraph` and `team.NeedsYou` in `internal/team`, and a watching window
 is pushed a new one when it changes, no more often than every 500 milliseconds.
 `paneSend` sends text to a pane by id, the conversation commands read a pane's

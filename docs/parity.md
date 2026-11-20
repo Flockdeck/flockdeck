@@ -10,10 +10,10 @@ It compares two lists the sources hold: the actions of the key table (`ui/help/k
 | --- | --- | --- |
 | done | 45 | 112 |
 | replaced | 0 | 6 |
-| cut | 14 | 23 |
+| cut | 14 | 15 |
 | planned | 0 | 14 |
 | unclassified | 0 | 0 |
-| total | 59 | 155 |
+| total | 59 | 147 |
 
 Done means the new interface runs the action or sends the command under that name. Replaced means it sends another command for it. Cut is on purpose. Planned names the task on the board that owns it.
 
@@ -48,14 +48,6 @@ The old interface let a person tile, split, move and broadcast to panes. The new
 | command | `setWeights` | Tiling and splitting panes is cut; the team is a graph. |
 | command | `splitPane` | Tiling and splitting panes is cut; the team is a graph. |
 | command | `swapPanes` | Moving and merging panes and tabs is cut; the team is a graph. |
-| command | `taskAdd` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| command | `taskAssign` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| command | `taskBranch` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| command | `taskGet` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| command | `taskList` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| command | `taskNote` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| command | `taskPrune` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| command | `taskStatus` | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
 | command | `tilePanes` | Tiling and splitting panes is cut; the team is a graph. |
 | command | `toggleBroadcast` | Broadcasting to panes is cut; a manager sends to its team. |
 | command | `toggleBroadcastMember` | Broadcasting to panes is cut; a manager sends to its team. |
@@ -287,14 +279,6 @@ These are safety and security controls the new interface has to send. The list i
 | `startFromBaton` | done |  |
 | `statusLine` | done |  |
 | `swapPanes` | cut | Moving and merging panes and tabs is cut; the team is a graph. |
-| `taskAdd` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| `taskAssign` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| `taskBranch` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| `taskGet` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| `taskList` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| `taskNote` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| `taskPrune` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
-| `taskStatus` | cut | The task board is cut; the interface no longer draws it and the manager keeps its own list. |
 | `teamClose` | done |  |
 | `teamUnwatch` | done |  |
 | `teamWatch` | done |  |

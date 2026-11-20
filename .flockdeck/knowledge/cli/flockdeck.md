@@ -27,7 +27,7 @@ code_paths: [main.go, cli_update.go, console_unix.go, console_windows.go, consol
 
 ## Dispatch order
 
-`main` checks `os.Args[1]` in this order: `help`, `hook`, `statusline`, [spawn](/cli/spawn.md), [baton](/cli/baton.md), [peer-name](/cli/peer-name.md), [close](/cli/close.md), [team](/cli/team.md), [msg](/cli/msg.md), [inbox](/cli/inbox.md), [task](/cli/task.md), [recordings](/cli/recordings.md), [agents](/cli/agents.md), [keys](/cli/keys.md), [remote](/cli/remote.md), [update](/cli/update.md), [helpers](/cli/helpers.md). The first match runs and returns. [hook](/cli/hook.md) and [statusline](/cli/statusline.md) are hidden: panes run them, not people. Anything else falls through to the flags above.
+`main` checks `os.Args[1]` in this order: `help`, `hook`, `statusline`, [spawn](/cli/spawn.md), [baton](/cli/baton.md), [peer-name](/cli/peer-name.md), [close](/cli/close.md), [team](/cli/team.md), [msg](/cli/msg.md), [inbox](/cli/inbox.md), [recordings](/cli/recordings.md), [agents](/cli/agents.md), [keys](/cli/keys.md), [remote](/cli/remote.md), [update](/cli/update.md), [helpers](/cli/helpers.md). The first match runs and returns. [hook](/cli/hook.md) and [statusline](/cli/statusline.md) are hidden: panes run them, not people. Anything else falls through to the flags above.
 
 ## help
 

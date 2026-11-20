@@ -16,6 +16,5 @@
 * [flockdeck remote](remote.md) - Enrols this machine with a relay so other devices can reach its agents, and manages pairing, naming and removal.
 * [flockdeck spawn](spawn.md) - Starts another agent or a shell from inside a pane, optionally in a worktree, a named tab or from a baton.
 * [flockdeck statusline](statusline.md) - Hidden bridge that reports a Claude pane's cost and rate limits to the instance and runs the user's own status line.
-* [flockdeck task](task.md) - The project's shared task board, used by the agents of a team.
 * [flockdeck team](team.md) - Lists the agent panes of the calling pane's project with role, name, agent and status.
 * [flockdeck update](update.md) - Fetches the latest release, or a named one, verifies it and puts it in place.
