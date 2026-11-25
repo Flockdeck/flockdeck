@@ -10,11 +10,12 @@
 //   - Unpairing, turning remote access off, removing this machine, moving it to
 //     another relay and marking a device verified are each put as a question first,
 //     with what stays and what goes.
-//   - A window reached through the relay may list the devices, pair one, rename and
-//     unpair. It is told that turning remote access on or off, moving it, a join
-//     code, verifying a device and what a device may do are the desk's, and none
-//     of them is offered there. The store does not send them and the desktop
-//     refuses them.
+//   - A window reached through the relay may list the devices, rename and unpair.
+//     It is told that pairing a device, turning remote access on or off, moving it,
+//     a join code, verifying a device and what a device may do are the desk's, and
+//     none of them is offered there. The store does not send them and the desktop
+//     refuses them: a phone left unlocked must not be able to make a code that
+//     pairs another device.
 //
 // Names (of devices, machines and this one) and the relay's own sentences came from
 // people and from the relay: they are drawn as text. The pairing picture is an
@@ -24,7 +25,7 @@ import { html } from "../html.js";
 import { composing, LIST } from "./keys.js";
 import { Confirm } from "./Confirm.js";
 import {
-  ACCESS, APPROVE_ACK_WORDS, challengeCommand, DESK_ONLY_ACCESS, DESK_ONLY_APPROVE, DESK_ONLY_JOIN, DESK_ONLY_REMOTE, ENTERPRISE_WORDS, INTRO_WORDS, KEPT_WORDS, LINK_WARNING, PAIR_WORDS, PLAN_WORDS, POLL_MS,
+  ACCESS, APPROVE_ACK_WORDS, challengeCommand, DESK_ONLY_ACCESS, DESK_ONLY_APPROVE, DESK_ONLY_JOIN, DESK_ONLY_PAIR, DESK_ONLY_REMOTE, ENTERPRISE_WORDS, INTRO_WORDS, KEPT_WORDS, LINK_WARNING, PAIR_WORDS, PLAN_WORDS, POLL_MS,
   VERIFY_HELP, VERIFY_HELP_RELAY, accessOf, addsAccess, accessIndex, ago, bare, deviceCodes, devicesCommand, enableCommand, leftText, moveCommand, nextAccess, outcomeOf, pairCommand, joinLine, pairLive, pairOf,
   approveCommand, approveOffCommand, approveView, CONTROL_ACK_WORDS, controlCommand, controlView, deviceName, planText, qrSource, renameCommand, resumeCommand, revokeCommand, roleCommand, rosterOf, summaryOf, unverifyCommand, untilText, verifyCommand, verifyText, viewOf,
 } from "../lib/remote.js";
@@ -537,7 +538,7 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
               <p class="set-about">${PLAN_WORDS}</p>
             </section>`
           : null}
-        ${off ? null : pairBox()}
+        ${off ? null : remote ? html`<p class="set-about" id="remote-pair-desk-only">${DESK_ONLY_PAIR}</p>` : pairBox()}
         ${devicesBox()}
         ${machineBox()}`}
   `;

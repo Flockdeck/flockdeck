@@ -314,6 +314,9 @@ type Server struct {
 	// reading them while the next test writes them.
 	paneLookup, usageRefresh, saveInterval time.Duration
 	pingInterval, pingTimeout              time.Duration
+	// ptyRecheck is how often an open relay terminal socket is looked at again
+	// (see watchPtyInput); zero is ptyRecheckDefault.
+	ptyRecheck time.Duration
 	// conversations is allConversations, read once as the server is made, for
 	// the same reason: a test replaces it on its own server, not for them all.
 	conversations conversationSource

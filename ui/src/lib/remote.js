@@ -29,6 +29,8 @@ export const APPROVE_ACK_WORDS =
   "This device will be shown the commands and file paths your agents ask to run or change, and can allow or deny them. A relay that only passes traffic along cannot read them; a tampered relay, or a tampered page on the phone, could.";
 /** APPROVE_ACK_VERSION is the wording version this page was built for; the host refuses a turn-on that names another. */
 export const APPROVE_ACK_VERSION = 2;
+export const DESK_ONLY_PAIR =
+  "A code to pair a device is made on the machine Flockdeck runs on, not from a window reached through the relay.";
 export const DESK_ONLY_JOIN =
   "A code for another desktop to join this account is made on the machine Flockdeck runs on, not from a window reached through the relay.";
 

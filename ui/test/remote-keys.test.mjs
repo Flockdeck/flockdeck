@@ -313,7 +313,7 @@ test("the store keeps the keys, roster, pairing link and outcome, numbered, and 
   rws.frame(hello({ remote: true }));
   rws.sent.length = 0;
   for (const c of deskAll) assert.equal(rs.send(c), false, c.cmd + " is not sent from a relay window");
-  const allowed = [{ cmd: "keys" }, { cmd: "remoteDevices" }, { cmd: "remotePair", kind: "device" }, { cmd: "remoteRename", kind: "device", id: "d", name: "x" }, { cmd: "remoteRevoke", id: "d" }, { cmd: "remoteReconnect" }, { cmd: "notifications", kind: "off" }, { cmd: "pushDelay", size: 60 }];
+  const allowed = [{ cmd: "keys" }, { cmd: "remoteDevices" }, { cmd: "remoteRename", kind: "device", id: "d", name: "x" }, { cmd: "remoteRevoke", id: "d" }, { cmd: "remoteReconnect" }, { cmd: "notifications", kind: "off" }, { cmd: "pushDelay", size: 60 }];
   for (const c of allowed) assert.equal(rs.send(c), true, c.cmd + " is for a relay window too");
   assert.deepEqual(rws.sent.map((x) => (typeof x === "string" ? JSON.parse(x) : x).cmd), allowed.map((c) => c.cmd));
   rs.stop();
@@ -1119,12 +1119,14 @@ test("Remote: a join code is asked for at the desk, shown beside the pairing lin
     assert.ok(m.container.find("#remote-link"), "the device link is still there");
   }));
 
-test("Remote: a relay window may list, pair, rename and unpair, and is told the rest is the desk's", () =>
+test("Remote: a relay window may list, rename and unpair, and is told pairing and the rest is the desk's", () =>
   withPage({ helloOver: { remote: true }, extra: { remote: TUNNEL } }, async (m) => {
     await m.connect();
     await m.openSettings("remote");
     await m.push(ROSTER);
     // What is not offered.
+    assert.equal(m.container.find("#remote-pair"), null, "no Pair a device button");
+    assert.match(m.container.find("#remote-pair-desk-only").textContent, /A code to pair a device is made on the machine Flockdeck runs on/);
     for (const id of ["#remote-disable", "#remote-remove", "#remote-move", "#remote-joincode", "#remote-resume", "#remote-enable-box"]) assert.equal(m.container.find(id), null, id);
     assert.equal(m.container.findAll(".remote-access").length, 0, "no access button");
     assert.match(m.container.find("#remote-desk-only").textContent, /turned on, turned off and moved to another relay on the machine Flockdeck runs on/);
@@ -1138,13 +1140,11 @@ test("Remote: a relay window may list, pair, rename and unpair, and is told the 
     assert.equal(row("d1").findAll("button").some((b) => /Mark verified|Remove verification/.test(b.textContent)), false);
     // What is.
     m.clear();
-    await m.click(m.container.find("#remote-pair"));
-    assert.deepEqual(m.sent("remotePair"), [{ cmd: "remotePair", kind: "device" }]);
     await m.click(row("d1").findAll("button").find((b) => b.textContent === "Unpair"));
     await m.click(m.byText(".confirm button", /^Unpair$/));
     assert.deepEqual(m.sent("remoteRevoke"), [{ cmd: "remoteRevoke", id: "d1" }]);
     // And the store does not send the rest even if asked.
-    for (const c of [{ cmd: "remoteDisable" }, { cmd: "remoteRemove", force: true }, { cmd: "remoteMove", relay: "r" }, { cmd: "remotePair", kind: "host" }, { cmd: "setDeviceRole", id: "d1", kind: "viewer" }, { cmd: "remoteVerify", id: "d1", kind: "usual", text: "x" }]) {
+    for (const c of [{ cmd: "remoteDisable" }, { cmd: "remoteRemove", force: true }, { cmd: "remoteMove", relay: "r" }, { cmd: "remotePair", kind: "host" }, { cmd: "remotePair", kind: "device" }, { cmd: "setDeviceRole", id: "d1", kind: "viewer" }, { cmd: "remoteVerify", id: "d1", kind: "usual", text: "x" }]) {
       assert.equal(m.store.send(c), false, c.cmd);
     }
   }));

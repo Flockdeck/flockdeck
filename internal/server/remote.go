@@ -436,7 +436,11 @@ func (s *Server) remotePair(c *controlClient, kind string) {
 		}
 		c.sendJSON(remotePairMsg{Type: "remotePair", Kind: kind, Error: msg})
 		c.notify(msg, true)
-		s.noticeDesk("A window reached through the relay asked for a pairing code. It was refused", true)
+		// A phone left unlocked can ask as often as it likes; the desk is told
+		// at a limited rate, the way a refused artifacts socket is.
+		if _, note, _ := s.approvals.denial("relay-pair:"+c.device, false); note {
+			s.noticeDesk("A window reached through the relay asked for a pairing code. It was refused", true)
+		}
 		return
 	}
 	go func() {
@@ -506,6 +510,9 @@ func (s *Server) remoteRevoke(c *controlClient, id string) {
 		} else {
 			s.forgetVerified(id)
 			s.forgetRole(id)
+			// Its open sockets end now; a terminal open on the device would
+			// otherwise run on until the relay dropped its tunnel.
+			s.sockets.cut(id)
 			c.notify("Device unpaired", false)
 		}
 		s.remoteDevices(c)

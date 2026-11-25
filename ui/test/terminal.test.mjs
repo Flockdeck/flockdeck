@@ -47,7 +47,7 @@ test("a pane with a terminal opens the socket for it once the hello and the stat
   assert.equal(PtySocket.instances.length, 0, "opened with no state to say whether the pane is structured");
   h.store.set({ state: paneState({ p1: { status: "idle" } }) });
   assert.equal(PtySocket.instances.length, 1);
-  assert.match(PtySocket.last.url, /\/ws\/pty\?id=p1&size=1&from=-1$/);
+  assert.match(PtySocket.last.url, /\/ws\/pty\?id=p1&size=1&input=1&from=-1$/);
   h.ctl.dispose();
   assert.equal(h.store.subscribers, 0);
 });
@@ -625,6 +625,23 @@ test("the refusal's reason is drawn as text, with Try again", () => {
   assert.match(out, /&lt;img src=x onerror=/);
   assert.match(out, /Try again/);
   assert.match(out, /role="alert"/);
+});
+
+test("a server that throws away this window's input says why, in the terminal, and stops saying it when it takes input again", () => {
+  const h = build();
+  h.ctl.start();
+  PtySocket.last.open();
+  PtySocket.last.text(JSON.stringify({ epoch: 1, offset: 0, end: 0, resumed: false, readonly: "verify", message: "This device is not verified" }));
+  assert.deepEqual(h.ctl.state.inputNote, { readonly: "verify", message: "This device is not verified" });
+  const shown = renderToString(html`<${TerminalChrome} state=${h.ctl.state} hostRef=${{ current: null }} />`);
+  assert.match(shown, /This device is not verified/);
+  assert.doesNotMatch(shown, /Check again/);
+  PtySocket.last.text(JSON.stringify({ input: { readonly: "check", message: "Could not check" } }));
+  const check = renderToString(html`<${TerminalChrome} state=${h.ctl.state} hostRef=${{ current: null }} />`);
+  assert.match(check, /Could not check/);
+  assert.match(check, /Check again/, "a key that could not be checked has a way to ask again");
+  PtySocket.last.text(JSON.stringify({ input: {} }));
+  assert.equal(h.ctl.state.inputNote, null);
 });
 
 test("a blocked terminal has no Try again; a size note names both sizes; an open one has neither", () => {
