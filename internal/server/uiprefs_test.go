@@ -93,7 +93,7 @@ func TestHelloSaysThereAreUIPrefs(t *testing.T) {
 	for _, c := range hello.API.Caps {
 		found = found || c == "uiPrefs"
 	}
-	if !found || hello.API.Minor != APIMinor || APIMinor < 1 {
+	if !found || hello.API.Major != APIMajor || hello.API.Minor != APIMinor {
 		t.Errorf("api = %+v", hello.API)
 	}
 }
