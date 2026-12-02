@@ -531,6 +531,7 @@ func New(ws *workspace.Workspace, cfg Config) (*Server, error) {
 	mux.HandleFunc("/remote/reload", s.handleRemoteReload)
 	mux.HandleFunc("/remote/artifacts/stop", s.handleArtifactsStop)
 	mux.HandleFunc("/remote/approvals/stop", s.handleApprovalsStop)
+	mux.HandleFunc("/remote/trust", s.handleRemoteTrust)
 	mux.HandleFunc("/ws/artifacts", s.handleArtifacts)
 	mux.HandleFunc("/ws/approvals", s.handleApprovals)
 	mux.HandleFunc("/ws/sealed", s.handleSealed)

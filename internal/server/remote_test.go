@@ -369,6 +369,7 @@ func TestRemoteCannotReachTheLauncherEndpoints(t *testing.T) {
 		{http.MethodPost, "/quit"},
 		{http.MethodPost, "/open?path=" + queryEscape(t.TempDir())},
 		{http.MethodPost, "/remote/reload"},
+		{http.MethodPost, "/remote/trust"},
 		// A token in the URL is no way round it: the remote side cannot have
 		// the real one, and a guessed one is no better.
 		{http.MethodPost, "/quit?t=not-the-token"},

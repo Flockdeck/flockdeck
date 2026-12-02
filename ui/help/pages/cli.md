@@ -574,7 +574,11 @@ Reach this machine's agents from another device, through a relay.
 | `flockdeck remote pair` | A one-time link and QR code that pairs a device |
 | `flockdeck remote pair -desktop` | A code that enrols another machine into the account |
 | `flockdeck remote status` | Whether it is on, and whether it is connected |
-| `flockdeck remote devices` | What is paired, with the ids `revoke` takes |
+| `flockdeck remote devices` | What is paired, with the ids `revoke` takes; with Flockdeck running, also safety codes, verification, role and Control agents |
+| `flockdeck remote verify <id or name>` | Mark a device verified after comparing codes; `-code` gives the device's code, `-desk` picks its full interface key |
+| `flockdeck remote unverify <id or name>` | Take that away, and Control agents with it; takes `-desk` |
+| `flockdeck remote role <id or name> full\|viewer` | Set what a device may do; `-watch` lets a viewer see panes, `-yes` skips the question for full |
+| `flockdeck remote control <id or name> on\|off` | Let a verified full device control agents; on asks you to type `yes` |
 | `flockdeck remote revoke <id or name>` | Unpair a device |
 | `flockdeck remote rename <name>` | Rename this machine; with `-device <id or name>`, a paired device instead |
 | `flockdeck remote disable` | Turn Flockdeck Remote off here and keep this machine enrolled: nothing is deleted, the machine shows as offline, and `enable` turns it back on to the same account |

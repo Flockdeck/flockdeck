@@ -69,20 +69,35 @@ Held for a yes at the desk (see below): `commit`, `gitPush`, `gitPull`, `ghPRCom
 - Removing or pruning a worktree, closing panes or tabs, opening a folder outside the known projects.
 - Creating a PR or issue, signing in or out of GitHub.
 - Provider API keys, agent defaults and the other settings, updates, quit, restart.
-- Anything that changes who can reach or control this machine: pairing links, renaming other devices, roles, the Control agents and approval switches, key verification, enabling or removing Remote.
+- Anything that changes who can reach or control this machine: pairing links, renaming other devices, roles, the Control agents and approval switches, key verification, enabling or removing Remote. Verification, roles and Control agents can also be set from a shell on the machine (below).
 - Routing rules.
 
 ## The Control agents switch
 
 Tier B is equivalent to remote code execution on this machine. A device with Control agents can run shell commands in a structured pane (`structuredShell*`), start an agent with any first prompt (`startAgent`), and type into any pane it can see (`paneSend`), and none of these is confirmed at the desk. Whatever an agent in that pane can do, the device can make it do. The only gate is this switch, so turn it on only for a phone you would trust with a terminal on this machine. Tier C (commit, push, pull, GitHub comments) is the only tier a person at the desk confirms.
 
-It is per device, off for every device including ones that were full before, and set only at the desk: Settings, Remote, the **Control** button beside a device. Turning it on shows what it allows, needs the device's key marked verified, and needs a one-use challenge the host gives that window for that device (`approveChallenge` with `kind` `control`), so a command sent blind or replayed does nothing. `setDeviceControl` is refused from any window reached through the relay, so a phone cannot grant itself the right.
+It is per device, off for every device including ones that were full before, and set at the desk (or from the machine's shell, below): Settings, Remote, the **Control** button beside a device. Turning it on shows what it allows, needs the device's key marked verified, and needs a one-use challenge the host gives that window for that device (`approveChallenge` with `kind` `control`), so a command sent blind or replayed does nothing. `setDeviceControl` is refused from any window reached through the relay, so a phone cannot grant itself the right.
 
 The grant is stored with the hash of the key it was made for (`DeviceAccess.ControlKey`). `mayControlWithKey` needs both the running record and the preferences file to say yes for the key in use now and a full role. It is asked before every tier B or C request and before every tier B message is written. A refusal is `sealedRefused` with code `control`.
 
 These end the grant and cut the device's sockets: turning the switch off, a changed or unverified key, a role change, unpairing, and the approvals kill switch (`flockdeck remote approvals off`). The device reconnects and is told its new tier in the next hello.
 
 Limits for tier B: 2 requests a second (burst 10) per device. `startAgent`, `resumeConversation` and `worktreeAdd` also share 5 at once, then one every 2 seconds (`busy`). Only `attachImage` may be over 16 KiB, up to 3 MiB. A device is let attach 48 MiB an hour, charged only once the pane is known to be open. Its pictures in a pane's folder are kept to 20 files and 64 MiB, the oldest going first; the cap and the trimming cover only that device's own pictures (their file names carry a tag made from the device id), never the desk's or another device's. Each act is written to the device log by command, pane and device, with no text.
+
+## From the machine's shell
+
+A headless machine has no window, so `flockdeck remote verify`, `unverify`, `role` and `control` do the desk's trust steps (`cli_remote_trust.go`, `internal/server/remote_trust.go`). `remote devices` also lists safety codes and rights. They go to the running instance over loopback (`POST /remote/trust`, window token in the URL, no `Origin` header, never through the relay), so the change is in force at once. They need Flockdeck running. Each successful change is written to `remote-approvals.log` (`shell-device-verified`, `shell-device-unverified`, `shell-device-role`, `shell-device-control-on`, `shell-device-control-off`) and announced to windows on the machine. Verify sends the code the person confirmed or typed, and the host checks it against the key as it is then. Control on shows the same wording as the desk and needs a typed `yes` on a terminal; there is no flag that skips it.
+
+The command line refuses to run them, and shows no safety code, when `FLOCKDECK_PANE`, `FLOCKDECK_TOKEN` or `FLOCKDECK_API` is set, when the running instance is among its ancestor processes, or when the process list cannot be read. This covers every pane, terminal panes included, so a device that can type into a shell pane cannot use these commands there either.
+
+What that does not stop. The check is made by the caller about itself, and an agent runs as your user:
+
+- The window token is in the state directory (`instance.json`). Any program running as you can read it and call `/remote/trust` directly, or open `/ws/control` as a window and do what the desk does.
+- The state files (`prefs.json`, `remote_verified.json`) are writable by the same user.
+- A process that unsets the variables and detaches from its parents (Linux `setsid` with a double fork, `systemd-run`, `cron`, `at`, or `ssh` back into the machine) passes both checks. It can also allocate a terminal to answer the questions.
+- An agent started outside Flockdeck is not detected at all.
+
+So these checks stop an agent that tries the obvious command, not one that is hostile. Keeping an agent from granting a device control needs the agent to run as a different user or in a sandbox that cannot read the state directory.
 
 ## The desk confirm for commit, push and pull
 

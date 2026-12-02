@@ -537,6 +537,9 @@ func cliFlagNames() map[string]bool {
 		remoteDisableFlagSet(),
 		remoteRemoveFlagSet(&remoteRemoveFlags{}),
 		remoteRenameFlagSet(&remoteRenameFlags{}),
+		remoteTrustFlagSet("verify", &remoteTrustFlags{}),
+		remoteTrustFlagSet("unverify", &remoteTrustFlags{}),
+		remoteTrustFlagSet("role", &remoteTrustFlags{}),
 		remoteMoveFlagSet(&remoteMoveFlags{}),
 		remoteDeleteAccountFlagSet(&remoteDeleteAccountFlags{}),
 	} {

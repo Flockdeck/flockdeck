@@ -108,6 +108,7 @@ var tcpGolden = map[string]string{
 	"/quit":                   "403 405",
 	"/window":                 "403 405",
 	"/remote/reload":          "403 405",
+	"/remote/trust":           "403 405",
 	"/identify":               "404 404",
 	"/channel":                "404 404",
 }

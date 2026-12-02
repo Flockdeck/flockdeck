@@ -508,6 +508,7 @@ func usage(fs *flag.FlagSet) {
 	fmt.Fprintf(out, "  remote enable [-relay <url>] [-name <name>] [-join <code>] [-invite <code>]\n")
 	fmt.Fprintf(out, "        enrol this machine with a relay, so another device can reach its agents\n")
 	fmt.Fprintf(out, "  remote pair [-desktop] | status | devices | revoke <id or name> | disable | remove [-force] [-yes]\n")
+	fmt.Fprintf(out, "  remote verify [-code <code>] [-desk] <device> | unverify <device> | role [-watch] <device> full|viewer | control <device> on|off\n")
 	fmt.Fprintf(out, "        pair a device, and see or change what is paired\n")
 	fmt.Fprintf(out, "  remote delete-account [-yes -confirm <text>]\n")
 	fmt.Fprintf(out, "        erase the account on the relay, with every machine and device in it\n")
