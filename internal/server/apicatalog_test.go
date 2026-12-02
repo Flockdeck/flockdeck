@@ -27,7 +27,7 @@ const apiCatalogPath = "../../api/catalog.json"
 // command or message raises the major; one that adds raises the minor.
 const (
 	apiMajor = 2
-	apiMinor = 0
+	apiMinor = 1
 )
 
 // addedIn names the minor version a command arrived in; any other is 1.0.
@@ -109,6 +109,9 @@ func init() {
 	// pushPrefsGet is the one new command; pushPrefs, deviceRoster and deviceRevoked
 	// are new messages.
 	addedIn["pushPrefsGet"] = "1.42"
+	// Confirming a commit, push or pull from a device when no window is open at
+	// the desk came with sealedDeviceConfirm (2.1).
+	addedIn["deviceConfirmAnswer"], addedIn["deviceConfirm"] = "2.1", "2.1"
 	// The person's own shell commands came with structuredShell (1.21).
 	for _, n := range []string{"structuredShellRun", "structuredShellStop", "structuredShellRemove", "structuredShellSend"} {
 		addedIn[n] = "1.21"

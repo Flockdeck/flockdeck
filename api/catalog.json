@@ -1,7 +1,7 @@
 {
   "api": {
     "major": 2,
-    "minor": 0
+    "minor": 1
   },
   "frames": [
     {
@@ -257,6 +257,14 @@
       "name": "detach",
       "access": "full",
       "since": "1.0",
+      "status": "stable"
+    },
+    {
+      "name": "deviceConfirmAnswer",
+      "access": "full",
+      "relayRefused": true,
+      "sealed": "C",
+      "since": "2.1",
       "status": "stable"
     },
     {
@@ -1591,6 +1599,14 @@
       "relay": "pass",
       "why": "a flag",
       "since": "1.0",
+      "status": "stable"
+    },
+    {
+      "name": "deviceConfirm",
+      "relay": "deskOnly",
+      "why": "the question put to a paired device about a commit, push or pull, written to /ws/sealed only",
+      "sealed": "B",
+      "since": "2.1",
       "status": "stable"
     },
     {

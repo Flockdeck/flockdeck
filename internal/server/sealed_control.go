@@ -32,7 +32,7 @@ const controlNeedsChallenge = "Open the question for that device first. This req
 // Control agents is equivalent to remote code execution on this machine: a
 // device with it can run shell commands, start agents and type into any pane
 // without a confirm at the desk.
-const controlAckText = "This device will be able to send messages and pictures to your agents, stop them, answer their questions, approve their plans once, run one-line shell commands in a structured pane, start new agents (on a new branch if it asks), pick up a past conversation and add worktrees to projects Flockdeck knows. It can ask to commit, push or pull, which you allow here one request at a time. It cannot allow always, approve tool requests or merge. Turn it off here at any time."
+const controlAckText = "This device will be able to send messages and pictures to your agents, stop them, answer their questions, approve their plans once, run one-line shell commands in a structured pane, start new agents (on a new branch if it asks), pick up a past conversation and add worktrees to projects Flockdeck knows. It can ask to commit, push, pull or comment on GitHub, one request at a time. While Flockdeck is open here you allow each one here. When it is not, another device you let control agents confirms it, or, if there is none, this device confirms its own after 30 seconds. It cannot allow always, approve tool requests or merge. Turn it off here at any time."
 
 // mayControlWithKey is the gate for tier B. A device may act only when the switch
 // is on, it is a full device, and the grant was made for the key it is using now

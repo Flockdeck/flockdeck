@@ -413,7 +413,7 @@ export function approveCommand(id, on, challenge) {
 
 /** CONTROL_ACK_WORDS is shown before a device is allowed to control agents (tier B of the sealed connection). */
 export const CONTROL_ACK_WORDS =
-  "This device will be able to send messages and pictures to your agents, stop them, answer their questions, approve their plans once, run one-line shell commands in a structured pane, start new agents (on a new branch if it asks), pick up a past conversation and add worktrees to projects Flockdeck knows. It can ask to commit, push or pull, which you allow here one request at a time. It cannot allow always, approve tool requests or merge. Turn it off here at any time.";
+  "This device will be able to send messages and pictures to your agents, stop them, answer their questions, approve their plans once, run one-line shell commands in a structured pane, start new agents (on a new branch if it asks), pick up a past conversation and add worktrees to projects Flockdeck knows. It can ask to commit, push, pull or comment on GitHub, one request at a time. While Flockdeck is open here you allow each one here. When it is not, another device you let control agents confirms it, or, if there is none, this device confirms its own after 30 seconds. It cannot allow always, approve tool requests or merge. Turn it off here at any time.";
 
 /** controlCommand turns a device's right to control agents on or off. Turning it on says the person has just read the wording
  *  and carries the one-use nonce the host gave this window for this device (challengeCommand(id, "control")); without a

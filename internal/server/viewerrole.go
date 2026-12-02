@@ -127,7 +127,7 @@ var commandAccess = map[string]cmdAccess{
 	"remoteReconnect": accessFull, "setDeviceRole": accessFull,
 	// Whether a device may answer an agent's permission requests from its phone
 	// is the desk's to decide, and a viewer never decides it.
-	"setDeviceControl": accessFull, "setDeviceApprove": accessFull, "setApprovalsOff": accessFull, "approveChallenge": accessFull, "deskConfirmAnswer": accessFull,
+	"setDeviceControl": accessFull, "setDeviceApprove": accessFull, "setApprovalsOff": accessFull, "approveChallenge": accessFull, "deskConfirmAnswer": accessFull, "deviceConfirmAnswer": accessFull,
 	"remoteVerify": accessFull, "remoteUnverify": accessFull,
 	"helpSeen": accessFull, "dismissTip": accessFull, "fontSize": accessFull, "uiPrefs": accessFull, "notifications": accessFull,
 	"scrollback": accessFull, "updates": accessFull, "checkForUpdate": accessFull,
@@ -362,6 +362,10 @@ type accessState struct {
 	// roster is how the account's paired devices are listed; nil asks the relay.
 	// A test replaces it.
 	roster func(context.Context) ([]string, error)
+	// rosterDevices and confirmPush stand in for the relay in a test of
+	// confirmations put to devices.
+	rosterDevices func(context.Context) ([]remote.Device, error)
+	confirmPush   func(context.Context, func(string) (remote.Notification, bool))
 	// approveGen goes up whenever phone approval is switched off or a device is
 	// unpaired. An enable that began before the change sees a different number
 	// when it comes to apply, and does not apply (applyDeviceApprove).

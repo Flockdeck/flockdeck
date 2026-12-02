@@ -109,6 +109,18 @@ A pull is pinned whenever it is asked, whether or not the repository has a push 
 For a push, and a commit with push, the card also gives the commit the branch is at (the first 12 characters of its hash) and how many commits the push sends (a commit with push counts the commit it makes). A push is refused (`bad`) at the ask if `push.default`, a `remote.<name>.push` refspec, a mirror remote, `branch.<name>.pushRemote` or `remote.pushDefault` would send more than the current branch or send it elsewhere.
 5. A yes first checks that the folder is still a known project, the branch and remote are the same, the branch is at the same commit, a push would send the same number of commits under the same settings and, for a commit, the files and their sizes and times are the ones shown; if not, the device gets `moved`, the desk is told in a notice that nothing ran, and nothing runs. The same notice is sent if the device lost its right or its key between the question and the yes. Otherwise it runs that one request in the folder shown, with the message the device sent and the files the host listed, as a remote client, so a git settings or hook warning is still answered at the desk. Nothing is remembered; the next request is asked again.
 
+### With no window at the desk (2.1, cap `sealedDeviceConfirm`)
+
+Steps 3 and 4 above apply when a window on this machine is open. With none, `sealed_deviceconfirm.go` asks paired devices, and `gitConfirm` `waiting` carries `by`: `desk`, `device` or `self`.
+
+Another device is eligible when it is a full device, holds Control agents in both the running record and the preferences file, and its key is not marked unverified here. If there is one, it is asked (`by: device`, 5 minutes) and the requester cannot answer. It counts when it is offline, left out of the roster or listed with another key; it just cannot answer, and there is no fallback. With none, the requesting socket is asked (`by: self`, 2 minutes) and the host takes no yes for 30 seconds. A no is taken at once. `nodesk` now means the roster or the preferences could not be read, or the roster does not list the requester with its key.
+
+`deviceConfirm` is sent on `/ws/sealed` only: `id`, `state` (`ask`, `early`, `done`), `nonce`, `action`, `device`, `deviceId`, `summary` (what the desk card says), `self`, `notBeforeMs`, `expiresMs`, `outcome`. The answer is `deviceConfirmAnswer` (`id`, `nonce`, `on`). Each socket has its own nonce, which works once and dies with the socket. A device that connects while a question it may answer is open is sent it. The question ends if the requester's socket closes. A window opened at the desk meanwhile does not take it over; the next request goes to it. A summary that redaction would change is refused (`bad`).
+
+At the yes the requester's right and key, who is eligible, the answering socket and `pinHolds` are checked again. A second device allowed after a self-confirm was asked ends it (`off`). The log gets `sealed-git-answer` with the answering device and `allowed-self`, `allowed-device` or `denied`. Pushes (none when pushes are off, no names when anonymous): "Confirmation waiting" to the devices that may answer, and after a self-confirmed yes a notice to the other devices.
+
+A relay that alters the code a device runs can ask and answer these. Nothing here prevents that.
+
 Over `/ws/control` the same commands are refused (`gitDeskOnly`, `ghDeskOnly`). The device log records `sealed-git` events (asked, then the outcome) by device name and kind, with no message, path or file name.
 
 ## Refusal codes

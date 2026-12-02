@@ -1733,6 +1733,9 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 	case "deskConfirmAnswer":
 		s.answerDeskConfirm(c, cmd)
 		return
+	case "deviceConfirmAnswer":
+		s.answerDeviceConfirm(c, cmd)
+		return
 	case "teamSnapshot", "teamWatch", "teamUnwatch", "msgList", "msgSend", "msgSeen", "teamClose":
 		s.teamCommand(c, cmd)
 		return

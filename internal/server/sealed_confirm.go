@@ -134,6 +134,9 @@ type gitConfirmMsg struct {
 	// long until the desk may be asked again, on state "wait".
 	Reason   string `json:"reason,omitempty"`
 	WaitSecs int    `json:"waitSecs,omitempty"`
+	// By is who a "waiting" request waits on: "desk", "device" (another paired
+	// device) or "self".
+	By string `json:"by,omitempty"`
 }
 
 // deskConfirmMsg is the question put to a window at the desk, and later the news
@@ -180,6 +183,10 @@ type deskConfirm struct {
 	// hasPin is false when there is no remote to read it for.
 	rpin   gitx.RemotePin
 	hasPin bool
+
+	// dev is set when paired devices answer this question and not the desk
+	// (sealed_deviceconfirm.go).
+	dev *deviceAsk
 }
 
 // deskConfirmState holds the questions open now.
@@ -221,11 +228,19 @@ func (d *deskConfirmState) add(q *deskConfirm) bool {
 }
 
 // dropLink ends the questions of one socket, which has closed, and returns them.
+// The nonces that socket was given for other devices' questions die with it.
 func (d *deskConfirmState) dropLink(l *sealedLink) []*deskConfirm {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var out []*deskConfirm
 	for id, q := range d.by {
+		if q.dev != nil {
+			for w := range q.dev.nonces {
+				if w.sealed == l {
+					delete(q.dev.nonces, w)
+				}
+			}
+		}
 		if q.link == l {
 			delete(d.by, id)
 			if q.timer != nil {
@@ -540,10 +555,18 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 		refuse(confirmBusy)
 		return
 	}
+	// A window at the desk is asked when one is open. Otherwise it is another
+	// paired device, or the asking one (sealed_deviceconfirm.go).
 	windows := s.deskPages()
+	var answerable map[string]string
+	self := false
 	if len(windows) == 0 {
-		refuse(confirmNoDesk)
-		return
+		others, exists, err := s.otherConfirmers(c.device, l.key)
+		if err != nil {
+			refuseWhy(confirmNoDesk, reasonRoster, 0)
+			return
+		}
+		answerable, self = others, !exists
 	}
 	// What would run, read now by the host: the branch, where a push or pull goes
 	// and, for a commit, every file it would record. None of it comes from the device.
@@ -626,6 +649,12 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 		branch: branch, remote: remote, reviewed: reviewed, head: pin.head, ahead: pin.ahead, pushes: pin.pushes, rpin: rpin, hasPin: hasPin,
 	}
 	summary := confirmSummary(cmd, dir, branch, remote, reviewed, pin)
+	if len(windows) == 0 {
+		if state, why := s.askDeviceGit(q, summary, answerable, self); state != "" {
+			refuseWhy(state, why, 0)
+		}
+		return
+	}
 	for _, w := range windows {
 		n, err := randomHex(16)
 		if err != nil {
@@ -646,7 +675,7 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 	for w, n := range q.nonces {
 		w.sendJSON(deskConfirmMsg{Type: "deskConfirm", ID: id, State: "ask", Nonce: n, Action: q.action, Device: tidy(l.name), Summary: summary, ExpiresMS: int(deskConfirmLife / time.Millisecond)})
 	}
-	c.confirmState(cmd, id, confirmWaiting, deskConfirmLife)
+	c.sendJSON(gitConfirmMsg{Type: "gitConfirm", Req: clampReq(cmd.Req), ID: id, Cmd: cmd.Cmd, State: confirmWaiting, ExpiresMS: int(deskConfirmLife / time.Millisecond), By: byDesk})
 }
 
 // deskPages is the windows on this machine that opened as a page.
@@ -685,6 +714,7 @@ func (s *Server) finishConfirm(q *deskConfirm, outcome string) {
 	for w := range q.nonces {
 		w.sendJSON(deskConfirmMsg{Type: "deskConfirm", ID: q.id, State: "done", Action: q.action, Outcome: outcome})
 	}
+	q.doneDevices(outcome)
 }
 
 // answerDeskConfirm is deskConfirmAnswer: a window at the desk says yes (On) or no
@@ -839,6 +869,7 @@ func (s *Server) dropConfirms(l *sealedLink) {
 		for w := range q.nonces {
 			w.sendJSON(deskConfirmMsg{Type: "deskConfirm", ID: q.id, State: "done", Action: q.action, Outcome: confirmOff})
 		}
+		q.doneDevices(confirmOff)
 		s.approvals.auditAsync(auditEvent{Event: "sealed-git", Device: q.device, DeviceName: q.name, Kind: q.cmd.Cmd, Reason: confirmOff})
 	}
 }
