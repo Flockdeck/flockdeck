@@ -12,11 +12,11 @@ import (
 // belong on a phone, the list of paired devices and unpairing the phone itself,
 // and GitHub.
 //
-//   - Push preferences: pushPrefsGet is a read (tier A, any device that is served);
-//     pushNotify, pushAnonymous and pushDelay are tier B and are answered with a
-//     pushPrefs message that says where the preference stands. They change what is
-//     sent to every paired device, so each needs the device's "Control agents"
-//     switch, as the other tier B commands do.
+//   - Push preferences: pushPrefsGet is a read (tier A, any device that is served),
+//     answered with a pushPrefs message that says where the preferences stand.
+//     pushNotify, pushAnonymous and pushDelay are not on the socket: they change
+//     what is sent to every paired device and no prompt at the desk guards them,
+//     so they are the desk's.
 //   - Devices: remoteDevices is a tier A read for a full device, answered with a
 //     deviceRoster: names and times, and which row is this device. No key,
 //     fingerprint, device id of another device, host or plan. remoteRevoke is run
