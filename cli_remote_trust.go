@@ -15,6 +15,7 @@ import (
 	"github.com/jmwri/flockdeck/internal/remote"
 	"github.com/jmwri/flockdeck/internal/server"
 	"github.com/jmwri/flockdeck/internal/store"
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // `flockdeck remote verify`, `unverify`, `role` and `control` are the desk's
@@ -69,7 +70,9 @@ func processParents() map[int]int {
 	if m := proctree.Parents(); m != nil || runtime.GOOS != "darwin" {
 		return m
 	}
-	out, err := exec.Command("/bin/ps", "-A", "-o", "pid=,ppid=").Output()
+	cmd := exec.Command("/bin/ps", "-A", "-o", "pid=,ppid=")
+	sysproc.NoWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
