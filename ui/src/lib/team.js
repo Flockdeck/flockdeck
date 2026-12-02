@@ -44,10 +44,10 @@ export function teamOf(msg) {
   return {
     root: str(msg.root), project: str(msg.project), hasManager: msg.hasManager === true,
     roster: list(msg.roster).filter((r) => r && typeof r.pane === "string").map((r) => ({
-      pane: r.pane, name: str(r.name), role: str(r.role), status: str(r.status), unread: num(r.unread), open: num(r.open),
+      pane: r.pane, name: str(r.name), role: str(r.role), status: str(r.status), unread: num(r.unread),
       activity: str(r.activity), finished: r.finished === true, locked: r.locked === true,
     })),
-    counts: { open: num(c.open), messages: num(c.messages), unread: num(c.unread), unseen: num(c.unseen) },
+    counts: { messages: num(c.messages), unread: num(c.unread), unseen: num(c.unseen) },
     messages: list(msg.messages).map(messageOf).filter((m) => m.id),
     messagesHidden: num(msg.messagesHidden),
   };

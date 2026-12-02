@@ -280,7 +280,10 @@ func (s *Server) graphStaticFor(root string, members []team.Member) *graphStatic
 
 	// A project whose inboxes cannot be read is drawn with no mail: no unread
 	// counts and no message edges.
-	msgs, _, _ := ws.TeamMessages(root)
+	msgs, _, err := ws.TeamMessages(root)
+	if err != nil {
+		logf("could not read the inboxes of %s for the team graph: %v", root, err)
+	}
 	agent := map[string]bool{}
 	for _, m := range members {
 		agent[m.Pane] = true
