@@ -24,6 +24,22 @@ A full interface opened over the relay (`Flockdeck-Remote-Origin: desk`, a brows
 
 A pairing code, for another device or for another desktop, is made at the desk. `remotePair` is refused to every window reached through the relay (a `remotePair` message with `error` set, and a notice), and the desk is told that it was tried.
 
+## /ws/control-e2e, the full browser window
+
+The window's own control socket, end-to-end encrypted, served by the same code as `/ws/control` (`control_e2e.go`). It is for a relay request with `Flockdeck-Remote-Origin: desk`, a device id and an `Origin`, from a full device whose desk key is marked verified. A relay without a desk domain has no such route to offer.
+
+What it runs that `/ws/control` refuses a relay window (`control_e2e_act.go`): `startAgent` (a shell included), `commit`, `gitPush`, `gitPull`, `ghPRComment`, `ghIssueComment`, `sendPrompt`, `recordPane` (the window shows what is stored and sends `confirmed`), `remoteRevoke` and `remoteRename` of a device (renaming this machine stays refused). None asks the desk. The repository program check and the start rate limit hold.
+
+With the same rights and no challenge it also browses the whole machine and runs the `relayPathGated` commands on folders outside the known projects (the file named by `diff` must still be inside its tree). A folder opened this way stays a known project, so the phone and other relay windows can then browse it and act in it, including over `/ws/control`, which is not encrypted and on which a dishonest relay could forge commands. Opening a home folder or a drive root widens that to most of the machine. Each such use is logged with the reason `outside-projects`.
+
+Still refused here: `remoteReconnect`, `remotePair`, and everything else `/ws/control` refuses. Terminal typing needs a verified key, as before.
+
+Each needs, at once: a full role; the roster's desk key equal to the socket's and marked verified; Control agents on for the usual key, which must still be marked verified; and an unused challenge. The roster lookups for this are fresh (`E2EDeviceKeyFresh`): a cache older than 10 seconds is not used, and a relay that cannot be asked is a no. The rights are read again where the act happens (before a worktree is cut and before the agent starts, before staging, before `git commit`, before a push or pull, before a comment is posted).
+
+Wire: the window sends `{"cmd":"actChallenge","req":"..."}` and is answered `{"type":"actChallenge","req":"...","challenge":"<32 hex>","expiresMs":15000}`. It sends the action with `"challenge":"<that value>"`. A challenge is for one command on that socket, whether or not the command is then allowed; at most 8 are outstanding. A command without a good one gets an error notice carrying its `req`. The catalog marks these `controlE2E: "challenge"`. The audit line is `control-e2e` with the device and the command, no text. For `remoteRevoke` and `remoteRename` it also has the target device id (`target`) and, for a rename, the new name, cleaned (`name`). It is written when the command is admitted, before the relay is asked, so its reason is `attempt` and it does not say that the action succeeded.
+
+Limits. A relay that alters the JavaScript it serves can use the browser's key and do all of this; that is accepted and documented. A relay that does not can drop or stall the socket, and can delay a command by no more than the challenge's 15 seconds.
+
 ## Tiers
 
 | Tier | Needs | Examples |
@@ -66,7 +82,7 @@ Held for a yes at the desk (see below): `commit`, `gitPush`, `gitPull`, `ghPRCom
 
 - Merges and merge approval; running a project's check commands (`runChecks`).
 - Tool and edit approvals (those belong to `/ws/approvals`), allow-always answers, the agent mode (`structuredSet`), rewind and fork.
-- Removing or pruning a worktree, closing panes or tabs, opening a folder outside the known projects.
+- On the sealed socket: removing or pruning a worktree, closing panes or tabs, opening a folder outside the known projects.
 - Creating a PR or issue, signing in or out of GitHub.
 - Provider API keys, agent defaults and the other settings, updates, quit, restart.
 - Anything that changes who can reach or control this machine: pairing links, renaming other devices, roles, the Control agents and approval switches, key verification, enabling or removing Remote.

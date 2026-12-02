@@ -41,6 +41,8 @@ type auditEvent struct {
 	Name       string    `json:"name,omitempty"`
 	Bytes      int64     `json:"bytes,omitempty"`
 	Reason     string    `json:"reason,omitempty"`
+	// Target is the device an unpairing or renaming was aimed at.
+	Target string `json:"target,omitempty"`
 	// Seq, Decision, Len and Hash are for the approvals log (remote-approvals.log):
 	// the card's number, allow_once or reject_once, and the length and SHA-256 of
 	// the text the phone was shown. The text itself is never written.

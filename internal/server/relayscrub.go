@@ -124,6 +124,7 @@ var relayPass = map[string]string{
 	"attachImageResult": "a path or a reason", "browse": "folder names", "recents": "project paths", "worktrees": "branches and paths",
 	"ghProgress": "progress", "ghStatus": "gh install state",
 	"agentStarted": "ids", "detached": "a flag",
+	"actChallenge": "a random value, made on the encrypted control socket only",
 	// The answers to a window's own version and to a command it sent that this server
 	// does not know. Each holds only the two versions or the window's own clamped text.
 	"apiMismatch": "two versions and a sentence", "unsupported": "the window's own command name, clamped",
@@ -364,7 +365,9 @@ var remoteTextCommands = map[string]bool{
 //
 // Commands that are refused only for a folder outside the known projects are not
 // here: they are remotePathFields, and the catalog marks them relayPathGated.
+// The encrypted control socket runs some of these (e2eLifted).
 var relayRefusedCommands = map[string]string{
+	"actChallenge":      "for the encrypted control socket only",
 	"sendPrompt":        "text typed into a pane is the desk's, as paneSend is (stage 0, F1)",
 	"recordPane":        "turning recording on is acknowledged at the desk (stage 0, F3)",
 	"remoteRevoke":      "unpairing a device is done at the desk (stage 0, F2)",

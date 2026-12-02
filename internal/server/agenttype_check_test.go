@@ -181,7 +181,7 @@ var agentTypeAllowed = map[string]map[string]agentTypeAllow{
 		"Server.remotePair | kind != remote.KindHost":   {1, "a paired device's kind, not an agent type"},
 		"Server.remotePair | kind == remote.KindHost":   {1, "a paired device's kind, not an agent type"},
 		"Server.remoteRename | kind != remote.KindHost": {1, "a paired device's kind, not an agent type"},
-		"Server.remoteRename | kind == remote.KindHost": {1, "a paired device's kind, not an agent type"},
+		"Server.remoteRename | kind == remote.KindHost": {2, "a paired device's kind, not an agent type"},
 	},
 	"internal/server/viewerrole.go": {
 		"controlClient.mayReceive | viewerMessageTypes[probe.Type]":  {1, "the message type of a push, not an agent type"},
