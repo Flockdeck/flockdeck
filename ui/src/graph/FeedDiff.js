@@ -25,7 +25,6 @@ const TEXT_CUT = 140;
 const NEED_LINES = {
   permission: (who, text) => (text ? who + " asks to run " + text : who + " asks to run something"),
   ask: (who, text) => (text ? who + " asks: " + text : who + " asks a question"),
-  returned: (who) => "A task came back from review to " + who,
   conflict: (who, text, other) => who + " and " + (other || "another pane") + " both change " + (text || "the same file"),
   down: (who) => who + " ended",
   setup: (who) => who + " needs setting up",
@@ -33,7 +32,7 @@ const NEED_LINES = {
   stuck: (who) => who + " is working but has written nothing for a while",
 };
 
-const NEED_FEED_KIND = { permission: "need", ask: "need", returned: "need", conflict: "need", setup: "need", down: "down", stuck: "warn", "stale-unread": "warn" };
+const NEED_FEED_KIND = { permission: "need", ask: "need", conflict: "need", setup: "need", down: "down", stuck: "warn", "stale-unread": "warn" };
 
 // How far a message has got, as the feed says it. Only a step forward is news.
 const DELIVERY_LINES = {
@@ -46,7 +45,6 @@ const DELIVERY_LINES = {
 };
 
 // Task states that end the task's work. Other states are said as they are.
-const TASK_SHIP = ["done", "merged", "closed"];
 
 function cut(s, n = TEXT_CUT) {
   const t = String(s || "").replace(/\s+/g, " ").trim();
@@ -93,11 +91,6 @@ export function diffGraphs(prev, next, now) {
     }
     if (was.status !== n.status && !n.shell) {
       statusEntry(add, who, was, n);
-    }
-    const a = was.task, b = n.task;
-    if (b && b.state && (!a || a.id !== b.id || a.state !== b.state)) {
-      const word = b.state.replace(/[-_]/g, " ");
-      add(TASK_SHIP.includes(b.state) ? "ship" : "info", n.pane, who(n.pane) + ": " + b.id + " is " + word);
     }
   }
   for (const was of prev.nodes) {

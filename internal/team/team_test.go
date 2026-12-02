@@ -733,3 +733,18 @@ func TestAMemberLabelPassesForNoRoleOfTheCatalog(t *testing.T) {
 		t.Errorf("a label equal to a role of the catalog was not marked: %q", got)
 	}
 }
+
+func TestHasManagerNeedsALiveManagerPane(t *testing.T) {
+	live := Member{Pane: "p1", Role: "manager", Status: "working"}
+	gone := Member{Pane: "p2", Role: "manager", Status: "exited"}
+	worker := Member{Pane: "p3", Role: "worker", Status: "working"}
+	if !HasManager([]Member{worker, live}) {
+		t.Error("a live manager pane was not found")
+	}
+	if HasManager([]Member{worker, gone}) {
+		t.Error("an exited manager pane counted")
+	}
+	if HasManager([]Member{worker, {Pane: "p4", Status: "idle"}}) || HasManager(nil) {
+		t.Error("a roster with no manager has one")
+	}
+}

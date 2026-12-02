@@ -8,21 +8,21 @@ import { buildGraphModel } from "../src/graph/model.js";
 import { GoalLine, elapsedOf, helpersOf, summaryOf } from "../src/graph/GoalLine.js";
 
 const NOW = Date.parse("2026-10-21T10:14:00Z");
-const msg = (team = {}) => ({
+// helpers is how many panes sit under the manager; the cap's "used" is counted from them, not read from the push.
+const msg = (team = {}, helpers = 2) => ({
   type: "graph", root: "/work/a", project: "a", edges: [], solo: [], soloNeeds: [],
   teams: [{
-    id: "m", manager: "m", members: ["m", "h1", "h2"], goal: "Add rate limiting", started: "2026-10-21T08:00:00Z", spendUSD: 18.4,
+    id: "m", manager: "m", members: ["m", ...Array.from({ length: helpers }, (_, i) => "h" + (i + 1))], goal: "Add rate limiting", started: "2026-10-21T08:00:00Z", spendUSD: 18.4,
     caps: [{ pane: "m", used: 8, max: 8 }],
     needs: [{ id: "permission:h1", kind: "permission", pane: "h1", time: "2026-10-21T10:00:00Z", text: "go test" }],
     ...team,
   }],
   nodes: [
-    { pane: "m", children: ["h1", "h2"], depth: 0, team: "m", name: "mgr", role: "manager", status: "working" },
-    { pane: "h1", parent: "m", depth: 1, team: "m", name: "api", role: "worker", status: "working" },
-    { pane: "h2", parent: "m", depth: 1, team: "m", name: "docs", role: "worker", status: "idle" },
+    { pane: "m", children: Array.from({ length: helpers }, (_, i) => "h" + (i + 1)), depth: 0, team: "m", name: "mgr", role: "manager", status: "working" },
+    ...Array.from({ length: helpers }, (_, i) => ({ pane: "h" + (i + 1), parent: "m", depth: 1, team: "m", name: i === 0 ? "api" : "docs" + i, role: "worker", status: i === 0 ? "working" : "idle" })),
   ],
 });
-const draw = (team) => renderToString(html`<${GoalLine} model=${buildGraphModel(msg(team))} now=${NOW} />`);
+const draw = (team, helpers = 2) => renderToString(html`<${GoalLine} model=${buildGraphModel(msg(team, helpers))} now=${NOW} />`);
 
 test("elapsed time is hours and minutes, and nothing for a time that is not known", () => {
   assert.equal(elapsedOf("2026-10-21T08:00:00Z", NOW), "2h 14m");
@@ -35,7 +35,7 @@ test("elapsed time is hours and minutes, and nothing for a time that is not know
 });
 
 test("the line has the goal, time, cost, working count, helper cap and what needs you", () => {
-  const out = draw();
+  const out = draw({}, 8);
   assert.match(out, /goalline-goal">Add rate limiting</);
   assert.match(out, /goalline-time">2h 14m</);
   assert.doesNotMatch(out, /goalline-cost|\$18/, "no spend on the goal line");
@@ -63,21 +63,21 @@ test("a manager the graph no longer holds is said to be gone, not shown as a pan
 });
 
 test("more helpers than the cap is shown as it is and flagged", () => {
-  const model = buildGraphModel(msg({ caps: [{ pane: "m", used: 9, max: 8 }] }));
-  assert.equal(summaryOf(model, model.teams[0], NOW).helpers, "9 of 8 helpers, over the cap");
-  const out = draw({ caps: [{ pane: "m", used: 9, max: 8 }] });
+  const model = buildGraphModel(msg({ caps: [{ pane: "m", used: 1, max: 8 }] }, 9));
+  assert.equal(summaryOf(model, model.teams[0], NOW).helpers, "9 of 8 helpers, over the cap", "counted from the tree, not read from used");
+  const out = draw({ caps: [{ pane: "m", max: 8 }] }, 9);
   assert.match(out, /is-capped is-over/);
   assert.match(out, /9 of 8 helpers, over the cap/);
 });
 
 test("the cap below its limit is not marked, and several needs are counted", () => {
-  const model = buildGraphModel(msg({ spendPartial: true, caps: [{ pane: "m", used: 3, max: 8 }], needsHidden: 2 }));
+  const model = buildGraphModel(msg({ caps: [{ pane: "m", max: 8 }], needsHidden: 2 }, 3));
   const s = summaryOf(model, model.teams[0], NOW);
   assert.equal(s.spend, undefined);
   assert.equal(s.helpers, "3 of 8 helpers");
   assert.equal(s.needs, 3);
   assert.equal(s.capped, false);
-  const full = buildGraphModel(msg({ caps: [{ pane: "m", used: 8, max: 8 }] }));
+  const full = buildGraphModel(msg({ caps: [{ pane: "m", max: 8 }] }, 8));
   assert.equal(summaryOf(full, full.teams[0], NOW).capped, true, "the model says so; the words are not searched");
   const none = buildGraphModel(msg({ caps: [] }));
   assert.equal(summaryOf(none, none.teams[0], NOW).capped, false, "no cap known is not a full cap");
@@ -110,16 +110,16 @@ import { HAS_TREE, TREE_VIEW, firstViewOf, viewsOf } from "../src/shell/Views.js
 
 test("the switch offers Tree first only when the page has it, and the page starts there then", () => {
   assert.equal(HAS_TREE, true, "the outline is built in");
-  assert.deepEqual(viewsOf().map(([id]) => id), ["tree", "deps", "board", "changes", "replay"]);
-  assert.deepEqual(viewsOf(false).map(([id]) => id), ["board", "changes", "replay"]);
-  assert.deepEqual(viewsOf(true).map(([id]) => id), ["tree", "deps", "board", "changes", "replay"]);
+  assert.deepEqual(viewsOf().map(([id]) => id), ["tree", "changes", "replay"]);
+  assert.deepEqual(viewsOf(false).map(([id]) => id), ["changes", "replay"]);
+  assert.deepEqual(viewsOf(true).map(([id]) => id), ["tree", "changes", "replay"]);
   assert.equal(firstViewOf(), TREE_VIEW[0]);
-  assert.equal(firstViewOf(false), "board");
+  assert.equal(firstViewOf(false), "changes");
   assert.equal(firstViewOf(true), TREE_VIEW[0]);
   const out = renderToString(html`<${ViewBar} view="tree" onView=${() => {}} views=${viewsOf(true)} />`);
   assert.match(out, /data-view="tree"[^>]*>Team</);
   assert.match(out, /tabs-view is-on" data-view="tree" aria-pressed="true"/);
-  assert.ok(out.indexOf('data-view="tree"') < out.indexOf('data-view="deps"'));
+  assert.ok(out.indexOf('data-view="tree"') < out.indexOf('data-view="changes"'));
 });
 
 test("the home column, not .main, is the container the layout asks about", async () => {
@@ -131,27 +131,11 @@ test("the home column, not .main, is the container the layout asks about", async
   assert.match(graph, /@container main \(max-width: 560px\)/);
 });
 
-import { taskOfTeam, taskLabelOf } from "../src/graph/model.js";
-
-test("a team started for a task says the task, with its title; else the goal text", () => {
-  const withTask = (extra = {}, nodeTask = { id: "T4", title: "Limiter middleware", state: "doing" }) => {
-    const g = msg({ taskId: "T4", ...extra });
-    g.nodes[0].task = nodeTask;
-    return buildGraphModel(g);
-  };
-  const m = withTask();
-  assert.deepEqual(taskOfTeam(m, m.teams[0]), { id: "T4", title: "Limiter middleware" });
-  assert.equal(taskLabelOf(taskOfTeam(m, m.teams[0])), "T4 · Limiter middleware");
-  assert.deepEqual(taskOfTeam(m, m.teams[0], [{ id: "T4", title: "From the card" }]), { id: "T4", title: "From the card" });
-  assert.match(renderToString(html`<${GoalLine} model=${m} now=${NOW} />`), /goalline-goal">T4 · Limiter middleware</);
-  const untitled = withTask({}, null);
-  assert.deepEqual(taskOfTeam(untitled, untitled.teams[0]), { id: "T4", title: "" });
-  assert.match(renderToString(html`<${GoalLine} model=${untitled} now=${NOW} />`), /goalline-goal">Add rate limiting</, "no title known: the goal text");
-  const bare = withTask({ goal: "" }, null);
-  assert.match(renderToString(html`<${GoalLine} model=${bare} now=${NOW} />`), /goalline-goal">T4</, "no goal text either: the id");
-  assert.equal(taskOfTeam(buildGraphModel(msg()), buildGraphModel(msg()).teams[0]), null);
-  assert.equal(taskOfTeam(null, {}), null);
-  assert.equal(taskLabelOf(null), "");
+test("a team started for a board task says its goal text, whatever the push carries", () => {
+  const m = buildGraphModel(msg({ taskId: "T4" }));
+  assert.equal(summaryOf(m, m.teams[0], NOW).goal, "Add rate limiting");
+  const bare = buildGraphModel(msg({ taskId: "T4", goal: "" }));
+  assert.equal(summaryOf(bare, bare.teams[0], NOW).goal, "Team");
 });
 
 test("the goal line says who runs the team", () => {

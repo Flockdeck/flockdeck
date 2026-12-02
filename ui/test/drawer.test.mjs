@@ -137,7 +137,7 @@ test("keysOf gives the same list for a hello with no keys, and the hello's own w
 
 const graphMsg = (over = {}) => ({
   type: "graph", root: "/work/b", project: "beta",
-  teams: [{ id: "p1", manager: "p1", members: ["p1", "p2", "p3"], goal: "Basket", spendUSD: 1, spendPartial: false, needs: [] }],
+  teams: [{ id: "p1", manager: "p1", members: ["p1", "p2", "p3"], goal: "Basket", spendUSD: 1, needs: [] }],
   nodes: [
     { pane: "p1", kind: "terminal", depth: 0, team: "p1", children: ["p2", "p3"], name: "shop", role: "manager", agent: "claude", status: "working", activity: "working", since: "2026-10-20T09:10:00Z", branch: "main", ...over.p1 },
     { pane: "p2", kind: "terminal", parent: "p1", depth: 1, team: "p1", name: "shop-w1", role: "worker", agent: "claude", status: "waiting", activity: "waiting", since: "2026-10-20T09:14:02Z", branch: "basket", dirty: 3, ...over.p2 },

@@ -74,14 +74,10 @@ test("a message that was cut says so in words, and a whole one does not", () => 
   assert.deepEqual(sent(long, true), ["a sent b a message: " + "x".repeat(59) + "… (more in the message)"]);
 });
 
-test("a task that changes state is an entry, and a finished one is a ship", () => {
+test("a pane's board task changing state is no longer an entry", () => {
   const was = graph({ nodes: [node("m"), node("a", { task: { id: "T3", title: "x", state: "in-progress" } })] });
   const review = graph({ nodes: [node("m"), node("a", { task: { id: "T3", title: "x", state: "in-review" } })] });
-  const done = graph({ nodes: [node("m"), node("a", { task: { id: "T3", title: "x", state: "done" } })] });
-  assert.deepEqual(texts(diff(was, review)), ["a: T3 is in review"]);
-  const es = diff(review, done);
-  assert.deepEqual(texts(es), ["a: T3 is done"]);
-  assert.equal(es[0].kind, "ship");
+  assert.deepEqual(texts(diff(was, review)), []);
 });
 
 test("a message is an entry when it is new, and again when it gets further", () => {

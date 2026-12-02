@@ -101,7 +101,7 @@ func (w *Workspace) runTask(actor tasks.Actor, members []team.Member, board *tas
 	var err error
 	// A pane with no role has the manager's powers only while no pane in the
 	// manager role is running.
-	hasManager := tasks.HasManager(members)
+	hasManager := team.HasManager(members)
 
 	var id string
 	switch req.Op {

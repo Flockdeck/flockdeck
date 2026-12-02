@@ -53,7 +53,7 @@ export function branchOf(b) {
   return {
     pane: str(x.pane), cwd: str(x.cwd), error: str(x.error), branch: str(x.branch), base: str(x.base), baseSha: str(x.baseSha), headSha: str(x.headSha),
     upstream: str(x.upstream), ahead: count(x.ahead), behind: count(x.behind), uncommitted: count(x.uncommitted), untracked: count(x.untracked),
-    lastCommit: last, taskId: str(x.taskId), pr, omitted: count(x.omitted),
+    lastCommit: last, pr, omitted: count(x.omitted),
     files: list(x.files).map(fileOf).filter((f) => f.path),
     // A state this page does not know is kept as "unknown" and counts as needing a look, not as fine.
     checks: list(x.checks).filter((c) => c && typeof c === "object").map((c) => ({ name: str(c.name), state: CHECK_STATES.has(c.state) ? c.state : "unknown", summary: str(c.summary), source: str(c.source), atSha: str(c.atSha) })),

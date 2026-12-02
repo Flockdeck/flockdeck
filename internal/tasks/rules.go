@@ -174,14 +174,7 @@ func Moves(t Task, a Actor, hasManager bool) []Allowed {
 }
 
 // HasManager reports that the roster has a live pane in the manager role.
-func HasManager(members []team.Member) bool {
-	for _, m := range members {
-		if m.Role == "manager" && !m.Exited() {
-			return true
-		}
-	}
-	return false
-}
+func HasManager(members []team.Member) bool { return team.HasManager(members) }
 
 // IsManager reports that the actor has the manager's powers: it is the user at
 // the window, it is in the manager role, or it has no role and the project has

@@ -16,7 +16,6 @@ export { isLoud } from "./model.js";
 const PHRASES = {
   permission: "asks to run a command",
   ask: "asks a question",
-  returned: "task returned from review",
   conflict: "files overlap",
   "stale-unread": "has unread mail",
   stuck: "has gone quiet",
@@ -54,7 +53,6 @@ export function reasonOf(need) {
 const ICONS = {
   permission: "M-6 -5 H6 V5 H-6 Z M-3 -2 L0 0 L-3 2 M1 2 H4",
   ask: "M-2.5 -2 Q-2.5 -4.5 0 -4.5 Q2.5 -4.5 2.5 -2 Q2.5 0 0 1 V2.5 M0 4.5 V5",
-  returned: "M-6 -2 L-2 -5.5 V-3.5 H2 A3.2 3.2 0 0 1 2 3.5 H-2",
   conflict: "M-6 -6 H2 V2 H-6 Z M-2 -2 H6 V6 H-2 Z",
   down: "M-3 -3 L3 3 M3 -3 L-3 3",
   "stale-unread": "M-6 -4 H6 V4 H-6 Z M-6 -4 L0 1 L6 -4",

@@ -9,7 +9,7 @@ code_paths: [internal/workspace/briefing.go, internal/workspace/context.go]
 ---
 # Pane briefing
 
-`PaneContext` (in `context.go`) is a snapshot of one pane's situation. `briefing.go` turns it into markdown. The snapshot is built on the workspace goroutine from state already in memory, with no git or filesystem calls, because it is built while the agent waits on its start hook. The one file read is the task board's counts ([workspace tasks](/packages/workspace-tasks.md)).
+`PaneContext` (in `context.go`) is a snapshot of one pane's situation. `briefing.go` turns it into markdown. The snapshot is built on the workspace goroutine from state already in memory, with no git or filesystem calls, because it is built while the agent waits on its start hook.
 
 ## Two delivery paths
 
@@ -24,7 +24,7 @@ The prompt form says the briefing is sent once and gives the snapshot time. It a
 
 ## Sections
 
-This pane (directory, branch, worktree or subdirectory of the project root, repo name for multi-repo projects, tab pane count, task, baton); Your role (only for a pane started with a role); The other agents; Your team; Messages; Task board; What Flockdeck can do; Starting agents; Flockdeck from the shell; The user's view. Team, Messages, Task board and the spawn sections need `CanSpawn` (the hook server exists) and a non-shell pane.
+This pane (directory, branch, worktree or subdirectory of the project root, repo name for multi-repo projects, tab pane count, task, baton); Your role (only for a pane started with a role); The other agents; Your team; Messages; What Flockdeck can do; Starting agents; Flockdeck from the shell; The user's view. Team, Messages and the spawn sections need `CanSpawn` (the hook server exists) and a non-shell pane.
 
 ## Messaging
 

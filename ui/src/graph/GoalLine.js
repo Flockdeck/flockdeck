@@ -13,7 +13,7 @@
 import { useEffect, useState } from "../vendor/hooks.mjs";
 import { html } from "../html.js";
 import { clip, stateOf } from "./Node.js";
-import { shownName, taskOfTeam, taskLabelOf } from "./model.js";
+import { shownName } from "./model.js";
 
 /** TICK_MS is how often the elapsed time is looked at again. */
 export const TICK_MS = 30000;
@@ -53,10 +53,9 @@ export function capOf(team) {
 }
 
 /** summaryOf is the numbers of one team's line. now is the clock. */
-/** goalOf is what the line says the team is for: its task (id and title) when it was started for one and the title is known, else the goal text, else the bare task id. */
-function goalOf(model, team) {
-  const task = taskOfTeam(model, team);
-  return task && task.title ? taskLabelOf(task) : team.goal || taskLabelOf(task) || "Team";
+/** goalOf is what the line says the team is for: its goal text, else "Team". */
+function goalOf(team) {
+  return team.goal || "Team";
 }
 
 /** managerOf is the name of the pane that runs the team, "" when the team has none, or null when it has one the graph no longer holds. */
@@ -74,7 +73,7 @@ export function summaryOf(model, team, now) {
     if (n && stateOf(n).key === "working") working++;
   }
   return {
-    goal: goalOf(model, team),
+    goal: goalOf(team),
     manager: managerOf(model, team),
     over: capOf(team).used > capOf(team).max && capOf(team).max > 0,
     elapsed: elapsedOf(team.started, now),

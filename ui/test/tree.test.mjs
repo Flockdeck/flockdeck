@@ -15,7 +15,7 @@ function team(needs = []) {
   const nodes = [
     n("m", { role: "manager", children: ["idle", "work", "ask", "down"] }),
     n("idle", { parent: "m", depth: 1, status: "idle", activity: "idle", live: "", since: "2026-10-24T08:00:00Z" }),
-    n("work", { parent: "m", depth: 1, children: ["w1", "w2"], since: "2026-10-24T08:10:00Z", task: { id: "T4", title: "Limiter", state: "doing" } }),
+    n("work", { parent: "m", depth: 1, children: ["w1", "w2"], since: "2026-10-24T08:10:00Z" }),
     n("ask", { parent: "m", depth: 1, activity: "waiting", status: "working", since: "2026-10-24T08:20:00Z" }),
     n("down", { parent: "m", depth: 1, status: "exited", activity: "exited", since: "2026-10-24T08:30:00Z" }),
     n("w1", { parent: "work", depth: 2, status: "idle", activity: "idle", since: "2026-10-24T08:30:00Z" }),
@@ -75,14 +75,14 @@ test("stepOf moves by row, to the ends, to the first helper and to the parent", 
   assert.equal(stepOf(rows, "m", "x"), "");
 });
 
-test("a row has its level, the one tab stop on the first row, the task and no team spend", () => {
+test("a row has its level, the one tab stop on the first row and no team spend", () => {
   const html_ = renderToString(html`<${Tree} model=${model(team([ask]))} />`);
   assert.ok(html_.includes('role="tree"'));
   assert.equal(html_.match(/role="treeitem"/g).length, 7);
   assert.equal(html_.match(/tabindex="0"/g).length, 1);
   assert.ok(/data-pane="m"[^>]*tabindex="0"|tabindex="0"[^>]*data-pane="m"/.test(html_));
   assert.ok(html_.includes('aria-level="3"'));
-  assert.ok(html_.includes("T4"));
+  assert.ok(!html_.includes("T4"), "no task column");
   assert.ok(!html_.includes("$6.10"), "the team's spend is not on the manager row");
   assert.ok(html_.includes("tree-row--ask") && html_.includes("tree-row--down"));
   assert.ok(html_.includes("go test"), "the live line is the doing line");
@@ -126,14 +126,14 @@ test("Doing now: idle is just \"idle\" (the Age column has how long), never the 
   assert.ok(!out.includes(said));
 });
 
-test("a column with nothing in any row is hidden: Task and Cost", () => {
+test("the Cost column is hidden when nothing in any row has a cost, and there is no Task column", () => {
   const g = team();
-  for (const x of g.nodes) { delete x.task; x.spendUSD = 0; }
+  for (const x of g.nodes) x.spendUSD = 0;
   const out = renderToString(html`<${Tree} model=${model(g)} />`);
-  assert.ok(out.includes("tree--no-task") && out.includes("tree--no-cost"));
+  assert.ok(out.includes("tree--no-cost"));
+  assert.ok(!out.includes("tree-c--task") && !out.includes("tree--no-task"));
   const full = renderToString(html`<${Tree} model=${model(team())} />`);
   assert.ok(full.includes("tree--no-cost") === !team().nodes.some((x) => x.spendUSD > 0));
-  assert.ok(!full.includes("tree--no-task"), "T4 is on a row");
 });
 
 // The keyboard on the fake page.
@@ -192,14 +192,14 @@ test("a pane's own spend is its cost, and a manager does not show the team's", (
   assert.equal(costOf({ spendUSD: 0 }), "", "a team's spend is not put on its manager");
 });
 
-test("stuckOf: working, terminal, no output for ten minutes, with the desk's flag as the fallback", () => {
+test("stuckOf: working, terminal, no output for ten minutes, and the desk's flag is not read", () => {
   const now = Date.parse("2026-10-24T10:00:00Z");
   const w = (over) => ({ activity: "working", status: "working", structured: false, lastOutput: "", stuck: false, ...over });
   assert.deepEqual(stuckOf(w({ lastOutput: "2026-10-24T09:50:00Z" }), now), { minutes: 10 });
   assert.equal(stuckOf(w({ lastOutput: "2026-10-24T09:50:01Z" }), now), null);
   assert.deepEqual(stuckOf(w({ lastOutput: "2026-10-24T09:30:00Z", stuck: false }), now), { minutes: 30 });
   assert.equal(stuckOf(w({ lastOutput: "2026-10-24T09:59:00Z", stuck: true }), now), null, "the time wins over the flag");
-  assert.deepEqual(stuckOf(w({ stuck: true }), now), { minutes: 0 });
+  assert.equal(stuckOf(w({ stuck: true }), now), null, "no last output and the flag set is not stuck");
   assert.equal(stuckOf(w({}), now), null);
   assert.equal(stuckOf(w({ activity: "idle", status: "idle", lastOutput: "2026-10-24T08:00:00Z" }), now), null);
   assert.equal(stuckOf(w({ structured: true, lastOutput: "2026-10-24T08:00:00Z" }), now), null);
@@ -215,14 +215,13 @@ test("rollupOf counts the panes below and those that wait on the person or ended
   assert.deepEqual(rollupOf(m, "nobody"), { below: 0, needYou: 0 });
 });
 
-test("rollupOf uses the desk's figures only when no helpers are known here", () => {
+test("rollupOf counts from the tree and not from the desk's figures", () => {
   const g = team();
-  g.nodes[2].below = 0;
   g.nodes.find((x) => x.pane === "idle").below = 4;
   g.nodes.find((x) => x.pane === "idle").needYou = 2;
   const m = model(g);
-  assert.deepEqual(rollupOf(m, "idle"), { below: 4, needYou: 2 });
-  assert.deepEqual(rollupOf(m, "m"), { below: 6, needYou: 3 }); // the tree wins over the desk's 0
+  assert.deepEqual(rollupOf(m, "idle"), { below: 0, needYou: 0 });
+  assert.deepEqual(rollupOf(m, "m"), { below: 6, needYou: 3 });
 });
 
 test("a conflict is a row's need only under the pane it names first", () => {
@@ -246,9 +245,7 @@ function proto() {
   const by = (p) => g.nodes.find((x) => x.pane === p);
   by("w1").waitingOn = { kind: "helpers", text: "Limiter interface", ref: "work" };
   by("w1").undelivered = 1;
-  by("idle").waitingOn = { kind: "reviewer", text: "" };
   by("work").lastOutput = "2026-10-24T09:00:00Z";
-  by("work").waitingOn = { kind: "task", text: "" };
   return g;
 }
 const NOW = Date.parse("2026-10-24T09:12:00Z");
@@ -257,15 +254,14 @@ const texts = (p) => chips(p).map((c) => c.text);
 
 test("chips: the ask kind, the overlap on both panes, waiting on, undelivered and stuck, in that order", () => {
   assert.deepEqual(texts("ask"), ["Permission", "overlaps idle"]);
-  assert.deepEqual(texts("idle"), ["overlaps ask", "waiting on a reviewer"]);
+  assert.deepEqual(texts("idle"), ["overlaps ask"]);
   assert.deepEqual(texts("w1"), ["waiting on work", "1 undelivered"]);
-  assert.deepEqual(texts("work"), ["waiting on a task", "stuck 12m"]);
+  assert.deepEqual(texts("work"), ["stuck 12m"]);
   assert.deepEqual(texts("down"), ["Down"]);
   assert.deepEqual(texts("m"), []);
   assert.equal(chips("ask")[1].to, "idle");
   assert.equal(chips("idle")[0].to, "ask");
   assert.equal(chips("w1")[0].to, "work");
-  assert.equal(chips("idle")[1].to, "", "waiting on a reviewer names no row");
   assert.deepEqual(chips("ask").map((c) => c.kind), ["ask", "overlap"]);
 });
 
@@ -460,7 +456,7 @@ test("the columns follow the main column and a phone gets two lines", async () =
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../src/graph/tree.css", import.meta.url), "utf8");
   assert.ok(css.includes("@container main (max-width: 680px)"));
-  assert.ok(/@container main[^{]*\{[^@]*\.tree-c--role, \.tree-c--task, \.tree-c--age \{ display: none; \}/.test(css));
+  assert.ok(/@container main[^{]*\{[^@]*\.tree-c--role, \.tree-c--age \{ display: none; \}/.test(css));
   assert.ok(css.includes("@media (max-width: 560px)"));
 });
 
@@ -478,16 +474,15 @@ test("panes that share a name read as role and a stable name, never the live lin
     x.name = "Bash";
     x.live = live[p];
   }
-  g.nodes.find((x) => x.pane === "work").task = { id: "T4", title: "tabs per goal", state: "doing" };
   const m = model(g);
-  assert.equal(labelOf(m, "work"), "worker · tabs per goal", "the task title");
+  assert.match(labelOf(m, "work"), /^worker · Bash · [0-9a-z]{3,4}$/, "the pane's name, then the start of its id because the three collide");
   assert.match(labelOf(m, "ask"), /^worker · Bash · [0-9a-z]{3,4}$/, "the pane's name, then the start of its id because the two collide");
   assert.notEqual(labelOf(m, "ask"), labelOf(m, "idle"));
   for (const p of ["idle", "work", "ask"]) assert.ok(!labelOf(m, p).includes("commit") && !labelOf(m, p).includes("replied"), "no live line in " + p);
   assert.equal(labelOf(m, "m"), "m", "a name nobody else has is left alone");
-  assert.deepEqual(rowNameOf(m, m.byPane.get("work")), { role: "worker · ", name: "tabs per goal" });
+  assert.deepEqual(rowNameOf(m, m.byPane.get("work")), { role: "worker · ", name: "Bash · work" });
   const out = renderToString(html`<${Tree} model=${m} />`);
-  assert.ok(out.includes(">tabs per goal<") && out.includes('class="tree-name-role">worker · <'), "the role is in the name cell, shown where the Role column is gone");
+  assert.ok(out.includes(">Bash · work<") && out.includes('class="tree-name-role">worker · <'), "the role is in the name cell, shown where the Role column is gone");
   assert.ok(out.includes("tree--shared-names"));
   assert.ok(!renderToString(html`<${Tree} model=${model(team())} />`).includes("tree--shared-names"));
   assert.equal(labelOf(m, "nobody"), "nobody");
@@ -501,7 +496,7 @@ test("decision blocks name panes that share a name by role and a stable name", (
   for (const p of ["ask", "work"]) g.nodes.find((x) => x.pane === p).name = "flockdeck";
   g.nodes.find((x) => x.pane === "ask").live = "reading logs";
   const m = model(g);
-  assert.equal(decisionOf(m, ask).who, "worker · flockdeck");
+  assert.equal(decisionOf(m, ask).who, "worker · flockdeck · ask", "the start of the id tells two panes of one name and role apart");
 });
 
 import { totalOf } from "../src/graph/Tree.js";

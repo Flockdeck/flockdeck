@@ -724,7 +724,7 @@ func (w *Workspace) armStructuredIdle(p *Pane, parent string, sr *structuredRunt
 		p.turnSeen = false
 		w.mu.Unlock()
 		if report {
-			w.notifyParent(p, parent, "finished its turn and is idle; its report is in `flockdeck inbox` if it sent one, and `flockdeck task list` shows its task")
+			w.notifyParent(p, parent, "finished its turn and is idle; its report is in `flockdeck inbox` if it sent one")
 		}
 	})
 }

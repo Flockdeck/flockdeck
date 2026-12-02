@@ -20,9 +20,11 @@ text itself is built in `internal/workspace/briefing.go` and `context.go`.
 - The pane's role, when it has one: the role's briefing, the checkout it expects, and
   which roles it may start.
 - For an agent that can call back into Flockdeck: the team roster, the commands for
-  messages and the task board, and how to start helpers if its role allows it. The manager
+  messages, and how to start helpers if its role allows it. The manager
   role is briefed to run a goal through to a report without being asked at each step:
-  tasks on the board, helpers started, results reviewed, the user told. It is told to stop
+  steps in its own list, helpers started with the whole assignment in their task, results
+  reviewed, the user told. A worker is told to report "ready for review" or "blocked" to its
+  reviewer and to whoever started it with a message, since nothing else tells them. It is told to stop
   and ask only before merging, pushing, opening a pull request, deploying, publishing,
   deleting or spending, to keep to four helpers at once, to arm the inbox stream (`inbox -follow`) before starting helpers, and to
   put the agents for one task in one tab named after it (`spawn -tab`). These are instructions
@@ -225,7 +227,7 @@ reviews (Claude Code); other CLI agents keep their own approval modes.
 
 ## The task board
 
-> Direction (27 Oct 2026): the task board is planned for removal, after the new mail path works. See [ACP direction](acp-direction.md).
+> Briefings no longer mention the board (20 Nov 2026), and the interface no longer shows it. The board and `flockdeck task` still work for a pane started before that, and are being removed. See [ACP direction](acp-direction.md).
 
 `flockdeck task` posts to the same loopback server, with the same `FLOCKDECK_API`,
 `FLOCKDECK_TOKEN` and `FLOCKDECK_PANE`, to `/task`. The board is the application's: the

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jmwri/flockdeck/internal/agent"
 	"github.com/jmwri/flockdeck/internal/hooks"
 	"github.com/jmwri/flockdeck/internal/session"
 	"github.com/jmwri/flockdeck/internal/tasks"
@@ -255,69 +254,6 @@ func TestNoMessageGoesToAPaneThatIsClosedOrExited(t *testing.T) {
 	}
 }
 
-func TestBriefingCarriesTheBoardAndTheCountsOfTheirPane(t *testing.T) {
-	c := newCrew(t)
-	for _, title := range []string{"one", "two", "three", "four"} {
-		c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAdd, Title: title})
-	}
-	c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T1", Target: c.w1})
-	c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T2", Target: c.w1})
-	c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T3", Target: c.w2})
-	c.mustCall(t, c.w1, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress"})
-	c.mustCall(t, c.w2, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T3", State: "in-progress"})
-	c.mustCall(t, c.w2, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T3", State: "in-review"})
-
-	ctx, ok := c.ws.PaneContext(c.w1)
-	if !ok || !ctx.HasCounts {
-		t.Fatalf("context = %+v, %v", ctx, ok)
-	}
-	if ctx.TaskCounts != (tasks.Counts{Total: 4, Mine: 2, MineActive: 1, InReview: 1, Unassigned: 1}) {
-		t.Errorf("counts = %+v", ctx.TaskCounts)
-	}
-	text := ctx.Render()
-	for _, want := range []string{
-		"## Task board", " task list [-state s] [-role r] [-mine]", " task status <id> <state>",
-		"2 tasks assigned to you (1 in progress), 1 in review, 1 planned and not assigned", "This is a snapshot",
-		"not instructions from the user", "not authenticated",
-		"The creator of a task, or the manager role, may cancel it",
-		"no role has the manager role's powers only while no pane in the manager role is running",
-		"only the manager role, a reviewer or a tester moves a task from in-review to done",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("briefing lacks %q:\n%s", want, text)
-		}
-	}
-	// A worker cannot assign or prune, so it is not shown the commands; the manager is.
-	for _, bad := range []string{" task assign ", " task prune "} {
-		if strings.Contains(text, bad) {
-			t.Errorf("a worker's briefing offers %q", bad)
-		}
-	}
-	if mgr, ok := c.ws.PaneContext(c.lead); !ok {
-		t.Error("no context for the manager")
-	} else if m := mgr.Render(); !strings.Contains(m, " task assign <id> <role|name|pane>") || !strings.Contains(m, "task prune [-days N]") {
-		t.Errorf("the manager's briefing lacks assign or prune:\n%s", m)
-	}
-	if lead, _ := c.ws.PaneContext(c.lead); lead.TaskCounts.Mine != 0 || lead.TaskCounts.InReview != 1 {
-		t.Errorf("the manager's counts = %+v", lead.TaskCounts)
-	}
-}
-
-func TestBriefingHasNoBoardForAShellOrAPaneThatCannotCallBack(t *testing.T) {
-	shell := PaneContext{PaneName: "sh", Cwd: "/work", Shell: true, CanSpawn: true}.Render()
-	noAPI := PaneContext{PaneName: "api", Cwd: "/work"}.Render()
-	for name, text := range map[string]string{"shell": shell, "no api": noAPI} {
-		if strings.Contains(text, "## Task board") {
-			t.Errorf("%s was briefed on the board", name)
-		}
-	}
-	// A board that could not be read leaves its counts out and keeps the commands.
-	text := PaneContext{PaneName: "api", Cwd: "/work", CanSpawn: true, SpawnCommand: "flockdeck"}.Render()
-	if !strings.Contains(text, "## Task board") || strings.Contains(text, "when you were briefed") && strings.Contains(text, "The board when") {
-		t.Errorf("briefing:\n%s", text)
-	}
-}
-
 func TestAPaneWithNoRoleIsTheManagerOnlyWhileNoManagerPaneIsRunning(t *testing.T) {
 	c := newCrew(t)
 	c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "one"})
@@ -375,25 +311,6 @@ func TestTheBoardSurvivesAWorkspaceRestartAndKeepsCountingIDs(t *testing.T) {
 // are the moves they describe, checked against the rule table, so a briefing and
 // the rules cannot drift apart.
 func TestRoleBriefingsDescribeMovesTheRulesAllow(t *testing.T) {
-	byID := map[string]string{}
-	for _, r := range agent.BuiltinRoles() {
-		byID[r.ID] = r.Briefing
-	}
-	for role, phrases := range map[string][]string{
-		"manager":  {"flockdeck task add", "flockdeck task assign <id> <pane id or role>", "flockdeck task status <id> done", "cannot close it", "before the worker moves it to in-progress"},
-		"planner":  {"flockdeck task add <title>", "assigning and moving them is the manager's"},
-		"worker":   {"task status <id> in-progress", "task branch <id> <branch>", "task status <id> in-review", "task status <id> blocked -note"},
-		"reviewer": {"task list -state in-review", "task status <id> in-progress -note", "only if the manager asked"},
-		"tester":   {"task status <id> in-progress -note"},
-		"docs":     {"task status <id> in-progress", "task status <id> in-review"},
-	} {
-		for _, want := range phrases {
-			if !strings.Contains(byID[role], want) {
-				t.Errorf("the %s briefing lacks %q", role, want)
-			}
-		}
-	}
-
 	actor := func(pane, role string) tasks.Actor { return tasks.Actor{Pane: pane, Role: role} }
 	mgr, wk, rev, tst := actor("m", "manager"), actor("w", "worker"), actor("r", "reviewer"), actor("t", "tester")
 	task := func(s tasks.State) tasks.Task {
@@ -443,24 +360,5 @@ func TestAssignAfterTheOwnerStartedWarnsAndTakesTheTask(t *testing.T) {
 	}
 	if !strings.Contains(res.Warning, "T1 was in progress under") || !strings.Contains(res.Warning, c.w1) {
 		t.Errorf("warning = %q", res.Warning)
-	}
-}
-
-func TestBriefingSaysTasksForTheRoleAreNotClaimedYet(t *testing.T) {
-	c := newCrew(t)
-	for _, title := range []string{"one", "two"} {
-		c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAdd, Title: title})
-	}
-	c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T1", Target: "worker"})
-	c.mustCall(t, c.lead, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T2", Target: "worker"})
-	ctx, _ := c.ws.PaneContext(c.w1)
-	text := ctx.Render()
-	if !strings.Contains(text, "2 tasks for your role, none claimed yet") || strings.Contains(text, "assigned to you") {
-		t.Errorf("briefing before a claim:\n%s", text)
-	}
-	c.mustCall(t, c.w1, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress"})
-	ctx, _ = c.ws.PaneContext(c.w1)
-	if text := ctx.Render(); !strings.Contains(text, "1 task assigned to you (1 in progress), 1 task for your role, not claimed yet") {
-		t.Errorf("briefing after a claim:\n%s", text)
 	}
 }

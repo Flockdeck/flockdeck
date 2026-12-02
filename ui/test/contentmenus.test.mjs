@@ -18,8 +18,7 @@ const NOW = Date.now();
 const teamPush = {
   type: "team", root: "/work/a", project: "alpha", hasManager: true,
   roster: [{ pane: "p2", name: "api", role: "worker", status: "idle", finished: true }],
-  counts: { panes: 1, live: 1, tasks: { assigned: 1 }, open: 1, messages: 1, unread: 0, unseen: 1 },
-  tasks: [{ id: "T1", title: "Write the parser", state: "assigned", owner: "api", branch: "feat/parser", notes: 0, creator: { name: "you", user: true }, updated: iso(NOW), moves: [{ to: "in-progress" }], canAssign: true, canEdit: true }],
+  counts: { panes: 1, live: 1, open: 1, messages: 1, unread: 0, unseen: 1 },
   messages: [{ id: 7, from: { name: "api", role: "worker", pane: "p2" }, to: "p1", toName: "boss", toRole: "manager", time: iso(NOW), text: "Done with the parser.", cut: true }],
 };
 
@@ -39,27 +38,6 @@ async function page(view) {
   return { container, copied, menu, done: () => { render(null, container); restore(); } };
 }
 const labels = (items) => items.filter((i) => !i.separator).map((i) => i.label);
-
-test("a task lists Open and its moves, and a move clicks the move button", async () => {
-  const sent = [];
-  const p = await page(html`<${Team} team=${teamPush} root="/work/a" send=${(c) => { sent.push(c); return true; }} onClose=${() => {}} />`);
-  try {
-    let m = p.menu(".team-task-head");
-    assert.deepEqual(labels(m.items), ["Open", "Copy task id"]);
-    m.items[0].run();
-    await settle();
-    m = p.menu(".team-task-head");
-    assert.deepEqual(labels(m.items), ["Close details", "Move to in progress", "Copy task id"]);
-    const before = sent.length;
-    m.items.find((i) => i.id === "move-in-progress").run();
-    await settle();
-    assert.ok(sent.length > before, "the move was sent");
-    m.items.find((i) => i.id === "copy-id").run();
-    assert.deepEqual(p.copied, [["T1", "the task id"]]);
-  } finally {
-    p.done();
-  }
-});
 
 test("a message offers Show all only when it was cut, and copies its text", async () => {
   const p = await page(html`<${Team} team=${teamPush} root="/work/a" send=${() => true} onClose=${() => {}} />`);

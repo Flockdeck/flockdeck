@@ -13,7 +13,6 @@ import (
 	"github.com/jmwri/flockdeck/internal/agent"
 	"github.com/jmwri/flockdeck/internal/keytable"
 	"github.com/jmwri/flockdeck/internal/session"
-	"github.com/jmwri/flockdeck/internal/tasks"
 	"github.com/jmwri/flockdeck/internal/team"
 )
 
@@ -139,11 +138,6 @@ type PaneContext struct {
 	// status of each, this pane included and marked. It is empty when this pane is
 	// the only agent in its project. It is a snapshot, like Siblings.
 	Team []team.Member
-
-	// TaskCounts is what the project's task board holds, from this pane's point of
-	// view, and HasCounts says it could be read. A snapshot, like Team.
-	TaskCounts tasks.Counts
-	HasCounts  bool
 
 	// Notified says this pane's agent is told of a message in the reply to its
 	// next prompt or tool call, which Flockdeck can do only for an agent that
@@ -357,10 +351,6 @@ func (w *Workspace) PaneContext(paneID string) (PaneContext, bool) {
 		}
 	}
 	if c.CanSpawn && !c.Shell {
-		// One small file is read here. The briefing is built while the agent
-		// waits on its start hook, and this is the one place that reads a file;
-		// a board that cannot be read leaves its counts out.
-		c.TaskCounts, c.HasCounts = w.TaskCounts(paneID)
 		if members, err := w.Roster(paneID); err == nil && len(members) > 1 {
 			c.Team = members
 		}

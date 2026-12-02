@@ -1,5 +1,4 @@
-// The store's side of the task panel (requestTask and the taskGet answer) and of
-// the Changes view (the changes, diff and gitWarn messages and the commands that
+// The store's side of the Changes view (the changes, diff and gitWarn messages and the commands that
 // answer them).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,57 +14,6 @@ async function up(opts = {}) {
   ws.frame({ type: "graph", root: "C:/repo", project: "repo", teams: [], nodes: [], edges: [], solo: [], soloNeeds: [] });
   return { ...h, ws };
 }
-
-const task = (over = {}) => ({ id: "T9", title: "Basket", state: "in-progress", notes: 0, noteList: [], ...over });
-
-// ------------------------------------------------------------------ tasks
-
-test("requestTask sends taskGet with the project root and a token, and the answer with that token fills it", async () => {
-  const { store, ws } = await up();
-  assert.equal(store.requestTask("T9"), true);
-  const [cmd] = ws.commands("taskGet");
-  assert.equal(cmd.id, "T9");
-  assert.equal(cmd.root, "C:/repo");
-  assert.ok(cmd.req);
-  assert.equal(store.getState().taskDetail.state, "loading");
-  ws.frame({ type: "teamResult", op: "taskGet", ok: true, req: cmd.req, task: task() });
-  assert.equal(store.getState().taskDetail.state, "ok");
-  assert.equal(store.getState().taskDetail.task.title, "Basket");
-});
-
-test("an answer with another token, or for another task, is not taken", async () => {
-  const { store, ws } = await up();
-  store.requestTask("T9");
-  const [cmd] = ws.commands("taskGet");
-  ws.frame({ type: "teamResult", op: "taskGet", ok: true, req: "other", task: task() });
-  assert.equal(store.getState().taskDetail.state, "loading");
-  ws.frame({ type: "teamResult", op: "taskGet", ok: true, req: cmd.req, task: task({ id: "T1" }) });
-  assert.equal(store.getState().taskDetail.state, "error", "a task with another id was shown");
-  assert.equal(store.getState().taskDetail.task, null);
-});
-
-test("a refusal or a failed read is an error with its words, and clearTask lets go", async () => {
-  const { store, ws } = await up();
-  store.requestTask("T9");
-  const [cmd] = ws.commands("taskGet");
-  ws.frame({ type: "teamResult", op: "taskGet", ok: false, req: cmd.req, error: "no such task" });
-  assert.equal(store.getState().taskDetail.state, "error");
-  assert.equal(store.getState().taskDetail.error, "no such task");
-  store.clearTask();
-  assert.equal(store.getState().taskDetail, null);
-});
-
-test("a remote window, or one with no project, asks for nothing", async () => {
-  const r = await up({ remote: true });
-  assert.equal(r.store.requestTask("T9"), false);
-  assert.equal(r.ws.commands("taskGet").length, 0);
-  const h = await harness();
-  h.store.start();
-  FakeWebSocket.last.open();
-  FakeWebSocket.last.frame(hello());
-  assert.equal(h.store.requestTask("T9"), false, "asked with no project on screen");
-  assert.equal(h.store.requestTask(""), false);
-});
 
 // ---------------------------------------------------------------- changes
 

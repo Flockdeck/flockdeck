@@ -461,7 +461,7 @@ func (s *Server) teamPayload(root string) (teamMsg, error) {
 
 func (s *Server) teamBuild(root string, members []team.Member, rows []teamRosterView) (teamMsg, error) {
 	ws := s.ws
-	msg := teamMsg{Type: "team", Root: root, HasManager: tasks.HasManager(members),
+	msg := teamMsg{Type: "team", Root: root, HasManager: team.HasManager(members),
 		Roster: rows, Tasks: []teamTaskView{}, Messages: []teamMessageView{},
 		Counts: teamCounts{Tasks: map[string]int{}}}
 	for _, p := range ws.Projects() {
@@ -855,7 +855,7 @@ func (s *Server) taskList(c *controlClient, cmd command) {
 			o.err = err
 			return o
 		}
-		hasManager := tasks.HasManager(members)
+		hasManager := team.HasManager(members)
 		o.msg = teamTasksMsg{Type: "tasks", Root: cmd.Root, State: cmd.State, Hidden: hidden, Tasks: []teamTaskView{}}
 		for _, t := range list {
 			o.msg.Tasks = append(o.msg.Tasks, withTeam(s.ws, taskViewOf(t, members, hasManager, false), t))
@@ -888,7 +888,7 @@ func (s *Server) teamTask(c *controlClient, cmd command, req hooks.TaskRequest) 
 		}
 		if res.Task != nil {
 			members, _ := s.ws.TeamMembers(cmd.Root)
-			v := withTeam(s.ws, taskViewOf(*res.Task, members, tasks.HasManager(members), true), *res.Task)
+			v := withTeam(s.ws, taskViewOf(*res.Task, members, team.HasManager(members), true), *res.Task)
 			o.view = &v
 		}
 		o.changed = req.Op != hooks.TaskShow

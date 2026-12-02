@@ -54,6 +54,16 @@ func (m Member) Label(roles ...string) string {
 // Exited reports that the member's process is gone.
 func (m Member) Exited() bool { return m.Status == "exited" }
 
+// HasManager reports that the roster has a live pane in the manager role.
+func HasManager(members []Member) bool {
+	for _, m := range members {
+		if m.Role == "manager" && !m.Exited() {
+			return true
+		}
+	}
+	return false
+}
+
 // Line is the member as one line of the roster.
 func (m Member) Line() string {
 	role := m.Role

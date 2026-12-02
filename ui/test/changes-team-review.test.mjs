@@ -31,8 +31,7 @@ test("a check or review state the page does not know needs a look, and a gate bl
 
 test("text from the data is drawn with its hidden characters shown, and plus and minus have a reading", () => {
   const t = changesTeamOf(mixed());
-  t.branches[0].branch = "evil‮gp.exe";
-  t.branches[0].taskId = "T​1";
+  t.branches[0].branch = "evil‮gp.exe​";
   const out = renderToString(html`<${ChangesList} branches=${t.branches} names=${names} selected="" onPick=${() => {}} />`);
   assert.ok(out.includes("U+202E") && out.includes("U+200B"));
   assert.ok(!out.includes("‮") && !out.includes("​"));

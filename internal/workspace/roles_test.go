@@ -250,12 +250,12 @@ func TestManagerBriefingDelegatesOnItsOwnAndKeepsTheSafeguards(t *testing.T) {
 	for _, want := range []string{
 		// the loop, in order
 		"is the user's go-ahead", "without asking before each one", "Do not wait to be told to start helpers",
-		"1. Break the request into tasks", "flockdeck task add <title> -body <details> -role worker",
-		"2. Start an agent for each task with `spawn -role <role>`", "-worktree <branch>", "flockdeck task assign <id>",
-		// the assign rules are said once, here
-		"a role leaves the task to whichever pane in it moves it first", "an assign after that takes it from the worker, with a warning",
+		"1. Break the request into steps", "Keep your own list of them in your conversation and your notes",
+		"2. Start an agent for each task with `spawn -role <role>`", "-worktree <branch>",
+		// the whole assignment goes in the helper's task
+		"Put the whole assignment in the helper's task", "who it reports to",
 		"3. Watch.", "Do not end your turn while helpers are working", "flockdeck inbox -wait 90s", "flockdeck team",
-		"4. Review.", "flockdeck task status <id> done", "5. Report to the user", "flockdeck close <pane-id>",
+		"4. Review.", "mark the step done in your list", "5. Report to the user", "flockdeck close <pane-id>",
 		"-tab \"<task title>\"", "so the user finds each task's agents together", "its tab goes with the last one", "`-tab <title>`",
 		// the safeguards
 		"no more than four helpers running at once", "Flockdeck refuses a start while eight panes are open below you",
@@ -271,7 +271,7 @@ func TestManagerBriefingDelegatesOnItsOwnAndKeepsTheSafeguards(t *testing.T) {
 			t.Errorf("the manager briefing lacks %q", want)
 		}
 	}
-	for _, bad := range []string{"when the user asks for parallel work", "your task does not cover", "types a one-line notice", "about eight for one request"} {
+	for _, bad := range []string{"flockdeck task ", "the board", "when the user asks for parallel work", "your task does not cover", "types a one-line notice", "about eight for one request"} {
 		if strings.Contains(text, bad) {
 			t.Errorf("the manager briefing still says %q", bad)
 		}

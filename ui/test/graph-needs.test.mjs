@@ -48,7 +48,8 @@ function expectedNeeds(name) {
 const WORDS = {
   permission: "asks to run a command",
   ask: "asks a question",
-  returned: "task returned from review",
+  // The desktop still sends this kind until the board is gone from the API; the page no longer knows it and shows the kind as it is.
+  returned: "returned",
   conflict: "files overlap",
   "stale-unread": "has unread mail",
   stuck: "has gone quiet",

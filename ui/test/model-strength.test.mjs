@@ -4,7 +4,7 @@
 // fallbacks and the task of a team.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildGraphModel, emptyModel, stuckOf, needsYouOf, rollupOf, labelOf, shownName, taskOfTeam, STUCK_MS } from "../src/graph/model.js";
+import { buildGraphModel, emptyModel, stuckOf, needsYouOf, rollupOf, labelOf, shownName, STUCK_MS } from "../src/graph/model.js";
 
 const n = (pane, over = {}) => ({ pane, kind: "terminal", depth: 0, team: "t", name: pane, role: "worker", status: "working", activity: "working", live: "", waitingOn: { kind: "none" }, children: [], ...over });
 const graph = (nodes, over = {}) => ({
@@ -35,7 +35,7 @@ test("stuckOf waits for STUCK_MS exactly", () => {
 
 test("stuckOf does not believe a time before 2000 or one that is not a time", () => {
   for (const lastOutput of ["1970-01-01T00:00:00Z", "1999-12-31T23:59:59Z", "garbage"]) {
-    assert.deepEqual(stuckOf(one({ lastOutput, stuck: true }), NOW), { minutes: 0 }, lastOutput);
+    assert.equal(stuckOf(one({ lastOutput, stuck: true }), NOW), null, "the desk's own figure is not read: " + lastOutput);
     assert.equal(stuckOf(one({ lastOutput }), NOW), null, lastOutput);
   }
 });
@@ -117,9 +117,9 @@ test("rollupOf gives a pane that is not a node nothing", () => {
   assert.deepEqual(rollupOf(buildGraphModel(graph([n("m")])), "nobody"), { below: 0, needYou: 0 });
 });
 
-test("rollupOf uses the desk's figures only when the tree has nothing below", () => {
+test("rollupOf counts from the tree and ignores the figures the desk still sends", () => {
   const lone = buildGraphModel(graph([n("m", { below: 9, needYou: 2 })]));
-  assert.deepEqual(rollupOf(lone, "m"), { below: 9, needYou: 2 });
+  assert.deepEqual(rollupOf(lone, "m"), { below: 0, needYou: 0 });
   const tree = buildGraphModel(graph([n("m", { children: ["a"], below: 9, needYou: 2 }), n("a", { parent: "m" })]));
   assert.deepEqual(rollupOf(tree, "m"), { below: 1, needYou: 0 });
 });
@@ -152,15 +152,15 @@ test("labelOf gives panes with the same name and nothing else to tell them by th
   assert.equal(labelOf(m, "bbbb2222"), "dev · bbbb");
 });
 
-test("labelOf tells panes of one name apart by role and task title", () => {
+test("labelOf tells panes of one name apart by role and name", () => {
   const m = buildGraphModel(
     graph([
-      n("p1", { name: "dev", role: "worker", task: { id: "T4", title: "Limiter", state: "doing" } }),
+      n("p1", { name: "dev", role: "worker" }),
       n("p2", { name: "dev", role: "reviewer", parent: "p1" }),
       n("p3", { name: "solo" }),
     ]),
   );
-  assert.equal(labelOf(m, "p1"), "worker · Limiter");
+  assert.equal(labelOf(m, "p1"), "worker · dev");
   assert.equal(labelOf(m, "p2"), "reviewer · dev");
   assert.equal(labelOf(m, "p3"), "solo");
 });
@@ -181,43 +181,4 @@ test("labelOf gives the pane id for a pane the nodes do not list, a pane that is
   assert.equal(labelOf(m, "ghost"), "ghost");
   assert.equal(labelOf(m, "nobody"), "nobody");
   assert.equal(labelOf(null, "x"), "x");
-});
-
-test("taskOfTeam is null without a model that is ok, a team or a task id", () => {
-  const team = { taskId: "T4", manager: "m" };
-  assert.equal(taskOfTeam(emptyModel(), team), null);
-  const m = buildGraphModel(graph([n("m")]));
-  assert.equal(taskOfTeam(null, team), null);
-  assert.equal(taskOfTeam(m, null), null);
-  assert.equal(taskOfTeam(m, { manager: "m", taskId: "" }), null);
-});
-
-test("taskOfTeam reads the title from a helper when the manager carries another task", () => {
-  const m = buildGraphModel(
-    graph([n("m", { role: "manager", children: ["h"], task: { id: "T9", title: "Other", state: "doing" } }), n("h", { parent: "m", task: { id: "T4", title: "Limiter", state: "doing" } })]),
-  );
-  assert.deepEqual(taskOfTeam(m, { taskId: "T4", manager: "m" }), { id: "T4", title: "Limiter" });
-});
-
-test("taskOfTeam prefers the manager's title to a helper's", () => {
-  // The helper is listed first, so only the step that reads the manager's own pane gives its title.
-  const m = buildGraphModel(
-    graph([n("h", { parent: "m", task: { id: "T4", title: "Helper's", state: "doing" } }), n("m", { task: { id: "T4", title: "Manager's", state: "doing" } })], { manager: "m" }),
-  );
-  assert.deepEqual(taskOfTeam(m, { taskId: "T4", manager: "m" }), { id: "T4", title: "Manager's" });
-});
-
-test("taskOfTeam prefers a task card of the same id, and passes by a card of another id or with no title", () => {
-  const m = buildGraphModel(graph([n("m", { task: { id: "T4", title: "Pane's", state: "doing" } })]));
-  const team = { taskId: "T4", manager: "m" };
-  assert.equal(taskOfTeam(m, team, [{ id: "T4", title: "Card's" }]).title, "Card's");
-  assert.equal(taskOfTeam(m, team, [null, { id: "T4", title: "Card's" }]).title, "Card's");
-  assert.equal(taskOfTeam(m, team, [{ id: "T5", title: "Not this" }]).title, "Pane's");
-  assert.equal(taskOfTeam(m, team, [{ id: "T4", title: "" }]).title, "Pane's");
-});
-
-test("taskOfTeam has an empty title when nothing carries the task", () => {
-  const m = buildGraphModel(graph([n("m", { task: { id: "T9", title: "Other", state: "doing" } })]));
-  assert.deepEqual(taskOfTeam(m, { taskId: "T4", manager: "m" }), { id: "T4", title: "" });
-  assert.deepEqual(taskOfTeam(m, { taskId: "T4", manager: "m" }, "not a list"), { id: "T4", title: "" });
 });

@@ -1,4 +1,4 @@
-// Degenerate graphs and task lists through the model, the outline, the goal line, Dependencies, the feed and the tabs: nothing throws.
+// Degenerate graphs through the model, the outline, the goal line, the feed and the tabs: nothing throws.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { renderToString } from "./vendor/render-to-string.mjs";
@@ -6,26 +6,22 @@ import { html } from "../src/html.js";
 import { buildGraphModel, rollupOf, labelOf, stuckOf } from "../src/graph/model.js";
 import { Tree, rowsOf, totalOf } from "../src/graph/Tree.js";
 import { GoalLine } from "../src/graph/GoalLine.js";
-import { Deps } from "../src/graph/DepsView.js";
 import { Feed } from "../src/graph/Feed.js";
 import { diffGraphs, feedStep } from "../src/graph/FeedDiff.js";
 import { goalTabsOf, emptyTabs, scopeModel, tabsValueOf } from "../src/graph/GoalTabs.js";
-import { planOf, loopsOf, waitsOf, scopeTasks } from "../src/graph/deps.js";
 
 const NOW = Date.parse("2026-10-24T10:00:00Z");
 const nd = (pane, o = {}) => ({ pane, kind: "terminal", depth: 0, name: pane, role: "worker", status: "working", activity: "working", waitingOn: { kind: "none" }, since: "2026-10-24T08:00:00Z", children: [], ...o });
 const g = (nodes, teams, extra = {}) => ({ type: "graph", root: "/r", project: "p", nodes, teams, edges: [], solo: [], soloNeeds: [], ...extra });
-const all = (m, tasks = []) => {
+const all = (m) => {
   const o = {};
-  o.tree = renderToString(html`<${Tree} model=${m} tasks=${tasks} />`);
+  o.tree = renderToString(html`<${Tree} model=${m} />`);
   o.goal = renderToString(html`<${GoalLine} model=${m} now=${NOW} />`);
-  o.deps = renderToString(html`<${Deps} team=${{ type: "team", tasks }} model=${m} />`);
   o.tabs = goalTabsOf(m, emptyTabs());
   o.rows = rowsOf(m);
   o.total = totalOf(m);
   for (const n of m.nodes) { rollupOf(m, n.pane); labelOf(m, n.pane); stuckOf(n, NOW); }
   for (const t of m.teams) scopeModel(m, t.id);
-  planOf(tasks); loopsOf(m); waitsOf(m);
   return o;
 };
 
@@ -65,28 +61,11 @@ test("30 teams, 200 agents", () => {
 });
 test("names: long, rtl, emoji, markup, newline", () => {
   const names = ["x".repeat(500), "مرحبا بالعالم", "🙂🙂🙂", "<script>alert(1)</script>", "a\nb", "‮evil", ""];
-  const nodes = names.map((n, i) => nd("p" + i, { name: n, task: { id: "T" + i, title: n } }));
+  const nodes = names.map((n, i) => nd("p" + i, { name: n }));
   const m = buildGraphModel(g(nodes, [{ id: "t", manager: "p0", members: nodes.map((n) => n.pane), goal: names[3] }]));
-  const o = all(m, [{ id: "T1", title: names[3], state: "planned", depends: [] }]);
+  const o = all(m);
   assert.ok(!o.tree.includes("<script>"), "escaped");
-  assert.ok(!o.deps.includes("<script>"));
   assert.ok(!o.goal.includes("<script>"));
-});
-test("tasks: missing team, self-dep, dangling dep, dup id, loop, 5000 chain", () => {
-  const m = buildGraphModel(g([nd("a")], [{ id: "t", manager: "a", members: ["a"], goal: "G" }]));
-  const tasks = [
-    { id: "T1", title: "t", state: "planned", depends: ["T1"] },
-    { id: "T2", title: "t", state: "planned", depends: ["T99"] },
-    { id: "T2", title: "dup", state: "planned", depends: [] },
-    { id: "T3", title: "t", state: "planned", depends: ["T4"], team: "nope" },
-    { id: "T4", title: "t", state: "planned", depends: ["T3"] },
-    { id: "T5", title: "t", state: "weird", depends: null },
-    { id: "", title: "", state: "", depends: [] },
-    null,
-  ];
-  all(m, tasks.filter(Boolean));
-  const chain = []; for (let i = 0; i < 5000; i++) chain.push({ id: "C" + i, title: "c", state: "planned", depends: i ? ["C" + (i - 1)] : [] });
-  all(m, chain);
 });
 test("stale and out-of-order pushes through the feed", () => {
   const a = buildGraphModel(g([nd("a")], [{ id: "t", manager: "a", members: ["a"], goal: "G" }]));
