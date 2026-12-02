@@ -270,7 +270,8 @@ const HELPER_COMMANDS = ["approveBaton", "helpers", "helperPlan", "helperInstall
  *  passes through the relay, and a window that could turn remote access off or on,
  *  or widen what a device may do, could cut or widen its own way in. The desktop
  *  refuses them there; the store does not send them. The list of keys and of
- *  devices, renaming and unpairing are not here: a relay window may do those.
+ *  devices is not here: a relay window may read those. Renaming and unpairing
+ *  go on the encrypted socket only (securecontrol.js).
  *  Pairing a device is: a code that pairs another device outlasts unpairing the
  *  phone that asked for it. */
 const DESK_SETTINGS = ["keySet", "keyClear", "jevKey", "remotePair", "remoteEnable", "remoteDisable", "remoteRemove", "remoteMove", "remoteVerify", "remoteUnverify", "setDeviceRole", "setDeviceApprove", "setDeviceControl", "setApprovalsOff", "approveChallenge", "deskConfirmAnswer"];

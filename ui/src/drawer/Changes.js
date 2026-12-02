@@ -17,6 +17,7 @@
 // - When the desktop asks about a repository's git settings or hooks (gitWarn)
 //   the tab shows what would run and asks twice, as the old interface did: go on,
 //   then remember or only this time. Nothing runs until it is answered.
+import { held } from "../lib/securecontrol.js";
 import { useEffect, useRef, useState } from "../vendor/hooks.mjs";
 import { html } from "../html.js";
 import { clip } from "../graph/Node.js";
@@ -135,6 +136,7 @@ export function Changes({ cwd, git = "", snap, store }) {
     </div>`;
   }
   const files = Array.isArray(ch.files) ? ch.files : [];
+  const no = held(snap);
   const total = files.length + (ch.omitted | 0);
   const where = ch.detached ? "detached at " + text(ch.head) + (ch.operation ? " (" + text(ch.operation) + ")" : "") : text(ch.branch);
   return html`<div class="chg" aria-busy=${busy ? "true" : "false"}>
@@ -145,8 +147,8 @@ export function Changes({ cwd, git = "", snap, store }) {
         <button type="button" class="drawer-btn chg-refresh" disabled=${!!busy} onClick=${() => store.requestChanges(cwd, false)}>Refresh</button>
         ${ch.hasRemote
           ? html`<button type="button" class="drawer-btn chg-fetch" disabled=${!!busy} onClick=${() => store.remoteChanges("fetch")}>Fetch</button>
-            <button type="button" class="drawer-btn chg-pull" disabled=${!!busy} onClick=${() => store.remoteChanges("pull")}>Pull</button>
-            <button type="button" class="drawer-btn chg-push" disabled=${!!busy} onClick=${() => store.remoteChanges("push")}>Push</button>`
+            ${no ? null : html`<button type="button" class="drawer-btn chg-pull" disabled=${!!busy} onClick=${() => store.remoteChanges("pull")}>Pull</button>
+            <button type="button" class="drawer-btn chg-push" disabled=${!!busy} onClick=${() => store.remoteChanges("push")}>Push</button>`}`
           : null}
       </span>
     </div>
@@ -160,7 +162,8 @@ export function Changes({ cwd, git = "", snap, store }) {
           ${!diff || (diff.loading && !diff.text) ? html`<p class="chg-empty" role="status">Reading the diff…</p>` : diff.error ? html`<p class="chg-empty chg-error" role="alert">${clip(text(diff.error), 600)}</p>` : html`<${Diff} key=${picked} text=${diff.text} label=${"Diff of " + clip(picked, 200)} />`}
         </div>`
       : null}
-    ${total > 0
+    ${no ? html`<p class="chg-note chg-held">Committing, pulling and pushing need the encrypted connection, which this window does not have. See the Remote settings.</p>` : null}
+    ${total > 0 && !no
       ? html`<div class="chg-commit">
           <label class="chg-label" for="chg-message">Commit message</label>
           <textarea id="chg-message" class="chg-message" rows="3" value=${draft} onInput=${(e) => { setDraft(e.target.value); if (problem) setProblem(""); }}></textarea>

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createControlUpgrade, controlE2EUrl, PLAIN_NEVER, SETUP_MS } from "../src/lib/securecontrol.js";
+import { createControlUpgrade, controlE2EUrl, held, CHALLENGED, CHALLENGES_MAX, CHALLENGE_MS, NO_CHALLENGE_WORDS, PLAIN_NEVER, SETUP_MS } from "../src/lib/securecontrol.js";
 import { createStore } from "../src/lib/store.js";
 import { secureWords } from "../src/shell/SecureNote.js";
 import { FakeClock, hello as helloMsg } from "./fakes.mjs";
@@ -103,8 +103,8 @@ test("the window moves to the encrypted socket and closes the plain one at its h
   assert.equal((await h.next()).type, "clientHello"); // the store's own, for the new hello
 
   // Sends and receives are in order, and privileged commands go sealed.
-  store.send({ cmd: "startAgent", n: 1 });
-  store.send({ cmd: "gitPush", n: 2 });
+  store.send({ cmd: "gitFetch", n: 1 });
+  store.send({ cmd: "gitFetch", n: 2 });
   assert.deepEqual([(await h.next()).n, (await h.next()).n], [1, 2]);
   await h.say({ type: "state", n: 1 });
   await h.say({ type: "state", n: 2 });
@@ -209,4 +209,65 @@ test("the address is the page's own directory, and the list is the desktop's", (
   const block = go.slice(go.indexOf("var relayRefusedCommands")).split(/\r?\n\}/)[0];
   const names = [...block.matchAll(/^\s*"(\w+)":/gm)].map((m) => m[1]);
   assert.deepEqual([...PLAIN_NEVER].sort(), names.sort());
+});
+
+// moved is a window on the encrypted socket, with the clientHello of the new hello read.
+async function moved() {
+  const host = await hostSide();
+  const made = make();
+  plains()[0].frame(remoteHello(host.pub));
+  const h = await handshake(host);
+  await h.say(remoteHello(host.pub));
+  await waitFor(() => made.store.getState().secure?.state === "on", "the move");
+  await h.next();
+  return { ...made, h };
+}
+
+test("each lifted command fetches its own challenge when asked for, and carries it", async () => {
+  const { store, h } = await moved();
+  assert.equal(held(store.getState()), false);
+  let n = 0;
+  for (const cmd of CHALLENGED) {
+    assert.equal(store.send({ cmd, id: "x" }), true, cmd);
+    const ask = await h.next();
+    assert.equal(ask.cmd, "actChallenge", cmd);
+    const challenge = "c" + ++n;
+    await h.say({ type: "actChallenge", req: ask.req, challenge, expiresMs: 15000 });
+    assert.deepEqual(await h.next(), { cmd, id: "x", challenge });
+  }
+  // The machine's own name is not lifted, and gets no challenge.
+  store.send({ cmd: "remoteRename", kind: "host", name: "m" });
+  assert.equal((await h.next()).cmd, "remoteRename");
+  // A challenge nothing waits for sends nothing.
+  await h.say({ type: "actChallenge", req: "act1", challenge: "again" });
+  store.send({ cmd: "gitFetch" });
+  assert.equal((await h.next()).cmd, "gitFetch");
+  store.stop();
+});
+
+test("at most eight challenges are waited for, and a refusal or silence ends the wait", async () => {
+  const { store, clock, h } = await moved();
+  for (let i = 0; i < CHALLENGES_MAX; i++) assert.equal(store.send({ cmd: "gitPush", req: "p" + i }), true);
+  assert.equal(store.send({ cmd: "gitPush" }), false);
+  const asks = [];
+  for (let i = 0; i < CHALLENGES_MAX; i++) asks.push(await h.next());
+  await h.say({ type: "notice", text: "Too many", error: true, req: asks[0].req });
+  await waitFor(() => store.getState().notice?.text === "Too many", "the refusal");
+  assert.equal(store.getState().notice.req, "p0", "under the command's own req");
+  assert.equal(store.send({ cmd: "gitPull" }), true);
+  assert.equal((await h.next()).cmd, "actChallenge");
+  clock.advance(CHALLENGE_MS);
+  assert.equal(store.getState().notice.text, NO_CHALLENGE_WORDS);
+  // A challenge that comes after the wait ended runs nothing.
+  await h.say({ type: "actChallenge", req: asks[1].req, challenge: "late" });
+  store.send({ cmd: "gitFetch" });
+  assert.equal((await h.next()).cmd, "gitFetch");
+  store.stop();
+});
+
+test("a remote window off the encrypted socket is held, a desk window is not", () => {
+  assert.equal(held({ remote: true, secure: null }), true);
+  assert.equal(held({ remote: true, secure: { state: "unverified" } }), true);
+  assert.equal(held({ remote: true, secure: { state: "on" } }), false);
+  assert.equal(held({ remote: false, secure: null }), false);
 });

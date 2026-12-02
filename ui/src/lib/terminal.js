@@ -402,6 +402,15 @@ export function createTerminal(opts) {
     return lastKey;
   };
 
+  function pinReader() {
+    const hello = store.getState().hello;
+    if (!hello || !hello.remote || !e2e || !e2e.getHostPin) return undefined;
+    const href = (opts.location || G.location || {}).href;
+    if (!href) return undefined;
+    const scope = new URL(".", href).pathname;
+    return () => e2e.getHostPin(scope);
+  }
+
   function stopPty() {
     if (pty) { pty.stop(); pty = null; }
   }
@@ -453,6 +462,9 @@ export function createTerminal(opts) {
       paneId,
       url: (held) => ptyUrl(opts.location || G.location, paneId, held),
       hostKey: currentKey,
+      // A window through the relay never takes the hello's key over the one the
+      // control connection pinned for this page.
+      pin: pinReader(),
       e2e,
       WebSocket: opts.WebSocket,
       // Read when it is asked, so a device the desk has limited since the

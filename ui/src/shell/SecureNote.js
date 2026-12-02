@@ -12,10 +12,10 @@ export function secureWords(status) {
   return "";
 }
 
-export function SecureNote({ status }) {
+export function SecureNote({ status, inline = false }) {
   const words = secureWords(status);
   if (!words) return null;
-  return html`<div class="secure-note" role="alert">
+  return html`<div class=${"secure-note" + (inline ? " secure-note--inline" : "")} role=${inline ? "status" : "alert"}>
     <p>${words} Until it works, this window cannot start agents, send prompts or change git.</p>
     ${status.code
       ? html`<p>On that machine run <code>flockdeck remote verify DEVICE -desk</code>, with this device's name from <code>flockdeck remote devices</code>, and check that it shows this code:</p>

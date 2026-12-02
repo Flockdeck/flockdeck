@@ -16,7 +16,27 @@ import { loadE2E as defaultLoadE2E } from "./load-script.js";
 /** The commands a relay window never sends on the plain socket. The same list as
  *  the desktop's relayRefusedCommands (internal/server/relayscrub.go). */
 export const PLAIN_NEVER = Object.freeze(["sendPrompt", "recordPane", "remoteRevoke", "remoteRename", "remoteReconnect",
-  "remotePair", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment", "deskConfirmAnswer", "startAgent"]);
+  "remotePair", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment", "deskConfirmAnswer", "startAgent", "actChallenge"]);
+
+/** CHALLENGED are the commands the desktop runs from the encrypted socket only
+ *  with a challenge it has just given (control_e2e_act.go, e2eLifted). */
+export const CHALLENGED = Object.freeze(["startAgent", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment",
+  "sendPrompt", "recordPane", "remoteRevoke", "remoteRename"]);
+
+/** The most challenges waited for at once, the desktop's actChallengesMax, and
+ *  how long one is waited for, its actChallengeLife. */
+export const CHALLENGES_MAX = 8;
+export const CHALLENGE_MS = 15000;
+export const NO_CHALLENGE_WORDS = "Not done. The desktop did not answer in time. Try again";
+
+// Renaming the machine itself is not lifted: it goes as it is and is refused.
+const needsChallenge = (msg) => CHALLENGED.includes(msg.cmd) && !(msg.cmd === "remoteRename" && msg.kind === "host");
+
+/** held says whether this window is one that is refused those commands, browsing
+ *  and folders outside the projects: reached through the relay and not on the
+ *  encrypted socket. */
+export const held = (snap) => !!(snap && snap.remote) && !(snap.secure && snap.secure.state === "on");
+export const HELD_WORDS = "This needs the encrypted connection, which this window does not have. See the Remote settings.";
 
 /** SETUP_MS bounds one attempt, from the start to the sealed hello. */
 export const SETUP_MS = 15000;
@@ -66,8 +86,14 @@ export function createControlUpgrade(opts) {
     let sendChain = Promise.resolve();
     let recvChain = Promise.resolve();
 
+    // The commands waiting for their challenge, by the req it was asked with.
+    const waiting = new Map();
+    let asks = 0;
+
     const stop = () => {
       over = true;
+      for (const w of waiting.values()) clearT(w.timer);
+      waiting.clear();
       if (timer !== null) { clearT(timer); timer = null; }
       if (sock) { try { sock.close(); } catch { /* already closed */ } }
     };
@@ -79,7 +105,35 @@ export function createControlUpgrade(opts) {
       else on.failed({ state, code, reason, final });
     };
 
+    // send writes one command, fetching a challenge first for those that need one.
     const send = (msg) => {
+      if (!needsChallenge(msg)) return write(msg);
+      if (waiting.size >= CHALLENGES_MAX) return false;
+      const req = "act" + ++asks;
+      if (!write({ cmd: "actChallenge", req })) return false;
+      const timer = setT(() => {
+        waiting.delete(req);
+        if (!over) on.frame({ type: "notice", text: NO_CHALLENGE_WORDS, error: true, ...(msg.req ? { req: msg.req } : {}) });
+      }, CHALLENGE_MS);
+      waiting.set(req, { msg, timer });
+      return true;
+    };
+
+    // answered takes the frames that settle a wait, and says whether msg was one
+    // of this module's, which the window is not given.
+    const answered = (msg) => {
+      const mine = msg.type === "actChallenge";
+      const wait = typeof msg.req === "string" ? waiting.get(msg.req) : undefined;
+      if (!wait || (!mine && msg.type !== "notice")) return mine;
+      waiting.delete(msg.req);
+      clearT(wait.timer);
+      if (mine) write({ ...wait.msg, challenge: msg.challenge });
+      // A refusal to give one is the command's own refusal.
+      else on.frame({ ...msg, req: wait.msg.req });
+      return true;
+    };
+
+    const write = (msg) => {
       if (over || !session || !sock || sock.readyState !== OPEN) return false;
       const json = enc.encode(JSON.stringify(msg));
       const plain = new Uint8Array(json.length + 1);
@@ -101,14 +155,14 @@ export function createControlUpgrade(opts) {
       const bytes = new Uint8Array(data);
       if (!session) {
         session = await handshake.finish(bytes);
-        send(clientHello());
+        write(clientHello());
         return;
       }
       const plain = await session.open(bytes);
       if (plain[0] !== TAG_TEXT) throw new Error("a frame not tagged as text");
       const msg = JSON.parse(dec.decode(plain.subarray(1)));
       if (over || !msg || typeof msg.type !== "string") return;
-      if (ready) { on.frame(msg); return; }
+      if (ready) { if (!answered(msg)) on.frame(msg); return; }
       if (msg.type !== "hello") throw new Error("the first sealed message is not a hello");
       // The desktop proved it holds the key, and took this window's: pin it.
       if (!pin) await E.pinHostKey(opts.scope, hostKey);

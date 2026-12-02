@@ -63,6 +63,7 @@ import { RELAY_WORDS as BATON_RELAY_WORDS, STILL_OUT_WORDS, createInflight, draf
 import { openOf, selectCommand } from "../lib/projects.js";
 import { askPermission, noteOf, permissionOf, raise, showAttention, waitingCount, waitsOf, watchPresence } from "../lib/attention.js";
 import { SecureNote } from "./SecureNote.js";
+import { HELD_WORDS, held } from "../lib/securecontrol.js";
 import { Toasts, addToasts, keepWaiting } from "./Toasts.js";
 import { viewOf } from "../lib/remote.js";
 import { isViewer, VIEWER_WORDS } from "../lib/role.js";
@@ -221,7 +222,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
   // close or restart belongs to the pane it was asked for.
   const send = (c) => store.send(c);
   const life = useLifecycle(send);
-  const tx = useTranscripts(send, acknowledged(kept.current.hello.prefs));
+  const tx = useTranscripts(send, !snap.remote && acknowledged(kept.current.hello.prefs));
   // A question for a pane that is not open (from its row's menu) opens the drawer
   // on it first and is asked once the drawer has changed pane, which drops any
   // question already open.
@@ -687,7 +688,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     newAgentTab: () => (viewer ? say(VIEWER_WORDS) : startTab(newTabCommand({ kind: "agent" }))),
     newAgentTabChoose: () => (viewer ? say(VIEWER_WORDS) : setStarting("agent")),
     newShellTab: () => (viewer ? say(VIEWER_WORDS) : startTab(newTabCommand({ kind: "shell" }))),
-    startTeam: () => (viewer ? say(VIEWER_WORDS) : setStarting("team")),
+    startTeam: () => (viewer ? say(VIEWER_WORDS) : held(snap) ? say(HELD_WORDS) : setStarting("team")),
     selectTab: (n) => {
       const t = goal.tabs[(n || 0) - 1];
       if (!t) return say("There is no tab " + n + ".");
@@ -708,6 +709,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     findInTerminal: needPane((node, pane) => (hasTerminal(node, pane) ? setFindAsk((n) => n + 1) : say(NO_TERMINAL_WORDS))),
     recordPane: needPane((node, pane) => {
       if (viewer) say(VIEWER_WORDS);
+      else if (held(snap)) say(HELD_WORDS);
       else if (canTranscribe(node, pane)) tx.record(node.pane, !(pane && pane.recording));
       else say(node.shell || (pane && pane.shell) ? SHELL_RECORD_WORDS : STRUCTURED_RECORD_WORDS);
     }, true),
@@ -773,6 +775,8 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     panes: current ? current.nodes.filter((n) => !n.shell).map((n) => ({ pane: n.pane, name: n.name || n.pane, agent: n.agent })) : [],
     project: ((kept.current.state.projects || []).find((p) => p.active) || {}).name || "",
     roster: snap.remoteDevices,
+    held: held(snap),
+    secure: snap.secure,
     challenge: snap.approveChallenge,
     connection: snap.connection,
     pair: snap.remotePair,
@@ -802,7 +806,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     projects: viewer ? null : () => setProjectsOpen(true),
   });
   const menuCtx = {
-    snap, viewer, remote: !!snap.remote, say, copy, drawer, tabDo, nav: navBlock, content: {},
+    snap, viewer, remote: !!snap.remote, held: held(snap), say, copy, drawer, tabDo, nav: navBlock, content: {},
     pane: {
       of: (id) => ({ node: current ? current.byPane.get(id) || null : null, state: (statePanes || {})[id] || null }),
       run: (name, id) => actions[name](id),
@@ -852,13 +856,13 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     drawer=${node
       ? html`<${Drawer} store=${store} snap=${snap} node=${node} pane=${pane} now=${Date.now()} maximised=${drawer.maximised}
           onClose=${drawer.close} onToggleMax=${drawer.toggleMax} terminalOptions=${termProps} life=${viewer ? null : life}
-          tx=${tx} onInfo=${openInfo} findAsk=${findAsk} tabAsk=${tabAsk} onOpenPane=${drawer.open} order=${order} helpers=${helperNames} layout=${orient} onLayout=${toggleLayout} onBox=${onBox} team=${current ? { model: current, events: feed ? feed.entries : [] } : null} onStartTeam=${snap.remote || viewer ? null : () => setStarting("team")} />`
+          tx=${tx} onInfo=${openInfo} findAsk=${findAsk} tabAsk=${tabAsk} onOpenPane=${drawer.open} order=${order} helpers=${helperNames} layout=${orient} onLayout=${toggleLayout} onBox=${onBox} team=${current ? { model: current, events: feed ? feed.entries : [] } : null} onStartTeam=${held(snap) || viewer ? null : () => setStarting("team")} />`
       : null}
   >${snap.state
       ? html`<${GoalStrip} tabs=${goal.tabs} archived=${goal.archived} active=${activeTab} onSelect=${showTab}
           onRename=${tabDo.rename} onArchive=${tabDo.archive} onRestore=${tabDo.restore} onMove=${tabDo.move} onStep=${tabDo.step} canStep=${(id, dir) => canStep(goal.tabs, id, dir)}
           needsList=${current && current.ok ? (id, done) => html`<${NeedsYou} model=${scopeModel(current, id)} onSelect=${(pane) => { done(); reveal(pane); drawer.open(pane); }} />` : null} win=${win}
-          onStartTeam=${snap.remote || viewer ? null : () => setStarting("team")}
+          onStartTeam=${held(snap) || viewer ? null : () => setStarting("team")}
           onNewAgent=${viewer ? null : () => startTab(newTabCommand({ kind: "agent" }))} onChoose=${viewer ? null : () => setStarting("agent")} onNewShell=${viewer ? null : () => startTab(newTabCommand({ kind: "shell" }))}
           onHistory=${snap.remote || viewer ? null : () => setHistoryOpen(true)} onFind=${snap.remote ? null : () => setFindingPane(true)} nav=${navBlock} />
         <${ViewBar} view=${view} views=${views} onView=${chooseView} />`
@@ -891,7 +895,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
       : null}
     ${findingPane ? html`<${FindPane} found=${snap.paneMatches} send=${send} onChoose=${(r) => setOpening(r.paneId)} onClose=${() => setFindingPane(false)} />` : null}
     ${starting
-      ? html`<${Start} mode=${starting} catalog=${catalog} project=${project} send=${send} onClose=${() => setStarting("")} />`
+      ? html`<${Start} mode=${starting} catalog=${catalog} project=${project} send=${send} held=${held(snap)} onClose=${() => setStarting("")} />`
       : null}
     ${updatesAt >= 0
       ? html`<${Updates} update=${update} versions=${snap.versions} updatesOff=${!!(kept.current.hello.prefs && kept.current.hello.prefs.updatesOff)}
@@ -911,7 +915,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     ${worktreesOpen ? html`<${Worktrees} listing=${snap.worktrees} send=${send} onClose=${() => setWorktreesOpen(false)} nav=${navBlock} />` : null}
     ${helpersOpen ? html`<${Helpers} helpers=${snap.helpers} plan=${snap.helperPlan} send=${send} onClose=${() => setHelpersOpen(false)} />` : null}
     ${projectsOpen
-      ? html`<${Projects} open=${openOf(snap.state || kept.current.state)} recents=${snap.recents} browse=${snap.browse} root=${state.root || ""} send=${send} onClose=${() => setProjectsOpen(false)} />`
+      ? html`<${Projects} open=${openOf(snap.state || kept.current.state)} recents=${snap.recents} browse=${snap.browse} root=${state.root || ""} send=${send} held=${held(snap)} onClose=${() => setProjectsOpen(false)} />`
       : null}
     ${baton
       ? html`<${Baton} draft=${draft} pane=${baton.name} run=${runBaton} answer=${batonAnswer} onClose=${() => setBaton(null)} />`
