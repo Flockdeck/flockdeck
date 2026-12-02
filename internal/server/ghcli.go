@@ -212,6 +212,10 @@ func (s *Server) ghLogout(c *controlClient, path string) {
 	dir := s.reviewDir(path)
 	go func() {
 		defer s.surviveFor(c, "signing out of GitHub")
+		if !s.mayStillIn(c, dir) {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		if err := ghLogoutFn(dir); err != nil {
 			c.notify(err.Error(), true)
 		}
@@ -275,6 +279,10 @@ func (s *Server) ghPRCreate(c *controlClient, path, title, body, base string, dr
 	go func() {
 		defer s.surviveFor(c, "opening a pull request")
 		msg := ghPRMsg{Type: "ghPR"}
+		if !s.mayStillIn(c, dir) {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		item, err := ghCreatePR(dir, ghcli.PRCreateOptions{Title: title, Body: body, Base: base, Draft: draft})
 		if err != nil {
 			msg.Error = err.Error()
@@ -358,6 +366,10 @@ func (s *Server) ghIssueCreate(c *controlClient, path, title, body string) {
 	go func() {
 		defer s.surviveFor(c, "opening an issue")
 		msg := ghIssueMsg{Type: "ghIssue"}
+		if !s.mayStillIn(c, dir) {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		item, err := ghCreateIssue(dir, ghcli.IssueCreateOptions{Title: title, Body: body})
 		if err != nil {
 			msg.Error = err.Error()

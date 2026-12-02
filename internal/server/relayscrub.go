@@ -365,6 +365,7 @@ var remoteTextCommands = map[string]bool{
 //
 // Commands that are refused only for a folder outside the known projects are not
 // here: they are remotePathFields, and the catalog marks them relayPathGated.
+// The encrypted control socket runs some of these (e2eLifted).
 var relayRefusedCommands = map[string]string{
 	"actChallenge":      "for the encrypted control socket only",
 	"sendPrompt":        "text typed into a pane is the desk's, as paneSend is (stage 0, F1)",

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -136,7 +137,10 @@ func (s *Server) browse(c *controlClient, path, req string) {
 		// A window reached through the relay is let into the folders of a project
 		// Flockdeck knows and nowhere else: the listing would otherwise map the
 		// whole machine for whoever holds a phone, or the relay it goes through.
-		if c.remote && !s.insideKnownProject(abs) {
+		// The encrypted control socket, with its rights, sees the machine as the
+		// desk does. They are looked at again for every listing.
+		limited := c.remote && (c.enc == nil || !c.enc.recheck(context.Background()))
+		if limited && !s.insideKnownProject(abs) {
 			msg.Error = browseDeskOnly
 			c.sendJSON(msg)
 			return
@@ -144,7 +148,10 @@ func (s *Server) browse(c *controlClient, path, req string) {
 		msg.Path = abs
 		// The places are the machine's own: home, Documents, drive letters, the
 		// root. A window that may see only the known projects has no use for them.
-		if !c.remote {
+		if c.enc != nil && !limited && !s.insideKnownProject(abs) {
+			s.auditE2E(c, "browse", "outside-projects")
+		}
+		if !limited {
 			msg.Places = places()
 		} else {
 			// A window reached through the relay has no use for the machine's own
@@ -156,7 +163,7 @@ func (s *Server) browse(c *controlClient, path, req string) {
 		// that cannot be read — one belonging to another user, say — is exactly
 		// where the picker most needs its way back out, and leaving this until
 		// afterwards disabled the up control and stranded whoever walked in.
-		if parent := filepath.Dir(abs); parent != abs && (!c.remote || s.insideKnownProject(parent)) {
+		if parent := filepath.Dir(abs); parent != abs && (!limited || s.insideKnownProject(parent)) {
 			msg.Parent = parent
 		}
 

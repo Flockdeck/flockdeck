@@ -80,10 +80,10 @@ unknown company is the one exception: a relay window's tick box does not count, 
 start waits for the approval notice in a window on this machine.
 
 These keep a phone in a pocket from doing any of them by accident. They are
-not a security boundary: a remote window can open a shell pane, and from a
-shell it can do anything you can at this machine, `flockdeck remote remove`
-included. A paired device has everything your user account here has, unless
-you make it a viewer (next section).
+not a security boundary: a remote window whose key you have marked verified can
+type into a shell pane, and from a shell it can do anything you can at this
+machine, `flockdeck remote remove` included. Such a device has everything your
+user account here has.
 
 ## What the full interface can do once verified
 
@@ -91,8 +91,11 @@ The full interface, opened in a browser through a relay that gives this machine
 its own address (the shared relay does), can use a second control connection
 that is end-to-end encrypted between that browser and this machine. On it you
 can start an agent or a shell, commit, push, pull, and comment on a pull request
-or an issue. Commit and push run without a question on this machine, as they do
-at the desk.
+or an issue. You can also send a prompt from the prompt bar, turn recording a
+pane on or off, unpair or rename a device, browse the whole machine and open
+folders that are not yet projects. Commit and push run without a question on this
+machine, as they do at the desk. Pairing a new device, reconnecting to the relay
+and renaming this machine stay at the desk.
 
 It needs all of these, checked for each action:
 
@@ -107,6 +110,9 @@ action is written to the device log by name and device, without its text. A
 repository whose hooks or git settings need your approval still has to be
 approved on this machine. The ordinary connection, which the relay can read,
 refuses all of these whatever the device is allowed.
+
+A folder opened this way is a project Flockdeck knows from then on, so your other
+paired windows can work in it too.
 
 Each action also carries a one-time value this machine gave the window a few
 seconds before, so a relay cannot hold a push back and release it later.
@@ -428,7 +434,7 @@ such a project, add a worktree to it, move a structured pane to another
 conversation and send a message to an agent or team from the team view, which
 reaches the agent as a message from you, and change the push settings (turn
 notifications off, name or not name the pane, how long a wait lasts before a
-push), which apply to every paired device. It cannot remove a worktree, work in a folder Flockdeck does not
+push), which apply to every paired device. In the Flockdeck Remote app it cannot remove a worktree, work in a folder Flockdeck does not
 know, close agents, change which agent gets a task, allow always, approve a tool request (that is the approval screen's, or yours at
 the desk), change an agent's mode or merge. Each of these is logged
 by name in the device log without the text, and a device that sends them too fast

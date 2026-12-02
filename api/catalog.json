@@ -814,6 +814,7 @@
       "name": "recordPane",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -872,6 +873,7 @@
       "name": "remoteRename",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -879,6 +881,7 @@
       "name": "remoteRevoke",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "sealed": "A",
       "since": "1.0",
       "status": "stable"
@@ -1057,6 +1060,7 @@
       "name": "sendPrompt",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },

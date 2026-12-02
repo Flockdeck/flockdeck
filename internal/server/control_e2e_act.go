@@ -28,6 +28,9 @@ import (
 // The roster lookups made for it are fresh ones: a relay that cannot be asked is
 // a no. The rights are looked at again where the act is done (mayStillAct).
 //
+// Browsing the machine, and a command that names a folder outside the known
+// projects (refuseRemotePaths, browse), need the same rights and no challenge.
+//
 // The challenge bounds how long a relay can hold a command back and release it:
 // the frames themselves carry a sequence number and no time.
 
@@ -36,6 +39,7 @@ import (
 var e2eLifted = map[string]bool{
 	"startAgent": true, "commit": true, "gitPush": true, "gitPull": true,
 	"ghPRComment": true, "ghIssueComment": true,
+	"sendPrompt": true, "recordPane": true, "remoteRevoke": true, "remoteRename": true,
 }
 
 const (
@@ -170,7 +174,8 @@ func (s *Server) sendActChallenge(c *controlClient, cmd command) {
 // and the device, no text. It reports whether the command goes on. Every other
 // connection and command goes on to its own rules.
 func (s *Server) admitE2E(c *controlClient, cmd command) bool {
-	if c.enc == nil || !e2eLifted[cmd.Cmd] {
+	// Renaming this machine is not lifted, and goes on to be refused.
+	if c.enc == nil || !e2eLifted[cmd.Cmd] || (cmd.Cmd == "remoteRename" && cmd.Kind == remote.KindHost) {
 		return true
 	}
 	why, reason := "", ""
@@ -198,6 +203,17 @@ func (s *Server) auditE2E(c *controlClient, cmd, reason string) {
 // lifted reports whether the encrypted control socket's rights hold now. It is
 // false for every other connection.
 func (c *controlClient) lifted() bool { return c.enc != nil && c.enc.mayAct() }
+
+// mayStillIn is the look taken before a write to a folder: nothing more is asked
+// of a folder in the known projects, which any relay window may act in.
+func (s *Server) mayStillIn(c *controlClient, dir string) bool {
+	return c.enc == nil || s.remotePathKnown(dir) || c.mayStillAct()
+}
+
+// mayStillWorktree is mayStillIn for adding or removing a worktree.
+func (s *Server) mayStillWorktree(c *controlClient, cmd, repo, branch, path string) bool {
+	return c.enc == nil || s.remoteWorktreeOK(cmd, repo, branch, path) || c.mayStillAct()
+}
 
 // mayStillAct is the look taken where an admitted command acts, off the
 // workspace goroutine. A connection that is not the encrypted control socket was

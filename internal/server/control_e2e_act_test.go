@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -295,5 +297,130 @@ func TestControlE2EChecksAgainWhereItActs(t *testing.T) {
 	}
 	if got := sealedGitRun(t, repo, "diff", "--cached", "--name-only"); got != "" {
 		t.Errorf("staged after control was taken away: %s", got)
+	}
+}
+
+// outsideDir is a folder that is part of no project, with one folder in it.
+func outsideDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "inner"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestControlE2ELiftsTheRestWithItsRights(t *testing.T) {
+	e, _, _ := actEnv(t)
+	out := outsideDir(t)
+	w, _ := e.ctlOpen(t, "full")
+
+	w.send(command{Cmd: "browse", Path: out, Req: "b"})
+	m := w.readType("browse")
+	if m["error"] != nil && m["error"] != "" {
+		t.Fatalf("browse: %v", m["error"])
+	}
+	if data, _ := json.Marshal(m["entries"]); !strings.Contains(string(data), "inner") {
+		t.Errorf("entries = %s", data)
+	}
+
+	// Past the limit to known folders: git answers, not the refusal.
+	w.send(command{Cmd: "gitFetch", Path: out})
+	if n := w.readType("notice"); n["text"] == remotePathsDeskOnly {
+		t.Error("gitFetch outside the projects was refused")
+	}
+
+	// recordPane reaches its own check of the acknowledgement.
+	w.send(command{Cmd: "recordPane", ID: "nope", Recording: true, Challenge: w.challenge()})
+	w.refusedWith(recordingConfirmNotice)
+
+	// sendPrompt is past the refusal.
+	w.send(command{Cmd: "sendPrompt", ID: "nope", Text: "hello", Challenge: w.challenge()})
+	if n := w.readType("notice"); n["text"] == paneSendDeskOnly || n["text"] == e2eNotAllowed || n["text"] == e2eStale {
+		t.Errorf("sendPrompt: %v", n["text"])
+	}
+
+	// Revoke and rename get to the relay client, which the fake has not got.
+	for _, cmd := range []command{{Cmd: "remoteRevoke", ID: "fresh"}, {Cmd: "remoteRename", ID: "fresh", Name: "New name"}} {
+		cmd.Challenge = w.challenge()
+		w.send(cmd)
+		n := w.readType("notice")
+		if n["text"] == deskOnlyDevices || n["text"] == e2eNotAllowed || n["text"] == e2eStale {
+			t.Errorf("%s: %v", cmd.Cmd, n["text"])
+		}
+	}
+
+	// And these stay where they were.
+	w.send(command{Cmd: "remoteRename", Kind: remote.KindHost, Name: "Mine", Challenge: w.challenge()})
+	w.refusedWith(deskOnlyDevices)
+	w.send(command{Cmd: "remoteReconnect"})
+	w.refusedWith(deskOnlyReconnect)
+	w.send(command{Cmd: "remotePair"})
+	w.refusedWith(deskOnlyPair)
+}
+
+// The rest, refused without a challenge, without the rights, and on the plain
+// socket.
+func TestControlE2ERefusesTheRestWithoutItsRights(t *testing.T) {
+	e, _, _ := actEnv(t)
+	out := outsideDir(t)
+	probes := []command{
+		{Cmd: "sendPrompt", ID: "nope", Text: "x"},
+		{Cmd: "recordPane", ID: "nope", Recording: true, Confirmed: true},
+		{Cmd: "remoteRevoke", ID: "fresh"},
+		{Cmd: "remoteRename", ID: "fresh", Name: "x"},
+	}
+	paths := []command{
+		{Cmd: "openProject", Path: out},
+		{Cmd: "newTab", Path: out},
+		{Cmd: "worktrees", Root: out},
+		{Cmd: "worktreePrune", Root: out},
+		{Cmd: "gitFetch", Path: out},
+		{Cmd: "changes", Path: out},
+		{Cmd: "ghLogout", Path: out},
+		{Cmd: "commit", Path: out, Text: "x"},
+	}
+
+	w, _ := e.ctlOpen(t, "full")
+	for _, cmd := range probes {
+		w.send(cmd)
+		w.refusedWith(e2eStale)
+	}
+	e.setControl(t, "full", store.RoleFull, false, "")
+	for _, cmd := range probes {
+		cmd.Challenge = w.challenge()
+		w.send(cmd)
+		w.refusedWith(e2eNotAllowed)
+	}
+	for _, cmd := range paths {
+		w.send(cmd)
+		w.refusedWith(remotePathsDeskOnly)
+	}
+	w.send(command{Cmd: "browse", Path: out})
+	if m := w.readType("browse"); m["error"] != browseDeskOnly {
+		t.Errorf("browse = %v", m)
+	}
+
+	// The plain socket, with the rights in place.
+	e.grantControl(t, "full")
+	conn := e.ctlDial(t, "/ws/control", e.ctlHeader("full"))
+	for _, cmd := range append(append([]command{}, probes...), paths...) {
+		data, _ := json.Marshal(cmd)
+		if err := ctlWrite(conn, websocket.MessageText, data); err != nil {
+			t.Fatal(err)
+		}
+		if n := nextOfType(t, conn, "notice"); n["error"] != true {
+			t.Errorf("%s: %v", cmd.Cmd, n)
+		}
+	}
+	data, _ := json.Marshal(command{Cmd: "browse", Path: out})
+	if err := ctlWrite(conn, websocket.MessageText, data); err != nil {
+		t.Fatal(err)
+	}
+	if m := nextOfType(t, conn, "browse"); m["error"] != browseDeskOnly {
+		t.Errorf("plain browse = %v", m)
+	}
+	if e.srv.insideKnownProject(out) {
+		t.Error("the folder became a project")
 	}
 }
