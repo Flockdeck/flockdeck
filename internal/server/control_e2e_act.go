@@ -186,11 +186,11 @@ func (s *Server) admitE2E(c *controlClient, cmd command) bool {
 		why, reason = e2eNotAllowed, "not-allowed"
 	}
 	if why == "" {
-		s.auditE2E(c, cmd.Cmd, "")
+		s.auditE2EAct(c, cmd, "")
 		return true
 	}
 	if record, _, _ := s.approvals.denial("control-e2e:"+c.device, false); record {
-		s.auditE2E(c, cmd.Cmd, reason)
+		s.auditE2EAct(c, cmd, reason)
 	}
 	c.notifyReq(why, true, cmd.Req)
 	return false
@@ -198,6 +198,23 @@ func (s *Server) admitE2E(c *controlClient, cmd command) bool {
 
 func (s *Server) auditE2E(c *controlClient, cmd, reason string) {
 	s.approvals.auditAsync(auditEvent{Event: "control-e2e", Device: c.device, Kind: cmd, Reason: reason})
+}
+
+// auditE2EAct is auditE2E for a lifted command. An unpairing or a renaming also
+// names the device it is aimed at and the new name. The line is written before
+// the relay is asked, so one that was admitted reads "attempt", not success.
+func (s *Server) auditE2EAct(c *controlClient, cmd command, reason string) {
+	e := auditEvent{Event: "control-e2e", Device: c.device, Kind: cmd.Cmd, Reason: reason}
+	if cmd.Cmd == "remoteRevoke" || cmd.Cmd == "remoteRename" {
+		e.Target = clampReq(cmd.ID)
+		if name, err := remote.CheckName(cmd.Name); err == nil && cmd.Cmd == "remoteRename" {
+			e.Name = name
+		}
+		if e.Reason == "" {
+			e.Reason = "attempt"
+		}
+	}
+	s.approvals.auditAsync(e)
 }
 
 // lifted reports whether the encrypted control socket's rights hold now. It is

@@ -111,8 +111,11 @@ repository whose hooks or git settings need your approval still has to be
 approved on this machine. The ordinary connection, which the relay can read,
 refuses all of these whatever the device is allowed.
 
-A folder opened this way is a project Flockdeck knows from then on, so your other
-paired windows can work in it too.
+A folder you open outside the projects Flockdeck knows stays a known project
+afterwards. Your phone and other windows reached through the relay can then
+browse it and act in it, including over the ordinary connection, which is not
+encrypted and on which a dishonest relay could forge commands. Opening your home
+folder or a drive root widens this to most of the machine.
 
 Each action also carries a one-time value this machine gave the window a few
 seconds before, so a relay cannot hold a push back and release it later.
