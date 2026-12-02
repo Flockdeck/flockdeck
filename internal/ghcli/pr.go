@@ -71,13 +71,23 @@ func CreatePR(dir string, opts PRCreateOptions) (*PR, error) {
 }
 
 // CommentPR posts a comment on a pull request.
-func CommentPR(dir string, number int, body string) (*Comment, error) {
-	url, err := runWithStdin(dir, body, "pr", "comment", strconv.Itoa(number), "--body-file", "-")
+func CommentPR(dir, repo string, number int, body string) (*Comment, error) {
+	url, err := runWithStdin(dir, body, commentArgs("pr", repo, number)...)
 	if err != nil {
 		return nil, err
 	}
 	_ = url // gh prints the comment's URL; the caller re-lists to show it in context.
 	return &Comment{Body: body}, nil
+}
+
+// commentArgs is the gh command line for a comment. repo, when not empty, is
+// [HOST/]OWNER/REPO and overrides what gh would work out from the checkout.
+func commentArgs(kind, repo string, number int) []string {
+	args := []string{kind, "comment", strconv.Itoa(number), "--body-file", "-"}
+	if repo != "" {
+		args = append(args, "--repo="+repo)
+	}
+	return args
 }
 
 // limitOrDefault keeps a listing bounded even when the caller passes 0.

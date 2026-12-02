@@ -423,7 +423,8 @@ device is also a full device with a verified key and this switch on, it is the o
 asked, whether or not it is connected, and the device that asked cannot answer. It
 has five minutes. Otherwise the device that asked confirms its own request: this
 machine takes no yes for 30 seconds, it has two minutes, the app has to stay open,
-and your other devices are sent a notification afterwards. If the list of paired
+and your other full devices are sent a notification when it asks and again if it
+confirms. If the list of paired
 devices cannot be read from the relay, nothing runs. This guards against a mistaken
 tap. It does not stop somebody holding your unlocked phone, or a relay that changes
 the code the phone app runs.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -181,12 +183,20 @@ func TestDeviceConfirmSelfWaitsThenRuns(t *testing.T) {
 	sealedWaitFor(t, "the push to the others", func() bool {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		if len(e.pushes) != 1 {
+		// One at the ask and one after, in either order, none to the asker.
+		if len(e.pushes) != 2 {
 			return false
 		}
-		_, self := e.pushes[0]["full"]
-		other, ok := e.pushes[0]["second"]
-		return !self && ok && other.Title == deviceSelfPush && strings.HasPrefix(other.URL, "/")
+		titles := map[string]bool{}
+		for _, got := range e.pushes {
+			_, self := got["full"]
+			other, ok := got["second"]
+			if self || !ok || !strings.HasPrefix(other.URL, "/") {
+				return false
+			}
+			titles[other.Title] = true
+		}
+		return titles[deviceSelfAskPush] && titles[deviceSelfPush]
 	})
 }
 
@@ -302,6 +312,62 @@ func TestDeviceConfirmUnreachableSecondStillCounts(t *testing.T) {
 				}
 			}
 			e.commits(t, "1")
+		})
+	}
+}
+
+// The relay writes the roster and can forge a window of its own. A list asked
+// for through it removes nothing, whether it leaves devices out or rekeys them.
+func TestDeviceConfirmForgedRefreshPrunesNothing(t *testing.T) {
+	for _, rekeyed := range []bool{false, true} {
+		name := "left out"
+		if rekeyed {
+			name = "rekeyed"
+		}
+		t.Run(name, func(t *testing.T) {
+			e := newConfirmEnv(t)
+			e.grantControl(t, "second")
+			key := func(id string) string { return e2e.EncodePublicKey(e.devs[id].priv.PublicKey()) }
+			list := []remote.Device{{ID: "full", PublicKey: key("full")}}
+			if rekeyed {
+				list = append(list, remote.Device{ID: "second", PublicKey: key("full")}, remote.Device{ID: "viewer", PublicKey: key("full")})
+				e.set(func() { e.swap["second"] = key("full") })
+			} else {
+				e.set(func() { e.hidden["second"], e.hidden["viewer"] = true, true })
+			}
+			body, err := json.Marshal(map[string]any{"devices": list})
+			if err != nil {
+				t.Fatal(err)
+			}
+			relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(body)
+			}))
+			t.Cleanup(relay.Close)
+			e.fake.client = remote.NewClient(&remote.Config{Relay: relay.URL, Token: "fdh_test"}, "v")
+
+			window, err := dialRemoteControlDevice(e.ts, e.ts.URL, "full")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer window.CloseNow()
+			sendCmd(t, window, command{Cmd: "remoteDevices"})
+			if m := readRemoteMsg(t, window, "remoteDevices"); len(m["devices"].([]any)) != len(list) {
+				t.Fatalf("the forged list was not served: %v", m)
+			}
+			ask(e.srv, func() bool { return true }) // let anything queued run
+			time.Sleep(200 * time.Millisecond)
+			if !e.srv.deviceAccess("second").Control {
+				t.Error("the second device lost Control agents")
+			}
+			if got := e.srv.deviceRole("viewer"); got != store.RoleViewer {
+				t.Errorf("the viewer is now %q", got)
+			}
+			p := e.phone(t, "full")
+			e.commit(t, p)
+			if got := p.gitState(confirmWaiting); got["by"] != byDevice {
+				t.Fatalf("waiting = %v", got)
+			}
 		})
 	}
 }

@@ -23,10 +23,14 @@ import (
 //     deviceSelfDelay has passed. A no is taken at once.
 //
 // Whether another device exists is read from this machine's record of who may
-// control agents, so a relay that leaves a device out of its roster, or lists it
-// with another key, does not turn a two-device confirm into a self-confirm: that
-// device still counts and simply cannot answer. A device the desk took the
-// verification from does not count. If the roster or the preferences cannot be
+// control agents, so a device the relay leaves out of its roster, or lists with
+// another key, still counts and simply cannot answer. Those records are pruned
+// from a roster only when this machine asks for the device list (remoteDevices),
+// never for a request that came through the relay. The limit of that: if the
+// relay lies while the desk itself refreshes the list (the Remote dialog, which
+// also polls while a pairing code is showing, or a change made at the desk), the
+// device's records are removed and a later request can be self-confirmed. A
+// device the desk took the verification from does not count. If the roster or the preferences cannot be
 // read, nothing is asked and nothing runs. There is no fallback from a second
 // device to the requester.
 //
@@ -36,8 +40,8 @@ import (
 // shown (pinHolds).
 //
 // None of this stops a relay that alters the code the phone runs, or somebody
-// holding an unlocked phone. The delay is for a mistaken tap and for the push
-// to the other devices to arrive.
+// holding an unlocked phone. The delay is for a mistaken tap, and gives the push
+// sent to the other full devices at the ask time to be seen.
 
 const (
 	// deviceSelfDelay is how long the host takes no yes from the device that
@@ -61,11 +65,12 @@ const (
 const deviceConfirmEarly = "early"
 
 const (
-	reasonRoster   = "the list of paired devices could not be read"
-	reasonUnshown  = "redaction would change what a device is shown"
-	deviceOnlyYes  = "That answer is given from a paired device on the sealed connection"
-	deviceYesGone  = "That request has run out"
-	deviceSelfPush = "A paired device confirmed its own request"
+	reasonRoster      = "the list of paired devices could not be read"
+	reasonUnshown     = "redaction would change what a device is shown"
+	deviceOnlyYes     = "That answer is given from a paired device on the sealed connection"
+	deviceYesGone     = "That request has run out"
+	deviceSelfPush    = "A paired device confirmed its own request"
+	deviceSelfAskPush = "A paired device is confirming its own request"
 )
 
 // deviceConfirmMsg is the question put to a paired device, and the news of how
@@ -218,6 +223,10 @@ func (s *Server) askDeviceGit(q *deskConfirm, summary string, answerable map[str
 	q.c.sendJSON(gitConfirmMsg{Type: "gitConfirm", Req: clampReq(q.cmd.Req), ID: id, Cmd: q.cmd.Cmd, State: confirmWaiting, ExpiresMS: int(life / time.Millisecond), By: by})
 	if self {
 		s.offerDeviceConfirms(q.c)
+		asker := q.device
+		s.pushConfirm(func(device string) bool {
+			return device != asker && s.deviceAccess(device).EffectiveRole() == store.RoleFull
+		}, deviceSelfAskPush, q.name+" asks to "+q.action+" and can confirm it itself")
 		return "", ""
 	}
 	for _, w := range s.clientList() {

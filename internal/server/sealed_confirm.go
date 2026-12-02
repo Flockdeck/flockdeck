@@ -105,6 +105,7 @@ const (
 	reasonReadFiles   = "the changed files could not be read"
 	reasonPushShape   = "a plain push here would send more than the current branch"
 	reasonPushRead    = "what a push would send could not be read"
+	reasonGHRepo      = "the GitHub repository could not be read"
 	reasonPullRead    = "where a pull would come from could not be read"
 	reasonPullShape   = "a pull here would not come from one named remote and one branch"
 	reasonPinProgram  = "the repository's own git configuration runs a program or reroutes the connection for a push or pull"
@@ -183,6 +184,8 @@ type deskConfirm struct {
 	// hasPin is false when there is no remote to read it for.
 	rpin   gitx.RemotePin
 	hasPin bool
+	// ghRepo is the GitHub repository a comment goes to, as HOST/OWNER/REPO.
+	ghRepo string
 
 	// dev is set when paired devices answer this question and not the desk
 	// (sealed_deviceconfirm.go).
@@ -361,14 +364,14 @@ func shownName(name string) string {
 // count) and the whole message; for a comment, the whole comment. Control
 // characters are taken out. The text the device sent is shown as it will run;
 // shownText has already refused what cannot be.
-func confirmSummary(cmd command, dir, branch, remote string, r *gitx.Reviewed, pin gitPin) string {
+func confirmSummary(cmd command, dir, branch, remote, ghRepo string, r *gitx.Reviewed, pin gitPin) string {
 	var b strings.Builder
 	if isGHComment(cmd.Cmd) {
 		kind := "pull request"
 		if cmd.Cmd == "ghIssueComment" {
 			kind = "issue"
 		}
-		b.WriteString("Comment on " + kind + " #" + strconv.Itoa(cmd.GHNumber) + " in " + tidyFull(dir))
+		b.WriteString("Comment on " + kind + " #" + strconv.Itoa(cmd.GHNumber) + " in " + tidyFull(ghRepo) + ", from " + tidyFull(dir))
 		text, _ := shownText(cmd.GHBody, confirmMaxMessage)
 		b.WriteString(". Comment: " + text)
 		return b.String()
@@ -634,6 +637,15 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 		// from where a push goes, so that is what the person is shown and held to.
 		remote = rpin.String()
 	}
+	// A comment names the GitHub repository it goes to, and is held to it.
+	var ghRepo string
+	if isGHComment(cmd.Cmd) {
+		var gerr error
+		if ghRepo, gerr = ghRepoOf(dir); gerr != nil {
+			bad(reasonGHRepo)
+			return
+		}
+	}
 	id, err := randomHex(8)
 	if err != nil {
 		bad(reasonInternal)
@@ -646,9 +658,9 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 	q := &deskConfirm{
 		id: id, device: c.device, name: l.name, key: l.key, link: l, c: c, cmd: cmd,
 		action: confirmAction(cmd), dir: dir, nonces: map[*controlClient]string{}, expires: time.Now().Add(deskConfirmLife),
-		branch: branch, remote: remote, reviewed: reviewed, head: pin.head, ahead: pin.ahead, pushes: pin.pushes, rpin: rpin, hasPin: hasPin,
+		branch: branch, remote: remote, reviewed: reviewed, head: pin.head, ahead: pin.ahead, pushes: pin.pushes, rpin: rpin, hasPin: hasPin, ghRepo: ghRepo,
 	}
-	summary := confirmSummary(cmd, dir, branch, remote, reviewed, pin)
+	summary := confirmSummary(cmd, dir, branch, remote, ghRepo, reviewed, pin)
 	if len(windows) == 0 {
 		if state, why := s.askDeviceGit(q, summary, answerable, self); state != "" {
 			refuseWhy(state, why, 0)
@@ -805,6 +817,11 @@ func (s *Server) pinHolds(q *deskConfirm) bool {
 	} else if (q.cmd.Cmd != "commit" || q.cmd.Push) && gitx.PushTarget(q.dir) != q.remote {
 		return false
 	}
+	if isGHComment(q.cmd.Cmd) {
+		if now, err := ghRepoOf(q.dir); err != nil || now != q.ghRepo {
+			return false
+		}
+	}
 	if gitx.HeadSHA(q.dir) != q.head {
 		return false
 	}
@@ -852,9 +869,9 @@ func (s *Server) runGitAction(c *controlClient, q *deskConfirm) {
 	case "gitPull":
 		s.runRemotePinned(c, "pull", cmd.Path, gitAnswer{}, pp)
 	case "ghPRComment":
-		s.ghPRComment(c, cmd.Path, cmd.GHNumber, cmd.GHBody)
+		s.ghPRComment(c, cmd.Path, q.ghRepo, cmd.GHNumber, cmd.GHBody)
 	case "ghIssueComment":
-		s.ghIssueComment(c, cmd.Path, cmd.GHNumber, cmd.GHBody)
+		s.ghIssueComment(c, cmd.Path, q.ghRepo, cmd.GHNumber, cmd.GHBody)
 	}
 }
 

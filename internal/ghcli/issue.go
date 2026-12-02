@@ -41,8 +41,8 @@ func CreateIssue(dir string, opts IssueCreateOptions) (*Issue, error) {
 }
 
 // CommentIssue posts a comment on an issue.
-func CommentIssue(dir string, number int, body string) (*Comment, error) {
-	if _, err := runWithStdin(dir, body, "issue", "comment", strconv.Itoa(number), "--body-file", "-"); err != nil {
+func CommentIssue(dir, repo string, number int, body string) (*Comment, error) {
+	if _, err := runWithStdin(dir, body, commentArgs("issue", repo, number)...); err != nil {
 		return nil, err
 	}
 	return &Comment{Body: body}, nil

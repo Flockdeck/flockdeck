@@ -431,13 +431,19 @@ func ghCommentEnv(t *testing.T) (*sealedEnv, *sealedPhone, *controlClient, strin
 	desk := deskWindow(t, srv)
 	var mu sync.Mutex
 	var sent []string
-	ghCommentPR = func(dir string, n int, body string) (*ghcli.Comment, error) {
+	ghRepoInfo = func(string) (*ghcli.RepoInfo, error) {
+		return &ghcli.RepoInfo{URL: "https://github.com/acme/widgets"}, nil
+	}
+	ghCommentPR = func(dir, repo string, n int, body string) (*ghcli.Comment, error) {
 		mu.Lock()
 		defer mu.Unlock()
+		if repo != "github.com/acme/widgets" {
+			t.Errorf("comment sent to repository %q", repo)
+		}
 		sent = append(sent, "pr:"+body)
 		return &ghcli.Comment{Body: body}, nil
 	}
-	ghCommentIssue = func(dir string, n int, body string) (*ghcli.Comment, error) {
+	ghCommentIssue = func(dir, _ string, n int, body string) (*ghcli.Comment, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		sent = append(sent, "issue:"+body)
@@ -458,7 +464,7 @@ func TestSealedGitHubCommentWaitsForTheDesk(t *testing.T) {
 		t.Errorf("waiting = %v", w)
 	}
 	ask := nextDeskConfirm(t, desk)
-	if ask.Action != "comment on a pull request" || !strings.Contains(ask.Summary, "pull request #12") || !strings.Contains(ask.Summary, "looks good to me") {
+	if ask.Action != "comment on a pull request" || !strings.Contains(ask.Summary, "pull request #12 in github.com/acme/widgets") || !strings.Contains(ask.Summary, "looks good to me") {
 		t.Errorf("the desk is told %+v", ask)
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -489,6 +495,22 @@ func TestSealedGitHubCommentWaitsForTheDesk(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if len(*sent) != 1 {
 		t.Errorf("a refused comment went out: %v", *sent)
+	}
+}
+
+// A comment is held to the repository the desk was shown.
+func TestSealedGitHubCommentRepositoryMoved(t *testing.T) {
+	e, p, desk, repo, sent := ghCommentEnv(t)
+	p.send(command{Cmd: "ghPRComment", Path: repo, GHNumber: 12, GHBody: "x", Req: "c1"})
+	p.gitState(confirmWaiting)
+	ask := nextDeskConfirm(t, desk)
+	ghRepoInfo = func(string) (*ghcli.RepoInfo, error) {
+		return &ghcli.RepoInfo{URL: "https://github.com/else/where"}, nil
+	}
+	e.srv.handleCommand(desk, command{Cmd: "deskConfirmAnswer", ID: ask.ID, Nonce: ask.Nonce, On: true})
+	p.gitState(confirmMoved)
+	if len(*sent) != 0 {
+		t.Errorf("sent = %v", *sent)
 	}
 }
 
@@ -530,7 +552,7 @@ func TestSealedGitHubCommentNeedsControl(t *testing.T) {
 	c := &controlClient{out: make(chan []byte, 8), remote: true, device: "full"}
 	c.accessOf = func() store.DeviceAccess { return store.DeviceAccess{Role: store.RoleFull} }
 	called := false
-	ghCommentPR = func(string, int, string) (*ghcli.Comment, error) { called = true; return &ghcli.Comment{}, nil }
+	ghCommentPR = func(string, string, int, string) (*ghcli.Comment, error) { called = true; return &ghcli.Comment{}, nil }
 	for _, name := range []string{"ghPRComment", "ghIssueComment"} {
 		srv.handleCommand(c, command{Cmd: name, Path: repo, GHNumber: 1, GHBody: "x"})
 		var n noticeMsg
