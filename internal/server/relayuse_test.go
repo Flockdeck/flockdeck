@@ -3,8 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,16 +19,9 @@ func TestClosingAPaneForgetsRelayUse(t *testing.T) {
 	srv, ws := newTestServer(t)
 	id := addPane(t, srv, ws, "second")
 
+	rig := verifiedPhones(t, srv, nil, "dev-1")
 	ts := remoteServer(t, srv)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	h := http.Header{}
-	h.Set("Origin", ts.URL)
-	h.Set("Flockdeck-Remote-Device", "dev-1")
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/ws/pty?id="+id, &websocket.DialOptions{HTTPHeader: h})
-	if err != nil {
-		t.Fatalf("open the pane through the relay: %v", err)
-	}
+	conn, _ := rig.dial(t, ts, id, "dev-1")
 	waitFor(t, func() bool { return relayUse.has(id) })
 	conn.Close(websocket.StatusNormalClosure, "")
 
@@ -48,17 +39,12 @@ func TestClosingAPaneForgetsRelayUse(t *testing.T) {
 // left it for the life of the process.
 func TestAPaneClosedUnderItsRelaySocketLeavesNoRelayUse(t *testing.T) {
 	srv, ws := newTestServer(t)
+	rig := verifiedPhones(t, srv, nil, "dev-1")
 	ts := remoteServer(t, srv)
 	for round := range 10 {
 		id := addPane(t, srv, ws, fmt.Sprintf("second%d", round))
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		h := http.Header{}
-		h.Set("Origin", ts.URL)
-		h.Set("Flockdeck-Remote-Device", "dev-1")
-		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/ws/pty?id="+id, &websocket.DialOptions{HTTPHeader: h})
-		if err != nil {
-			t.Fatalf("open the pane through the relay: %v", err)
-		}
+		conn, _ := rig.dial(t, ts, id, "dev-1")
 		waitFor(t, func() bool { return relayUse.has(id) })
 
 		if ok, _ := ask(srv, func() bool { return ws.ClosePaneByID(id) }); !ok {
@@ -120,17 +106,12 @@ func TestRelayUseNotedAfterAPaneClosedIsNotRecorded(t *testing.T) {
 // is closed leave no record, ten panes over.
 func TestTypedInputAndFocusAfterAPaneClosedLeaveNoRelayUse(t *testing.T) {
 	srv, ws := newTestServer(t)
+	rig := verifiedPhones(t, srv, nil, "dev-1")
 	ts := remoteServer(t, srv)
 	for round := range 10 {
 		id := addPane(t, srv, ws, fmt.Sprintf("pane%d", round))
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		h := http.Header{}
-		h.Set("Origin", ts.URL)
-		h.Set("Flockdeck-Remote-Device", "dev-1")
-		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/ws/pty?id="+id, &websocket.DialOptions{HTTPHeader: h})
-		if err != nil {
-			t.Fatalf("open the pane through the relay: %v", err)
-		}
+		conn, sess := rig.dial(t, ts, id, "dev-1")
 		waitFor(t, func() bool { return relayUse.has(id) })
 
 		stop := make(chan struct{})
@@ -144,8 +125,8 @@ func TestTypedInputAndFocusAfterAPaneClosedLeaveNoRelayUse(t *testing.T) {
 					return
 				default:
 				}
-				if conn.Write(ctx, websocket.MessageBinary, []byte("x")) != nil ||
-					conn.Write(ctx, websocket.MessageText, []byte(`{"focus":true}`)) != nil {
+				if conn.Write(ctx, websocket.MessageBinary, sealKeys(sess, "x")) != nil ||
+					conn.Write(ctx, websocket.MessageBinary, sess.Seal(append([]byte{1}, `{"focus":true}`...))) != nil {
 					return
 				}
 			}
@@ -188,24 +169,17 @@ func TestOpeningARelaySocketDoesNotWaitOnTheWorkspace(t *testing.T) {
 		// Queued, not waited for: the workspace goroutine is held from here.
 		srv.cmds <- func() { <-release }
 	}
+	rig := verifiedPhones(t, srv, nil, "dev-1")
 	ts := remoteServer(t, srv)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	h := http.Header{}
-	h.Set("Origin", ts.URL)
-	h.Set("Flockdeck-Remote-Device", "dev-1")
 	began := time.Now()
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/ws/pty?id="+id, &websocket.DialOptions{HTTPHeader: h})
-	if err != nil {
-		t.Fatalf("open the pane through the relay: %v", err)
-	}
-	defer conn.CloseNow()
+	conn, _ := rig.dial(t, ts, id, "dev-1")
 	readCtx, stop := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer stop()
-	if _, _, err := conn.Read(readCtx); err != nil {
-		t.Fatalf("no frame within %v of opening with the workspace stalled (opened in %v): %v",
-			1500*time.Millisecond, time.Since(began), err)
+	if _, _, err := conn.Read(readCtx); err != nil || time.Since(began) > 2*time.Second {
+		t.Fatalf("no frame within 2s of opening with the workspace stalled (%v): %v", time.Since(began), err)
 	}
 	free()
 	// The open is still recorded, once the workspace is free.

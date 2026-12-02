@@ -57,6 +57,7 @@ func TestAWatcherDoesNotRepaintThePane(t *testing.T) {
 	srv, ws := newTestServer(t)
 	srv.rp = rp
 	paneID := nextState(t, dialControl(t, srv), nil).Tabs[0].Root.Pane
+	rig := verifiedPhones(t, srv, nil, "full-dev")
 	setAccess(t, srv, "watch-dev", "viewer", true)
 	ts := remoteServer(t, srv)
 
@@ -76,7 +77,7 @@ func TestAWatcherDoesNotRepaintThePane(t *testing.T) {
 	})
 
 	// A device that can type, opening the same kind of pane, is repainted for.
-	full := dialRemotePTYDevice(t, ts, paneID, "full-dev")
+	full, _ := rig.dial(t, ts, paneID, "full-dev")
 	defer full.CloseNow()
 	waitFor(t, func() bool { return count() >= 2 })
 	if got := srv.deviceRole("full-dev"); got != store.RoleFull {

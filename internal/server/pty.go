@@ -137,9 +137,9 @@ func (s *Server) handlePTY(w http.ResponseWriter, r *http.Request) {
 	// mayType is asked for each keystroke and measurement, not once: the desk
 	// can make a device a viewer while its terminal is open.
 	//
-	// A device reached through the relay types only when its key is marked
-	// verified as well, the rule /ws/sealed applies before it says anything
-	// (sealedCheck). A full device whose key the desk has not compared may
+	// A device reached through the relay types only on an end-to-end encrypted
+	// socket whose handshake used a key marked verified as well, the rule
+	// /ws/sealed applies before it says anything (sealedCheck). A full device whose key the desk has not compared may
 	// watch the pane, as a viewer the desk let watch may, but what it sends is
 	// thrown away: a key the relay could have swapped is not one to take
 	// keystrokes from. See ptyInput for which key is the one checked, how it is
@@ -152,14 +152,17 @@ func (s *Server) handlePTY(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Flockdeck-Remote-Origin") == "desk" {
 			origin = remote.KeyOriginDesk
 		}
-		in = s.newPtyInput(r.Context(), device, origin)
+		in = &ptyInput{s: s, device: device, origin: origin, onRekey: func() {
+			_ = conn.Close(websocket.StatusPolicyViolation, ptyKeyChanged)
+			cancel()
+		}}
 	}
 	mayType := func() bool {
 		if access == nil {
 			return true
 		}
 		in.retry(r.Context())
-		return access().EffectiveRole() == store.RoleFull && in.state() == ptyKeyVerified
+		return in.mayType(access())
 	}
 	if access != nil {
 		// The desk changing the device's role ends this socket. Looked at again
@@ -185,19 +188,13 @@ func (s *Server) handlePTY(w http.ResponseWriter, r *http.Request) {
 	// markUse records a use of the pane from this socket, when it is one
 	// reached through the relay. See markRelayUseIfOpen for why every record
 	// goes through the workspace goroutine, and relayMarker for why not on
-	// this one. Opening is a use like the rest, noted and not waited for: the
-	// terminal is served, and the end-to-end handshake made, without asking the
-	// workspace goroutine anything more.
+	// this one. readInput calls it only for input it let through, so only a
+	// device that may type is using the pane. One that only watches is not
+	// somebody answering it, and counting it would hold back the push that
+	// tells the owner the agent is waiting (see phoneLook).
 	var markUse func()
 	if relay {
-		// Only a device that may type is using the pane. One that only watches
-		// is not somebody answering it, and counting it would hold back the
-		// push that tells the owner the agent is waiting (see phoneLook).
-		if mayType() {
-			markUse = s.relayMarker(ctx, id)
-			markUse()
-			defer s.markRelayUseIfOpen(id)
-		}
+		markUse = s.relayMarker(ctx, id)
 		// The device asking is named by this header, which the relay itself
 		// sets on the tunnel connection and strips any client-supplied copy
 		// of first -- so a browser cannot claim to be a device it is not,
@@ -222,16 +219,26 @@ func (s *Server) handlePTY(w http.ResponseWriter, r *http.Request) {
 				_ = conn.Close(websocket.StatusPolicyViolation, "end-to-end handshake failed")
 				return
 			}
-			// The handshake read the relay's roster for itself, which is cached
-			// for a few seconds, so a key replaced since the socket opened would
-			// otherwise be served on the strength of the old one's verification.
-			// What was checked must be the key the handshake used.
-			if in.afterHandshake(ctx) {
+			// The key that may type is the one this session was derived with,
+			// and no other: the roster is cached and refetched, so reading it
+			// again could give a different key from the one the handshake used.
+			if in.bind(ctx, sess.DeviceStaticKey()) {
 				_ = conn.Close(websocket.StatusPolicyViolation, ptyKeyChanged)
 				return
 			}
 			tc, encrypted = &e2eConn{conn: conn, sess: sess}, true
 		}
+		// Opening and closing are uses like the rest, noted and not waited
+		// for, by a device that may type then. Whether it may is asked at
+		// each end: it can change while the socket is open.
+		if in.mayType(access()) {
+			markUse()
+		}
+		defer func() {
+			if in.mayType(access()) {
+				s.markRelayUseIfOpen(id)
+			}
+		}()
 		// The desk is told this pane's terminal has a phone open on it, and
 		// again once this socket closes -- see remoteViewersFor.
 		remoteTermViewers.add(id, viewer, device, encrypted)
@@ -286,14 +293,24 @@ func (s *Server) handlePTY(w http.ResponseWriter, r *http.Request) {
 	// the header, when it asks to resume, as windows always were: an unknown
 	// text frame would be read as the opening of a run.
 	tellInput := q.Get("input") == "1"
-	var notes chan []byte
-	var told atomic.Value
-	told.Store("")
-	if tellInput && in != nil {
-		notes = make(chan []byte, 1)
-	}
+	// told is the reason the window was last given, in the header or a note.
+	// Only this goroutine, which writes the socket, reads or sets it.
+	told := ""
+	var notes *ptyNotes
 	if in != nil {
-		go s.watchPtyInput(ctx, conn, cancel, in, access, notes, &told)
+		var wake chan struct{}
+		if tellInput {
+			wake = make(chan struct{}, 1)
+			notes = &ptyNotes{wake: wake, frame: func() []byte {
+				reason, message := in.verdict(access())
+				if reason == told {
+					return nil
+				}
+				told = reason
+				return ptyNoteFrame(reason, message)
+			}}
+		}
+		go s.watchPtyInput(ctx, in, wake)
 	}
 
 	// Keystrokes and resizes have to reach whichever session the pane is
@@ -332,10 +349,10 @@ func (s *Server) handlePTY(w http.ResponseWriter, r *http.Request) {
 				// One that replaces it after a restart starts from nothing.
 				from = -1
 				h := streamHeader{Epoch: sess.Epoch(), Offset: start, Resumed: resumed, End: start + int64(len(replay))}
-				if relay && !mayType() {
-					h.ReadOnly, h.Message = ptyReadOnlyReason(access(), in.state())
+				if in != nil {
+					h.ReadOnly, h.Message = in.verdict(access())
 				}
-				told.Store(h.ReadOnly)
+				told = h.ReadOnly
 				if err := writeHeader(ctx, tc, &writes, h); err != nil {
 					if subID >= 0 {
 						sess.Unsubscribe(subID)
@@ -1076,7 +1093,7 @@ func (z *sizeFeed) send(ctx context.Context, conn termConn, writes *writeGauge, 
 // streamOutputSized is streamOutput for a window that is also told the size of
 // the pty, from where the replay starts. A nil feed tells it nothing. A frame
 // arriving on notes is written between the output's frames; nil is none.
-func streamOutputSized(ctx context.Context, conn termConn, replay []byte, out <-chan []byte, frame int, writes *writeGauge, feed *sizeFeed, notes <-chan []byte) bool {
+func streamOutputSized(ctx context.Context, conn termConn, replay []byte, out <-chan []byte, frame int, writes *writeGauge, feed *sizeFeed, notes *ptyNotes) bool {
 	if err := feed.due(ctx, conn, writes); err != nil {
 		return false
 	}
@@ -1097,13 +1114,21 @@ func streamOutputSized(ctx context.Context, conn termConn, replay []byte, out <-
 	// the viewer is not dropped for falling behind in the middle of one.
 	var buf []byte
 	var sent time.Time
+	var wake <-chan struct{}
+	if notes != nil {
+		wake = notes.wake
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return false
-		case note := <-notes:
+		case <-wake:
 			// Written here, with the output, because this is the one goroutine
 			// that writes the socket.
+			note := notes.frame()
+			if note == nil {
+				continue
+			}
 			if err := writes.write(ctx, conn, websocket.MessageText, note); err != nil {
 				return false
 			}
@@ -1435,6 +1460,7 @@ const (
 	ptyMsgVerify      = "This device is not verified, so it can watch this terminal but not type into it. Verify it on the machine Flockdeck runs on: Settings, Remote, Verify beside the device. Then type again"
 	ptyMsgRole        = "This device can only view"
 	ptyMsgCheck       = "Could not check this device's key just now, so typing is held back. Try typing again in a moment"
+	ptyMsgPlaintext   = "This terminal connection is not encrypted, so it cannot be typed into. Open the terminal again to try once more"
 	// ptyKeyChanged is the close reason for a socket whose device was paired
 	// again under the same id while it was opening or open.
 	ptyKeyChanged = "this device's key changed; open the terminal again"
@@ -1446,6 +1472,8 @@ func ptyReadOnlyReason(a store.DeviceAccess, key ptyKeyState) (reason, message s
 		switch key {
 		case ptyKeyUnchecked:
 			return ptyReadOnlyCheck, ptyMsgCheck
+		case ptyKeyPlaintext:
+			return ptyReadOnlyCheck, ptyMsgPlaintext
 		case ptyKeyUnverified:
 			return ptyReadOnlyVerify, ptyMsgVerify
 		}

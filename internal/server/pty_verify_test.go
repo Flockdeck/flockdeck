@@ -151,9 +151,25 @@ type ptyTerm struct {
 
 // openPTY starts a terminal socket through the tunnel for device d1, a full
 // device whose end-to-end handshake works, with the roster answering as
-// reply says (nil: the key it has). The handshake is made, and a resize sent.
+// reply says (nil: the key it has). The handshake is made.
 func openPTY(t *testing.T, reply func(n int, own []byte) ([]byte, bool), verified bool, recheck time.Duration) *ptyTerm {
 	t.Helper()
+	return openPTYFor(t, ptySetup{reply: reply, recheck: recheck, unverified: !verified})
+}
+
+type ptySetup struct {
+	reply   func(n int, own []byte) ([]byte, bool)
+	recheck time.Duration
+	// verified is the key marked verified; nil is the handshake's own.
+	verified   []byte
+	unverified bool
+	// plaintext is a socket the server makes no handshake on.
+	plaintext bool
+}
+
+func openPTYFor(t *testing.T, o ptySetup) *ptyTerm {
+	t.Helper()
+	reply, recheck := o.reply, o.recheck
 	srv, ws := newTestServer(t)
 	srv.ptyRecheck = recheck
 	paneID, ok := ask(srv, func() string { return ws.CurrentTab().Focus })
@@ -171,15 +187,19 @@ func openPTY(t *testing.T, reply func(n int, own []byte) ([]byte, bool), verifie
 	key := devicePriv.PublicKey().Bytes()
 	base := &approvalsFake{
 		e2eFakeRemote: e2eFakeRemote{
-			capable:   map[string]bool{"d1": true},
+			capable:   map[string]bool{"d1": !o.plaintext},
 			hostPriv:  hostPriv,
 			devicePub: map[string]*ecdh.PublicKey{"d1": devicePriv.PublicKey()},
 		},
 		keys:   map[string][]byte{"d1": key},
 		states: map[string]remote.VerifyState{},
 	}
-	if verified {
-		base.setState("d1", key, remote.Verified)
+	if !o.unverified {
+		marked := o.verified
+		if marked == nil {
+			marked = key
+		}
+		base.setState("d1", marked, remote.Verified)
 	}
 	srv.SetRemote(&scriptedKeys{approvalsFake: base, reply: reply})
 	putAccess(t, srv, "d1", store.DeviceAccess{Role: store.RoleFull})
@@ -197,6 +217,9 @@ func openPTY(t *testing.T, reply func(n int, own []byte) ([]byte, bool), verifie
 	}
 	conn.SetReadLimit(16 << 20)
 	t.Cleanup(func() { conn.CloseNow() })
+	if o.plaintext {
+		return &ptyTerm{srv: srv, paneID: paneID, conn: conn, ctx: ctx, devKey: key, hostKey: hostPriv}
+	}
 	dh, hello, err := e2e.StartDeviceHandshake(devicePriv, hostPriv.PublicKey())
 	if err != nil {
 		t.Fatal(err)
@@ -248,26 +271,81 @@ func (p *ptyTerm) typedUntilClosed(t *testing.T) (bool, error) {
 	return p.typedFor(t, 3*time.Second, false)
 }
 
-// A key replaced after the socket opened and before the handshake is not one
-// whose verification carries: the roster the handshake read is not the one the
-// socket was checked against.
-func TestPTYClosesWhenTheKeyChangesBetweenOpenAndHandshake(t *testing.T) {
+// The relay lists the desk's verified key A while the handshake is answered
+// with key B, as its cache can when it is refetched between the two. What is
+// checked must be B, so nothing is typed, and the socket ends.
+func TestPTYHandshakeWithAnotherKeyThanTheVerifiedOneTypesNothing(t *testing.T) {
 	other, err := e2e.GenerateStaticKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := openPTY(t, func(n int, own []byte) ([]byte, bool) {
-		if n == 1 {
-			return own, true
-		}
-		return other.PublicKey().Bytes(), true
-	}, true, time.Hour)
+	a := other.PublicKey().Bytes()
+	// openPTY handshakes with its own device key; the roster lists A, which
+	// is the one marked verified.
+	p := openPTYFor(t, ptySetup{
+		reply:    func(int, []byte) ([]byte, bool) { return a, true },
+		verified: a,
+		recheck:  time.Hour,
+	})
 	echoed, err := p.typedUntilClosed(t)
 	if echoed {
-		t.Fatal("a key swapped before the handshake was served on the old key's verification")
+		t.Fatal("a handshake made with another key typed on the verified key's account")
 	}
 	if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
 		t.Fatalf("the socket was not closed for the changed key: %v", err)
+	}
+}
+
+// A relay that leaves the device's key out when the socket is opened gets a
+// plaintext socket. Putting the key back afterwards, verified as it is, must
+// not let that socket type: nothing on it proved it holds the private half.
+func TestPTYPlaintextSocketNeverTypesWhenTheKeyAppearsLater(t *testing.T) {
+	var shown atomic.Bool
+	p := openPTYFor(t, ptySetup{
+		reply: func(_ int, own []byte) ([]byte, bool) {
+			if !shown.Load() {
+				return nil, false
+			}
+			return own, true
+		},
+		recheck:   30 * time.Millisecond,
+		plaintext: true,
+	})
+	shown.Store(true)
+	p.expectPlaintextTypesNothing(t)
+}
+
+// The same for a socket that is plaintext although the roster lists the
+// verified key from the start.
+func TestPTYPlaintextSocketFromAVerifiedDeviceDoesNotType(t *testing.T) {
+	p := openPTYFor(t, ptySetup{recheck: 30 * time.Millisecond, plaintext: true})
+	p.expectPlaintextTypesNothing(t)
+}
+
+// expectPlaintextTypesNothing types more than once, past the recheck and the
+// keystroke retry, on a socket with no handshake.
+func (p *ptyTerm) expectPlaintextTypesNothing(t *testing.T) {
+	t.Helper()
+	mark := fmt.Sprintf("plainmark%d", time.Now().UnixNano())
+	time.Sleep(200 * time.Millisecond)
+	for range 2 {
+		if err := p.conn.Write(p.ctx, websocket.MessageBinary, []byte("echo "+mark+"\n")); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(ptyRetryEvery + 100*time.Millisecond)
+	}
+	var seen strings.Builder
+	quiet, stop := context.WithTimeout(p.ctx, time.Second)
+	defer stop()
+	for {
+		_, frame, err := p.conn.Read(quiet)
+		if err != nil {
+			break
+		}
+		seen.Write(frame)
+	}
+	if strings.Contains(seen.String(), mark) {
+		t.Fatal("a plaintext socket typed into the pane")
 	}
 }
 
@@ -300,12 +378,12 @@ func TestPTYClosesWhenTheDeviceIsPairedAgainWhileOpen(t *testing.T) {
 	}
 }
 
-// One roster lookup that fails, at open and at the handshake, does not leave a
+// A roster lookup that fails after the handshake does not leave a
 // verified device unable to type for the life of the socket: the next
 // keystroke asks again.
 func TestPTYAsksAgainOnAKeystrokeAfterARosterFailure(t *testing.T) {
 	p := openPTY(t, func(n int, own []byte) ([]byte, bool) {
-		if n <= 2 {
+		if n <= 1 {
 			return nil, false
 		}
 		return own, true
