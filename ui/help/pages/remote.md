@@ -66,15 +66,17 @@ flockdeck remote control "my phone" on    # shows what it allows; type yes
 
 `unverify` takes a verification away, and Control agents with it. Compare the
 code with what the phone itself shows, on its **Devices** page: a code copied
-from the server's own output proves nothing. The running Flockdeck makes each
-change, so it applies at once, is written to the approvals log
-(`remote-approvals.log` in the state directory) and is announced in any window
-open on that machine. `-desk` on `verify` and `unverify` is for the device's
+from the server's own `remote devices` output and passed to `-code` checks
+nothing. The running Flockdeck makes each change, so it applies at once, is
+written to the approvals log (`remote-approvals.log` in the state directory) and
+is announced in any window open on that machine. A server with no window shows
+it to nobody, so the log is where to look. `-desk` on `verify` and `unverify` is for the device's
 other key, the one for the full interface.
 
 These commands are refused from inside a Flockdeck pane, or from anything a
 pane started. That stops an agent doing it in passing. It does not stop a
-program running as your user that sets out to get round it (see
+program running as your user that sets out to get round it, and that includes a
+device that can type into a shell pane (see
 **What a verification does not cover** below).
 
 ## Done only at the desk

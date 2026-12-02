@@ -575,7 +575,7 @@ Reach this machine's agents from another device, through a relay.
 | `flockdeck remote pair -desktop` | A code that enrols another machine into the account |
 | `flockdeck remote status` | Whether it is on, and whether it is connected |
 | `flockdeck remote devices` | What is paired, with the ids `revoke` takes; with Flockdeck running, also safety codes, verification, role and Control agents |
-| `flockdeck remote verify <id or name>` | Mark a device verified after comparing codes; `-code` gives the device's code, `-desk` picks its full interface key |
+| `flockdeck remote verify <id or name>` | Mark a device verified after comparing codes; `-code` gives the code read from the device (one copied from `remote devices` checks nothing), `-desk` picks its full interface key |
 | `flockdeck remote unverify <id or name>` | Take that away, and Control agents with it; takes `-desk` |
 | `flockdeck remote role <id or name> full\|viewer` | Set what a device may do; `-watch` lets a viewer see panes, `-yes` skips the question for full |
 | `flockdeck remote control <id or name> on\|off` | Let a verified full device control agents; on asks you to type `yes` |

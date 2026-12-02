@@ -141,7 +141,7 @@ func remoteTrustFlagSet(name string, f *remoteTrustFlags) *flag.FlagSet {
 	fs := remoteFlags(name)
 	switch name {
 	case "verify":
-		fs.StringVar(&f.code, "code", "", "the safety code the device shows; verified only if it matches, with no question asked")
+		fs.StringVar(&f.code, "code", "", "the safety code read from the device itself (one copied from remote devices checks nothing); verified only if it matches, with no question asked")
 		fs.BoolVar(&f.desk, "desk", false, "the device's key for the full interface, not its usual one")
 	case "unverify":
 		fs.BoolVar(&f.desk, "desk", false, "the device's key for the full interface, not its usual one")

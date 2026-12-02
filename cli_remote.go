@@ -237,7 +237,7 @@ Commands:
   devices        list the paired devices and enrolled machines; with flockdeck
                  running, also their safety codes and what each may do
   verify <device>  mark a device verified after comparing safety codes;
-                 -code CODE gives the code the device shows
+                 -code CODE gives the code read from the device
   unverify <device>  take that verification away
   role <device> full|viewer
                  set what a device may do
@@ -285,7 +285,7 @@ var remoteSynopses = map[string][2]string{
 	"devices": {"",
 		"List the paired devices, with the ids and names revoke takes, and the\naccount's machines. With flockdeck running here, and outside a pane, also each\ndevice's safety code, whether it is verified, its role and Control agents."},
 	"verify": {" [-desk] [-code CODE] <device id or name>",
-		"Mark a paired device verified. It shows the safety code and asks you to\nconfirm that the device shows the same one; -code gives the device's code\ninstead, and it must match. Needs flockdeck running; refused inside a pane."},
+		"Mark a paired device verified. It shows the safety code and asks you to\nconfirm that the device shows the same one; -code gives it instead and\nmust match. Read it from the device itself: a code copied from `remote devices`\nchecks nothing. Needs flockdeck running; refused inside a pane."},
 	"unverify": {" [-desk] <device id or name>",
 		"Take a device's verification away, and with it any right to control agents.\nNeeds flockdeck running; refused inside a pane."},
 	"role": {" [-watch] [-yes] <device id or name> full|viewer",
