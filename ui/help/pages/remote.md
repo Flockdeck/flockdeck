@@ -90,12 +90,14 @@ user account here has.
 The full interface, opened in a browser through a relay that gives this machine
 its own address (the shared relay does), can use a second control connection
 that is end-to-end encrypted between that browser and this machine. On it you
-can start an agent or a shell, commit, push, pull, and comment on a pull request
-or an issue. You can also send a prompt from the prompt bar, turn recording a
+can start an agent or a shell, commit, push and pull. You can also turn recording a
 pane on or off, unpair or rename a device, browse the whole machine and open
 folders that are not yet projects. Commit and push run without a question on this
 machine, as they do at the desk. Pairing a new device, reconnecting to the relay
-and renaming this machine stay at the desk.
+and renaming this machine stay at the desk. The browser window has no control
+for commenting on a pull request or an issue, and no separate prompt bar: both
+commenting and sending a prompt are in the Flockdeck Remote phone app, where a
+comment waits for a yes at the desk.
 
 It needs all of these, checked for each action:
 

@@ -432,10 +432,8 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
     if (remote) {
       return html`<section class="remote-sec" aria-labelledby="remote-machine-head">
         <h4 class="set-sub" id="remote-machine-head">This machine</h4>
-        <div class="remote-actions">${retry}</div>
         <p class="set-about" id="remote-desk-only">${DESK_ONLY_REMOTE}</p>
         <p class="set-about">${DESK_ONLY_JOIN}</p>
-        ${o && o.action === "reconnect" && o.error ? html`<p class="set-error" role="alert">${o.error}</p>` : null}
         <p class="set-intro">${ENTERPRISE_WORDS}</p>
       </section>`;
     }

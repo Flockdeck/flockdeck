@@ -1126,6 +1126,8 @@ test("Remote: a relay window off the encrypted socket lists devices, offers no r
     await m.push(ROSTER);
     // What is not offered.
     assert.equal(m.container.find("#remote-pair"), null, "no Pair a device button");
+    await m.push({ type: "state", remote: { ...TUNNEL, state: "error", relay: "https://r", detail: "no route" } });
+    assert.equal(m.container.find("#remote-retry"), null, "no Try again: reconnecting is refused here");
     assert.match(m.container.find("#remote-pair-desk-only").textContent, /A code to pair a device is made on the machine Flockdeck runs on/);
     for (const id of ["#remote-disable", "#remote-remove", "#remote-move", "#remote-joincode", "#remote-resume", "#remote-enable-box"]) assert.equal(m.container.find(id), null, id);
     assert.equal(m.container.findAll(".remote-access").length, 0, "no access button");
