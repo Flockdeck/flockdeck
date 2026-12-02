@@ -109,7 +109,7 @@ var commandAccess = map[string]cmdAccess{
 	// Everything below is refused to viewers. Spelled out, not left to the
 	// default, so each is a decision somebody made.
 	"worktrees": accessFull, "worktreeAdd": accessFull, "worktreeRemove": accessFull, "worktreePrune": accessFull,
-	"browse": accessFull, "startAgent": accessFull,
+	"browse": accessFull, "startAgent": accessFull, "actChallenge": accessFull,
 	"makeBaton": accessFull, "saveBaton": accessFull, "startFromBaton": accessFull, "restartWithBaton": accessFull,
 	"approveBaton": accessFull, "setRouting": accessFull, "clearRoutingLog": accessFull,
 	"agents": accessFull, "keys": accessFull, "keySet": accessFull, "keyClear": accessFull,

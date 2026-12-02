@@ -547,6 +547,14 @@ type noticeMsg struct {
 
 // command is a request from the front end.
 type command struct {
+	// outsideProjects is set by refuseRemotePaths on a command it let through
+	// only for the encrypted control socket's rights. No window can send it.
+	outsideProjects bool
+
+	// Challenge is the one actChallenge gave, echoed by a command the encrypted
+	// control socket lifts.
+	Challenge string `json:"challenge,omitempty"`
+
 	Cmd     string    `json:"cmd"`
 	ID      string    `json:"id"`
 	Node    string    `json:"node"`
@@ -1735,10 +1743,18 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 	// A folder a window reached through the relay names has to be part of a
 	// project Flockdeck knows, or browse's limit is undone by any command that
 	// opens or acts in another one (remote_paths.go).
-	if s.refuseRemotePaths(c, cmd) {
+	if s.refuseRemotePaths(c, &cmd) {
+		return
+	}
+	// What the encrypted control socket lifts is admitted here, once
+	// (control_e2e_act.go).
+	if !s.admitE2E(c, cmd) {
 		return
 	}
 	switch cmd.Cmd {
+	case "actChallenge":
+		s.sendActChallenge(c, cmd)
+		return
 	case "setDeviceRole":
 		s.setDeviceRole(c, cmd)
 		return
@@ -2278,6 +2294,11 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		// Recovered here rather than by the workspace goroutine's own guard,
 		// so that it is this window that is told.
 		defer s.surviveFor(c, "handling "+cmdName(cmd.Cmd))
+		// Looked at again on the goroutine that does it.
+		if cmd.outsideProjects && !c.lifted() {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		ws := s.ws
 		switch cmd.Cmd {
 		case "newTab":
@@ -2530,10 +2551,10 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 			}
 			ws.ToggleBroadcastMember()
 		case "sendPrompt":
-			// Text typed into a pane is the desk's, as paneSend is: this socket
-			// is readable and forgeable by the relay, and the sealed terminal is
-			// where a phone types.
-			if c.remote {
+			// Text typed into a pane is not for /ws/control, which the relay can
+			// read and forge. The encrypted control socket may send it, with
+			// its rights (control_e2e_act.go).
+			if c.remote && !c.lifted() {
 				c.notify(paneSendDeskOnly, true)
 				return
 			}
