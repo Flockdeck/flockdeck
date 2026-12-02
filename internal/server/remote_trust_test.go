@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -120,5 +121,65 @@ func TestTrustChangesReachTheRunningInstanceAndAreRecorded(t *testing.T) {
 		if !strings.Contains(string(data), event) {
 			t.Errorf("the audit log has no %s", event)
 		}
+	}
+}
+
+func trustAudit(t *testing.T) string {
+	t.Helper()
+	dir, err := store.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, approvalAuditFile))
+	return string(data)
+}
+
+// A narrowing change is in force even when it cannot be saved, so it is
+// recorded and the desk told, though the command is answered with an error.
+func TestTrustChangeThatCannotBeSavedIsStillRecorded(t *testing.T) {
+	for _, tc := range []struct {
+		event string
+		req   TrustRequest
+	}{
+		{"shell-device-role", TrustRequest{Op: TrustRole, Device: "d1", Role: "viewer"}},
+		{"shell-device-control-off", TrustRequest{Op: TrustControl, Device: "d1"}},
+	} {
+		t.Run(tc.event, func(t *testing.T) {
+			e := newApproveEnv(t)
+			if _, err := trustCall(e, TrustRequest{Op: TrustControl, Device: "d1", On: true, Confirmed: true}); err != nil {
+				t.Fatal(err)
+			}
+			desk := dialControl(t, e.srv)
+			nextHello(t, desk)
+			breakPrefsFile(t)
+			_, err := trustCall(e, tc.req)
+			if err == nil || !strings.Contains(err.Error(), "could not be saved") {
+				t.Fatalf("err = %v, want applied but not saved", err)
+			}
+			if !strings.Contains(trustAudit(t), tc.event) {
+				t.Errorf("the audit log has no %s", tc.event)
+			}
+			var note noticeMsg
+			for !strings.Contains(note.Text, "command line") {
+				readUntil(t, desk, "notice", &note)
+			}
+		})
+	}
+}
+
+// A change already queued takes effect after its request is given up on.
+func TestTrustChangeIsRecordedWhenTheRequestIsCancelled(t *testing.T) {
+	e := newApproveEnv(t)
+	desk := dialControl(t, e.srv)
+	nextHello(t, desk)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _ = e.srv.trustChange(ctx, TrustRequest{Op: TrustRole, Device: "d1", Role: "viewer"})
+	var note noticeMsg
+	for !strings.Contains(note.Text, "command line") {
+		readUntil(t, desk, "notice", &note)
+	}
+	if !strings.Contains(trustAudit(t), "shell-device-role") {
+		t.Error("the audit log has no shell-device-role")
 	}
 }

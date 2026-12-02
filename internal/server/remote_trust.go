@@ -168,7 +168,28 @@ func (s *Server) trustChange(ctx context.Context, req TrustRequest) (string, err
 		return "", errors.New("that device is not paired")
 	}
 
-	var msg, event, kind string
+	// record writes down and announces a change that took effect. For role and
+	// control it runs on the workspace goroutine, where the change is made, so it
+	// happens whether or not this request is still being waited for.
+	record := func(event, kind, msg string) string {
+		if err := s.approvals.audit.writeDurable(auditEvent{Event: event, Device: req.Device, DeviceName: name, Kind: kind}); err != nil {
+			s.logLost(err)
+			msg += ". This could not be written to the audit log: " + err.Error()
+		}
+		logf("changed from the command line: %s for device %q", event, req.Device)
+		who := tidy(name)
+		if who == "" {
+			who = req.Device
+		}
+		s.noticeDesk("Changed from this machine's command line, for "+who+": "+msg, false)
+		for _, c := range s.clientList() {
+			if !c.remote {
+				s.remoteDevices(c)
+			}
+		}
+		return msg
+	}
+
 	switch req.Op {
 	case TrustVerify, TrustUnverify:
 		origin, ok := remote.ParseKeyOrigin(req.Origin)
@@ -179,7 +200,6 @@ func (s *Server) trustChange(ctx context.Context, req TrustRequest) (string, err
 		if v == nil {
 			return "", errors.New("verifying a device is not available here")
 		}
-		kind = req.Origin
 		if req.Op == TrustVerify {
 			switch err := v.VerifyDevice(ctx, req.Device, origin, req.Code); {
 			case errors.Is(err, remote.ErrFingerprintMismatch):
@@ -187,8 +207,7 @@ func (s *Server) trustChange(ctx context.Context, req TrustRequest) (string, err
 			case err != nil:
 				return "", errors.New("could not verify that device: " + err.Error())
 			}
-			msg, event = "Device verified", "shell-device-verified"
-			break
+			return record("shell-device-verified", req.Origin, "Device verified"), nil
 		}
 		err := v.UnverifyDevice(req.Device, origin)
 		// The grants that rest on the usual key go whether or not the record
@@ -200,7 +219,7 @@ func (s *Server) trustChange(ctx context.Context, req TrustRequest) (string, err
 		if err != nil {
 			return "", errors.New("could not remove that verification: " + err.Error())
 		}
-		msg, event = "Verification removed", "shell-device-unverified"
+		return record("shell-device-unverified", req.Origin, "Verification removed"), nil
 
 	case TrustRole:
 		role := store.Role(req.Role)
@@ -208,20 +227,19 @@ func (s *Server) trustChange(ctx context.Context, req TrustRequest) (string, err
 			return "", errors.New("a device is either full or a viewer")
 		}
 		access := store.DeviceAccess{Role: role, WatchPanes: role == store.RoleViewer && req.Watch}
-		text, err := s.trustWait(ctx, func(done func(string, bool)) {
-			s.roleApply(req.Device, access, done, func() {})
-		})
-		if err != nil {
-			return "", err
+		text, err := s.trustWait(ctx, func(done func(string, bool), applied func()) {
+			s.roleApply(req.Device, access, done, applied)
+		}, func(text string) string { return record("shell-device-role", req.Role, text) })
+		if err == nil && text == "" {
+			text = "Nothing to change"
 		}
-		if text == "" {
-			return "Nothing to change", nil
-		}
-		msg, event, kind = text, "shell-device-role", req.Role
+		return text, err
 
 	case TrustControl:
 		var keyHash string
+		event := "shell-device-control-off"
 		if req.On {
+			event = "shell-device-control-on"
 			if !req.Confirmed {
 				return "", errors.New("the wording for Control agents was not agreed to")
 			}
@@ -234,48 +252,32 @@ func (s *Server) trustChange(ctx context.Context, req TrustRequest) (string, err
 		} else {
 			s.controlGen.Add(1)
 		}
-		text, err := s.trustWait(ctx, func(done func(string, bool)) {
-			s.controlApply(req.Device, req.On, gen, keyHash, done, func() {})
-		})
-		if err != nil {
-			return "", err
-		}
-		msg, event = text, "shell-device-control-off"
-		if req.On {
-			event = "shell-device-control-on"
-		}
+		return s.trustWait(ctx, func(done func(string, bool), applied func()) {
+			s.controlApply(req.Device, req.On, gen, keyHash, done, applied)
+		}, func(text string) string { return record(event, "", text) })
 
 	default:
 		return "", errors.New("unknown operation")
 	}
-
-	if err := s.approvals.audit.writeDurable(auditEvent{Event: event, Device: req.Device, DeviceName: name, Kind: kind}); err != nil {
-		s.logLost(err)
-		msg += ". This could not be written to the audit log: " + err.Error()
-	}
-	logf("changed from the command line: %s for device %q", event, req.Device)
-	who := tidy(name)
-	if who == "" {
-		who = req.Device
-	}
-	s.noticeDesk("Changed from this machine's command line, for "+who+": "+msg, false)
-	for _, c := range s.clientList() {
-		if !c.remote {
-			s.remoteDevices(c)
-		}
-	}
-	return msg, nil
 }
 
-// trustWait runs a change that reports to done on the workspace goroutine and
-// waits for the report. A report marked as an error is returned as one.
-func (s *Server) trustWait(ctx context.Context, run func(done func(string, bool))) (string, error) {
+// trustWait runs a change on the workspace goroutine and waits for its report.
+// A report marked as an error is returned as one. run calls applied before done
+// if the change took effect; record is then given the report, there and then, so
+// a change that was not saved, or whose request has gone, is still recorded.
+func (s *Server) trustWait(ctx context.Context, run func(done func(string, bool), applied func()), record func(string) string) (string, error) {
 	type outcome struct {
 		text  string
 		isErr bool
 	}
 	ch := make(chan outcome, 1)
-	run(func(text string, isErr bool) { ch <- outcome{text, isErr} })
+	took := false
+	run(func(text string, isErr bool) {
+		if took {
+			text = record(text)
+		}
+		ch <- outcome{text, isErr}
+	}, func() { took = true })
 	select {
 	case o := <-ch:
 		if o.isErr {

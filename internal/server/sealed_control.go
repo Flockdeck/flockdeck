@@ -126,7 +126,8 @@ func (s *Server) applyDeviceControl(c *controlClient, device string, on bool, ge
 }
 
 // controlApply is applyDeviceControl for any caller. reply is told the outcome
-// exactly once, on the workspace goroutine; refresh follows a change that was made.
+// exactly once, on the workspace goroutine. refresh is called before it, and only
+// if a change was applied, saved or not.
 func (s *Server) controlApply(device string, on bool, gen uint64, keyHash string, reply func(string, bool), refresh func()) {
 	tooMany, unknown, superseded, notFull := false, false, false, false
 	change := func(p *store.Prefs) bool {
@@ -190,6 +191,7 @@ func (s *Server) controlApply(device string, on bool, gen uint64, keyHash string
 			event = "device-control-on"
 		}
 		s.approvals.auditAsync(auditEvent{Event: event, Device: device, Reason: saveReason(saveErr)})
+		refresh()
 		switch {
 		case saveErr != nil:
 			reply("That device can no longer control agents. This is applied now, but could not be saved, so it will be lost when Flockdeck restarts: "+saveErr.Error(), true)
@@ -198,7 +200,6 @@ func (s *Server) controlApply(device string, on bool, gen uint64, keyHash string
 		default:
 			reply("That device can no longer control agents", false)
 		}
-		refresh()
 	})
 }
 

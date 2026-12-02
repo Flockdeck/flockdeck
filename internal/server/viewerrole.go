@@ -495,6 +495,7 @@ func (s *Server) applyDeviceRole(c *controlClient, device string, access store.D
 
 // roleApply is applyDeviceRole for any caller. reply is told the outcome exactly
 // once, on the workspace goroutine, with "" when there was nothing to change.
+// refresh is called before it, and only if the change was applied, saved or not.
 func (s *Server) roleApply(device string, access store.DeviceAccess, reply func(string, bool), refresh func()) {
 	changed, refused := false, false
 	s.updateAccessReport(true, func(p *store.Prefs) bool {
@@ -540,12 +541,12 @@ func (s *Server) roleApply(device string, access store.DeviceAccess, reply func(
 		default:
 			text = "That device can now only view artifacts"
 		}
+		refresh()
 		if saveErr != nil {
 			reply(text+". This is applied now, but could not be saved, so it will be lost when Flockdeck restarts: "+saveErr.Error(), true)
 		} else {
 			reply(text, false)
 		}
-		refresh()
 	})
 }
 
