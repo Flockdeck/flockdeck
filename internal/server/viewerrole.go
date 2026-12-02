@@ -390,6 +390,8 @@ type accessState struct {
 	approvals approvalsState
 	// sealed is the sealed /ws/sealed socket's state (sealed.go).
 	sealed sealedState
+	// controlSlots counts the /ws/control-e2e sockets of each device.
+	controlSlots controlE2ESlots
 	// wtCache is the worktrees of the known projects (remote_paths.go).
 	wtCache worktreeCache
 	// seen is the device ids of the last roster refresh. A turn-on that is being

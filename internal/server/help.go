@@ -154,6 +154,11 @@ func (s *Server) sendHello(c *controlClient) {
 		if ra := s.remoteAccess(); ra != nil {
 			msg.E2EPublicKey = ra.E2EPublicKey()
 		}
+		if c.deskOrigin && msg.E2EPublicKey != "" {
+			if _, ok := s.remoteAccess().(channelResponder); ok {
+				msg.API.Caps = append(msg.API.Caps, capControlE2E)
+			}
+		}
 		// This is the switch, not the gate. A control window reached through the
 		// relay has no key the handshake proved (that is the sealed sockets'), and
 		// asking the relay for one would make hello wait on the network, so the key

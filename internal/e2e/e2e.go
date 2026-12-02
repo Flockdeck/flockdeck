@@ -185,15 +185,35 @@ const (
 	nonceLen       = noncePrefixLen + counterLen
 )
 
-// The HKDF-Expand info strings that turn one session secret into four
+// Channel says what a socket is for. It is part of the HKDF info of every value
+// a session derives, so the two ends of a handshake only agree on keys when
+// they mean the same kind of socket. The relay carries the handshake and could
+// otherwise join a socket the browser believes is a terminal to the control
+// route: with the label, the first sealed frame fails to open.
+type Channel string
+
+const (
+	// ChannelTerminal is every socket made before there was a label: /ws/pty,
+	// and the sealed approvals, artifacts and command sockets. Its derivation is
+	// byte for byte what it always was.
+	ChannelTerminal Channel = "terminal"
+	// ChannelControl is /ws/control-e2e, the full browser window's control socket.
+	ChannelControl Channel = "control"
+)
+
+// infos are the HKDF-Expand info strings that turn one session secret into four
 // independent values. Distinct info makes each one unrecoverable from any
 // other even though all four come from the same extract.
-const (
-	infoDeviceToHostKey   = "flockdeck terminal e2e v1 device->host key"
-	infoHostToDeviceKey   = "flockdeck terminal e2e v1 host->device key"
-	infoDeviceToHostNonce = "flockdeck terminal e2e v1 device->host nonce"
-	infoHostToDeviceNonce = "flockdeck terminal e2e v1 host->device nonce"
-)
+type infos struct{ d2hKey, h2dKey, d2hNonce, h2dNonce string }
+
+// infosFor refuses a channel it does not know, the zero value included.
+func infosFor(ch Channel) (infos, error) {
+	if ch != ChannelTerminal && ch != ChannelControl {
+		return infos{}, fmt.Errorf("e2e: unknown channel %q", string(ch))
+	}
+	p := "flockdeck " + string(ch) + " e2e v1 "
+	return infos{p + "device->host key", p + "host->device key", p + "device->host nonce", p + "host->device nonce"}, nil
+}
 
 // GenerateStaticKey makes a fresh long-term P-256 key pair: what a device or
 // a host generates once, keeps the private half of forever (until it
@@ -275,6 +295,7 @@ type DeviceHandshake struct {
 	staticPriv    *ecdh.PrivateKey
 	ephPriv       *ecdh.PrivateKey
 	hostStaticPub *ecdh.PublicKey
+	channel       Channel
 }
 
 // StartDeviceHandshake begins a browser's side of a fresh terminal session
@@ -283,11 +304,19 @@ type DeviceHandshake struct {
 // It returns the hello message to send as the terminal socket's very first
 // frame, ahead of anything a person types or the desktop sends back.
 func StartDeviceHandshake(deviceStaticPriv *ecdh.PrivateKey, hostStaticPub *ecdh.PublicKey) (*DeviceHandshake, []byte, error) {
+	return StartDeviceHandshakeOn(ChannelTerminal, deviceStaticPriv, hostStaticPub)
+}
+
+// StartDeviceHandshakeOn is StartDeviceHandshake for a socket of the given channel.
+func StartDeviceHandshakeOn(ch Channel, deviceStaticPriv *ecdh.PrivateKey, hostStaticPub *ecdh.PublicKey) (*DeviceHandshake, []byte, error) {
+	if _, err := infosFor(ch); err != nil {
+		return nil, nil, err
+	}
 	ephPriv, err := curve().GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, nil, fmt.Errorf("e2e: device handshake: %w", err)
 	}
-	h := &DeviceHandshake{staticPriv: deviceStaticPriv, ephPriv: ephPriv, hostStaticPub: hostStaticPub}
+	h := &DeviceHandshake{staticPriv: deviceStaticPriv, ephPriv: ephPriv, hostStaticPub: hostStaticPub, channel: ch}
 	return h, ephPriv.PublicKey().Bytes(), nil
 }
 
@@ -299,7 +328,7 @@ func (h *DeviceHandshake) Finish(response []byte) (*Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("e2e: the desktop's handshake response: %w", err)
 	}
-	return newSession(RoleDevice, h.staticPriv, h.ephPriv, h.hostStaticPub, hostEphPub)
+	return newSession(h.channel, RoleDevice, h.staticPriv, h.ephPriv, h.hostStaticPub, hostEphPub)
 }
 
 // RespondHostHandshake is a desktop's whole side of the handshake in one
@@ -310,6 +339,11 @@ func (h *DeviceHandshake) Finish(response []byte) (*Session, error) {
 // returns the session and the response to send back as the terminal
 // socket's second frame.
 func RespondHostHandshake(hostStaticPriv *ecdh.PrivateKey, deviceStaticPub *ecdh.PublicKey, hello []byte) (*Session, []byte, error) {
+	return RespondHostHandshakeOn(ChannelTerminal, hostStaticPriv, deviceStaticPub, hello)
+}
+
+// RespondHostHandshakeOn is RespondHostHandshake for a socket of the given channel.
+func RespondHostHandshakeOn(ch Channel, hostStaticPriv *ecdh.PrivateKey, deviceStaticPub *ecdh.PublicKey, hello []byte) (*Session, []byte, error) {
 	deviceEphPub, err := curve().NewPublicKey(hello)
 	if err != nil {
 		return nil, nil, fmt.Errorf("e2e: the browser's handshake hello: %w", err)
@@ -318,7 +352,7 @@ func RespondHostHandshake(hostStaticPriv *ecdh.PrivateKey, deviceStaticPub *ecdh
 	if err != nil {
 		return nil, nil, fmt.Errorf("e2e: host handshake: %w", err)
 	}
-	s, err := newSession(RoleHost, hostStaticPriv, hostEphPriv, deviceStaticPub, deviceEphPub)
+	s, err := newSession(ch, RoleHost, hostStaticPriv, hostEphPriv, deviceStaticPub, deviceEphPub)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -329,11 +363,14 @@ func RespondHostHandshake(hostStaticPriv *ecdh.PrivateKey, deviceStaticPub *ecdh
 // role, this side's own static and ephemeral private keys, and the peer's
 // static and ephemeral public keys. See the package doc for the three
 // Diffie-Hellman terms and how they are combined.
-func newSession(role Role, ownStaticPriv, ownEphPriv *ecdh.PrivateKey, peerStaticPub, peerEphPub *ecdh.PublicKey) (*Session, error) {
+func newSession(ch Channel, role Role, ownStaticPriv, ownEphPriv *ecdh.PrivateKey, peerStaticPub, peerEphPub *ecdh.PublicKey) (*Session, error) {
 	var deviceStaticPub, hostStaticPub *ecdh.PublicKey
 	var deviceEphPub, hostEphPub *ecdh.PublicKey
 	var t1, t2, t3 []byte
-	var err error
+	info, err := infosFor(ch)
+	if err != nil {
+		return nil, err
+	}
 
 	switch role {
 	case RoleDevice:
@@ -380,19 +417,19 @@ func newSession(role Role, ownStaticPriv, ownEphPriv *ecdh.PrivateKey, peerStati
 		return nil, fmt.Errorf("e2e: derive the session secret: %w", err)
 	}
 
-	deviceToHostKey, err := hkdf.Expand(sha256.New, prk, infoDeviceToHostKey, keyLen)
+	deviceToHostKey, err := hkdf.Expand(sha256.New, prk, info.d2hKey, keyLen)
 	if err != nil {
 		return nil, fmt.Errorf("e2e: derive the device->host key: %w", err)
 	}
-	hostToDeviceKey, err := hkdf.Expand(sha256.New, prk, infoHostToDeviceKey, keyLen)
+	hostToDeviceKey, err := hkdf.Expand(sha256.New, prk, info.h2dKey, keyLen)
 	if err != nil {
 		return nil, fmt.Errorf("e2e: derive the host->device key: %w", err)
 	}
-	deviceToHostPrefix, err := hkdf.Expand(sha256.New, prk, infoDeviceToHostNonce, noncePrefixLen)
+	deviceToHostPrefix, err := hkdf.Expand(sha256.New, prk, info.d2hNonce, noncePrefixLen)
 	if err != nil {
 		return nil, fmt.Errorf("e2e: derive the device->host nonce prefix: %w", err)
 	}
-	hostToDevicePrefix, err := hkdf.Expand(sha256.New, prk, infoHostToDeviceNonce, noncePrefixLen)
+	hostToDevicePrefix, err := hkdf.Expand(sha256.New, prk, info.h2dNonce, noncePrefixLen)
 	if err != nil {
 		return nil, fmt.Errorf("e2e: derive the host->device nonce prefix: %w", err)
 	}
