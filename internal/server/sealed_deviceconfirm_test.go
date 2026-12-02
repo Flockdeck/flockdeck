@@ -449,7 +449,7 @@ func TestDeviceConfirmAnswererLosesTheRight(t *testing.T) {
 			e.commit(t, p)
 			ask := q.confirm("ask")
 			change(t, e)
-			e.srv.approveFile = approveFileCache{}
+			e.srv.approveFile.forget()
 			q.answer(ask.ID, ask.Nonce, true)
 			time.Sleep(700 * time.Millisecond)
 			e.commits(t, "1")
@@ -471,7 +471,7 @@ func TestDeviceConfirmRightTakenAway(t *testing.T) {
 			e.commit(t, p)
 			ask := p.confirm("ask")
 			change(t, e)
-			e.srv.approveFile = approveFileCache{}
+			e.srv.approveFile.forget()
 			time.Sleep(400 * time.Millisecond)
 			p.answer(ask.ID, ask.Nonce, true)
 			time.Sleep(700 * time.Millisecond)

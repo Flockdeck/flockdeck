@@ -108,7 +108,7 @@ func TestSealedActNeedsTheRightDeviceKeyAndRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(10 * time.Millisecond)
-	e.srv.approveFile = approveFileCache{}
+	e.srv.approveFile.forget()
 	if e.srv.mayControlWithKey("full", e.devs["full"].priv.PublicKey().Bytes()) {
 		t.Error("a device may act though the preferences file no longer says so")
 	}
@@ -130,7 +130,7 @@ func TestSealedActIsLookedAtAgain(t *testing.T) {
 	}
 
 	e.setControl(t, "full", store.RoleFull, false, "")
-	e.srv.approveFile = approveFileCache{}
+	e.srv.approveFile.forget()
 	p.send(command{Cmd: "paneSend", ID: "nope", Text: "hi", Req: "b"})
 	if got := p.readType("sealedRefused"); got["code"] != sealedCodeControl {
 		t.Errorf("after the switch went off: %v", got)
@@ -139,7 +139,7 @@ func TestSealedActIsLookedAtAgain(t *testing.T) {
 	p.send(command{Cmd: "conversationClose", ID: "x"})
 
 	e.grantControl(t, "full")
-	e.srv.approveFile = approveFileCache{}
+	e.srv.approveFile.forget()
 	p.send(command{Cmd: "paneSend", ID: "nope", Text: "hi", Req: "c"})
 	p.readType("notice")
 }

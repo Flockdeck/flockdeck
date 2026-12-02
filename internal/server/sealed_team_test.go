@@ -289,7 +289,7 @@ func TestSealedTeamMailRegates(t *testing.T) {
 	e.grantControl(t, "full")
 	p, _ := e.open(t, "full")
 	e.setControl(t, "full", store.RoleFull, false, "")
-	e.srv.approveFile = approveFileCache{}
+	e.srv.approveFile.forget()
 	p.send(command{Cmd: "msgSend", Root: te.root, Target: te.dev, Text: "late", Req: "a"})
 	if got := p.readType("sealedRefused"); got["code"] != sealedCodeControl {
 		t.Errorf("after the switch went off: %v", got)

@@ -88,7 +88,7 @@ func TestSealedRegatesEachRequestOnARoleChange(t *testing.T) {
 
 	// The desk makes it a viewer that may watch panes. Nothing cuts the socket here.
 	putAccess(t, e.srv, "full", store.DeviceAccess{Role: store.RoleViewer, WatchPanes: true})
-	e.srv.approveFile = approveFileCache{}
+	e.srv.approveFile.forget()
 
 	p.send(command{Cmd: "recents", Req: "b"})
 	if got := p.readType("sealedRefused"); got["code"] != sealedCodeRole {
