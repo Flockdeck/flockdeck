@@ -116,7 +116,13 @@ func (s *Server) startAgent(c *controlClient, cmd command) {
 	// forged, so a relay window is refused here and starts agents on the sealed
 	// socket (tier B), where the same limits are kept: a project Flockdeck knows,
 	// and an agent, not a shell.
-	if c.remote {
+	if c.enc != nil {
+		// A shell included, as at the desk.
+		if !c.lifted() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
+	} else if c.remote {
 		if c.sealed == nil {
 			c.notify(startAgentSealedOnly, true)
 			return
@@ -196,6 +202,11 @@ func (s *Server) startAgent(c *controlClient, cmd command) {
 		// nothing else: it is the same shape a spawned helper's worktree has,
 		// reused here for its naming rather than duplicated.
 		job := &worktreeJob{task: task, cwd: root, want: branch, base: base}
+		// Asked again where the work is done.
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		var repo string
 		if cmd.Worktree {
 			repo = gitRoot(root)
@@ -220,7 +231,20 @@ func (s *Server) startAgent(c *controlClient, cmd command) {
 			id  string
 			err error
 		}
+		// Cutting the worktree takes time.
+		if !c.mayStillAct() {
+			msg := e2eNotAllowed
+			if err := discardWorktree(repo, job, s.paneWorkingIn); err != nil {
+				msg += fmt.Sprintf(" (%v)", err)
+			}
+			c.notify(msg, true)
+			return
+		}
 		r, ok := ask(s, func() spawned {
+			// And once more on the goroutine that starts it.
+			if c.enc != nil && !c.lifted() {
+				return spawned{err: errors.New(e2eNotAllowed)}
+			}
 			id, err := s.ws.StartAgentAs(root, f.agent, f.model, job.cwd, task, cmd.Role)
 			return spawned{id: id, err: err}
 		})

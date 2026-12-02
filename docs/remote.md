@@ -24,6 +24,18 @@ A full interface opened over the relay (`Flockdeck-Remote-Origin: desk`, a brows
 
 A pairing code, for another device or for another desktop, is made at the desk. `remotePair` is refused to every window reached through the relay (a `remotePair` message with `error` set, and a notice), and the desk is told that it was tried.
 
+## /ws/control-e2e, the full browser window
+
+The window's own control socket, end-to-end encrypted, served by the same code as `/ws/control` (`control_e2e.go`). It is for a relay request with `Flockdeck-Remote-Origin: desk`, a device id and an `Origin`, from a full device whose desk key is marked verified. A relay without a desk domain has no such route to offer.
+
+What it runs that `/ws/control` refuses a relay window (`control_e2e_act.go`): `startAgent` (a shell included), `commit`, `gitPush`, `gitPull`, `ghPRComment`, `ghIssueComment`. None asks the desk. `refuseRemotePaths`, the repository program check and the start rate limit hold.
+
+Each needs, at once: a full role; the roster's desk key equal to the socket's and marked verified; Control agents on for the usual key, which must still be marked verified; and an unused challenge. The roster lookups for this are fresh (`E2EDeviceKeyFresh`): a cache older than 10 seconds is not used, and a relay that cannot be asked is a no. The rights are read again where the act happens (before a worktree is cut and before the agent starts, before staging, before `git commit`, before a push or pull, before a comment is posted).
+
+Wire: the window sends `{"cmd":"actChallenge","req":"..."}` and is answered `{"type":"actChallenge","req":"...","challenge":"<32 hex>","expiresMs":15000}`. It sends the action with `"challenge":"<that value>"`. A challenge is for one command on that socket, whether or not the command is then allowed; at most 8 are outstanding. A command without a good one gets an error notice carrying its `req`. The catalog marks these `controlE2E: "challenge"`. The audit line is `control-e2e` with the device and the command, no text.
+
+Limits. A relay that alters the JavaScript it serves can use the browser's key and do all of this; that is accepted and documented. A relay that does not can drop or stall the socket, and can delay a command by no more than the challenge's 15 seconds.
+
 ## Tiers
 
 | Tier | Needs | Examples |

@@ -294,6 +294,10 @@ func (s *Server) ghPRComment(c *controlClient, path string, number int, body str
 	}
 	go func() {
 		defer s.surviveFor(c, "commenting on a pull request")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		if _, err := ghCommentPR(dir, number, body); err != nil {
 			c.notify(err.Error(), true)
 			return
@@ -373,6 +377,10 @@ func (s *Server) ghIssueComment(c *controlClient, path string, number int, body 
 	}
 	go func() {
 		defer s.surviveFor(c, "commenting on an issue")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		if _, err := ghCommentIssue(dir, number, body); err != nil {
 			c.notify(err.Error(), true)
 			return

@@ -209,6 +209,27 @@ func (o KeyOrigin) key(d Device) string {
 // browser that has a key sends its handshake hello first, which a host that
 // wrongly answered E2ECapable false would type into the pane as keystrokes.
 func (m *Manager) e2eRoster(ctx context.Context, deviceID string, origin KeyOrigin) (map[string]Device, error) {
+	return m.roster(ctx, deviceID, origin, true)
+}
+
+// E2EDeviceKeyFresh is E2EDeviceKey for a decision that must not rest on an old
+// roster: a cached one counts only within e2eRosterTTL, and a relay that cannot
+// be asked is a no.
+func (m *Manager) E2EDeviceKeyFresh(ctx context.Context, deviceID string, origin KeyOrigin) ([]byte, bool) {
+	devices, err := m.roster(ctx, deviceID, origin, false)
+	if err != nil {
+		return nil, false
+	}
+	pub, err := e2e.DecodePublicKey(origin.key(devices[deviceID]))
+	if err != nil {
+		return nil, false
+	}
+	return pub.Bytes(), true
+}
+
+// roster is e2eRoster; stale says whether a failed fetch may be answered from a
+// cache of any age.
+func (m *Manager) roster(ctx context.Context, deviceID string, origin KeyOrigin, stale bool) (map[string]Device, error) {
 	m.e2eMu.Lock()
 	if m.e2eRosterCache != nil && time.Since(m.e2eRosterAt) < e2eRosterTTL && origin.key(m.e2eRosterCache[deviceID]) != "" {
 		devices := m.e2eRosterCache
@@ -233,7 +254,7 @@ func (m *Manager) e2eRoster(ctx context.Context, deviceID string, origin KeyOrig
 		m.e2eMu.Lock()
 		cached := m.e2eRosterCache
 		m.e2eMu.Unlock()
-		if origin.key(cached[deviceID]) != "" {
+		if stale && origin.key(cached[deviceID]) != "" {
 			return cached, nil
 		}
 		return nil, err

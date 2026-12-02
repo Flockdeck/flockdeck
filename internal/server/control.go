@@ -547,6 +547,10 @@ type noticeMsg struct {
 
 // command is a request from the front end.
 type command struct {
+	// Challenge is the one actChallenge gave, echoed by a command the encrypted
+	// control socket lifts.
+	Challenge string `json:"challenge,omitempty"`
+
 	Cmd     string    `json:"cmd"`
 	ID      string    `json:"id"`
 	Node    string    `json:"node"`
@@ -1738,7 +1742,15 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 	if s.refuseRemotePaths(c, cmd) {
 		return
 	}
+	// What the encrypted control socket lifts is admitted here, once
+	// (control_e2e_act.go).
+	if !s.admitE2E(c, cmd) {
+		return
+	}
 	switch cmd.Cmd {
+	case "actChallenge":
+		s.sendActChallenge(c, cmd)
+		return
 	case "setDeviceRole":
 		s.setDeviceRole(c, cmd)
 		return

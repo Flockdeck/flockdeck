@@ -21,6 +21,14 @@
       "status": "stable"
     },
     {
+      "name": "actChallenge",
+      "access": "full",
+      "relayRefused": true,
+      "controlE2E": "run",
+      "since": "2.0",
+      "status": "stable"
+    },
+    {
       "name": "addRepoToGroup",
       "access": "full",
       "relayPathGated": true,
@@ -169,6 +177,7 @@
       "name": "commit",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -356,6 +365,7 @@
       "name": "ghIssueComment",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -407,6 +417,7 @@
       "name": "ghPRComment",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -446,6 +457,7 @@
       "name": "gitPull",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -455,6 +467,7 @@
       "name": "gitPush",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -1112,6 +1125,7 @@
       "name": "startAgent",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.0",
       "status": "stable"
@@ -1430,6 +1444,13 @@
     }
   ],
   "messages": [
+    {
+      "name": "actChallenge",
+      "relay": "pass",
+      "why": "a random value, made on the encrypted control socket only",
+      "since": "2.0",
+      "status": "stable"
+    },
     {
       "name": "agentStarted",
       "relay": "pass",
