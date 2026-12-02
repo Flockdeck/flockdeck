@@ -84,11 +84,11 @@ func TestGraphSnapshotHasNodesEdgesAndCapUse(t *testing.T) {
 	if tm.Goal != "Ship the thing" || len(tm.Members) != 4 {
 		t.Errorf("goal %q members %v", tm.Goal, tm.Members)
 	}
-	depth := map[string]int{e.boss: 0, e.dev: 1, e.eyes: 1, e.nested: 2}
-	for id, d := range depth {
+	parent := map[string]string{e.boss: "", e.dev: e.boss, e.eyes: e.boss, e.nested: e.dev}
+	for id, want := range parent {
 		n, ok := g.node(id)
-		if !ok || n.Depth != d || n.Team != e.boss {
-			t.Errorf("node %s = %+v, want depth %d in the team", id, n, d)
+		if !ok || n.Parent != want || n.Team != e.boss {
+			t.Errorf("node %s = %+v, want parent %q in the team", id, n, want)
 		}
 	}
 	if n, _ := g.node(e.dev); n.Live != "Edit main.go" || n.Activity != "working" || n.Parent != e.boss || len(n.Children) != 1 {
@@ -98,13 +98,12 @@ func TestGraphSnapshotHasNodesEdgesAndCapUse(t *testing.T) {
 		t.Errorf("boss waits on %+v, want helpers", n.WaitingOn)
 	}
 
-	// Caps: the manager has three below it, dev has one, and no other pane has
-	// children. The count is the workspace's own rule.
+	// Caps: the manager and dev are listed, and no other pane has children.
 	caps := map[string]graphCap{}
 	for _, c := range tm.Caps {
 		caps[c.Pane] = c
 	}
-	if len(caps) != 2 || caps[e.boss].Used != 3 || caps[e.dev].Used != 1 || caps[e.boss].Max != workspace.MaxHelpers {
+	if len(caps) != 2 || caps[e.boss].Max != workspace.MaxHelpers || caps[e.dev].Max != workspace.MaxHelpers {
 		t.Errorf("caps = %+v", tm.Caps)
 	}
 
@@ -276,10 +275,9 @@ func TestGraphAndTeamSubscriptionsAreIndependent(t *testing.T) {
 	}
 }
 
-// Each node carries its own rollup: how many panes are below it, how many of
-// those wait on the person, and how many messages it sent that were not told yet.
-// The message count is exact, past the newest maxGraphEdges the edges list.
-func TestGraphNodesCarryTheirRollupAndAnExactUndeliveredCount(t *testing.T) {
+// Each node carries how many messages it sent that were not told yet. The count
+// is exact, past the newest maxGraphEdges the edges list.
+func TestGraphNodesCarryAnExactUndeliveredCount(t *testing.T) {
 	e := newGraphEnv(t)
 	hookSrv := e.ws.HookServer()
 	api, token := hookSrv.BaseURL(), hookSrv.Token()
@@ -294,15 +292,6 @@ func TestGraphNodesCarryTheirRollupAndAnExactUndeliveredCount(t *testing.T) {
 		}
 	}
 	g := e.snapshotGraph(t)
-	below := map[string]int{e.boss: 3, e.dev: 1, e.eyes: 0, e.nested: 0}
-	for id, want := range below {
-		if n, _ := g.node(id); n.Below != want {
-			t.Errorf("%s: below = %d, want %d", id, n.Below, want)
-		}
-	}
-	if n, _ := g.node(e.boss); n.NeedYou != 0 {
-		t.Errorf("needYou = %d with nobody waiting", n.NeedYou)
-	}
 	var queued int
 	for _, ed := range g.Edges {
 		if ed.Kind == "message" && ed.From == e.dev && ed.Delivery == "queued" {

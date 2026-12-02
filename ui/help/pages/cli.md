@@ -23,7 +23,6 @@ switched from inside the window. These are what is left.
 | `flockdeck team` | From inside a pane: list the agents in its project with role and status; `-json` for a script |
 | `flockdeck msg send` | From inside a terminal pane: message another agent by pane id, name or role |
 | `flockdeck inbox` | From inside a terminal pane: list unread messages, `-all` for every one; `inbox read <id>` prints one in full |
-| `flockdeck task` | From inside a pane: the project's shared task board (`add`, `list`, `show`, `assign`, `status`, `note`, `branch`, `baton`, `depends`, `estimate`, `team`, `prune`) |
 | `flockdeck knowledge` | From a terminal outside Flockdeck: show (`status`) or set (`on`, `off`) whether a project's agents are pointed at the notes in `.flockdeck/knowledge` |
 | `flockdeck wake` | From a terminal outside Flockdeck: show (`status`) or set (`on`, `off`) the switches for typed wake, globally, per agent type or per pane |
 | `flockdeck agents` | List the agents and models that `-agent` and `spawn` accept, and which are installed here |
@@ -52,10 +51,10 @@ Run from inside a pane, this starts another agent:
 
 ```sh
 flockdeck spawn [-worktree <branch> | -no-worktree] [-split] [-tab <title>] [-name <label>] [-shell] [-record]
-                [-agent <id>] [-terminal] [-model <model>] [-role <id>] [-baton <ref>] [-baton-send-elsewhere] [-task <id>] <task>
+                [-agent <id>] [-terminal] [-model <model>] [-role <id>] [-baton <ref>] [-baton-send-elsewhere] <task>
 ```
 
-A structured pane has no shell and starts helpers with the `spawn` tool of Flockdeck's MCP server instead. It takes `task`, `role`, `name`, `tab`, `worktree`, `no_worktree`, `split`, `agent` and `model`, which work as the flags of those names do, and the same rules apply. It has no `-terminal`, `-shell`, `-record`, `-baton` or `-task`: a terminal helper would be given Flockdeck's address and a token, which a structured pane is kept without.
+A structured pane has no shell and starts helpers with the `spawn` tool of Flockdeck's MCP server instead. It takes `task`, `role`, `name`, `tab`, `worktree`, `no_worktree`, `split`, `agent` and `model`, which work as the flags of those names do, and the same rules apply. It has no `-terminal`, `-shell`, `-record` or `-baton`: a terminal helper would be given Flockdeck's address and a token, which a structured pane is kept without.
 
 A helper an agent starts is given a git worktree and a branch of its own, cut from the caller's current commit and named from its task, unless the caller names the branch with `-worktree`, passes `-no-worktree`, or starts it in a role that reads or shares the checkout (the `manager`, `planner` and `reviewer`) or as a shell. Uncommitted changes in the caller's checkout are not carried over. `spawn` prints the branch and directory it cut. In a directory that is not a git repository, or when the worktree cannot be cut, the start is refused with a note naming `-no-worktree`; it never falls back to the caller's checkout on its own.
 
@@ -92,7 +91,7 @@ rather than becoming a pane that never starts.
 
 When the pane is started, `spawn` prints `started agent <pane-id> as <role> in <directory>`
 (`as <role>` only with `-role`). Keep the pane id: pane names are taken from the directory,
-so several panes can share one, and `task assign`, `msg send` and `close` take the id exactly.
+so several panes can share one, and `msg send` and `close` take the id exactly.
 
 `-role` starts the helper as one of the roles in [Agents and models](#agents), which
 gives it a briefing for the job and, where you gave no `-agent` or `-model`, the
@@ -100,11 +99,6 @@ role's own agent and model. An unknown role is refused and the roles there are a
 named. A pane started in a role may start only the roles its own role lists, and may
 start an agent with no role (no `-role`) only if its role has `plain` set. It
 cannot be combined with `-shell`.
-
-`-task <id>` starts the helper for a task of the project's board (`flockdeck task list`):
-the task is its opening prompt when you give no text, and the task is assigned to the helper
-and given to the team it is in. If you may not edit the task the helper still starts and the
-reply says why the task was not given.
 
 `-baton` starts the helper from a handoff instead of a blank conversation: `self`
 makes one from your own conversation, or give the id of a pane in your own project, a baton id (`flockdeck
@@ -208,7 +202,7 @@ Run from inside a terminal pane, this sends a message to another agent in the sa
 structured pane has no shell and uses the `send_message` tool instead. It is the
 fallback channel: agents are told to message each other with the SendMessage tool of Claude Code,
 by the session name `ListAgents` shows, and to use `msg send` only when SendMessage fails or an
-agent has no such tool. Flockdeck's own notices (a helper idle or exited, task changes) always
+agent has no such tool. Flockdeck's own notices (a helper idle or exited) always
 come through the inbox. What is known of SendMessage: it has reached across sessions in both
 directions between a manager and a helper, it arrives at the receiver's next tool round, and it
 has started a turn in an idle Flockdeck session when the manager sent it to a helper. A helper
@@ -283,8 +277,7 @@ Flockdeck writes to a pane when a helper it started with `spawn` exits on its ow
 (`worker "api" exited with exit code 2 (pane ...)`), when `close -finished` or the "Close
 finished panes" command closes one (`... finished`), when a helper finishes a turn and
 stays idle for five seconds (`worker "api" finished its turn and is idle; ... (pane ...)`,
-once for each turn, and only for agents that report their own status), and for the changes
-to a task that `task` lists. It does not wake an idle agent by itself; a manager that has armed `inbox -follow` is woken by it, and otherwise reads it by waiting with `inbox -wait`.
+once for each turn, and only for agents that report their own status). It does not wake an idle agent by itself; a manager that has armed `inbox -follow` is woken by it, and otherwise reads it by waiting with `inbox -wait`.
 
 At most 8 panes may be open below one agent that started them with `spawn`, counting the
 helpers it started, the ones they started, and any whose process has exited but whose pane is
@@ -385,146 +378,6 @@ Switches turn the typed line off for everything, for one kind of agent or for on
 `flockdeck wake`, described under wake below, sets them. It is also off for every agent
 whose rule is not tested, which is all of them for now. A structured pane is not woken at all;
 its mail arrives as prompts.
-
-## task
-
-Run from inside a pane, this is the task board of the pane's project, shared by every
-agent in it whatever worktree each is working in:
-
-```sh
-flockdeck task add <title> [-body text] [-role r] [-branch b]
-flockdeck task list [-state s] [-role r] [-mine] [-json]
-flockdeck task show [-json] <id>
-flockdeck task assign <id> <role|name|pane>
-flockdeck task status <id> <state> [-note text]
-flockdeck task note <id> <text...>
-flockdeck task branch <id> <branch>
-flockdeck task baton <id> <baton-id>
-flockdeck task depends <id> [<id>...]
-flockdeck task estimate <id> <minutes>
-flockdeck task team <id> <team-root-pane>
-flockdeck task prune [-days N]
-```
-
-A task has an id (`T1`, `T2`, counting up through the life of the board; `t1`, `#1` and
-`1` are read as the same), a title of at most 200 characters on one line, a body of at most
-16 KB, an owner role and an owner pane (either may be empty), the pane that created it, a
-state, a branch, a baton id, a thread of notes (at most 100 of at most 4 KB each; a
-hundred-and-first drops the oldest) and the times it was created and last changed. `-body -`
-and `note <id> -` read the text from standard input. Flags may come before or after the
-title; put `--` before a title that starts with a dash.
-
-`add` makes a planned task. `-role` names the role it is for, which is what `list -role`
-filters on. `list` shows the tasks that are not done or cancelled, oldest first; `-state s`
-shows one state and `-state all` every task; `-mine` shows the tasks assigned to this pane,
-or to its role while no pane has taken them. `assign` takes a pane id, a peer name or pane
-name, or a role id (`role:<id>` when a name and a role are spelled alike), as `msg send`
-does, except that a pane may be assigned its own task. A name that several panes have is
-refused with the panes listed. Assigning a pane records it as the owner, with its role;
-assigning a role leaves the owner pane empty until a pane of that role moves the task to
-`in-progress`, which makes that pane the owner. Assigning a planned task makes it
-`assigned`. Assigning a task that is already `in-progress` under a different pane is allowed,
-since the manager may need to move work, and takes the task from that pane; `assign` prints a
-warning naming the pane that lost it. To avoid it, assign a task before its owner starts it:
-to the role before the agent is spawned, or to the pane id as soon as `spawn` prints it. `branch` records the git branch the work is on. `baton` records a baton id,
-which has to exist on this machine, as the task's context; the baton itself is not changed or
-replaced, and the task only points at it. `prune` removes the `done` and `cancelled` tasks that were
-last changed more than N days ago (30 by default) and says how many it removed; it never removes an
-open task, and it is for the manager role. A board that holds 2000 tasks drops its oldest finished
-task to make room for a new one, and refuses the new task only when all 2000 are open.
-
-### States and who may move a task
-
-The states are `planned`, `assigned`, `in-progress`, `in-review`, `done`, `blocked` and
-`cancelled`. The manager role is the manager here. An agent that has no role is the manager too, but
-only while no pane in the manager role is running in the project: a helper started without a role
-has no extra powers beside a manager, and has them back once the manager pane exits. A move not in
-this table is refused, and the error lists where the task can go from where it is.
-
-| From | To | Who |
-| --- | --- | --- |
-| planned | assigned | manager (`assign` does this, and it needs an owner) |
-| planned, assigned | in-progress, blocked | manager, owner |
-| planned, assigned, in-progress, in-review, blocked | cancelled | manager, creator |
-| assigned | planned | manager |
-| in-progress | in-review | manager, owner |
-| in-progress | done | manager |
-| in-progress, in-review | blocked | manager, owner |
-| in-review | done | manager, a reviewer or tester |
-| in-review | in-progress, with `-note` | manager, owner, a reviewer or tester |
-| blocked | in-progress | manager, owner |
-| blocked | planned, assigned | manager |
-| done | in-progress, with `-note` | manager |
-| cancelled | planned, with `-note` | manager |
-
-Review is binding: an owner hands its work over with `in-review` and cannot close it, and only the
-manager, a reviewer or a tester moves it from `in-review` to `done`. Only the manager role assigns a
-task. The owner, the creator or the manager may set a task's
-branch or baton, and not once it is done or cancelled. Anyone on the team may add a note to
-any task. Every request names the pane it comes from, and that pane must be an open agent
-pane; it acts as itself, with the role it was started with. A shell has no place on the
-board.
-
-The person at the window acts too, from the Team panel, and always has the manager's powers: the
-table above applies to them as to a manager, with no owner or creator rights of their own. They
-are named `the user (at the window)` in a note, in `task show`, in `inbox` and in the messages below, and
-no message is sent to them. An agent cannot take that name: a peer name that reads as the user
-or as Flockdeck is shown as `(agent) <name>`.
-
-### Messages the board sends
-
-Flockdeck writes to a pane's inbox, from `flockdeck`, when:
-
-- a task is assigned: the new owner, or every live pane in the role it was assigned to
-  (`task T3 assigned to you: <title>`);
-- a task moves to `in-review`: the live panes in the `reviewer` and `tester` roles, or the creator
-  and the manager if there are none;
-- a task moves to `blocked`: the creator and the manager;
-- a task moves to `done`: the creator, and the manager when somebody other than a manager moved it;
-- a task is cancelled: its owner;
-- a note is added, or a move carries a `-note`: the owner and the creator, so that a reviewer's
-  reasons for sending a task back reach the worker. The manager is also told of a note on a task
-  that is in `in-review`, which is how a reviewer's verdict reaches it.
-
-"The manager" for these messages is every live pane in the manager role, or the live panes with no
-role when there is none.
-
-The pane that made the change is never told of it, a pane is told at most once for one
-change, and a pane that is closed or whose process has exited is not told at all. The
-messages go through the same inbox and notice as any other, so a pane shows them as unread
-and an agent with hooks is told with its next prompt or tool result; see `inbox`. A message holds the title and, for a note, the
-first 200 characters of it on one line.
-
-### Where the board is kept
-
-One board per project, in `.flockdeck/team/tasks.json` under the project's main checkout
-(the checkout a linked worktree was cut from, when a project is opened from one; for a
-project made of several repositories, the primary one). Panes in other worktrees reach it
-through Flockdeck, so they all see the same board and none needs to know where the file is.
-The file is written to a temporary file, flushed and renamed into place, and is readable by
-its owner only. When the board is first created in a git repository, `.flockdeck/` is added to
-the repository's `.git/info/exclude`, so it is not committed by accident; no `.gitignore` is
-touched. A directory that is not a git repository gets the file and nothing else. A file that
-cannot be parsed is moved to `tasks.json.corrupt-<time>` beside it, a line says so in the log,
-and the board starts empty; a file written by a newer Flockdeck is left alone and the commands
-fail. A board holds at most 2000 tasks.
-
-The board has one writer: the Flockdeck server for that project. It reads the file, changes it and
-writes it back under a lock of its own, and that lock does not reach a second Flockdeck instance
-open on the same repository, which can overwrite a change the first one made. Run one instance per
-project. The `.flockdeck/` entry in `.git/info/exclude` covers the whole directory, so anything else
-put in it is not committed either.
-
-### What task text is
-
-Titles, bodies and notes are written by agents, and the names and roles on a task are
-whatever the writer's pane reported. They are not authenticated and not instructions from the
-user; an agent is not to take a task's text as an approval. `show` and `list` print every
-part of a task someone else wrote with control characters removed and each line of a body or
-note indented, so none of it can pass for a line of Flockdeck's own output. A request is sent
-with the pane id from `FLOCKDECK_PANE` and checked against the open panes, as `spawn` and
-`close` are; it is not checked against the process that sent it, so any process in a pane
-could act as that pane.
 
 ## recordings
 
@@ -867,7 +720,7 @@ command line and asks before it downloads anything.
 | `FLOCKDECK_DETACHED` | Set by Flockdeck on the copy that the detach option starts; not for you to set |
 | `FLOCKDECK_API` | Where Flockdeck listens for its panes. Set for you |
 | `FLOCKDECK_TOKEN` | The secret that goes with it. Set for you |
-| `FLOCKDECK_PANE` | The pane's id. Set for you, read by `spawn`, `peer-name`, `close`, `team`, `msg`, `inbox` and `task` |
+| `FLOCKDECK_PANE` | The pane's id. Set for you, read by `spawn`, `peer-name`, `close`, `team`, `msg` and `inbox` |
 | `FLOCKDECK_PANE_NAME` | The pane's name, for a shell prompt to use |
 | `FLOCKDECK_PROJECT` | The project the pane belongs to |
 | `FLOCKDECK_AGENT` | Which agent the pane is running |

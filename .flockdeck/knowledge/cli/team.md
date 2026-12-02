@@ -23,4 +23,4 @@ Inside a pane. `paneCaller` requires all three of [FLOCKDECK_API](/config/flockd
 
 ## Behaviour
 
-Calls `hooks.Team` and prints one line per member from `team.Lines`, with the caller marked "(you)". With no members it prints "no agent panes in this project". Extra arguments print the usage and exit 1. Related: [msg](/cli/msg.md), [inbox](/cli/inbox.md), [task](/cli/task.md).
+Calls `hooks.Team` and prints one line per member from `team.Lines`, with the caller marked "(you)". With no members it prints "no agent panes in this project". Extra arguments print the usage and exit 1. Related: [msg](/cli/msg.md), [inbox](/cli/inbox.md).

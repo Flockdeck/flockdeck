@@ -1,54 +1,53 @@
 {
   "edges": [
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "e8c9aa4e"
+      "to": "30b4ea9a"
     },
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "160d47b0"
+      "to": "d77cb5c9"
     },
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "262e0b2b"
+      "to": "dfc9b6e2"
     },
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "d1faf784"
+      "to": "f4d9fe85"
     },
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "73f13b59"
+      "to": "b2fe6a14"
     },
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "0aa92d92"
+      "to": "bab04104"
     },
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "ee480bbd"
+      "to": "91727fef"
     },
     {
-      "from": "0c501ed4",
+      "from": "d64b7dc4",
       "kind": "spawn",
-      "to": "ad682fde"
+      "to": "f6247c26"
     }
   ],
   "nodes": [
     {
       "activity": "starting",
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "project",
-      "pane": "b7f324ab",
+      "pane": "23034e4d",
       "shell": true,
       "since": "2026-10-21T08:55:00Z",
       "status": "starting",
@@ -58,49 +57,43 @@
     },
     {
       "activity": "idle",
-      "below": 8,
       "children": [
-        "e8c9aa4e",
-        "160d47b0",
-        "262e0b2b",
-        "d1faf784",
-        "73f13b59",
-        "0aa92d92",
-        "ee480bbd",
-        "ad682fde"
+        "30b4ea9a",
+        "d77cb5c9",
+        "dfc9b6e2",
+        "f4d9fe85",
+        "b2fe6a14",
+        "bab04104",
+        "91727fef",
+        "f6247c26"
       ],
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "manager",
-      "needYou": 3,
-      "pane": "0c501ed4",
+      "pane": "d64b7dc4",
       "role": "manager",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "team": "0c501ed4",
-      "unread": 3,
+      "team": "d64b7dc4",
+      "unread": 1,
       "waitingOn": {
         "kind": "helpers",
-        "ref": "e8c9aa4e",
+        "ref": "30b4ea9a",
         "text": "5 helpers are busy"
       }
     },
     {
       "activity": "waiting",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Bash",
       "name": "build",
-      "pane": "e8c9aa4e",
-      "parent": "0c501ed4",
+      "pane": "30b4ea9a",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "waiting",
-      "team": "0c501ed4",
+      "team": "d64b7dc4",
       "waitingOn": {
         "kind": "user",
         "text": "git push origin release/2.4"
@@ -108,18 +101,16 @@
     },
     {
       "activity": "waiting",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "AskUserQuestion",
       "name": "notes",
-      "pane": "160d47b0",
-      "parent": "0c501ed4",
+      "pane": "d77cb5c9",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "waiting",
-      "team": "0c501ed4",
+      "team": "d64b7dc4",
       "waitingOn": {
         "kind": "user",
         "text": "Name the breaking change in the headline?"
@@ -127,122 +118,96 @@
     },
     {
       "activity": "working",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
-      "live": "Reading the review note",
+      "live": "Bash go test ./installer",
       "name": "qa",
-      "pane": "262e0b2b",
-      "parent": "0c501ed4",
+      "pane": "dfc9b6e2",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "working",
-      "task": {
-        "id": "T1",
-        "state": "in-progress",
-        "title": "Smoke test the installer"
-      },
-      "team": "0c501ed4",
-      "unread": 3,
+      "team": "d64b7dc4",
       "waitingOn": {
         "kind": "none"
       }
     },
     {
       "activity": "working",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Edit go.mod",
       "name": "deps",
-      "pane": "d1faf784",
-      "parent": "0c501ed4",
+      "pane": "f4d9fe85",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "working",
-      "team": "0c501ed4",
+      "team": "d64b7dc4",
       "waitingOn": {
         "kind": "none"
       }
     },
     {
       "activity": "working",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Edit docs/download.md",
       "name": "site",
-      "pane": "73f13b59",
-      "parent": "0c501ed4",
+      "pane": "b2fe6a14",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "working",
-      "team": "0c501ed4",
+      "team": "d64b7dc4",
       "waitingOn": {
         "kind": "none"
       }
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "signing",
-      "pane": "0aa92d92",
-      "parent": "0c501ed4",
+      "pane": "bab04104",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "task": {
-        "id": "T2",
-        "state": "blocked",
-        "title": "Sign the Windows build"
-      },
-      "team": "0c501ed4",
-      "unread": 1,
+      "team": "d64b7dc4",
       "waitingOn": {
-        "kind": "task",
-        "ref": "T2",
-        "text": "the signing certificate has not arrived"
+        "kind": "none"
       }
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "changelog",
-      "pane": "ee480bbd",
-      "parent": "0c501ed4",
+      "pane": "91727fef",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "team": "0c501ed4",
+      "team": "d64b7dc4",
       "waitingOn": {
         "kind": "none"
       }
     },
     {
       "activity": "exited",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "old-branch",
-      "pane": "ad682fde",
-      "parent": "0c501ed4",
+      "pane": "f6247c26",
+      "parent": "d64b7dc4",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "exited",
-      "team": "0c501ed4",
+      "team": "d64b7dc4",
       "waitingOn": {
         "kind": "down",
-        "ref": "ad682fde",
+        "ref": "f6247c26",
         "text": "exited"
       }
     }
@@ -250,7 +215,7 @@
   "project": "project",
   "root": "/work/project",
   "solo": [
-    "b7f324ab"
+    "23034e4d"
   ],
   "soloNeeds": [],
   "teams": [
@@ -258,49 +223,38 @@
       "caps": [
         {
           "max": 8,
-          "pane": "0c501ed4",
-          "used": 8
+          "pane": "d64b7dc4"
         }
       ],
-      "id": "0c501ed4",
-      "manager": "0c501ed4",
+      "id": "d64b7dc4",
+      "manager": "d64b7dc4",
       "members": [
-        "0c501ed4",
-        "e8c9aa4e",
-        "160d47b0",
-        "262e0b2b",
-        "d1faf784",
-        "73f13b59",
-        "0aa92d92",
-        "ee480bbd",
-        "ad682fde"
+        "d64b7dc4",
+        "30b4ea9a",
+        "d77cb5c9",
+        "dfc9b6e2",
+        "f4d9fe85",
+        "b2fe6a14",
+        "bab04104",
+        "91727fef",
+        "f6247c26"
       ],
       "needs": [
         {
-          "id": "ask:160d47b0",
+          "id": "ask:d77cb5c9",
           "kind": "ask",
-          "pane": "160d47b0",
+          "pane": "d77cb5c9",
           "text": "Name the breaking change in the headline?",
           "time": "2026-10-21T08:55:00Z"
         },
         {
-          "id": "permission:e8c9aa4e",
+          "id": "permission:30b4ea9a",
           "kind": "permission",
-          "pane": "e8c9aa4e",
+          "pane": "30b4ea9a",
           "text": "git push origin release/2.4",
-          "time": "2026-10-21T08:55:00Z"
-        },
-        {
-          "id": "returned:T1",
-          "kind": "returned",
-          "pane": "262e0b2b",
-          "task": "T1",
-          "text": "The installer fails on a path with a space. Reproduce and fix.",
           "time": "2026-10-21T08:55:00Z"
         }
       ],
-      "spendPartial": true,
-      "spendUSD": 0,
       "started": "2026-10-21T08:55:00Z"
     }
   ],

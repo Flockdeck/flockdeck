@@ -16,7 +16,6 @@ import (
 	"github.com/jmwri/flockdeck/internal/hooks"
 	"github.com/jmwri/flockdeck/internal/record/schemacheck"
 	"github.com/jmwri/flockdeck/internal/session"
-	"github.com/jmwri/flockdeck/internal/tasks"
 	"github.com/jmwri/flockdeck/internal/team"
 )
 
@@ -54,7 +53,7 @@ func rawGraph(t *testing.T, e *graphEnv) []byte {
 	}
 }
 
-// A realistic graph, with a prompt, a task, a message and a solo pane, validates
+// A realistic graph, with a prompt, a message and a solo pane, validates
 // against the schema.
 func TestGraphMatchesThePublishedSchema(t *testing.T) {
 	schema := loadGraphSchema(t)
@@ -62,9 +61,6 @@ func TestGraphMatchesThePublishedSchema(t *testing.T) {
 	hookSrv := e.ws.HookServer()
 	api, token := hookSrv.BaseURL(), hookSrv.Token()
 	if _, err := hooks.Msg(api, token, e.dev, "manager", "need a decision"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := hooks.Task(api, token, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "Build it"}); err != nil {
 		t.Fatal(err)
 	}
 	ask(e.srv, func() bool {
@@ -192,7 +188,6 @@ func TestSchemaAndStructsNameTheSameFields(t *testing.T) {
 		{"team", reflect.TypeOf(graphTeamView{})},
 		{"cap", reflect.TypeOf(graphCap{})},
 		{"node", reflect.TypeOf(graphNodeView{})},
-		{"taskChip", reflect.TypeOf(graphTaskChip{})},
 		{"edge", reflect.TypeOf(graphEdge{})},
 		{"needsItem", reflect.TypeOf(team.NeedsItem{})},
 		{"waitingOn", reflect.TypeOf(team.WaitingOn{})},
@@ -266,17 +261,12 @@ func enumOf(t *testing.T, s schemacheck.Schema, def, prop string) []string {
 // constant without the schema, or the other way round, fails here.
 func TestSchemaEnumsAreTheGoConstants(t *testing.T) {
 	schema := loadGraphSchema(t)
-	var states []string
-	for _, st := range tasks.States {
-		states = append(states, string(st))
-	}
 	cases := []struct {
 		def, prop string
 		want      []string
 	}{
-		{"needsItem", "kind", []string{team.NeedPermission, team.NeedAsk, team.NeedReturned, team.NeedConflict, team.NeedDown, team.NeedSetup, team.NeedStaleUnread, team.NeedStuck}},
-		{"waitingOn", "kind", []string{team.WaitUser, team.WaitDown, team.WaitReviewer, team.WaitTask, team.WaitHelpers, team.WaitNone}},
-		{"taskChip", "state", states},
+		{"needsItem", "kind", []string{team.NeedPermission, team.NeedAsk, team.NeedConflict, team.NeedDown, team.NeedSetup, team.NeedStaleUnread, team.NeedStuck}},
+		{"waitingOn", "kind", []string{team.WaitUser, team.WaitDown, team.WaitHelpers, team.WaitNone}},
 		{"edge", "kind", []string{graphEdgeSpawn, graphEdgeMessage, graphEdgeSent}},
 		{"node", "kind", []string{graphKindTerminal, graphKindStructured}},
 		{"permissionOption", "id", permissionOptionIDs()},

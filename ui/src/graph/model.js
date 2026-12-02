@@ -182,7 +182,8 @@ function teamOf(raw, byPane) {
     members: ids(t.members),
     goal: str(t.goal),
     started: str(t.started),
-    // The panes under each capped pane are counted from the tree below, not read from the push.
+    // The panes under each capped pane are counted from the tree below: the push does not carry the count. It can be
+    // below the desk's, which still counts a helper whose parent in between has closed.
     caps: list(t.caps)
       .filter(isObject)
       .map((c) => ({ pane: str(c.pane), used: 0, max: num(c.max) })),

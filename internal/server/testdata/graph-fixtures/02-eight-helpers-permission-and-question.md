@@ -15,5 +15,5 @@ The team is a manager and 8 helpers. The graph is judged at 2026-10-21T09:00:00Z
 - ledger (f5b8f95d): working (Edit ledger/post.go)
 - reports (3ecf0128): working (Bash go build ./...)
 - webhooks (04ed9ffa): idle, nothing owed
-- emails (476ff4dc): idle, its task "Receipt email copy" is in review and waits on a reviewer
-- retries (ea5e3f24): idle, its task "Retry failed charges" is blocked: waiting on the payment sandbox keys
+- emails (476ff4dc): idle, nothing owed
+- retries (ea5e3f24): idle, nothing owed

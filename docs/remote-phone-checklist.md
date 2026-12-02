@@ -20,7 +20,7 @@ The device is full and Control agents is off.
 - [ ] Search a word that is in the conversation and one that is not.
 - [ ] A long conversation (a few thousand rows) opens without the socket dropping. This exercises the relay's 4,096-frame and 4 MiB limits.
 - [ ] The changes list, a file's diff with many hunks, and CI status for a branch with a running check.
-- [ ] Team view: needs-you list, live lines, a goal and mail. Tapping through opens the pane. There is no task board.
+- [ ] Team view: needs-you list, live lines, a goal and mail. Tapping through opens the pane.
 - [ ] History of a project, the worktree and branch list, recent projects.
 - [ ] GitHub: a PR and an issue with a long body and many comments are cut, not broken.
 - [ ] The device list shows names and last seen, no keys.

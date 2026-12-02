@@ -22,7 +22,6 @@
         "subject": "Read limits from cfg/limits.yaml",
         "at": "2026-10-21T08:40:00Z"
       },
-      "taskId": "T1",
       "pr": {
         "number": 412,
         "url": "https://example.test/project/pull/412",
@@ -247,7 +246,6 @@
         "subject": "Round cart totals half-even",
         "at": "2026-10-21T08:30:00Z"
       },
-      "taskId": "T2",
       "pr": {
         "number": 409,
         "url": "https://example.test/project/pull/409",

@@ -34,7 +34,6 @@
   "nodes": [
     {
       "activity": "idle",
-      "depth": 0,
       "kind": "terminal",
       "name": "other1",
       "pane": "other1",
@@ -47,19 +46,15 @@
     },
     {
       "activity": "idle",
-      "below": 3,
       "children": [
         "dev",
         "eyes"
       ],
-      "depth": 0,
       "kind": "terminal",
       "name": "boss",
-      "needYou": 1,
       "pane": "boss",
       "role": "manager",
       "since": "<time>",
-      "spendPartial": true,
       "status": "idle",
       "team": "boss",
       "waitingOn": {
@@ -70,11 +65,9 @@
     },
     {
       "activity": "working",
-      "below": 1,
       "children": [
         "nested"
       ],
-      "depth": 1,
       "kind": "terminal",
       "live": "Edit main.go",
       "name": "dev",
@@ -82,7 +75,6 @@
       "parent": "boss",
       "role": "worker",
       "since": "<time>",
-      "spendPartial": true,
       "status": "working",
       "team": "boss",
       "waitingOn": {
@@ -91,7 +83,6 @@
     },
     {
       "activity": "waiting",
-      "depth": 1,
       "kind": "terminal",
       "live": "Bash",
       "name": "eyes",
@@ -99,7 +90,6 @@
       "parent": "boss",
       "role": "reviewer",
       "since": "<time>",
-      "spendPartial": true,
       "status": "waiting",
       "team": "boss",
       "waitingOn": {
@@ -109,13 +99,11 @@
     },
     {
       "activity": "idle",
-      "depth": 2,
       "kind": "terminal",
       "name": "nested",
       "pane": "nested",
       "parent": "dev",
       "since": "<time>",
-      "spendPartial": true,
       "status": "idle",
       "team": "boss",
       "waitingOn": {
@@ -124,12 +112,10 @@
     },
     {
       "activity": "idle",
-      "depth": 0,
       "kind": "terminal",
       "name": "lone",
       "pane": "lone",
       "since": "<time>",
-      "spendPartial": true,
       "status": "idle",
       "waitingOn": {
         "kind": "none"
@@ -137,17 +123,14 @@
     },
     {
       "activity": "idle",
-      "below": 1,
       "children": [
         "helper2"
       ],
-      "depth": 0,
       "kind": "terminal",
       "name": "boss2",
       "pane": "boss2",
       "role": "manager",
       "since": "<time>",
-      "spendPartial": true,
       "status": "idle",
       "team": "boss2",
       "unread": 1,
@@ -157,14 +140,12 @@
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "name": "helper2",
       "pane": "helper2",
       "parent": "boss2",
       "role": "worker",
       "since": "<time>",
-      "spendPartial": true,
       "status": "idle",
       "team": "boss2",
       "undelivered": 1,
@@ -185,13 +166,11 @@
       "caps": [
         {
           "max": 8,
-          "pane": "boss",
-          "used": 3
+          "pane": "boss"
         },
         {
           "max": 8,
-          "pane": "dev",
-          "used": 1
+          "pane": "dev"
         }
       ],
       "goal": "Ship the thing",
@@ -212,16 +191,13 @@
           "time": "<time>"
         }
       ],
-      "spendPartial": true,
-      "spendUSD": 0,
       "started": "<time>"
     },
     {
       "caps": [
         {
           "max": 8,
-          "pane": "boss2",
-          "used": 1
+          "pane": "boss2"
         }
       ],
       "goal": "Fix the other thing",
@@ -232,8 +208,6 @@
         "helper2"
       ],
       "needs": [],
-      "spendPartial": true,
-      "spendUSD": 0,
       "started": "<time>"
     }
   ],

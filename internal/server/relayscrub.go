@@ -137,7 +137,7 @@ var relayPass = map[string]string{
 // nothing. The test holds the list to what the server sends.
 var relayDeskOnly = map[string]string{
 	"team": "the team panel is refused to a relay window", "pushPrefs": "push preferences, for the sealed socket only", "deviceRoster": "the device list cut down for a sealed device only", "deviceRevoked": "how a sealed device unpairing itself ended",
-	"teamGone": "a watched project that can no longer be read; the watch is refused to a relay window", "tasks": "the board is refused to a relay window", "messages": "mail is refused to a relay window",
+	"teamGone": "a watched project that can no longer be read; the watch is refused to a relay window", "messages": "mail is refused to a relay window",
 	"paneInfo": "refused to a relay window", "paneMatches": "refused to a relay window", "paneSend": "refused to a relay window",
 	"structuredFiles":  "file names of a pane's directory, refused to a relay window",
 	"noticeWithdraw":   "an approval for windows on this machine only",

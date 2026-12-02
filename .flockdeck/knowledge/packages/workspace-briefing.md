@@ -44,7 +44,6 @@ Siblings are ordered: same checkout and same tab, same checkout elsewhere, same 
 ## Rules the text encodes
 
 - Spawn rights come from the role: none (spawn is not described), listed roles (examples name a role), or any.
-- Task assignment commands are shown only to a pane with no role or the `manager` role.
 - Shell quoting of the Flockdeck command (`shellWord`) single-quotes anything with `$`, a backtick, a double quote or a doubled backslash, and double-quotes other paths with unusual characters.
 - Key names come from `help.Lookup`; an unknown id is printed as the bare id.
 

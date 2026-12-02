@@ -17,11 +17,9 @@
       ],
       "goal": "Ship 01-six-helpers-one-permission",
       "started": "2026-10-21T07:00:00Z",
-      "spendUSD": 8,
       "caps": [
         {
           "pane": "0c96cbe9",
-          "used": 6,
           "max": 8
         }
       ],
@@ -55,7 +53,6 @@
         "5dc771c1",
         "1ce36fdc"
       ],
-      "depth": 0,
       "team": "0c96cbe9",
       "waitingOn": {
         "kind": "helpers",
@@ -69,14 +66,11 @@
       "status": "working",
       "activity": "working",
       "since": "2026-10-21T08:20:00Z",
-      "branch": "main",
-      "below": 6,
-      "needYou": 2
+      "branch": "main"
     },
     {
       "pane": "6fb40971",
       "parent": "0c96cbe9",
-      "depth": 1,
       "team": "0c96cbe9",
       "waitingOn": {
         "kind": "none"
@@ -94,7 +88,6 @@
     {
       "pane": "366c9143",
       "parent": "0c96cbe9",
-      "depth": 1,
       "team": "0c96cbe9",
       "waitingOn": {
         "kind": "user",
@@ -112,7 +105,6 @@
     {
       "pane": "ec776492",
       "parent": "0c96cbe9",
-      "depth": 1,
       "team": "0c96cbe9",
       "waitingOn": {
         "kind": "none"
@@ -129,7 +121,6 @@
     {
       "pane": "dccc34a5",
       "parent": "0c96cbe9",
-      "depth": 1,
       "team": "0c96cbe9",
       "waitingOn": {
         "kind": "down",
@@ -148,12 +139,9 @@
     {
       "pane": "5dc771c1",
       "parent": "0c96cbe9",
-      "depth": 1,
       "team": "0c96cbe9",
       "waitingOn": {
-        "kind": "reviewer",
-        "text": "T1 is in review by reviewer",
-        "ref": "T1"
+        "kind": "none"
       },
       "kind": "terminal",
       "name": "api",
@@ -162,22 +150,14 @@
       "status": "idle",
       "activity": "idle",
       "since": "2026-10-21T08:51:00Z",
-      "branch": "work/api",
-      "task": {
-        "id": "T1",
-        "title": "Add the totals endpoint",
-        "state": "in-review"
-      }
+      "branch": "work/api"
     },
     {
       "pane": "1ce36fdc",
       "parent": "0c96cbe9",
-      "depth": 1,
       "team": "0c96cbe9",
       "waitingOn": {
-        "kind": "task",
-        "text": "needs the staging index, which only the person can create",
-        "ref": "T2"
+        "kind": "none"
       },
       "kind": "terminal",
       "name": "search",
@@ -186,12 +166,7 @@
       "status": "idle",
       "activity": "idle",
       "since": "2026-10-21T08:44:00Z",
-      "branch": "work/search",
-      "task": {
-        "id": "T2",
-        "title": "Index the new fields",
-        "state": "blocked"
-      }
+      "branch": "work/search"
     }
   ],
   "edges": [

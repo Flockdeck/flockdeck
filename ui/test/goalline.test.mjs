@@ -131,10 +131,10 @@ test("the home column, not .main, is the container the layout asks about", async
   assert.match(graph, /@container main \(max-width: 560px\)/);
 });
 
-test("a team started for a board task says its goal text, whatever the push carries", () => {
-  const m = buildGraphModel(msg({ taskId: "T4" }));
+test("a team says its goal text, whatever else the push carries", () => {
+  const m = buildGraphModel(msg({}));
   assert.equal(summaryOf(m, m.teams[0], NOW).goal, "Add rate limiting");
-  const bare = buildGraphModel(msg({ taskId: "T4", goal: "" }));
+  const bare = buildGraphModel(msg({ goal: "" }));
   assert.equal(summaryOf(bare, bare.teams[0], NOW).goal, "Team");
 });
 

@@ -27,7 +27,6 @@
 * [Routing policy source](routing-policy-source.md) - Routing policy is read only from the user's agents.json, never from files inside a repository.
 * [Spawn limits, approved targets and inherited auto-review](spawn-approval-and-helper-limits.md) - Caps on agent-started helpers and checks that what a user approved is what runs.
 * [State directory permissions](state-dir-permissions.md) - The config directory is created 0700 and state files 0600 because they hold the local server token.
-* [Task board permissions](task-board-permissions.md) - The transition table and capacities that decide who may move, assign, edit or prune a task.
 * [Team sender labels and notice text](team-sender-labels.md) - How agent-chosen names are sanitised so an agent cannot pass for the user or Flockdeck, or smuggle text into notices.
 * [Terminal end-to-end encryption](terminal-e2e-encryption.md) - Per-socket authenticated key exchange and AEAD framing so the relay cannot read remote terminal traffic.
 * [Action endpoints need the token in the URL](url-token-endpoints.md) - /health, /open, /quit, /window, /remote/reload and /helpers/* require ?t= and POST, so cookies and relay requests cannot reach them.

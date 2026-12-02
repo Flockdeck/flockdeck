@@ -237,7 +237,7 @@ func resolveRole(members []Member, role string) ([]Member, error) {
 const UserName = "the user"
 
 // UserLabel is how an agent is shown the person at the window: in notices, in
-// `flockdeck task show` and in `flockdeck inbox`. It is chosen by the Actor's or
+// `flockdeck inbox`. It is chosen by the Actor's or
 // Sender's User flag, never by a name, and AgentLabel rewrites any name an agent
 // reports that could pass for it, so no agent can sign as the user.
 const UserLabel = "the user (at the window)"

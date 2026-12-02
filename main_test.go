@@ -518,16 +518,12 @@ func cliFlagNames() map[string]bool {
 	teamFS, _ := teamFlagSet()
 	inboxFS, _, _ := inboxFlagSet()
 	inboxReadFS, _ := inboxReadFlagSet()
-	taskAddFS := taskAddFlagSet(&taskAddFlags{})
-	taskListFS := taskListFlagSet(&taskListFlags{})
-	taskStatusFS := taskStatusFlagSet(&taskStatusFlags{})
-	taskPruneFS := taskPruneFlagSet(new(int))
 	for _, fs := range []*flag.FlagSet{
 		flockdeckFlagSet(&cliFlags{}),
 		spawnFlagSet(&spawnFlags{}),
 		batonShowFlagSet(&batonFlags{}),
 		closeFlagSet(&closeFlags{}),
-		teamFS, inboxFS, inboxReadFS, taskAddFS, taskListFS, taskStatusFS, taskPruneFS,
+		teamFS, inboxFS, inboxReadFS,
 		recordingsFlagSet(&recordingsFlags{}),
 		exportFlagSet(&exportFlags{}),
 		updateFlagSet(&updateFlags{}),
@@ -631,27 +627,6 @@ func TestUsageNamesEveryKeysCommand(t *testing.T) {
 		name := strings.Fields(l)[0]
 		if !strings.Contains(line, name) {
 			t.Errorf("the usage's keys line %q does not name %q, which keys offers", line, name)
-		}
-	}
-}
-
-// The task summary in the top-level usage is a hand-written copy of task's own
-// list, and it had left out depends, estimate and team.
-func TestUsageNamesEveryTaskCommand(t *testing.T) {
-	var buf bytes.Buffer
-	fs := flockdeckFlagSet(&cliFlags{})
-	fs.SetOutput(&buf)
-	usage(fs)
-	out := buf.String()
-	start := strings.Index(out, "  task add ")
-	end := strings.Index(out, "the project's shared task board")
-	if start < 0 || end < start {
-		t.Fatalf("the usage has no task block:\n%s", out)
-	}
-	block := out[start:end]
-	for _, sub := range []string{"add", "list", "show", "assign", "status", "note", "branch", "baton", "depends", "estimate", "team", "prune"} {
-		if !strings.Contains(block, sub+" ") {
-			t.Errorf("the usage's task summary does not name %q", sub)
 		}
 	}
 }

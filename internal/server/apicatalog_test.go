@@ -26,8 +26,8 @@ const apiCatalogPath = "../../api/catalog.json"
 // apiVersion is the contract's version. A change that removes or alters a
 // command or message raises the major; one that adds raises the minor.
 const (
-	apiMajor = 1
-	apiMinor = 42
+	apiMajor = 2
+	apiMinor = 0
 )
 
 // addedIn names the minor version a command arrived in; any other is 1.0.

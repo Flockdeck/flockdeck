@@ -39,50 +39,47 @@ func (e *graphEnv) terminalSpend(id string, usd float64) {
 	}, time.Now())
 }
 
-// A team of terminal panes only: no partial reporter, the flag stays off.
-func TestRollupOfTerminalPanesIsNotMarkedAsIncludingPartial(t *testing.T) {
+// nodeSpend is what a pane's node says it has spent, 0 when it says nothing.
+func nodeSpend(g graphMsg, pane string) float64 {
+	for _, n := range g.Nodes {
+		if n.Pane == pane {
+			return n.SpendUSD
+		}
+	}
+	return 0
+}
+
+// A terminal pane's node carries the book's dollars.
+func TestNodeSpendOfATerminalPane(t *testing.T) {
 	e := newGraphEnv(t)
 	e.terminalSpend(e.boss, 1.25)
-	tm := e.snapshotGraph(t).Teams[0]
-	if tm.SpendIncludesPartial || tm.SpendUSD != 1.25 {
-		t.Errorf("spend %v includesPartial %v, want 1.25 and no flag", tm.SpendUSD, tm.SpendIncludesPartial)
+	if got := nodeSpend(e.snapshotGraph(t), e.boss); got != 1.25 {
+		t.Errorf("spend %v, want 1.25", got)
 	}
 }
 
-// A structured pane's cost joins the dollars, and the team says it includes
-// panes that report partly. Panes with no priced figure still make it a floor.
-func TestRollupAddsAStructuredPanesCostAndSaysItIsPartial(t *testing.T) {
+// A structured pane's cost is on its own node, beside the terminal pane's.
+func TestNodeSpendOfAStructuredPane(t *testing.T) {
 	e := newGraphEnv(t)
 	e.terminalSpend(e.boss, 1.25)
 	e.reportUsage(t, e.dev, spend.Context{Used: 1234, Size: 200000, Cost: 0.75, Currency: "USD"}, true)
 
-	tm := e.snapshotGraph(t).Teams[0]
-	if tm.SpendUSD != 2 || !tm.SpendIncludesPartial {
-		t.Errorf("spend %v includesPartial %v, want 2 and the flag", tm.SpendUSD, tm.SpendIncludesPartial)
+	g := e.snapshotGraph(t)
+	if got := nodeSpend(g, e.dev); got != 0.75 {
+		t.Errorf("structured spend %v, want 0.75", got)
 	}
-	if !tm.SpendPartial {
-		t.Error("the other panes report none, so the total is still a floor")
+	if got := nodeSpend(g, e.boss); got != 1.25 {
+		t.Errorf("terminal spend %v, want 1.25", got)
 	}
 }
 
-// A structured agent that prices nothing (a free tier reports 0) still marks the
-// team, adds no dollars, and no cost is made up from the context figure.
-func TestRollupOfAStructuredPaneWithNoCost(t *testing.T) {
+// A structured agent that prices nothing (a free tier reports 0) adds no
+// dollars, and no cost is made up from the context figure.
+func TestNodeSpendOfAStructuredPaneWithNoCost(t *testing.T) {
 	e := newGraphEnv(t)
 	e.reportUsage(t, e.dev, spend.Context{Used: 5000, Size: 100000, Cost: 0, Currency: "USD"}, true)
-	tm := e.snapshotGraph(t).Teams[0]
-	if tm.SpendUSD != 0 || !tm.SpendIncludesPartial || !tm.SpendPartial {
-		t.Errorf("spend %v includesPartial %v partial %v", tm.SpendUSD, tm.SpendIncludesPartial, tm.SpendPartial)
-	}
-}
-
-// An agent that has not sent a usage_update yet is not counted as partial: it
-// reports nothing at all, as before.
-func TestRollupIgnoresAStructuredPaneThatHasNotReported(t *testing.T) {
-	e := newGraphEnv(t)
-	e.reportUsage(t, e.dev, spend.Context{}, false)
-	if tm := e.snapshotGraph(t).Teams[0]; tm.SpendIncludesPartial {
-		t.Error("a pane that said nothing marks the team partial")
+	if got := nodeSpend(e.snapshotGraph(t), e.dev); got != 0 {
+		t.Errorf("spend %v, want 0", got)
 	}
 }
 
@@ -120,8 +117,8 @@ func TestPaneSpendOfATerminalPaneIsNotPartial(t *testing.T) {
 }
 
 // A cost no session could have had does not break the pushes: the state and the
-// graph still marshal, and the total stays finite, whether one pane reports it
-// or two sum to more than a float holds.
+// graph still marshal, and no node shows it, whether one pane reports it or two
+// sum to more than a float holds.
 func TestUnbelievableCostsDoNotBreakStateOrGraph(t *testing.T) {
 	for name, cost := range map[string]float64{"inf": math.Inf(1), "1e305": 1e305, "1e308": 1e308} {
 		e := newGraphEnv(t)
@@ -138,17 +135,16 @@ func TestUnbelievableCostsDoNotBreakStateOrGraph(t *testing.T) {
 		if _, err := json.Marshal(g); err != nil {
 			t.Errorf("%s: graph does not marshal: %v", name, err)
 		}
-		if got := g.Teams[0].SpendUSD; got != 0 || math.IsInf(got, 0) {
-			t.Errorf("%s: team spend = %v, want 0", name, got)
-		}
-		if !g.Teams[0].SpendIncludesPartial {
-			t.Errorf("%s: the panes still report partly", name)
+		for _, id := range []string{e.dev, e.boss} {
+			if got := nodeSpend(g, id); got != 0 || math.IsInf(got, 0) {
+				t.Errorf("%s: node spend = %v, want 0", name, got)
+			}
 		}
 	}
 }
 
 // The book's own dollars for a pane that is also structured are replaced by the
-// agent's figure, not added to it, in the pane view and in the team total.
+// agent's figure, not added to it, in the pane view and on the node.
 func TestStructuredCostReplacesTheBooksDollarsForThePane(t *testing.T) {
 	e := newGraphEnv(t)
 	e.terminalSpend(e.dev, 2)
@@ -157,8 +153,8 @@ func TestStructuredCostReplacesTheBooksDollarsForThePane(t *testing.T) {
 	if v == nil || v.USD != 0.5 {
 		t.Errorf("view = %+v, want 0.5", v)
 	}
-	if got := e.snapshotGraph(t).Teams[0].SpendUSD; got != 0.5 {
-		t.Errorf("team spend = %v, want 0.5", got)
+	if got := nodeSpend(e.snapshotGraph(t), e.dev); got != 0.5 {
+		t.Errorf("node spend = %v, want 0.5", got)
 	}
 }
 

@@ -9,7 +9,7 @@ features, see the in-app help (`F1`). This page is about the messages.
 **The graph is a read-only picture of one project.** It places the project's
 panes in teams, says what each pane is doing and what it is held up by, lists who
 sent mail to whom, and lists what needs the person. Everything in it is stored by Flockdeck (read from the
-workspace, the task board or the inboxes) or derived by it (by `team.BuildGraph`
+workspace or the inboxes) or derived by it (by `team.BuildGraph`
 and `team.NeedsYou` in `internal/team`, which read nothing but what they are
 given).
 
@@ -72,8 +72,8 @@ place to lift when the decision changes. They are there because:
   the end-to-end encrypted terminal connection, and that stays the only way to
   answer one from a phone.
 
-The Team panel's own commands (`teamSnapshot`, `teamWatch`, `teamUnwatch`, the
-task and message commands) are a different set with the same desk-only rule for a
+The Team panel's own commands (`teamSnapshot`, `teamWatch`, `teamUnwatch` and the
+message commands) are a different set with the same desk-only rule for a
 window through the relay, and are not described here.
 
 ## 2. Replies
@@ -93,7 +93,7 @@ Pushes skip a window that has not yet had its `hello` from the server.
 ## 3. The graph message
 
 ```json
-{"type":"graph","root":"/home/sam/shop","project":"shop","teams":[{"id":"p1","manager":"p1","members":["p1","p2"],"goal":"Add a basket page","started":"2026-10-20T09:00:00Z","spendUSD":1.42,"spendPartial":true,"caps":[{"pane":"p1","used":1,"max":8}],"needs":[{"id":"permission:p2","kind":"permission","pane":"p2","time":"2026-10-20T09:14:02Z","text":"npm test"}]}],"nodes":[{"pane":"p1","kind":"terminal","depth":0,"team":"p1","children":["p2"],"waitingOn":{"kind":"helpers","text":"1 helper is busy","ref":"p2"},"name":"shop","role":"manager","agent":"claude","status":"working","activity":"working","since":"2026-10-20T09:10:00Z","live":"Reading basket.go","branch":"main","task":{"id":"T4","title":"Basket page","state":"in-progress"}},{"pane":"p2","kind":"terminal","parent":"p1","depth":1,"team":"p1","waitingOn":{"kind":"user","text":"npm test"},"name":"shop-w1","role":"worker","agent":"claude","status":"waiting","activity":"waiting","since":"2026-10-20T09:14:02Z","branch":"basket","dirty":3,"unread":1},{"pane":"p3","kind":"terminal","depth":0,"waitingOn":{"kind":"none"},"name":"shell","shell":true,"status":"idle","activity":"idle"}],"edges":[{"kind":"spawn","from":"p1","to":"p2"},{"kind":"message","from":"p1","to":"p2","id":3,"time":"2026-10-20T09:11:30Z","text":"Start on T4","delivery":"notified"}],"solo":["p3"],"soloNeeds":[]}
+{"type":"graph","root":"/home/sam/shop","project":"shop","teams":[{"id":"p1","manager":"p1","members":["p1","p2"],"goal":"Add a basket page","started":"2026-10-20T09:00:00Z","caps":[{"pane":"p1","max":8}],"needs":[{"id":"permission:p2","kind":"permission","pane":"p2","time":"2026-10-20T09:14:02Z","text":"npm test"}]}],"nodes":[{"pane":"p1","kind":"terminal","team":"p1","children":["p2"],"waitingOn":{"kind":"helpers","text":"1 helper is busy","ref":"p2"},"name":"shop","role":"manager","agent":"claude","status":"working","activity":"working","since":"2026-10-20T09:10:00Z","live":"Reading basket.go","branch":"main"},{"pane":"p2","kind":"terminal","parent":"p1","team":"p1","waitingOn":{"kind":"user","text":"npm test"},"name":"shop-w1","role":"worker","agent":"claude","status":"waiting","activity":"waiting","since":"2026-10-20T09:14:02Z","branch":"basket","dirty":3,"unread":1},{"pane":"p3","kind":"terminal","waitingOn":{"kind":"none"},"name":"shell","shell":true,"status":"idle","activity":"idle"}],"edges":[{"kind":"spawn","from":"p1","to":"p2"},{"kind":"message","from":"p1","to":"p2","id":3,"time":"2026-10-20T09:11:30Z","text":"Start on the basket page","delivery":"notified"}],"solo":["p3"],"soloNeeds":[]}
 ```
 
 **A graph is one project, whole.** Every push replaces the last one; there are no
@@ -116,7 +116,6 @@ Counts that are zero are left out.
 | `soloNeedsHidden` | integer | no | How many solo items the bound of 50 cut. |
 | `panesHidden` | integer | no | How many panes the bound of 500 nodes cut. |
 | `sendMessageUnread` | integer | no | How many `SendMessage` calls of the project's panes were seen and not understood, so their arrows are missing. |
-| `boardError` | string | no | Why the task board could not be read. Task chips, waiting on a task, and returned items are then missing. |
 
 ### Teams
 
@@ -129,12 +128,8 @@ root need not be a manager: any pane that started helpers is one.
 | `id`, `manager` | The root pane's id. `id` is stable while the root is open. |
 | `members` | The panes of the team, the root first and then breadth first. |
 | `goal` | The root pane's opening task as one line cut to 300 characters. Absent for a root started with no opening prompt. |
-| `taskId` | The board task the team works on: the first open task given to it with `taskTeam` or `flockdeck task team`, else the first open task its manager owns. Absent when there is none. |
 | `started` | When the root pane's process started (RFC 3339). Absent while the root has no session. |
-| `spendUSD` | The estimated spend in dollars of the team's panes that reported a priced figure. 0 when none did. |
-| `spendPartial` | `true` when some agent pane that has run reported no priced figure (a figure of zero counts as none), so `spendUSD` is a floor. A shell and an agent that has not started are not counted as missing. |
-| `spendIncludesPartial` | `true` when some pane of the team is a structured (ACP) agent that has reported through `usage_update`. That gives the context used, the context size and, if the agent chooses, a cost; it gives no split of tokens into read, written and cached, and no account windows. The total then includes panes that report partly, and a window should say so. A cost of zero (opencode's free tier) adds nothing. A cost with no currency, one that is not a finite number, one above 1,000,000 or one that rounds to nothing in dollars is taken as not reported. A cost in a currency other than dollars is shown on the pane and added to nothing. Spend is not carried across a restart of a pane: the new process reports from zero, so the total can fall, and the partial flags keep it a floor. Absent when no pane does. |
-| `caps` | The helper cap use of the root and of every pane with children: `pane`, `used` (open panes below it, nested ones included and exited ones until closed) and `max` (`workspace.MaxHelpers`, 8). The count is the workspace's own, the one that refuses a ninth helper. |
+| `caps` | The helper cap of the root and of every pane with children: `pane` and `max` (`workspace.MaxHelpers`, 8), the most open panes it may have below it, nested ones included and exited ones until closed. The workspace's own rule, the one that refuses a ninth helper. The push does not say how many are open. That rule also counts a helper whose parent in between has closed, which the graph shows as `orphaned` with no `parent`, so a count made from the graph can be lower than the desk's. |
 | `needs`, `needsHidden` | The needs-you list for the team (section 5), at most 50, and how many the bound cut. |
 
 ### Nodes
@@ -145,7 +140,6 @@ root need not be a manager: any pane that started helpers is one.
 | `kind` | `terminal` for every pane today, shells included. `structured` is reserved for panes an agent drives over a protocol and is not written yet. A reader must tolerate it. |
 | `parent` | The id of the pane that started this one, only while that pane is open. Absent for a root. |
 | `children` | The open panes this one started. Absent when there are none. |
-| `depth` | 0 for a root and for a pane in no team; the parent's depth plus one below. |
 | `team` | The id of the team the pane is in. Absent for a solo pane. |
 | `orphaned` | `true` when the pane named a parent that is not open, or is where a parent loop was cut. It is then treated as a root. |
 | `waitingOn` | What the pane is held up by (section 4). |
@@ -157,13 +151,11 @@ root need not be a manager: any pane that started helpers is one.
 | `since` | When the current status began (RFC 3339). Absent for a pane with no session. |
 | `live` | The agent's current tool detail on one line cut to 140 characters. When there is none, a pane that is not working (`activity` is not `working`) shows its latest reply instead; a working pane shows no reply, since that is the previous turn. A pane with background work still running counts as working, so it shows none either. |
 | `branch`, `dirty`, `untracked`, `ahead`, `behind` | The checkout's branch and its counts of changed files, untracked files, and commits ahead of and behind upstream. Counts are absent at 0. |
-| `task` | The pane's current task: its `id`, its `title` cut to 120 characters, and its `state` (`planned`, `assigned`, `in-progress`, `in-review`, `done`, `blocked` or `cancelled`). It is the pane's own open task, in progress first, else in review, else assigned, else blocked. |
 | `unread` | Messages waiting unread in the pane's inbox. Absent at 0. |
 | `autoReview`, `autoApproved` | `true` when the pane's tool calls are put to auto-review, and how many calls auto-review has let through unasked. |
-| `spendUSD`, `spendPartial`, `spendIncludesPartial` | The pane's own estimated spend, with the same marks as a team's: `spendPartial` when it has run and has no priced figure, `spendIncludesPartial` when it reports its spend in part. Each is absent when it does not apply. |
+| `spendUSD` | The pane's own estimated spend in dollars. Absent when the pane has no priced figure: a shell, an agent that has not started, a cost of zero (opencode's free tier), a cost with no currency, one that is not a finite number, one above 1,000,000, or one that rounds to nothing in dollars. A cost in a currency other than dollars is shown on the pane and sent nowhere in the graph. A pane's spend starts again from zero when its process restarts. A client that wants a team's total adds up the nodes. |
 | `undelivered` | How many messages the pane sent to another pane that are still only queued, or that were given up on (`undeliverable`). Counts all of them, not only the newest 100 the edges list. |
-| `lastOutput`, `stuck` | When a terminal pane last wrote to its terminal (absent for a structured pane), and `true` when it is working and has written nothing for 10 minutes. |
-| `below`, `needYou` | How many panes are under this one, and how many of those are waiting on the person. Quiet items (stale unread mail, a pane gone quiet) do not count. |
+| `lastOutput` | When a terminal pane last wrote to its terminal (absent for a structured pane and for a pane that has not written). With `status` and `since` it tells a client that a working pane has gone quiet; the `stuck` needs item (section 5) says so after 10 minutes. |
 
 ### Edges
 
@@ -255,14 +247,12 @@ first in this list:
 | --- | --- | --- | --- | --- |
 | 1 | `down` | the pane has exited or failed | `exited`, or `failed` and the reason | the pane's own id |
 | 2 | `user` | its activity is `waiting` or `blocked` and it has a question or a permission prompt, or it needs setup (see Setup below) | the question or command, or the setup fix, cut to 200 characters | none |
-| 3 | `reviewer` | it owns a task in review (not for a shell) | the task and who it is in review by, or that nobody is set to review it | the task id |
-| 4 | `task` | it owns a blocked task (not for a shell) | the task's latest note, cut to 200 characters; absent if it has none | the task id |
-| 5 | `helpers` | at least one of its open helpers is working or waiting | how many helpers are busy | the first busy helper's pane id |
-| 6 | `none` | none of the above | none | none |
+| 3 | `helpers` | at least one of its open helpers is working or waiting | how many helpers are busy | the first busy helper's pane id |
+| 4 | `none` | none of the above | none | none |
 
-Who a task in review waits on is the first of the `reviewer` and `tester` roles
-with a live pane other than the owner's. With none, the text says nobody is set to
-review it.
+A worker that has reported and waits for its reviewer is an idle pane: there is no
+hold for it. Its report is mail, and the worker's briefing tells it to message its
+reviewer.
 
 ## 5. Needs-you items
 
@@ -273,7 +263,6 @@ their own (`soloNeeds`).
 | --- | --- | --- | --- |
 | `permission` | a pane is waiting on a permission prompt | when it started waiting | the command, cut to 200 characters |
 | `ask` | a pane is waiting on a question put to the person | when it started waiting | the question, cut to 200 characters |
-| `returned` | a task went from in review back to in progress in the last 24 hours and is still in progress, except while its owner pane is working and has been since it came back; the item returns if the owner goes idle with the task still in progress | when it came back | the note it came back with; absent when it had none |
 | `conflict` | the conflict radar reports that two panes' work would conflict | when the radar first reported the pair, if known | up to 5 paths, each cut to 80 characters, and "and N more" for the rest |
 | `down` | a pane failed, or exited with a code other than 0, and was not closed by the person | when its status began | `failed` and the reason, or `exited with code N` |
 | `setup` | a structured pane could not start and needs something from the person: Node, a sign-in, or the agent's program | when its status began | the fix, cut to 200 characters |
@@ -281,8 +270,8 @@ their own (`soloNeeds`).
 | `stuck` | a terminal pane is working and has written nothing to its terminal for 10 minutes. A quiet item: the agent may be thinking, so it asks nothing, it says where to look. A structured pane has no output stream and is never listed | when it last wrote | `no output for 12m` |
 
 - **Order.** Permission and ask first, by how long they have waited, longest first;
-  then returned, newest first; then conflict; then down; then setup; then stale-unread, oldest
-  first; then stuck, longest quiet first. An item whose time is not known (`0001-01-01T00:00:00Z`) is listed after
+  then conflict; then down; then setup; then stale-unread, oldest first; then
+  stuck, longest quiet first. An item whose time is not known (`0001-01-01T00:00:00Z`) is listed after
   the others of its kind.
 - **Down.** A shell is listed only when it failed. A pane that is down is never
   listed as waiting on a prompt, since it cannot be answered.
@@ -298,8 +287,8 @@ their own (`soloNeeds`).
   the new pane starts.
 - **Conflict.** `pane` and `other` are the pair in sorted order, whichever way the
   radar listed it. A conflict between panes of two teams is listed in both.
-- **Ids.** An item's `id` is made from its kind and its pane (for `returned` its
-  task; for `conflict` the two panes in sorted order), so it stays the same while
+- **Ids.** An item's `id` is made from its kind and its pane (for `conflict` the
+  two panes in sorted order), so it stays the same while
   the item stands. A window can keep its selection by it.
 - **Bounds.** A list holds at most 50 items. `needsHidden` and `soloNeedsHidden`
   count the rest.
@@ -411,11 +400,6 @@ session.
   conversation that some window has already opened; for any other pane it returns
   no matches.
 
-### The task panel
-
-The drawer has no task chip or task panel any more (20 Nov 2026). The graph still
-carries `nodes[].task` until the board leaves the API, and the page does not read it.
-
 ### The Changes tab
 
 A pane that has a directory gets a Changes tab in its drawer. It reuses the
@@ -437,12 +421,12 @@ interface: continue, then remember or only this time; nothing runs until then.
 | --- | --- |
 | Pushes of a watched graph | At most one every 500 milliseconds. A change inside the gap is sent when it is up. The reply to `graphWatch` counts as a push. |
 | Pushes with no change | None: a graph identical to the last one sent to the window is not sent. A window whose queue was full is sent the graph again. |
-| Clock-driven looks | Every 30 seconds while any window watches, because two things depend on the clock alone: mail waiting 30 minutes in an idle pane, and a returned task passing 24 hours. |
+| Clock-driven looks | Every 30 seconds while any window watches, because two things depend on the clock alone: mail waiting 30 minutes in an idle pane, and a working pane that has written nothing for 10 minutes. |
 | Panes in a push | 500 nodes; `panesHidden` counts the rest. |
 | Edges | 100 `message` edges and 100 `sent` edges. |
 | `SendMessage` calls remembered | The last 200, in memory only. |
 | Needs-you items | 50 for each team and 50 for the solo panes. |
-| Text | A waiting-on text 200 characters; a live line 140; an edge's first line 140; a task title 120; a team's goal 300; a pane's name 80, its peer name 80, its branch 120 and its agent id 80; a pane's label 40. All are cut by characters and have control characters and runs of white space turned into single spaces. A label also loses format characters (zero-width and direction marks, the byte order mark, the tag block). |
+| Text | A waiting-on text 200 characters; a live line 140; an edge's first line 140; a team's goal 300; a pane's name 80, its peer name 80, its branch 120 and its agent id 80; a pane's label 40. All are cut by characters and have control characters and runs of white space turned into single spaces. A label also loses format characters (zero-width and direction marks, the byte order mark, the tag block). |
 | `paneSend` text | 16 KiB, one write in progress for each pane. |
 | Helper cap | `max` is 8 for each pane. |
 | Relay scrub cost | A message to a window reached through the relay is decoded and encoded again once for each such window, in `controlClient.write`. A window on this machine is written the bytes as they were. |
@@ -461,35 +445,32 @@ interface: continue, then remember or only this time; nothing runs until then.
   schema, this page and the golden file the tests compare a two-team project
   against, so the change is on purpose.
 
-### Deprecated fields
+### Removed in 2.0
 
-Marked deprecated since API 1.1. **Nothing here is removed.** The canvas Graph view that
-read most of it is gone from the web UI, but the server still sends the fields and
-flockdeck-remote may read some. A field goes only in a change that raises the
-major version and updates the schema, this page and the golden file. `api/catalog.json`
-lists them under `deprecated`, and the schema marks a deprecated field with
-`"deprecated": true`. A client written now should not read them. The scope `field`
-says the field is deprecated; `use` says it stays and one way of using it is
-deprecated; `order` says the items stay and the order the server puts them in is
-deprecated (`kind` of a needs-you item stays).
+Version 2.0 removed the fields that 1.x had marked deprecated, and the task board's.
+Nothing is deprecated now: `api/catalog.json` lists none under `deprecated`, and the
+schema marks no field `"deprecated": true`. A field that comes to be deprecated in 2.x
+is listed there and in a table here, and goes only in a change that raises the major
+version.
 
-| Path | Scope | Since | Use instead |
-| --- | --- | --- | --- |
-| `nodes[].stuck` | field | 1.1 | Work it out from status and since (working with nothing written for ten minutes). The `stuck` needs item stays. |
-| `nodes[].lastOutput` | use | 1.1 | Do not use it to decide a pane is stuck; the field stays. |
-| `nodes[].below` | field | 1.1 | Count the panes under a node from parent and children. |
-| `nodes[].needYou` | field | 1.1 | Count the needs of the panes under a node. |
-| `nodes[].depth` | field | 1.1 | Work it out from parent. |
-| `nodes[].spendPartial` | field | 1.1 | Not shown by the new interface. |
-| `nodes[].spendIncludesPartial` | field | 1.1 | Not shown by the new interface. |
-| `teams[].spendUSD` | field | 1.1 | Sum the nodes' spendUSD. |
-| `teams[].spendPartial` | field | 1.1 | Sum the nodes' spendUSD. |
-| `teams[].spendIncludesPartial` | field | 1.1 | Sum the nodes' spendUSD. |
-| `teams[].caps[].used` | field | 1.1 | Count the open panes under the pane; caps[].max stays. |
-| `teams[].needs` | order | 1.1 | Order the items yourself; the items and their kind stay. |
-| `soloNeeds` | order | 1.1 | Order the items yourself; the items and their kind stay. |
+| Path | What a client does instead |
+| --- | --- |
+| `nodes[].stuck` | Work it out from `status` and `since`, or read the `stuck` needs item, which stays. |
+| `nodes[].below` | Count the panes under a node from `parent` and `children`. |
+| `nodes[].needYou` | Count the needs of the panes under a node. |
+| `nodes[].depth` | Count the parents above the node. |
+| `nodes[].spendPartial`, `nodes[].spendIncludesPartial` | Not sent. A node's `spendUSD` is its own figure. |
+| `teams[].spendUSD`, `teams[].spendPartial`, `teams[].spendIncludesPartial` | Add up the `spendUSD` of the team's nodes. |
+| `teams[].caps[].used` | Count the open panes under the pane from `parent` and `children`. The count misses a helper whose parent in between has closed, which the desk still counts. `caps[].max` stays. |
+| `nodes[].task`, `teams[].taskId`, `boardError` | Gone with the task board. A pane's work is in its `label` and its mail. |
+| `waitingOn.kind` `reviewer` and `task` | Gone with the board. A worker waiting for review is idle. |
+| needs kind `returned`, and the item field `task` | Gone with the board. |
 
-`api/deprecated.md` lists what has to change in the other clients before a field is removed.
+`nodes[].lastOutput`, `teams[].needs` and `soloNeeds` stay as they were. Their
+deprecation ended: `lastOutput` is read for the quiet timer, and the items of a needs
+list come in the order of section 5, which a client may keep or change.
+
+`api/deprecated.md` lists what changed in the other clients.
 
 ## 9a. The relay form: relayTeams
 
@@ -515,12 +496,12 @@ Every field is an enumerated word, an id Flockdeck made (`^[A-Za-z0-9_-]{1,64}$`
 a count, or a label made by the server (`Team 1`, `Worker 2`: the built-in role and
 the pane's place among those of that role). The one free text is `project`, which is
 redacted and cut to one line. `role` is a built-in role id, or `other`. `wait.kind`
-is `user`, `down`, `reviewer`, `task` or `helpers`; `wait.prompt` is `permission` or
+is `user`, `down` or `helpers`; `wait.prompt` is `permission` or
 `question` for a wait on a person; `wait.on` is the first busy helper, for `helpers`.
-A need's `kind` is `permission`, `question`, `returned`, `conflict`, `down`, `setup`
-or `unread`.
+A need's `kind` is `permission`, `question`, `conflict`, `down`, `setup` or
+`unread`.
 
-Not in it: pane names, peer names, labels, goals, live lines, branches, task titles, edge
+Not in it: pane names, peer names, labels, goals, live lines, branches, edge
 texts, the texts of needs and waits, permission and question text, agent names and
 paths. A structured pane has `kind` and `status` and nothing else. The names of
 teams and panes are open: until the user decides they may cross, a pane is "Worker 2".

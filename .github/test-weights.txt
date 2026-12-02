@@ -55,7 +55,6 @@ internal/spend 0.002 0.028 0.011 1.023
 internal/store 0.694 18.934 2.010 2.157
 internal/structured 9.648 10.857 9.995 84.256
 internal/sysproc 0.267 0.157 0.185 1.931
-internal/tasks 0.944 6.590 0.848 2.706
 internal/team 0.037 0.087 0.027 1.096
 internal/testiso 0.031 0.100 0.038 3.055
 internal/testiso/iso 0.614 0.485 0.423 7.463

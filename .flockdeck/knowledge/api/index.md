@@ -10,7 +10,6 @@
 * [POST /hook](hooks-hook.md) - Loopback route where panes report agent lifecycle events; its reply can carry a briefing, a mail notice or an auto-review allow.
 * [POST /peer-name](hooks-peer-name.md) - A pane reports the name other Claude sessions use to address it (flockdeck peer-name).
 * [POST /spawn](hooks-spawn.md) - A pane asks the application to start another agent pane (flockdeck spawn).
-* [POST /task](hooks-task.md) - Task board operations for flockdeck task, selected by an op field.
 * [POST /team, /msg, /inbox](hooks-team-messaging.md) - Roster, send-message and read-inbox routes behind flockdeck team, msg and inbox.
 * [POST /usage](hooks-usage.md) - A pane reports what its agent has spent in tokens and cost, and subscription windows.
 * [HTTP route table](http-routes.md) - Every route registered on the main server mux and which auth each requires.

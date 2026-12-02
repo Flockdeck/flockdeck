@@ -76,9 +76,9 @@ func TestRelayDropsEveryConversationMessage(t *testing.T) {
 func TestRelayDropsTheGraphWhole(t *testing.T) {
 	g := graphMsg{Type: "graph", Root: "/r", Project: "p",
 		Teams: []graphTeamView{{ID: "a", Manager: "a", Members: []string{"a"}, Goal: planted, Caps: []graphCap{},
-			Needs: []team.NeedsItem{{ID: "y", Kind: team.NeedReturned, Pane: "a", Text: planted}}}},
+			Needs: []team.NeedsItem{{ID: "y", Kind: team.NeedDown, Pane: "a", Text: planted}}}},
 		Nodes: []graphNodeView{{GraphNode: team.GraphNode{Pane: "a", WaitingOn: team.WaitingOn{Kind: team.WaitUser, Text: planted}},
-			Name: "n", Live: planted, Task: &graphTaskChip{ID: "t", Title: planted, State: "doing"}}},
+			Name: "n", Live: planted}},
 		Edges: []graphEdge{{Kind: graphEdgeMessage, From: "a", To: "b", Text: planted}},
 		Solo:  []string{}, SoloNeeds: []team.NeedsItem{{ID: "z", Kind: team.NeedAsk, Pane: "b", Text: planted}}}
 	if got := scrubForRemote(mustJSON(t, g)); got != nil {

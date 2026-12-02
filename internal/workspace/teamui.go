@@ -4,19 +4,16 @@ import (
 	"fmt"
 
 	"github.com/jmwri/flockdeck/internal/hooks"
-	"github.com/jmwri/flockdeck/internal/tasks"
 	"github.com/jmwri/flockdeck/internal/team"
 )
 
 // This file is the window's side of the team: what the Team panel reads and does
 // for a project, as the person at the window and not as a pane. The panes' own
-// side is in team.go and tasks.go, and everything here goes through the same
-// functions (runTask, deliver, the board and the inbox store), so the rules,
-// limits and notices are one set.
+// side is in team.go, and everything here goes through the same functions
+// (deliver and the inbox store), so the rules, limits and notices are one set.
 //
-// The person is no pane and has no role. Tasks see them as tasks.UserActor and
-// messages as team.UserSender. Every function here must run on the workspace
-// goroutine.
+// The person is no pane and has no role. Messages see them as
+// team.UserSender. Every function here must run on the workspace goroutine.
 
 // teamRoot resolves the directory the window names to the root of an open
 // project. Empty is the project on screen.
@@ -62,28 +59,6 @@ func (w *Workspace) HelpersBelow(id string) int {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	return w.helpersBelow(id)
-}
-
-// TeamBoard is the task board of the project at root.
-func (w *Workspace) TeamBoard(root string) (*tasks.Board, error) {
-	open, err := w.teamRoot(root)
-	if err != nil {
-		return nil, err
-	}
-	return w.boardOf(open), nil
-}
-
-// UserTask runs one operation of the task board for the project at root as the
-// person at the window. The pane in req is ignored. Who may do what, the limits
-// and the messages sent to the panes are those of the same operation from a pane
-// in the manager role, except that the person is not one of the panes told.
-func (w *Workspace) UserTask(root string, req hooks.TaskRequest) (hooks.TaskResult, error) {
-	open, err := w.teamRoot(root)
-	if err != nil {
-		return hooks.TaskResult{}, err
-	}
-	req.Pane = ""
-	return w.runTask(tasks.UserActor(), w.rosterOf(open, ""), w.boardOf(open), req)
 }
 
 // UserMessage sends a message from the person at the window to a pane, a name or

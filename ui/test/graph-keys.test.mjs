@@ -21,8 +21,8 @@ const dir = join(here, "..", "..", "internal", "server", "testdata", "graph-fixt
 const FIXTURES = [
   "01-six-helpers-one-permission",
   "02-eight-helpers-permission-and-question",
-  "03-nested-helper-question-and-returned-task",
-  "04-eight-helpers-three-waiting",
+  "03-nested-helper-and-question",
+  "04-eight-helpers-two-waiting",
   "05-six-helpers-undelivered-message",
 ];
 const load = (name) => ({ ...JSON.parse(readFileSync(join(dir, name + ".json"), "utf8")), root: "/work/a" });
@@ -44,23 +44,21 @@ function synth({ teams, solo = [], loose = {} }) {
 const model = (msg) => buildGraphModel(msg);
 
 test("the jump goes in the strip's order, not the picture's, and wraps", () => {
-  const m = model(load("04-eight-helpers-three-waiting"));
-  // The strip: notes, build, qa. The boxes: build, notes, qa.
-  assert.equal(nextNeedsYou(m, ""), "160d47b0");
-  assert.equal(nextNeedsYou(m, "160d47b0"), "e8c9aa4e");
-  assert.equal(nextNeedsYou(m, "e8c9aa4e"), "262e0b2b");
-  assert.equal(nextNeedsYou(m, "262e0b2b"), "160d47b0", "past the last is the first");
-  assert.equal(prevNeedsYou(m, ""), "262e0b2b", "from nowhere the previous is the last");
-  assert.equal(prevNeedsYou(m, "262e0b2b"), "e8c9aa4e");
-  assert.equal(prevNeedsYou(m, "e8c9aa4e"), "160d47b0");
-  assert.equal(prevNeedsYou(m, "160d47b0"), "262e0b2b", "before the first is the last");
-  assert.equal(prevNeedsYou(m, "not-a-pane"), "262e0b2b");
+  const m = model(load("04-eight-helpers-two-waiting"));
+  // The strip: notes, build. The boxes: build, notes.
+  assert.equal(nextNeedsYou(m, ""), "d77cb5c9");
+  assert.equal(nextNeedsYou(m, "d77cb5c9"), "30b4ea9a");
+  assert.equal(nextNeedsYou(m, "30b4ea9a"), "d77cb5c9", "past the last is the first");
+  assert.equal(prevNeedsYou(m, ""), "30b4ea9a", "from nowhere the previous is the last");
+  assert.equal(prevNeedsYou(m, "30b4ea9a"), "d77cb5c9");
+  assert.equal(prevNeedsYou(m, "d77cb5c9"), "30b4ea9a", "before the first is the last");
+  assert.equal(prevNeedsYou(m, "not-a-pane"), "30b4ea9a");
 });
 
 test("the jump starts at the first from a pane the strip does not hold", () => {
-  const m = model(load("04-eight-helpers-three-waiting"));
-  assert.equal(nextNeedsYou(m, "d1faf784"), "160d47b0");
-  assert.equal(nextNeedsYou(m, "not-a-pane"), "160d47b0");
+  const m = model(load("04-eight-helpers-two-waiting"));
+  assert.equal(nextNeedsYou(m, "d64b7dc4"), "d77cb5c9");
+  assert.equal(nextNeedsYou(m, "not-a-pane"), "d77cb5c9");
 });
 
 test("a conflict puts both its panes in the jump, each once", () => {
@@ -79,12 +77,12 @@ test("a conflict puts both its panes in the jump, each once", () => {
 });
 
 test("the jump skips an item for a pane that has no box", () => {
-  const g = load("04-eight-helpers-three-waiting");
+  const g = load("04-eight-helpers-two-waiting");
   const needs = g.teams[0].needs.map((n, i) => (i === 0 ? { ...n, pane: "ghost" } : n));
   const m = model({ ...g, teams: [{ ...g.teams[0], needs }, ...g.teams.slice(1)] });
   assert.ok(m.needs.some((n) => n.pane === "ghost"), "the strip still holds the item");
-  assert.equal(nextNeedsYou(m, ""), "e8c9aa4e");
-  assert.equal(nextNeedsYou(m, "262e0b2b"), "e8c9aa4e");
+  assert.equal(nextNeedsYou(m, ""), "30b4ea9a");
+  assert.equal(nextNeedsYou(m, "30b4ea9a"), "30b4ea9a");
 });
 
 test("the jump says nothing when nothing needs the person", () => {
@@ -173,8 +171,8 @@ async function withPage(name, fn, edit) {
 }
 
 test("in the page the next-needs-you key follows the strip and opens each agent's drawer", () =>
-  withPage("04-eight-helpers-three-waiting", async (m) => {
-    for (const want of ["160d47b0", "e8c9aa4e", "262e0b2b", "160d47b0"]) {
+  withPage("04-eight-helpers-two-waiting", async (m) => {
+    for (const want of ["d77cb5c9", "30b4ea9a", "d77cb5c9"]) {
       assert.equal(press(m, "nextNeedsYou").defaultPrevented, true);
       await settle();
       assert.equal(m.landed(), want);
@@ -182,19 +180,19 @@ test("in the page the next-needs-you key follows the strip and opens each agent'
   }));
 
 test("in the page the jump goes on from the open drawer's pane", () =>
-  withPage("04-eight-helpers-three-waiting", async (m) => {
-    m.box("e8c9aa4e").click();
+  withPage("04-eight-helpers-two-waiting", async (m) => {
+    m.box("d77cb5c9").click();
     await settle();
     assert.ok(m.drawer());
     m.drawer().focus();
     press(m, "nextNeedsYou");
     await settle();
-    assert.equal(m.landed(), "262e0b2b", "the next after build, the open pane");
+    assert.equal(m.landed(), "30b4ea9a", "the next after notes, the open pane");
   }));
 
 test("in the page the previous key walks the strip the other way and wraps", () =>
-  withPage("04-eight-helpers-three-waiting", async (m) => {
-    for (const want of ["262e0b2b", "e8c9aa4e", "160d47b0", "262e0b2b"]) {
+  withPage("04-eight-helpers-two-waiting", async (m) => {
+    for (const want of ["30b4ea9a", "d77cb5c9", "30b4ea9a"]) {
       assert.equal(press(m, "prevNeedsYou").defaultPrevented, true);
       await settle();
       assert.equal(m.landed(), want);
@@ -202,24 +200,24 @@ test("in the page the previous key walks the strip the other way and wraps", () 
   }));
 
 test("in the page the manager-bar key takes the keyboard to the bar's box", () =>
-  withPage("04-eight-helpers-three-waiting", async (m) => {
-    m.box("d1faf784").focus();
+  withPage("04-eight-helpers-two-waiting", async (m) => {
+    m.box("d64b7dc4").focus();
     assert.equal(press(m, "managerBar").defaultPrevented, true);
     await settle();
     assert.equal(m.active(), m.container.find(".mbar-input"));
   }));
 
 test("with nothing that needs the person the jump leaves the keyboard where it is", () =>
-  withPage("03-nested-helper-question-and-returned-task", async (m) => {
-    m.box("025b0446").focus();
+  withPage("03-nested-helper-and-question", async (m) => {
+    m.box("6b562b31").focus();
     press(m, "nextNeedsYou");
     await settle();
-    assert.equal(m.activePane(), "025b0446");
+    assert.equal(m.activePane(), "6b562b31");
   }, (g) => ({ ...g, teams: g.teams.map((t) => ({ ...t, needs: [] })) })));
 
 test("when the project can no longer be read the jump does nothing", () =>
-  withPage("04-eight-helpers-three-waiting", async (m) => {
-    m.box("d1faf784").focus();
+  withPage("04-eight-helpers-two-waiting", async (m) => {
+    m.box("d64b7dc4").focus();
     m.ws().frame({ type: "teamGone", root: "/work/a", error: "gone" });
     await settle();
     press(m, "nextNeedsYou");
@@ -228,7 +226,7 @@ test("when the project can no longer be read the jump does nothing", () =>
   }));
 
 test("both graph actions are in the palette, and running one from it works", () =>
-  withPage("04-eight-helpers-three-waiting", async (m) => {
+  withPage("04-eight-helpers-two-waiting", async (m) => {
     press(m, "palette");
     await settle();
     const row = (id) => m.container.findAll("li").find((e) => e.getAttribute("data-action") === id);
@@ -237,21 +235,21 @@ test("both graph actions are in the palette, and running one from it works", () 
     assert.equal(row("nextNeedsYou").getAttribute("aria-disabled"), null);
     row("nextNeedsYou").click();
     await settle();
-    assert.equal(m.landed(), "160d47b0", "running it from the palette did not go to the first agent that needs you");
+    assert.equal(m.landed(), "d77cb5c9", "running it from the palette did not go to the first agent that needs you");
   }));
 
 test("an action chosen from the palette runs once: opening and closing the palette again does not run it again", () =>
-  withPage("04-eight-helpers-three-waiting", async (m) => {
+  withPage("04-eight-helpers-two-waiting", async (m) => {
     const row = (id) => m.container.findAll("li").find((e) => e.getAttribute("data-action") === id);
     press(m, "palette");
     await settle();
     row("nextNeedsYou").click();
     await settle();
-    assert.equal(m.landed(), "160d47b0");
-    m.box("d1faf784").focus();
+    assert.equal(m.landed(), "d77cb5c9");
+    m.box("d64b7dc4").focus();
     press(m, "palette");
     await settle();
     m.active().keydown("Escape");
     await settle();
-    assert.equal(m.activePane(), "d1faf784", "closing the palette ran the earlier choice again");
+    assert.equal(m.activePane(), "d64b7dc4", "closing the palette ran the earlier choice again");
   }));

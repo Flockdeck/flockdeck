@@ -26,7 +26,7 @@ import (
 // no text anyone typed and no text an agent wrote. Every field is an enumerated
 // word, an id Flockdeck made, a count, or an opaque label made here. The one free
 // text is the project's name, which is redacted and cut. The pane names, the peer
-// names, the goals, the live lines, the branches, the task titles, the message
+// names, the goals, the live lines, the branches, the message
 // texts, the permission and question texts and the paths of the graph are not
 // in it, and neither is any detail of a structured pane beyond its kind and
 // status.
@@ -119,11 +119,11 @@ var (
 	// relayActivities are workspace.Activity's words.
 	relayActivities  = map[string]bool{"waiting": true, "blocked": true, "working": true, "idle": true, "starting": true, "exited": true, "failed": true}
 	relayKinds       = map[string]bool{graphKindTerminal: true, graphKindStructured: true}
-	relayWaitKinds   = map[string]bool{team.WaitUser: true, team.WaitDown: true, team.WaitReviewer: true, team.WaitTask: true, team.WaitHelpers: true}
+	relayWaitKinds   = map[string]bool{team.WaitUser: true, team.WaitDown: true, team.WaitHelpers: true}
 	relayTeamPrompts = map[string]bool{"permission": true, "question": true}
 	// relayNeedKinds maps the kinds of team.NeedsItem to the words a phone is told.
 	relayNeedKinds = map[string]string{
-		team.NeedPermission: "permission", team.NeedAsk: "question", team.NeedReturned: "returned",
+		team.NeedPermission: "permission", team.NeedAsk: "question",
 		team.NeedConflict: "conflict", team.NeedDown: "down", team.NeedSetup: "setup", team.NeedStaleUnread: "unread",
 	}
 	// relayIDRe is what an id Flockdeck made looks like. A pane id that is not
@@ -177,8 +177,21 @@ func relayProjectFromGraph(g graphMsg) relayTeamProject {
 	}
 	p.SoloNeeds = note(g.SoloNeeds)
 	p.Solo = append(p.Solo, g.Solo...)
+	// A pane's depth is how many parents are above it: 0 for a root and for a
+	// pane in no team. The graph no longer carries it, so it is counted here.
+	parentOf := make(map[string]string, len(g.Nodes))
 	for _, n := range g.Nodes {
-		rp := relayPane{ID: n.Pane, Parent: n.Parent, Depth: n.Depth, Team: n.Team, Kind: n.Kind, Status: n.Status}
+		parentOf[n.Pane] = n.Parent
+	}
+	depthOf := func(pane string) int {
+		d := 0
+		for cur := parentOf[pane]; cur != "" && d <= 64; cur = parentOf[cur] {
+			d++
+		}
+		return d
+	}
+	for _, n := range g.Nodes {
+		rp := relayPane{ID: n.Pane, Parent: n.Parent, Depth: depthOf(n.Pane), Team: n.Team, Kind: n.Kind, Status: n.Status}
 		if n.Kind != graphKindStructured {
 			rp.Shell, rp.Role, rp.Activity, rp.Unread = n.Shell, n.Role, n.Activity, n.Unread
 			if k := n.WaitingOn.Kind; k != "" && k != team.WaitNone {

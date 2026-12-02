@@ -25,7 +25,7 @@ A role is not an agent. The agent and model it names are used only when a spawn 
 
 | Id | Worktree | Notes |
 |---|---|---|
-| `manager` | main | Plain; spawns planner, worker, reviewer, tester, docs. Breaks work into board tasks and starts helpers; does not edit code |
+| `manager` | main | Plain; spawns planner, worker, reviewer, tester, docs. Breaks work into a list of its own and starts helpers; does not edit code |
 | `planner` | readonly | Writes steps; changes nothing |
 | `worker` | own | Carries out one task on a branch |
 | `reviewer` | readonly | Reports problems; does not edit |

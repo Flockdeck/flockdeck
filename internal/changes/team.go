@@ -13,8 +13,6 @@ const readers = 4
 type PaneRef struct {
 	ID  string
 	Cwd string
-	// TaskID is the task the pane works on, from the board, or empty.
-	TaskID string
 }
 
 // ReadTeam reads the checkouts of a project's panes, in the order given, a few at
@@ -32,7 +30,6 @@ func ReadTeam(ctx context.Context, root, project string, panes []PaneRef, rev in
 		go func() {
 			defer func() { <-sem; wg.Done() }()
 			b, common := read(ctx, p.ID, p.Cwd, MaxFiles)
-			b.TaskID = p.TaskID
 			t.Branches[i], commons[i] = b, common
 		}()
 	}

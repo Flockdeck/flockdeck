@@ -9,8 +9,9 @@ import (
 	"github.com/jmwri/flockdeck/internal/team"
 )
 
-// Nothing deprecated is removed: the old Graph view reads most of it for one more
-// release. These tests keep the table, the schema, the page and the push in step.
+// A deprecation stays in the push until the next major version. These tests keep
+// the table, the schema, the page and the push in step. The table is empty in
+// 2.0, which removed everything 1.x had deprecated.
 
 // schemaSpot is where the schema describes a deprecated path: a definition and a
 // property, or the top level when def is empty.
@@ -76,22 +77,30 @@ func TestSchemaMarksTheDeprecatedFields(t *testing.T) {
 	}
 }
 
-// Every deprecated path is still in a push that has the field set.
-func TestDeprecatedFieldsAreStillSent(t *testing.T) {
+// removedGraphPaths are the fields API 2.0 took out of the graph push: the ten
+// that 1.1 deprecated, and the board's.
+var removedGraphPaths = []string{
+	"nodes[].stuck", "nodes[].below", "nodes[].needYou", "nodes[].depth", "nodes[].spendPartial", "nodes[].spendIncludesPartial",
+	"teams[].spendUSD", "teams[].spendPartial", "teams[].spendIncludesPartial", "teams[].caps[].used",
+	"nodes[].task", "teams[].taskId", "boardError",
+}
+
+// A push with everything set that can be set carries none of the removed paths.
+// What stays (lastOutput, needs, soloNeeds) is still there, so an empty message
+// does not pass for a clean one.
+func TestRemovedGraphFieldsAreNotSent(t *testing.T) {
 	item := team.NeedsItem{ID: "ask:p1", Kind: team.NeedAsk, Pane: "p1"}
 	msg := graphMsg{
 		Type: "graph", Root: "/r", Project: "r",
 		Teams: []graphTeamView{{
-			ID: "p1", Manager: "p1", Members: []string{"p1"},
-			SpendUSD: 1, SpendPartial: true, SpendIncludesPartial: true,
-			Caps:  []graphCap{{Pane: "p1", Used: 1, Max: 8}},
+			ID: "p1", Manager: "p1", Members: []string{"p1"}, Goal: "g", Started: "2026-10-21T09:00:00Z",
+			Caps:  []graphCap{{Pane: "p1", Max: 8}},
 			Needs: []team.NeedsItem{item},
 		}},
 		Nodes: []graphNodeView{{
-			GraphNode: team.GraphNode{Pane: "p1", Depth: 1},
-			Kind:      "terminal", Name: "n", Status: "working", Activity: "working",
-			SpendPartial: true, SpendIncludesPartial: true,
-			LastOutput: "2026-10-21T09:00:00Z", Stuck: true, Below: 1, NeedYou: 1,
+			GraphNode: team.GraphNode{Pane: "p1", Parent: "p0", Children: []string{"p2"}, Team: "p1"},
+			Kind:      "terminal", Name: "n", Status: "working", Activity: "working", SpendUSD: 1,
+			LastOutput: "2026-10-21T09:00:00Z",
 		}},
 		SoloNeeds: []team.NeedsItem{item},
 	}
@@ -103,9 +112,14 @@ func TestDeprecatedFieldsAreStillSent(t *testing.T) {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range deprecatedFields {
-		if !hasPath(v, strings.Split(f.Path, ".")) {
-			t.Errorf("%s is deprecated and is no longer sent: %s", f.Path, raw)
+	for _, kept := range []string{"nodes[].lastOutput", "nodes[].spendUSD", "teams[].needs", "soloNeeds", "teams[].caps[].max"} {
+		if !hasPath(v, strings.Split(kept, ".")) {
+			t.Errorf("%s is not sent: %s", kept, raw)
+		}
+	}
+	for _, gone := range removedGraphPaths {
+		if hasPath(v, strings.Split(gone, ".")) {
+			t.Errorf("%s was removed in 2.0 and is sent: %s", gone, raw)
 		}
 	}
 }

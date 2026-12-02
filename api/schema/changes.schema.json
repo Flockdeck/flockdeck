@@ -609,11 +609,6 @@
         "lastCommit": {
           "$ref": "#/$defs/lastCommit"
         },
-        "taskId": {
-          "type": "string",
-          "pattern": "^T[0-9]+$",
-          "description": "The task the pane works on, from the board. Absent for none."
-        },
         "pr": {
           "$ref": "#/$defs/pr"
         },

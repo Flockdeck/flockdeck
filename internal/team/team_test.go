@@ -637,9 +637,6 @@ func TestAMembersLabelPrefersWhatItIsCalledForItsWork(t *testing.T) {
 	if got := m.Label(); got != "api" {
 		t.Errorf("Label with neither = %q, want the pane name", got)
 	}
-	if got := paneLabel(GraphPane{ID: "p1", Name: "api", Peer: "worker-3", Label: "limiter PR"}); got != "limiter PR" {
-		t.Errorf("paneLabel = %q", got)
-	}
 }
 
 func TestPaneLabelTextDropsFormatCharacters(t *testing.T) {

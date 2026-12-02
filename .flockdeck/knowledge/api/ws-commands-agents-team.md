@@ -21,7 +21,7 @@ Part of [/ws/control](/api/ws-control.md). All `accessFull`.
 | Pane info | `paneInfo`, `findPane` (`text`) | `paneInfo`, `paneMatches` | `paneinfo.go` |
 | Recording | `recordPane` (`recording`, `confirmed`), `exportTranscript`, `revealTranscript`, `openRecordings` | notices | `recording.go` |
 | Reveal | `revealPane` (`root`, `node` = tab id, `id` = pane) | focuses the pane in its current tab; notice if the pane is gone | `agents.go` |
-| Team graph | `teamSnapshot`, `teamWatch`, `teamUnwatch`, `taskList`, `taskGet`, `taskAdd`, `taskAssign`, `taskStatus`, `taskNote`, `taskBranch`, `taskPrune`, `msgList`, `msgSend`, `msgSeen`, `teamClose` | `team`, `tasks`, `messages`, `teamResult` | `teamui.go` |
+| Team graph | `teamSnapshot`, `teamWatch`, `teamUnwatch`, `msgList`, `msgSend`, `msgSeen`, `teamClose` | `team`, `messages`, `teamResult` | `teamui.go` |
 
 Notes:
 

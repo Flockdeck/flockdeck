@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -34,26 +33,21 @@ var fxNow = time.Date(2026, 10, 21, 9, 0, 0, 0, time.UTC)
 
 // A helper's state, as the week-10 test names them.
 const (
-	fxWorking   = "working"          // mid-turn, editing
-	fxIdle      = "idle"             // finished its turn, nothing owed
-	fxExited    = "exited"           // process ended cleanly
-	fxCrashed   = "crashed"          // process ended with exit code 2
-	fxPerm      = "permission"       // waiting on the person to allow a command
-	fxAsk       = "question"         // waiting on the person's answer
-	fxReturned  = "returned"         // task came back from review with a note
-	fxInReview  = "waiting-reviewer" // task in review, waiting on a reviewer
-	fxBlocked   = "blocked-task"     // task blocked, with a note saying why
+	fxWorking   = "working"    // mid-turn, editing
+	fxIdle      = "idle"       // finished its turn, nothing owed
+	fxExited    = "exited"     // process ended cleanly
+	fxCrashed   = "crashed"    // process ended with exit code 2
+	fxPerm      = "permission" // waiting on the person to allow a command
+	fxAsk       = "question"   // waiting on the person's answer
 	fxManagerID = "manager"
 )
 
 // fxHelper is one helper of a fixture.
 type fxHelper struct {
 	name, parent, state string
-	// text is the command for fxPerm, the question for fxAsk, the note for
-	// fxReturned and fxBlocked, and the tool detail for fxWorking.
+	// text is the command for fxPerm, the question for fxAsk, and the tool detail
+	// for fxWorking.
 	text string
-	// task is the title of the task the helper owns, for the states that have one.
-	task string
 	// since is how many minutes ago the status began.
 	since int
 	// agent is the agent kind; empty means claude.
@@ -113,8 +107,8 @@ var graphFixtureSpecs = []fxSpec{
 			{name: "tax", state: fxPerm, text: "go test ./tax/... -run TestRounding -count=1", since: 4},
 			{name: "docs", state: fxIdle, since: 11},
 			{name: "migrate", state: fxExited, since: 30},
-			{name: "api", state: fxInReview, task: "Add the totals endpoint", since: 9},
-			{name: "search", state: fxBlocked, task: "Index the new fields", text: "needs the staging index, which only the person can create", since: 16},
+			{name: "api", state: fxIdle, since: 9},
+			{name: "search", state: fxIdle, since: 16},
 		},
 		conflict: &fxConflict{a: "cart", b: "tax", paths: []string{"cart/total.go"}},
 		expect: []fxExpect{
@@ -132,8 +126,8 @@ var graphFixtureSpecs = []fxSpec{
 			{name: "reports", state: fxWorking, text: "Bash go build ./...", since: 1},
 			{name: "webhooks", state: fxIdle, since: 14},
 			{name: "fixtures", state: fxCrashed, since: 25},
-			{name: "emails", state: fxInReview, task: "Receipt email copy", since: 6},
-			{name: "retries", state: fxBlocked, task: "Retry failed charges", text: "waiting on the payment sandbox keys", since: 20},
+			{name: "emails", state: fxIdle, since: 6},
+			{name: "retries", state: fxIdle, since: 20},
 		},
 		expect: []fxExpect{
 			{"backfill", "ask", "asks: Backfill invoices older than 2024, or leave them as they are?"},
@@ -142,39 +136,37 @@ var graphFixtureSpecs = []fxSpec{
 		},
 	},
 	{
-		name:        "03-nested-helper-question-and-returned-task",
-		description: "Seven helpers on a search feature, one of them with a helper of its own. One asks a question and one has a task back from review.",
+		name:        "03-nested-helper-and-question",
+		description: "Seven helpers on a search feature, one of them with a helper of its own. One asks a question.",
 		helpers: []fxHelper{
 			{name: "indexer", state: fxWorking, text: "Edit search/index.go", since: 2},
 			{name: "shards", parent: "indexer", state: fxWorking, text: "Bash go test ./search/shard", since: 1},
 			{name: "ranking", state: fxAsk, text: "Boost exact title matches over body matches?", since: 5},
-			{name: "ui", state: fxReturned, task: "Result list keyboard focus", text: "Focus is lost after a page change. Please fix before it goes in.", since: 12},
+			{name: "ui", state: fxWorking, text: "Edit search/results.go", since: 12},
 			{name: "analytics", state: fxIdle, since: 18},
 			{name: "synonyms", state: fxExited, since: 40},
-			{name: "perf", state: fxInReview, task: "Cut query latency", since: 8},
+			{name: "perf", state: fxIdle, since: 8},
 		},
 		expect: []fxExpect{
 			{"ranking", "ask", "asks: Boost exact title matches over body matches?"},
-			{"ui", "returned", "task returned from review: Focus is lost after a page change. Please fix before it goes in."},
 		},
 	},
 	{
-		name:        "04-eight-helpers-three-waiting",
-		description: "Eight helpers on a release. One asks to run a command, one asks a question and one has a task back from review. Three need the person but only two are waiting: the one with the returned task (qa) is working, so the tiled page marks two panes and the graph lists three.",
+		name:        "04-eight-helpers-two-waiting",
+		description: "Eight helpers on a release. One asks to run a command and one asks a question. The other six are working, idle or exited.",
 		helpers: []fxHelper{
 			{name: "build", state: fxPerm, text: "git push origin release/2.4", since: 2},
 			{name: "notes", state: fxAsk, text: "Name the breaking change in the headline?", since: 10},
-			{name: "qa", state: fxReturned, task: "Smoke test the installer", text: "The installer fails on a path with a space. Reproduce and fix.", since: 15},
+			{name: "qa", state: fxWorking, text: "Bash go test ./installer", since: 15},
 			{name: "deps", state: fxWorking, text: "Edit go.mod", since: 1},
 			{name: "site", state: fxWorking, text: "Edit docs/download.md", since: 3},
-			{name: "signing", state: fxBlocked, task: "Sign the Windows build", text: "the signing certificate has not arrived", since: 45},
+			{name: "signing", state: fxIdle, since: 45},
 			{name: "changelog", state: fxIdle, since: 22},
 			{name: "old-branch", state: fxExited, since: 90},
 		},
 		expect: []fxExpect{
 			{"build", "permission", "asks to run git push origin release/2.4"},
 			{"notes", "ask", "asks: Name the breaking change in the headline?"},
-			{"qa", "returned", "task returned from review: The installer fails on a path with a space. Reproduce and fix."},
 		},
 	},
 	{
@@ -183,10 +175,10 @@ var graphFixtureSpecs = []fxSpec{
 		helpers: []fxHelper{
 			{name: "forms", state: fxAsk, text: "Make the phone number optional?", since: 6},
 			{name: "copy", state: fxWorking, text: "Edit onboarding/welcome.md", since: 2},
-			{name: "auth", state: fxInReview, task: "Magic link sign-in", since: 13},
+			{name: "auth", state: fxIdle, since: 13},
 			{name: "tests", state: fxIdle, since: 9},
 			{name: "icons", state: fxExited, since: 35},
-			{name: "i18n", state: fxBlocked, task: "Extract the new strings", text: "waiting on the translation vendor's key format", since: 25},
+			{name: "i18n", state: fxIdle, since: 25},
 		},
 		message:     &fxMessage{from: "tests", text: "The sign-up form submits twice on a slow connection. Needs a decision before I write the fix.", minutesAgo: 45},
 		managerIdle: true,
@@ -197,13 +189,13 @@ var graphFixtureSpecs = []fxSpec{
 	},
 	{
 		name:        "06-rate-limiting-tree-home",
-		description: "The prototype's team \"rate limiting\": a manager and an api lead with tests and bench nested under it, eight helpers in all (the cap). The lead asks to run a command, ci asks a question, api and cfg change the same file, and lint ended in error. cdx has written nothing for twelve minutes while working, which is a quiet stuck item. The nodes carry the per-node figures: spend, last output, undelivered messages and the rollups below and needYou. The prototype's docs helper is left out to stay at the cap, and its cdx is stuck at seven minutes where the real rule waits for ten.",
+		description: "The prototype's team \"rate limiting\": a manager and an api lead with tests and bench nested under it, eight helpers in all (the cap). The lead asks to run a command, ci asks a question, api and cfg change the same file, and lint ended in error. cdx has written nothing for twelve minutes while working, which is a quiet stuck item. The nodes carry the per-node figures: spend, last output and undelivered messages. The prototype's docs helper is left out to stay at the cap, and its cdx is stuck at seven minutes where the real rule waits for ten.",
 		helpers: []fxHelper{
 			{name: "api", state: fxPerm, text: "go test ./... -race -count=1", since: 2, usd: 3.82},
 			{name: "tests", parent: "api", state: fxWorking, text: "Write limiter_test.go", since: 4, usd: 0.73, lastOut: 1},
 			{name: "bench", parent: "api", state: fxWorking, text: "Bash go test -bench Limiter ./mw", since: 1, usd: 0.3, lastOut: 1},
 			{name: "ci", state: fxAsk, text: "T2 came back with \"races on map\". Send it back a third time, or try a different approach?", since: 9, usd: 2.4},
-			{name: "cfg", state: fxInReview, task: "Config flags", since: 3, usd: 1.35},
+			{name: "cfg", state: fxIdle, since: 3, usd: 1.35},
 			{name: "rev", state: fxWorking, text: "Read diff, 2 files", since: 1, usd: 0.9, lastOut: 1},
 			{name: "cdx", state: fxWorking, text: "Bash go build ./store/...", since: 7, usd: 1.5, agent: "codex", lastOut: 12},
 			{name: "lint", state: fxCrashed, since: 6, usd: 0.4},
@@ -231,11 +223,7 @@ func buildGraphFixture(spec fxSpec) graphMsg {
 		panes[0].Status, panes[0].Activity = "idle", "idle"
 	}
 	byName := map[string]string{}
-	var tasks []team.GraphTask
-	var moves []team.TaskMove
-	chips := map[string]graphTaskChip{}
 	live := map[string]string{}
-	taskN := 0
 
 	for _, h := range spec.helpers {
 		id := fxID(spec, h.name)
@@ -254,16 +242,6 @@ func buildGraphFixture(spec fxSpec) graphMsg {
 		if h.lastOut > 0 {
 			p.LastOutput = fxNow.Add(-time.Duration(h.lastOut) * time.Minute)
 		}
-		addTask := func(state string) {
-			taskN++
-			tid := fmt.Sprintf("T%d", taskN)
-			tasks = append(tasks, team.GraphTask{ID: tid, State: state, OwnerRole: "worker", OwnerPane: id,
-				ReviewerRole: map[bool]string{true: "reviewer"}[state == "in-review"], Title: h.task, LastNote: h.text})
-			chips[id] = graphTaskChip{ID: tid, Title: h.task, State: state}
-			if state == "in-progress" {
-				moves = append(moves, team.TaskMove{Task: tid, From: "in-review", To: "in-progress", Time: since, Note: h.text})
-			}
-		}
 		switch h.state {
 		case fxWorking:
 			p.Status, p.Activity = "working", "working"
@@ -279,14 +257,6 @@ func buildGraphFixture(spec fxSpec) graphMsg {
 		case fxAsk:
 			p.Status, p.Activity = "waiting", "waiting"
 			p.HasPrompt, p.PromptKind, p.PromptText = true, team.PromptAsk, h.text
-		case fxReturned:
-			p.Status, p.Activity = "working", "working"
-			live[id] = "Reading the review note"
-			addTask("in-progress")
-		case fxInReview:
-			addTask("in-review")
-		case fxBlocked:
-			addTask("blocked")
 		}
 		panes = append(panes, p)
 	}
@@ -303,18 +273,17 @@ func buildGraphFixture(spec fxSpec) graphMsg {
 		}
 	}
 
-	graph := team.BuildGraph(panes, tasks)
+	graph := team.BuildGraph(panes)
 	var conflicts []team.PaneConflict
 	if c := spec.conflict; c != nil {
 		conflicts = append(conflicts, team.PaneConflict{A: fxID(spec, c.a), B: fxID(spec, c.b), Paths: c.paths, Since: fxNow.Add(-12 * time.Minute)})
 	}
-	needs := team.NeedsYou(graph, panes, tasks, conflicts, moves, fxNow)
+	needs := team.NeedsYou(graph, panes, conflicts, fxNow)
 	pane := map[string]team.GraphPane{}
 	for _, p := range panes {
 		pane[p.ID] = p
 	}
 
-	stuck, below := graphRollup(graph, needs)
 	usd := map[string]float64{}
 	priced := false
 	for _, h := range spec.helpers {
@@ -327,18 +296,13 @@ func buildGraphFixture(spec fxSpec) graphMsg {
 		g := pane[n.Pane]
 		nv := graphNodeView{GraphNode: n, Kind: graphKindTerminal, Name: g.Name, Role: g.Role, Agent: g.Agent,
 			Status: g.Status, Activity: g.Activity, Since: g.StatusSince.Format(time.RFC3339), Live: live[n.Pane],
-			Branch: "work/" + g.Name, Unread: g.Unread, SpendUSD: usd[n.Pane], Stuck: stuck[n.Pane]}
-		nv.Below, nv.NeedYou = below(n.Pane)
+			Branch: "work/" + g.Name, Unread: g.Unread, SpendUSD: usd[n.Pane]}
 		if !g.LastOutput.IsZero() {
 			nv.LastOutput = g.LastOutput.Format(time.RFC3339)
 		}
 		if n.Pane == mgr {
 			nv.Branch = "main"
 			nv.Live = ""
-		}
-		if c, ok := chips[n.Pane]; ok {
-			c := c
-			nv.Task = &c
 		}
 		out.Nodes = append(out.Nodes, nv)
 		if n.Parent != "" {
@@ -364,19 +328,14 @@ func buildGraphFixture(spec fxSpec) graphMsg {
 
 	tm := graph.Teams[0]
 	tv := graphTeamView{ID: tm.ID, Manager: mgr, Members: tm.Members, Goal: "Ship " + spec.name,
-		Started: fxNow.Add(-2 * time.Hour).Format(time.RFC3339), SpendUSD: 3.5 + float64(len(spec.helpers))*0.75,
-		Caps: []graphCap{{Pane: mgr, Used: len(spec.helpers), Max: workspace.MaxHelpers}}, Needs: []team.NeedsItem{}}
+		Started: fxNow.Add(-2 * time.Hour).Format(time.RFC3339),
+		Caps:    []graphCap{{Pane: mgr, Max: workspace.MaxHelpers}}, Needs: []team.NeedsItem{}}
 	for _, n := range graph.Nodes {
 		if n.Pane != mgr && len(n.Children) > 0 {
-			tv.Caps = append(tv.Caps, graphCap{Pane: n.Pane, Used: len(n.Children), Max: workspace.MaxHelpers})
+			tv.Caps = append(tv.Caps, graphCap{Pane: n.Pane, Max: workspace.MaxHelpers})
 		}
 	}
 	if priced {
-		tv.SpendUSD = 6.1
-		for _, v := range usd {
-			tv.SpendUSD += v
-		}
-		tv.SpendUSD = math.Round(tv.SpendUSD*100) / 100
 		for i := range out.Nodes {
 			if out.Nodes[i].Pane == mgr {
 				out.Nodes[i].SpendUSD = 6.1
@@ -445,10 +404,6 @@ func fxOtherState(h fxHelper) string {
 		return "exited cleanly"
 	case fxCrashed:
 		return "exited with code 2"
-	case fxInReview:
-		return "idle, its task \"" + h.task + "\" is in review and waits on a reviewer"
-	case fxBlocked:
-		return "idle, its task \"" + h.task + "\" is blocked: " + h.text
 	}
 	return h.state
 }
@@ -486,14 +441,14 @@ func TestGraphFixturesMatchTheSchemaAndTheirAnswers(t *testing.T) {
 			if len(g.Teams) != 1 || len(g.Teams[0].Members) != len(spec.helpers)+1 || len(g.Solo) != 0 {
 				t.Fatalf("teams %+v, solo %v", g.Teams, g.Solo)
 			}
-			if c := g.Teams[0].Caps[0]; c.Used != len(spec.helpers) || c.Max != workspace.MaxHelpers {
+			if c := g.Teams[0].Caps[0]; c.Max != workspace.MaxHelpers {
 				t.Errorf("manager cap %+v", c)
 			}
-			// One to three helpers wait on the person for a prompt or a returned task;
-			// the key may add down, conflict and stale-unread items.
+			// One to three helpers wait on the person for a prompt; the key may add
+			// down, conflict and stale-unread items.
 			waiters := 0
 			for _, e := range spec.expect {
-				if e.kind == "permission" || e.kind == "ask" || e.kind == "returned" {
+				if e.kind == "permission" || e.kind == "ask" {
 					waiters++
 				}
 			}
@@ -551,14 +506,6 @@ func TestGraphFixturesMatchTheSchemaAndTheirAnswers(t *testing.T) {
 			for _, h := range spec.helpers {
 				n, _ := g.node(fxID(spec, h.name))
 				switch h.state {
-				case fxInReview:
-					if n.WaitingOn.Kind != team.WaitReviewer || n.Task == nil || n.WaitingOn.Ref != n.Task.ID || !strings.Contains(n.WaitingOn.Text, "in review") {
-						t.Errorf("%s waits on %+v", h.name, n.WaitingOn)
-					}
-				case fxBlocked:
-					if n.WaitingOn.Kind != team.WaitTask || n.WaitingOn.Text != h.text {
-						t.Errorf("%s waits on %+v, want its task note", h.name, n.WaitingOn)
-					}
 				case fxCrashed:
 					if n.WaitingOn.Kind != team.WaitDown {
 						t.Errorf("%s waits on %+v", h.name, n.WaitingOn)
@@ -584,8 +531,8 @@ func TestGraphFixturesMatchTheSchemaAndTheirAnswers(t *testing.T) {
 	}
 	// Between them the fixtures cover every state the test names.
 	for _, k := range []string{"helper:" + fxWorking, "helper:" + fxIdle, "helper:" + fxExited, "helper:" + fxCrashed, "helper:" + fxPerm,
-		"helper:" + fxAsk, "helper:" + fxReturned, "helper:" + fxInReview, "helper:" + fxBlocked,
-		team.WaitUser, team.WaitDown, team.WaitReviewer, team.WaitTask, "nested", "message", "need:conflict", "need:stale-unread", "need:down", "need:returned", "need:permission", "need:ask"} {
+		"helper:" + fxAsk,
+		team.WaitUser, team.WaitDown, "nested", "message", "need:conflict", "need:stale-unread", "need:down", "need:permission", "need:ask"} {
 		if !seen[k] {
 			t.Errorf("no fixture has %s", k)
 		}

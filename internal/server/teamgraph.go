@@ -11,7 +11,6 @@ import (
 
 	"github.com/jmwri/flockdeck/internal/session"
 	"github.com/jmwri/flockdeck/internal/spend"
-	"github.com/jmwri/flockdeck/internal/tasks"
 	"github.com/jmwri/flockdeck/internal/team"
 	"github.com/jmwri/flockdeck/internal/workspace"
 )
@@ -56,13 +55,6 @@ const (
 	graphKindStructured = string(workspace.TransportStructured)
 )
 
-// graphTaskChip is the task a node names as its current one.
-type graphTaskChip struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	State string `json:"state"`
-}
-
 // graphNodeView is one pane in the graph: the derived placement and waiting-on
 // from team.BuildGraph, with the facts a node draws.
 type graphNodeView struct {
@@ -85,24 +77,20 @@ type graphNodeView struct {
 	// characters. With none, a pane that is not working shows its latest reply;
 	// a working pane (background work still running counts) shows none, as the
 	// reply is the previous turn.
-	Live      string         `json:"live,omitempty"`
-	Branch    string         `json:"branch,omitempty"`
-	Dirty     int            `json:"dirty,omitempty"`
-	Untracked int            `json:"untracked,omitempty"`
-	Ahead     int            `json:"ahead,omitempty"`
-	Behind    int            `json:"behind,omitempty"`
-	Task      *graphTaskChip `json:"task,omitempty"`
-	Unread    int            `json:"unread,omitempty"`
+	Live      string `json:"live,omitempty"`
+	Branch    string `json:"branch,omitempty"`
+	Dirty     int    `json:"dirty,omitempty"`
+	Untracked int    `json:"untracked,omitempty"`
+	Ahead     int    `json:"ahead,omitempty"`
+	Behind    int    `json:"behind,omitempty"`
+	Unread    int    `json:"unread,omitempty"`
 	// AutoReview says the pane's tool calls are put to auto-review, and
 	// AutoApproved how many that let through unasked.
 	AutoReview   bool `json:"autoReview,omitempty"`
 	AutoApproved int  `json:"autoApproved,omitempty"`
-	// SpendUSD is this pane's own estimated spend, and SpendPartial says it has
-	// run and reported no priced figure, so the number is a floor. SpendIncludes
-	// Partial says it reports its spend in part (see graphTeamView).
-	SpendUSD             float64 `json:"spendUSD,omitempty"`
-	SpendPartial         bool    `json:"spendPartial,omitempty"`
-	SpendIncludesPartial bool    `json:"spendIncludesPartial,omitempty"`
+	// SpendUSD is this pane's own estimated spend. It is left out for a pane that
+	// reports no priced figure.
+	SpendUSD float64 `json:"spendUSD,omitempty"`
 	// Undelivered is how many messages this pane sent to another pane of the
 	// project that have not been told to their pane yet. It counts every such
 	// message, not only the newest maxGraphEdges the edges list.
@@ -111,20 +99,12 @@ type graphNodeView struct {
 	// RFC 3339. Absent for a structured pane, which has no byte stream, and for a
 	// pane that has not written.
 	LastOutput string `json:"lastOutput,omitempty"`
-	// Stuck says the pane is working and has written nothing for team.StuckAfter:
-	// the pane's own flag for the quiet item of that kind.
-	Stuck bool `json:"stuck,omitempty"`
-	// Below counts the panes under this one (children, their children and so on),
-	// and NeedYou how many of them are waiting on the person. Absent at 0.
-	Below   int `json:"below,omitempty"`
-	NeedYou int `json:"needYou,omitempty"`
 }
 
-// graphCap is the helper cap use of one pane: how many panes are open below it
-// and the most it may have (workspace.MaxHelpers).
+// graphCap is the helper cap of one pane: the most open panes it may have below
+// it (workspace.MaxHelpers).
 type graphCap struct {
 	Pane string `json:"pane"`
-	Used int    `json:"used"`
 	Max  int    `json:"max"`
 }
 
@@ -136,20 +116,7 @@ type graphTeamView struct {
 	// Goal is the manager's opening task, and Started when its process began.
 	Goal    string `json:"goal,omitempty"`
 	Started string `json:"started,omitempty"`
-	// TaskID is the board task the team works on: the one given to it with
-	// taskTeam, else the first open one the manager owns. Left out when there
-	// is none.
-	TaskID string `json:"taskId,omitempty"`
-	// SpendUSD is the estimated spend of the team's panes that reported one.
-	// SpendPartial says some pane reported none (or an unpriced one), so the
-	// total is a floor.
-	SpendUSD     float64 `json:"spendUSD"`
-	SpendPartial bool    `json:"spendPartial,omitempty"`
-	// SpendIncludesPartial says a pane of the team reports its spend in part (a
-	// structured agent: context use and perhaps a cost, no token split), so the
-	// total includes panes that report partly and a window should say so.
-	SpendIncludesPartial bool `json:"spendIncludesPartial,omitempty"`
-	// Caps are the helper cap use of the manager and of every pane with children.
+	// Caps are the helper cap of the manager and of every pane with children.
 	Caps []graphCap `json:"caps"`
 	// Needs is the needs-you list of the team, most urgent first, and
 	// NeedsHidden counts the items cut by its bound.
@@ -212,8 +179,6 @@ type graphMsg struct {
 	Solo        []string         `json:"solo"`
 	SoloNeeds   []team.NeedsItem `json:"soloNeeds"`
 	NeedsHidden int              `json:"soloNeedsHidden,omitempty"`
-	// BoardError is why the board could not be read, if it could not.
-	BoardError string `json:"boardError,omitempty"`
 	// SendMessageUnread counts the SendMessage calls of the project's panes that
 	// were seen and not understood, so their arrows are missing.
 	SendMessageUnread int `json:"sendMessageUnread,omitempty"`
@@ -278,32 +243,11 @@ func graphPrompt(ask *askView, perm *permissionView) (text, kind string, ok bool
 	return "", "", false
 }
 
-// graphReviewerRole is the role that would be told a task is ready for review
-// (see tasks.notify): the first of reviewer and tester with a live pane other
-// than the owner's. Empty when there is none.
-func graphReviewerRole(members []team.Member, owner string) string {
-	for _, role := range []string{"reviewer", "tester"} {
-		for _, m := range members {
-			if m.Role == role && m.Pane != owner && !m.Exited() {
-				return role
-			}
-		}
-	}
-	return ""
-}
-
-// graphStatic is the part of a graph that comes from the task board and the
-// inboxes: it changes when they do, not with every tool call, so it is kept
-// until the board file, the inboxes or the set of agents and their roles change.
+// graphStatic is the part of a graph that comes from the inboxes: it changes
+// when they do, not with every tool call, so it is kept until the inboxes or the
+// set of agents change.
 type graphStatic struct {
-	stamp string
-	tasks []team.GraphTask
-	moves []team.TaskMove
-	chips map[string]graphTaskChip
-	// givenTask is, for each team a task was given with taskTeam, the first open
-	// such task, else the first. ownTask is the first open task each pane owns.
-	givenTask   map[string]string
-	ownTask     map[string]string
+	stamp       string
 	unreadSince map[string]time.Time
 	// unreadMail counts a pane's unread messages that an agent or the person
 	// wrote. Flockdeck's own notices (a helper finished its turn) are left out:
@@ -313,92 +257,32 @@ type graphStatic struct {
 	// the project that are still only queued. It is not bounded like edges.
 	undelivered map[string]int
 	// edges are the last maxGraphEdges messages between agents of the project.
-	edges      []graphEdge
-	boardError string
+	edges []graphEdge
 }
 
-// graphStaticFor returns the board and message part of the graph of the project
-// at root, rebuilding it only when its stamp changed. The stamp is the board
-// file's stamp, the inboxes' revision, and the agents with their roles and
-// whether they are gone, which is what the reviewer role and the message edges
+// graphStaticFor returns the message part of the graph of the project at root,
+// rebuilding it only when its stamp changed. The stamp is the inboxes' revision
+// and the agents with whether they are gone, which is what the message edges
 // depend on. It must run on the workspace goroutine.
 func (s *Server) graphStaticFor(root string, members []team.Member) *graphStatic {
 	ws := s.ws
 	var k strings.Builder
-	board := "none"
-	b, berr := ws.TeamBoard(root)
-	if berr == nil {
-		board = b.Stamp()
-	}
-	fmt.Fprintf(&k, "%s#%d#", board, ws.TeamMessageRev())
+	fmt.Fprintf(&k, "%d#", ws.TeamMessageRev())
 	for _, m := range members {
-		fmt.Fprintf(&k, "%s|%s|%v;", m.Pane, m.Role, m.Exited())
+		fmt.Fprintf(&k, "%s|%v;", m.Pane, m.Exited())
 	}
 	stamp := k.String()
 	if c := s.graphStatics[root]; c != nil && c.stamp == stamp {
 		return c
 	}
 	s.graphBuilds++
-	st := &graphStatic{stamp: stamp, chips: map[string]graphTaskChip{}, givenTask: map[string]string{}, ownTask: map[string]string{}, unreadSince: map[string]time.Time{}, unreadMail: map[string]int{}, undelivered: map[string]int{}}
+	st := &graphStatic{stamp: stamp, unreadSince: map[string]time.Time{}, unreadMail: map[string]int{}, undelivered: map[string]int{}}
 
-	var board2 []tasks.Task
-	if berr != nil {
-		st.boardError = berr.Error()
-	} else if l, _, err := b.List(tasks.Filter{All: true}); err != nil {
-		st.boardError = err.Error()
-	} else {
-		board2 = l
-	}
-	chipOf := map[string]*tasks.Task{}
-	openIDs := map[string]bool{}
-	for i := range board2 {
-		t := &board2[i]
-		g := team.GraphTask{ID: t.ID, State: string(t.State), OwnerRole: t.OwnerRole, OwnerPane: t.OwnerPane, Title: t.Title}
-		if n := len(t.Notes); n > 0 {
-			g.LastNote = t.Notes[n-1].Text
-		}
-		if t.State == tasks.InReview {
-			g.ReviewerRole = graphReviewerRole(members, t.OwnerPane)
-		}
-		st.tasks = append(st.tasks, g)
-		if t.Team != "" {
-			if cur, ok := st.givenTask[t.Team]; !ok || t.State.Open() && !openIDs[cur] {
-				st.givenTask[t.Team] = t.ID
-			}
-			openIDs[t.ID] = t.State.Open()
-		}
-		if t.OwnerPane != "" && t.State.Open() && st.ownTask[t.OwnerPane] == "" {
-			st.ownTask[t.OwnerPane] = t.ID
-		}
-		for _, e := range t.History {
-			from, to, ok := parseMove(e.What)
-			if !ok {
-				continue
-			}
-			// The note a move came with is written with the same time and by the
-			// same actor as the history entry; no other note is its note.
-			note := ""
-			for _, n := range t.Notes {
-				if n.Time.Equal(e.Time) && n.Author == e.Actor {
-					note = n.Text
-					break
-				}
-			}
-			st.moves = append(st.moves, team.TaskMove{Task: t.ID, From: from, To: to, Time: e.Time, Note: note})
-		}
-		if t.OwnerPane != "" && t.State.Open() {
-			if cur := chipOf[t.OwnerPane]; cur == nil || chipRank(t.State) < chipRank(cur.State) {
-				chipOf[t.OwnerPane] = t
-			}
-		}
-	}
-	for pane, t := range chipOf {
-		st.chips[pane] = graphTaskChip{ID: t.ID, Title: team.PlainText(t.Title, 120), State: string(t.State)}
-	}
-
+	// A project whose inboxes cannot be read is drawn with no mail: no unread
+	// counts and no message edges.
 	msgs, _, err := ws.TeamMessages(root)
-	if err != nil && st.boardError == "" {
-		st.boardError = err.Error()
+	if err != nil {
+		logf("could not read the inboxes of %s for the team graph: %v", root, err)
 	}
 	agent := map[string]bool{}
 	for _, m := range members {
@@ -434,7 +318,7 @@ func (s *Server) graphStaticFor(root string, members []team.Member) *graphStatic
 }
 
 // graphPayload reads the project at root, whole. The pane part is read each
-// time; the board and message part comes from graphStaticFor. It must run on the
+// time; the message part comes from graphStaticFor. It must run on the
 // workspace goroutine.
 func (s *Server) graphPayload(root string) (graphMsg, error) {
 	ws := s.ws
@@ -462,7 +346,6 @@ func (s *Server) graphPayload(root string) (graphMsg, error) {
 		}
 	}
 	st := s.graphStaticFor(root, members)
-	out.BoardError = st.boardError
 
 	now := s.graphClock()
 	gp := make([]team.GraphPane, 0, len(panes))
@@ -522,38 +405,21 @@ func (s *Server) graphPayload(root string) (graphMsg, error) {
 		}
 	}
 
-	graph := team.BuildGraph(gp, st.tasks)
-	needs := team.NeedsYou(graph, gp, st.tasks, conflicts, st.moves, now)
+	graph := team.BuildGraph(gp)
+	needs := team.NeedsYou(graph, gp, conflicts, now)
 
 	gpByID := map[string]team.GraphPane{}
 	for _, g := range gp {
 		gpByID[g.ID] = g
 	}
-	// Each pane's spend, read once for its node and for its team's total.
-	type paneSpendFigure struct {
-		usd               float64
-		partial, includes bool
-	}
-	figures := map[string]paneSpendFigure{}
+	// Each pane's spend, read once for its node. A figure that is not finite or
+	// is past what a session can cost is not sent.
+	figures := map[string]float64{}
 	for _, g := range gp {
-		var f paneSpendFigure
-		v := s.paneSpend(g.ID, rts[g.ID], now)
-		if v != nil && v.Partial {
-			f.includes = true
+		if v := s.paneSpend(g.ID, rts[g.ID], now); v != nil && v.USD > 0 && v.USD <= spend.MaxSessionCost && !v.Unpriced {
+			figures[g.ID] = v.USD
 		}
-		// A figure that is not finite or is past what a session can cost is
-		// not added, so no pane can make a total overflow.
-		if v != nil && v.USD > 0 && v.USD <= spend.MaxSessionCost && !v.Unpriced {
-			f.usd = v.USD
-		} else if rts[g.ID].HasRun() && g.Status != session.StatusStarting.String() {
-			// An agent that has run and has no priced figure makes a total a
-			// floor. A shell, and an agent that has not started, report none by
-			// nature.
-			f.partial = true
-		}
-		figures[g.ID] = f
 	}
-	stuck, below := graphRollup(graph, needs)
 	// A label that passes for a role of the catalog is shown as an agent's own, as when it was set.
 	var labelRoles []string
 	if c := s.ws.Catalog(); c != nil {
@@ -570,24 +436,17 @@ func (s *Server) graphPayload(root string) (graphMsg, error) {
 		if !g.StatusSince.IsZero() {
 			nv.Since = g.StatusSince.Format(time.RFC3339)
 		}
-		f := figures[n.Pane]
-		nv.SpendUSD, nv.SpendPartial, nv.SpendIncludesPartial = f.usd, f.partial, f.includes
+		nv.SpendUSD = figures[n.Pane]
 		nv.Undelivered = st.undelivered[n.Pane]
 		if !g.LastOutput.IsZero() {
 			nv.LastOutput = g.LastOutput.Format(time.RFC3339)
 		}
-		nv.Stuck = stuck[n.Pane]
-		nv.Below, nv.NeedYou = below(n.Pane)
 		// A working pane shows that it is working: its last reply is the
 		// previous turn, not what it is doing now.
 		if nv.Live == "" && !g.Shell && g.Activity != string(workspace.ActivityWorking) {
 			if last, ok := rts[p.ID].LastReply(); ok {
 				nv.Live = graphLine(last.Text, graphLiveCut)
 			}
-		}
-		if chip, ok := st.chips[n.Pane]; ok {
-			c := chip
-			nv.Task = &c
 		}
 		out.Nodes = append(out.Nodes, nv)
 		if n.Parent != "" {
@@ -605,21 +464,12 @@ func (s *Server) graphPayload(root string) (graphMsg, error) {
 		rootPane := byID[tm.Root]
 		tv := graphTeamView{ID: tm.ID, Manager: tm.Root, Members: tm.Members, Caps: []graphCap{}, Needs: []team.NeedsItem{}}
 		tv.Goal = team.PlainText(rootPane.Task, graphGoalCut)
-		if id := st.givenTask[tm.ID]; id != "" {
-			tv.TaskID = id
-		} else {
-			tv.TaskID = st.ownTask[tm.Root]
-		}
 		if at := rts[tm.Root].StartedAt(); !at.IsZero() {
 			tv.Started = at.Format(time.RFC3339)
 		}
 		for _, id := range tm.Members {
-			f := figures[id]
-			tv.SpendIncludesPartial = tv.SpendIncludesPartial || f.includes
-			tv.SpendUSD += f.usd
-			tv.SpendPartial = tv.SpendPartial || f.partial
 			if n, _ := graph.Node(id); id == tm.Root || len(n.Children) > 0 {
-				tv.Caps = append(tv.Caps, graphCap{Pane: id, Used: ws.HelpersBelow(id), Max: workspace.MaxHelpers})
+				tv.Caps = append(tv.Caps, graphCap{Pane: id, Max: workspace.MaxHelpers})
 			}
 		}
 		if n, ok := needs[tm.ID]; ok {
@@ -628,77 +478,6 @@ func (s *Server) graphPayload(root string) (graphMsg, error) {
 		out.Teams = append(out.Teams, tv)
 	}
 	return out, nil
-}
-
-// graphRollup is the set of panes the stuck rule flags and a function that, for
-// a pane, counts the panes below it and how many of those are waiting on the
-// person. A quiet item (old unread mail, a pane gone quiet) does not ask
-// anything of the person.
-func graphRollup(graph team.Graph, needs map[string]team.TeamNeeds) (stuck map[string]bool, below func(root string) (count, asking int)) {
-	needers := map[string]bool{}
-	stuck = map[string]bool{}
-	for _, tn := range needs {
-		for _, it := range tn.Items {
-			if team.IsStuck(it.Kind) {
-				stuck[it.Pane] = true
-			}
-			if team.AsksPerson(it.Kind) {
-				needers[it.Pane] = true
-				if it.Other != "" {
-					needers[it.Other] = true
-				}
-			}
-		}
-	}
-	below = func(root string) (count, asking int) {
-		seen := map[string]bool{root: true}
-		stack := []string{root}
-		for len(stack) > 0 {
-			id := stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-			n, _ := graph.Node(id)
-			for _, c := range n.Children {
-				if seen[c] {
-					continue
-				}
-				seen[c] = true
-				count++
-				if needers[c] {
-					asking++
-				}
-				stack = append(stack, c)
-			}
-		}
-		return count, asking
-	}
-	return stuck, below
-}
-
-// chipRank orders the tasks of a pane for the one its node names: the one in
-// progress, else in review, else assigned, else blocked.
-func chipRank(s tasks.State) int {
-	switch s {
-	case tasks.InProgress:
-		return 0
-	case tasks.InReview:
-		return 1
-	case tasks.Assigned:
-		return 2
-	case tasks.Blocked:
-		return 3
-	}
-	return 4
-}
-
-// parseMove reads the history entry the board writes for a state change,
-// "moved the task from A to B" (see tasks.Board).
-func parseMove(what string) (from, to string, ok bool) {
-	rest, found := strings.CutPrefix(what, "moved the task from ")
-	if !found {
-		return "", "", false
-	}
-	from, to, found = strings.Cut(rest, " to ")
-	return from, to, found
 }
 
 // graphData is the encoded graph of the project at root. It must run on the
@@ -836,7 +615,7 @@ func (s *Server) pushGraph() {
 	}
 }
 
-// dropUnwatchedStatics forgets the board and message part of every project no
+// dropUnwatchedStatics forgets the message part of every project no
 // window watches, so a project the last window moved away from does not stay
 // in memory until nothing is watched at all. It must run on the workspace
 // goroutine.
@@ -865,8 +644,9 @@ func (s *Server) dropUnwatchedStatics() {
 
 // graphTickInterval is how often a watched graph is looked at when nothing else
 // has woken the server. Some of what it shows depends on the clock alone: mail
-// that has waited thirty minutes in an idle pane, and a returned task that is
-// older than a day. A server holds its own, graphTickEvery, which a test sets.
+// that has waited thirty minutes in an idle pane, and a pane that has written
+// nothing for ten minutes. A server holds its own, graphTickEvery, which a test
+// sets.
 const graphTickInterval = 30 * time.Second
 
 // graphClock is the time the graph is read at: the real one, unless a test has

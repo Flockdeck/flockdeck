@@ -72,8 +72,6 @@ const (
 	whyHints     = "The hint bar of tips is cut; help is under F1."
 	// whyRoutingLog is T258: nothing reads routing.jsonl, so nothing clears it.
 	whyRoutingLog = "Clearing the routing history is cut; Flockdeck no longer reads routing.jsonl and leaves the file for the user to delete."
-	// whyTaskBoard is T203: the interface no longer draws or sends the task board.
-	whyTaskBoard = "The task board is cut; the interface no longer draws it and the manager keeps its own list."
 )
 
 // keyVerdicts classify every action of the key table that the new shell does not
@@ -106,14 +104,6 @@ var cmdVerdicts = map[string]Verdict{
 	// Nothing reads routing.jsonl any more, so there is nothing to clear. The
 	// command stays in the API until the next major version.
 	"clearRoutingLog": cut(whyRoutingLog),
-	"taskAdd":         cut(whyTaskBoard),
-	"taskAssign":      cut(whyTaskBoard),
-	"taskBranch":      cut(whyTaskBoard),
-	"taskGet":         cut(whyTaskBoard),
-	"taskList":        cut(whyTaskBoard),
-	"taskNote":        cut(whyTaskBoard),
-	"taskPrune":       cut(whyTaskBoard),
-	"taskStatus":      cut(whyTaskBoard),
 
 	// Replaced by what the new interface sends.
 	"sendPrompt": replaced("paneSend", "Prompting one pane; prompting all is cut"),

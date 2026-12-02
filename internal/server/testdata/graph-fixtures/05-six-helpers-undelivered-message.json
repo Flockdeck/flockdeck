@@ -17,11 +17,9 @@
       ],
       "goal": "Ship 05-six-helpers-undelivered-message",
       "started": "2026-10-21T07:00:00Z",
-      "spendUSD": 8,
       "caps": [
         {
           "pane": "c2beaec2",
-          "used": 6,
           "max": 8
         }
       ],
@@ -54,7 +52,6 @@
         "77843dc7",
         "a2153c58"
       ],
-      "depth": 0,
       "team": "c2beaec2",
       "waitingOn": {
         "kind": "helpers",
@@ -69,14 +66,11 @@
       "activity": "idle",
       "since": "2026-10-21T08:20:00Z",
       "branch": "main",
-      "unread": 1,
-      "below": 6,
-      "needYou": 1
+      "unread": 1
     },
     {
       "pane": "c2e39f87",
       "parent": "c2beaec2",
-      "depth": 1,
       "team": "c2beaec2",
       "waitingOn": {
         "kind": "user",
@@ -94,7 +88,6 @@
     {
       "pane": "bcaec151",
       "parent": "c2beaec2",
-      "depth": 1,
       "team": "c2beaec2",
       "waitingOn": {
         "kind": "none"
@@ -112,12 +105,9 @@
     {
       "pane": "e8918e34",
       "parent": "c2beaec2",
-      "depth": 1,
       "team": "c2beaec2",
       "waitingOn": {
-        "kind": "reviewer",
-        "text": "T1 is in review by reviewer",
-        "ref": "T1"
+        "kind": "none"
       },
       "kind": "terminal",
       "name": "auth",
@@ -126,17 +116,11 @@
       "status": "idle",
       "activity": "idle",
       "since": "2026-10-21T08:47:00Z",
-      "branch": "work/auth",
-      "task": {
-        "id": "T1",
-        "title": "Magic link sign-in",
-        "state": "in-review"
-      }
+      "branch": "work/auth"
     },
     {
       "pane": "2023df34",
       "parent": "c2beaec2",
-      "depth": 1,
       "team": "c2beaec2",
       "waitingOn": {
         "kind": "none"
@@ -154,7 +138,6 @@
     {
       "pane": "77843dc7",
       "parent": "c2beaec2",
-      "depth": 1,
       "team": "c2beaec2",
       "waitingOn": {
         "kind": "down",
@@ -173,12 +156,9 @@
     {
       "pane": "a2153c58",
       "parent": "c2beaec2",
-      "depth": 1,
       "team": "c2beaec2",
       "waitingOn": {
-        "kind": "task",
-        "text": "waiting on the translation vendor's key format",
-        "ref": "T2"
+        "kind": "none"
       },
       "kind": "terminal",
       "name": "i18n",
@@ -187,12 +167,7 @@
       "status": "idle",
       "activity": "idle",
       "since": "2026-10-21T08:35:00Z",
-      "branch": "work/i18n",
-      "task": {
-        "id": "T2",
-        "title": "Extract the new strings",
-        "state": "blocked"
-      }
+      "branch": "work/i18n"
     }
   ],
   "edges": [

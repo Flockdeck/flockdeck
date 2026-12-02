@@ -149,9 +149,8 @@ func TestAPaneOfAnotherTransportIsReadThroughItsRuntime(t *testing.T) {
 	}
 }
 
-// The team starts when the manager's runtime says, and its spend is a floor
-// only for a pane whose runtime says it has run.
-func TestTeamStartAndSpendFloorComeFromTheRuntimes(t *testing.T) {
+// The team starts when the manager's runtime says.
+func TestTeamStartComesFromTheRuntime(t *testing.T) {
 	e := newGraphEnv(t)
 	start := time.Now().Add(-time.Hour).Truncate(time.Second)
 	for _, id := range []string{e.boss, e.dev, e.eyes, e.nested} {
@@ -163,14 +162,6 @@ func TestTeamStartAndSpendFloorComeFromTheRuntimes(t *testing.T) {
 	}
 	if got := g.Teams[0].Started; got != start.Format(time.RFC3339) {
 		t.Errorf("started = %q, want the runtime's %q", got, start.Format(time.RFC3339))
-	}
-	if g.Teams[0].SpendPartial {
-		t.Error("no pane has run, so there is no figure to be missing")
-	}
-
-	e.detach(e.eyes, fakeRuntime{status: session.StatusWorking, started: start, ran: true})
-	if g := e.snapshotGraph(t); !g.Teams[0].SpendPartial {
-		t.Error("a pane that has run and has no figure makes the total a floor")
 	}
 }
 

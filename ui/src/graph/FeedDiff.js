@@ -44,8 +44,6 @@ const DELIVERY_LINES = {
   undeliverable: (to, sender) => sender + "'s message to " + to + " could not be delivered",
 };
 
-// Task states that end the task's work. Other states are said as they are.
-
 function cut(s, n = TEXT_CUT) {
   const t = String(s || "").replace(/\s+/g, " ").trim();
   return t.length > n ? t.slice(0, n - 1) + "…" : t;

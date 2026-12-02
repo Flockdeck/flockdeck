@@ -188,7 +188,7 @@ func TestSealedWriteOfSessions(t *testing.T) {
 			t.Errorf("%s success = %s", op, got)
 		}
 	}
-	other := []byte(`{"type":"teamResult","req":"r","op":"taskList","ok":true,"sessions":[{"id":"x","title":"secret"}]}`)
+	other := []byte(`{"type":"teamResult","req":"r","op":"msgList","ok":true,"sessions":[{"id":"x","title":"secret"}]}`)
 	if got := sealedWrite(other, yes); got != nil {
 		t.Errorf("another op's success was sent: %s", got)
 	}

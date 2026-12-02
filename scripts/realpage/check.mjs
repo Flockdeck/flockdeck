@@ -130,8 +130,6 @@ function tempDir(prefix) {
 const WORDS = {
   permission: "asks to run a command",
   ask: "asks a question",
-  // The desktop still sends this kind until the board leaves the API. The page no longer knows it and shows the kind as it is.
-  returned: "returned",
   conflict: "files overlap",
   "stale-unread": "has unread mail",
 };
@@ -141,7 +139,6 @@ const WORDS = {
 function kindOfMdLine(text) {
   if (/^asks to run /.test(text)) return "permission";
   if (/^asks: /.test(text)) return "ask";
-  if (/^task returned from review/.test(text)) return "returned";
   if (/ both change /.test(text)) return "conflict";
   if (/^exited with code \d+/.test(text)) return "down";
   if (/^\d+ unread/.test(text)) return "stale-unread";

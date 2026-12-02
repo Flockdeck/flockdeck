@@ -1,6 +1,6 @@
 # ACP direction
 
-Decided 27 Oct 2026 by the project owner. This page says what Flockdeck is being built toward, what exists, and what not to build on. Where this page and an older page disagree about agents, mail, `flockdeck chat` or the task board, this page is the current direction. Nothing listed as planned for removal has been removed yet; the older pages still describe the code as it is. Decision 1 was changed on 6 Nov 2026; see below.
+Decided 27 Oct 2026 by the project owner. This page says what Flockdeck is being built toward, what exists, and what not to build on. Where this page and an older page disagree about agents, mail or `flockdeck chat`, this page is the current direction. Of the removals below, the task board is done (T203, API 2.0, desktop 0.10); the rest have not been removed yet and the older pages still describe the code as it is. Decision 1 was changed on 6 Nov 2026; see below.
 
 ## Decisions
 
@@ -8,7 +8,7 @@ Decided 27 Oct 2026 by the project owner. This page says what Flockdeck is being
 2. An agent with no native ACP gets an adapter written by Flockdeck in Go and built into the `flockdeck` binary as a subcommand. No Node and no third-party adapter packages. Agents with native ACP run directly: opencode, Gemini CLI, Cursor, Copilot CLI, Cline. Agents with no ACP route are dropped: Aider, Amp. Flockdeck does not install agents and does not tell the user about an agent's own dependencies. If an agent will not start, the pane says the agent is unavailable.
 3. Agent-to-agent mail goes through Flockdeck. Each agent gets a Flockdeck MCP server with `send_message` and `list_peers`. Flockdeck delivers the message to the receiver as a `session/prompt` with a fixed sender prefix, and the turn's stop reason is the delivery acknowledgement. The shell inbox (`flockdeck msg`, `flockdeck inbox`), hook notices and typed wake lines are to be retired. A small audit log of messages stays.
 4. `flockdeck chat` is to be removed. API keys stay in Settings and are passed to the agent's environment.
-5. The task board is to be removed once the new mail path works.
+5. The task board is removed (T203: API 2.0, desktop 0.10). Agents coordinate through mail and the manager's own list. `tasks.json` is no longer read and may be deleted by hand.
 6. Before ACP becomes the default, the structured pane must reach parity with what the TUIs gave the user: slash menu, model and mode switching, resume, images, `@file`, queue, shell escape, rewind, export and the rest of [the parity matrix](acp-parity-matrix.md).
 
 ## Status
@@ -52,7 +52,7 @@ Planned, by board task:
 | --- | --- |
 | Adapters | T204 Claude (built, hidden), T206 Codex, T207 generic "agent unavailable" state in place of the Node check, T191 Claude manifest entry and canary, T192 Gemini and Codex end to end |
 | Mail | T185 fill `mcpServers`, T186 Flockdeck MCP server, T187 delivery states and audit log, T199 messaging parity, T196 retire typed wake |
-| Removals | T201 remove `flockdeck chat`, T203 remove the task board, T202 API keys in Settings |
+| Removals | T201 remove `flockdeck chat`, T202 API keys in Settings |
 | Switch to default | T189 session/load and resume, T195 default to structured |
 | Parity | T208 spike (in progress), T209 bridge reads all session updates, T210 slash menu, T211 model, effort and mode, T212 composer, T213 queue, T214 shell escape and background tasks, T215 rewind and fork, T216 export and usage, T217 config surfaces |
 
@@ -76,7 +76,6 @@ They are planned for removal. Existing code keeps working until its removal task
 
 - `flockdeck msg`, `flockdeck inbox` (including `-follow` and `-wait`), hook notices, the typed wake line, `agent.WakeRule` and `flockdeck wake`. Mail goes through the MCP tools and `session/prompt`.
 - `flockdeck chat`, `runner: "api"` agents and the chat transcript.
-- The task board (`flockdeck task`, `tasks.json`).
 - Agent TUIs in terminal panes, screen-reading rules, and status taken from Claude Code hooks, as the way a new agent is supported. A terminal pane stays for the opt-out and for agents with no ACP route. New agents with an ACP route are ACP only.
 - Third-party ACP adapters (`@agentclientprotocol/claude-agent-acp`, `@agentclientprotocol/codex-acp`), anything that needs Node, and the "Node required" state (the Node check, `needsNode`, the install lines and the third-party Codex entry are gone; an agent that cannot start is only "unavailable", T207).
 - New terminal entries for Aider or Amp.

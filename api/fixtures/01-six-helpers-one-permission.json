@@ -34,7 +34,6 @@
   "nodes": [
     {
       "activity": "starting",
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "project",
@@ -48,7 +47,6 @@
     },
     {
       "activity": "idle",
-      "below": 6,
       "children": [
         "6fb40971",
         "366c9143",
@@ -57,18 +55,15 @@
         "5dc771c1",
         "1ce36fdc"
       ],
-      "depth": 0,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "manager",
-      "needYou": 1,
       "pane": "0c96cbe9",
       "role": "manager",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
       "team": "0c96cbe9",
-      "unread": 3,
+      "unread": 1,
       "waitingOn": {
         "kind": "helpers",
         "ref": "6fb40971",
@@ -77,7 +72,6 @@
     },
     {
       "activity": "working",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Edit cart/total.go",
@@ -86,7 +80,6 @@
       "parent": "0c96cbe9",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "working",
       "team": "0c96cbe9",
       "waitingOn": {
@@ -95,7 +88,6 @@
     },
     {
       "activity": "waiting",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "live": "Bash",
@@ -104,7 +96,6 @@
       "parent": "0c96cbe9",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "waiting",
       "team": "0c96cbe9",
       "waitingOn": {
@@ -114,7 +105,6 @@
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "docs",
@@ -122,7 +112,6 @@
       "parent": "0c96cbe9",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
       "team": "0c96cbe9",
       "waitingOn": {
@@ -131,7 +120,6 @@
     },
     {
       "activity": "exited",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "migrate",
@@ -139,7 +127,6 @@
       "parent": "0c96cbe9",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "exited",
       "team": "0c96cbe9",
       "waitingOn": {
@@ -150,7 +137,6 @@
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "api",
@@ -158,24 +144,14 @@
       "parent": "0c96cbe9",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "task": {
-        "id": "T1",
-        "state": "in-review",
-        "title": "Add the totals endpoint"
-      },
       "team": "0c96cbe9",
-      "unread": 1,
       "waitingOn": {
-        "kind": "reviewer",
-        "ref": "T1",
-        "text": "T1 is in review, and nobody is set to review it"
+        "kind": "none"
       }
     },
     {
       "activity": "idle",
-      "depth": 1,
       "kind": "terminal",
       "lastOutput": "2026-10-21T08:55:00Z",
       "name": "search",
@@ -183,19 +159,10 @@
       "parent": "0c96cbe9",
       "role": "worker",
       "since": "2026-10-21T08:55:00Z",
-      "spendPartial": true,
       "status": "idle",
-      "task": {
-        "id": "T2",
-        "state": "blocked",
-        "title": "Index the new fields"
-      },
       "team": "0c96cbe9",
-      "unread": 1,
       "waitingOn": {
-        "kind": "task",
-        "ref": "T2",
-        "text": "needs the staging index, which only the person can create"
+        "kind": "none"
       }
     }
   ],
@@ -210,8 +177,7 @@
       "caps": [
         {
           "max": 8,
-          "pane": "0c96cbe9",
-          "used": 6
+          "pane": "0c96cbe9"
         }
       ],
       "id": "0c96cbe9",
@@ -234,8 +200,6 @@
           "time": "2026-10-21T08:55:00Z"
         }
       ],
-      "spendPartial": true,
-      "spendUSD": 0,
       "started": "2026-10-21T08:55:00Z"
     }
   ],

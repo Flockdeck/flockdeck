@@ -200,17 +200,6 @@ func main() {
 		}
 		return
 	}
-	// `task` is the shared task board of a project. Like `team` it is run from
-	// inside a pane.
-	if len(os.Args) > 1 && os.Args[1] == "task" {
-		if err := runTask(os.Args[2:], os.Stdin, os.Stdout); err != nil {
-			if !errors.Is(err, errReported) {
-				fmt.Fprintf(os.Stderr, "flockdeck task: %v\n", err)
-			}
-			os.Exit(1)
-		}
-		return
-	}
 	// `knowledge` switches the briefing's pointer at a project's knowledge bundle.
 	// It edits the preferences file and needs no running instance.
 	if len(os.Args) > 1 && os.Args[1] == "knowledge" {
@@ -385,7 +374,7 @@ func helpArgs(rest []string) (args []string, top bool) {
 	switch {
 	case len(rest) == 0:
 		return nil, true
-	case map[string]bool{"spawn": true, "baton": true, "peer-name": true, "pane-name": true, "close": true, "team": true, "msg": true, "inbox": true, "task": true, "recordings": true, "agents": true, "keys": true, "knowledge": true, "wake": true, "remote": true, "update": true, "helpers": true}[rest[0]]:
+	case map[string]bool{"spawn": true, "baton": true, "peer-name": true, "pane-name": true, "close": true, "team": true, "msg": true, "inbox": true, "recordings": true, "agents": true, "keys": true, "knowledge": true, "wake": true, "remote": true, "update": true, "helpers": true}[rest[0]]:
 		return []string{rest[0], "-h"}, false
 	}
 	return nil, true
@@ -482,7 +471,7 @@ func usage(fs *flag.FlagSet) {
 	fmt.Fprintf(out, "Usage:\n  flockdeck [flags]\n\nFlags:\n")
 	fs.PrintDefaults()
 	fmt.Fprintf(out, "\nSubcommands:\n")
-	fmt.Fprintf(out, "  spawn [-worktree <branch> | -no-worktree] [-split] [-tab <title>] [-name <label>] [-shell] [-record] [-agent <id>] [-terminal] [-model <model>] [-role <id>] [-baton <ref> [-baton-send-elsewhere]] [-task <id>] <task>\n")
+	fmt.Fprintf(out, "  spawn [-worktree <branch> | -no-worktree] [-split] [-tab <title>] [-name <label>] [-shell] [-record] [-agent <id>] [-terminal] [-model <model>] [-role <id>] [-baton <ref> [-baton-send-elsewhere]] <task>\n")
 	fmt.Fprintf(out, "        start another agent; run from inside a pane\n")
 	fmt.Fprintf(out, "        run flockdeck spawn -h for what the flags do\n")
 	fmt.Fprintf(out, "  baton list | baton show [-path] <baton-id>\n")
@@ -499,11 +488,6 @@ func usage(fs *flag.FlagSet) {
 	fmt.Fprintf(out, "        terminal-pane route (a structured pane uses its send_message tool): message another agent by pane id, name or role; run from inside a pane\n")
 	fmt.Fprintf(out, "  inbox [-all] [-json] [-wait <duration>] | inbox -follow | inbox read <id>\n")
 	fmt.Fprintf(out, "        terminal-pane route (a structured pane gets mail as prompts): the messages other agents sent this pane; run from inside a pane\n")
-	fmt.Fprintf(out, "  task add <title> [-body text] [-role r] [-branch b] | list [-state s] [-role r] [-mine] [-json]\n")
-	fmt.Fprintf(out, "       | show <id> | assign <id> <who> | status <id> <state> [-note text] | note <id> <text>\n")
-	fmt.Fprintf(out, "       | branch <id> <branch> | baton <id> <baton-id>\n")
-	fmt.Fprintf(out, "       | depends <id> [<id>...] | estimate <id> <minutes> | team <id> <team-root-pane> | prune [-days N]\n")
-	fmt.Fprintf(out, "        the project's shared task board; run from inside a pane\n")
 	fmt.Fprintf(out, "  recordings [-dir] [-json]\n")
 	fmt.Fprintf(out, "        list the transcripts panes have recorded, newest first; -dir prints the folder they are kept in\n")
 	fmt.Fprintf(out, "  recordings export [-o file] [-reveal] <pane-id | conversation-id>\n")
@@ -1828,13 +1812,6 @@ func runSpawn(args []string) error {
 	}
 	// The baton is saved before the helper starts, and where is worth saying
 	// back: the caller can read what the helper was told.
-	if res.TaskID != "" {
-		if res.TaskError != "" {
-			fmt.Println("task", res.TaskID, "was not given to the helper:", res.TaskError)
-		} else {
-			fmt.Println("task", res.TaskID, "given to the helper and its team")
-		}
-	}
 	if res.BatonID != "" {
 		fmt.Println("from baton", res.BatonID, "kept at", res.BatonPath+"; flockdeck baton show", res.BatonID, "prints it")
 	}
@@ -1872,7 +1849,7 @@ func parseSpawn(args []string) (hooks.SpawnRequest, error) {
 	}
 
 	task := strings.TrimSpace(strings.Join(fs.Args(), " "))
-	if task == "" && !f.shell && f.baton == "" && f.task == "" {
+	if task == "" && !f.shell && f.baton == "" {
 		fs.Usage()
 		return hooks.SpawnRequest{}, fmt.Errorf("a task is required")
 	}
@@ -1900,9 +1877,6 @@ func parseSpawn(args []string) (hooks.SpawnRequest, error) {
 	if f.shell && f.role != "" {
 		return hooks.SpawnRequest{}, fmt.Errorf("-shell starts a shell, which has no role, so it cannot also take -role")
 	}
-	if f.shell && f.task != "" {
-		return hooks.SpawnRequest{}, fmt.Errorf("-shell starts a shell, which cannot work a task, so it cannot also take -task")
-	}
 	tab, err := hooks.CleanTabName(f.tab)
 	if err != nil {
 		return hooks.SpawnRequest{}, err
@@ -1927,7 +1901,6 @@ func parseSpawn(args []string) (hooks.SpawnRequest, error) {
 		Role:       f.role,
 		Record:     f.record,
 		Baton:      batonRef(f.baton),
-		TaskID:     strings.TrimSpace(f.task),
 
 		BatonElsewhere: f.batonElsewhere,
 	}, nil
@@ -1947,7 +1920,6 @@ type spawnFlags struct {
 	record     bool
 	terminal   bool
 	baton      string
-	task       string
 	// batonElsewhere agrees to the baton going to an agent of another company.
 	batonElsewhere bool
 }
@@ -1973,7 +1945,6 @@ func spawnFlagSet(f *spawnFlags) *flag.FlagSet {
 	// not take the next word would be ambiguous with the first word of the
 	// task, which is the class of mistake orderSpawnArgs exists to prevent.
 	fs.StringVar(&f.baton, "baton", "", "start the helper from a handoff: `self` makes one from this conversation, or give a pane id of this project, a baton id (flockdeck baton list) or a notes file inside this project")
-	fs.StringVar(&f.task, "task", "", "start the helper for a task of this project's board, by `id` (flockdeck task list): the task is its opening prompt when none is given, and the task goes to the helper and its team")
 	fs.BoolVar(&f.batonElsewhere, "baton-send-elsewhere", false, "ask the user to let -baton go to an agent of a different company than the one it came from, or of one whose company is not known; refused without it, and sent only once the user allows it in a window. That stops a mistake, not a program running as the same user")
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: flockdeck spawn [flags] <task>\n\n")

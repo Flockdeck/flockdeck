@@ -41,13 +41,11 @@
 * [store](store.md) - On-disk persistence of layouts, projects, session, preferences, instance record and related state under the per-user config dir.
 * [structured](structured.md) - The runtime of one structured pane: an ACP agent, its turns, permission questions and transcript, with no terminal.
 * [sysproc](sysproc.md) - Starts background child processes without console windows on Windows, and reaps stale processes.
-* [tasks](tasks.md) - The per-project task board, its state machine and permission rules, and the notices a change sends.
 * [team](team.md) - Roster, inbox messages, mail notices and the derived team graph for the panes of one project.
 * [testiso](testiso.md) - TestMain helper that keeps tests off the real config directory, stored keys and network.
 * [webui](webui.md) - Embeds the browser front end (HTML, JS, CSS, xterm.js, fonts, icons) into the binary.
 * [workspace pane briefing](workspace-briefing.md) - How the workspace builds the text that tells an agent which pane it is in, who else is running and which commands it can use.
 * [workspace pane and tab moves](workspace-move.md) - How the workspace rearranges live panes and tabs without stopping any session.
-* [workspace task operations](workspace-tasks.md) - How the workspace runs `flockdeck task` operations for a pane or for the person at the window, and which messages a change sends.
 * [workspace team panel operations](workspace-team-ui.md) - The workspace methods behind the window's Team panel: roster, board, messages from the person, and closing finished panes.
 * [workspace TOML reader](workspace-toml.md) - The small TOML parser the workspace uses to read a Codex config file, and what it accepts and rejects.
 * [workspace](workspace.md) - The mutable application state: open projects, tabs, pane trees and live sessions, plus spawning, persistence, messaging, recording and git refresh.

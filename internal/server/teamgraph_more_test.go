@@ -14,16 +14,8 @@ import (
 	"github.com/jmwri/flockdeck/internal/team"
 )
 
-// More of the graph view: what the bounds cut, what the counts show, the parts
-// that come from the board, and when the graph is rebuilt.
-
-func (e *graphEnv) taskOp(t *testing.T, pane string, req hooks.TaskRequest) {
-	t.Helper()
-	hookSrv := e.ws.HookServer()
-	if _, err := hooks.Task(hookSrv.BaseURL(), hookSrv.Token(), pane, req); err != nil {
-		t.Fatalf("task %+v: %v", req, err)
-	}
-}
+// More of the graph view: what the bounds cut, what the counts show, the part
+// that comes from the mail, and when the graph is rebuilt.
 
 func TestGraphBoundsLiveLineAndMessageEdges(t *testing.T) {
 	e := newGraphEnv(t)
@@ -72,127 +64,40 @@ func firstMessageEdge(g graphMsg) graphEdge {
 	return graphEdge{}
 }
 
-func TestGraphCountsChipAndSpendFlag(t *testing.T) {
+func TestGraphCountsUnreadAndAutoReview(t *testing.T) {
 	e := newGraphEnv(t)
 	hookSrv := e.ws.HookServer()
 	if _, err := hooks.Msg(hookSrv.BaseURL(), hookSrv.Token(), e.dev, "manager", "one"); err != nil {
 		t.Fatal(err)
 	}
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "Build it"})
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T1", Target: e.dev})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress"})
 	ask(e.srv, func() bool { e.ws.Pane(e.dev).AutoReview = true; return true })
 
 	g := e.snapshotGraph(t)
 	if n, _ := g.node(e.boss); n.Unread != 1 {
 		t.Errorf("boss unread = %d, want 1", n.Unread)
 	}
-	n, _ := g.node(e.dev)
-	if !n.AutoReview {
+	if n, _ := g.node(e.dev); !n.AutoReview {
 		t.Error("dev's auto-review is not shown")
 	}
-	if n.Task == nil || n.Task.ID != "T1" || n.Task.Title != "Build it" || n.Task.State != "in-progress" {
-		t.Errorf("dev's task chip = %+v", n.Task)
-	}
-	// Agents that have run and reported no priced figure make the total a floor.
-	if tm := g.Teams[0]; !tm.SpendPartial || tm.SpendUSD != 0 {
-		t.Errorf("spend = %v partial %v", tm.SpendUSD, tm.SpendPartial)
-	}
-
-	// Agents that have not started report none by nature, and are not counted.
-	ask(e.srv, func() bool {
-		for _, id := range []string{e.boss, e.dev, e.eyes, e.nested} {
-			e.ws.Pane(id).Sess.SetStatus(session.StatusStarting, "")
-		}
-		return true
-	})
-	if tm := e.snapshotGraph(t).Teams[0]; tm.SpendPartial {
-		t.Error("a team of panes that have not started is flagged partial")
-	}
 }
 
-func TestGraphReviewerRole(t *testing.T) {
-	m := func(pane, role string, exited bool) team.Member {
-		st := "idle"
-		if exited {
-			st = "exited"
-		}
-		return team.Member{Pane: pane, Role: role, Status: st}
-	}
-	cases := []struct {
-		name    string
-		members []team.Member
-		owner   string
-		want    string
-	}{
-		{"none", []team.Member{m("a", "worker", false)}, "a", ""},
-		{"a reviewer", []team.Member{m("a", "worker", false), m("r", "reviewer", false)}, "a", "reviewer"},
-		{"a tester only", []team.Member{m("a", "worker", false), m("t", "tester", false)}, "a", "tester"},
-		{"reviewer is preferred", []team.Member{m("t", "tester", false), m("r", "reviewer", false)}, "a", "reviewer"},
-		{"an exited reviewer is not told", []team.Member{m("r", "reviewer", true), m("t", "tester", false)}, "a", "tester"},
-		{"the owner does not review itself", []team.Member{m("r", "reviewer", false)}, "r", ""},
-	}
-	for _, c := range cases {
-		if got := graphReviewerRole(c.members, c.owner); got != c.want {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
-// A task in review waits on the reviewer role of a live pane, and with none it
-// still shows as waiting on a reviewer.
-func TestGraphReviewFillsTheRole(t *testing.T) {
+// A worker that has reported and waits for its reviewer is an idle pane. The
+// graph has no hold for it and lists nothing for the person: the report is mail,
+// and the briefing tells the worker to send_message its reviewer.
+func TestGraphAWorkerWaitingForReviewIsJustIdle(t *testing.T) {
 	e := newGraphEnv(t)
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "Build it"})
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T1", Target: e.dev})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress"})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-review"})
+	hookSrv := e.ws.HookServer()
+	if _, err := hooks.Msg(hookSrv.BaseURL(), hookSrv.Token(), e.dev, e.eyes, "ready for review"); err != nil {
+		t.Fatal(err)
+	}
+	ask(e.srv, func() bool { e.ws.Pane(e.dev).Sess.SetStatus(session.StatusIdle, ""); return true })
 	g := e.snapshotGraph(t)
-	if n, _ := g.node(e.dev); n.WaitingOn.Kind != team.WaitReviewer || n.WaitingOn.Text != "T1 is in review by reviewer" {
-		t.Errorf("with a reviewer pane: %+v", n.WaitingOn)
+	if n, _ := g.node(e.dev); n.WaitingOn.Kind != team.WaitNone || n.Activity != "idle" {
+		t.Errorf("dev waits on %+v and is %s, want idle and waiting on nothing", n.WaitingOn, n.Activity)
 	}
-	ask(e.srv, func() bool { e.ws.Pane(e.eyes).Role = "worker"; return true })
-	g = e.snapshotGraph(t)
-	if n, _ := g.node(e.dev); n.WaitingOn.Kind != team.WaitReviewer || !strings.Contains(n.WaitingOn.Text, "nobody") {
-		t.Errorf("with none: %+v", n.WaitingOn)
-	}
-}
-
-// A task sent back from review is listed with the note that came with the move,
-// and not with a later note that happens to follow it. This also pins the
-// wording of the board's history entry, which the graph reads.
-func TestGraphReturnedTaskNote(t *testing.T) {
-	e := newGraphEnv(t)
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "Build it"})
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T1", Target: e.dev})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress"})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-review"})
-	e.taskOp(t, e.eyes, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress", Note: "tests are missing"})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskNote, ID: "T1", Text: "working on it"})
-
-	find := func(g graphMsg) team.NeedsItem {
-		for _, it := range g.Teams[0].Needs {
-			if it.Kind == team.NeedReturned {
-				return it
-			}
-		}
-		t.Fatalf("no returned item in %+v", g.Teams[0].Needs)
-		return team.NeedsItem{}
-	}
-	if it := find(e.snapshotGraph(t)); it.Task != "T1" || it.Pane != e.dev || it.Text != "tests are missing" {
-		t.Errorf("returned item = %+v", it)
-	}
-
-	// A second task sent back with no note does not pick up a later note.
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "Other"})
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T2", Target: e.dev})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T2", State: "in-progress"})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T2", State: "in-review"})
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T2", State: "in-progress", Note: "x"})
-	g := e.snapshotGraph(t)
 	for _, it := range g.Teams[0].Needs {
-		if it.Task == "T2" && it.Text != "x" {
-			t.Errorf("T2 item text = %q", it.Text)
+		if it.Pane == e.dev {
+			t.Errorf("the person is asked about dev: %+v", it)
 		}
 	}
 }
@@ -214,9 +119,9 @@ func TestGraphPaneThatCouldNotStartIsDown(t *testing.T) {
 	}
 }
 
-// An idle project is not read again on every tick: the board and the messages
-// are rebuilt only when they, or the agents, change.
-func TestGraphBoardAndMessagesAreNotRebuiltWhenNothingChanged(t *testing.T) {
+// An idle project is not read again on every tick: the messages are rebuilt
+// only when they, or the agents, change.
+func TestGraphMessagesAreNotRebuiltWhenNothingChanged(t *testing.T) {
 	e := newGraphEnv(t)
 	builds := func() int {
 		n, _ := ask(e.srv, func() int { return e.srv.graphBuilds })
@@ -233,24 +138,19 @@ func TestGraphBoardAndMessagesAreNotRebuiltWhenNothingChanged(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		push()
 	}
-	// Pane activity does not count as a change to the board or the inboxes.
+	// Pane activity does not count as a change to the inboxes.
 	ask(e.srv, func() bool { e.ws.Pane(e.dev).Sess.SetStatus(session.StatusWorking, "x"); return true })
 	push()
 	if got := builds(); got != first {
-		t.Errorf("the board part was built %d times, want %d", got, first)
-	}
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "New"})
-	push()
-	if got := builds(); got != first+1 {
-		t.Errorf("after a task was added it was built %d times, want %d", got, first+1)
+		t.Errorf("the message part was built %d times, want %d", got, first)
 	}
 	hookSrv := e.ws.HookServer()
 	if _, err := hooks.Msg(hookSrv.BaseURL(), hookSrv.Token(), e.dev, "manager", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	push()
-	if got := builds(); got != first+2 {
-		t.Errorf("after a message it was built %d times, want %d", got, first+2)
+	if got := builds(); got != first+1 {
+		t.Errorf("after a message it was built %d times, want %d", got, first+1)
 	}
 }
 
@@ -333,19 +233,14 @@ func TestGraphIsLookedAtOnATick(t *testing.T) {
 }
 
 // What depends on the clock alone is pushed by the tick as the clock moves:
-// mail unread in an idle pane for more than half an hour, and a returned task
-// that ages out after 24 hours. The clock is the server's own, set here.
+// mail unread in an idle pane for more than half an hour. The clock is the
+// server's own, set here.
 func TestGraphTickPushesTimeDrivenItems(t *testing.T) {
 	e := newGraphEnv(t)
 	hookSrv := e.ws.HookServer()
 	if _, err := hooks.Msg(hookSrv.BaseURL(), hookSrv.Token(), e.dev, "manager", "are you there"); err != nil {
 		t.Fatal(err)
 	}
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAdd, Title: "Build it"})
-	e.taskOp(t, e.boss, hooks.TaskRequest{Op: hooks.TaskAssign, ID: "T1", Target: e.dev})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress"})
-	e.taskOp(t, e.dev, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-review"})
-	e.taskOp(t, e.eyes, hooks.TaskRequest{Op: hooks.TaskStatus, ID: "T1", State: "in-progress", Note: "again"})
 
 	start := time.Now()
 	var offset atomic.Int64
@@ -389,16 +284,12 @@ func TestGraphTickPushesTimeDrivenItems(t *testing.T) {
 		}
 	}
 
-	next("the returned task and no stale mail", func(g graphMsg) bool {
-		return has(g, team.NeedReturned) && !has(g, team.NeedStaleUnread)
+	next("no stale mail yet", func(g graphMsg) bool {
+		return !has(g, team.NeedStaleUnread)
 	})
 	offset.Store(int64(35 * time.Minute))
 	next("the mail stale after 35 minutes", func(g graphMsg) bool {
-		return has(g, team.NeedStaleUnread) && has(g, team.NeedReturned)
-	})
-	offset.Store(int64(25 * time.Hour))
-	next("the returned task aged out after 25 hours", func(g graphMsg) bool {
-		return has(g, team.NeedStaleUnread) && !has(g, team.NeedReturned)
+		return has(g, team.NeedStaleUnread)
 	})
 }
 
