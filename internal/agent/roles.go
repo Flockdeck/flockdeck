@@ -129,7 +129,7 @@ func BuiltinRoles() []Role {
 				"When the change is committed and the tests pass, report with SendMessage: \"ready for review: <branch>, what changed, tests run\". " +
 				"Send it to your reviewer if the task names one, and to whoever started you. Nobody is told until you send it. " +
 				"If you are blocked, send \"blocked: <why>\" the same way. If a reviewer sends the work back, its message says what to change. " +
-				"Without SendMessage, use `flockdeck msg send <target> <text>` or the `send_message` tool.",
+				"If you have no SendMessage tool, send these the way the Messages section says.",
 		},
 		{
 			ID: "reviewer", Name: "Reviewer", Description: "Reads a branch and reports what is wrong with it. Does not edit.", Worktree: WorktreeReadOnly,
@@ -175,7 +175,7 @@ func BuiltinRoles() []Role {
 				"and anything you could not confirm, and send that to the manager with SendMessage. If the code and your task disagree, tell the manager " +
 				"with SendMessage rather than choosing.\n" +
 				"When the docs are committed, report as a worker does: \"ready for review: <branch>, what changed\", sent with SendMessage. " +
-				"Without SendMessage, use `flockdeck msg send <target> <text>` or the `send_message` tool.",
+				"If you have no SendMessage tool, send these the way the Messages section says.",
 		},
 	}
 }

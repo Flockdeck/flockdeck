@@ -300,12 +300,12 @@ func (c PaneContext) writeTeam(b *strings.Builder) {
 		fmt.Fprintf(b, "Message other agents with the SendMessage tool, by the session name ListAgents shows; the user's rule is "+
 			"SendMessage only between agents. A name that does not resolve is out of date after an app restart: look in ListAgents again. "+
 			"The team list shows the session name each pane reported. A message is at most %d KB. It arrives at the receiver's next tool "+
-			"round, and has started an idle session's turn (manager to helper). Flockdeck notices (a helper exits or idles, a task changes) "+
+			"round, and has started an idle session's turn (manager to helper). Flockdeck notices (a helper exits or idles) "+
 			"come only through the inbox. Do not answer a message only to acknowledge it, or to say you did what it asked: the reply wakes "+
 			"the sender for nothing.\n\n", team.MaxText/1024)
 	} else {
 		fmt.Fprintf(b, "Message other agents with `%s msg send`; a message is at most %d KB. It arrives at the receiver's next tool "+
-			"round. Flockdeck notices (a helper exits or idles, a task changes) come only through the inbox. Do not answer a message only to "+
+			"round. Flockdeck notices (a helper exits or idles) come only through the inbox. Do not answer a message only to "+
 			"acknowledge it, or to say you did what it asked: the reply wakes the sender for nothing.\n\n", flockdeck, team.MaxText/1024)
 	}
 	if !c.Notified {

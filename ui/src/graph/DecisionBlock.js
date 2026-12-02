@@ -198,14 +198,12 @@ function ConflictWaiting({ model, need, ctx }) {
 }
 
 function Down({ need, ctx }) {
-  const [state, , why] = useAsk(ctx);
   const terminal = ctx.onOpen ? html`<button type="button" tabindex=${tabOf(ctx)} class="dec-btn dec-btn--ghost" onClick=${() => ctx.onOpen(need.pane)}>See terminal</button>` : null;
   return html`<${Buttons}>
       ${ctx.onRestart && ctx.store ? html`<button type="button" tabindex=${tabOf(ctx)} class="dec-btn dec-btn--primary" onClick=${() => ctx.onRestart(need.pane)}>Restart</button>` : null}
       ${terminal}
     <//>
-    ${ctx.store ? null : html`<p class="dec-more">${DESK_WORDS}</p>`}
-    ${state === "failed" ? html`<p class="dec-status dec-status--error" role="alert">${showControls(clip(why, 160))}</p>` : null}`;
+    ${ctx.store ? null : html`<p class="dec-more">${DESK_WORDS}</p>`}`;
 }
 
 /**
