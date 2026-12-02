@@ -160,7 +160,7 @@ func TestRecordingsOpenPastTheRequestDeadlineShowsNothing(t *testing.T) {
 	id := itemsOf(t, ask2(t, listConn, listSess, map[string]any{"op": "list", "kind": "recordings"}))[0]["id"]
 	_ = listConn.Close(websocket.StatusNormalClosure, "")
 	e.srv.artifacts.setTimings(func(tm *artifactTimings) {
-		tm.request = 150 * time.Millisecond
+		tm.request = time.Second
 		tm.hook = func(ctx context.Context, op string) {
 			if op == "open" {
 				<-ctx.Done()

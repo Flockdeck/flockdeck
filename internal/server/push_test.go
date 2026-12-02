@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -200,19 +199,11 @@ func TestAgentsWaitingTogetherArePushedAsOne(t *testing.T) {
 // as well. Once they have left it a while, and it is still waiting, it is.
 func TestAPaneUsedFromAPhoneIsNotPushed(t *testing.T) {
 	srv, ws := newTestServer(t)
-	enrolled(srv)
+	rig := verifiedPhones(t, srv, &remote.Status{Name: "desk", HostID: "h1"}, "dev-1")
 	id, since := waitingPane(t, srv, ws)
 
 	ts := remoteServer(t, srv)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	h := http.Header{}
-	h.Set("Origin", ts.URL)
-	h.Set("Flockdeck-Remote-Device", "dev-1")
-	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(ts.URL, "http")+"/ws/pty?id="+id, &websocket.DialOptions{HTTPHeader: h})
-	if err != nil {
-		t.Fatalf("open the pane through the relay: %v", err)
-	}
+	conn, _ := rig.dial(t, ts, id, "dev-1")
 	waitFor(t, func() bool { return relayUse.since(id, since) })
 	if n := due(srv, since.Add(30*time.Second)); n != nil {
 		t.Errorf("a pane open on the phone was pushed to it: %+v", n)

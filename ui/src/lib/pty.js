@@ -25,6 +25,13 @@
 //   e2e                FlockdeckE2E, needed when hostKey is set
 //   viewOnly()         true for a viewer: its keystrokes are not sent
 //   onSize(cols,rows)  the server says the pty is this size
+//   onInput({readonly, message})  whether the server takes this window's input:
+//                      readonly is "" when it does, else "verify" (the desk has not
+//                      marked this device's key verified), "check" (the key could not
+//                      be looked up just now; typing again asks again) or "role" (a
+//                      viewer), and message is the words to show. Called with each
+//                      stream header and with each {"input":...} frame the server
+//                      sends when the window says input=1
 //   onRun({reset, replayEnd})   a run of output opens; reset says to start the
 //                      screen again; replayEnd is the stream offset where history ends
 //   onBytes(bytes, endsReplay)  output; endsReplay marks the last of the history
@@ -82,8 +89,8 @@ export function ptyUrl(loc, paneId, held) {
   // Written as an object so that the content-policy scan, which reads the
   // word before a quote as an import, has nothing to mistake.
   const query = held && !held.fresh
-    ? { id: paneId, size: "1", epoch: String(held.epoch), from: String(held.offset) }
-    : { id: paneId, size: "1", from: "-1" };
+    ? { id: paneId, size: "1", input: "1", epoch: String(held.epoch), from: String(held.offset) }
+    : { id: paneId, size: "1", input: "1", from: "-1" };
   url.search = new URLSearchParams(query).toString();
   return url.href;
 }
@@ -364,12 +371,21 @@ export function createPty(opts) {
 
   // ----------------------------------------------------------- the stream
 
+  function tellInput(h) {
+    if (!opts.onInput) return;
+    opts.onInput({ readonly: typeof h.readonly === "string" ? h.readonly : "", message: typeof h.message === "string" ? h.message : "" });
+  }
+
   function handleHeader(text) {
     let h;
     try { h = JSON.parse(text); } catch { return; }
     if (!h || typeof h !== "object") return;
     // The size of the pty behind the pane, which is not the opening of a run.
     if (h.size) { if (opts.onSize) opts.onSize(h.size.cols, h.size.rows); return; }
+    // The server says, mid-socket, that what this window may do has changed.
+    // Not the opening of a run: nothing about the stream is touched.
+    if (h.input && typeof h.input === "object") { tellInput(h.input); return; }
+    tellInput(h);
     stream = { epoch: h.epoch, offset: h.offset, fresh: !h.resumed };
     // Bytes up to h.end are history. The terminal answers the questions in
     // them as though they had just been asked, so its answers are kept from the

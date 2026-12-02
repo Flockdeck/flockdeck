@@ -411,10 +411,14 @@ func (s *Server) handleArtifacts(w http.ResponseWriter, r *http.Request) {
 		refuse(int(websocket.StatusPolicyViolation), "end-to-end handshake failed")
 		return
 	}
-	// The key the handshake used must be the key that was checked. The roster
-	// the handshake read is cached for a few seconds, so a key replaced in
-	// between would otherwise be served on the strength of the old one's
-	// verification.
+	// The key the handshake used must be the key that was checked: the session
+	// is asked, since the roster is cached and refetched and can give another.
+	if !bytes.Equal(sess.DeviceStaticKey(), key) {
+		s.artifactDenied(device, name, artifactReasonVerify)
+		refuse(artifactCloseRefused, artifactReasonVerify)
+		return
+	}
+	// And the roster must still list it, which can only take access away.
 	// A fresh bound: the handshake may have used up the first one.
 	rctx2, rcancel2 := context.WithTimeout(ctx, tm.roster)
 	defer rcancel2()

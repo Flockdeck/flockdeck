@@ -9,7 +9,7 @@ const loc = { href: "http://127.0.0.1:5000/", pathname: "/", protocol: "http:" }
 function make(over = {}) {
   PtySocket.reset();
   const clock = new FakeClock();
-  const log = { sizes: [], runs: [], bytes: [], states: [] };
+  const log = { sizes: [], runs: [], bytes: [], states: [], inputs: [] };
   const pty = createPty({
     paneId: "p1",
     url: (held) => ptyUrl(loc, "p1", held),
@@ -17,6 +17,7 @@ function make(over = {}) {
     setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, now: () => clock.now,
     onSize: (c, r) => log.sizes.push([c, r]),
     onRun: (r) => log.runs.push(r),
+    onInput: (i) => log.inputs.push(i),
     onBytes: (b, end) => log.bytes.push([new TextDecoder().decode(b), end]),
     onState: (s) => log.states.push(s.phase),
     ...over,
@@ -29,9 +30,9 @@ const header = (o = {}) => JSON.stringify({ epoch: 1, offset: 0, end: 0, resumed
 // ------------------------------------------------------------ the plain socket
 
 test("the address names the pane and asks for the pty's size, with no token", () => {
-  assert.equal(ptyUrl(loc, "p 1", null), "ws://127.0.0.1:5000/ws/pty?id=p+1&size=1&from=-1");
+  assert.equal(ptyUrl(loc, "p 1", null), "ws://127.0.0.1:5000/ws/pty?id=p+1&size=1&input=1&from=-1");
   const relay = { href: "https://relay.test/d/h1/", pathname: "/d/h1/", protocol: "https:" };
-  assert.equal(ptyUrl(relay, "p1", { epoch: 3, offset: 99, fresh: false }), "wss://relay.test/d/h1/ws/pty?id=p1&size=1&epoch=3&from=99");
+  assert.equal(ptyUrl(relay, "p1", { epoch: 3, offset: 99, fresh: false }), "wss://relay.test/d/h1/ws/pty?id=p1&size=1&input=1&epoch=3&from=99");
   // A stream that has delivered nothing yet is not resumed.
   assert.match(ptyUrl(loc, "p1", { epoch: 3, offset: 0, fresh: true }), /from=-1$/);
   assert.doesNotMatch(ptyUrl(loc, "p1", null), /token|[?&]t=/);
@@ -65,6 +66,20 @@ test("a size header is the pty's size and is not the opening of a run", () => {
   assert.deepEqual(log.sizes, [[120, 40]]);
   assert.deepEqual(log.runs, []);
   assert.equal(pty.stream, null);
+});
+
+test("a header's readonly reason, and a later input frame, are told and are not the opening of a run", () => {
+  const { pty, log } = make();
+  pty.start();
+  PtySocket.last.open();
+  PtySocket.last.text(header({ readonly: "verify", message: "not verified" }));
+  assert.deepEqual(log.inputs, [{ readonly: "verify", message: "not verified" }]);
+  assert.equal(log.runs.length, 1);
+  PtySocket.last.text(JSON.stringify({ input: { readonly: "check", message: "could not check" } }));
+  PtySocket.last.text(JSON.stringify({ input: {} }));
+  assert.deepEqual(log.inputs.slice(1), [{ readonly: "check", message: "could not check" }, { readonly: "", message: "" }]);
+  assert.equal(log.runs.length, 1, "an input frame was read as the opening of a run");
+  assert.equal(pty.stream.offset, 0);
 });
 
 test("keystrokes go out as bytes, a large paste in frames of at most 1 MiB", () => {

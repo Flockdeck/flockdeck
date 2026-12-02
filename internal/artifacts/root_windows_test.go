@@ -82,6 +82,11 @@ func TestOpenCatchesAShortNameWithNoTilde(t *testing.T) {
 	tr := newTree(t)
 	long := filepath.Join(tr.root, "secret-credentials.txt")
 	if out, err := exec.Command("fsutil", "file", "setshortname", long, "ENVX.TXT").CombinedOutput(); err != nil {
+		// Some CI runners keep the temp directory on a volume that cannot
+		// hold short names at all. Only that is let through there.
+		if strings.Contains(string(out), "A local NTFS volume is required") {
+			t.Skip("this volume cannot set short names:", string(out))
+		}
 		cannot(t, "cannot set a short name here (needs administrator and 8.3 names on):", err, string(out))
 	}
 	tr.mustRefuse("ENVX.TXT", ReasonDenied)

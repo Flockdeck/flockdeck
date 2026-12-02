@@ -156,8 +156,11 @@ export function safeLink(uri) {
  *    reason    why the socket was refused, or why it was not opened (blocked)
  *    ptySize   { cols, rows } of the pty, or null
  *    sizeNote  { cols, rows } when the box is smaller than the pty, else null
+ *    inputNote { readonly, message } when the server throws away what this window
+ *              types (a device the desk has not verified, a key that could not be
+ *              checked, a viewer), else null
  *
- *  Methods: start(), dispose(), fitToBox(), takeOver(), tryAgain(), focus(),
+ *  Methods: start(), dispose(), fitToBox(), takeOver(), tryAgain(), checkAgain(), focus(),
  *  sendKeys(text, done). */
 export function createTerminal(opts) {
   const G = globalThis;
@@ -177,7 +180,7 @@ export function createTerminal(opts) {
   const host = opts.host;
   const paneId = opts.paneId;
 
-  let state = { phase: "waiting for the page", reason: "", ptySize: null, sizeNote: null };
+  let state = { phase: "waiting for the page", reason: "", ptySize: null, sizeNote: null, inputNote: null };
   let term = null;
   let fit = null;
   let pty = null;
@@ -459,6 +462,12 @@ export function createTerminal(opts) {
         return !!h && h.role === "viewer";
       },
       onSize: setPtySize,
+      onInput({ readonly, message }) {
+        const next = readonly ? { readonly, message } : null;
+        const prev = state.inputNote;
+        if ((prev && prev.readonly) === (next && next.readonly)) return;
+        set({ inputNote: next });
+      },
       onRun({ reset, replayEnd }) {
         // Reset in the stream's own order, as RIS written to it: reset() acts at
         // once while write() only queues, so bytes of the old run still queued
@@ -584,6 +593,9 @@ export function createTerminal(opts) {
       if (state.reason === NO_KEY_REASON) return;
       if (pty) pty.retryNow();
     },
+    /** checkAgain is the input note's button for a key that could not be checked: any
+     *  frame sent makes the server look again, and a focus notice is the harmless one. */
+    checkAgain() { if (pty) pty.sendFocus(); },
     focus() { if (term) term.focus(); },
     /** selection is the text selected in the terminal, or "". */
     selection() { return term ? term.getSelection() : ""; },
@@ -714,7 +726,7 @@ export function TerminalView(props) {
   const { store, paneId, onReady, ...rest } = props;
   const hostRef = useRef(null);
   const ctlRef = useRef(null);
-  const [state, setState] = useState({ phase: "waiting for the page", reason: "", ptySize: null, sizeNote: null });
+  const [state, setState] = useState({ phase: "waiting for the page", reason: "", ptySize: null, sizeNote: null, inputNote: null });
 
   useEffect(() => {
     const ctl = createTerminal({ ...rest, store, paneId, host: hostRef.current, onChange: setState });
@@ -733,14 +745,16 @@ export function TerminalView(props) {
 
   return html`<${TerminalChrome} state=${state} hostRef=${hostRef}
     onTryAgain=${() => ctlRef.current && ctlRef.current.tryAgain()}
-    onTakeOver=${() => ctlRef.current && ctlRef.current.takeOver()} />`;
+    onTakeOver=${() => ctlRef.current && ctlRef.current.takeOver()}
+    onCheckAgain=${() => ctlRef.current && ctlRef.current.checkAgain()} />`;
 }
 
 /** TerminalChrome is what surrounds the terminal: the element xterm opens in,
  *  the cover that says why the socket was refused or not opened, and the note
  *  that offers to size the pane for this window. */
-export function TerminalChrome({ state, hostRef, onTryAgain, onTakeOver }) {
+export function TerminalChrome({ state, hostRef, onTryAgain, onTakeOver, onCheckAgain }) {
   const note = state.sizeNote;
+  const input = state.inputNote;
   return html`<div class="terminal-pane" data-phase=${state.phase} data-ctx="term">
     <div class="terminal-host" ref=${hostRef}></div>
     ${state.phase === "loading terminal" ? html`<div class="pane-loading" role="status">Loading terminal…</div>` : null}
@@ -750,6 +764,12 @@ export function TerminalChrome({ state, hostRef, onTryAgain, onTakeOver }) {
           ${(state.phase === "refused" && state.reason !== NO_KEY_REASON) || state.phase === "load-failed"
             ? html`<button type="button" class="chip primary" onClick=${onTryAgain}>Try again</button>`
             : null}
+        </div>`
+      : null}
+    ${input
+      ? html`<div class="input-note" role="status" data-readonly=${input.readonly}>
+          <span class="input-note-text">${input.message}</span>
+          ${input.readonly === "check" ? html`<button type="button" class="chip" onClick=${onCheckAgain}>Check again</button>` : null}
         </div>`
       : null}
     ${note

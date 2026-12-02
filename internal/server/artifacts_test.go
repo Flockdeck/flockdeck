@@ -613,6 +613,27 @@ func TestArtifactsKeyChangedDuringHandshakeIsRefused(t *testing.T) {
 	}
 }
 
+// The handshake is answered with another key than the one that was checked,
+// and the roster lists the checked one again by the time it is reread.
+func TestArtifactsHandshakeWithAnotherKeyIsRefused(t *testing.T) {
+	e := newArtifactEnv(t)
+	e.allow(t)
+	other, err := e2e.GenerateStaticKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.fake.devicePub["d1"] = other.PublicKey()
+	e.devicePriv = other
+	conn, _, err := e.rawDial(t, e.header("d1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.session(t, conn)
+	if code, reason := closedWith(t, conn); code != artifactCloseRefused || reason != artifactReasonVerify {
+		t.Errorf("closed with %d %q, want a refusal to verify", code, reason)
+	}
+}
+
 type swappingKeys struct {
 	*artifactFake
 	first, after []byte

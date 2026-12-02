@@ -14,7 +14,7 @@ import { Live } from "../src/shell/Live.js";
 import { Remote } from "../src/shell/Remote.js";
 import { canClear, clearKeyCommand, keyNotes, keyStatus, keysOf, setKeyCommand } from "../src/lib/apikeys.js";
 import {
-  ACCESS, APPROVE_ACK_VERSION, APPROVE_ACK_WORDS, approveCommand, challengeCommand, approveOffCommand, approveView, accessIndex, accessOf, addsAccess, deviceName, nextAccess, ago, daysLeft, deviceCodes, enableCommand, joinLine, leftText, moveCommand, outcomeOf, PAIR_CAP_MS, pairLive, pairOf, planOf, planText, qrSource, renameCommand,
+  ACCESS, APPROVE_ACK_VERSION, CONTROL_ACK_WORDS, APPROVE_ACK_WORDS, approveCommand, challengeCommand, approveOffCommand, approveView, accessIndex, accessOf, addsAccess, deviceName, nextAccess, ago, daysLeft, deviceCodes, enableCommand, joinLine, leftText, moveCommand, outcomeOf, PAIR_CAP_MS, pairLive, pairOf, planOf, planText, qrSource, renameCommand,
   retryClock, revokeCommand, roleCommand, rosterOf, summaryOf, unverifyCommand, untilText, verifyCommand, viewOf,
 } from "../src/lib/remote.js";
 import {
@@ -313,7 +313,7 @@ test("the store keeps the keys, roster, pairing link and outcome, numbered, and 
   rws.frame(hello({ remote: true }));
   rws.sent.length = 0;
   for (const c of deskAll) assert.equal(rs.send(c), false, c.cmd + " is not sent from a relay window");
-  const allowed = [{ cmd: "keys" }, { cmd: "remoteDevices" }, { cmd: "remotePair", kind: "device" }, { cmd: "remoteRename", kind: "device", id: "d", name: "x" }, { cmd: "remoteRevoke", id: "d" }, { cmd: "remoteReconnect" }, { cmd: "notifications", kind: "off" }, { cmd: "pushDelay", size: 60 }];
+  const allowed = [{ cmd: "keys" }, { cmd: "remoteDevices" }, { cmd: "remoteRename", kind: "device", id: "d", name: "x" }, { cmd: "remoteRevoke", id: "d" }, { cmd: "remoteReconnect" }, { cmd: "notifications", kind: "off" }, { cmd: "pushDelay", size: 60 }];
   for (const c of allowed) assert.equal(rs.send(c), true, c.cmd + " is for a relay window too");
   assert.deepEqual(rws.sent.map((x) => (typeof x === "string" ? JSON.parse(x) : x).cmd), allowed.map((c) => c.cmd));
   rs.stop();
@@ -1119,12 +1119,14 @@ test("Remote: a join code is asked for at the desk, shown beside the pairing lin
     assert.ok(m.container.find("#remote-link"), "the device link is still there");
   }));
 
-test("Remote: a relay window may list, pair, rename and unpair, and is told the rest is the desk's", () =>
+test("Remote: a relay window may list, rename and unpair, and is told pairing and the rest is the desk's", () =>
   withPage({ helloOver: { remote: true }, extra: { remote: TUNNEL } }, async (m) => {
     await m.connect();
     await m.openSettings("remote");
     await m.push(ROSTER);
     // What is not offered.
+    assert.equal(m.container.find("#remote-pair"), null, "no Pair a device button");
+    assert.match(m.container.find("#remote-pair-desk-only").textContent, /A code to pair a device is made on the machine Flockdeck runs on/);
     for (const id of ["#remote-disable", "#remote-remove", "#remote-move", "#remote-joincode", "#remote-resume", "#remote-enable-box"]) assert.equal(m.container.find(id), null, id);
     assert.equal(m.container.findAll(".remote-access").length, 0, "no access button");
     assert.match(m.container.find("#remote-desk-only").textContent, /turned on, turned off and moved to another relay on the machine Flockdeck runs on/);
@@ -1138,13 +1140,11 @@ test("Remote: a relay window may list, pair, rename and unpair, and is told the 
     assert.equal(row("d1").findAll("button").some((b) => /Mark verified|Remove verification/.test(b.textContent)), false);
     // What is.
     m.clear();
-    await m.click(m.container.find("#remote-pair"));
-    assert.deepEqual(m.sent("remotePair"), [{ cmd: "remotePair", kind: "device" }]);
     await m.click(row("d1").findAll("button").find((b) => b.textContent === "Unpair"));
     await m.click(m.byText(".confirm button", /^Unpair$/));
     assert.deepEqual(m.sent("remoteRevoke"), [{ cmd: "remoteRevoke", id: "d1" }]);
     // And the store does not send the rest even if asked.
-    for (const c of [{ cmd: "remoteDisable" }, { cmd: "remoteRemove", force: true }, { cmd: "remoteMove", relay: "r" }, { cmd: "remotePair", kind: "host" }, { cmd: "setDeviceRole", id: "d1", kind: "viewer" }, { cmd: "remoteVerify", id: "d1", kind: "usual", text: "x" }]) {
+    for (const c of [{ cmd: "remoteDisable" }, { cmd: "remoteRemove", force: true }, { cmd: "remoteMove", relay: "r" }, { cmd: "remotePair", kind: "host" }, { cmd: "remotePair", kind: "device" }, { cmd: "setDeviceRole", id: "d1", kind: "viewer" }, { cmd: "remoteVerify", id: "d1", kind: "usual", text: "x" }]) {
       assert.equal(m.store.send(c), false, c.cmd);
     }
   }));
@@ -1451,4 +1451,28 @@ test("Remote: Allow approving waits for a fresh challenge for this device and sh
     assert.equal(isDisabled(allow()), false);
     await m.click(allow());
     assert.deepEqual(m.sent("setDeviceApprove"), [{ cmd: "setDeviceApprove", id: "d2", on: true, nonce: "n2", v: APPROVE_ACK_VERSION }]);
+  }));
+
+test("Remote: Allow control asks the host for its challenge and sends the nonce it gives, only after the answer", () =>
+  withPage({ extra: { remote: TUNNEL } }, async (m) => {
+    await m.connect();
+    await m.openSettings("remote");
+    await m.push(APPROVE_ROSTER);
+    const row = (id) => m.container.findAll(".remote-row").find((r) => r.attributes["data-device"] === id);
+    const allow = () => m.byText(".confirm button", /^Allow control$/);
+    const ch = (over) => ({ type: "approveChallenge", id: "d2", kind: "control", nonce: "c1", v: APPROVE_ACK_VERSION, text: CONTROL_ACK_WORDS + " (host)", expiresMs: 120000, ...over });
+    m.clear();
+    await m.click(row("d2").find(".remote-control"));
+    assert.deepEqual(m.sent("approveChallenge"), [{ cmd: "approveChallenge", id: "d2", kind: "control" }]);
+    assert.ok(isDisabled(allow()), "no challenge has arrived: it cannot be pressed");
+    await m.click(allow());
+    assert.deepEqual(m.sent("setDeviceControl"), [], "a disabled button sends nothing");
+    // A challenge of the approving kind for the same device is not the control question's.
+    await m.push(ch({ kind: undefined, nonce: "a1" }));
+    assert.ok(isDisabled(allow()));
+    await m.push(ch());
+    assert.equal(isDisabled(allow()), false);
+    assert.ok(m.container.find(".confirm").textContent.includes("(host)"), "the host's own words are shown");
+    await m.click(allow());
+    assert.deepEqual(m.sent("setDeviceControl"), [{ cmd: "setDeviceControl", id: "d2", on: true, confirmed: true, nonce: "c1", v: APPROVE_ACK_VERSION }]);
   }));

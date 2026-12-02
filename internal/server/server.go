@@ -314,6 +314,9 @@ type Server struct {
 	// reading them while the next test writes them.
 	paneLookup, usageRefresh, saveInterval time.Duration
 	pingInterval, pingTimeout              time.Duration
+	// ptyRecheck is how often an open relay terminal socket is looked at again
+	// (see watchPtyInput); zero is ptyRecheckDefault.
+	ptyRecheck time.Duration
 	// conversations is allConversations, read once as the server is made, for
 	// the same reason: a test replaces it on its own server, not for them all.
 	conversations conversationSource
@@ -530,6 +533,7 @@ func New(ws *workspace.Workspace, cfg Config) (*Server, error) {
 	mux.HandleFunc("/remote/approvals/stop", s.handleApprovalsStop)
 	mux.HandleFunc("/ws/artifacts", s.handleArtifacts)
 	mux.HandleFunc("/ws/approvals", s.handleApprovals)
+	mux.HandleFunc("/ws/sealed", s.handleSealed)
 	s.mux = mux
 	s.publishAccess()
 

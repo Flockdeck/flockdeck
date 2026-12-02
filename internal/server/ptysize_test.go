@@ -169,7 +169,7 @@ func sizedPair(t *testing.T, src sizeSource, start int64, replay []byte, out <-c
 			return
 		}
 		defer conn.CloseNow()
-		if streamOutputSized(r.Context(), conn, replay, out, frame, nil, newSizeFeed(src, start)) {
+		if streamOutputSized(r.Context(), conn, replay, out, frame, nil, newSizeFeed(src, start), nil) {
 			_ = conn.Close(websocket.StatusNormalClosure, "stream ended")
 		}
 	}))

@@ -190,6 +190,7 @@
 
 import { createSocket } from "./socket.js";
 import { clientHello, mismatchNotice, unsupportedNotice } from "./apiversion.js";
+import { applyDeskConfirm } from "./deskconfirm.js";
 import { mergeKeys, readsKeyFiles } from "./keytable.js";
 import { changesTeamOf, isStale, sameRoot } from "./changesteam.js";
 import { applyReply, readOf, readKey, statOf, touch, dropDiffs, pruneDiffs, dropErrors, diffKey, MAX_READS } from "./changesdiffs.js";
@@ -268,9 +269,10 @@ const HELPER_COMMANDS = ["approveBaton", "helpers", "helperPlan", "helperInstall
  *  passes through the relay, and a window that could turn remote access off or on,
  *  or widen what a device may do, could cut or widen its own way in. The desktop
  *  refuses them there; the store does not send them. The list of keys and of
- *  devices, pairing a device, renaming and unpairing are not here: a relay window
- *  may do those. A join code is held back by the check in send(). */
-const DESK_SETTINGS = ["keySet", "keyClear", "jevKey", "remoteEnable", "remoteDisable", "remoteRemove", "remoteMove", "remoteVerify", "remoteUnverify", "setDeviceRole", "setDeviceApprove", "setApprovalsOff", "approveChallenge"];
+ *  devices, renaming and unpairing are not here: a relay window may do those.
+ *  Pairing a device is: a code that pairs another device outlasts unpairing the
+ *  phone that asked for it. */
+const DESK_SETTINGS = ["keySet", "keyClear", "jevKey", "remotePair", "remoteEnable", "remoteDisable", "remoteRemove", "remoteMove", "remoteVerify", "remoteUnverify", "setDeviceRole", "setDeviceApprove", "setDeviceControl", "setApprovalsOff", "approveChallenge", "deskConfirmAnswer"];
 
 const GRAPH_OPS = new Set(["graphSnapshot", "graphWatch", "graphUnwatch"]);
 
@@ -300,7 +302,7 @@ const initial = () => ({
   hello: null, remote: false, state: null,
   graph: null, graphGone: null, graphRefused: false, graphError: null,
   notice: null, versions: null, helpers: null, helperPlan: null, recents: null, browse: null, batonDraft: null, batonSaved: null, batonError: null,
-  approvals: [], detached: false, sent: null, started: null, structured: null, structuredError: null, cancelError: null, settingError: null, queueResult: null, shellResult: null, exportResult: null, infoResult: null, signInResult: null, rewindResult: null, conversationResult: null, rulesResult: null, files: null, attached: null, answer: null, asking: null, conversation: null, details: nullMap(), search: null, taskDetail: null, changes: null, diff: null, gitWarn: null, changesBusy: "", changesNote: null, history: null, paneInfo: null, paneMatches: null, keys: null, jevKey: null, radar: null, worktrees: null, agentsList: null, team: null, teamGone: null, teamTasks: null, teamMessages: null, teamResult: null, teamRefused: false, changesTeam: null, changesTeamGone: null, changesTeamRefused: false, changesTeamResult: null, changesTeamResults: [], changesChecks: null, changesDiffs: {}, branchGit: null, session: 0, remoteDevices: null, remotePair: null, approveChallenge: null, remoteOutcome: null, dropped: 0,
+  approvals: [], detached: false, sent: null, started: null, structured: null, structuredError: null, cancelError: null, settingError: null, queueResult: null, shellResult: null, exportResult: null, infoResult: null, signInResult: null, rewindResult: null, conversationResult: null, rulesResult: null, files: null, attached: null, answer: null, asking: null, conversation: null, details: nullMap(), search: null, taskDetail: null, changes: null, diff: null, gitWarn: null, changesBusy: "", changesNote: null, history: null, paneInfo: null, paneMatches: null, keys: null, jevKey: null, radar: null, worktrees: null, agentsList: null, team: null, teamGone: null, teamTasks: null, teamMessages: null, teamResult: null, teamRefused: false, changesTeam: null, changesTeamGone: null, changesTeamRefused: false, changesTeamResult: null, changesTeamResults: [], changesChecks: null, changesDiffs: {}, branchGit: null, session: 0, remoteDevices: null, remotePair: null, approveChallenge: null, deskConfirms: [], remoteOutcome: null, dropped: 0,
 });
 
 /** upsert returns entries with each of the new ones in place of the one with its
@@ -842,6 +844,11 @@ export function createStore(opts) {
       case "approveChallenge":
         set({ approveChallenge: { ...msg, seq: ++approveSeq } });
         break;
+      case "deskConfirm":
+        // A paired device's commit, push or pull waits for a yes in a window on this
+        // machine; a window reached through the relay is never sent one.
+        if (!snap.remote) set({ deskConfirms: applyDeskConfirm(snap.deskConfirms, msg) });
+        break;
       case "remotePair":
         set({ remotePair: { ...msg, seq: ++pairSeq } });
         break;
@@ -973,8 +980,6 @@ export function createStore(opts) {
     send(cmd) {
       // Until the hello says otherwise a window may be remote, so a desk-only command waits for it.
       if ((snap.remote || !snap.hello) && DESK_ONLY(cmd.cmd)) return false;
-      // A code that takes another desktop into the account is made at the desk.
-      if ((snap.remote || !snap.hello) && cmd.cmd === "remotePair" && cmd.kind === "host") return false;
       // Sending terminal output to TypeSafe is switched on at the desk; a relay window may switch it off.
       if ((snap.remote || !snap.hello) && cmd.cmd === "jevStatus" && cmd.kind === "on") return false;
       if (cmd.cmd === "permissionAnswer" && askedCards.has(cardKey(cmd))) return true;
