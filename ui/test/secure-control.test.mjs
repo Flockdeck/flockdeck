@@ -1,0 +1,212 @@
+// The move of a remote window onto /ws/control-e2e, against a fake host that
+// runs the real handshake and sealing of e2e.js.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createControlUpgrade, controlE2EUrl, PLAIN_NEVER, SETUP_MS } from "../src/lib/securecontrol.js";
+import { createStore } from "../src/lib/store.js";
+import { secureWords } from "../src/shell/SecureNote.js";
+import { FakeClock, hello as helloMsg } from "./fakes.mjs";
+import { loadE2E, waitFor, sleep } from "./termfakes.mjs";
+
+const E = loadE2E();
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+// No relay to register with here.
+globalThis.fetch = async () => ({ ok: true });
+
+class Sock {
+  static all = [];
+  constructor(url) { this.url = url; this.readyState = 0; this.sent = []; this.closed = false; Sock.all.push(this); }
+  send(d) { this.sent.push(d); }
+  close() { if (this.closed) return; this.closed = true; this.readyState = 3; this.onclose?.({}); }
+  open() { this.readyState = 1; this.onopen?.({}); }
+  raw(data) { this.onmessage?.({ data }); }
+  frame(o) { this.raw(JSON.stringify(o)); }
+  drop(code, reason) { this.closed = true; this.readyState = 3; this.onclose?.({ code, reason }); }
+  cmds() { return this.sent.filter((s) => typeof s === "string").map((s) => JSON.parse(s)); }
+}
+const plains = () => Sock.all.filter((s) => s.url === "ws-plain");
+const sealeds = () => Sock.all.filter((s) => s.url === "ws-sealed");
+
+const remoteHello = (key, over = {}) => helloMsg({ remote: true, e2ePublicKey: key, api: { major: 2, minor: 0, caps: ["controlE2E"] }, ...over });
+
+let scopes = 0;
+function make(scope = "/s" + ++scopes + "/") {
+  Sock.all = [];
+  const clock = new FakeClock();
+  const timers = { setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
+  const upgrade = createControlUpgrade({ url: "ws-sealed", scope, loadE2E: async () => E, WebSocket: Sock, ...timers });
+  const store = createStore({ url: "ws-plain", WebSocket: Sock, upgrade, now: () => clock.now, ...timers });
+  store.start();
+  plains()[0].open();
+  return { store, clock, scope };
+}
+
+// A desktop that answers on the control channel.
+async function hostSide() {
+  const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const pub = E.encodePublicKey(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
+  return {
+    pub,
+    answer: async (hello) => E.respondHostHandshake(pair.privateKey, pair.publicKey, (await E.getIdentity()).publicKey, hello, E.CHANNEL_CONTROL),
+  };
+}
+
+// handshake plays the host up to the window's clientHello.
+async function handshake(host) {
+  await waitFor(() => sealeds().length > 0, "the encrypted socket");
+  const sock = sealeds().at(-1);
+  assert.equal(sock.binaryType, "arraybuffer");
+  sock.open();
+  assert.equal(sock.sent.length, 1);
+  assert.equal(sock.sent[0].length, 65);
+  const { session, response } = await host.answer(sock.sent[0]);
+  sock.raw(response.slice().buffer);
+  await waitFor(() => sock.sent.length > 1, "the clientHello");
+  let read = 1;
+  const next = async () => {
+    await waitFor(() => sock.sent.length > read, "a sealed frame");
+    const plain = await session.open(sock.sent[read++]);
+    assert.equal(plain[0], 1);
+    return JSON.parse(dec.decode(plain.subarray(1)));
+  };
+  const say = async (msg) => {
+    const json = enc.encode(JSON.stringify(msg));
+    const plain = new Uint8Array(json.length + 1);
+    plain[0] = 1;
+    plain.set(json, 1);
+    const frame = await session.seal(plain);
+    sock.raw(frame.slice().buffer);
+    return frame;
+  };
+  const first = await next();
+  assert.equal(first.type, "clientHello");
+  assert.equal(first.client, "web");
+  assert.ok(first.api);
+  return { sock, next, say };
+}
+
+test("the window moves to the encrypted socket and closes the plain one at its hello", async () => {
+  const host = await hostSide();
+  const { store, scope } = make();
+  const plain = plains()[0];
+  plain.frame(remoteHello(host.pub));
+  const h = await handshake(host);
+  assert.equal(plain.closed, false, "closed before the sealed hello");
+  await h.say(remoteHello(host.pub));
+  await waitFor(() => store.getState().secure?.state === "on", "the move");
+  assert.equal(plain.closed, true);
+  assert.equal(store.getState().connection, "open");
+  assert.equal(store.getState().hello.e2ePublicKey, host.pub);
+  assert.equal(await E.getHostPin(scope), host.pub);
+  assert.equal((await h.next()).type, "clientHello"); // the store's own, for the new hello
+
+  // Sends and receives are in order, and privileged commands go sealed.
+  store.send({ cmd: "startAgent", n: 1 });
+  store.send({ cmd: "gitPush", n: 2 });
+  assert.deepEqual([(await h.next()).n, (await h.next()).n], [1, 2]);
+  await h.say({ type: "state", n: 1 });
+  await h.say({ type: "state", n: 2 });
+  await waitFor(() => store.getState().state?.n === 2, "the states");
+  assert.equal(plain.cmds().some((c) => PLAIN_NEVER.includes(c.cmd)), false);
+  store.stop();
+  assert.equal(h.sock.closed, true);
+});
+
+test("a refusal says unverified with this window's own code, and nothing privileged goes plain", async () => {
+  const host = await hostSide();
+  const { store, clock, scope } = make();
+  const plain = plains()[0];
+  plain.frame(remoteHello(host.pub));
+  await waitFor(() => sealeds().length === 1);
+  sealeds()[0].open();
+  sealeds()[0].drop(1008, "not allowed");
+  await waitFor(() => store.getState().secure?.state === "unverified", "the refusal");
+  const identity = await E.getIdentity();
+  assert.equal(store.getState().secure.code, await E.fingerprint(identity.publicKeyRaw, E.decodePublicKeyRaw(host.pub)));
+  assert.equal(await E.getHostPin(scope), null, "pinned a key that was never proved");
+  for (const cmd of PLAIN_NEVER) assert.equal(store.send({ cmd }), false, cmd);
+  assert.equal(plain.cmds().some((c) => PLAIN_NEVER.includes(c.cmd)), false);
+  assert.equal(plain.closed, false);
+  assert.ok(secureWords(store.getState().secure));
+  // Tried again, so that verifying on the machine is picked up.
+  clock.advance(2000);
+  await waitFor(() => sealeds().length === 2, "the retry");
+  store.stop();
+  assert.equal(sealeds()[1].closed, true);
+});
+
+test("another key than the pinned one is not connected to, and not retried", async () => {
+  const host = await hostSide();
+  const other = await hostSide();
+  const { store, clock, scope } = make();
+  await E.pinHostKey(scope, other.pub);
+  await sleep(10);
+  plains()[0].frame(remoteHello(host.pub));
+  await waitFor(() => store.getState().secure?.state === "mismatch", "the mismatch");
+  assert.ok(store.getState().secure.code);
+  clock.advance(120000);
+  await sleep(20);
+  assert.equal(sealeds().length, 0);
+  assert.equal(store.send({ cmd: "commit" }), false);
+  store.stop();
+});
+
+for (const [name, bad] of [
+  ["a plaintext frame", async (h) => h.sock.raw(JSON.stringify({ type: "state" }))],
+  ["a replayed frame", async (h) => { const f = await h.say({ type: "state" }); h.sock.raw(f.slice().buffer); }],
+]) {
+  test(name + " ends the encrypted connection and starts again from the plain one", async () => {
+    const host = await hostSide();
+    const { store, clock } = make();
+    plains()[0].frame(remoteHello(host.pub));
+    const h = await handshake(host);
+    await h.say(remoteHello(host.pub));
+    await waitFor(() => store.getState().secure?.state === "on");
+    await bad(h);
+    await waitFor(() => h.sock.closed, "the close");
+    assert.equal(store.getState().connection, "waiting");
+    assert.equal(store.send({ cmd: "startAgent" }), false);
+    clock.advance(1000);
+    assert.equal(plains().length, 2);
+    store.stop();
+  });
+}
+
+test("no answer in time is a failure", async () => {
+  const host = await hostSide();
+  const { store, clock } = make();
+  plains()[0].frame(remoteHello(host.pub));
+  await waitFor(() => sealeds().length === 1);
+  clock.advance(SETUP_MS);
+  assert.equal(store.getState().secure.state, "failed");
+  assert.equal(sealeds()[0].closed, true);
+  store.stop();
+});
+
+test("without the cap, the key, a full role or a remote hello nothing is attempted", async () => {
+  const host = await hostSide();
+  for (const msg of [
+    remoteHello(host.pub, { api: { caps: [] } }),
+    remoteHello(""),
+    remoteHello(host.pub, { role: "viewer" }),
+    remoteHello(host.pub, { remote: false }),
+  ]) {
+    const { store } = make();
+    plains()[0].frame(msg);
+    await sleep(20);
+    assert.equal(sealeds().length, 0);
+    assert.equal(store.getState().secure, null);
+    assert.equal(store.send({ cmd: "startAgent" }), msg.remote !== true);
+    store.stop();
+  }
+});
+
+test("the address is the page's own directory, and the list is the desktop's", () => {
+  assert.equal(controlE2EUrl({ href: "https://d.example/x/index.html", pathname: "/x/index.html", protocol: "https:" }), "wss://d.example/x/ws/control-e2e");
+  const go = readFileSync(new URL("../../internal/server/relayscrub.go", import.meta.url), "utf8");
+  const block = go.slice(go.indexOf("var relayRefusedCommands")).split(/\r?\n\}/)[0];
+  const names = [...block.matchAll(/^\s*"(\w+)":/gm)].map((m) => m[1]);
+  assert.deepEqual([...PLAIN_NEVER].sort(), names.sort());
+});

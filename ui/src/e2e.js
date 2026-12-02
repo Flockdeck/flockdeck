@@ -461,6 +461,26 @@
     return { privateKey: pair.privateKey, publicKey: pair.publicKey, publicKeyRaw };
   }
 
+  /** getHostPin is the host key (base64url) pinned for this scope, or null. */
+  async function getHostPin(scope) {
+    const kept = await idbGet(await openDB(), "host:" + scope);
+    return typeof kept === "string" && kept ? kept : null;
+  }
+
+  /** pinHostKey pins the host key for this scope. A pin already there stays. */
+  async function pinHostKey(scope, key) {
+    const db = await openDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      const get = store.get("host:" + scope);
+      get.onsuccess = () => { if (!get.result) store.put(key, "host:" + scope); };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error("e2e: the key store write was aborted"));
+    });
+  }
+
   let lastRegistered = null;
   let registering = null;
 
@@ -512,6 +532,6 @@
     encodePublicKey, decodePublicKey, decodePublicKeyRaw,
     fingerprint, deriveSession, Session, DeviceHandshake,
     startTerminalHandshake, startControlHandshake, respondHostHandshake,
-    getIdentity, ensureRegistered,
+    getIdentity, ensureRegistered, getHostPin, pinHostKey,
   };
 })();
