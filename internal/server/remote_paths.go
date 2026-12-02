@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -57,43 +58,54 @@ var remotePathFields = map[string]struct{ root, path bool }{
 
 // refuseRemotePaths refuses a command from a window reached through the relay
 // that names a folder outside the known projects, and reports whether it did.
-func (s *Server) refuseRemotePaths(c *controlClient, cmd command) bool {
+//
+// The encrypted control socket is let past the limit to known folders, with its
+// rights (control_e2e_act.go), and the command is marked and logged.
+func (s *Server) refuseRemotePaths(c *controlClient, cmd *command) bool {
 	if !c.remote {
 		return false
 	}
-	f, ok := remotePathFields[cmd.Cmd]
-	if !ok {
+	if _, ok := remotePathFields[cmd.Cmd]; !ok {
 		return false
 	}
 	deny := func() bool {
 		c.notify(remotePathsDeskOnly, true)
 		return true
 	}
+	if s.namesUnknownFolder(*cmd) {
+		if c.enc == nil || !c.enc.recheck(context.Background()) {
+			return deny()
+		}
+		cmd.outsideProjects = true
+		s.auditE2E(c, cmd.Cmd, "outside-projects")
+	}
+	// Whatever the folder, the file a diff names has to be inside its tree.
+	if path := unquotePath(cmd.Path); cmd.Cmd == "diff" && !s.remoteDiffFileInside(path, cmd.Text) {
+		return deny()
+	}
+	return false
+}
+
+// namesUnknownFolder reports whether a command in remotePathFields names a folder
+// outside what a relay window is let act in.
+func (s *Server) namesUnknownFolder(cmd command) bool {
+	f := remotePathFields[cmd.Cmd]
 	root := unquotePath(cmd.Root)
 	path := unquotePath(cmd.Path)
 	if f.root && root != "" && !s.remotePathKnown(root) {
-		return deny()
+		return true
 	}
 	if cmd.Cmd == "addRepoToGroup" && root != "" && !s.remotePathKnown(root) {
-		return deny()
+		return true
 	}
 	switch cmd.Cmd {
 	case "worktreeAdd", "worktreeRemove":
 		// The repo the worktree belongs to: the one named, else the active
 		// project's own, as worktreeTarget chooses.
 		repo := s.worktreeTarget(root)
-		if !s.remoteWorktreeOK(cmd.Cmd, repo, strings.TrimSpace(cmd.Text), path) {
-			return deny()
-		}
-		return false
+		return !s.remoteWorktreeOK(cmd.Cmd, repo, strings.TrimSpace(cmd.Text), path)
 	}
-	if f.path && path != "" && !s.remotePathKnown(path) {
-		return deny()
-	}
-	if cmd.Cmd == "diff" && !s.remoteDiffFileInside(path, cmd.Text) {
-		return deny()
-	}
-	return false
+	return f.path && path != "" && !s.remotePathKnown(path)
 }
 
 // remoteDiffFileInside reports whether the file a diff names is, where it really

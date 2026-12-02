@@ -47,9 +47,10 @@ const recordPaneDeskOnly = "Recording a pane is turned on and off on the machine
 // so a client that skips the question cannot skip the answer.
 func (s *Server) recordPane(c *controlClient, cmd command) {
 	// A window reached through the relay can send confirmed as true without
-	// anyone having read at the desk what a recording stores, so the whole
-	// command is the desk's.
-	if c.remote {
+	// anyone having read at the desk what a recording stores, so /ws/control is
+	// refused. The encrypted control socket may, with its rights: its window
+	// shows the acknowledgement.
+	if c.remote && !c.lifted() {
 		c.notify(recordPaneDeskOnly, true)
 		return
 	}
@@ -65,6 +66,9 @@ func (s *Server) recordPane(c *controlClient, cmd command) {
 		err   error
 	}
 	r, ok := ask(s, func() result {
+		if c.enc != nil && !c.lifted() {
+			return result{err: errors.New(e2eNotAllowed)}
+		}
 		found, err := s.ws.SetPaneRecording(paneIDFor(s.ws, cmd.ID), cmd.Recording)
 		return result{found, err}
 	})

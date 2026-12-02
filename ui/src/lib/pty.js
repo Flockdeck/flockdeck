@@ -23,6 +23,9 @@
 //                      a function is called each time a socket is made, so a key that
 //                      changes is picked up by the next one
 //   e2e                FlockdeckE2E, needed when hostKey is set
+//   pin()              resolves to the host key pinned for this page, or null. With a
+//                      pin a socket is only ever made sealed under it: a hostKey that
+//                      differs is refused, and a missing one does not mean plain
 //   viewOnly()         true for a viewer: its keystrokes are not sent
 //   onSize(cols,rows)  the server says the pty is this size
 //   onInput({readonly, message})  whether the server takes this window's input:
@@ -107,6 +110,9 @@ function tell(done, ok) {
   }
 }
 
+/** PIN_REASON is said of a terminal whose machine key is not the pinned one. */
+export const PIN_REASON = "this machine's key is not the one this window saved, so the terminal was not connected";
+
 export function createPty(opts) {
   const WS = opts.WebSocket || globalThis.WebSocket;
   const setT = opts.setTimeout || ((fn, ms) => globalThis.setTimeout(fn, ms));
@@ -121,6 +127,7 @@ export function createPty(opts) {
   let running = false;
   let retries = 0;
   let retryTimer = null;
+  let dials = 0; // so a pin that arrives late dials nothing
   let connectedAt = 0;
   let phase = "idle";
 
@@ -170,8 +177,23 @@ export function createPty(opts) {
     clearT(retryTimer);
     retryTimer = null;
     resetSocketState();
-    hostKey = (typeof opts.hostKey === "function" ? opts.hostKey() : opts.hostKey) || null;
+    const offered = (typeof opts.hostKey === "function" ? opts.hostKey() : opts.hostKey) || null;
+    hostKey = null;
+    const mine = ++dials;
     setPhase("connecting");
+    if (!opts.pin) { dial(offered); return; }
+    Promise.resolve().then(opts.pin).then((pin) => {
+      if (mine !== dials || !running) return;
+      if (pin && offered && pin !== offered) { setPhase("refused", { reason: PIN_REASON }); return; }
+      dial(pin || offered);
+    }, (err) => {
+      console.error("e2e: could not read the saved host key", err);
+      if (mine === dials && running) scheduleRetry();
+    });
+  }
+
+  function dial(key) {
+    hostKey = key;
     let sock;
     try {
       sock = new WS(opts.url(stream));
@@ -429,6 +451,7 @@ export function createPty(opts) {
     },
     stop() {
       running = false;
+      dials++;
       clearT(retryTimer);
       retryTimer = null;
       resetSocketState();

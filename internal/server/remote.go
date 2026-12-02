@@ -490,7 +490,7 @@ const deskOnlyReconnect = "Trying the relay again is done on the machine Flockde
 
 // remoteRevoke unpairs a device and sends the list again.
 func (s *Server) remoteRevoke(c *controlClient, id string) {
-	if c.remote {
+	if c.remote && !c.lifted() {
 		c.notify(deskOnlyDevices, true)
 		return
 	}
@@ -503,6 +503,10 @@ func (s *Server) remoteRevoke(c *controlClient, id string) {
 		cl, err := s.remoteClient()
 		if err != nil {
 			c.notify(err.Error(), true)
+			return
+		}
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
 			return
 		}
 		if err := cl.Revoke(context.Background(), id); err != nil {
@@ -523,7 +527,8 @@ func (s *Server) remoteRevoke(c *controlClient, id string) {
 // the dialog, and sends the list again with the new name in it. A name that
 // could not be one is refused before the relay is asked.
 func (s *Server) remoteRename(c *controlClient, kind, id, name string) {
-	if c.remote {
+	// The encrypted control socket renames a device, never this machine.
+	if c.remote && (kind == remote.KindHost || !c.lifted()) {
 		c.notify(deskOnlyDevices, true)
 		return
 	}
@@ -553,7 +558,9 @@ func (s *Server) remoteRename(c *controlClient, kind, id, name string) {
 		} else {
 			what = "the device"
 			var cl *remote.Client
-			if cl, err = s.remoteClient(); err == nil {
+			if !c.mayStillAct() {
+				err = errors.New(e2eNotAllowed)
+			} else if cl, err = s.remoteClient(); err == nil {
 				err = cl.RenameDevice(ctx, id, clean)
 			}
 		}

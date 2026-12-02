@@ -26,7 +26,7 @@ export function agentMenu(el, ctx) {
     act("restartPane", { hidden: !edit }),
     act("lockPane", { label: "Lock", checked: !!(state && state.locked), hidden: !edit }),
     act("makeBaton", { hidden: !edit || ctx.remote }),
-    act("recordPane", { label: state && state.recording ? "Stop recording" : "Start recording", hidden: !edit || !transcript }),
+    act("recordPane", { label: state && state.recording ? "Stop recording" : "Start recording", hidden: !edit || !canTranscribe(node, state) || ctx.held }),
     act("exportTranscript", { hidden: !edit || !transcript }),
     act("revealTranscript", { hidden: !edit || !transcript }),
     { separator: true },

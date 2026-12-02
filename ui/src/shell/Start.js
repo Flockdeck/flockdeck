@@ -39,7 +39,7 @@ export { trapTab };
  * of the state push (catalogOf); project is { root, name } of the project the
  * window is on, or null; send is the store's send; onClose closes it.
  */
-export function Start({ mode, catalog, project, send, onClose }) {
+export function Start({ mode, catalog, project, send, held = false, onClose }) {
   const team = mode === "team";
   const role = team ? managerRole(catalog) : null;
   const options = useMemo(() => optionsOf(catalog), [catalog]);
@@ -80,6 +80,10 @@ export function Start({ mode, catalog, project, send, onClose }) {
     const cmd = !team && !roleId && !task.trim() && !inTree
       ? newTabCommand({ kind: "agent", agent, model })
       : startAgentCommand({ root, agent, model, task: task.trim(), role: team ? "manager" : roleId, worktree: inTree });
+    if (held && cmd.cmd === "startAgent") {
+      setProblem("Starting an agent with a task or a role needs the encrypted connection, which this window does not have. See the Remote settings.");
+      return;
+    }
     // A command the socket did not take leaves the dialog open, with the goal that was typed.
     if (send(cmd) === false) {
       setProblem(NOT_SENT_WORDS);

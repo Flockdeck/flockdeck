@@ -11,7 +11,8 @@
 // A shell has no agent events to record and a structured pane has no terminal
 // transcript, so neither is offered recording or export. A window reached through
 // the relay is offered neither pane info nor export: the desktop shows those on its
-// own machine only.
+// own machine only. It is offered recording on the encrypted connection only, and
+// is asked every time one is started.
 import { useRef, useState } from "../vendor/hooks.mjs";
 import { html } from "../html.js";
 import { Confirm } from "../shell/Confirm.js";
@@ -56,7 +57,7 @@ export const AUTO_REVIEW_WORDS = "Only a command Flockdeck is confident is read-
 /** autoReviewCommand turns auto-approval of read-only commands on or off for one pane. */
 export const autoReviewCommand = (id, on) => ({ cmd: "autoReview", id, autoReview: !!on });
 
-export function Tools({ node, pane = null, tx, remote = false, terminal = true, finding = false, onInfo, onFind, send = null }) {
+export function Tools({ node, pane = null, tx, remote = false, held = false, terminal = true, finding = false, onInfo, onFind, send = null }) {
   const can = canTranscribe(node, pane);
   const recording = !!(pane && pane.recording);
   const ask = tx.request && tx.request.pane === node.pane ? tx.request.ask : null;
@@ -70,7 +71,7 @@ export function Tools({ node, pane = null, tx, remote = false, terminal = true, 
             onClick=${() => send(autoReviewCommand(node.pane, !review))}>Auto-approve read-only: ${review ? "on" : "off"}</button>`
         : null}
       ${terminal ? html`<button type="button" class="drawer-btn tools-find" aria-pressed=${finding ? "true" : "false"} onClick=${onFind}>Find in terminal</button>` : null}
-      ${can
+      ${can && !held
         ? html`<button type="button" class="drawer-btn tools-record" aria-pressed=${recording ? "true" : "false"} onClick=${() => tx.record(node.pane, !recording)}>
             ${recording ? "Stop recording" : "Record"}
           </button>`

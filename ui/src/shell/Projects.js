@@ -22,7 +22,7 @@ const NOTHING_ON_DISK = "Nothing on disk is touched.";
 /** Projects is the dialog. open is the open projects (openOf), recents and
  *  browse the store's answers (or null before they come), root the project the
  *  desk has active, and send the store's send. */
-export function Projects({ open, recents: recentsMsg, browse: browseMsg, root, send, onClose }) {
+export function Projects({ open, recents: recentsMsg, browse: browseMsg, root, send, held = false, onClose }) {
   const rootRef = useRef(null);
   useInert(rootRef);
   const first = useRef(null);
@@ -63,7 +63,7 @@ export function Projects({ open, recents: recentsMsg, browse: browseMsg, root, s
     const doc = el && el.ownerDocument;
     const before = doc && doc.activeElement;
     send(P.recentsCommand());
-    ask(root);
+    if (!held) ask(root);
     if (first.current && first.current.focus) first.current.focus();
     else if (el && el.focus) el.focus();
     return () => {
@@ -169,8 +169,8 @@ export function Projects({ open, recents: recentsMsg, browse: browseMsg, root, s
           : html`<span class="proj-actions">
               ${rename(p, true)}
               ${archive(p)}
-              <button type="button" class="dialog-btn" aria-label=${"Add a directory to " + p.name} title="Add another directory to this project. Each agent is told about the other directories and the agents working in them."
-                onClick=${() => { setAdding({ root: p.root, name: p.name }); ask(root); setPath(null); }}>Add directory…</button>
+              ${held ? null : html`<button type="button" class="dialog-btn" aria-label=${"Add a directory to " + p.name} title="Add another directory to this project. Each agent is told about the other directories and the agents working in them."
+                onClick=${() => { setAdding({ root: p.root, name: p.name }); ask(root); setPath(null); }}>Add directory…</button>`}
               ${multi ? html`<button type="button" class="dialog-btn" aria-expanded=${expanded.has(p.root) ? "true" : "false"} aria-label=${"Directories of " + p.name} onClick=${() => toggle(p.root)}>${expanded.has(p.root) ? "Hide directories" : "Directories"}</button>` : null}
               ${open.length > 1 ? html`<button type="button" class="dialog-btn dialog-btn--danger" aria-label=${"Close " + p.name} title="Close this project. The agents running in it stop." onClick=${() => startClose(p)}>Close</button>` : null}
             </span>`}
@@ -259,7 +259,8 @@ export function Projects({ open, recents: recentsMsg, browse: browseMsg, root, s
             </section>`
           : null}
 
-        <section class="proj-section" aria-labelledby="proj-browse-h">
+        ${held ? html`<p class="dialog-note" id="browse-held">Browsing the machine and opening a folder that is not a project yet need the encrypted connection, which this window does not have. See the Remote settings.</p>`
+          : html`<section class="proj-section" aria-labelledby="proj-browse-h">
           <h3 id="proj-browse-h" class="proj-h">${adding ? "Add a directory to " + adding.name : "Open a folder"}</h3>
           ${adding ? html`<button type="button" class="dialog-btn" onClick=${() => setAdding(null)}>Cancel</button>` : null}
           <div class="proj-bar">
@@ -289,7 +290,7 @@ export function Projects({ open, recents: recentsMsg, browse: browseMsg, root, s
                       <button type="button" class="dialog-btn" aria-label=${(adding ? "Add " : "Open ") + d.name} onClick=${() => pickFolder(d.path)}>${adding ? "Add" : "Open"}</button>
                     </li>`)}
                   </ul>`}
-        </section>
+        </section>`}
 
         <div class="dialog-foot"><button type="button" class="dialog-btn" onClick=${onClose}>Close</button></div>
       </div>

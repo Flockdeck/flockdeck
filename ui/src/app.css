@@ -835,3 +835,8 @@ button { font: inherit; color: inherit; }
   .home-split.home-split--feed, .home-split.home-split--feed.home-split--feed-empty { grid-template-columns: minmax(0, 1fr); }
   .feed { border-left: 0; border-top: 1px solid var(--line); min-height: 0; }
 }
+
+/* The encrypted control connection of a remote window could not be made (shell/SecureNote.js). */
+.secure-note { position: fixed; left: 12px; bottom: 12px; z-index: 40; max-width: min(34rem, calc(100vw - 24px)); padding: 8px 12px; border: 1px solid currentColor; border-radius: 6px; background: Canvas; color: CanvasText; }
+.secure-note p { margin: 4px 0; }
+.secure-note--inline { position: static; max-width: none; margin: 8px 0; }

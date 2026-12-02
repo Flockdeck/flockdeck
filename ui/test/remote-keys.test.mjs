@@ -1119,13 +1119,15 @@ test("Remote: a join code is asked for at the desk, shown beside the pairing lin
     assert.ok(m.container.find("#remote-link"), "the device link is still there");
   }));
 
-test("Remote: a relay window may list, rename and unpair, and is told pairing and the rest is the desk's", () =>
+test("Remote: a relay window off the encrypted socket lists devices, offers no rename or unpair, and is told what is the desk's", () =>
   withPage({ helloOver: { remote: true }, extra: { remote: TUNNEL } }, async (m) => {
     await m.connect();
     await m.openSettings("remote");
     await m.push(ROSTER);
     // What is not offered.
     assert.equal(m.container.find("#remote-pair"), null, "no Pair a device button");
+    await m.push({ type: "state", remote: { ...TUNNEL, state: "error", relay: "https://r", detail: "no route" } });
+    assert.equal(m.container.find("#remote-retry"), null, "no Try again: reconnecting is refused here");
     assert.match(m.container.find("#remote-pair-desk-only").textContent, /A code to pair a device is made on the machine Flockdeck runs on/);
     for (const id of ["#remote-disable", "#remote-remove", "#remote-move", "#remote-joincode", "#remote-resume", "#remote-enable-box"]) assert.equal(m.container.find(id), null, id);
     assert.equal(m.container.findAll(".remote-access").length, 0, "no access button");
@@ -1138,11 +1140,10 @@ test("Remote: a relay window may list, rename and unpair, and is told pairing an
     await m.click(row("d1").findAll("button").find((b) => b.textContent === "Verify"));
     assert.ok(row("d1").find(".remote-fingerprint"));
     assert.equal(row("d1").findAll("button").some((b) => /Mark verified|Remove verification/.test(b.textContent)), false);
-    // What is.
-    m.clear();
-    await m.click(row("d1").findAll("button").find((b) => b.textContent === "Unpair"));
-    await m.click(m.byText(".confirm button", /^Unpair$/));
-    assert.deepEqual(m.sent("remoteRevoke"), [{ cmd: "remoteRevoke", id: "d1" }]);
+    // Renaming and unpairing are for the encrypted socket.
+    assert.equal(row("d1").findAll("button").some((b) => /Rename|Unpair/.test(b.textContent)), false);
+    assert.equal(m.container.find("#remote-rename"), null);
+    assert.match(m.container.find("#remote-held").textContent, /encrypted connection/);
     // And the store does not send the rest even if asked.
     for (const c of [{ cmd: "remoteDisable" }, { cmd: "remoteRemove", force: true }, { cmd: "remoteMove", relay: "r" }, { cmd: "remotePair", kind: "host" }, { cmd: "remotePair", kind: "device" }, { cmd: "setDeviceRole", id: "d1", kind: "viewer" }, { cmd: "remoteVerify", id: "d1", kind: "usual", text: "x" }]) {
       assert.equal(m.store.send(c), false, c.cmd);

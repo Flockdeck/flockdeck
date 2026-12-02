@@ -32,6 +32,9 @@ function build({ snap, ...over } = {}) {
     onChange: (s) => changes.push(s),
     onNotice: (t, e) => notices.push([t, e]),
     ...over,
+    // Reading the pinned host key puts a wait before the dial, which pty.test.mjs
+    // covers; here there is no pin to read.
+    ...(over.e2e || (over.e2e === undefined && globalThis.FlockdeckE2E) ? { e2e: { ...(over.e2e || globalThis.FlockdeckE2E), getHostPin: over.pinned } } : {}),
   });
   return { ctl, store, host, changes, notices, term: () => FakeTerm.last };
 }
