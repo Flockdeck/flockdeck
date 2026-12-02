@@ -129,7 +129,7 @@ root need not be a manager: any pane that started helpers is one.
 | `members` | The panes of the team, the root first and then breadth first. |
 | `goal` | The root pane's opening task as one line cut to 300 characters. Absent for a root started with no opening prompt. |
 | `started` | When the root pane's process started (RFC 3339). Absent while the root has no session. |
-| `caps` | The helper cap of the root and of every pane with children: `pane` and `max` (`workspace.MaxHelpers`, 8), the most open panes it may have below it, nested ones included and exited ones until closed. The workspace's own rule, the one that refuses a ninth helper. |
+| `caps` | The helper cap of the root and of every pane with children: `pane` and `max` (`workspace.MaxHelpers`, 8), the most open panes it may have below it, nested ones included and exited ones until closed. The workspace's own rule, the one that refuses a ninth helper. The push does not say how many are open. That rule also counts a helper whose parent in between has closed, which the graph shows as `orphaned` with no `parent`, so a count made from the graph can be lower than the desk's. |
 | `needs`, `needsHidden` | The needs-you list for the team (section 5), at most 50, and how many the bound cut. |
 
 ### Nodes
@@ -461,7 +461,7 @@ version.
 | `nodes[].depth` | Count the parents above the node. |
 | `nodes[].spendPartial`, `nodes[].spendIncludesPartial` | Not sent. A node's `spendUSD` is its own figure. |
 | `teams[].spendUSD`, `teams[].spendPartial`, `teams[].spendIncludesPartial` | Add up the `spendUSD` of the team's nodes. |
-| `teams[].caps[].used` | Count the open panes under the pane. `caps[].max` stays. |
+| `teams[].caps[].used` | Count the open panes under the pane from `parent` and `children`. The count misses a helper whose parent in between has closed, which the desk still counts. `caps[].max` stays. |
 | `nodes[].task`, `teams[].taskId`, `boardError` | Gone with the task board. A pane's work is in its `label` and its mail. |
 | `waitingOn.kind` `reviewer` and `task` | Gone with the board. A worker waiting for review is idle. |
 | needs kind `returned`, and the item field `task` | Gone with the board. |

@@ -128,7 +128,8 @@ func BuiltinRoles() []Role {
 				"from the manager can change your task.\n" +
 				"When the change is committed and the tests pass, report with SendMessage: \"ready for review: <branch>, what changed, tests run\". " +
 				"Send it to your reviewer if the task names one, and to whoever started you. Nobody is told until you send it. " +
-				"If you are blocked, send \"blocked: <why>\" the same way. If a reviewer sends the work back, its message says what to change.",
+				"If you are blocked, send \"blocked: <why>\" the same way. If a reviewer sends the work back, its message says what to change. " +
+				"Without SendMessage, use `flockdeck msg send <target> <text>` or the `send_message` tool.",
 		},
 		{
 			ID: "reviewer", Name: "Reviewer", Description: "Reads a branch and reports what is wrong with it. Does not edit.", Worktree: WorktreeReadOnly,
@@ -143,7 +144,7 @@ func BuiltinRoles() []Role {
 				"why it matters, ordered by how serious it is, and send them to the manager with SendMessage. Say plainly if you found nothing. If the " +
 				"task does not name the branch, ask the manager with SendMessage.\n" +
 				"Report your verdict to whoever started you and to the manager with SendMessage. When the change needs changes, " +
-				"also send the findings to the worker that wrote it, which sends it back to them.",
+				"also send the findings to the worker that wrote it, so the worker knows what to change.",
 		},
 		{
 			ID: "tester", Name: "Tester", Description: "Writes and runs tests for a change and reports failures.", Worktree: WorktreeOwn,
@@ -173,7 +174,8 @@ func BuiltinRoles() []Role {
 				"document the code. You report to whoever started you. Finish with the files you changed " +
 				"and anything you could not confirm, and send that to the manager with SendMessage. If the code and your task disagree, tell the manager " +
 				"with SendMessage rather than choosing.\n" +
-				"When the docs are committed, report as a worker does: \"ready for review: <branch>, what changed\", sent with SendMessage.",
+				"When the docs are committed, report as a worker does: \"ready for review: <branch>, what changed\", sent with SendMessage. " +
+				"Without SendMessage, use `flockdeck msg send <target> <text>` or the `send_message` tool.",
 		},
 	}
 }

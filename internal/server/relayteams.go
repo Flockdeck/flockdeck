@@ -26,7 +26,7 @@ import (
 // no text anyone typed and no text an agent wrote. Every field is an enumerated
 // word, an id Flockdeck made, a count, or an opaque label made here. The one free
 // text is the project's name, which is redacted and cut. The pane names, the peer
-// names, the goals, the live lines, the branches, the task titles, the message
+// names, the goals, the live lines, the branches, the message
 // texts, the permission and question texts and the paths of the graph are not
 // in it, and neither is any detail of a structured pane beyond its kind and
 // status.
