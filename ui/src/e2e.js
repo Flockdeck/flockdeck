@@ -62,10 +62,17 @@
   const NONCE_PREFIX_LEN = 4;
   const COUNTER_LEN = 8;
 
-  const INFO_DEVICE_TO_HOST_KEY = "flockdeck terminal e2e v1 device->host key";
-  const INFO_HOST_TO_DEVICE_KEY = "flockdeck terminal e2e v1 host->device key";
-  const INFO_DEVICE_TO_HOST_NONCE = "flockdeck terminal e2e v1 device->host nonce";
-  const INFO_HOST_TO_DEVICE_NONCE = "flockdeck terminal e2e v1 host->device nonce";
+  /** The channels of internal/e2e: what a socket is for, part of every HKDF
+   *  info string, so keys only agree when both ends mean the same kind of
+   *  socket. "terminal" derives exactly what this file always derived. */
+  const CHANNEL_TERMINAL = "terminal";
+  const CHANNEL_CONTROL = "control";
+
+  function infosFor(channel) {
+    if (channel !== CHANNEL_TERMINAL && channel !== CHANNEL_CONTROL) throw new Error("e2e: unknown channel " + channel);
+    const p = "flockdeck " + channel + " e2e v1 ";
+    return { d2hKey: p + "device->host key", h2dKey: p + "host->device key", d2hNonce: p + "device->host nonce", h2dNonce: p + "host->device nonce" };
+  }
 
   // ----------------------------------------------------------- encoding
 
@@ -180,7 +187,8 @@
    *  DeviceHandshake#finish alone) so respondHostHandshake, and this
    *  module's own tests, can drive both sides of the handshake with the
    *  same function. */
-  async function deriveSession(role, ownStaticPriv, ownStaticPub, ownEphPriv, ownEphPub, peerStaticPub, peerEphPub) {
+  async function deriveSession(role, ownStaticPriv, ownStaticPub, ownEphPriv, ownEphPub, peerStaticPub, peerEphPub, channel = CHANNEL_TERMINAL) {
+    const info = infosFor(channel);
     let deviceStaticPub, hostStaticPub, deviceEphPub, hostEphPub, t1, t2, t3;
     if (role === ROLE_DEVICE) {
       deviceStaticPub = ownStaticPub; deviceEphPub = ownEphPub;
@@ -204,10 +212,10 @@
     const salt = concatBytes(deviceEphRaw, hostEphRaw);
     const ikmKey = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
 
-    const deviceToHostKeyBytes = await hkdfExpand(ikmKey, salt, INFO_DEVICE_TO_HOST_KEY, KEY_LEN_BITS);
-    const hostToDeviceKeyBytes = await hkdfExpand(ikmKey, salt, INFO_HOST_TO_DEVICE_KEY, KEY_LEN_BITS);
-    const deviceToHostPrefix = await hkdfExpand(ikmKey, salt, INFO_DEVICE_TO_HOST_NONCE, NONCE_PREFIX_LEN * 8);
-    const hostToDevicePrefix = await hkdfExpand(ikmKey, salt, INFO_HOST_TO_DEVICE_NONCE, NONCE_PREFIX_LEN * 8);
+    const deviceToHostKeyBytes = await hkdfExpand(ikmKey, salt, info.d2hKey, KEY_LEN_BITS);
+    const hostToDeviceKeyBytes = await hkdfExpand(ikmKey, salt, info.h2dKey, KEY_LEN_BITS);
+    const deviceToHostPrefix = await hkdfExpand(ikmKey, salt, info.d2hNonce, NONCE_PREFIX_LEN * 8);
+    const hostToDevicePrefix = await hkdfExpand(ikmKey, salt, info.h2dNonce, NONCE_PREFIX_LEN * 8);
 
     const deviceToHostKey = await crypto.subtle.importKey("raw", deviceToHostKeyBytes, "AES-GCM", false, ["encrypt", "decrypt"]);
     const hostToDeviceKey = await crypto.subtle.importKey("raw", hostToDeviceKeyBytes, "AES-GCM", false, ["encrypt", "decrypt"]);
@@ -302,7 +310,8 @@
    *  completes it -- matching internal/e2e's DeviceHandshake. Made by
    *  startTerminalHandshake, not directly. */
   class DeviceHandshake {
-    constructor(staticPriv, staticPub, ephPriv, ephPub, hostStaticPub) {
+    constructor(staticPriv, staticPub, ephPriv, ephPub, hostStaticPub, channel = CHANNEL_TERMINAL) {
+      this.channel = channel;
       this.staticPriv = staticPriv;
       this.staticPub = staticPub;
       this.ephPriv = ephPriv;
@@ -315,7 +324,7 @@
      *  session the two now independently share. */
     async finish(response) {
       const hostEphPub = await importPublicKeyRaw(response instanceof Uint8Array ? response : new Uint8Array(response));
-      return deriveSession(ROLE_DEVICE, this.staticPriv, this.staticPub, this.ephPriv, this.ephPub, this.hostStaticPub, hostEphPub);
+      return deriveSession(ROLE_DEVICE, this.staticPriv, this.staticPub, this.ephPriv, this.ephPub, this.hostStaticPub, hostEphPub, this.channel);
     }
   }
 
@@ -326,10 +335,19 @@
    *  message to send as the terminal socket's very first frame, raw and
    *  unencrypted, ahead of anything else. */
   async function startTerminalHandshake(identity, hostPublicKey) {
+    return startHandshake(CHANNEL_TERMINAL, identity, hostPublicKey);
+  }
+
+  /** startControlHandshake is the same for /ws/control-e2e. */
+  async function startControlHandshake(identity, hostPublicKey) {
+    return startHandshake(CHANNEL_CONTROL, identity, hostPublicKey);
+  }
+
+  async function startHandshake(channel, identity, hostPublicKey) {
     const hostStaticPub = await decodePublicKey(hostPublicKey);
     const ephPair = await crypto.subtle.generateKey(ECDH_ALG, true, ["deriveBits"]);
     const hello = await exportRawPublicKey(ephPair.publicKey);
-    const handshake = new DeviceHandshake(identity.privateKey, identity.publicKey, ephPair.privateKey, ephPair.publicKey, hostStaticPub);
+    const handshake = new DeviceHandshake(identity.privateKey, identity.publicKey, ephPair.privateKey, ephPair.publicKey, hostStaticPub, channel);
     return { handshake, hello };
   }
 
@@ -338,10 +356,10 @@
    *  so this module's own tests can play both sides of a handshake in JS
    *  alone; a real desktop is Go, and uses that package directly through
    *  internal/remote/e2ekey.go. */
-  async function respondHostHandshake(hostStaticPriv, hostStaticPub, deviceStaticPub, hello) {
+  async function respondHostHandshake(hostStaticPriv, hostStaticPub, deviceStaticPub, hello, channel = CHANNEL_TERMINAL) {
     const deviceEphPub = await importPublicKeyRaw(hello instanceof Uint8Array ? hello : new Uint8Array(hello));
     const hostEphPair = await crypto.subtle.generateKey(ECDH_ALG, true, ["deriveBits"]);
-    const session = await deriveSession(ROLE_HOST, hostStaticPriv, hostStaticPub, hostEphPair.privateKey, hostEphPair.publicKey, deviceStaticPub, deviceEphPub);
+    const session = await deriveSession(ROLE_HOST, hostStaticPriv, hostStaticPub, hostEphPair.privateKey, hostEphPair.publicKey, deviceStaticPub, deviceEphPub, channel);
     const response = await exportRawPublicKey(hostEphPair.publicKey);
     return { session, response };
   }
@@ -490,10 +508,10 @@
   }
 
   window.FlockdeckE2E = {
-    VERSION, ROLE_DEVICE, ROLE_HOST,
+    VERSION, ROLE_DEVICE, ROLE_HOST, CHANNEL_TERMINAL, CHANNEL_CONTROL,
     encodePublicKey, decodePublicKey, decodePublicKeyRaw,
     fingerprint, deriveSession, Session, DeviceHandshake,
-    startTerminalHandshake, respondHostHandshake,
+    startTerminalHandshake, startControlHandshake, respondHostHandshake,
     getIdentity, ensureRegistered,
   };
 })();

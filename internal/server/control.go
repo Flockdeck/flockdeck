@@ -1188,6 +1188,13 @@ type controlClient struct {
 	// set as well, so every refusal that holds for a window reached through the
 	// relay holds here unless liftsRelayRefusal says otherwise.
 	sealed *sealedLink
+	// enc is set on a connection of /ws/control-e2e: every message to and from
+	// the socket is sealed, and goes only while its gate holds. remote is set
+	// as well, and every refusal of a window reached through the relay holds.
+	enc *controlE2E
+	// deskOrigin marks a window the relay says is the full interface on this
+	// host's own desk origin, the only one offered /ws/control-e2e.
+	deskOrigin bool
 	// artifactsTold is what the window has been told about artifacts: 0 not
 	// yet, else artifactsTellYes or artifactsTellNo.
 	artifactsTold atomic.Int32
@@ -1402,8 +1409,16 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 	}
 	if isRemote {
 		c.device = r.Header.Get("Flockdeck-Remote-Device")
+		c.deskOrigin = r.Header.Get("Flockdeck-Remote-Origin") == "desk"
 		c.accessOf = func() store.DeviceAccess { return s.deviceAccess(c.device) }
 	}
+	s.serveControl(context.Background(), conn, c)
+}
+
+// serveControl runs a control connection that has been admitted, over
+// /ws/control or /ws/control-e2e, until it ends. parent bounds its life.
+func (s *Server) serveControl(parent context.Context, conn *websocket.Conn, c *controlClient) {
+	isRemote := c.remote
 	// The window counts from the moment its socket opens: whether the last
 	// window has gone is decided by counting them, and a page being reloaded
 	// while the workspace is busy -- opening a project, say -- would otherwise
@@ -1432,7 +1447,7 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 	// this window's arrival is what makes them current again.
 	s.RefreshGitNow()
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	// The desk changing what this device may do ends the socket, and the window
 	// reconnects into the new role (see setDeviceRole).
@@ -1544,7 +1559,13 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	for {
-		_, data, err := conn.Read(ctx)
+		var data []byte
+		var err error
+		if c.enc != nil {
+			data, err = c.enc.read(ctx)
+		} else {
+			_, data, err = conn.Read(ctx)
+		}
 		if err != nil {
 			return
 		}
@@ -1629,6 +1650,9 @@ func (c *controlClient) write(ctx context.Context, data []byte) bool {
 	}
 	writeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	if c.enc != nil {
+		return c.enc.write(writeCtx, data)
+	}
 	return c.conn.Write(writeCtx, websocket.MessageText, data) == nil
 }
 

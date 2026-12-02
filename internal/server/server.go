@@ -519,6 +519,7 @@ func New(ws *workspace.Workspace, cfg Config) (*Server, error) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.Handle("/assets/", http.StripPrefix("/assets/", s.authFiles(s.staticFS(), s.staticRemoteFS())))
 	mux.HandleFunc("/ws/control", s.handleControl)
+	mux.HandleFunc("/ws/control-e2e", s.handleControlE2E)
 	mux.HandleFunc("/ws/pty", s.handlePTY)
 	mux.HandleFunc("/help.json", s.handleHelp)
 	mux.HandleFunc("/health", s.handleHealth)
