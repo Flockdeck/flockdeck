@@ -769,6 +769,12 @@ func (s *Server) answerDeskConfirm(c *controlClient, cmd command) {
 		s.noticeDesk("Nothing ran: the repository changed after "+tidy(q.name)+" asked to "+q.action+" (the folder, branch, remote, last commit or files are not the ones you were shown). Your yes was not used. Ask again if you still want it", true)
 		return
 	}
+	// The git reads above, and gh's for a comment, took time.
+	if !q.link.mayAct() {
+		s.finishConfirm(q, confirmOff)
+		s.noticeDesk("Nothing ran: "+tidy(q.name)+" no longer has the right to "+q.action+". Your yes was not used", true)
+		return
+	}
 	s.sealed.device(q.device).noteAllowed()
 	s.approvals.auditAsync(auditEvent{Event: "sealed-git", Device: q.device, DeviceName: q.name, Kind: q.cmd.Cmd, Reason: confirmAllowed})
 	q.c.confirmState(q.cmd, q.id, confirmAllowed, 0)

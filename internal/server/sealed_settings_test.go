@@ -514,6 +514,33 @@ func TestSealedGitHubCommentRepositoryMoved(t *testing.T) {
 	}
 }
 
+// The right can be switched off while gh is being asked for the repository
+// after the desk's yes; nothing goes out then.
+func TestSealedGitHubCommentRightLostDuringPinCheck(t *testing.T) {
+	e, p, desk, repo, sent := ghCommentEnv(t)
+	p.send(command{Cmd: "ghPRComment", Path: repo, GHNumber: 12, GHBody: "x", Req: "c1"})
+	p.gitState(confirmWaiting)
+	ask := nextDeskConfirm(t, desk)
+	ghRepoInfo = func(string) (*ghcli.RepoInfo, error) {
+		e.setControl(t, "full", store.RoleFull, false, "")
+		return &ghcli.RepoInfo{URL: "https://github.com/acme/widgets"}, nil
+	}
+	e.srv.handleCommand(desk, command{Cmd: "deskConfirmAnswer", ID: ask.ID, Nonce: ask.Nonce, On: true})
+	time.Sleep(200 * time.Millisecond)
+	if len(*sent) != 0 {
+		t.Errorf("sent = %v", *sent)
+	}
+	for {
+		m := nextDeskConfirm(t, desk)
+		if m.State == "done" {
+			if m.Outcome != confirmOff {
+				t.Errorf("outcome = %q", m.Outcome)
+			}
+			return
+		}
+	}
+}
+
 // A comment that is not well formed is not asked of the desk.
 func TestSealedGitHubCommentBadRequests(t *testing.T) {
 	_, p, desk, repo, sent := ghCommentEnv(t)

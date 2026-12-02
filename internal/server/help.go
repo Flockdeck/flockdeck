@@ -159,8 +159,9 @@ func (s *Server) sendHello(c *controlClient) {
 		// asking the relay for one would make hello wait on the network, so the key
 		// is not checked here. It only tells the phone whether to open the approvals
 		// socket; the socket's own gate is mayApproveWithKey with the key it proved.
-		// The roster refresh clears a grant whose key changed (reconcileApprovals),
-		// so this goes false soon after.
+		// Only a roster refresh at the desk clears a grant whose key changed
+		// (reconcileApprovals), so until then this may say true for a stale grant,
+		// which the socket's gate refuses.
 		msg.CanApprove = s.approveSwitchOn(c.device)
 		if artifactsOffered(s.prefs.RemoteArtifacts, c.device) {
 			msg.Artifacts = &artifactsCap{V: 1}
