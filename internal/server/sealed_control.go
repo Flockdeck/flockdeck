@@ -122,6 +122,13 @@ func (s *Server) setDeviceControl(c *controlClient, cmd command) {
 // when the file was written, only for a full device, and only if nothing has
 // switched control off since gen was read.
 func (s *Server) applyDeviceControl(c *controlClient, device string, on bool, gen uint64, keyHash string) {
+	s.controlApply(device, on, gen, keyHash, c.notify, func() { s.remoteDevices(c) })
+}
+
+// controlApply is applyDeviceControl for any caller. reply is told the outcome
+// exactly once, on the workspace goroutine. refresh is called before it, and only
+// if a change was applied, saved or not.
+func (s *Server) controlApply(device string, on bool, gen uint64, keyHash string, reply func(string, bool), refresh func()) {
 	tooMany, unknown, superseded, notFull := false, false, false, false
 	change := func(p *store.Prefs) bool {
 		if on && s.controlGen.Load() != gen {
@@ -157,25 +164,25 @@ func (s *Server) applyDeviceControl(c *controlClient, device string, on bool, ge
 	s.updateAccessReport(!on, change, func(applied bool, saveErr error) {
 		switch {
 		case superseded:
-			c.notify("Control was switched off, or the device was unpaired, while it was being checked, so that device was not allowed to control agents", true)
+			reply("Control was switched off, or the device was unpaired, while it was being checked, so that device was not allowed to control agents", true)
 			return
 		case unknown:
-			c.notify("What each device may do could not be read from the preferences, so no device was allowed to control agents", true)
+			reply("What each device may do could not be read from the preferences, so no device was allowed to control agents", true)
 			return
 		case notFull:
-			c.notify("Only a full device can be allowed to control agents. Make it full first", true)
+			reply("Only a full device can be allowed to control agents. Make it full first", true)
 			return
 		case tooMany:
-			c.notify("Too many devices have their own setting; make some of them full again first", true)
+			reply("Too many devices have their own setting; make some of them full again first", true)
 			return
 		case !applied && saveErr != nil:
-			c.notify("Could not save the preferences, so that device was not allowed to control agents: "+saveErr.Error(), true)
+			reply("Could not save the preferences, so that device was not allowed to control agents: "+saveErr.Error(), true)
 			return
 		case !applied && on:
-			c.notify("That device was already allowed to control agents", false)
+			reply("That device was already allowed to control agents", false)
 			return
 		case !applied:
-			c.notify("That device was not allowed to control agents", false)
+			reply("That device was not allowed to control agents", false)
 			return
 		}
 		s.sockets.cut(device)
@@ -184,15 +191,15 @@ func (s *Server) applyDeviceControl(c *controlClient, device string, on bool, ge
 			event = "device-control-on"
 		}
 		s.approvals.auditAsync(auditEvent{Event: event, Device: device, Reason: saveReason(saveErr)})
+		refresh()
 		switch {
 		case saveErr != nil:
-			c.notify("That device can no longer control agents. This is applied now, but could not be saved, so it will be lost when Flockdeck restarts: "+saveErr.Error(), true)
+			reply("That device can no longer control agents. This is applied now, but could not be saved, so it will be lost when Flockdeck restarts: "+saveErr.Error(), true)
 		case on:
-			c.notify("That device can now send to agents, stop them, answer their questions and start new ones", false)
+			reply("That device can now send to agents, stop them, answer their questions and start new ones", false)
 		default:
-			c.notify("That device can no longer control agents", false)
+			reply("That device can no longer control agents", false)
 		}
-		s.remoteDevices(c)
 	})
 }
 

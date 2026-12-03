@@ -488,8 +488,19 @@ func (s *Server) setDeviceRole(c *controlClient, cmd command) {
 
 // applyDeviceRole makes the change setDeviceRole was asked for, in memory first.
 func (s *Server) applyDeviceRole(c *controlClient, device string, access store.DeviceAccess) {
-	changed := false
-	s.updateAccess(func(p *store.Prefs) bool {
+	s.roleApply(device, access, func(text string, isErr bool) {
+		if text != "" {
+			c.notify(text, isErr)
+		}
+	}, func() { s.remoteDevices(c) })
+}
+
+// roleApply is applyDeviceRole for any caller. reply is told the outcome exactly
+// once, on the workspace goroutine, with "" when there was nothing to change.
+// refresh is called before it, and only if the change was applied, saved or not.
+func (s *Server) roleApply(device string, access store.DeviceAccess, reply func(string, bool), refresh func()) {
+	changed, refused := false, false
+	s.updateAccessReport(true, func(p *store.Prefs) bool {
 		old, had := p.Devices[device]
 		// Changing what a device may see does not change whether it may approve,
 		// and does not widen it: the switch and its agreement stay as they were.
@@ -501,7 +512,7 @@ func (s *Server) applyDeviceRole(c *controlClient, device string, access store.D
 		}
 		next, ok := p.WithAccess(device, access)
 		if !ok {
-			c.notify("Too many devices have their own setting; make some of them full again first", true)
+			refused = true
 			return false
 		}
 		now, has := next.Devices[device]
@@ -511,8 +522,13 @@ func (s *Server) applyDeviceRole(c *controlClient, device string, access store.D
 		*p = next
 		changed = true
 		return true
-	}, func(saveErr error) {
-		if !changed {
+	}, func(_ bool, saveErr error) {
+		switch {
+		case refused:
+			reply("Too many devices have their own setting; make some of them full again first", true)
+			return
+		case !changed:
+			reply("", false)
 			return
 		}
 		// After the new record is published, so that a socket opened between
@@ -527,12 +543,12 @@ func (s *Server) applyDeviceRole(c *controlClient, device string, access store.D
 		default:
 			text = "That device can now only view artifacts"
 		}
+		refresh()
 		if saveErr != nil {
-			c.notify(text+". This is applied now, but could not be saved, so it will be lost when Flockdeck restarts: "+saveErr.Error(), true)
+			reply(text+". This is applied now, but could not be saved, so it will be lost when Flockdeck restarts: "+saveErr.Error(), true)
 		} else {
-			c.notify(text, false)
+			reply(text, false)
 		}
-		s.remoteDevices(c)
 	})
 }
 

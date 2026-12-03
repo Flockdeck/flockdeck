@@ -48,11 +48,14 @@ type remoteIO struct {
 	// typed asks the person at the terminal to type something, and returns what
 	// they typed. It is nil when nobody is there to answer.
 	typed func(prompt string) string
+	// trust is what verify, unverify, role and control need, and what lets
+	// devices show verification. Nil where a test does not drive it.
+	trust *trustLink
 }
 
 // runRemote implements the `remote` subcommand.
 func runRemote(args []string) error {
-	rio := remoteIO{out: os.Stdout, reload: reloadRunningRemote, stopArtifacts: stopRunningArtifacts, stopApprovals: stopRunningApprovals, running: func() bool {
+	rio := remoteIO{out: os.Stdout, reload: reloadRunningRemote, stopArtifacts: stopRunningArtifacts, stopApprovals: stopRunningApprovals, trust: realTrustLink(), running: func() bool {
 		inst, _, err := runningInstance()
 		return err == nil && inst != nil
 	}}
@@ -106,6 +109,8 @@ func remoteCmd(args []string, rio remoteIO) error {
 		err = remoteArtifactsCmd(args[1:], rio)
 	case "approvals":
 		err = remoteApprovalsCmd(args[1:], rio)
+	case "verify", "unverify", "role", "control":
+		err = remoteTrustCmd(args[0], args[1:], rio)
 	case "-h", "--help", "help":
 		// `remote help pair` is how most commands are asked about one of
 		// their own, so it gives that subcommand's help.
@@ -147,6 +152,8 @@ func remoteHelp(name string, rio remoteIO) error {
 		fs = remoteFlags("devices")
 	case "status", "revoke", "artifacts", "approvals":
 		fs = remoteFlags(name)
+	case "verify", "unverify", "role", "control":
+		fs = remoteTrustFlagSet(name, &remoteTrustFlags{})
 	default:
 		remoteUsage(rio.out)
 		return unknownRemote(name)
@@ -157,7 +164,7 @@ func remoteHelp(name string, rio remoteIO) error {
 }
 
 // remoteCommands are the subcommands a mistyped one is compared with.
-var remoteCommands = []string{"enable", "pair", "status", "devices", "revoke", "rename", "disable", "remove", "move", "delete-account", "artifacts", "approvals"}
+var remoteCommands = []string{"enable", "pair", "status", "devices", "revoke", "rename", "disable", "remove", "move", "delete-account", "artifacts", "approvals", "verify", "unverify", "role", "control"}
 
 // remoteGuesses are words somebody is likely to try for one of them. They are
 // answered with the command's name rather than taken for it: revoke and
@@ -227,7 +234,16 @@ Commands:
   pair [-desktop]  print a one-time link (and QR code) that pairs a device;
                  -desktop prints a code for enrolling another machine instead
   status         say whether Flockdeck Remote is on, and connected
-  devices        list the paired devices and enrolled machines
+  devices        list the paired devices and enrolled machines; with flockdeck
+                 running, also their safety codes and what each may do
+  verify <device>  mark a device verified after comparing safety codes;
+                 -code CODE gives the code read from the device
+  unverify <device>  take that verification away
+  role <device> full|viewer
+                 set what a device may do
+  control <device> on|off
+                 let a verified full device control agents. This and the three
+                 above need flockdeck running and are refused inside a pane
   revoke <id>    unpair a device, named by its id or its name
   rename <name>  rename this machine; -device <id or name> renames a device
   disable        turn Flockdeck Remote off here and stay enrolled, so enable
@@ -267,7 +283,15 @@ var remoteSynopses = map[string][2]string{
 	"status": {"",
 		"Say whether Flockdeck Remote is on, whether this machine is connected to its\nrelay, the address a paired device opens it at, and which devices are paired."},
 	"devices": {"",
-		"List the paired devices, with the ids and names revoke takes, and the\naccount's machines."},
+		"List the paired devices, with the ids and names revoke takes, and the\naccount's machines. With flockdeck running here, and outside a pane, also each\ndevice's safety code, whether it is verified, its role and Control agents."},
+	"verify": {" [-desk] [-code CODE] <device id or name>",
+		"Mark a paired device verified. It shows the safety code and asks you to\nconfirm that the device shows the same one; -code gives it instead and\nmust match. Read it from the device itself: a code copied from `remote devices`\nchecks nothing. Needs flockdeck running; refused inside a pane."},
+	"unverify": {" [-desk] <device id or name>",
+		"Take a device's verification away, and with it any right to control agents.\nNeeds flockdeck running; refused inside a pane."},
+	"role": {" [-watch] [-yes] <device id or name> full|viewer",
+		"Set what a paired device may do: full, or viewer, which only views. Needs\nflockdeck running; refused inside a pane."},
+	"control": {" <device id or name> on|off",
+		"Let a device control agents, or stop it. On needs a verified full device and\na yes typed after reading what it allows; it is equivalent to running commands\non this machine. Needs flockdeck running; refused inside a pane."},
 	"revoke": {" <device id or name>",
 		"Unpair a device, closing any window it has open. `flockdeck remote devices`\nlists the paired devices with their ids and names."},
 	"rename": {" [-device <id or name>] <new name>",
@@ -928,6 +952,7 @@ func remoteDevicesCmd(args []string, rio remoteIO) error {
 		return relayRefusal(err)
 	}
 	printRoster(rio.out, roster, time.Now(), rio.running != nil && !rio.running())
+	printTrust(rio)
 	return nil
 }
 

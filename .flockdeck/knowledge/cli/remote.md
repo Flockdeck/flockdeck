@@ -19,6 +19,10 @@ code_paths: [cli_remote.go, cli_remote_artifacts.go, cli_remote_approvals.go, in
 | `pair` | `-desktop` | See [remote pair](/cli/remote-pair.md). |
 | `status` | none | Relay, machine name and id, state (connected, not connected, turned off, revoked), the address a device opens, and a summary of paired devices. Without enrolment it says so and which relay `enable` would use. |
 | `devices` (aliases `list`, `ls`) | none | Lists paired devices with ids and names, and the account's machines. |
+| `verify <id or name>` | `-code`, `-desk` | Marks a device verified once its safety code is confirmed (typed `yes`, or `-code` matching). |
+| `unverify <id or name>` | `-desk` | Removes the verification, and Control agents and approval with it. |
+| `role <id or name> full\|viewer` | `-watch`, `-yes` | Sets the device's role. `full` asks first unless `-yes`. |
+| `control <id or name> on\|off` | none | Control agents. `on` needs a verified full device and a typed `yes` after the wording. |
 | `revoke <id or name>` | none | Unpairs a device and closes its open window. A multi-word name may be typed without quotes. |
 | `rename <name>` | `-device <id or name>` | Renames this machine, or with `-device` a paired device. |
 | `disable` | none | Turns Remote off here and stays enrolled; `enable` later reconnects to the same account. |
@@ -30,7 +34,7 @@ code_paths: [cli_remote.go, cli_remote_artifacts.go, cli_remote_approvals.go, in
 
 ## Where it runs
 
-Any shell. Enrolment is stored in a local config (`remote.Load`). Commands that change it also ask a running instance to reload (`server.RequestRemoteReload`); if none is running they say it will connect at next start. `status` and `devices` call the relay. Failures print `flockdeck remote: <error>`; an unknown command prints the usage and a spelling suggestion, exit 1.
+`verify`, `unverify`, `role` and `control` need a running instance (`POST /remote/trust`) and are refused inside a pane or anything a pane started; `devices` shows codes and rights only under the same conditions. For the rest, any shell. Enrolment is stored in a local config (`remote.Load`). Commands that change it also ask a running instance to reload (`server.RequestRemoteReload`); if none is running they say it will connect at next start. `status` and `devices` call the relay. Failures print `flockdeck remote: <error>`; an unknown command prints the usage and a spelling suggestion, exit 1.
 
 ## Disagreement with the root usage
 

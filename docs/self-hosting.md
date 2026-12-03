@@ -22,6 +22,12 @@ list of actions a paired device is refused for its own safety (quitting,
 updating, setting API keys and a few more). Do those from a terminal on the
 server, over SSH.
 
+A phone paired with a server has no window there to be verified in. From a
+shell on the server, with Flockdeck running, `flockdeck remote devices` shows
+each device's safety code, `flockdeck remote verify <device>` records that you
+compared it, and `flockdeck remote control <device> on` lets it control agents.
+In Docker or Kubernetes, run them with `docker exec -it` or `kubectl exec -it`.
+
 `-detach` also gives the terminal back, so an SSH session or a `nohup` can end
 without ending Flockdeck. Under a process supervisor such as systemd, plain
 `-no-window` is usually the better fit. It keeps the terminal as its interface

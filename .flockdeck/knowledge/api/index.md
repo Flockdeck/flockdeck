@@ -20,6 +20,7 @@
 * [POST /remote/artifacts/stop](remote-artifacts-stop.md) - Closes every artifacts socket and reloads preferences after `flockdeck remote artifacts off`.
 * [POST /remote/approvals/stop](remote-approvals-stop.md) - Switches phone approval off in memory and closes the approvals sockets after `flockdeck remote approvals off`.
 * [POST /remote/reload](remote-reload.md) - Tells a running instance to reread the remote enrolment after `flockdeck remote enable/disable/remove`.
+* [POST /remote/trust](remote-trust.md) - Verifies devices, sets roles and Control agents for `flockdeck remote verify`, `unverify`, `role` and `control`.
 * [POST /window](window.md) - Returns a one-time window link so a second launch can open a window without putting the token on a command line.
 * [/ws/approvals socket](ws-approvals.md) - End-to-end encrypted, relay-only socket on which a paired phone is shown the permission requests of structured agents and allows or denies them.
 * [/ws/sealed socket](ws-sealed.md) - End-to-end encrypted, relay-only socket that carries a read-only slice of the control vocabulary (conversation, changes, diff) to a verified paired device.

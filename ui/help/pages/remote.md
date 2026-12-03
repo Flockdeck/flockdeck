@@ -51,6 +51,34 @@ plain `-no-window` is usually the better fit: it keeps the terminal as its
 interface and leaves managing the process's lifecycle and logs to the
 supervisor.
 
+### Verifying a phone from the server's shell
+
+A server has no window for the Remote dialog, so its shell does those steps.
+Whoever has the shell already owns the machine. With Flockdeck running there:
+
+```sh
+flockdeck remote devices                  # safety codes, verification, role, control
+flockdeck remote verify "my phone"        # shows the code; compare it, type yes
+flockdeck remote verify "my phone" -code "12345 67890"   # or give the phone's code
+flockdeck remote role "my phone" full     # or viewer, with -watch to see panes
+flockdeck remote control "my phone" on    # shows what it allows; type yes
+```
+
+`unverify` takes a verification away, and Control agents with it. Compare the
+code with what the phone itself shows, on its **Devices** page: a code copied
+from the server's own `remote devices` output and passed to `-code` checks
+nothing. The running Flockdeck makes each change, so it applies at once, is
+written to the approvals log (`remote-approvals.log` in the state directory) and
+is announced in any window open on that machine. A server with no window shows
+it to nobody, so the log is where to look. `-desk` on `verify` and `unverify` is for the device's
+other key, the one for the full interface.
+
+These commands are refused from inside a Flockdeck pane, or from anything a
+pane started. That stops an agent doing it in passing. It does not stop a
+program running as your user that sets out to get round it, and that includes a
+device that can type into a shell pane (see
+**What a verification does not cover** below).
+
 ## Done only at the desk
 
 A window reached through the relay is not offered these, and Flockdeck refuses
@@ -489,6 +517,8 @@ next time the list is read). A device that pairs again has to be compared again.
 Verifying matters because the relay is what hands out the keys. It stops a relay
 that swapped a key, but not one that alters the page it serves (see below).
 
+### What a verification does not cover
+
 The marks are kept in `remote_verified.json` in the state directory, protected
 like `remote.json`: readable and writable by you only. A program running as you
 can change that file, or ask the local server to add a mark, so a mark says
@@ -667,6 +697,7 @@ From a terminal:
 | Command | What it does |
 | --- | --- |
 | `flockdeck remote devices` | What is paired, and each device's id |
+| `flockdeck remote verify`, `unverify`, `role`, `control` | Verify a device and set what it may do (see **Verifying a phone from the server's shell**) |
 | `flockdeck remote revoke <id or name>` | Unpairs one |
 | `flockdeck remote rename <name>` | Renames this machine; `-device <id or name>` renames a device |
 | `flockdeck remote disable` | Turns Flockdeck Remote off here and keeps this machine enrolled and the account |

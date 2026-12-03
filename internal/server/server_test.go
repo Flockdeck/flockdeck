@@ -162,6 +162,7 @@ var everyRoute = []string{
 	"/quit",
 	"/window",
 	"/remote/reload",
+	"/remote/trust",
 }
 
 // TestTokenGatesEverything checks the loopback port cannot be driven by another

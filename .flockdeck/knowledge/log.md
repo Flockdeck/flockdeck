@@ -1,5 +1,8 @@
 # Update log
 
+## 2026-12-02
+* **Added**: POST /remote/trust and `flockdeck remote verify`, `unverify`, `role` and `control`.
+
 ## 2026-10-19
 * **Creation**: Generated 267 concepts from the code of flockdeck.
 
