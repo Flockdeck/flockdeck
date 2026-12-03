@@ -11,7 +11,7 @@ code_paths: [Dockerfile]
 Stages:
 
 1. `golang:1.27` builds `/out/flockdeck` and `/out/flockdeck-portproxy` (from `cmd/portproxy`) with `CGO_ENABLED=0 -trimpath -ldflags "-s -w"`. The `VERSION` build arg goes to `-X main.version`.
-2. `alpine:3.20` adds `ca-certificates git bash tini jq`, creates user and group `flockdeck` (uid/gid 65532) and `/workspace`.
+2. `alpine:3.24` upgrades its packages, adds `ca-certificates git bash tini jq`, creates user and group `flockdeck` (uid/gid 65532) and `/workspace`.
 
 Runtime settings:
 

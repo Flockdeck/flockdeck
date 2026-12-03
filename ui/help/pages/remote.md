@@ -434,10 +434,9 @@ in a structured pane, start an agent in a project Flockdeck knows (in a new
 worktree, on a branch it names, if it likes), pick up a past conversation in
 such a project, add a worktree to it, move a structured pane to another
 conversation and send a message to an agent or team from the team view, which
-reaches the agent as a message from you, and change the push settings (turn
-notifications off, name or not name the pane, how long a wait lasts before a
-push), which apply to every paired device. In the Flockdeck Remote app it cannot remove a worktree, work in a folder Flockdeck does not
-know, close agents, change which agent gets a task, allow always, approve a tool request (that is the approval screen's, or yours at
+reaches the agent as a message from you. It cannot change the push settings,
+which apply to every paired device, remove a worktree, work in a folder
+Flockdeck does not know, close agents, change which agent gets a task, allow always, approve a tool request (that is the approval screen's, or yours at
 the desk), change an agent's mode or merge. Each of these is logged
 by name in the device log without the text, and a device that sends them too fast
 is told to wait.
