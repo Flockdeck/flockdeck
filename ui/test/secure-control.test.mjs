@@ -103,8 +103,8 @@ test("the window moves to the encrypted socket and closes the plain one at its h
   assert.equal((await h.next()).type, "clientHello"); // the store's own, for the new hello
 
   // Sends and receives are in order, and privileged commands go sealed.
-  store.send({ cmd: "gitFetch", n: 1 });
-  store.send({ cmd: "gitFetch", n: 2 });
+  store.send({ cmd: "changes", n: 1 });
+  store.send({ cmd: "changes", n: 2 });
   assert.deepEqual([(await h.next()).n, (await h.next()).n], [1, 2]);
   await h.say({ type: "state", n: 1 });
   await h.say({ type: "state", n: 2 });
@@ -208,6 +208,9 @@ test("the address is the page's own directory, and the list is the desktop's", (
   const go = readFileSync(new URL("../../internal/server/relayscrub.go", import.meta.url), "utf8");
   const block = go.slice(go.indexOf("var relayRefusedCommands")).split(/\r?\n\}/)[0];
   const names = [...block.matchAll(/^\s*"(\w+)":/gm)].map((m) => m[1]);
+  const only = readFileSync(new URL("../../internal/server/encrypted_only.go", import.meta.url), "utf8");
+  const table = only.slice(only.indexOf("var encryptedOnly")).split(/\r?\n\}/)[0];
+  names.push(...[...table.matchAll(/^\s*"(\w+)":/gm)].map((m) => m[1]));
   assert.deepEqual([...PLAIN_NEVER].sort(), names.sort());
 });
 
@@ -227,7 +230,8 @@ test("each lifted command fetches its own challenge when asked for, and carries 
   const { store, h } = await moved();
   assert.equal(held(store.getState()), false);
   let n = 0;
-  for (const cmd of CHALLENGED) {
+  // The store still holds resumeConversation back from any remote window.
+  for (const cmd of CHALLENGED.filter((c) => c !== "resumeConversation")) {
     assert.equal(store.send({ cmd, id: "x" }), true, cmd);
     const ask = await h.next();
     assert.equal(ask.cmd, "actChallenge", cmd);
@@ -240,8 +244,8 @@ test("each lifted command fetches its own challenge when asked for, and carries 
   assert.equal((await h.next()).cmd, "remoteRename");
   // A challenge nothing waits for sends nothing.
   await h.say({ type: "actChallenge", req: "act1", challenge: "again" });
-  store.send({ cmd: "gitFetch" });
-  assert.equal((await h.next()).cmd, "gitFetch");
+  store.send({ cmd: "changes" });
+  assert.equal((await h.next()).cmd, "changes");
   store.stop();
 });
 
@@ -260,8 +264,8 @@ test("at most eight challenges are waited for, and a refusal or silence ends the
   assert.equal(store.getState().notice.text, NO_CHALLENGE_WORDS);
   // A challenge that comes after the wait ended runs nothing.
   await h.say({ type: "actChallenge", req: asks[1].req, challenge: "late" });
-  store.send({ cmd: "gitFetch" });
-  assert.equal((await h.next()).cmd, "gitFetch");
+  store.send({ cmd: "changes" });
+  assert.equal((await h.next()).cmd, "changes");
   store.stop();
 });
 

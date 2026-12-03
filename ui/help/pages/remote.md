@@ -111,7 +111,12 @@ Turning Control agents off, or taking back either mark, stops it at once. Each
 action is written to the device log by name and device, without its text. A
 repository whose hooks or git settings need your approval still has to be
 approved on this machine. The ordinary connection, which the relay can read,
-refuses all of these whatever the device is allowed.
+refuses all of these whatever the device is allowed. It also refuses opening,
+closing and restarting panes, tabs and projects, removing and pruning
+worktrees, fetching, creating pull requests and issues, installing and signing
+in to the GitHub CLI, auto-approve read-only, agent defaults, routing rules and
+the push settings. Those go on this connection too, with the same four
+conditions.
 
 A folder opened this way is a project Flockdeck knows from then on, so your other
 paired windows can work in it too.

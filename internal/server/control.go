@@ -1735,6 +1735,11 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 	if c.refuseUnknown(cmd.Cmd) {
 		return
 	}
+	// The plain relay socket is refused what only the encrypted ones carry
+	// (encrypted_only.go).
+	if c.refusePlainRelay(cmd) {
+		return
+	}
 	// No conversation text goes to a window reached through the relay until
 	// the scrub task is done (relayscrub.go).
 	if c.refuseRemoteText(cmd) {

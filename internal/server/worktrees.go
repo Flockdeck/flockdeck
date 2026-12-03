@@ -429,7 +429,7 @@ func (s *Server) removeWorktree(c *controlClient, root, path string, force bool)
 				n, subject, filepath.Base(path), them), true)
 			return
 		}
-		if !s.mayStillWorktree(c, "worktreeRemove", root, "", path) {
+		if !c.mayStillAct() {
 			c.notify(remotePathsDeskOnly, true)
 			return
 		}
@@ -449,7 +449,7 @@ func (s *Server) pruneWorktrees(c *controlClient, root string) {
 	go func() {
 		defer s.surviveFor(c, "pruning worktrees")
 		defer s.sendWorktrees(c, s.projectRepos(root), asked) // as addWorktree's
-		if !s.mayStillIn(c, root) {
+		if !c.mayStillAct() {
 			c.notify(remotePathsDeskOnly, true)
 			return
 		}

@@ -157,6 +157,10 @@ func (s *Server) ghInstall(c *controlClient) {
 	go func() {
 		defer done()
 		defer s.surviveFor(c, "installing the GitHub CLI")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		err := ghTryInstall(context.Background(), in, func(line string) {
 			c.sendJSON(ghProgressMsg{Type: "ghProgress", Kind: "install", Line: line})
 		})
@@ -185,6 +189,10 @@ func (s *Server) ghLogin(c *controlClient) {
 	go func() {
 		defer doneFn()
 		defer s.surviveFor(c, "signing in to GitHub")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		err := ghLoginFn(ctx, func(ev ghcli.LoginEvent) {
 			c.sendJSON(ghProgressMsg{Type: "ghProgress", Kind: "login", Code: ev.Code, Line: ev.Line, Done: ev.Done})
 		})
@@ -212,7 +220,7 @@ func (s *Server) ghLogout(c *controlClient, path string) {
 	dir := s.reviewDir(path)
 	go func() {
 		defer s.surviveFor(c, "signing out of GitHub")
-		if !s.mayStillIn(c, dir) {
+		if !c.mayStillAct() {
 			c.notify(remotePathsDeskOnly, true)
 			return
 		}
@@ -279,7 +287,7 @@ func (s *Server) ghPRCreate(c *controlClient, path, title, body, base string, dr
 	go func() {
 		defer s.surviveFor(c, "opening a pull request")
 		msg := ghPRMsg{Type: "ghPR"}
-		if !s.mayStillIn(c, dir) {
+		if !c.mayStillAct() {
 			c.notify(remotePathsDeskOnly, true)
 			return
 		}
@@ -366,7 +374,7 @@ func (s *Server) ghIssueCreate(c *controlClient, path, title, body string) {
 	go func() {
 		defer s.surviveFor(c, "opening an issue")
 		msg := ghIssueMsg{Type: "ghIssue"}
-		if !s.mayStillIn(c, dir) {
+		if !c.mayStillAct() {
 			c.notify(remotePathsDeskOnly, true)
 			return
 		}

@@ -204,13 +204,8 @@ func (s *Server) auditE2E(c *controlClient, cmd, reason string) {
 // false for every other connection.
 func (c *controlClient) lifted() bool { return c.enc != nil && c.enc.mayAct() }
 
-// mayStillIn is the look taken before a write to a folder: nothing more is asked
-// of a folder in the known projects, which any relay window may act in.
-func (s *Server) mayStillIn(c *controlClient, dir string) bool {
-	return c.enc == nil || s.remotePathKnown(dir) || c.mayStillAct()
-}
-
-// mayStillWorktree is mayStillIn for adding or removing a worktree.
+// mayStillWorktree is the look taken before adding a worktree: nothing more is
+// asked of one in the known projects, which any relay window may add.
 func (s *Server) mayStillWorktree(c *controlClient, cmd, repo, branch, path string) bool {
 	return c.enc == nil || s.remoteWorktreeOK(cmd, repo, branch, path) || c.mayStillAct()
 }

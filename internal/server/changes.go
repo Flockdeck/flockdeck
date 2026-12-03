@@ -535,13 +535,7 @@ func (s *Server) runRemotePinned(c *controlClient, action, path string, ans gitA
 			out string
 			err error
 		)
-		// Push and pull are asked again here. A fetch is open to any relay window
-		// in a known folder.
-		allowed := s.mayStillIn(c, dir)
-		if action != "fetch" {
-			allowed = c.mayStillAct()
-		}
-		if !allowed {
+		if !c.mayStillAct() {
 			c.notify(e2eNotAllowed, true)
 			s.sendChanges(c, dir, asked, "")
 			return

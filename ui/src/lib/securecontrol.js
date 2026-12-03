@@ -13,15 +13,27 @@
 import { capsOf, clientHello } from "./apiversion.js";
 import { loadE2E as defaultLoadE2E } from "./load-script.js";
 
+/** ENCRYPTED_ONLY are the commands that close or start agents, run programs,
+ *  change settings or write to GitHub, the desktop's encryptedOnly
+ *  (internal/server/encrypted_only.go). */
+export const ENCRYPTED_ONLY = Object.freeze([
+  "autoReview", "autoReviewDefault", "ghInstall", "ghLogin", "ghLogout",
+  "ghPRCreate", "ghIssueCreate", "gitFetch", "newTab", "splitPane",
+  "openProject", "resumeConversation", "closePane", "closeTab", "closeFinishedPanes",
+  "closeProject", "removeProject", "restartPane", "worktreeRemove", "worktreePrune",
+  "setAgentDefault", "setRouting", "clearRoutingLog", "pushNotify", "pushAnonymous",
+  "pushDelay"]);
+
 /** The commands a relay window never sends on the plain socket. The same list as
- *  the desktop's relayRefusedCommands (internal/server/relayscrub.go). */
+ *  the desktop's relayRefusedCommands (internal/server/relayscrub.go), which
+ *  takes in encryptedOnly. */
 export const PLAIN_NEVER = Object.freeze(["sendPrompt", "recordPane", "remoteRevoke", "remoteRename", "remoteReconnect",
-  "remotePair", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment", "deskConfirmAnswer", "startAgent", "actChallenge"]);
+  "remotePair", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment", "deskConfirmAnswer", "startAgent", "actChallenge", ...ENCRYPTED_ONLY]);
 
 /** CHALLENGED are the commands the desktop runs from the encrypted socket only
  *  with a challenge it has just given (control_e2e_act.go, e2eLifted). */
 export const CHALLENGED = Object.freeze(["startAgent", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment",
-  "sendPrompt", "recordPane", "remoteRevoke", "remoteRename"]);
+  "sendPrompt", "recordPane", "remoteRevoke", "remoteRename", ...ENCRYPTED_ONLY]);
 
 /** The most challenges waited for at once, the desktop's actChallengesMax, and
  *  how long one is waited for, its actChallengeLife. */
