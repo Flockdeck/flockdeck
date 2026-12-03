@@ -897,3 +897,54 @@ for (const [name, remote] of [["through the relay", true], ["on the desk", false
     }
   });
 }
+
+test("a remote window on an encrypted terminal says what its box measures, as the desk's does", async () => {
+  const E2E = loadE2E();
+  const host = await hostSide(E2E);
+  const h = build({ snap: { hello: hello({ remote: true, e2ePublicKey: host.pub }), state: paneState({ p1: {} }) }, e2e: E2E });
+  FakeFit.box = { cols: 60, rows: 20 };
+  h.ctl.start();
+  const ws = PtySocket.last;
+  ws.open();
+  await waitFor(() => ws.sent.length > 0, "the handshake hello");
+  const { session, response } = await host.answer(ws.sent[0]);
+  ws.bin(response);
+  await new Promise((r) => setTimeout(r, 50));
+  FakeObserver.instances[0].fire();
+  await waitFor(() => ws.sent.length >= 2, "the size, sealed");
+  const opened = await session.open(ws.sent[1]);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(opened.subarray(1))).resize, { cols: 60, rows: 20 });
+  h.ctl.dispose();
+});
+
+function touch(h, type, x, y) {
+  let stopped = false;
+  h.host.emit(type, { touches: type === "touchend" ? [] : [{ clientX: x, clientY: y }], target: h.target, cancelable: true, preventDefault() { stopped = true; } });
+  return stopped;
+}
+
+test("a finger dragged down the terminal scrolls back through it", () => {
+  const h = build();
+  h.ctl.start();
+  const scrolled = [];
+  h.term().scrollLines = (n) => scrolled.push(n);
+  h.target = {};
+  touch(h, "touchstart", 50, 100);
+  assert.ok(touch(h, "touchmove", 50, 200), "the drag was left to the browser");
+  touch(h, "touchend", 50, 200);
+  assert.ok(scrolled[0] < 0, `scrolled ${scrolled}`);
+  h.ctl.dispose();
+});
+
+test("a finger held on the terminal raises its menu", async () => {
+  class Mouse { constructor(type, init) { Object.assign(this, init, { type }); } }
+  const h = build({ MouseEvent: Mouse });
+  h.ctl.start();
+  const raised = [];
+  h.target = { dispatchEvent: (e) => raised.push(e) };
+  touch(h, "touchstart", 40, 60);
+  await new Promise((r) => setTimeout(r, 650));
+  assert.deepEqual(raised.map((e) => [e.type, e.clientX, e.clientY]), [["contextmenu", 40, 60]]);
+  assert.ok(touch(h, "touchend", 40, 60), "a click would follow and close the menu");
+  h.ctl.dispose();
+});

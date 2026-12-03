@@ -16,10 +16,10 @@
 // windows' boxes, so a pane another window is using is not taken from it. A box
 // of another size than the pty shows the pane cropped or with room over, and
 // says so (sizeNote in the state); takeOver() is the button that makes this
-// window the one the pane is sized for. A window reached through the relay draws
-// a pane bigger than its box in smaller text, so that all of it shows. It says
-// nothing until asked (a glance from a phone must not shrink the desk's terminal),
-// and neither does a viewer.
+// window the one the pane is sized for. A window reached through the relay says what
+// its box measures as the desk's does, once its terminal is encrypted (the
+// server drops it until the device is verified), and draws a pane bigger than
+// its box in smaller text, so that all of it shows. A viewer says nothing.
 //
 // A pane that is structured has no terminal: the terminal shows a one-line
 // stub and nothing is opened. A viewer that may not watch panes does not open
@@ -51,6 +51,9 @@ export const STRUCTURED_STUB = "Structured pane: its conversation is in the draw
 const MIN_COLS = 20;
 /** The smallest text a window reached through the relay shrinks a pane to. */
 const MIN_REMOTE_FONT = 2;
+/** How long a finger is held still to open the menu, and how far it may stray. */
+const LONG_PRESS_MS = 500;
+const TOUCH_SLOP = 8;
 const MIN_ROWS = 5;
 const MAX_COLS = 500;
 const MAX_ROWS = 200;
@@ -270,12 +273,85 @@ export function createTerminal(opts) {
     }
     host.addEventListener("pointerdown", focus);
     hostListeners.push(["pointerdown", focus, false]);
+    watchTouch();
     // The box changing (the drawer opening, the window resized) measures the
     // box, updates the note and reports the measurement (see report).
     const RO = opts.ResizeObserver || G.ResizeObserver;
     if (RO) {
       observer = new RO(() => measure());
       observer.observe(host);
+    }
+  }
+
+  /** watchTouch is the terminal under a finger. The host takes every touch
+   *  from the browser (touch-action none) and xterm does nothing with a drag,
+   *  so a drag scrolls here. A finger held still opens the terminal's menu,
+   *  which has Paste: not every browser raises contextmenu for that itself. */
+  function watchTouch() {
+    let at = null; // { x, y, last, moved, held }
+    let timer = null;
+    const stop = () => { if (timer !== null) { clearTimeout(timer); timer = null; } };
+    const rowHeight = () => (term.options.fontSize || baseFont) * (term.options.lineHeight || 1);
+    const on = (type, fn, options) => {
+      host.addEventListener(type, fn, options);
+      hostListeners.push([type, fn, !!(options && options.capture)]);
+    };
+    on("touchstart", (ev) => {
+      stop();
+      if (!ev.touches || ev.touches.length !== 1) { at = null; return; }
+      const t = ev.touches[0];
+      const target = ev.target;
+      at = { x: t.clientX, y: t.clientY, last: t.clientY, moved: false, held: false };
+      timer = setTimeout(() => {
+        timer = null;
+        const Mouse = opts.MouseEvent || G.MouseEvent;
+        if (!at || at.moved || !Mouse || !target.dispatchEvent) return;
+        at.held = true;
+        target.dispatchEvent(new Mouse("contextmenu", { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y }));
+      }, LONG_PRESS_MS);
+    }, { passive: true });
+    on("touchmove", (ev) => {
+      if (!at || !term || !ev.touches || ev.touches.length !== 1) return;
+      const t = ev.touches[0];
+      if (!at.moved && Math.abs(t.clientY - at.y) < TOUCH_SLOP && Math.abs(t.clientX - at.x) < TOUCH_SLOP) return;
+      at.moved = true;
+      stop();
+      ev.preventDefault();
+      const rows = Math.trunc((at.last - t.clientY) / rowHeight());
+      if (!rows) return;
+      at.last -= rows * rowHeight();
+      scrollRows(rows, t);
+    }, { passive: false });
+    const end = (ev) => {
+      stop();
+      // No click is made from the finger that opened the menu: it would close it.
+      if (at && at.held && ev.cancelable) ev.preventDefault();
+      at = null;
+    };
+    on("touchend", end, { passive: false });
+    on("touchcancel", end, { passive: false });
+    // The browser raised its own.
+    on("contextmenu", stop);
+  }
+
+  /** scrollRows moves by rows, up when negative. A program on the alternate
+   *  screen, or one reading the mouse, has no history here to move through and
+   *  is given the wheel, as a mouse would give it. */
+  function scrollRows(rows, point) {
+    const buffer = term.buffer && term.buffer.active;
+    const mouse = term.modes && term.modes.mouseTrackingMode;
+    if ((!buffer || buffer.type !== "alternate") && (!mouse || mouse === "none")) {
+      term.scrollLines(rows);
+      return;
+    }
+    const Wheel = opts.WheelEvent || G.WheelEvent;
+    const screen = host.querySelector && host.querySelector(".xterm-screen");
+    if (!Wheel || !screen) return;
+    for (let i = 0; i < Math.abs(rows); i++) {
+      screen.dispatchEvent(new Wheel("wheel", {
+        bubbles: true, cancelable: true, clientX: point.clientX, clientY: point.clientY,
+        deltaMode: 1, deltaY: Math.sign(rows),
+      }));
     }
   }
 
@@ -354,10 +430,13 @@ export function createTerminal(opts) {
   let reportTimer = null;
   const REPORT_MS = 120;
 
-  /** reports says this window may tell the server its box: it is on the desk, not reached through the relay, and not a viewer. */
+  /** reports says this window may tell the server its box: not a viewer, and
+   *  on this machine or, through the relay, on an encrypted terminal. The
+   *  server drops a size from a device the desk has not verified, and the
+   *  input note says that is what it is. */
   function mayReport() {
     const h = store.getState().hello;
-    return !!h && !h.remote && h.role !== "viewer";
+    return !!h && h.role !== "viewer" && (!h.remote || !!keyOf(h));
   }
 
   function scheduleReport() {
@@ -510,6 +589,8 @@ export function createTerminal(opts) {
         const prev = state.inputNote;
         if ((prev && prev.readonly) === (next && next.readonly)) return;
         set({ inputNote: next });
+        // Verified while the socket was open: the size sent before was dropped.
+        if (!next) { reported = null; scheduleReport(); }
       },
       onRun({ reset, replayEnd }) {
         // Reset in the stream's own order, as RIS written to it: reset() acts at
