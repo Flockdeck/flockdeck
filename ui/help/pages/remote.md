@@ -15,12 +15,16 @@ bar the few things done only at the desk, listed below.
 A pane open in two windows at once, the one on your desk and a phone say, has
 one terminal behind it, and it takes the size of whichever window last typed
 into it or focused it. Every window's terminal follows that size, so the program
-draws the same screen in each. A window whose box is smaller shows the pane
-cropped, with **Viewing 132×41 · fit to this window** above it (the pane's
-size, in columns by rows). Pressing that sizes the pane for this window
-instead. Glancing at a pane from the phone leaves the desk's terminal as it was;
-typing on the phone fits it to the phone until you type at the desk again. A
-pane is never made smaller than 20 columns by 5 rows or larger than 500 by 200.
+draws the same screen in each. A window whose box is smaller says
+**Viewing 132×41 · fit to this window** above it (the pane's size, in columns by
+rows). A window reached through the relay draws such a pane in smaller text, so
+that all of it shows; another window on this machine shows it cropped. Pressing
+the button sizes the pane for this window instead. A remote window on a
+verified device also sizes the pane the way the desk's window does, so opening a
+pane from one and typing there fits it to that window until you type at the desk
+again. On a touch screen, drag the terminal to scroll it, and hold a finger on
+it for its menu, which has **Paste**. A pane is never made smaller than 20
+columns by 5 rows or larger than 500 by 200.
 The desk's own window shows a small phone glyph on a pane's header while a
 paired device has it open, in its terminal, naming the device, so
 text appearing there is not a surprise.

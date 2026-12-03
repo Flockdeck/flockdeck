@@ -858,3 +858,93 @@ test("fitToBox sends nothing for a box too small to be a terminal", async () => 
   assert.equal(resizesSent(ws).length, 1);
   h.ctl.dispose();
 });
+
+// A box whose size in cells follows the text size, as the fit addon's does.
+function scalingBox(width, height) {
+  const real = FakeFit.prototype.proposeDimensions;
+  FakeFit.prototype.proposeDimensions = function () {
+    const f = FakeTerm.last.options.fontSize;
+    return { cols: Math.floor(width / (f * 0.6)), rows: Math.floor(height / (f * 1.15)) };
+  };
+  return () => { FakeFit.prototype.proposeDimensions = real; };
+}
+
+for (const [name, remote] of [["through the relay", true], ["on the desk", false]]) {
+  test(`a window ${name} showing a pane wider than itself`, () => {
+    const undo = scalingBox(400, 700);
+    try {
+      const h = build({ snap: { hello: hello(remote ? { remote: true } : {}), state: paneState({ p1: {} }) } });
+      h.ctl.start();
+      PtySocket.last.open();
+      PtySocket.last.text(JSON.stringify({ size: { cols: 200, rows: 50 } }));
+      const f = h.term().options.fontSize;
+      if (remote) {
+        assert.ok(f < 13, `text was not shrunk: ${f}`);
+        assert.ok(Math.floor(400 / (f * 0.6)) >= 200 && Math.floor(700 / (f * 1.15)) >= 50, `the pane does not fit at ${f}px`);
+      } else {
+        assert.equal(f, 13);
+      }
+      // Still offered at the window's own size, not at the shrunk one.
+      assert.deepEqual(h.ctl.state.sizeNote, { cols: 200, rows: 50 });
+      h.ctl.fitToBox();
+      assert.deepEqual(resizesSent(PtySocket.last).at(-1).resize, { cols: 51, rows: 46 });
+      // The pane resized to the box is drawn at full size again.
+      PtySocket.last.text(JSON.stringify({ size: { cols: 51, rows: 46 } }));
+      assert.equal(h.term().options.fontSize, 13);
+      h.ctl.dispose();
+    } finally {
+      undo();
+    }
+  });
+}
+
+test("a remote window on an encrypted terminal says what its box measures, as the desk's does", async () => {
+  const E2E = loadE2E();
+  const host = await hostSide(E2E);
+  const h = build({ snap: { hello: hello({ remote: true, e2ePublicKey: host.pub }), state: paneState({ p1: {} }) }, e2e: E2E });
+  FakeFit.box = { cols: 60, rows: 20 };
+  h.ctl.start();
+  const ws = PtySocket.last;
+  ws.open();
+  await waitFor(() => ws.sent.length > 0, "the handshake hello");
+  const { session, response } = await host.answer(ws.sent[0]);
+  ws.bin(response);
+  await new Promise((r) => setTimeout(r, 50));
+  FakeObserver.instances[0].fire();
+  await waitFor(() => ws.sent.length >= 2, "the size, sealed");
+  const opened = await session.open(ws.sent[1]);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(opened.subarray(1))).resize, { cols: 60, rows: 20 });
+  h.ctl.dispose();
+});
+
+function touch(h, type, x, y) {
+  let stopped = false;
+  h.host.emit(type, { touches: type === "touchend" ? [] : [{ clientX: x, clientY: y }], target: h.target, cancelable: true, preventDefault() { stopped = true; } });
+  return stopped;
+}
+
+test("a finger dragged down the terminal scrolls back through it", () => {
+  const h = build();
+  h.ctl.start();
+  const scrolled = [];
+  h.term().scrollLines = (n) => scrolled.push(n);
+  h.target = {};
+  touch(h, "touchstart", 50, 100);
+  assert.ok(touch(h, "touchmove", 50, 200), "the drag was left to the browser");
+  touch(h, "touchend", 50, 200);
+  assert.ok(scrolled[0] < 0, `scrolled ${scrolled}`);
+  h.ctl.dispose();
+});
+
+test("a finger held on the terminal raises its menu", async () => {
+  class Mouse { constructor(type, init) { Object.assign(this, init, { type }); } }
+  const h = build({ MouseEvent: Mouse });
+  h.ctl.start();
+  const raised = [];
+  h.target = { dispatchEvent: (e) => raised.push(e) };
+  touch(h, "touchstart", 40, 60);
+  await new Promise((r) => setTimeout(r, 650));
+  assert.deepEqual(raised.map((e) => [e.type, e.clientX, e.clientY]), [["contextmenu", 40, 60]]);
+  assert.ok(touch(h, "touchend", 40, 60), "a click would follow and close the menu");
+  h.ctl.dispose();
+});
