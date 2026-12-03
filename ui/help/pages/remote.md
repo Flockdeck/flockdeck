@@ -408,14 +408,27 @@ is told to wait.
 
 A device with that switch can also ask to commit, push or pull in a project
 Flockdeck knows, or to comment on a pull request or an issue on GitHub. Creating
-a pull request or an issue, and signing in or out of GitHub, are not offered. Nothing runs until you say yes in the Flockdeck window on this
-machine: it shows which device asked, the repository and branch, and for a commit
+a pull request or an issue, and signing in or out of GitHub, are not offered. While a Flockdeck window is open on this
+machine, nothing runs until you say yes in it: it shows which device asked, the repository and branch, and for a commit
 the files and the first line of the message, and waits two minutes. Allow runs
 that one request; the next is asked again. The answer cannot come from a paired
 device, and a git setting or hook that needs your approval is still approved only
 here. A device that is switched off, unpaired or disconnected before you answer is
 not served. A paired device on the older connection is refused all three. Merges
-are done at the desk only. The switch is looked at again for every request, so turning it
+are done at the desk only.
+
+With no Flockdeck window open here, the question goes to your devices. If another
+device is also a full device with a verified key and this switch on, it is the one
+asked, whether or not it is connected, and the device that asked cannot answer. It
+has five minutes. Otherwise the device that asked confirms its own request: this
+machine takes no yes for 30 seconds, it has two minutes, the app has to stay open,
+and your other full devices are sent a notification when it asks and again if it
+confirms. If the list of paired
+devices cannot be read from the relay, nothing runs. This guards against a mistaken
+tap. It does not stop somebody holding your unlocked phone, or a relay that changes
+the code the phone app runs.
+
+The switch is looked at again for every request, so turning it
 off takes effect on the next one. Taking the mark away, or changing the device's
 role, ends the connection.
 

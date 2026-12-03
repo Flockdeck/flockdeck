@@ -105,6 +105,7 @@ const (
 	reasonReadFiles   = "the changed files could not be read"
 	reasonPushShape   = "a plain push here would send more than the current branch"
 	reasonPushRead    = "what a push would send could not be read"
+	reasonGHRepo      = "the GitHub repository could not be read"
 	reasonPullRead    = "where a pull would come from could not be read"
 	reasonPullShape   = "a pull here would not come from one named remote and one branch"
 	reasonPinProgram  = "the repository's own git configuration runs a program or reroutes the connection for a push or pull"
@@ -134,6 +135,9 @@ type gitConfirmMsg struct {
 	// long until the desk may be asked again, on state "wait".
 	Reason   string `json:"reason,omitempty"`
 	WaitSecs int    `json:"waitSecs,omitempty"`
+	// By is who a "waiting" request waits on: "desk", "device" (another paired
+	// device) or "self".
+	By string `json:"by,omitempty"`
 }
 
 // deskConfirmMsg is the question put to a window at the desk, and later the news
@@ -180,6 +184,12 @@ type deskConfirm struct {
 	// hasPin is false when there is no remote to read it for.
 	rpin   gitx.RemotePin
 	hasPin bool
+	// ghRepo is the GitHub repository a comment goes to, as HOST/OWNER/REPO.
+	ghRepo string
+
+	// dev is set when paired devices answer this question and not the desk
+	// (sealed_deviceconfirm.go).
+	dev *deviceAsk
 }
 
 // deskConfirmState holds the questions open now.
@@ -221,11 +231,19 @@ func (d *deskConfirmState) add(q *deskConfirm) bool {
 }
 
 // dropLink ends the questions of one socket, which has closed, and returns them.
+// The nonces that socket was given for other devices' questions die with it.
 func (d *deskConfirmState) dropLink(l *sealedLink) []*deskConfirm {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var out []*deskConfirm
 	for id, q := range d.by {
+		if q.dev != nil {
+			for w := range q.dev.nonces {
+				if w.sealed == l {
+					delete(q.dev.nonces, w)
+				}
+			}
+		}
 		if q.link == l {
 			delete(d.by, id)
 			if q.timer != nil {
@@ -346,14 +364,14 @@ func shownName(name string) string {
 // count) and the whole message; for a comment, the whole comment. Control
 // characters are taken out. The text the device sent is shown as it will run;
 // shownText has already refused what cannot be.
-func confirmSummary(cmd command, dir, branch, remote string, r *gitx.Reviewed, pin gitPin) string {
+func confirmSummary(cmd command, dir, branch, remote, ghRepo string, r *gitx.Reviewed, pin gitPin) string {
 	var b strings.Builder
 	if isGHComment(cmd.Cmd) {
 		kind := "pull request"
 		if cmd.Cmd == "ghIssueComment" {
 			kind = "issue"
 		}
-		b.WriteString("Comment on " + kind + " #" + strconv.Itoa(cmd.GHNumber) + " in " + tidyFull(dir))
+		b.WriteString("Comment on " + kind + " #" + strconv.Itoa(cmd.GHNumber) + " in " + tidyFull(ghRepo) + ", from " + tidyFull(dir))
 		text, _ := shownText(cmd.GHBody, confirmMaxMessage)
 		b.WriteString(". Comment: " + text)
 		return b.String()
@@ -540,10 +558,18 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 		refuse(confirmBusy)
 		return
 	}
+	// A window at the desk is asked when one is open. Otherwise it is another
+	// paired device, or the asking one (sealed_deviceconfirm.go).
 	windows := s.deskPages()
+	var answerable map[string]string
+	self := false
 	if len(windows) == 0 {
-		refuse(confirmNoDesk)
-		return
+		others, exists, err := s.otherConfirmers(c.device, l.key)
+		if err != nil {
+			refuseWhy(confirmNoDesk, reasonRoster, 0)
+			return
+		}
+		answerable, self = others, !exists
 	}
 	// What would run, read now by the host: the branch, where a push or pull goes
 	// and, for a commit, every file it would record. None of it comes from the device.
@@ -611,6 +637,15 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 		// from where a push goes, so that is what the person is shown and held to.
 		remote = rpin.String()
 	}
+	// A comment names the GitHub repository it goes to, and is held to it.
+	var ghRepo string
+	if isGHComment(cmd.Cmd) {
+		var gerr error
+		if ghRepo, gerr = ghRepoOf(dir); gerr != nil {
+			bad(reasonGHRepo)
+			return
+		}
+	}
 	id, err := randomHex(8)
 	if err != nil {
 		bad(reasonInternal)
@@ -623,9 +658,15 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 	q := &deskConfirm{
 		id: id, device: c.device, name: l.name, key: l.key, link: l, c: c, cmd: cmd,
 		action: confirmAction(cmd), dir: dir, nonces: map[*controlClient]string{}, expires: time.Now().Add(deskConfirmLife),
-		branch: branch, remote: remote, reviewed: reviewed, head: pin.head, ahead: pin.ahead, pushes: pin.pushes, rpin: rpin, hasPin: hasPin,
+		branch: branch, remote: remote, reviewed: reviewed, head: pin.head, ahead: pin.ahead, pushes: pin.pushes, rpin: rpin, hasPin: hasPin, ghRepo: ghRepo,
 	}
-	summary := confirmSummary(cmd, dir, branch, remote, reviewed, pin)
+	summary := confirmSummary(cmd, dir, branch, remote, ghRepo, reviewed, pin)
+	if len(windows) == 0 {
+		if state, why := s.askDeviceGit(q, summary, answerable, self); state != "" {
+			refuseWhy(state, why, 0)
+		}
+		return
+	}
 	for _, w := range windows {
 		n, err := randomHex(16)
 		if err != nil {
@@ -646,7 +687,7 @@ func (s *Server) askDeskGit(c *controlClient, cmd command) {
 	for w, n := range q.nonces {
 		w.sendJSON(deskConfirmMsg{Type: "deskConfirm", ID: id, State: "ask", Nonce: n, Action: q.action, Device: tidy(l.name), Summary: summary, ExpiresMS: int(deskConfirmLife / time.Millisecond)})
 	}
-	c.confirmState(cmd, id, confirmWaiting, deskConfirmLife)
+	c.sendJSON(gitConfirmMsg{Type: "gitConfirm", Req: clampReq(cmd.Req), ID: id, Cmd: cmd.Cmd, State: confirmWaiting, ExpiresMS: int(deskConfirmLife / time.Millisecond), By: byDesk})
 }
 
 // deskPages is the windows on this machine that opened as a page.
@@ -685,6 +726,7 @@ func (s *Server) finishConfirm(q *deskConfirm, outcome string) {
 	for w := range q.nonces {
 		w.sendJSON(deskConfirmMsg{Type: "deskConfirm", ID: q.id, State: "done", Action: q.action, Outcome: outcome})
 	}
+	q.doneDevices(outcome)
 }
 
 // answerDeskConfirm is deskConfirmAnswer: a window at the desk says yes (On) or no
@@ -725,6 +767,12 @@ func (s *Server) answerDeskConfirm(c *controlClient, cmd command) {
 	if !s.pinHolds(q) {
 		s.finishConfirm(q, confirmMoved)
 		s.noticeDesk("Nothing ran: the repository changed after "+tidy(q.name)+" asked to "+q.action+" (the folder, branch, remote, last commit or files are not the ones you were shown). Your yes was not used. Ask again if you still want it", true)
+		return
+	}
+	// The git reads above, and gh's for a comment, took time.
+	if !q.link.mayAct() {
+		s.finishConfirm(q, confirmOff)
+		s.noticeDesk("Nothing ran: "+tidy(q.name)+" no longer has the right to "+q.action+". Your yes was not used", true)
 		return
 	}
 	s.sealed.device(q.device).noteAllowed()
@@ -775,6 +823,11 @@ func (s *Server) pinHolds(q *deskConfirm) bool {
 	} else if (q.cmd.Cmd != "commit" || q.cmd.Push) && gitx.PushTarget(q.dir) != q.remote {
 		return false
 	}
+	if isGHComment(q.cmd.Cmd) {
+		if now, err := ghRepoOf(q.dir); err != nil || now != q.ghRepo {
+			return false
+		}
+	}
 	if gitx.HeadSHA(q.dir) != q.head {
 		return false
 	}
@@ -822,9 +875,9 @@ func (s *Server) runGitAction(c *controlClient, q *deskConfirm) {
 	case "gitPull":
 		s.runRemotePinned(c, "pull", cmd.Path, gitAnswer{}, pp)
 	case "ghPRComment":
-		s.ghPRComment(c, cmd.Path, cmd.GHNumber, cmd.GHBody)
+		s.ghPRComment(c, cmd.Path, q.ghRepo, cmd.GHNumber, cmd.GHBody)
 	case "ghIssueComment":
-		s.ghIssueComment(c, cmd.Path, cmd.GHNumber, cmd.GHBody)
+		s.ghIssueComment(c, cmd.Path, q.ghRepo, cmd.GHNumber, cmd.GHBody)
 	}
 }
 
@@ -839,6 +892,7 @@ func (s *Server) dropConfirms(l *sealedLink) {
 		for w := range q.nonces {
 			w.sendJSON(deskConfirmMsg{Type: "deskConfirm", ID: q.id, State: "done", Action: q.action, Outcome: confirmOff})
 		}
+		q.doneDevices(confirmOff)
 		s.approvals.auditAsync(auditEvent{Event: "sealed-git", Device: q.device, DeviceName: q.name, Kind: q.cmd.Cmd, Reason: confirmOff})
 	}
 }

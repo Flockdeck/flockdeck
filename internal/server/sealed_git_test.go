@@ -308,7 +308,7 @@ func TestSealedConfirmIsRegatedAtTheYes(t *testing.T) {
 	p.gitState(confirmWaiting)
 	ask := nextDeskConfirm(t, desk)
 	e.setControl(t, "full", store.RoleFull, false, "")
-	e.srv.approveFile = approveFileCache{}
+	e.srv.approveFile.forget()
 	e.srv.handleCommand(desk, command{Cmd: "deskConfirmAnswer", ID: ask.ID, Nonce: ask.Nonce, On: true})
 	// The switch going off ends the socket; the question ends with the outcome off.
 	if done := nextDeskConfirm(t, desk); done.State != "done" || done.Outcome != confirmOff {

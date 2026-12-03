@@ -213,3 +213,11 @@ func (s *Server) askApprove(c *controlClient, cmd command) {
 	msg.Nonce = n
 	c.sendJSON(msg)
 }
+
+// forget makes the next call read the file again. It takes the lock, so a test
+// may call it while the server is running.
+func (c *approveFileCache) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.have = false
+}

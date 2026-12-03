@@ -187,6 +187,9 @@ var sealedCommands = map[string]string{
 	// the desk answers it (sealed_confirm.go), asked again for the next. Merges are
 	// not here; they are the desk's. deskConfirmAnswer is not here either.
 	"commit": sealedTierC, "gitPush": sealedTierC, "gitPull": sealedTierC,
+	// The answer a paired device gives when no window at the desk is open
+	// (sealed_deviceconfirm.go).
+	"deviceConfirmAnswer": sealedTierC,
 
 	// Tier A, the team view (API 1.41, stage 7): the roster, the graph with what
 	// each agent needs and its live line, the goal of each team, and the mail
@@ -304,6 +307,8 @@ var sealedMessages = map[string]sealedMessage{
 	"agentStarted":      {Tier: sealedTierB},
 	// Where a commit, push or pull waits: the state only, no text.
 	"gitConfirm": {Tier: sealedTierB},
+	// The question a paired device answers, and how it went.
+	"deviceConfirm": {Tier: sealedTierB},
 }
 
 // liftsRelayRefusal reports whether a command from this connection is let past
@@ -441,6 +446,9 @@ type sealedTimings struct {
 	// recheck is how often a live socket is looked at against the roster and the
 	// desk's settings again, and maxAge is the longest a socket lives.
 	recheck, maxAge time.Duration
+	// selfDelay, selfLife and otherLife are those of a confirmation put to a
+	// device (sealed_deviceconfirm.go).
+	selfDelay, selfLife, otherLife time.Duration
 }
 
 func (t sealedTimings) withDefaults() sealedTimings {
@@ -458,6 +466,15 @@ func (t sealedTimings) withDefaults() sealedTimings {
 	}
 	if t.maxAge == 0 {
 		t.maxAge = 12 * time.Hour
+	}
+	if t.selfDelay == 0 {
+		t.selfDelay = deviceSelfDelay
+	}
+	if t.selfLife == 0 {
+		t.selfLife = deviceSelfLife
+	}
+	if t.otherLife == 0 {
+		t.otherLife = deviceOtherLife
 	}
 	return t
 }
@@ -1014,6 +1031,8 @@ func (s *Server) handleSealed(w http.ResponseWriter, r *http.Request) {
 	})) {
 		return
 	}
+	// A confirmation another device asked for may be waiting for this one.
+	s.offerDeviceConfirms(c)
 
 	var busy, abuse int
 	wait := tm.first

@@ -1757,6 +1757,9 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 	case "deskConfirmAnswer":
 		s.answerDeskConfirm(c, cmd)
 		return
+	case "deviceConfirmAnswer":
+		s.answerDeviceConfirm(c, cmd)
+		return
 	case "teamSnapshot", "teamWatch", "teamUnwatch", "msgList", "msgSend", "msgSeen", "teamClose":
 		s.teamCommand(c, cmd)
 		return
@@ -1881,7 +1884,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		if s.gitAskedOfDesk(c, cmd) {
 			return
 		}
-		s.ghPRComment(c, cmd.Path, cmd.GHNumber, cmd.GHBody)
+		s.ghPRComment(c, cmd.Path, "", cmd.GHNumber, cmd.GHBody)
 		return
 	case "ghIssues":
 		s.ghIssues(c, cmd.Path, cmd.GHState)
@@ -1896,7 +1899,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		if s.gitAskedOfDesk(c, cmd) {
 			return
 		}
-		s.ghIssueComment(c, cmd.Path, cmd.GHNumber, cmd.GHBody)
+		s.ghIssueComment(c, cmd.Path, "", cmd.GHNumber, cmd.GHBody)
 		return
 	case "ghChecks":
 		s.ghChecks(c, cmd.Path)

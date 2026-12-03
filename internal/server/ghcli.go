@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
+	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/jmwri/flockdeck/internal/ghcli"
@@ -37,6 +40,7 @@ var (
 	ghCurrentPR       = ghcli.CurrentPR
 	ghCreatePR        = ghcli.CreatePR
 	ghCommentPR       = ghcli.CommentPR
+	ghRepoInfo        = ghcli.Info
 	ghListIssues      = ghcli.ListIssues
 	ghViewIssue       = ghcli.ViewIssue
 	ghCreateIssue     = ghcli.CreateIssue
@@ -287,14 +291,14 @@ func (s *Server) ghPRCreate(c *controlClient, path, title, body, base string, dr
 	}()
 }
 
-func (s *Server) ghPRComment(c *controlClient, path string, number int, body string) {
+func (s *Server) ghPRComment(c *controlClient, path, repo string, number int, body string) {
 	dir := s.reviewDir(path)
 	if body == "" {
 		return
 	}
 	go func() {
 		defer s.surviveFor(c, "commenting on a pull request")
-		if _, err := ghCommentPR(dir, number, body); err != nil {
+		if _, err := ghCommentPR(dir, repo, number, body); err != nil {
 			c.notify(err.Error(), true)
 			return
 		}
@@ -366,19 +370,32 @@ func (s *Server) ghIssueCreate(c *controlClient, path, title, body string) {
 	}()
 }
 
-func (s *Server) ghIssueComment(c *controlClient, path string, number int, body string) {
+func (s *Server) ghIssueComment(c *controlClient, path, repo string, number int, body string) {
 	dir := s.reviewDir(path)
 	if body == "" {
 		return
 	}
 	go func() {
 		defer s.surviveFor(c, "commenting on an issue")
-		if _, err := ghCommentIssue(dir, number, body); err != nil {
+		if _, err := ghCommentIssue(dir, repo, number, body); err != nil {
 			c.notify(err.Error(), true)
 			return
 		}
 		s.ghIssue(c, dir, number)
 	}()
+}
+
+// ghRepoOf is the repository gh would act on for dir, as HOST/OWNER/REPO.
+func ghRepoOf(dir string) (string, error) {
+	info, err := ghRepoInfo(dir)
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(info.URL)
+	if err != nil || u.Host == "" || strings.Count(strings.Trim(u.Path, "/"), "/") != 1 {
+		return "", errors.New("gh did not name the repository")
+	}
+	return u.Host + "/" + strings.Trim(u.Path, "/"), nil
 }
 
 // ---------------------------------------------------------------------------

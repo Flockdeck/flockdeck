@@ -370,14 +370,20 @@ func (s *Server) remoteDevices(c *controlClient) {
 			send()
 			return
 		}
-		// A device unpaired from its own page is gone from the roster, and
-		// with it whatever was verified for it.
-		s.forgetVerifiedExcept(roster.Devices)
-		// And whatever the desk limited it to.
-		s.forgetRolesExcept(roster.Devices)
-		// And any grant to approve whose key has changed since.
-		s.reconcileApprovals(roster.Devices)
-		s.reconcileControl(roster.Devices)
+		// Only a request from this machine acts on the roster. The relay writes
+		// it and can forge a window reached through it, so one that left out or
+		// rekeyed a device could otherwise delete that device's records: its
+		// viewer limit, or the second device that must confirm another's commit.
+		if !c.remote {
+			// A device unpaired from its own page is gone from the roster, and
+			// with it whatever was verified for it.
+			s.forgetVerifiedExcept(roster.Devices)
+			// And whatever the desk limited it to.
+			s.forgetRolesExcept(roster.Devices)
+			// And any grant to approve or control whose key has changed since.
+			s.reconcileApprovals(roster.Devices)
+			s.reconcileControl(roster.Devices)
+		}
 		// This machine's own key is read from this machine, not from the
 		// roster: a relay that swapped the roster's copy would otherwise
 		// make the code shown here agree with the code on a device that

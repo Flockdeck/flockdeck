@@ -20,12 +20,14 @@ func fakeGH(t *testing.T) {
 	createPR, commentPR := ghCreatePR, ghCommentPR
 	listIssues, viewIssue := ghListIssues, ghViewIssue
 	createIssue, commentIssue := ghCreateIssue, ghCommentIssue
+	repoInfo := ghRepoInfo
 	prChecks, listRuns, summarize, branch := ghPRChecks, ghListRuns, ghSummarize, ghCurrentBranch
 	t.Cleanup(func() {
 		ghInstalled, ghDetectInstaller, ghTryInstall = installed, detect, tryInstall
 		ghGetAuthStatus, ghLoginFn, ghLogoutFn = authStatus, login, logout
 		ghListPRs, ghViewPR, ghCurrentPR = listPRs, viewPR, currentPR
 		ghCreatePR, ghCommentPR = createPR, commentPR
+		ghRepoInfo = repoInfo
 		ghListIssues, ghViewIssue = listIssues, viewIssue
 		ghCreateIssue, ghCommentIssue = createIssue, commentIssue
 		ghPRChecks, ghListRuns, ghSummarize, ghCurrentBranch = prChecks, listRuns, summarize, branch
@@ -315,7 +317,7 @@ func TestGhPRCreateRefusesWithNoTitle(t *testing.T) {
 func TestGhPRCommentReReadsTheItem(t *testing.T) {
 	fakeGH(t)
 	var commented string
-	ghCommentPR = func(dir string, number int, body string) (*ghcli.Comment, error) {
+	ghCommentPR = func(dir, _ string, number int, body string) (*ghcli.Comment, error) {
 		commented = body
 		return &ghcli.Comment{Body: body}, nil
 	}
@@ -325,7 +327,7 @@ func TestGhPRCommentReReadsTheItem(t *testing.T) {
 
 	srv, _ := newTestServer(t)
 	c := &controlClient{out: make(chan []byte, 4)}
-	srv.ghPRComment(c, srv.activeRoot(), 5, "nice work")
+	srv.ghPRComment(c, srv.activeRoot(), "", 5, "nice work")
 
 	var msg ghPRMsg
 	recvJSON(t, c, &msg)
@@ -343,7 +345,7 @@ func TestGhIssuesCreateAndComment(t *testing.T) {
 		return []ghcli.Issue{{Number: 3, Title: "gh support"}}, nil
 	}
 	var commented string
-	ghCommentIssue = func(dir string, number int, body string) (*ghcli.Comment, error) {
+	ghCommentIssue = func(dir, _ string, number int, body string) (*ghcli.Comment, error) {
 		commented = body
 		return &ghcli.Comment{Body: body}, nil
 	}
@@ -366,7 +368,7 @@ func TestGhIssuesCreateAndComment(t *testing.T) {
 		t.Errorf("got %+v, want the list refreshed after creating", refreshed)
 	}
 
-	srv.ghIssueComment(c, srv.activeRoot(), 3, "thanks")
+	srv.ghIssueComment(c, srv.activeRoot(), "", 3, "thanks")
 	var withComment ghIssueMsg
 	recvJSON(t, c, &withComment)
 	if withComment.Item == nil || len(withComment.Item.Comments) != 1 || withComment.Item.Comments[0].Body != "thanks" {

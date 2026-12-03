@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/internal/ghcli"
 )
 
 // What a tier C request runs is what the desk was shown. The host reads the
@@ -114,6 +116,10 @@ func TestSealedPushShowsTheRemoteAndRefusesWhenItChanged(t *testing.T) {
 // The whole message and comment are shown, and what the desk's redaction would
 // change is refused, not posted as it was sent.
 func TestSealedConfirmShowsTheWholeTextOrRefuses(t *testing.T) {
+	fakeGH(t)
+	ghRepoInfo = func(string) (*ghcli.RepoInfo, error) {
+		return &ghcli.RepoInfo{URL: "https://github.com/acme/widgets"}, nil
+	}
 	e, p, desk, repo := gitEnv(t)
 	dirty(t, repo)
 	long := strings.Repeat("word ", 150) + "THE-END"
