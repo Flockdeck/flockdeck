@@ -344,15 +344,16 @@ func TestRelayWindowCannotWatchTheGraph(t *testing.T) {
 }
 
 // The decision is made on the connection being a relay one, not on a device's
-// role: a full device is scrubbed, a window on this machine is not.
+// role: a full device is scrubbed unless it is on the encrypted socket with a
+// verified key (TestLimitedFailsClosed), a window on this machine is not.
 func TestRelayScrubKeysOnTheConnection(t *testing.T) {
 	src, err := os.ReadFile("control.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := bytes.Index(src, []byte("func (c *controlClient) write("))
-	if i < 0 || !bytes.Contains(src[i:i+600], []byte("if c.remote {")) || !bytes.Contains(src[i:i+600], []byte("scrubForRemote(data)")) {
-		t.Error("controlClient.write does not scrub when c.remote")
+	if i < 0 || !bytes.Contains(src[i:i+600], []byte("if c.limited() {")) || !bytes.Contains(src[i:i+600], []byte("scrubForRemote(data)")) {
+		t.Error("controlClient.write does not scrub when c.limited()")
 	}
 }
 

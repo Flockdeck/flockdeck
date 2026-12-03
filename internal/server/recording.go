@@ -50,7 +50,7 @@ func (s *Server) recordPane(c *controlClient, cmd command) {
 	// anyone having read at the desk what a recording stores, so /ws/control is
 	// refused. The encrypted control socket may, with its rights: its window
 	// shows the acknowledgement.
-	if c.remote && !c.lifted() {
+	if c.limited() {
 		c.notify(recordPaneDeskOnly, true)
 		return
 	}
@@ -96,7 +96,7 @@ const exportConfirmNotice = "Exporting writes the pane's whole stored conversati
 func (s *Server) exportTranscript(c *controlClient, cmd command) {
 	// The file is written on the machine Flockdeck runs on, and what is said of
 	// it names a path there: neither is for a window reached through the relay.
-	if c.remote {
+	if c.limited() {
 		c.notify("A transcript is exported on the machine Flockdeck runs on, from its own window, not from one reached through the relay", true)
 		return
 	}

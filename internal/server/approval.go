@@ -158,7 +158,7 @@ func randomHex(n int) (string, error) {
 func (s *Server) approveElsewhere(ctx context.Context, info approvalInfo) error {
 	var windows []*controlClient
 	for _, c := range s.clientList() {
-		if c.page && !c.remote {
+		if c.page && !c.limited() {
 			windows = append(windows, c)
 		}
 	}
@@ -265,7 +265,7 @@ var approveClaimed = func() {}
 // connection the token was sent to can use it, and only once. One reached through
 // the relay, or one that did not open with an Origin, is refused.
 func (s *Server) approveBaton(c *controlClient, token string) {
-	if c.remote || !c.page {
+	if c.limited() || !c.page {
 		c.notifyApproval("A baton can only be sent to another provider from the Flockdeck window on this machine.", true)
 		return
 	}

@@ -37,8 +37,8 @@ import (
 // Any other frame closes the socket; there is no way back to plaintext on this
 // route. The verification is looked at again before each message either way,
 // and the relay's roster every few seconds, which can only take it away
-// (ptyInput). c.remote is set and c.sealed is not, so every refusal of a relay
-// window holds except those control_e2e_act.go lifts.
+// (ptyInput). While it holds, the window is treated as one on this machine
+// (e2e_desk.go), but for what changes who may reach or control it.
 
 // capControlE2E is the cap a desk-origin window is told of in the hello of
 // /ws/control. It is added there, and not for the phone or the desk.
@@ -69,9 +69,6 @@ type controlE2E struct {
 	refuse func(reason string)
 
 	mu sync.Mutex
-	// usual is the device's usual key as the latest fresh lookup gave it, which
-	// is what Control agents was granted for.
-	usual []byte
 	// challenges are the unused ones this socket was given, with their expiry.
 	challenges map[string]time.Time
 }

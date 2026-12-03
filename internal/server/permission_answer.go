@@ -119,7 +119,7 @@ func (s *Server) permissionAnswer(c *controlClient, cmd command) {
 		c.notify(msg, true)
 	}
 	// permission-answer-relay: the refusal to lift when a sealed team socket exists.
-	if c.remote && !c.liftsRelayRefusal("permissionAnswer") {
+	if c.limited() && !c.liftsRelayRefusal("permissionAnswer") {
 		refuse(permissionAnswerDeskOnly)
 		return
 	}

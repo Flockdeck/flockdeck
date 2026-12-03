@@ -388,7 +388,7 @@ var relayRefusedCommands = map[string]string{
 // page a pane with no chat view gets, which is what the phone already draws as
 // its way back to the terminal; the others get the notice.
 func (c *controlClient) refuseRemoteText(cmd command) bool {
-	if !c.remote || !remoteTextCommands[cmd.Cmd] || c.liftsRelayRefusal(cmd.Cmd) {
+	if !c.limited() || !remoteTextCommands[cmd.Cmd] || c.liftsRelayRefusal(cmd.Cmd) {
 		return false
 	}
 	if cmd.Cmd == "conversationOpen" {

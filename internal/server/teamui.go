@@ -369,7 +369,7 @@ func (s *Server) teamData(root string) (resolved string, data []byte, err error)
 // teamCommand answers the commands of the Team panel. A window reached through
 // the relay is refused all of them.
 func (s *Server) teamCommand(c *controlClient, cmd command) {
-	if c.remote && !c.liftsRelayRefusal(cmd.Cmd) {
+	if c.limited() && !c.liftsRelayRefusal(cmd.Cmd) {
 		c.sendJSON(teamResultMsg{Type: "teamResult", Req: cmd.Req, Op: cmd.Cmd, Error: teamDeskOnly, Code: teamDeskOnlyCode})
 		c.notify(teamDeskOnly, true)
 		return

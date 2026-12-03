@@ -135,7 +135,7 @@ func (s *Server) changesTargetOf(root string) changesTarget {
 func (s *Server) changesCommand(c *controlClient, cmd command) {
 	// The reads the sealed socket carries (sealedCommands) are let through; the
 	// rest of the contract is refused to a window through the relay as before.
-	if c.remote && !c.liftsRelayRefusal(cmd.Cmd) {
+	if c.limited() && !c.liftsRelayRefusal(cmd.Cmd) {
 		s.changesPlanned(c, cmd)
 		return
 	}

@@ -502,7 +502,7 @@ func (s *Server) batonCommand(c *controlClient, cmd command) {
 		}
 		if change != "" {
 			switch {
-			case c.remote:
+			case c.limited():
 				approve = &approvalInfo{
 					Asker:  "A phone or other window reached through the relay",
 					Dest:   in.target.Name + " (" + providerText(to, toWhy) + ")",

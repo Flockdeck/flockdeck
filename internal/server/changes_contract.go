@@ -70,7 +70,7 @@ type changesResultMsg struct {
 // changesPlanned refuses a command of the contract: to a window through the relay
 // whatever the build does, and to any other because this build does not do it.
 func (s *Server) changesPlanned(c *controlClient, cmd command) {
-	if c.remote {
+	if c.limited() {
 		c.sendJSON(changesResultMsg{Type: "changesResult", Req: cmd.Req, Op: cmd.Cmd, Code: "deskOnly", Error: changesDeskOnly})
 		c.notify(changesDeskOnly, true)
 		return

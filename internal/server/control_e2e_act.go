@@ -10,32 +10,23 @@ import (
 	"github.com/jmwri/flockdeck/internal/remote"
 )
 
-// What /ws/control-e2e may do that a relay window otherwise may not. Everything
-// here is keyed on controlClient.enc, which only handleControlE2E sets, and
-// never on deskOrigin or page: the plain socket's headers are the relay's to
-// write.
+// A device that is full, and whose desk key is marked verified, is treated on
+// /ws/control-e2e as a window on this machine (e2e_desk.go). Everything here is
+// keyed on controlClient.enc, which only handleControlE2E sets, and never on
+// deskOrigin or page: the plain socket's headers are the relay's to write.
 //
-// A lifted command runs only if all of these hold:
-//
-//   - the device is full;
-//   - the desk key the socket handshook with is still the one the roster lists,
-//     and is marked verified here;
-//   - Control agents is on for the device's usual key, which is still marked
-//     verified, as for the phone;
-//   - it carries a challenge this socket was given in the last
-//     actChallengeLife, not used before.
-//
-// The roster lookups made for it are fresh ones: a relay that cannot be asked is
-// a no. The rights are looked at again where the act is done (mayStillAct).
+// The commands in e2eLifted act on the machine, and also need a challenge this
+// socket was given in the last actChallengeLife, not used before, and a roster
+// lookup made then: a relay that cannot be asked is a no. The window fetches
+// the challenge itself, so the person never sees it. It bounds how long a relay
+// can hold a command back and release it: the frames carry a sequence number
+// and no time.
 //
 // Browsing the machine, and a command that names a folder outside the known
-// projects (refuseRemotePaths, browse), need the same rights and no challenge.
-//
-// The challenge bounds how long a relay can hold a command back and release it:
-// the frames themselves carry a sequence number and no time.
+// projects (refuseRemotePaths, browse), need the fresh lookup and no challenge.
 
-// e2eLifted are the commands the encrypted control socket runs that
-// relayRefusedCommands refuses a relay window.
+// e2eLifted are the commands the encrypted control socket asks a challenge for.
+// init adds encryptedOnly and deskActs.
 var e2eLifted = map[string]bool{
 	"startAgent": true, "commit": true, "gitPush": true, "gitPull": true,
 	"ghPRComment": true, "ghIssueComment": true,
@@ -49,7 +40,7 @@ const (
 )
 
 const (
-	e2eNotAllowed = "Not done. This window needs its key verified and Control agents turned on for this device, set on the machine Flockdeck runs on, and the relay has to be reachable to check them"
+	e2eNotAllowed = "Not done. This window needs its key verified for this device on the machine Flockdeck runs on, the device has to be a full one, and the relay has to be reachable to check the key"
 	e2eStale      = "Not done. The request was not fresh, so it may have been held back on the way. Try again"
 	e2eOnly       = "That is for the encrypted control connection only"
 )
@@ -74,33 +65,22 @@ func (s *Server) freshDeviceKey(ctx context.Context, device string, origin remot
 	return k.E2EDeviceKeyFresh(ctx, device, origin)
 }
 
-// mayAct is the rights as they stand now, with the usual key the latest fresh
-// lookup gave. It asks nothing of the relay, so the workspace goroutine may call
-// it.
+// mayAct is the rights as they stand now: the device is full, and the desk key
+// the socket handshook with is marked verified. It asks nothing of the relay,
+// so the workspace goroutine may call it.
 func (e *controlE2E) mayAct() bool {
-	if e == nil || e.in == nil || e.access == nil || !e.in.mayType(e.access()) {
-		return false
-	}
-	e.mu.Lock()
-	usual := e.usual
-	e.mu.Unlock()
-	s, device := e.in.s, e.in.device
-	v := s.deviceVerifier()
-	return len(usual) > 0 && v != nil &&
-		v.DeviceVerifyState(device, remote.KeyOriginUsual, usual) == remote.Verified &&
-		s.mayControlWithKey(device, usual)
+	return e != nil && e.in != nil && e.access != nil && e.in.mayType(e.access())
 }
 
-// recheck asks the roster for both keys and then reports mayAct. Any lookup that
-// cannot answer is a no, and a desk key other than the socket's ends the socket.
+// recheck asks the roster for the desk key and then reports mayAct. A lookup
+// that cannot answer is a no, and a key other than the socket's ends the socket.
 func (e *controlE2E) recheck(ctx context.Context) bool {
 	if e == nil || e.in == nil {
 		return false
 	}
 	ctx, cancel := context.WithTimeout(ctx, ptyLookBound)
 	defer cancel()
-	s, device := e.in.s, e.in.device
-	desk, ok := s.freshDeviceKey(ctx, device, remote.KeyOriginDesk)
+	desk, ok := e.in.s.freshDeviceKey(ctx, e.in.device, remote.KeyOriginDesk)
 	if !ok || len(desk) == 0 {
 		return false
 	}
@@ -111,13 +91,6 @@ func (e *controlE2E) recheck(ctx context.Context) bool {
 		e.refuse(ptyKeyChanged)
 		return false
 	}
-	usual, ok := s.freshDeviceKey(ctx, device, remote.KeyOriginUsual)
-	if !ok {
-		return false
-	}
-	e.mu.Lock()
-	e.usual = usual
-	e.mu.Unlock()
 	return e.mayAct()
 }
 
@@ -174,8 +147,7 @@ func (s *Server) sendActChallenge(c *controlClient, cmd command) {
 // and the device, no text. It reports whether the command goes on. Every other
 // connection and command goes on to its own rules.
 func (s *Server) admitE2E(c *controlClient, cmd command) bool {
-	// Renaming this machine is not lifted, and goes on to be refused.
-	if c.enc == nil || !e2eLifted[cmd.Cmd] || (cmd.Cmd == "remoteRename" && cmd.Kind == remote.KindHost) {
+	if c.enc == nil || !e2eLifted[cmd.Cmd] {
 		return true
 	}
 	why, reason := "", ""

@@ -43,7 +43,7 @@ const (
 // OnListVersions, wired up by whatever started the server, the same way
 // OnCheckForUpdates is.
 func (s *Server) listVersions(c *controlClient) {
-	if c.remote {
+	if c.limited() {
 		c.notify("A specific version is installed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		return
 	}
@@ -71,7 +71,7 @@ func (s *Server) listVersions(c *controlClient) {
 // update chip (state.update) once staged, so restarting onto it goes through
 // the interface's existing confirmation dialog rather than one of its own.
 func (s *Server) installVersion(c *controlClient, target string) {
-	if c.remote {
+	if c.limited() {
 		c.notify("A specific version is installed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		return
 	}

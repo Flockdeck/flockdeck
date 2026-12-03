@@ -182,7 +182,7 @@ func (s *Server) HelperChanged() {
 		return
 	}
 	for _, c := range s.clientList() {
-		if !c.remote {
+		if !c.limited() {
 			c.sendJSON(helpersMsg{Type: "helpers", Rows: s.helperRows()})
 		}
 	}
@@ -191,7 +191,7 @@ func (s *Server) HelperChanged() {
 // helperDeskOnly refuses a window reached through the relay, and a server that
 // has no supervisor.
 func (s *Server) helperDeskOnly(c *controlClient) bool {
-	if c.remote {
+	if c.limited() {
 		c.notify("Helper apps are managed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		return false
 	}

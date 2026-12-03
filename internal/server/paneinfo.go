@@ -103,7 +103,7 @@ func (s *Server) projectNames() map[string]string {
 
 // paneInfo answers one window with what identifies one pane.
 func (s *Server) paneInfo(c *controlClient, cmd command) {
-	if c.remote {
+	if c.limited() {
 		c.notify(paneInfoRemote, true)
 		return
 	}
@@ -189,7 +189,7 @@ func hasLabel(fs []paneInfoField, label string) bool {
 // findPane answers one window with the panes matching a query, in every open
 // project. Choosing one goes through revealPane.
 func (s *Server) findPane(c *controlClient, cmd command) {
-	if c.remote {
+	if c.limited() {
 		c.notify(paneInfoRemote, true)
 		return
 	}

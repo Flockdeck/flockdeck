@@ -158,7 +158,7 @@ func (s *Server) reportPanic(c *controlClient, doing string, r any) {
 	// a window reached through the relay is told the fixed part only.
 	remoteText := fmt.Sprintf("Something went wrong %s. The details are on the desktop", doing)
 	if c != nil {
-		if c.remote {
+		if c.limited() {
 			text = remoteText
 		}
 		c.notify(text, true)
@@ -202,7 +202,7 @@ func (s *Server) notifyAllOr(text, remoteText string, isErr bool) {
 		return
 	}
 	for _, c := range s.clientList() {
-		if c.remote {
+		if c.limited() {
 			c.send(remoteData)
 			continue
 		}
@@ -1198,7 +1198,7 @@ type controlClient struct {
 	sealed *sealedLink
 	// enc is set on a connection of /ws/control-e2e: every message to and from
 	// the socket is sealed, and goes only while its gate holds. remote is set
-	// as well, and every refusal of a window reached through the relay holds.
+	// as well; limited says which refusals of a relay window hold.
 	enc *controlE2E
 	// deskOrigin marks a window the relay says is the full interface on this
 	// host's own desk origin, the only one offered /ws/control-e2e.
@@ -1650,8 +1650,10 @@ func (c *controlClient) write(ctx context.Context, data []byte) bool {
 		return c.sealed.write(ctx, data)
 	}
 	// The one place every message to this window passes, so the one place a
-	// relay window's messages are scrubbed (relayscrub.go).
-	if c.remote {
+	// relay window's messages are scrubbed (relayscrub.go). A verified device
+	// on the encrypted socket is sent what a window on this machine is
+	// (e2e_desk.go).
+	if c.limited() {
 		if data = scrubForRemote(data); data == nil {
 			return true
 		}
@@ -2012,7 +2014,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		// the machine downloads and puts in place. The window has already
 		// moved its switch, so it is sent the preferences as they stand,
 		// which moves it back.
-		if c.remote {
+		if c.limited() {
 			c.notify("Whether Flockdeck checks for updates is set on the machine it runs on, not from a window reached through the relay", true)
 			s.do(func() { c.sendJSON(prefsMsg{Type: "prefs", Prefs: prefsFor(c, s.prefs)}) })
 			return
@@ -2024,7 +2026,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		// newer, both take a while -- long past what a handler is meant to
 		// hold the connection's read loop up for -- so this runs on its own,
 		// as restarting onto an update already does below.
-		if c.remote {
+		if c.limited() {
 			c.notify("Checking for updates is done on the machine Flockdeck runs on, not from a window reached through the relay", true)
 			return
 		}
@@ -2120,7 +2122,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		// have the machine start sending it elsewhere. Switching it off is
 		// always allowed. The window has already moved its switch, so a
 		// refusal sends it the preferences as they stand, which moves it back.
-		if c.remote && cmd.Kind == "on" {
+		if c.limited() && cmd.Kind == "on" {
 			c.notify("Sending terminal output to TypeSafe can only be turned on on the machine Flockdeck runs on, not from a window reached through the relay", true)
 			s.do(func() { c.sendJSON(prefsMsg{Type: "prefs", Prefs: prefsFor(c, s.prefs)}) })
 			return
@@ -2471,7 +2473,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 			// The person's own act on their machine: what an agent is told it is
 			// decides what it may do, so a window reached through the relay does
 			// not make one.
-			if c.remote {
+			if c.limited() {
 				c.notify("Making an agent the manager is done on the machine Flockdeck runs on, not from a window reached through the relay", true)
 				return
 			}
@@ -2559,7 +2561,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 			// Text typed into a pane is not for /ws/control, which the relay can
 			// read and forge. The encrypted control socket may send it, with
 			// its rights (control_e2e_act.go).
-			if c.remote && !c.lifted() {
+			if c.limited() {
 				c.notify(paneSendDeskOnly, true)
 				return
 			}
@@ -2622,7 +2624,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 			// cannot be started again from a remote window -- which is why the
 			// help promises that a remote window cannot quit it. /quit keeps
 			// that promise by wanting the token; this is the other way in.
-			if c.remote {
+			if c.limited() {
 				c.notify("A window reached through the relay cannot quit Flockdeck. Quit it on the machine it runs on", true)
 				return
 			}
@@ -2636,7 +2638,7 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 			// the way just as quitting does -- and a relaunch that fails leaves
 			// nothing a phone can start again. So it is the desk's, as Quit is.
 			// The window hides the offer; this is for one that sends it anyway.
-			if c.remote {
+			if c.limited() {
 				c.notify("A window reached through the relay cannot restart Flockdeck. Restart it on the machine it runs on", true)
 				return
 			}

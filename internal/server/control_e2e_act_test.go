@@ -15,30 +15,25 @@ import (
 	"github.com/jmwri/flockdeck/internal/ghcli"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/remote"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
-// freshFake is the relay side with fresh lookups that a test can make fail, or
-// answer with another usual key.
+// freshFake is the relay side with fresh lookups that a test can make fail.
 type freshFake struct {
 	*approvalsFake
-	down  atomic.Bool
-	usual atomic.Pointer[[]byte]
+	down atomic.Bool
 }
 
 func (f *freshFake) E2EDeviceKeyFresh(ctx context.Context, device string, o remote.KeyOrigin) ([]byte, bool) {
 	if f.down.Load() {
 		return nil, false
 	}
-	if p := f.usual.Load(); p != nil && o == remote.KeyOriginUsual {
-		return *p, true
-	}
 	return f.E2EDeviceKey(ctx, device, o)
 }
 
 func (f *freshFake) E2EPublicKey() string { return hostKeyed{f.approvalsFake}.E2EPublicKey() }
 
-// actEnv is a server with a repository, where "full" has Control agents.
+// actEnv is a server with a repository. "full" has a verified desk key, and no
+// Control agents unless a test turns it on.
 func actEnv(t *testing.T) (*sealedEnv, *freshFake, string) {
 	t.Helper()
 	srv, _, repo := newRepoServer(t)
@@ -46,7 +41,6 @@ func actEnv(t *testing.T) (*sealedEnv, *freshFake, string) {
 	e := newSealedEnvFor(t, srv)
 	f := &freshFake{approvalsFake: e.fake}
 	srv.SetRemote(f)
-	e.grantControl(t, "full")
 	return e, f, repo
 }
 
@@ -137,46 +131,21 @@ func TestControlE2ERunsWhatItLifts(t *testing.T) {
 	sealedWaitFor(t, "both comments", func() bool { return posted.Load() == 2 })
 }
 
-// Each condition on its own is enough to refuse every lifted command.
-func TestControlE2ERefusesWithAConditionMissing(t *testing.T) {
-	for name, tc := range map[string]struct {
-		take func(t *testing.T, e *sealedEnv, f *freshFake)
-		want string
-	}{
-		"control off": {func(t *testing.T, e *sealedEnv, _ *freshFake) {
-			e.setControl(t, "full", store.RoleFull, false, "")
-		}, e2eNotAllowed},
-		"control for another key": {func(t *testing.T, e *sealedEnv, _ *freshFake) {
-			e.setControl(t, "full", store.RoleFull, true, store.KeyHash([]byte("another")))
-		}, e2eNotAllowed},
-		"relay cannot say": {func(_ *testing.T, _ *sealedEnv, f *freshFake) { f.down.Store(true) }, e2eNotAllowed},
-		"usual key changed": {func(t *testing.T, e *sealedEnv, f *freshFake) {
-			k := e.devs["fresh"].priv.PublicKey().Bytes()
-			f.usual.Store(&k)
-		}, e2eNotAllowed},
-		"usual key not verified": {func(t *testing.T, e *sealedEnv, f *freshFake) {
-			// Control granted for a usual key the desk has not verified.
-			k := e.devs["fresh"].priv.PublicKey().Bytes()
-			f.usual.Store(&k)
-			e.setControl(t, "full", store.RoleFull, true, store.KeyHash(k))
-		}, e2eNotAllowed},
-	} {
-		t.Run(name, func(t *testing.T) {
-			e, f, repo := actEnv(t)
-			posted := stubComments(t)
-			before := commitCount(t, repo)
-			dirty(t, repo)
-			w, _ := e.ctlOpen(t, "full")
-			tc.take(t, e, f)
-			for _, cmd := range liftedProbes(repo) {
-				cmd.Challenge = w.challenge()
-				w.send(cmd)
-				w.refusedWith(tc.want)
-			}
-			if posted.Load() != 0 || commitCount(t, repo) != before {
-				t.Error("something ran")
-			}
-		})
+// A relay that cannot be asked for the key is a no.
+func TestControlE2ERefusesWhenTheRelayCannotSay(t *testing.T) {
+	e, f, repo := actEnv(t)
+	posted := stubComments(t)
+	before := commitCount(t, repo)
+	dirty(t, repo)
+	w, _ := e.ctlOpen(t, "full")
+	f.down.Store(true)
+	for _, cmd := range liftedProbes(repo) {
+		cmd.Challenge = w.challenge()
+		w.send(cmd)
+		w.refusedWith(e2eNotAllowed)
+	}
+	if posted.Load() != 0 || commitCount(t, repo) != before {
+		t.Error("something ran")
 	}
 }
 
@@ -275,28 +244,26 @@ func TestPlainControlSocketLiftsNothing(t *testing.T) {
 	}
 }
 
-// Control taken away after a commit was admitted, while git's settings are being
+// A right gone after a commit was admitted, while git's settings are being
 // looked at, stops it before anything is staged.
 func TestControlE2EChecksAgainWhereItActs(t *testing.T) {
-	e, _, repo := actEnv(t)
+	e, f, repo := actEnv(t)
 	before := commitCount(t, repo)
 	dirty(t, repo)
 	was := scanPrograms
 	t.Cleanup(func() { scanPrograms = was })
 	w, _ := e.ctlOpen(t, "full")
 	scanPrograms = func(dir string) (gitx.Report, error) {
-		a := e.srv.deviceAccess("full")
-		a.Control = false
-		putAccess(t, e.srv, "full", a)
+		f.down.Store(true)
 		return was(dir)
 	}
 	w.send(command{Cmd: "commit", Path: repo, Text: "too late", Challenge: w.challenge()})
 	w.refusedWith(e2eNotAllowed)
 	if commitCount(t, repo) != before {
-		t.Error("committed after control was taken away")
+		t.Error("committed after the right was gone")
 	}
 	if got := sealedGitRun(t, repo, "diff", "--cached", "--name-only"); got != "" {
-		t.Errorf("staged after control was taken away: %s", got)
+		t.Errorf("staged after the right was gone: %s", got)
 	}
 }
 
@@ -351,10 +318,6 @@ func TestControlE2ELiftsTheRestWithItsRights(t *testing.T) {
 	}
 
 	// And these stay where they were.
-	w.send(command{Cmd: "remoteRename", Kind: remote.KindHost, Name: "Mine", Challenge: w.challenge()})
-	w.refusedWith(deskOnlyDevices)
-	w.send(command{Cmd: "remoteReconnect"})
-	w.refusedWith(deskOnlyReconnect)
 	w.send(command{Cmd: "remotePair"})
 	w.refusedWith(deskOnlyPair)
 }
@@ -362,7 +325,7 @@ func TestControlE2ELiftsTheRestWithItsRights(t *testing.T) {
 // The rest, refused without a challenge, without the rights, and on the plain
 // socket.
 func TestControlE2ERefusesTheRestWithoutItsRights(t *testing.T) {
-	e, _, _ := actEnv(t)
+	e, f, _ := actEnv(t)
 	out := outsideDir(t)
 	probes := []command{
 		{Cmd: "sendPrompt", ID: "nope", Text: "x"},
@@ -386,7 +349,7 @@ func TestControlE2ERefusesTheRestWithoutItsRights(t *testing.T) {
 		w.send(cmd)
 		w.refusedWith(e2eStale)
 	}
-	e.setControl(t, "full", store.RoleFull, false, "")
+	f.down.Store(true)
 	for _, cmd := range probes {
 		cmd.Challenge = w.challenge()
 		w.send(cmd)
@@ -402,6 +365,7 @@ func TestControlE2ERefusesTheRestWithoutItsRights(t *testing.T) {
 	}
 
 	// The plain socket, with the rights in place.
+	f.down.Store(false)
 	e.grantControl(t, "full")
 	conn := e.ctlDial(t, "/ws/control", e.ctlHeader("full"))
 	for _, cmd := range append(append([]command{}, probes...), paths...) {

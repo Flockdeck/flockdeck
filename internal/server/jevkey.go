@@ -34,7 +34,7 @@ func jevKeyState() jevKeyMsg {
 // its way; like the agent keys, this one is handled on the machine that uses
 // it.
 func jevKeyAtTheDesk(c *controlClient) bool {
-	if !c.remote {
+	if !c.limited() {
 		return false
 	}
 	c.notify("The TypeSafe key is set on the machine Flockdeck runs on. A key typed in a window reached through the relay passes through the relay, which can read it", true)

@@ -105,7 +105,7 @@ func (s *Server) gitProgramsAccepted(c *controlClient, dir, path, action, resend
 	// on a repository that is always slow, so an answer to the warning would be
 	// refused every time. Those items are asked about whatever is answered.
 	now := fingerprint(rep.AcceptableIDs())
-	if !c.remote && (accept == "once" || accept == "remember") && seen == now {
+	if !c.limited() && (accept == "once" || accept == "remember") && seen == now {
 		if accept == "remember" {
 			// What was accepted for the repository stays accepted: a linked
 			// worktree can see more than another does, and replacing the record
@@ -114,7 +114,7 @@ func (s *Server) gitProgramsAccepted(c *controlClient, dir, path, action, resend
 		}
 		return true
 	}
-	if c.remote {
+	if c.limited() {
 		c.notify("This repository's git settings or hooks need your approval before git "+action+" runs, and that is given "+
 			"on the machine Flockdeck runs on, not from a window reached through the relay. Press the button there.", true)
 		return false
