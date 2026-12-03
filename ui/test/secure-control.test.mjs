@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createControlUpgrade, controlE2EUrl, held, CHALLENGED, CHALLENGES_MAX, CHALLENGE_MS, NO_CHALLENGE_WORDS, PLAIN_NEVER, SETUP_MS } from "../src/lib/securecontrol.js";
+import { createControlUpgrade, controlE2EUrl, held, CHALLENGED, CHALLENGES_MAX, CHALLENGE_MS, NO_CHALLENGE_WORDS, PLAIN_NEVER, SETUP_MS, DESK_ACTS } from "../src/lib/securecontrol.js";
+import { KEPT_AT_MACHINE } from "../src/lib/store.js";
 import { createStore } from "../src/lib/store.js";
 import { secureWords } from "../src/shell/SecureNote.js";
 import { FakeClock, hello as helloMsg } from "./fakes.mjs";
@@ -230,8 +231,8 @@ test("each lifted command fetches its own challenge when asked for, and carries 
   const { store, h } = await moved();
   assert.equal(held(store.getState()), false);
   let n = 0;
-  // The store still holds resumeConversation back from any remote window.
-  for (const cmd of CHALLENGED.filter((c) => c !== "resumeConversation")) {
+  // What stays at the machine the store does not send from a relay window.
+  for (const cmd of CHALLENGED.filter((c) => !KEPT_AT_MACHINE.includes(c))) {
     assert.equal(store.send({ cmd, id: "x" }), true, cmd);
     const ask = await h.next();
     assert.equal(ask.cmd, "actChallenge", cmd);
@@ -239,9 +240,6 @@ test("each lifted command fetches its own challenge when asked for, and carries 
     await h.say({ type: "actChallenge", req: ask.req, challenge, expiresMs: 15000 });
     assert.deepEqual(await h.next(), { cmd, id: "x", challenge });
   }
-  // The machine's own name is not lifted, and gets no challenge.
-  store.send({ cmd: "remoteRename", kind: "host", name: "m" });
-  assert.equal((await h.next()).cmd, "remoteRename");
   // A challenge nothing waits for sends nothing.
   await h.say({ type: "actChallenge", req: "act1", challenge: "again" });
   store.send({ cmd: "changes" });
@@ -274,4 +272,42 @@ test("a remote window off the encrypted socket is held, a desk window is not", (
   assert.equal(held({ remote: true, secure: { state: "unverified" } }), true);
   assert.equal(held({ remote: true, secure: { state: "on" } }), false);
   assert.equal(held({ remote: false, secure: null }), false);
+});
+
+test("the lists of what is kept at the machine and what acts are the desktop's", () => {
+  const go = readFileSync(new URL("../../internal/server/e2e_desk.go", import.meta.url), "utf8");
+  const table = (name) => go.slice(go.indexOf("var " + name)).split(/\r?\n\}/)[0];
+  const kept = [...table("keptAtMachine").matchAll(/^\s*"(\w+)":/gm)].map((m) => m[1]);
+  assert.deepEqual(KEPT_AT_MACHINE.filter((c) => kept.includes(c)).sort(), kept.sort());
+  const acts = [...table("deskActs").split("{")[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...DESK_ACTS].sort(), acts.sort());
+});
+
+test("on the encrypted socket the window is the desk but for what stays there", async () => {
+  const { store, h } = await moved();
+  assert.equal(store.getState().remote, false);
+  assert.equal(store.getState().relay, true);
+  assert.equal(store.watchTeam("r"), true);
+  assert.equal((await h.next()).cmd, "teamWatch");
+  for (const cmd of KEPT_AT_MACHINE) assert.equal(store.send({ cmd }), false, cmd);
+  store.stop();
+});
+
+test("a watch asked on the plain socket is sent when the encrypted one says hello, and the window is held again when it goes", async () => {
+  const host = await hostSide();
+  const { store } = make();
+  plains()[0].frame(remoteHello(host.pub));
+  assert.equal(store.getState().remote, true);
+  assert.equal(store.watchTeam("r"), false);
+  assert.equal(store.watchStructured("p"), false);
+  assert.equal(plains()[0].cmds().some((c) => c.cmd === "teamWatch" || c.cmd === "structuredWatch"), false);
+  const h = await handshake(host);
+  await h.say(remoteHello(host.pub));
+  await waitFor(() => store.getState().secure?.state === "on", "the move");
+  const sent = [(await h.next()), (await h.next()), (await h.next())].map((c) => c.cmd || c.type);
+  assert.deepEqual(sent.sort(), ["clientHello", "structuredWatch", "teamWatch"]);
+  h.sock.drop(1006, "gone");
+  await waitFor(() => store.getState().remote === true, "held again");
+  assert.equal(store.send({ cmd: "paneSend" }), false);
+  store.stop();
 });

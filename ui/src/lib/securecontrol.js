@@ -30,10 +30,23 @@ export const ENCRYPTED_ONLY = Object.freeze([
 export const PLAIN_NEVER = Object.freeze(["sendPrompt", "recordPane", "remoteRevoke", "remoteRename", "remoteReconnect",
   "remotePair", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment", "deskConfirmAnswer", "startAgent", "actChallenge", ...ENCRYPTED_ONLY]);
 
+/** DESK_ACTS are the commands that act on the machine which the encrypted socket
+ *  gained with the rest of the desk's, the desktop's deskActs
+ *  (internal/server/e2e_desk.go). */
+export const DESK_ACTS = Object.freeze([
+  "paneSend", "permissionAnswer", "msgSend", "teamClose", "promote",
+  "structuredSet", "structuredShellRun", "structuredShellSend", "structuredQueueSendNow", "structuredResume",
+  "structuredSignIn", "structuredRewind", "structuredRewindFiles", "structuredFork", "structuredRuleRevoke",
+  "approveMerge", "mergeBranch", "runChecks", "confirmChecks", "requestReview",
+  "submitReview", "startFromBaton", "restartWithBaton", "approveBaton", "keySet",
+  "keyClear", "jevKey", "jevStatus", "wakeSwitch", "panes",
+  "helperInstall", "helperStart", "helperUninstall", "updates", "installVersion",
+  "restart", "quit", "remoteReconnect"]);
+
 /** CHALLENGED are the commands the desktop runs from the encrypted socket only
  *  with a challenge it has just given (control_e2e_act.go, e2eLifted). */
 export const CHALLENGED = Object.freeze(["startAgent", "commit", "gitPush", "gitPull", "ghPRComment", "ghIssueComment",
-  "sendPrompt", "recordPane", "remoteRevoke", "remoteRename", ...ENCRYPTED_ONLY]);
+  "sendPrompt", "recordPane", "remoteRevoke", "remoteRename", ...ENCRYPTED_ONLY, ...DESK_ACTS]);
 
 /** The most challenges waited for at once, the desktop's actChallengesMax, and
  *  how long one is waited for, its actChallengeLife. */
@@ -41,8 +54,7 @@ export const CHALLENGES_MAX = 8;
 export const CHALLENGE_MS = 15000;
 export const NO_CHALLENGE_WORDS = "Not done. The desktop did not answer in time. Try again";
 
-// Renaming the machine itself is not lifted: it goes as it is and is refused.
-const needsChallenge = (msg) => CHALLENGED.includes(msg.cmd) && !(msg.cmd === "remoteRename" && msg.kind === "host");
+const needsChallenge = (msg) => CHALLENGED.includes(msg.cmd);
 
 /** held says whether this window is one that is refused those commands, browsing
  *  and folders outside the projects: reached through the relay and not on the

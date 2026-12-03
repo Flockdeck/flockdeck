@@ -157,3 +157,44 @@ func TestVerifiedWindowMadeAViewerIsLimited(t *testing.T) {
 		t.Error("a viewer is not limited")
 	}
 }
+
+// A verified window renames a pane and saves the goal tabs and the layout. The
+// plain socket still cannot save the tab names.
+func TestVerifiedWindowSavesNamesAndLayout(t *testing.T) {
+	e, _, _ := actEnv(t)
+	look := func() (label, tabs, drawer string) {
+		done := make(chan struct{})
+		e.srv.do(func() {
+			defer close(done)
+			if p := e.srv.ws.Pane(e.srv.ws.AllPaneDetails()[0].ID); p != nil {
+				label = p.Label
+			}
+			tabs, drawer = string(e.srv.prefs.UI["tabs.names"]), string(e.srv.prefs.UI["drawerW"])
+		})
+		<-done
+		return
+	}
+	var pane string
+	done := make(chan struct{})
+	e.srv.do(func() { pane = e.srv.ws.AllPaneDetails()[0].ID; close(done) })
+	<-done
+
+	w, _ := e.ctlOpen(t, "full")
+	w.send(command{Cmd: "uiPrefs", UI: map[string]json.RawMessage{"tabs.names": json.RawMessage(`{"a":"b"}`), "drawerW": json.RawMessage(`400`)}})
+	w.send(command{Cmd: "paneName", ID: pane, Text: "renamed from afar"})
+	sealedWaitFor(t, "the name and the layout", func() bool {
+		label, tabs, drawer := look()
+		return label == "renamed from afar" && tabs != "" && drawer == "400"
+	})
+
+	conn := e.ctlDial(t, "/ws/control", e.ctlHeader("full"))
+	data, _ := json.Marshal(command{Cmd: "uiPrefs", UI: map[string]json.RawMessage{"tabs.names": json.RawMessage(`{"a":"forged"}`)}})
+	if err := ctlWrite(conn, websocket.MessageText, data); err != nil {
+		t.Fatal(err)
+	}
+	for n := nextOfType(t, conn, "notice"); n["text"] != uiDeskOnly; n = nextOfType(t, conn, "notice") {
+	}
+	if _, tabs, _ := look(); tabs != `{"a":"b"}` {
+		t.Errorf("tabs.names = %s", tabs)
+	}
+}

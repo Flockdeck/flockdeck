@@ -700,7 +700,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     prevTab: () => showTab(goal.tabs[(goal.tabs.findIndex((t) => t.id === activeTab) - 1 + goal.tabs.length) % goal.tabs.length].id),
     moveTabLeft: () => tabDo.step(activeTab, -1),
     moveTabRight: () => tabDo.step(activeTab, 1),
-    detach: () => (snap.remote ? say(RELAY_WORDS) : viewer ? say(VIEWER_WORDS) : send({ cmd: "detach" })),
+    detach: () => (snap.relay ? say(RELAY_WORDS) : viewer ? say(VIEWER_WORDS) : send({ cmd: "detach" })),
     quit: () => (snap.remote ? say(RELAY_WORDS) : viewer ? say(VIEWER_WORDS) : setQuitAsk(true)),
     history: () => (snap.remote ? say(HISTORY_REMOTE_WORDS) : viewer ? say(VIEWER_WORDS) : setHistoryOpen(true)),
     findPane: () => (snap.remote ? say(DESK_FILES_WORDS) : setFindingPane(true)),
@@ -719,8 +719,8 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
       else if (canTranscribe(node, pane)) tx.exportTranscript(node.pane);
       else say(node.shell || (pane && pane.shell) ? SHELL_RECORD_WORDS : STRUCTURED_RECORD_WORDS);
     }, true),
-    revealTranscript: needPane((node) => (viewer ? say(VIEWER_WORDS) : snap.remote ? say(DESK_FILES_WORDS) : send({ cmd: "revealTranscript", id: node.pane }))),
-    openRecordings: () => (viewer ? say(VIEWER_WORDS) : snap.remote ? say(DESK_FILES_WORDS) : send({ cmd: "openRecordings" })),
+    revealTranscript: needPane((node) => (viewer ? say(VIEWER_WORDS) : snap.relay ? say(DESK_FILES_WORDS) : send({ cmd: "revealTranscript", id: node.pane }))),
+    openRecordings: () => (viewer ? say(VIEWER_WORDS) : snap.relay ? say(DESK_FILES_WORDS) : send({ cmd: "openRecordings" })),
     zoomPane: needPane(() => drawer.toggleMax()),
     restartPane: needPane((node, pane) => (viewer ? say(VIEWER_WORDS) : life.begin("restart", node, pane)), true),
     lockPane: needPane((node, pane) => (viewer ? say(VIEWER_WORDS) : life.toggleLock(node.pane, !(pane && pane.locked)))),
@@ -785,6 +785,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     outcome: snap.remoteOutcome,
     status: kept.current.state.remote || null,
     remote: snap.remote,
+    relay: snap.relay,
     viewer,
     copy,
     news: local || (snap.notice && snap.notice.seq > settingsAt ? String(snap.notice.text || "") : ""),
@@ -920,7 +921,7 @@ export function Live({ store, matchMedia, window: win, terminalOptions = null, p
     ${baton
       ? html`<${Baton} draft=${draft} pane=${baton.name} run=${runBaton} answer=${batonAnswer} onClose=${() => setBaton(null)} />`
       : null}
-    ${!snap.remote && snap.deskConfirms && snap.deskConfirms.length
+    ${!snap.relay && snap.deskConfirms && snap.deskConfirms.length
       ? html`<${ModalScrim} onKeyDown=${(e) => e.key === LIST.tab && trapTab(e, e.currentTarget)}>
           <${Confirm} title=${deskConfirmWords(snap.deskConfirms[0]).title} words=${deskConfirmWords(snap.deskConfirms[0]).words} label="Allow this once"
             onConfirm=${() => send(answerCommand(snap.deskConfirms[0], true))} onCancel=${() => send(answerCommand(snap.deskConfirms[0], false))} />

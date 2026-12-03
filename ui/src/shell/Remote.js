@@ -410,10 +410,10 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
             <div class="key-title"><span class="key-name">${deviceName(h.name) || "Unnamed machine"}</span>${h.self ? html`<span class="key-id">this one</span>` : null}</div>
             <div class="key-status">${h.online ? "online" : "offline — last seen " + ago(h.lastSeen, now)}</div>
           </div>
-          ${h.self && !remote
+          ${h.self && (!remote || !held)
             ? html`<div class="key-actions"><button type="button" class="dialog-btn" id="remote-rename" onClick=${() => setRenaming({ kind: "host", id: "", value: h.name })}>Rename</button></div>`
             : null}
-          ${h.self && !remote && renaming && renaming.kind === "host" ? renameBox("host", "", h.name) : null}
+          ${h.self && (!remote || !held) && renaming && renaming.kind === "host" ? renameBox("host", "", h.name) : null}
         </li>`)}
       </ul>
       ${ro.hosts.some((h) => !h.self && !h.online)

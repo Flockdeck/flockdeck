@@ -53,76 +53,68 @@ supervisor.
 
 ## Done only at the desk
 
-A window reached through the relay is not offered these, and Flockdeck refuses
-them from one (what the full interface gets back once its key is verified is in
-the next section):
+Over the ordinary connection, which the relay can read and write to, a window
+reached through the relay is not offered much of what acts on this machine, and
+Flockdeck refuses it. The full interface gets nearly all of it back on its
+encrypted connection, described in the next section. These stay at this machine
+whatever the connection:
 
-- quitting Flockdeck, or restarting it, including to install an update;
-- turning Flockdeck Remote off, or on again against another relay;
-- making a code for another desktop to join this account;
-- setting or clearing an API key (one typed on a phone would pass through
-  the relay, which can read it);
-- turning the check for updates on or off, or checking for one now, and
-  listing or installing a specific version;
-- exporting a transcript, showing one in the file manager, and opening the
-  recordings folder, since all three name a path on this machine;
-- setting, reading or clearing the TypeSafe API key, and turning **on** status
-  detection with Jev;
-- turning the viewing of recordings on or off, allowing a device to view them,
-  and stopping all viewing (see **Viewing recordings from a device**);
-- detaching from the agents.
+- pairing a device, and making a code for another desktop to join the account;
+- marking a device's key verified or not, changing what a device may do
+  (its role, Control agents, approving from a phone);
+- turning Flockdeck Remote on or off, removing this machine, or moving it to
+  another relay;
+- choosing what paired devices may view (recordings);
+- answering the question another device's commit or push is waiting on;
+- showing a file or the recordings folder in the file manager, and detaching,
+  which only mean something on this machine's own screen.
 
-Batons and the conflict radar are not on that list. A paired phone or other relay window can
-make, save, start and send batons (see [Handing work to another agent](#baton)), and
-it sees what the radar finds: for each predicted conflict the other pane's name and branch and up
-to twenty file paths. It can also turn the radar on and off. A baton for a different or
-unknown company is the one exception: a relay window's tick box does not count, and the
-start waits for the approval notice in a window on this machine.
+The first five are there so that no remote device can give itself, or another,
+more than it already has.
 
-These keep a phone in a pocket from doing any of them by accident. They are
-not a security boundary: a remote window whose key you have marked verified can
-type into a shell pane, and from a shell it can do anything you can at this
-machine, `flockdeck remote remove` included. Such a device has everything your
-user account here has.
+Batons and the conflict radar are open to any relay window. A paired phone or
+other relay window can make, save, start and send batons (see
+[Handing work to another agent](#baton)), and it sees what the radar finds: for
+each predicted conflict the other pane's name and branch and up to twenty file
+paths. It can also turn the radar on and off. A baton for a different or unknown
+company is the one exception: a tick box on the ordinary connection does not
+count, and the start waits for the approval notice.
+
+A remote window whose key you have marked verified can type into a shell pane,
+and from a shell it can do anything you can at this machine,
+`flockdeck remote remove` included. Such a device has everything your user
+account here has.
 
 ## What the full interface can do once verified
 
 The full interface, opened in a browser through a relay that gives this machine
 its own address (the shared relay does), can use a second control connection
-that is end-to-end encrypted between that browser and this machine. On it you
-can start an agent or a shell, commit, push and pull. You can also turn recording a
-pane on or off, unpair or rename a device, browse the whole machine and open
-folders that are not yet projects. Commit and push run without a question on this
-machine, as they do at the desk. Pairing a new device, reconnecting to the relay
-and renaming this machine stay at the desk. The browser window has no control
-for commenting on a pull request or an issue, and no separate prompt bar: both
-commenting and sending a prompt are in the Flockdeck Remote phone app, where a
-comment waits for a yes at the desk.
+that is end-to-end encrypted between that browser and this machine. On it the
+window works as the one on your desk does: panes, conversations, the team views,
+changes and reviews, approvals, merges, settings, API keys, updates, restart and
+quit, apart from the list above. Nothing is cut or hidden from what it is shown.
+Quitting from far away stops every agent, and nothing but this machine can start
+Flockdeck again.
 
-It needs all of these, checked for each action:
+It needs all of these:
 
 - the device is a full device;
-- the code of its full-interface key compared and **marked verified** here;
-- **Control agents** turned on for the device (which also needs its Flockdeck
-  Remote app key verified);
-- the relay answering, so that the keys can be looked up again.
+- the code of its full-interface key compared and **marked verified** here.
 
-Turning Control agents off, or taking back either mark, stops it at once. Each
-action is written to the device log by name and device, without its text. A
-repository whose hooks or git settings need your approval still has to be
-approved on this machine. The ordinary connection, which the relay can read,
-refuses all of these whatever the device is allowed. It also refuses opening,
-closing and restarting panes, tabs and projects, removing and pruning
-worktrees, fetching, creating pull requests and issues, installing and signing
-in to the GitHub CLI, auto-approve read-only, agent defaults, routing rules and
-the push settings. Those go on this connection too, with the same four
-conditions.
+Control agents is not needed for it; that switch is for the Flockdeck Remote
+phone app. Taking back the mark, or making the device view-only, ends the
+connection at once. Before each action that changes something the window also
+fetches a one-time value this machine gave it a few seconds before, so a relay
+cannot hold a push back and release it later, and the relay has to be reachable
+so that the key can be looked up again. Actions are written to the device log by
+name and device, without their text.
 
 A folder opened this way is a project Flockdeck knows from then on, so your other
 paired windows can work in it too.
 
-Each action also carries a one-time value this machine gave the window a few
-seconds before, so a relay cannot hold a push back and release it later.
+The encryption is done by code the browser got through the relay. A relay that
+altered that code could act as your verified window while the page is open. Only
+mark a full-interface key verified for a relay you trust that far.
 
 ## Devices that can only view
 
