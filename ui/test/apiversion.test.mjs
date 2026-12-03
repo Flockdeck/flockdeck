@@ -34,9 +34,9 @@ test("the store sends a clientHello after each hello and shows the answers as a 
   store.start();
   const ws = FakeWebSocket.last;
   ws.open();
-  ws.frame(hello({ api: { major: 1, minor: 0, caps: ["clientHello"] } }));
+  ws.frame(hello({ api: { major: 2, minor: 0, caps: ["clientHello"] } }));
   assert.deepEqual(ws.sent.filter((f) => f.type === "clientHello"), [clientHello()]);
-  ws.frame({ type: "apiMismatch", server: { major: 2, minor: 0 }, client: { major: 1, minor: 0 }, text: "Reload it." });
+  ws.frame({ type: "apiMismatch", server: { major: 3, minor: 0 }, client: { major: 2, minor: 0 }, text: "Reload it." });
   assert.equal(store.getState().notice.text, "Reload it.");
   assert.equal(store.getState().notice.error, true);
   ws.frame({ type: "unsupported", cmd: "x", text: "This version of Flockdeck does not know the x command." });

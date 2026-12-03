@@ -6,7 +6,7 @@
 // as a notice and nothing more; the page keeps working as far as it can.
 
 /** UI_API is the version this page speaks. A change that only adds raises the minor. */
-export const UI_API = { major: 1, minor: 0 };
+export const UI_API = { major: 2, minor: 0 };
 
 /** CLIENT_LABEL is what the page calls itself in a clientHello. */
 export const CLIENT_LABEL = "web";

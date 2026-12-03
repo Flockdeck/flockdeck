@@ -50,7 +50,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w" \
 	-o /out/flockdeck-portproxy ./cmd/portproxy
 
 # ---- runtime ------------------------------------------------------------
-FROM alpine:3.20
+FROM alpine:3.24
 
 # ca-certificates: every agent that talks to a model API over HTTPS needs
 # these, and so does the (disabled by default here, see FLOCKDECK_UPDATE
@@ -69,7 +69,10 @@ FROM alpine:3.20
 # jq: parses the instance record HEALTHCHECK reads (see healthcheck.sh) --
 # small, and far more trustworthy than hand-rolled shell string surgery on
 # JSON for something a health check's correctness depends on.
-RUN apk add --no-cache ca-certificates git bash tini jq \
+# apk upgrade first: the alpine tag is rebuilt less often than its packages are
+# fixed, and the release's vulnerability scan fails on a fix not installed.
+RUN apk upgrade --no-cache \
+	&& apk add --no-cache ca-certificates git bash tini jq \
 	&& addgroup -g 65532 flockdeck \
 	&& adduser -D -u 65532 -G flockdeck -h /home/flockdeck -s /bin/bash flockdeck \
 	&& mkdir -p /workspace \

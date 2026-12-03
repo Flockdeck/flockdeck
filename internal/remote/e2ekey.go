@@ -280,6 +280,11 @@ func (m *Manager) E2ECapable(ctx context.Context, deviceID string, origin KeyOri
 // back as ErrNoE2EKey rather than attempting a handshake that cannot
 // complete.
 func (m *Manager) E2ERespond(ctx context.Context, deviceID string, origin KeyOrigin, hello []byte) (*e2e.Session, []byte, error) {
+	return m.E2ERespondOn(ctx, e2e.ChannelTerminal, deviceID, origin, hello)
+}
+
+// E2ERespondOn is E2ERespond for a socket of the given channel.
+func (m *Manager) E2ERespondOn(ctx context.Context, ch e2e.Channel, deviceID string, origin KeyOrigin, hello []byte) (*e2e.Session, []byte, error) {
 	hostPriv, err := m.hostE2EIdentity()
 	if err != nil {
 		return nil, nil, err
@@ -296,7 +301,7 @@ func (m *Manager) E2ERespond(ctx context.Context, deviceID string, origin KeyOri
 	if err != nil {
 		return nil, nil, fmt.Errorf("remote: the relay gave a bad end-to-end key for this device: %w", err)
 	}
-	return e2e.RespondHostHandshake(hostPriv, devicePub, hello)
+	return e2e.RespondHostHandshakeOn(ch, hostPriv, devicePub, hello)
 }
 
 // EnsureE2EKey makes sure this machine has a long-term end-to-end identity
