@@ -38,10 +38,13 @@ export const DESK_ACTS = Object.freeze([
   "structuredSet", "structuredShellRun", "structuredShellSend", "structuredQueueSendNow", "structuredResume",
   "structuredSignIn", "structuredRewind", "structuredRewindFiles", "structuredFork", "structuredRuleRevoke",
   "approveMerge", "mergeBranch", "runChecks", "confirmChecks", "requestReview",
-  "submitReview", "startFromBaton", "restartWithBaton", "approveBaton", "keySet",
+  "submitReview", "startFromBaton", "restartWithBaton", "keySet",
   "keyClear", "jevKey", "jevStatus", "wakeSwitch", "panes",
   "helperInstall", "helperStart", "helperUninstall", "updates", "installVersion",
-  "restart", "quit", "remoteReconnect"]);
+  "restart", "quit", "remoteReconnect", "structuredQueueEdit", "structuredQueueRemove",
+  "structuredQueueClear", "structuredNewConversation", "structuredShellStop", "structuredShellRemove",
+  "structuredCancel", "structuredExport", "exportTranscript", "commentAdd", "commentResolve",
+  "commentReopen", "unapproveMerge", "checkForUpdate", "helperStop", "helperOpen"]);
 
 /** CHALLENGED are the commands the desktop runs from the encrypted socket only
  *  with a challenge it has just given (control_e2e_act.go, e2eLifted). */

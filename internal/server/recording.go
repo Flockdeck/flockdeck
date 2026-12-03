@@ -201,6 +201,10 @@ func (s *Server) runExport(job *workspace.ExportJob, c *controlClient) {
 		}
 	}()
 	defer s.surviveFor(c, "exporting a transcript")
+	if !c.mayStillAct() {
+		err, done = errors.New(e2eNotAllowed), true
+		return
+	}
 	res, err = exportRun(job, s.closed)
 	done = true
 }

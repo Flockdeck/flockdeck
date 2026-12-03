@@ -93,6 +93,9 @@ func (s *Server) structuredExport(c *controlClient, cmd command) {
 			}
 			res, err := exportRender(entries, opts)
 			var path string
+			if err == nil && !c.mayStillAct() {
+				return func() { refuse(c, cmd, errStructured(e2eNotAllowed)) }
+			}
 			if err == nil {
 				path, err = mdexport.WriteNew(dir, title, time.Now().Format("20060102-150405"), []byte(res.Markdown))
 			}

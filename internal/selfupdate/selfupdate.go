@@ -442,8 +442,12 @@ func (r *Release) asset(name string) (Asset, bool) {
 // that fails for any reason, the reason logged. Either way the archive has to
 // match the SHA-256 the release's signed manifest gave for it.
 func Stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
-	return stageWithFallback(ctx, rel, dir, false)
+	return stageWithFallback(ctx, rel, dir, false, nil)
 }
+
+// errGate marks a staging its gate refused, which is not tried again elsewhere.
+// It has no words of its own.
+var errGate = errors.New("")
 
 // commitMu keeps two stagings in this process from interleaving the end of
 // their work. Each one swaps the staging folder and then writes pending.json,
@@ -454,13 +458,13 @@ func Stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 var commitMu sync.Mutex
 
 // stageWithFallback is Stage with the record marked chosen when asked.
-func stageWithFallback(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending, error) {
-	p, err := stage(ctx, rel, dir, chosen)
-	if err == nil || rel.mirror == nil || ctx.Err() != nil || errors.Is(err, ErrNoAsset) {
+func stageWithFallback(ctx context.Context, rel *Release, dir string, chosen bool, gate func() error) (*Pending, error) {
+	p, err := stage(ctx, rel, dir, chosen, gate)
+	if err == nil || rel.mirror == nil || ctx.Err() != nil || errors.Is(err, ErrNoAsset) || errors.Is(err, errGate) {
 		return p, err
 	}
 	fellBack("could not download "+rel.Version+" from "+siteHost(), err)
-	return stage(ctx, rel.mirror, dir, chosen)
+	return stage(ctx, rel.mirror, dir, chosen, gate)
 }
 
 // StageChosen is Stage for a release chosen by name rather than reached as
@@ -472,8 +476,15 @@ func stageWithFallback(ctx context.Context, rel *Release, dir string, chosen boo
 // restart, and deciding whether to leave it alone in the meantime, never
 // second-guesses the choice against Newer (see stagedUpdate and checkRound
 // in cli_update.go).
-func StageChosen(ctx context.Context, rel *Release, dir string) (*Pending, error) {
-	return stageWithFallback(ctx, rel, dir, true)
+//
+// A gate, when given, is asked after the download and before anything staged is
+// replaced; its error ends the staging and is what is returned.
+func StageChosen(ctx context.Context, rel *Release, dir string, gate ...func() error) (*Pending, error) {
+	var g func() error
+	if len(gate) > 0 {
+		g = gate[0]
+	}
+	return stageWithFallback(ctx, rel, dir, true, g)
 }
 
 // stage is Stage from the one place rel says.
@@ -481,7 +492,7 @@ func StageChosen(ctx context.Context, rel *Release, dir string) (*Pending, error
 // The download is hashed as it is written rather than read back afterwards, so
 // a file that does not match is never on disk in a state anything could mistake
 // for finished, and a truncated transfer fails here rather than at the swap.
-func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending, error) {
+func stage(ctx context.Context, rel *Release, dir string, chosen bool, gate func() error) (*Pending, error) {
 	asset, ok := rel.assetFor(runtime.GOOS, runtime.GOARCH)
 	if !ok {
 		return nil, ErrNoAsset
@@ -547,6 +558,11 @@ func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending
 
 	commitMu.Lock()
 	defer commitMu.Unlock()
+	if gate != nil {
+		if err := gate(); err != nil {
+			return nil, fmt.Errorf("%w%w", errGate, err)
+		}
+	}
 	staging := filepath.Join(dir, "staging")
 	if err := swapStaging(dir, work, staging); err != nil {
 		return nil, err

@@ -128,6 +128,10 @@ func (s *Server) permissionAnswer(c *controlClient, cmd command) {
 		return
 	}
 	s.do(func() {
+		if !c.stillMay() {
+			refuse(e2eNotAllowed)
+			return
+		}
 		var pane StructuredPane
 		if s.structuredPane != nil {
 			if p, ok := s.structuredPane(cmd.ID); ok && p != nil {

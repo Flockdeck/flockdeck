@@ -186,6 +186,16 @@ func (s *Server) changesCommand(c *controlClient, cmd command) {
 	}
 }
 
+// changesStillMay is the look taken where a changes command acts, off the
+// workspace goroutine.
+func changesStillMay(c *controlClient, cmd command) bool {
+	if c.mayStillAct() {
+		return true
+	}
+	changesRefuse(c, cmd, "deskOnly", e2eNotAllowed)
+	return false
+}
+
 // changesRefuse answers a refusal. msg may quote git (see changes.Read) and is for
 // a window on this machine only: a relay window is refused before anything is
 // read (changesCommand), and scrubChangesResult would drop it anyway.

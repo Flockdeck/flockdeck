@@ -66,6 +66,8 @@ whatever the connection:
   another relay;
 - choosing what paired devices may view (recordings);
 - answering the question another device's commit or push is waiting on;
+- allowing a baton to go to another company, when another window or an
+  agent's own `spawn` asked for it;
 - showing a file or the recordings folder in the file manager, and detaching,
   which only mean something on this machine's own screen.
 
@@ -92,7 +94,9 @@ its own address (the shared relay does), can use a second control connection
 that is end-to-end encrypted between that browser and this machine. On it the
 window works as the one on your desk does: panes, conversations, the team views,
 changes and reviews, approvals, merges, settings, API keys, updates, restart and
-quit, apart from the list above. Nothing is cut or hidden from what it is shown.
+quit, apart from the list above. It can install only the running version or a
+newer one: rolling back is done on this machine, since an older release has
+fewer of these limits. Nothing is cut or hidden from what it is shown.
 Quitting from far away stops every agent, and nothing but this machine can start
 Flockdeck again.
 

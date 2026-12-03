@@ -117,6 +117,9 @@ func confirmChecksAt(c *controlClient, cmd command, checksPath string, pins *che
 		changesRefuse(c, cmd, "notFound", "the check file has no checks")
 		return
 	}
+	if !changesStillMay(c, cmd) {
+		return
+	}
 	pins.set(checksPath, hash)
 	changesOK(c, cmd)
 }

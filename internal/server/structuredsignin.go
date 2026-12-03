@@ -66,7 +66,11 @@ func (s *Server) structuredSignIn(c *controlClient, cmd command) {
 	err := rt.SignIn(func() {
 		// The same runtime still holds the pane: it may have been closed or
 		// restarted by the person while the page was open.
-		s.do(func() { s.restartIfOwner(id, rt) })
+		s.do(func() {
+			if c.stillAllowed(cmd) {
+				s.restartIfOwner(id, rt)
+			}
+		})
 	})
 	switch {
 	case err == nil:

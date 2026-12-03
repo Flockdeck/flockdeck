@@ -360,7 +360,16 @@ func (s *Server) helperInstall(c *controlClient, cmd command) {
 			c.notify("Not installed: the release changed since it was shown. Look again before installing.", true)
 			return
 		}
-		info, err := inst.InstallPlan(ctx, plan)
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
+		info, err := inst.InstallPlan(ctx, plan, func() error {
+			if !c.mayStillAct() {
+				return errors.New(e2eNotAllowed)
+			}
+			return nil
+		})
 		if err != nil {
 			c.notify("Not installed: "+err.Error(), true)
 			return
@@ -401,6 +410,10 @@ func (s *Server) helperStop(c *controlClient, id string) {
 	go func() {
 		defer s.helperWG.Done()
 		defer s.surviveFor(c, "stopping a helper")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		_ = sup.Stop(id)
 		s.HelperChanged()
 	}()

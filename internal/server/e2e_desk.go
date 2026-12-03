@@ -32,6 +32,7 @@ var keptAtMachine = map[string]string{
 	"revokeArtifactDevice": "what paired devices may view",
 	"stopRemoteArtifacts":  "what paired devices may view",
 	"deskConfirmAnswer":    "the yes another device's commit or push waits for",
+	"approveBaton":         "the yes another window's or an agent's baton waits for",
 }
 
 // deskActs are the commands that act on the machine which the encrypted socket
@@ -43,10 +44,14 @@ var deskActs = []string{
 	"structuredResume", "structuredSignIn", "structuredRewind", "structuredRewindFiles", "structuredFork",
 	"structuredRuleRevoke",
 	"approveMerge", "mergeBranch", "runChecks", "confirmChecks", "requestReview", "submitReview",
-	"startFromBaton", "restartWithBaton", "approveBaton",
+	"startFromBaton", "restartWithBaton",
 	"keySet", "keyClear", "jevKey", "jevStatus", "wakeSwitch", "panes",
 	"helperInstall", "helperStart", "helperUninstall",
 	"updates", "installVersion", "restart", "quit", "remoteReconnect",
+	"structuredQueueEdit", "structuredQueueRemove", "structuredQueueClear", "structuredNewConversation",
+	"structuredShellStop", "structuredShellRemove", "structuredCancel", "structuredExport",
+	"exportTranscript", "commentAdd", "commentResolve", "commentReopen", "unapproveMerge",
+	"checkForUpdate", "helperStop", "helperOpen",
 }
 
 func init() {

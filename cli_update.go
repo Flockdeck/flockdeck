@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -312,6 +313,21 @@ func relationOf(candidate, running string) string {
 	}
 }
 
+// fullReleaseTag is a release's tag written out in full.
+var fullReleaseTag = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
+
+// notOlder reports that target is a well formed release tag no older than
+// running. Anything it cannot order is a no: selfupdate.Newer answers false for
+// a tag it cannot read, which on its own would count as not older.
+func notOlder(target, running string) bool {
+	return fullReleaseTag.MatchString(target) && selfupdate.Parseable(target) &&
+		selfupdate.Parseable(running) && !selfupdate.Newer(running, target)
+}
+
+const noOlderRemote = "Not installed. A window reached through the relay can only install the running version or a newer one. Roll back on the machine Flockdeck runs on"
+
+var errStageNotAllowed = errors.New("Not installed. This window may no longer act on the machine Flockdeck runs on")
+
 // installVersionNow implements the interface's version picker: download and
 // check a chosen release the same way runRollback does on the command line,
 // but stage it (StageChosen) for a restart to apply rather than putting it in
@@ -326,13 +342,20 @@ func relationOf(candidate, running string) string {
 // interface's own dialog (openUpdate, reused once this stages and offers the
 // version through SetUpdate) already asks before a restart discards
 // anything.
-func installVersionNow(ctx context.Context, srv *server.Server, target string) (string, bool) {
+func installVersionNow(ctx context.Context, srv *server.Server, target string, guard server.InstallGuard) (string, bool) {
 	if !selfupdate.Parseable(version) {
 		return "this build was not made from a release, so there is no released version to install over it", true
+	}
+	if guard.NoOlder && !notOlder(target, version) {
+		return noOlderRemote, true
 	}
 	rel, err := selfupdate.Fetch(ctx, target)
 	if err != nil {
 		return explainUnreachable(err, "look for "+target).Error(), true
+	}
+	// The release is judged by what it says it is, not only by what was asked.
+	if guard.NoOlder && !notOlder(rel.Version, version) {
+		return noOlderRemote, true
 	}
 	if rel.Draft {
 		return target + " is a draft release, not a published one", true
@@ -341,8 +364,16 @@ func installVersionNow(ctx context.Context, srv *server.Server, target string) (
 	if err != nil {
 		return err.Error(), true
 	}
-	staged, err := selfupdate.StageChosen(ctx, rel, dir)
+	staged, err := selfupdate.StageChosen(ctx, rel, dir, func() error {
+		if guard.MayStage != nil && !guard.MayStage() {
+			return errStageNotAllowed
+		}
+		return nil
+	})
 	if err != nil {
+		if errors.Is(err, errStageNotAllowed) {
+			return err.Error(), true
+		}
 		if errors.Is(err, selfupdate.ErrNoAsset) {
 			return err.Error() + ": nothing was built for this platform", true
 		}

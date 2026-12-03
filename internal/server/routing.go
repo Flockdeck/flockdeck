@@ -268,6 +268,10 @@ func (s *Server) setRouting(c *controlClient, cmd command) {
 	}
 	go func() {
 		defer s.surviveFor(c, "saving routing")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		path, err := agent.ConfigPath()
 		if err == nil {
 			defaultWrites.Lock()

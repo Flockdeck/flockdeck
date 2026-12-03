@@ -77,6 +77,9 @@ const (
 // sendToPane hands the text, and the pictures already read, to the workspace.
 func (s *Server) sendToPane(c *controlClient, cmd command, images []structured.Image) {
 	s.do(func() {
+		if !c.stillAllowed(cmd) {
+			return
+		}
 		res, err := s.ws.SendToPaneImages(cmd.ID, cmd.Text, images, cmd.AllowShell, func(err error) { c.notifyReq(err.Error(), true, cmd.Req) })
 		if err != nil {
 			c.notifyReq(err.Error(), true, cmd.Req)

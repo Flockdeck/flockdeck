@@ -360,6 +360,11 @@ func (s *Server) updatePrefsThen(c *controlClient, change func(*store.Prefs) boo
 		}
 	}
 	s.do(func() {
+		if c != nil && !c.stillMay() {
+			c.notify(e2eNotAllowed, true)
+			done(prefsFailed)
+			return
+		}
 		p, err := store.ReadPrefs()
 		if err != nil {
 			// Only the window that made the change is told. Every other window

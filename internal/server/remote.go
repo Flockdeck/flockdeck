@@ -726,6 +726,11 @@ func (s *Server) remoteCall(c *controlClient, action, what string, call func(con
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), remoteCallTimeout)
 		defer cancel()
+		if !c.mayStillAct() {
+			msg.Error = e2eNotAllowed
+			c.sendJSON(msg)
+			return
+		}
 		call(ctx, ra, &msg)
 		c.sendJSON(msg)
 		s.remoteDevices(c)

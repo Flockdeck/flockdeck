@@ -269,7 +269,7 @@ const HELPER_COMMANDS = ["approveBaton", "helpers", "helperPlan", "helperInstall
  *  encrypted or not: what changes who may reach or control the machine (the
  *  desktop's keptAtMachine, internal/server/e2e_desk.go), and what only happens
  *  on the machine's own screen. */
-export const KEPT_AT_MACHINE = Object.freeze(["setDeviceRole", "setDeviceControl", "setDeviceApprove", "setApprovalsOff", "approveChallenge", "remoteVerify", "remoteUnverify", "remotePair", "remoteEnable", "remoteDisable", "remoteRemove", "remoteMove", "setRemoteArtifacts", "revokeArtifactDevice", "stopRemoteArtifacts", "deskConfirmAnswer", "detach", "revealTranscript", "openRecordings"]);
+export const KEPT_AT_MACHINE = Object.freeze(["setDeviceRole", "setDeviceControl", "setDeviceApprove", "setApprovalsOff", "approveChallenge", "remoteVerify", "remoteUnverify", "remotePair", "remoteEnable", "remoteDisable", "remoteRemove", "remoteMove", "setRemoteArtifacts", "revokeArtifactDevice", "stopRemoteArtifacts", "deskConfirmAnswer", "approveBaton", "detach", "revealTranscript", "openRecordings"]);
 
 /** DESK_SETTINGS are the commands that set a key, which a window held to the
  *  relay's rules does not send: a key typed there passes through the relay. */

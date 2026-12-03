@@ -507,7 +507,10 @@ func describeInstalled(v string) string {
 // to what is installed now, and the archive is held to the size and SHA-256 the
 // signed manifest gave, so nothing about what is installed is taken on the
 // caller's word.
-func (in *Installer) InstallPlan(ctx context.Context, p *Plan) (_ *InstallInfo, err error) {
+//
+// A gate, when given, is asked after the download and before anything installed
+// is replaced.
+func (in *Installer) InstallPlan(ctx context.Context, p *Plan, gate ...func() error) (_ *InstallInfo, err error) {
 	if !in.sealed(p) {
 		return nil, errors.New("refusing to install a plan that this installer did not make, or that has been changed since")
 	}
@@ -617,6 +620,11 @@ func (in *Installer) InstallPlan(ctx context.Context, p *Plan) (_ *InstallInfo, 
 	previous, _ := st.Current(id)
 	if previous == p.Version && !p.Repair {
 		return nil, fmt.Errorf("%w: %s", ErrAlreadyInstalled, p.Version)
+	}
+	for _, g := range gate {
+		if err := g(); err != nil {
+			return nil, err
+		}
 	}
 	final := st.versionDir(id, p.Version)
 	// Whatever is at the final name is either what an interrupted install left

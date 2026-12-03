@@ -182,6 +182,20 @@ func (s *Server) mayStillWorktree(c *controlClient, cmd, repo, branch, path stri
 	return c.enc == nil || s.remoteWorktreeOK(cmd, repo, branch, path) || c.mayStillAct()
 }
 
+// stillMay is mayStillAct without asking the relay, for the workspace goroutine:
+// the rights as they stand now.
+func (c *controlClient) stillMay() bool { return c.enc == nil || c.enc.mayAct() }
+
+// stillAllowed is stillMay for a command about to act, telling the window when
+// the answer is no.
+func (c *controlClient) stillAllowed(cmd command) bool {
+	if c.stillMay() {
+		return true
+	}
+	c.notifyReq(e2eNotAllowed, true, cmd.Req)
+	return false
+}
+
 // mayStillAct is the look taken where an admitted command acts, off the
 // workspace goroutine. A connection that is not the encrypted control socket was
 // held to its own rules before, and is not asked.

@@ -29,7 +29,8 @@ import (
 //     a browser or webview always sends and the agent's own commands do not;
 //   - every window gets a token of its own, and a token is accepted only from the
 //     connection it was sent to, once;
-//   - a window reached through the relay is never asked.
+//   - a window reached through the relay is never asked, not even one with a
+//     verified key: the request may be that of another device, or of an agent.
 
 // batonApprovalWait is how long a spawn that would send a baton to another company
 // waits for the user to allow it in a window. It is under hooks' spawn timeout, so
@@ -158,7 +159,7 @@ func randomHex(n int) (string, error) {
 func (s *Server) approveElsewhere(ctx context.Context, info approvalInfo) error {
 	var windows []*controlClient
 	for _, c := range s.clientList() {
-		if c.page && !c.limited() {
+		if c.page && !c.remote {
 			windows = append(windows, c)
 		}
 	}
@@ -263,9 +264,9 @@ var approveClaimed = func() {}
 
 // approveBaton is a window allowing the request its notice carried. Only the
 // connection the token was sent to can use it, and only once. One reached through
-// the relay, or one that did not open with an Origin, is refused.
+// the relay, verified or not, or one that did not open with an Origin, is refused.
 func (s *Server) approveBaton(c *controlClient, token string) {
-	if c.limited() || !c.page {
+	if c.remote || !c.page {
 		c.notifyApproval("A baton can only be sent to another provider from the Flockdeck window on this machine.", true)
 		return
 	}

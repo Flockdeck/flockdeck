@@ -74,6 +74,10 @@ func (s *Server) setKey(c *controlClient, agentID, key string) {
 	}
 	go func() {
 		defer s.surviveFor(c, "saving a key")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		keyWrites.Lock()
 		err := creds.Set(agentID, key)
 		keyWrites.Unlock()
@@ -123,6 +127,10 @@ func (s *Server) clearKey(c *controlClient, agentID string) {
 	}
 	go func() {
 		defer s.surviveFor(c, "clearing a key")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		keyWrites.Lock()
 		had, err := creds.Clear(agentID)
 		keyWrites.Unlock()

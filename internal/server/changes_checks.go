@@ -340,6 +340,9 @@ func (s *Server) changesRunChecks(c *controlClient, cmd command) {
 		changesRefuse(c, cmd, "notFound", "the check file has no checks")
 		return
 	}
+	if !changesStillMay(c, cmd) {
+		return
+	}
 	if !s.checks.begin(cmd.ID) {
 		changesRefuse(c, cmd, "busy", "checks are already running for this branch")
 		return
@@ -371,7 +374,7 @@ func (s *Server) changesRunChecks(c *controlClient, cmd command) {
 				}
 			}
 		}()
-		for _, d := range defs {
+		for i, d := range defs {
 			if ctx.Err() != nil {
 				return
 			}
@@ -381,6 +384,14 @@ func (s *Server) changesRunChecks(c *controlClient, cmd command) {
 				head, dirtyNow = nb.HeadSha, nd
 			}
 			rcancel()
+			// Each one runs a command, perhaps long after the last was allowed.
+			if !c.mayStillAct() {
+				for _, left := range defs[i:] {
+					s.checks.put(cmd.ID, changes.Check{Name: left.Name, State: "queued", Source: "local", AtSha: head})
+				}
+				c.notify(e2eNotAllowed, true)
+				return
+			}
 			s.checks.put(cmd.ID, changes.Check{Name: d.Name, State: "running", Source: "local", AtSha: head, Worktree: dirtyNow,
 				StartedAt: time.Now().UTC().Format(time.RFC3339)})
 			res := changes.RunCheck(ctx, cwd, d, head, dirtyNow, changes.CheckTimeout)
@@ -447,7 +458,14 @@ func (s *Server) changesRequestReview(c *controlClient, cmd command) {
 	text := reviewRequestText(b.Branch, b.HeadSha, cmd.Text)
 	var sendErr error
 	found := false
+	if !changesStillMay(c, cmd) {
+		return
+	}
 	ask(s, func() bool {
+		if !c.stillMay() {
+			found, sendErr = true, errors.New(e2eNotAllowed)
+			return false
+		}
 		members, err := s.ws.TeamMembers(root)
 		if err != nil {
 			sendErr = err
@@ -616,6 +634,9 @@ func (s *Server) changesSubmitReview(c *controlClient, cmd command) {
 	root, project, ok := s.projectOf(cmd.ID)
 	if !ok {
 		changesRefuse(c, cmd, "noBranch", "no such pane")
+		return
+	}
+	if !changesStillMay(c, cmd) {
 		return
 	}
 	err := s.recordReview(cwd, root, project, b.Branch, changes.Review{Reviewer: personReviewer, State: cmd.State, Note: cmd.Note, At: time.Now().UTC().Format(time.RFC3339), AtSha: b.HeadSha})

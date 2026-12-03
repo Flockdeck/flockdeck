@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -2034,6 +2035,10 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 			// Recovered here: a panic in a goroutine of its own, with nothing
 			// above it to catch it, ends the whole process and every agent.
 			defer s.surviveFor(c, "checking for updates")
+			if !c.mayStillAct() {
+				c.notify(e2eNotAllowed, true)
+				return
+			}
 			s.checkForUpdates(c)
 		}()
 		return
@@ -2269,6 +2274,9 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		// declines), and must not be silently forgotten out from under
 		// itself either: the picker would show nothing open at all.
 		err, ok := ask(s, func() error {
+			if !c.stillMay() {
+				return errors.New(e2eNotAllowed)
+			}
 			if _, open := s.ws.OpenRootFor(cmd.Root); open && len(s.ws.Projects()) <= 1 {
 				return fmt.Errorf("%s can't be removed: close another project first, or it would leave nothing open", filepath.Base(cmd.Root))
 			}
@@ -2304,6 +2312,9 @@ func (s *Server) handleCommand(c *controlClient, cmd command) {
 		// Looked at again on the goroutine that does it.
 		if cmd.outsideProjects && !c.lifted() {
 			c.notify(remotePathsDeskOnly, true)
+			return
+		}
+		if e2eLifted[cmd.Cmd] && !c.stillAllowed(cmd) {
 			return
 		}
 		ws := s.ws

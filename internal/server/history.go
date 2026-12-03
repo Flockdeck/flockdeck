@@ -209,6 +209,10 @@ func (s *Server) openConversationIDs() map[string]bool {
 // the listing said recorded it when it said.
 func (s *Server) resumeConversation(c *controlClient, id, cwd, title, agentID string) {
 	s.do(func() {
+		if !c.stillMay() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		if err := s.ws.OpenConversationAs(id, cwd, title, agentID); err != nil {
 			c.notify(err.Error(), true)
 			return

@@ -50,6 +50,10 @@ func (s *Server) jevKey(c *controlClient, kind, text string) {
 	}
 	go func() {
 		defer s.surviveFor(c, "the TypeSafe key")
+		if (kind == "set" || kind == "clear") && !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		switch kind {
 		case "set":
 			keyWrites.Lock()

@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -589,6 +590,9 @@ func (s *Server) msgSend(c *controlClient, cmd command) {
 		err error
 	}
 	r, ok := ask(s, func() out {
+		if !c.stillMay() {
+			return out{err: errors.New(e2eNotAllowed)}
+		}
 		res, err := s.ws.UserMessage(cmd.Root, cmd.Target, cmd.Text)
 		return out{res, err}
 	})
@@ -635,6 +639,9 @@ func (s *Server) teamClose(c *controlClient, cmd command) {
 		err     error
 	}
 	r, ok := ask(s, func() out {
+		if !c.stillMay() {
+			return out{err: errors.New(e2eNotAllowed)}
+		}
 		n, skipped, err := s.ws.CloseFinishedIn(cmd.Root, cmd.Panes)
 		return out{n, skipped, err}
 	})

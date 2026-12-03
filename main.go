@@ -1250,7 +1250,9 @@ func run(opts options) error {
 
 	srv.OnCheckForUpdates = func() (string, bool) { return checkForUpdatesNow(srv) }
 	srv.OnListVersions = listVersionsNow
-	srv.OnInstallVersion = func(ctx context.Context, v string) (string, bool) { return installVersionNow(ctx, srv, v) }
+	srv.OnInstallVersion = func(ctx context.Context, v string, g server.InstallGuard) (string, bool) {
+		return installVersionNow(ctx, srv, v, g)
+	}
 
 	// Record where this instance is listening so a later launch can attach.
 	// Only now, with the callbacks that answer for it in place: the server has
