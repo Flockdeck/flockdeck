@@ -333,6 +333,17 @@ export interface SessionStartParams extends CheckoutParams {
   rows: number;
 }
 
+export interface SessionStats {
+  id: string;
+  processes: number;
+  memory: number;
+  cpuPercent?: number;
+}
+
+export interface SessionStatsList {
+  stats: SessionStats[];
+}
+
 export interface StatusResult {
   checkout: Checkout;
   head: string;
@@ -412,6 +423,7 @@ export interface Methods {
   "sessions.restart": { params: IDParams; result: Session };
   "sessions.end": { params: IDParams; result: Empty };
   "sessions.attachImage": { params: AttachImageParams; result: AttachImageResult };
+  "sessions.stats": { params: Empty; result: SessionStatsList };
   "requests.list": { params: unknown; result: unknown };
   "requests.answer": { params: unknown; result: unknown };
   "vcs.status": { params: CheckoutParams; result: StatusResult };
@@ -506,6 +518,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "sessions.restart": "owner",
   "sessions.end": "owner",
   "sessions.attachImage": "owner",
+  "sessions.stats": "watch",
   "requests.list": "watch",
   "requests.answer": "owner",
   "vcs.status": "watch",

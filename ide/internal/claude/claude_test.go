@@ -1,0 +1,467 @@
+package claude
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+type fakeTerm struct {
+	id   string
+	done chan struct{}
+	code int
+	spec term.Spec
+}
+
+func (f *fakeTerm) ID() string            { return f.id }
+func (f *fakeTerm) PID() int              { return os.Getpid() }
+func (f *fakeTerm) Done() <-chan struct{} { return f.done }
+func (f *fakeTerm) ExitCode() int         { return f.code }
+func (f *fakeTerm) Close() error {
+	select {
+	case <-f.done:
+	default:
+		close(f.done)
+	}
+	return nil
+}
+
+type fakeTerms struct {
+	started []*fakeTerm
+	fail    error
+}
+
+func (f *fakeTerms) Start(s term.Spec) (Terminal, error) {
+	if f.fail != nil {
+		return nil, f.fail
+	}
+	t := &fakeTerm{id: randomHex(4), done: make(chan struct{}), spec: s}
+	f.started = append(f.started, t)
+	return t, nil
+}
+
+type oneProject struct{ root string }
+
+func (p oneProject) Get(id string) (proto.Project, error) {
+	return proto.Project{ID: id, Root: p.root}, nil
+}
+func (p oneProject) Checkout(proto.CheckoutParams) (string, error) { return p.root, nil }
+
+type fixture struct {
+	*Manager
+	terms        *fakeTerms
+	root, claude string
+	events       []string
+}
+
+// newFixture has a manager whose claude is a file that is never run: the
+// terminals are fake, and its version is cached.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := &fixture{terms: &fakeTerms{}, root: t.TempDir(), claude: t.TempDir()}
+	t.Setenv("CLAUDE_CONFIG_DIR", f.claude)
+	exe := filepath.Join(t.TempDir(), "claude")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(Options{
+		StateDir: t.TempDir(), Projects: oneProject{f.root}, Terminals: f.terms,
+		Self: "/opt/flockdeck", Endpoint: "http://127.0.0.1:1/hook", Program: exe,
+		Broadcast: func(e string, _ any) { f.events = append(f.events, e) },
+		Log:       log.New(io.Discard, "", 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.version.exe, m.version.version = exe, "2.1.337 (Claude Code)"
+	f.Manager = m
+	return f
+}
+
+func (f *fixture) start(t *testing.T, p proto.SessionStartParams) proto.Session {
+	t.Helper()
+	p.ProjectID = "p"
+	s, err := f.Start(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (f *fixture) get(t *testing.T, id string) proto.Session {
+	t.Helper()
+	for _, s := range f.List() {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("no session %s", id)
+	return proto.Session{}
+}
+
+// Payloads as the hooks send them, replayed in order, with the status each
+// leaves.
+func TestReplayedHooksGiveTheStatus(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	if s.State != proto.StateStarting || s.Name != "Claude" {
+		t.Fatalf("started as %+v", s)
+	}
+	inside, _ := json.Marshal(filepath.Join(f.root, "src", "a.go"))
+	for i, step := range []struct {
+		payload    string
+		state      proto.SessionState
+		waiting    proto.WaitKind
+		tool       string
+		background int
+	}{
+		{`{"hook_event_name":"SessionStart","source":"startup","session_id":"` + s.ID + `"}`, proto.StateIdle, "", "", 0},
+		{`{"hook_event_name":"UserPromptSubmit","prompt":"Fix the address form\nplease"}`, proto.StateWorking, "", "", 0},
+		{`{"hook_event_name":"PreToolUse","tool_name":"Edit"}`, proto.StateWorking, "", "Edit", 0},
+		{`{"hook_event_name":"PermissionRequest","tool_name":"Edit"}`, proto.StateWaiting, proto.WaitPermission, "Edit", 0},
+		{`{"hook_event_name":"Notification","notification_type":"permission_prompt"}`, proto.StateWaiting, proto.WaitPermission, "Edit", 0},
+		{`{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":` + string(inside) + `}}`, proto.StateWorking, "", "", 0},
+		{`{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion"}`, proto.StateWaiting, proto.WaitQuestion, "AskUserQuestion", 0},
+		{`{"hook_event_name":"PermissionDenied"}`, proto.StateWorking, "", "", 0},
+		{`{"hook_event_name":"PreToolUse","tool_name":"ExitPlanMode"}`, proto.StateWaiting, proto.WaitPlan, "ExitPlanMode", 0},
+		{`{"hook_event_name":"PostToolUseFailure","is_interrupt":true}`, proto.StateIdle, "", "", 0},
+		{`{"hook_event_name":"PreCompact","trigger":"auto"}`, proto.StateIdle, "", "", 0},
+		{`{"hook_event_name":"PreCompact","trigger":"manual"}`, proto.StateWorking, "", "", 0},
+		{`{"hook_event_name":"SessionStart","source":"compact"}`, proto.StateWorking, "", "", 0},
+		{`{"hook_event_name":"PostCompact","trigger":"manual"}`, proto.StateIdle, "", "", 0},
+		{`{"hook_event_name":"UserPromptSubmit","prompt":"again"}`, proto.StateWorking, "", "", 0},
+		{`{"hook_event_name":"SubagentStart","agent_id":"x"}`, proto.StateWorking, "", "", 1},
+		{`{"hook_event_name":"Stop","background_tasks":[{"id":"x","status":"running"},{"id":"y","status":"completed"}]}`, proto.StateIdle, "", "", 1},
+		{`{"hook_event_name":"Notification","notification_type":"idle_prompt"}`, proto.StateIdle, "", "", 1},
+		{`{"hook_event_name":"SubagentStop","agent_id":"x"}`, proto.StateFinished, "", "", 0},
+		{`{"hook_event_name":"SessionEnd"}`, proto.StateFinished, "", "", 0},
+	} {
+		e, err := parse([]byte(step.payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+		got := f.get(t, s.ID)
+		if got.State != step.state || got.WaitingFor != step.waiting || got.Tool != step.tool || got.Background != step.background {
+			t.Errorf("step %d %s: %s/%s/%q/%d", i, e.Name, got.State, got.WaitingFor, got.Tool, got.Background)
+		}
+	}
+	got := f.get(t, s.ID)
+	if !slices.Equal(got.FilesTouched, []string{"src/a.go"}) {
+		t.Errorf("files %v", got.FilesTouched)
+	}
+	if got.Name != "Fix the address form" {
+		t.Errorf("name %q", got.Name)
+	}
+	// /clear starts a conversation under a new id.
+	f.Apply(s.ID, s.LaunchID, Event{Name: "SessionStart", Source: "clear", SessionID: "new-conversation"})
+	if got := f.get(t, s.ID); got.ConversationID != "new-conversation" || got.ID != s.ID {
+		t.Errorf("after clear: %+v", got)
+	}
+}
+
+func TestHooksOfAnEarlierLaunchAreIgnored(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	again, err := f.Restart(context.Background(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.LaunchID == s.LaunchID || again.TermID == s.TermID {
+		t.Fatal("not a new launch")
+	}
+	for _, launch := range []string{s.LaunchID, ""} {
+		f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit"})
+	}
+	if got := f.get(t, s.ID); got.State != proto.StateStarting {
+		t.Errorf("an old hook was applied: %s", got.State)
+	}
+	if slices.Contains(f.events, "session.exited") {
+		t.Error("the replaced process was reported as an exit")
+	}
+}
+
+func TestSettingsAndCommandLine(t *testing.T) {
+	f := newFixture(t)
+	p := proto.SessionStartParams{Prompt: "-n is a flag", Model: "opus", PermissionMode: "plan"}
+	preview, err := f.Preview(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.start(t, p)
+	spec := f.terms.started[0].spec
+	want := []string{"--session-id", s.ID, "--settings", f.settingsPath(s.ID), "--model", "opus", "--permission-mode", "plan", "--", "-n is a flag"}
+	if !slices.Equal(spec.Argv[1:], want) {
+		t.Errorf("argv %v", spec.Argv[1:])
+	}
+	shown := strings.ReplaceAll(preview.Command, "<new>", s.ID)
+	for _, a := range want {
+		if !strings.Contains(shown, a) && !strings.Contains(shown, quote(a)) {
+			t.Errorf("the preview %q does not show %q", preview.Command, a)
+		}
+	}
+	b, err := os.ReadFile(f.settingsPath(s.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string
+				Args    []string
+			}
+		}
+	}
+	if err := json.Unmarshal(b, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if len(settings.Hooks) != len(hookEvents) || settings.Hooks["Stop"][0].Hooks[0].Command != "/opt/flockdeck" {
+		t.Errorf("settings %s", b)
+	}
+	if strings.Contains(string(b), f.hookToken) {
+		t.Error("the token is in the settings file")
+	}
+	if !slices.Contains(spec.Env, envToken+"="+f.hookToken) || !slices.Contains(spec.Env, envLaunch+"="+s.LaunchID) {
+		t.Error("the hooks are not given the token and launch")
+	}
+	// Nothing was written into the project or the user's Claude folder.
+	for _, dir := range []string{f.root, f.claude} {
+		if all, _ := os.ReadDir(dir); len(all) != 0 {
+			t.Errorf("%s was written to", dir)
+		}
+	}
+	env := environment([]string{"CLAUDECODE=1", "PATH=x", envToken + "=old"}, "linux")
+	if !slices.Equal(env, []string{"PATH=x", "TERM=xterm-256color", "COLORTERM=truecolor"}) {
+		t.Errorf("env %v", env)
+	}
+	for _, bad := range []proto.SessionStartParams{
+		{Model: "--dangerously-skip-permissions"}, {PermissionMode: "nope"}, {Images: []string{f.root}}, {Name: "a\nb"},
+	} {
+		if _, err := f.Preview(bad); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}
+
+func TestExitEndAndRestartOfTheHost(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{Name: "one"})
+	proc := f.terms.started[0]
+	proc.code = 3
+	proc.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for f.get(t, s.ID).State != proto.StateExited {
+		if time.Now().After(deadline) {
+			t.Fatal("the exit was not seen")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := f.get(t, s.ID); got.ExitCode == nil || *got.ExitCode != 3 {
+		t.Errorf("exit code %v", got.ExitCode)
+	}
+	second := f.start(t, proto.SessionStartParams{Name: "two"})
+
+	again, err := New(f.o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := again.List()
+	if len(list) != 2 || list[0].State != proto.StateUnknown || list[0].TermID != "" || list[1].Name != "two" {
+		t.Fatalf("after a host restart: %+v", list)
+	}
+
+	if err := f.End(second.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-f.terms.started[1].done:
+	default:
+		t.Error("the process was not closed")
+	}
+	if len(f.List()) != 1 {
+		t.Error("still listed")
+	}
+	if _, err := os.Stat(f.settingsPath(second.ID)); err == nil {
+		t.Error("its settings were left")
+	}
+}
+
+func TestResumeAndEarlier(t *testing.T) {
+	f := newFixture(t)
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for id, body := range map[string]string{
+		"aaaa":  `{"type":"user","message":{"content":"<command-name>x</command-name>"}}` + "\n" + `{"type":"user","message":{"content":"Add a retry button"}}`,
+		"empty": `{"type":"mode"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := f.Earlier("p")
+	if err != nil || len(list.Conversations) != 1 || list.Conversations[0].Title != "Add a retry button" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "none"}); err == nil {
+		t.Error("resumed what is not stored")
+	}
+	s, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ID != "aaaa" || s.Name != "Add a retry button" || !slices.Equal(f.terms.started[0].spec.Argv[1:3], []string{"--resume", "aaaa"}) {
+		t.Errorf("%+v %v", s, f.terms.started[0].spec.Argv)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"}); err != nil || len(f.terms.started) != 1 {
+		t.Errorf("resuming a running session started another: %v", err)
+	}
+	if list, _ := f.Earlier("p"); len(list.Conversations) != 0 {
+		t.Errorf("an open conversation is listed as earlier: %+v", list)
+	}
+}
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+}
+
+func TestNewBranchMakesAWorktreeAndKeepsItWhenTheStartFails(t *testing.T) {
+	f := newFixture(t)
+	root := filepath.Join(t.TempDir(), "shop")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "init", "-q")
+	git(t, root, "commit", "-q", "--allow-empty", "-m", "first")
+	git(t, root, "branch", "taken")
+	f.o.Projects = oneProject{root}
+
+	_, err := f.Start(context.Background(), proto.SessionStartParams{NewBranch: "taken"})
+	var e *proto.Error
+	if !errors.As(err, &e) || e.Message != "A branch with this name exists" {
+		t.Errorf("an existing branch: %v", err)
+	}
+	s := f.start(t, proto.SessionStartParams{NewBranch: "retry"})
+	if s.Checkout == root || s.Name != "retry" || f.terms.started[0].spec.Dir != s.Checkout {
+		t.Errorf("%+v", s)
+	}
+	f.terms.fail = errors.New("no pty")
+	_, err = f.Start(context.Background(), proto.SessionStartParams{NewBranch: "second"})
+	if !errors.As(err, &e) || e.Code != proto.CodeClaude || !strings.Contains(e.Detail, "no pty") {
+		t.Fatalf("%v", err)
+	}
+	kept := e.Detail[strings.LastIndex(e.Detail, " at ")+4:]
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("the worktree was not kept: %v", err)
+	}
+	if len(f.List()) != 1 {
+		t.Error("a failed start was listed")
+	}
+}
+
+func TestTheHookCommandReachesTheReceiverOnlyWithTheToken(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	ts := httptest.NewServer(f)
+	defer ts.Close()
+	args := []string{"--endpoint", ts.URL, "--session", s.ID}
+	send := func(token, launch string) proto.SessionState {
+		t.Setenv(envToken, token)
+		t.Setenv(envLaunch, launch)
+		RunHook(context.Background(), args, strings.NewReader(`{"hook_event_name":"UserPromptSubmit"}`))
+		return f.get(t, s.ID).State
+	}
+	if got := send("wrong", s.LaunchID); got != proto.StateStarting {
+		t.Errorf("without the token: %s", got)
+	}
+	if got := send(f.hookToken, s.LaunchID); got != proto.StateWorking {
+		t.Errorf("with it: %s", got)
+	}
+	res, err := http.Get(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Errorf("GET: %d", res.StatusCode)
+	}
+	// A host that has gone is not an error.
+	ts.Close()
+	send(f.hookToken, s.LaunchID)
+}
+
+func TestBadImagesAreRefused(t *testing.T) {
+	f := newFixture(t)
+	for _, p := range []proto.AttachImageParams{
+		{Name: "a.exe", Size: 1}, {Name: "a.png", Size: proto.MaxImageSize + 1}, {Name: "a.png"},
+	} {
+		if _, err := f.imagePath(p); err == nil {
+			t.Errorf("accepted %+v", p)
+		}
+	}
+	png := "\x89PNG\r\n\x1a\n0000"
+	path, err := f.imagePath(proto.AttachImageParams{Name: "../../shot.PNG", Size: int64(len(png))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := saveImage(strings.NewReader("not an image"), path, 12); err == nil {
+		t.Error("saved text as an image")
+	}
+	if err := saveImage(strings.NewReader(png), path, int64(len(png))); err != nil {
+		t.Fatal(err)
+	}
+	if !f.isAttachment(path) || f.isAttachment(f.root) {
+		t.Error("attachment check")
+	}
+}
+
+func TestStatsCountTheTreeOfThisProcess(t *testing.T) {
+	if runtime.GOOS != "windows" && runtime.GOOS != "linux" {
+		t.Skip("no figures here")
+	}
+	f := newFixture(t)
+	f.start(t, proto.SessionStartParams{})
+	first := f.Stats().Stats
+	if len(first) != 1 || first[0].Memory <= 0 || first[0].CPUPercent != nil {
+		t.Fatalf("%+v", first)
+	}
+	f.stats.at = f.stats.at.Add(-2 * time.Second)
+	if second := f.Stats().Stats; second[0].CPUPercent == nil {
+		t.Errorf("no CPU figure: %+v", second)
+	}
+	kids := map[int][]int{1: {2, 3}}
+	read := func(pid int) (procMetric, bool) {
+		return procMetric{started: map[int]uint64{1: 10, 2: 11, 3: 5}[pid]}, true
+	}
+	if got := tree(1, kids, read); len(got) != 2 {
+		t.Errorf("an older child was counted: %v", got)
+	}
+}

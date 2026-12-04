@@ -1,0 +1,434 @@
+package claude
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/sysproc"
+)
+
+const maxPrompt = 16 << 10
+
+// minVersion is the oldest Claude Code whose hooks give the status. It is also
+// the first that starts a hook as a program and arguments, with no shell.
+var minVersion = [3]int{2, 1, 269}
+
+var permissionModes = []string{"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
+
+// hookEvents are what the settings subscribe to.
+var hookEvents = []string{
+	"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "Notification",
+	"PostToolUse", "PostToolUseFailure", "PermissionDenied", "Stop", "StopFailure",
+	"SubagentStart", "SubagentStop", "PreCompact", "PostCompact", "SessionEnd",
+}
+
+func (m *Manager) settingsPath(id string) string {
+	return filepath.Join(m.o.StateDir, "sessions", id+".settings.json")
+}
+
+func (m *Manager) removeSettings(id string) { _ = os.Remove(m.settingsPath(id)) }
+
+// writeSettings writes the file passed with --settings. Its hooks hold no
+// secret: a command line can be read by other users, so the token is in the
+// environment.
+func (m *Manager) writeSettings(id string) error {
+	type hook struct {
+		Type    string   `json:"type"`
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
+		Timeout int      `json:"timeout"`
+	}
+	type matcher struct {
+		Hooks []hook `json:"hooks"`
+	}
+	hooks := map[string][]matcher{}
+	for _, event := range hookEvents {
+		hooks[event] = []matcher{{Hooks: []hook{{
+			Type: "command", Command: m.o.Self, Timeout: 5,
+			Args: []string{"hook", "--endpoint", m.o.Endpoint, "--session", id},
+		}}}}
+	}
+	b, err := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
+	if err != nil {
+		return err
+	}
+	path := m.settingsPath(id)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o600)
+}
+
+// launch is one command line of claude.
+type launch struct {
+	id     string
+	resume string // conversation to resume, or empty for a new one
+	model  string
+	mode   string
+	prompt string
+	images []string
+}
+
+// args is the only builder of claude's arguments, so the preview shows what is
+// run.
+func (m *Manager) args(l launch) []string {
+	var args []string
+	if len(l.images) > 0 {
+		// Claude may read the uploads without asking.
+		args = append(args, "--add-dir", m.attachments())
+	}
+	if l.resume != "" {
+		args = append(args, "--resume", l.resume)
+	} else {
+		args = append(args, "--session-id", l.id)
+	}
+	args = append(args, "--settings", m.settingsPath(l.id))
+	if l.model != "" {
+		args = append(args, "--model", l.model)
+	}
+	if l.mode != "" {
+		args = append(args, "--permission-mode", l.mode)
+	}
+	prompt := strings.TrimSpace(strings.Join(append([]string{l.prompt}, l.images...), "\n"))
+	if prompt != "" {
+		// After "--" a prompt starting with a dash is still a prompt.
+		args = append(args, "--", prompt)
+	}
+	return args
+}
+
+// check refuses params that would not make the command line they seem to.
+func (m *Manager) check(p proto.SessionStartParams) error {
+	if p.Model != "" && (p.Model[0] == '-' || len(p.Model) > 100 || strings.IndexFunc(p.Model, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-._:/[]@", r)
+	}) >= 0) {
+		return api.Errorf(proto.CodeInvalid, "that is not a model name")
+	}
+	if p.PermissionMode != "" && !slices.Contains(permissionModes, p.PermissionMode) {
+		return api.Errorf(proto.CodeInvalid, "that is not a permission mode")
+	}
+	if len(p.Prompt) > maxPrompt || strings.ContainsRune(p.Prompt, 0) {
+		return api.Errorf(proto.CodeInvalid, "the prompt is over %d KB", maxPrompt>>10)
+	}
+	if p.Name != "" && p.Name != shorten(p.Name) {
+		return api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line", maxName)
+	}
+	for _, image := range p.Images {
+		if !m.isAttachment(image) {
+			return api.Errorf(proto.CodeInvalid, "attach images before starting")
+		}
+	}
+	return nil
+}
+
+// quote makes an argument readable as one in the preview. The command is never
+// run through a shell.
+func quote(s string) string {
+	if s != "" && !strings.ContainsAny(s, " \t\r\n\"'&|<>()$`;*?") {
+		return s
+	}
+	return strconv.Quote(s)
+}
+
+// Preview is the command Start would run. The session's id is chosen at start,
+// so it is shown as "<new>".
+func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, error) {
+	if err := m.check(p); err != nil {
+		return proto.SessionPreview{}, err
+	}
+	words := []string{"claude"}
+	for _, a := range m.args(launch{id: "<new>", model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
+		if runtime.GOOS == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
+			words = append(words, a) // quoting would double every backslash
+			continue
+		}
+		words = append(words, quote(a))
+	}
+	return proto.SessionPreview{Command: strings.Join(words, " ")}, nil
+}
+
+type versionCache struct {
+	sync.Mutex
+	exe     string
+	version string
+}
+
+// program finds claude and refuses one too old to report its state.
+func (m *Manager) program(ctx context.Context) (string, error) {
+	name := m.o.Program
+	if name == "" {
+		name = "claude"
+	}
+	exe, err := exec.LookPath(name)
+	if err != nil {
+		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH")
+	}
+	m.version.Lock()
+	defer m.version.Unlock()
+	if m.version.exe == exe && atLeast(m.version.version, minVersion) {
+		return exe, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	sysproc.NoWindow(cmd)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	version := strings.TrimSpace(string(out))
+	if version == "" {
+		m.o.Log.Printf("claude: --version: %v", err)
+		return "", api.Errorf(proto.CodeClaude, "Claude Code did not say its version")
+	}
+	if !atLeast(version, minVersion) {
+		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %d.%d.%d or later is needed",
+			shorten(version), minVersion[0], minVersion[1], minVersion[2])
+	}
+	m.version.exe, m.version.version = exe, version
+	return exe, nil
+}
+
+// atLeast reads a version as `claude --version` prints it.
+func atLeast(version string, min [3]int) bool {
+	field, _, _ := strings.Cut(version, " ")
+	parts := strings.SplitN(field, ".", 3)
+	if len(parts) != 3 {
+		return false
+	}
+	var got [3]int
+	for i, part := range parts {
+		if end := strings.IndexFunc(part, func(r rune) bool { return r < '0' || r > '9' }); end >= 0 {
+			part = part[:end]
+		}
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return false
+		}
+		got[i] = n
+	}
+	return slices.Compare(got[:], min[:]) >= 0
+}
+
+// markers say the host itself was started inside a Claude Code session, which
+// a new one must not believe about itself.
+var markers = []string{
+	"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
+	"CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_SESSION_ACCESS_TOKEN", envToken, envLaunch,
+}
+
+func environment(base []string, goos string, extra ...string) []string {
+	strip := markers
+	if goos != "windows" {
+		strip = append(slices.Clip(strip), "TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TMUX", "TMUX_PANE", "STY")
+		extra = append(extra, "TERM=xterm-256color", "COLORTERM=truecolor")
+	}
+	var env []string
+	for _, kv := range base {
+		name, _, _ := strings.Cut(kv, "=")
+		if goos == "windows" {
+			name = strings.ToUpper(name)
+		}
+		if !slices.Contains(strip, name) {
+			env = append(env, kv)
+		}
+	}
+	return append(env, extra...)
+}
+
+// run starts claude for s in a terminal. The caller holds m.mu, so that no
+// hook of the new process is read before s says which launch it is.
+func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
+	if err := m.writeSettings(s.ID); err != nil {
+		return err
+	}
+	launchID := randomHex(8)
+	t, err := m.o.Terminals.Start(term.Spec{
+		Dir:  s.Checkout,
+		Argv: append([]string{exe}, m.args(l)...),
+		Env:  environment(os.Environ(), runtime.GOOS, envToken+"="+m.hookToken, envLaunch+"="+launchID),
+		Cols: cols, Rows: rows, Title: s.Name,
+	})
+	if err != nil {
+		m.o.Log.Printf("claude: start: %v", err)
+		return &proto.Error{Code: proto.CodeClaude, Message: "Claude could not be started", Detail: err.Error()}
+	}
+	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
+	s.ExitCode, s.Tool, s.Background = nil, "", 0
+	s.agents, s.shells, s.stopped = nil, 0, false
+	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
+	go m.watch(s, t)
+	return nil
+}
+
+// Start starts a new session. With NewBranch it first makes a worktree for it,
+// which is kept if claude then fails to start.
+func (m *Manager) Start(ctx context.Context, p proto.SessionStartParams) (proto.Session, error) {
+	var none proto.Session
+	if err := m.check(p); err != nil {
+		return none, err
+	}
+	dir, err := m.o.Projects.Checkout(p.CheckoutParams)
+	if err != nil {
+		return none, err
+	}
+	exe, err := m.program(ctx)
+	if err != nil {
+		return none, err
+	}
+	if p.NewBranch != "" {
+		if dir, err = vcs.NewWorktree(ctx, dir, p.NewBranch); err != nil {
+			return none, err
+		}
+	}
+	id := newID()
+	s := &session{Session: proto.Session{
+		ID: id, ConversationID: id, ProjectID: p.ProjectID, Checkout: dir,
+		Model: p.Model, PermissionMode: p.PermissionMode, StartedBy: "user", FilesTouched: []string{},
+	}}
+	for _, name := range []string{p.Name, shorten(p.Prompt), p.NewBranch} {
+		if name != "" {
+			s.Name, s.named = name, true
+			break
+		}
+	}
+	if !s.named {
+		s.Name = "Claude"
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	err = m.run(s, exe, launch{id: id, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}, p.Cols, p.Rows)
+	if err != nil {
+		m.removeSettings(id)
+		if p.NewBranch != "" {
+			if e, ok := err.(*proto.Error); ok {
+				e.Detail += "\nThe worktree was kept at " + dir
+			}
+		}
+		return none, err
+	}
+	m.sessions = append(m.sessions, s)
+	m.save()
+	m.changed(s)
+	return s.view(), nil
+}
+
+// restart gives a claimed session a new process, resuming its conversation if
+// claude has stored one.
+func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, rows int) (proto.Session, error) {
+	release := func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		s.busy = false
+	}
+	exe, err := m.program(ctx)
+	if err != nil {
+		release()
+		return proto.Session{}, err
+	}
+	if old != nil {
+		_ = old.Close()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	defer func() { s.busy = false }()
+	l := launch{id: s.ID, model: s.Model, mode: s.PermissionMode}
+	switch {
+	case transcriptPath(s.Checkout, s.ConversationID) != "":
+		l.resume = s.ConversationID
+	case s.ConversationID != s.ID:
+		// Nothing was said since /clear; start the session over.
+		s.ConversationID = s.ID
+		if transcriptPath(s.Checkout, s.ID) != "" {
+			l.resume = s.ID
+		}
+	}
+	if err := m.run(s, exe, l, cols, rows); err != nil {
+		s.term, s.TermID, s.PID = nil, "", 0
+		s.setState(proto.StateUnknown)
+		m.changed(s)
+		return proto.Session{}, err
+	}
+	m.save()
+	m.changed(s)
+	return s.view(), nil
+}
+
+// Restart ends a session's process and starts it again.
+func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error) {
+	s, old, err := m.claim(id)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	// The client resizes the terminal once it has attached.
+	return m.restart(ctx, s, old, 0, 0)
+}
+
+// Resume opens an earlier conversation. One that already has a running session
+// returns that session.
+func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (proto.Session, error) {
+	var none proto.Session
+	if !validID(p.ConversationID) {
+		return none, api.Errorf(proto.CodeInvalid, "that is not a conversation")
+	}
+	m.mu.Lock()
+	var have *session
+	for _, s := range m.sessions {
+		if s.ConversationID == p.ConversationID && s.ProjectID == p.ProjectID {
+			have = s
+		}
+	}
+	if have != nil && have.term != nil && have.State != proto.StateExited {
+		defer m.mu.Unlock()
+		return have.view(), nil
+	}
+	m.mu.Unlock()
+	if have != nil {
+		s, old, err := m.claim(have.ID)
+		if err != nil {
+			return none, err
+		}
+		return m.restart(ctx, s, old, p.Cols, p.Rows)
+	}
+
+	found, err := m.conversation(p.ProjectID, p.ConversationID)
+	if err != nil {
+		return none, err
+	}
+	exe, err := m.program(ctx)
+	if err != nil {
+		return none, err
+	}
+	s := &session{named: true, Session: proto.Session{
+		ID: p.ConversationID, ConversationID: p.ConversationID, ProjectID: p.ProjectID,
+		Checkout: found.checkout, Name: shorten(found.title), StartedBy: "user", FilesTouched: []string{},
+	}}
+	if s.Name == "" {
+		s.Name = "Claude"
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, err := m.find(s.ID); err == nil {
+		return none, api.Errorf(proto.CodeConflict, "that conversation is already open")
+	}
+	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID}, p.Cols, p.Rows); err != nil {
+		m.removeSettings(s.ID)
+		return none, err
+	}
+	m.sessions = append(m.sessions, s)
+	m.save()
+	m.changed(s)
+	return s.view(), nil
+}

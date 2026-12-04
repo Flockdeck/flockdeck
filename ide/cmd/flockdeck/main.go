@@ -16,8 +16,11 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/internal/webui"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -49,8 +52,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return serve(ctx, args[1:], stdout, stderr)
 	case "hook":
 		// A hook that cannot reach the host exits 0 and says nothing, so
-		// Claude is never blocked. There is no receiver to reach yet.
-		_, _ = io.Copy(io.Discard, io.LimitReader(stdin, 64<<20))
+		// Claude is never blocked.
+		claude.RunHook(ctx, args[1:], stdin)
 		return 0
 	case "remote":
 		fmt.Fprintln(stderr, "flockdeck: remote access is not available in this version")
@@ -82,7 +85,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		machine = "this computer"
 	}
-	host := api.New(api.Options{Version: version, Machine: machine, Log: log.New(stderr, "flockdeck: ", log.LstdFlags)})
+	logger := log.New(stderr, "flockdeck: ", log.LstdFlags)
+	host := api.New(api.Options{Version: version, Machine: machine, Log: logger})
 	dir, err := state.Dir()
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)
@@ -94,7 +98,27 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	go files.Register(host, projects).Run(ctx)
+	terms := term.NewManager()
+	defer terms.CloseAll()
+	term.Register(host, terms, projects.Checkout)
+	vcs.Register(host, projects.Checkout)
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	sessions, err := claude.New(claude.Options{
+		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
+		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
+		Broadcast: host.Broadcast, Log: logger,
+	})
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	claude.Register(host, sessions)
 	mux := http.NewServeMux()
+	mux.Handle(claude.HookPath, sessions)
 	mux.Handle(proto.WSPath, host)
 	mux.Handle("/", webui.Handler())
 	srv := &http.Server{

@@ -202,6 +202,21 @@ type SessionPreview struct {
 	Command string `json:"command"`
 }
 
+// SessionStats is what one running session's process tree is using. CPUPercent
+// is the share of one core since the call before, absent on a first call.
+type SessionStats struct {
+	ID         string `json:"id"`
+	Processes  int    `json:"processes"`
+	Memory     int64  `json:"memory"` // resident bytes
+	CPUPercent *int   `json:"cpuPercent,omitempty"`
+}
+
+// SessionStatsList answers sessions.stats. A client asks every 2 seconds while
+// it shows the figures, and the host samples only when asked.
+type SessionStatsList struct {
+	Stats []SessionStats `json:"stats"`
+}
+
 // SessionResumeParams resumes an earlier conversation.
 type SessionResumeParams struct {
 	ProjectID      string `json:"projectId"`
@@ -237,7 +252,8 @@ type AttachImageResult struct {
 	Path   string `json:"path"`
 }
 
-// Change is one changed path. Index and Worktree are git's status letters.
+// Change is one changed path. Index and Worktree are the letters of git's
+// porcelain v2 status: "." is unchanged and "?" untracked.
 type Change struct {
 	Path     string `json:"path"`
 	From     string `json:"from,omitempty"` // earlier path of a rename
@@ -253,7 +269,8 @@ type StatusResult struct {
 	Changes  []Change `json:"changes"`
 }
 
-// DiffParams asks for the diff of one path.
+// DiffParams asks for the diff of one path: HEAD to the working tree, or with
+// Staged, HEAD to the index.
 type DiffParams struct {
 	PathParams
 	Staged bool `json:"staged"`

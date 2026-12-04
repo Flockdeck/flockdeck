@@ -48,6 +48,7 @@ var Methods = []Method{
 	owner("sessions.restart", IDParams{}, Session{}),
 	owner("sessions.end", IDParams{}, Empty{}),
 	owner("sessions.attachImage", AttachImageParams{}, AttachImageResult{}),
+	watch("sessions.stats", Empty{}, SessionStatsList{}),
 
 	watch("requests.list", nil, nil),
 	owner("requests.answer", nil, nil),
