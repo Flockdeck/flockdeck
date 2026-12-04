@@ -24,6 +24,7 @@ var Methods = []Method{
 	watch("files.tree", PathParams{}, TreeResult{}),
 	watch("files.read", PathParams{}, ReadResult{}),
 	watch("files.search", SearchParams{}, StreamResult{}),
+	watch("files.names", CheckoutParams{}, NamesResult{}),
 	owner("files.write", WriteParams{}, StreamResult{}),
 	owner("files.watch", CheckoutParams{}, Empty{}),
 	owner("files.create", CreateParams{}, Empty{}),
@@ -40,12 +41,14 @@ var Methods = []Method{
 
 	watch("sessions.list", Empty{}, SessionList{}),
 	owner("sessions.start", SessionStartParams{}, Session{}),
+	owner("sessions.preview", SessionStartParams{}, SessionPreview{}),
 	owner("sessions.resume", SessionResumeParams{}, Session{}),
 	owner("sessions.listEarlier", ProjectParams{}, EarlierList{}),
 	owner("sessions.rename", RenameParams{}, Session{}),
 	owner("sessions.restart", IDParams{}, Session{}),
 	owner("sessions.end", IDParams{}, Empty{}),
 	owner("sessions.attachImage", AttachImageParams{}, AttachImageResult{}),
+	watch("sessions.stats", Empty{}, SessionStatsList{}),
 
 	watch("requests.list", nil, nil),
 	owner("requests.answer", nil, nil),

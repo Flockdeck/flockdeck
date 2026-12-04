@@ -76,12 +76,22 @@ type Entry struct {
 	Size int64     `json:"size"`
 }
 
-// TreeResult is one directory's entries.
+// TreeResult is one directory's entries. Truncated means the directory holds
+// more than are listed.
 type TreeResult struct {
-	Entries []Entry `json:"entries"`
+	Entries   []Entry `json:"entries"`
+	Truncated bool    `json:"truncated"`
 }
 
-// ReadResult announces a file whose bytes follow on Stream.
+// NamesResult is every file of a checkout that git does not ignore.
+type NamesResult struct {
+	Paths     []string `json:"paths"`
+	Truncated bool     `json:"truncated"`
+}
+
+// ReadResult announces a file whose bytes follow on Stream. Version is the
+// lowercase hex SHA-256 of the contents, so a client that saved a file knows
+// its new version.
 type ReadResult struct {
 	Stream  uint32 `json:"stream"`
 	Version string `json:"version"`
@@ -123,7 +133,8 @@ type SearchParams struct {
 	CaseSensitive bool   `json:"caseSensitive"`
 }
 
-// SearchHit is one matching line.
+// SearchHit is one matching line. Col is the 1-based column of the first match
+// in UTF-16 units. Text is the line, or the part of a long one around the match.
 type SearchHit struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`
@@ -185,6 +196,27 @@ type SessionStartParams struct {
 	Rows           int      `json:"rows"`
 }
 
+// SessionPreview is the command line sessions.start would run for the same
+// params.
+type SessionPreview struct {
+	Command string `json:"command"`
+}
+
+// SessionStats is what one running session's process tree is using. CPUPercent
+// is the share of one core since the call before, absent on a first call.
+type SessionStats struct {
+	ID         string `json:"id"`
+	Processes  int    `json:"processes"`
+	Memory     int64  `json:"memory"` // resident bytes
+	CPUPercent *int   `json:"cpuPercent,omitempty"`
+}
+
+// SessionStatsList answers sessions.stats. A client asks every 2 seconds while
+// it shows the figures, and the host samples only when asked.
+type SessionStatsList struct {
+	Stats []SessionStats `json:"stats"`
+}
+
 // SessionResumeParams resumes an earlier conversation.
 type SessionResumeParams struct {
 	ProjectID      string `json:"projectId"`
@@ -220,7 +252,8 @@ type AttachImageResult struct {
 	Path   string `json:"path"`
 }
 
-// Change is one changed path. Index and Worktree are git's status letters.
+// Change is one changed path. Index and Worktree are the letters of git's
+// porcelain v2 status: "." is unchanged and "?" untracked.
 type Change struct {
 	Path     string `json:"path"`
 	From     string `json:"from,omitempty"` // earlier path of a rename
@@ -236,7 +269,8 @@ type StatusResult struct {
 	Changes  []Change `json:"changes"`
 }
 
-// DiffParams asks for the diff of one path.
+// DiffParams asks for the diff of one path: HEAD to the working tree, or with
+// Staged, HEAD to the index.
 type DiffParams struct {
 	PathParams
 	Staged bool `json:"staged"`

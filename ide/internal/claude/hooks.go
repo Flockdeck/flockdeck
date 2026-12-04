@@ -1,0 +1,267 @@
+package claude
+
+import (
+	"bytes"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"flag"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// The environment a session's hooks inherit.
+const (
+	envToken  = "FLOCKDECK_HOOK_TOKEN"
+	envLaunch = "FLOCKDECK_LAUNCH"
+)
+
+// HookPath is where the host serves the receiver.
+const HookPath = "/hook"
+
+const (
+	maxPayload = 64 << 20
+	maxString  = 4 << 10
+	maxTouched = 500
+)
+
+// Event is what is read of a hook's payload.
+type Event struct {
+	Name           string `json:"hook_event_name"`
+	SessionID      string `json:"session_id"`
+	Source         string `json:"source"`
+	Trigger        string `json:"trigger"`
+	Prompt         string `json:"prompt"`
+	ToolName       string `json:"tool_name"`
+	ToolInput      input  `json:"tool_input"`
+	Notification   string `json:"notification_type"`
+	Interrupted    bool   `json:"is_interrupt"`
+	AgentID        string `json:"agent_id"`
+	BackgroundTask []struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	} `json:"background_tasks"`
+}
+
+// input is the part of a tool's input that is kept: the file it touched.
+type input struct {
+	FilePath     string `json:"file_path"`
+	NotebookPath string `json:"notebook_path"`
+}
+
+func capped(s string) string {
+	if len(s) <= maxString {
+		return s
+	}
+	n := maxString
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// parse reads a payload and keeps only capped strings of it.
+func parse(payload []byte) (Event, error) {
+	var e Event
+	if err := json.Unmarshal(payload, &e); err != nil {
+		return e, err
+	}
+	for _, s := range []*string{&e.Name, &e.SessionID, &e.Source, &e.Trigger, &e.Prompt, &e.ToolName,
+		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID} {
+		*s = capped(*s)
+	}
+	return e, nil
+}
+
+func waitKind(tool string) proto.WaitKind {
+	switch tool {
+	case "AskUserQuestion":
+		return proto.WaitQuestion
+	case "ExitPlanMode":
+		return proto.WaitPlan
+	}
+	return proto.WaitPermission
+}
+
+// Apply updates a session from a hook event of its launch. An event of an
+// earlier launch, or of no session, is dropped.
+func (m *Manager) Apply(sessionID, launchID string, e Event) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(sessionID)
+	if err != nil || launchID == "" || s.LaunchID != launchID || s.State == proto.StateExited {
+		return
+	}
+	before := s.view()
+	wait := func(kind proto.WaitKind, tool string) {
+		s.setState(proto.StateWaiting)
+		s.WaitingFor, s.Tool = kind, tool
+	}
+	working := func(tool string) {
+		s.setState(proto.StateWorking)
+		s.Tool, s.stopped = tool, false
+	}
+	rest := func(state proto.SessionState) {
+		s.setState(state)
+		s.Tool = ""
+	}
+
+	switch e.Name {
+	case "SessionStart":
+		// It also follows a compaction, which may be in the middle of a turn.
+		if e.Source != "compact" {
+			rest(proto.StateIdle)
+		}
+		if validID(e.SessionID) {
+			s.ConversationID = e.SessionID
+		}
+	case "UserPromptSubmit":
+		working("")
+		if !s.named && shorten(e.Prompt) != "" {
+			s.Name, s.named = shorten(e.Prompt), true
+		}
+	case "PreToolUse":
+		switch kind := waitKind(e.ToolName); kind {
+		case proto.WaitPermission:
+			working(e.ToolName)
+		default:
+			wait(kind, e.ToolName)
+		}
+	case "PermissionRequest":
+		wait(waitKind(e.ToolName), e.ToolName)
+	case "Notification":
+		// Only confirms a wait; idle_prompt changes nothing.
+		if e.Notification == "permission_prompt" && s.State != proto.StateWaiting {
+			wait(waitKind(s.Tool), s.Tool)
+		}
+	case "PostToolUse":
+		working("")
+		switch e.ToolName {
+		case "Edit", "Write", "MultiEdit", "NotebookEdit":
+			s.touch(e.ToolInput.FilePath)
+			s.touch(e.ToolInput.NotebookPath)
+		}
+	case "PostToolUseFailure":
+		if e.Interrupted {
+			rest(proto.StateIdle)
+		} else {
+			working("")
+		}
+	case "PermissionDenied":
+		working("")
+	case "Stop", "StopFailure":
+		s.stopped = true
+		s.stopBackground(e)
+		if s.Background == 0 {
+			rest(proto.StateFinished)
+		} else {
+			rest(proto.StateIdle)
+		}
+	case "SubagentStart", "SubagentStop":
+		s.subagent(e)
+		// The last piece of background work of a finished turn.
+		if s.stopped && s.State == proto.StateIdle && s.Background == 0 {
+			rest(proto.StateFinished)
+		}
+	case "PreCompact":
+		if e.Trigger == "manual" {
+			working("")
+		}
+	case "PostCompact":
+		if e.Trigger == "manual" {
+			rest(proto.StateIdle)
+		}
+	default:
+		// SessionEnd among them: only the process exiting means exited.
+		return
+	}
+	after := s.view()
+	if after.ConversationID != before.ConversationID || after.Name != before.Name ||
+		len(after.FilesTouched) != len(before.FilesTouched) {
+		m.save()
+	}
+	if !same(before, after) {
+		m.changed(s)
+	}
+}
+
+func same(a, b proto.Session) bool {
+	return a.State == b.State && a.WaitingFor == b.WaitingFor && a.Tool == b.Tool && a.Name == b.Name &&
+		a.Background == b.Background && a.ConversationID == b.ConversationID &&
+		len(a.FilesTouched) == len(b.FilesTouched)
+}
+
+// touch records a file a tool changed, relative to the checkout when inside.
+func (s *session) touch(path string) {
+	if path == "" {
+		return
+	}
+	if rel, err := filepath.Rel(s.Checkout, path); err == nil && filepath.IsLocal(rel) {
+		path = rel
+	}
+	path = filepath.ToSlash(path)
+	if len(s.FilesTouched) < maxTouched && !slices.Contains(s.FilesTouched, path) {
+		s.FilesTouched = append(s.FilesTouched, path)
+	}
+}
+
+// ServeHTTP receives events posted by `flockdeck hook`.
+func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if r.Method != http.MethodPost || subtle.ConstantTimeCompare([]byte(token), []byte(m.hookToken)) != 1 {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPayload))
+	if err != nil {
+		http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+		return
+	}
+	e, err := parse(body)
+	if err != nil {
+		http.Error(w, "bad payload", http.StatusBadRequest)
+		return
+	}
+	m.Apply(r.URL.Query().Get("session"), r.Header.Get("Flockdeck-Launch"), e)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// RunHook is the `flockdeck hook` command: it hands the event on stdin to the
+// host. It always succeeds and says nothing, so that Claude is never blocked by
+// a host that has gone.
+func RunHook(ctx context.Context, args []string, stdin io.Reader) {
+	var payload []byte
+	if stdin != nil {
+		// Read even when nothing will be sent, so claude's write is not cut.
+		payload, _ = io.ReadAll(io.LimitReader(stdin, maxPayload))
+	}
+	fs := flag.NewFlagSet("hook", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	endpoint := fs.String("endpoint", "", "")
+	id := fs.String("session", "", "")
+	token, launchID := os.Getenv(envToken), os.Getenv(envLaunch)
+	if fs.Parse(args) != nil || !validID(*id) || token == "" || !strings.HasPrefix(*endpoint, "http://127.0.0.1:") && !strings.HasPrefix(*endpoint, "http://[::1]:") {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, *endpoint+"?session="+*id, bytes.NewReader(payload))
+	if err != nil {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Flockdeck-Launch", launchID)
+	// No proxy: the token must not leave this computer.
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	if res, err := client.Do(req); err == nil {
+		res.Body.Close()
+	}
+}

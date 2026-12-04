@@ -16,6 +16,11 @@ export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
 export const TermReplaySize = 524288;
 
+export const WSPath = "/ws";
+export const Subprotocol = "flockdeck.v1";
+export const TokenProtocolPrefix = "token.";
+export const TokenFragment = "token";
+
 export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal";
 export type Role = "owner" | "watch";
 export type SessionState = "starting" | "working" | "waiting" | "idle" | "finished" | "unknown" | "exited";
@@ -182,6 +187,11 @@ export interface MoveParams extends PathParams {
   to: string;
 }
 
+export interface NamesResult {
+  paths: string[];
+  truncated: boolean;
+}
+
 export interface Notification {
   event: string;
   data?: unknown;
@@ -301,6 +311,10 @@ export interface SessionList {
   sessions: Session[];
 }
 
+export interface SessionPreview {
+  command: string;
+}
+
 export interface SessionResumeParams {
   projectId: string;
   conversationId: string;
@@ -317,6 +331,17 @@ export interface SessionStartParams extends CheckoutParams {
   images?: string[];
   cols: number;
   rows: number;
+}
+
+export interface SessionStats {
+  id: string;
+  processes: number;
+  memory: number;
+  cpuPercent?: number;
+}
+
+export interface SessionStatsList {
+  stats: SessionStats[];
 }
 
 export interface StatusResult {
@@ -359,6 +384,7 @@ export interface Terminal {
 
 export interface TreeResult {
   entries: Entry[];
+  truncated: boolean;
 }
 
 export interface WriteParams extends PathParams {
@@ -375,6 +401,7 @@ export interface Methods {
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
+  "files.names": { params: CheckoutParams; result: NamesResult };
   "files.write": { params: WriteParams; result: StreamResult };
   "files.watch": { params: CheckoutParams; result: Empty };
   "files.create": { params: CreateParams; result: Empty };
@@ -389,12 +416,14 @@ export interface Methods {
   "term.close": { params: IDParams; result: Empty };
   "sessions.list": { params: Empty; result: SessionList };
   "sessions.start": { params: SessionStartParams; result: Session };
+  "sessions.preview": { params: SessionStartParams; result: SessionPreview };
   "sessions.resume": { params: SessionResumeParams; result: Session };
   "sessions.listEarlier": { params: ProjectParams; result: EarlierList };
   "sessions.rename": { params: RenameParams; result: Session };
   "sessions.restart": { params: IDParams; result: Session };
   "sessions.end": { params: IDParams; result: Empty };
   "sessions.attachImage": { params: AttachImageParams; result: AttachImageResult };
+  "sessions.stats": { params: Empty; result: SessionStatsList };
   "requests.list": { params: unknown; result: unknown };
   "requests.answer": { params: unknown; result: unknown };
   "vcs.status": { params: CheckoutParams; result: StatusResult };
@@ -467,6 +496,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",
+  "files.names": "watch",
   "files.write": "owner",
   "files.watch": "owner",
   "files.create": "owner",
@@ -481,12 +511,14 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "term.close": "owner",
   "sessions.list": "watch",
   "sessions.start": "owner",
+  "sessions.preview": "owner",
   "sessions.resume": "owner",
   "sessions.listEarlier": "owner",
   "sessions.rename": "owner",
   "sessions.restart": "owner",
   "sessions.end": "owner",
   "sessions.attachImage": "owner",
+  "sessions.stats": "watch",
   "requests.list": "watch",
   "requests.answer": "owner",
   "vcs.status": "watch",

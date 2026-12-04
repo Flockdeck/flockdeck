@@ -1,0 +1,372 @@
+package files
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+func put(t *testing.T, dir, name, body string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func get(t *testing.T, dir, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func wantCode(t *testing.T, err error, code proto.Code) {
+	t.Helper()
+	var e *proto.Error
+	if !errors.As(err, &e) || e.Code != code {
+		t.Errorf("error %v, want code %s", err, code)
+	}
+}
+
+func TestSaveRefusesAChangedFile(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.txt", "one")
+	_, v, err := Read(dir, "a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, "a.txt", v, []byte("two")); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, Write(dir, "a.txt", v, []byte("three")), proto.CodeConflict)
+	wantCode(t, Write(dir, "a.txt", "", []byte("three")), proto.CodeConflict)
+	wantCode(t, Write(dir, "gone.txt", v, []byte("three")), proto.CodeConflict)
+	if got := get(t, dir, "a.txt"); got != "two" {
+		t.Errorf("file holds %q", got)
+	}
+	if err := Write(dir, "new.txt", "", []byte("n")); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := Tree(dir, ""); err != nil || len(res.Entries) != 2 {
+		t.Errorf("a temporary file was left: %v %v", res.Entries, err)
+	}
+	wantCode(t, Write(dir, "big", "", make([]byte, proto.MaxFileSize+1)), proto.CodeTooLarge)
+}
+
+func TestPathsCannotLeaveTheCheckout(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "project")
+	put(t, base, "secret.txt", "s")
+	put(t, dir, "a.txt", "a")
+	put(t, dir, ".git/config", "c")
+	bad := []string{"../secret.txt", "a/../../secret.txt", "/etc/passwd", `..\secret.txt`, "x\x00y"}
+	if runtime.GOOS == "windows" {
+		bad = append(bad, "C:/Windows/win.ini", "a.txt:stream", "NUL")
+	}
+	for _, p := range bad {
+		if _, _, err := Read(dir, p); err == nil {
+			t.Errorf("read %q", p)
+		}
+		if err := Write(dir, p, "", []byte("x")); err == nil {
+			t.Errorf("wrote %q", p)
+		}
+		if err := Delete(dir, p); err == nil {
+			t.Errorf("deleted %q", p)
+		}
+		if err := Rename(dir, "a.txt", p); err == nil {
+			t.Errorf("renamed to %q", p)
+		}
+	}
+	for _, p := range []string{"", ".", ".git", ".git/config", ".GIT/config", ".git./config", "sub/.git"} {
+		wantCode(t, Delete(dir, p), proto.CodeInvalid)
+		wantCode(t, Create(dir, p, proto.KindFile), proto.CodeInvalid)
+	}
+	if get(t, base, "secret.txt") != "s" || get(t, dir, ".git/config") != "c" {
+		t.Error("something outside was changed")
+	}
+}
+
+func TestLinksCannotLeaveTheCheckout(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "project")
+	put(t, base, "outside/secret.txt", "s")
+	put(t, dir, "a.txt", "a")
+	link := filepath.Join(dir, "out")
+	target := filepath.Join(base, "outside")
+	// A junction needs no privilege on Windows, where a symlink may.
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v %s", err, out)
+		}
+	} else if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Read(dir, "out/secret.txt"); err == nil {
+		t.Error("read through the link")
+	}
+	if _, err := Tree(dir, "out"); err == nil {
+		t.Error("listed through the link")
+	}
+	if err := Write(dir, "out/new.txt", "", []byte("x")); err == nil {
+		t.Error("wrote through the link")
+	}
+	if err := Delete(dir, "out/secret.txt"); err == nil {
+		t.Error("deleted through the link")
+	}
+	if err := Delete(dir, "out"); err != nil {
+		t.Errorf("deleting the link itself: %v", err)
+	}
+	if get(t, base, "outside/secret.txt") != "s" {
+		t.Error("the file outside was changed")
+	}
+}
+
+func TestSaveThroughALinkInsideKeepsTheLink(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "real.txt", "one")
+	if err := os.Symlink("real.txt", filepath.Join(dir, "link.txt")); err != nil {
+		t.Skip("no permission to make symlinks here")
+	}
+	_, v, err := Read(dir, "link.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(dir, "link.txt", v, []byte("two")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(filepath.Join(dir, "link.txt")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced")
+	}
+	if get(t, dir, "real.txt") != "two" {
+		t.Error("the target was not saved")
+	}
+}
+
+func TestATreeOfTenThousandFiles(t *testing.T) {
+	dir := t.TempDir()
+	for i := range 10000 {
+		put(t, dir, fmt.Sprintf("file%05d.txt", i), "")
+	}
+	put(t, dir, "zdir/x", "")
+	res, err := Tree(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 10001 || res.Truncated {
+		t.Fatalf("%d entries, truncated %v", len(res.Entries), res.Truncated)
+	}
+	if res.Entries[0].Name != "zdir" || res.Entries[1].Name != "file00000.txt" {
+		t.Errorf("order: %s, %s", res.Entries[0].Name, res.Entries[1].Name)
+	}
+	if b, _ := json.Marshal(res); len(b) > proto.MaxControl-128 {
+		t.Errorf("%d bytes does not fit a response", len(b))
+	}
+}
+
+func TestCreateRenameDelete(t *testing.T) {
+	dir := t.TempDir()
+	if err := Create(dir, "d", proto.KindDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(dir, "d/a.txt", proto.KindFile); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, Create(dir, "d/a.txt", proto.KindFile), proto.CodeConflict)
+	wantCode(t, Create(dir, "no/a.txt", proto.KindFile), proto.CodeNotFound)
+	put(t, dir, "d/b.txt", "b")
+	wantCode(t, Rename(dir, "d/a.txt", "d/b.txt"), proto.CodeConflict)
+	wantCode(t, Rename(dir, "d/none", "d/c"), proto.CodeNotFound)
+	if err := Rename(dir, "d/b.txt", "d/B.txt"); err != nil {
+		t.Fatalf("change of case: %v", err)
+	}
+	if err := Delete(dir, "d"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, Delete(dir, "d"), proto.CodeNotFound)
+}
+
+func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
+	state, root := t.TempDir(), t.TempDir()
+	put(t, state, "config.json", `{"theme":"dark"}`)
+	p, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.Open("relative")
+	wantCode(t, err, proto.CodeInvalid)
+	_, err = p.Open(filepath.Join(root, "none"))
+	wantCode(t, err, proto.CodeNotFound)
+	a, err := p.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := p.Open(root + string(filepath.Separator))
+	if err != nil || again.ID != a.ID {
+		t.Errorf("opened twice: %v %v", again, err)
+	}
+	if _, err := p.Rename(a.ID, " shop "); err != nil {
+		t.Fatal(err)
+	}
+	p, err = OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := p.List(); len(l) != 1 || l[0].Name != "shop" || l[0].ID != a.ID {
+		t.Fatalf("after restart: %+v", l)
+	}
+	if !strings.Contains(get(t, state, "config.json"), `"theme": "dark"`) {
+		t.Error("another setting was lost")
+	}
+	_, err = p.Checkout(proto.CheckoutParams{ProjectID: a.ID, Checkout: state})
+	wantCode(t, err, proto.CodeNotFound)
+	if err := p.Close(a.ID); err != nil || len(p.List()) != 0 {
+		t.Errorf("close: %v", err)
+	}
+	put(t, state, "config.json", `{`)
+	if _, err := OpenProjects(state); err == nil {
+		t.Error("a damaged config was read as empty")
+	}
+}
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+}
+
+func hits(t *testing.T, out []byte) []string {
+	t.Helper()
+	var got []string
+	for _, line := range bytes.Split(bytes.TrimSpace(out), []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		var h proto.SearchHit
+		if err := json.Unmarshal(line, &h); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s:%d:%d", h.Path, h.Line, h.Col))
+	}
+	return got
+}
+
+func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	put(t, dir, ".gitignore", "build/\n")
+	put(t, dir, "src/a.txt", "x\né𐐷 Needle here needle\n")
+	put(t, dir, "build/b.txt", "needle")
+	put(t, dir, "bin", "needle\x00")
+	var out bytes.Buffer
+	if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+		t.Fatal(err)
+	}
+	// é is one UTF-16 unit and 𐐷 two, then a space.
+	if got := hits(t, out.Bytes()); !slices.Equal(got, []string{"src/a.txt:2:5"}) {
+		t.Errorf("hits %v", got)
+	}
+	out.Reset()
+	if err := Search(context.Background(), dir, "needle", true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := hits(t, out.Bytes()); !slices.Equal(got, []string{"src/a.txt:2:17"}) {
+		t.Errorf("case sensitive hits %v", got)
+	}
+	names, err := Names(context.Background(), dir)
+	if err != nil || !slices.Equal(names.Paths, []string{".gitignore", "bin", "src/a.txt"}) {
+		t.Errorf("names %v %v", names.Paths, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Search(ctx, dir, "needle", false, &out); err == nil {
+		t.Error("a cancelled search ran")
+	}
+}
+
+type cancelling struct {
+	n      int
+	cancel context.CancelFunc
+}
+
+func (c *cancelling) Write(p []byte) (int, error) {
+	c.n++
+	c.cancel()
+	return len(p), nil
+}
+
+func TestSearchStopsAtTheCapAndOnCancel(t *testing.T) {
+	dir := t.TempDir() // not a git folder
+	put(t, dir, "a", strings.Repeat("needle\n", proto.MaxSearchResults+5))
+	put(t, dir, "b", "needle\n")
+	put(t, dir, "node_modules/c", "needle\n")
+	var out bytes.Buffer
+	if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(hits(t, out.Bytes())); n != proto.MaxSearchResults {
+		t.Errorf("%d hits", n)
+	}
+	put(t, dir, "a", "needle\n")
+	ctx, cancel := context.WithCancel(context.Background())
+	w := &cancelling{cancel: cancel}
+	if err := Search(ctx, dir, "needle", false, w); !errors.Is(err, context.Canceled) || w.n != 1 {
+		t.Errorf("after cancel: %v, %d hits", err, w.n)
+	}
+}
+
+func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.txt", "a")
+	put(t, dir, "seen/b.txt", "b")
+	put(t, dir, "unseen/c.txt", "c")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir)
+	w.Seen(c, "seen")
+	w.Poll()
+	if len(got) != 0 {
+		t.Fatalf("nothing changed, got %v", got)
+	}
+	put(t, dir, "a.txt", "changed")
+	put(t, dir, "seen/new.txt", "n")
+	put(t, dir, "unseen/c.txt", "changed")
+	if err := os.Remove(filepath.Join(dir, "seen", "b.txt")); err != nil {
+		t.Fatal(err)
+	}
+	w.Poll()
+	slices.Sort(got)
+	if want := []string{"a.txt", "seen/b.txt", "seen/new.txt"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	got = nil
+	w.Forget("p")
+	put(t, dir, "a.txt", "again, longer")
+	w.Poll()
+	if len(got) != 0 {
+		t.Errorf("after closing: %v", got)
+	}
+}
