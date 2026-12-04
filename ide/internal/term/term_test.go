@@ -112,7 +112,7 @@ func TestInputAndResize(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		line = "set /a 6*7*1000\r"
 	}
-	if _, err := tm.Write([]byte(line)); err != nil {
+	if err := tm.Input([]byte(line)); err != nil {
 		t.Fatal(err)
 	}
 	readUntil(t, r, regexp.MustCompile("got-42|42000"))

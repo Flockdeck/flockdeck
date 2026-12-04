@@ -63,6 +63,11 @@ type Term struct {
 	released   bool
 
 	closeOnce sync.Once
+
+	// Typing queued by Input, written by one goroutine while there is some.
+	inMu    sync.Mutex
+	queued  []byte
+	writing bool
 }
 
 func clampSize(cols, rows int) (int, int) {
@@ -230,6 +235,45 @@ func (t *Term) Write(p []byte) (int, error) {
 		return n, t.gone()
 	}
 	return n, nil
+}
+
+// maxInput is the most typing held for a process that is not reading.
+const maxInput = 1 << 20
+
+// Input types into the terminal without waiting for the process to read: what
+// it has not taken is written in order behind the caller's back.
+func (t *Term) Input(p []byte) error {
+	select {
+	case <-t.reaped:
+		return t.gone()
+	default:
+	}
+	t.inMu.Lock()
+	defer t.inMu.Unlock()
+	if len(t.queued)+len(p) > maxInput {
+		return &proto.Error{Code: proto.CodeTooLarge, Message: t.title + " is not reading what is typed"}
+	}
+	t.queued = append(t.queued, p...)
+	if !t.writing {
+		t.writing = true
+		go t.drain()
+	}
+	return nil
+}
+
+func (t *Term) drain() {
+	for {
+		t.inMu.Lock()
+		p := t.queued
+		t.queued = nil
+		t.writing = len(p) > 0
+		t.inMu.Unlock()
+		if len(p) == 0 {
+			return
+		}
+		// A failure means the process has gone; Close releases a blocked write.
+		_, _ = t.Write(p)
+	}
 }
 
 // Resize sets the terminal's size. It does nothing once the process has ended.
