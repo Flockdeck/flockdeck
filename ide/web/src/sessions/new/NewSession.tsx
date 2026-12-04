@@ -1,0 +1,198 @@
+// d-new and x-new-errors: the form that starts a session. Role and "Start a
+// team instead" are milestone 4 and are not shown.
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
+import { Banner, Button, Input, Segmented, Select, TextArea } from "../../controls/index.ts";
+import { useApp, useAppState } from "../../app/ctx.ts";
+import { closeTab, openTab } from "../../app/layout.ts";
+import { HostError } from "../../net/transport.ts";
+import { upload } from "../actions.ts";
+import { branchError, imageTypes } from "../model.ts";
+
+const models = [
+  { value: "", label: "Claude's own default" },
+  { value: "opus", label: "opus" },
+  { value: "sonnet", label: "sonnet" },
+  { value: "haiku", label: "haiku" },
+];
+const modes = [
+  { value: "", label: "Your setting" },
+  { value: "default", label: "default" },
+  { value: "acceptEdits", label: "acceptEdits" },
+  { value: "plan", label: "plan" },
+];
+
+export function NewSession(p: { checkout?: string | undefined }) {
+  const app = useApp();
+  const { projectId, checkout, status } = useAppState();
+  const git = typeof status === "object";
+  const [where, setWhere] = useState<"worktree" | "shared">("worktree");
+  const [branch, setBranch] = useState("");
+  const [branches, setBranches] = useState<string[]>([]);
+  const [name, setName] = useState("");
+  const [model, setModel] = useState("");
+  const [mode, setMode] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [images, setImages] = useState<{ name: string; path: string }[]>([]);
+  const [imageProblem, setImageProblem] = useState<string>();
+  const [command, setCommand] = useState<string>();
+  const [starting, setStarting] = useState(false);
+  const [failure, setFailure] = useState<HostError>();
+  const [showOutput, setShowOutput] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const worktree = git && where === "worktree" && !p.checkout;
+
+  useEffect(() => {
+    if (!projectId || app.readOnly) return;
+    app.transport.call("vcs.branches", { projectId }).then(
+      (r) => setBranches(r.branches),
+      () => setBranches([]),
+    );
+  }, [projectId]);
+
+  const params = (): SessionStartParams => ({
+    projectId: projectId!,
+    checkout: p.checkout ?? checkout,
+    name: name || undefined,
+    prompt: prompt || undefined,
+    model: model || undefined,
+    permissionMode: mode || undefined,
+    newBranch: worktree ? branch : undefined,
+    images: images.length ? images.map((i) => i.path) : undefined,
+    cols: 80,
+    rows: 24,
+  });
+
+  // The host builds the command, so what is shown is what runs.
+  // sessions.preview is newer than this branch's copy of proto.ts.
+  useEffect(() => {
+    if (!projectId || app.readOnly) return;
+    let current = true;
+    const t = setTimeout(() => {
+      const call = app.transport.call as unknown as (m: string, p: SessionStartParams) => Promise<{ command: string }>;
+      call("sessions.preview", params()).then(
+        (r) => current && setCommand(r.command),
+        () => current && setCommand(undefined),
+      );
+    }, 300);
+    return () => {
+      current = false;
+      clearTimeout(t);
+    };
+  }, [projectId, name, prompt, model, mode, worktree, branch, images]);
+
+  const bad = worktree ? branchError(branch, branches) : undefined;
+  const why = app.readOnly ? "Not available while read only" : bad;
+
+  const start = async () => {
+    if (why || starting) return;
+    setStarting(true);
+    setFailure(undefined);
+    try {
+      const s = await app.transport.call("sessions.start", params());
+      await app.loadSessions();
+      const layout = closeTab(app.state.layout, "newSession");
+      app.setLayout(openTab(layout, { kind: "session", sessionId: s.id }));
+    } catch (e) {
+      const err = e as HostError;
+      // A failed launch keeps the worktree; its output names it.
+      setFailure(err);
+      setStarting(false);
+    }
+  };
+
+  const attach = async (files: FileList) => {
+    setImageProblem(undefined);
+    for (const f of files) {
+      try {
+        const path = await upload(app, projectId!, f);
+        setImages((list) => [...list, { name: f.name, path }]);
+      } catch (e) {
+        setImageProblem((e as Error).message);
+      }
+    }
+  };
+
+  return (
+    <form
+      class="page new-session"
+      onSubmit={(e) => (e.preventDefault(), void start())}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          void start();
+        }
+      }}
+    >
+      {failure && (
+        <Banner tone="error" title={failure.code === "claude" ? "Claude did not start" : "The session did not start"}>
+          <span>{failure.message}</span>
+          {failure.detail && (
+            <Button small variant="link" onClick={() => setShowOutput(!showOutput)}>
+              {showOutput ? "Hide output" : "Show output"}
+            </Button>
+          )}
+          {showOutput && <pre class="output">{failure.detail}</pre>}
+        </Banner>
+      )}
+      {git && !p.checkout && (
+        <div class="field">
+          <span class="field-label">Directory</span>
+          <Segmented
+            label="Directory"
+            value={where}
+            onChange={setWhere}
+            options={[
+              { value: "worktree", label: "New worktree" },
+              { value: "shared", label: `${app.project?.name} (shared)` },
+            ]}
+          />
+          <span class="muted">
+            {where === "worktree" ? "Its own branch and files, so agents do not overwrite each other." : "Works in the folder you have open."}
+          </span>
+        </div>
+      )}
+      {worktree && <Input label="Branch" value={branch} onInput={setBranch} error={branch ? bad : undefined} />}
+      <Input label="Name" value={name} onInput={setName} />
+      <Select label="Model" value={model} options={models} onInput={setModel} />
+      <Select label="Permission mode" value={mode} options={modes} onInput={setMode} />
+      <TextArea label="First message" value={prompt} onInput={setPrompt} />
+      <div class="actions">
+        <Button small onClick={() => picker.current?.click()}>
+          Attach image
+        </Button>
+        {images.map((i) => (
+          <span class="attachment" key={i.path}>
+            {i.name}
+            <button type="button" class="icon-btn" aria-label={"Remove " + i.name} onClick={() => setImages(images.filter((x) => x !== i))}>
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          multiple
+          accept={imageTypes.join(",")}
+          onChange={(e) => {
+            if (e.currentTarget.files) void attach(e.currentTarget.files);
+          }}
+        />
+      </div>
+      {imageProblem && <span class="field-error">{imageProblem}</span>}
+      {command && (
+        <div class="field">
+          <span class="field-label">Runs</span>
+          <pre class="runs">{command}</pre>
+        </div>
+      )}
+      <div class="actions">
+        <button type="submit" class="btn btn-primary" disabled={starting || why !== undefined}>
+          {starting ? "Starting..." : "Start session"}
+        </button>
+        {why && <span class="muted">{why}</span>}
+      </div>
+    </form>
+  );
+}
