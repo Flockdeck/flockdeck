@@ -76,22 +76,38 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	dir, err := state.Dir()
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	// Held before anything is read from the state directory, and let go after
+	// everything else has stopped.
+	release, err := state.LockHost(dir)
+	if errors.Is(err, state.ErrHostRunning) {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		if info, err := state.ReadHost(dir); err == nil {
+			fmt.Fprintf(stderr, "flockdeck: it is at %s\n", pageURL(info.Addr, info.Token))
+		}
+		return 1
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	defer release()
 	ln, err := listenLoopback(*addr)
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
+	defer ln.Close()
 	machine, err := os.Hostname()
 	if err != nil {
 		machine = "this computer"
 	}
 	logger := log.New(stderr, "flockdeck: ", log.LstdFlags)
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger})
-	dir, err := state.Dir()
-	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1
-	}
 	projects, err := files.OpenProjects(dir)
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)
@@ -129,9 +145,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
-	// The token goes in the fragment, which the browser never sends in a
-	// request.
-	fmt.Fprintf(stdout, "Flockdeck is at http://%s/#%s=%s\n", ln.Addr(), proto.TokenFragment, host.Token())
+	if err := state.WriteHost(dir, state.HostInfo{Addr: ln.Addr().String(), Port: ln.Addr().(*net.TCPAddr).Port, Token: host.Token()}); err != nil {
+		srv.Close()
+		<-done
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Flockdeck is at %s\n", pageURL(ln.Addr().String(), host.Token()))
 	select {
 	case err = <-done:
 	case <-ctx.Done():
@@ -145,6 +165,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// pageURL is the address to open. The token goes in the fragment, which the
+// browser never sends in a request.
+func pageURL(addr, token string) string {
+	return fmt.Sprintf("http://%s/#%s=%s", addr, proto.TokenFragment, token)
 }
 
 // listenLoopback refuses any address that another machine could reach. The
