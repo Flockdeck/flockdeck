@@ -110,9 +110,7 @@ export function CommandBox() {
 
   useEffect(() => {
     if (!projectId) return;
-    // files.names is newer than this branch's copy of proto.ts.
-    const call = app.transport.call as unknown as (m: string, p: object) => Promise<{ paths: string[] }>;
-    call("files.names", { projectId, checkout }).then(
+    app.transport.call("files.names", { projectId, checkout }).then(
       (r) => setFiles(r.paths),
       (e: Error) => setFileError(e.message),
     );

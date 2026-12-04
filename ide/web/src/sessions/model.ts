@@ -1,5 +1,5 @@
 // What a session list says about sessions.
-import type { Session } from "../../../proto/ts/proto.ts";
+import type { Session, SessionStats } from "../../../proto/ts/proto.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
@@ -33,14 +33,7 @@ export function stateLine(s: Session): string {
   }
 }
 
-export interface Stats {
-  id: string;
-  processes: number;
-  /** Bytes. */
-  memory: number;
-  /** Missing until there are two samples to compare. */
-  cpuPercent?: number;
-}
+export type Stats = SessionStats;
 
 export function processLine(s: Stats): string {
   const cpu = s.cpuPercent === undefined ? "" : `CPU ${Math.round(s.cpuPercent)}%, `;

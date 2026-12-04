@@ -17,11 +17,14 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		if err != nil {
 			return proto.Terminal{}, err
 		}
-		t, err := m.Start(Spec{Dir: dir, Cols: p.Cols, Rows: p.Rows})
+		t, err := m.Start(Spec{Dir: dir, Cols: p.Cols, Rows: p.Rows, Project: p.ProjectID})
 		if err != nil {
 			return proto.Terminal{}, err
 		}
 		return t.Info(), nil
+	}))
+	srv.Handle("term.list", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.TermList, error) {
+		return proto.TermList{Terminals: m.Shells(p.ProjectID)}, nil
 	}))
 	srv.Handle("term.attach", api.Func(func(ctx context.Context, c *api.Conn, p proto.IDParams) (proto.TermAttachResult, error) {
 		var res proto.TermAttachResult

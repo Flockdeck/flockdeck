@@ -1,8 +1,10 @@
 package term
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
+	"slices"
 	"sync"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -13,6 +15,7 @@ type Manager struct {
 	mu     sync.Mutex
 	terms  map[string]*Term
 	closed bool
+	seq    uint64
 }
 
 // NewManager returns an empty Manager.
@@ -37,9 +40,30 @@ func (m *Manager) Start(spec Spec) (*Term, error) {
 		return nil, &proto.Error{Code: proto.CodeUnavailable, Message: "the host is shutting down"}
 	}
 	t.owner = m
+	m.seq++
+	t.seq = m.seq
 	m.terms[t.id] = t
 	m.mu.Unlock()
 	return t, nil
+}
+
+// Shells returns the shells of the project, oldest first, including those whose
+// process has ended and that are not closed yet.
+func (m *Manager) Shells(project string) []proto.Terminal {
+	m.mu.Lock()
+	var found []*Term
+	for _, t := range m.terms {
+		if project != "" && t.project == project {
+			found = append(found, t)
+		}
+	}
+	m.mu.Unlock()
+	slices.SortFunc(found, func(a, b *Term) int { return cmp.Compare(a.seq, b.seq) })
+	out := make([]proto.Terminal, 0, len(found))
+	for _, t := range found {
+		out = append(out, t.Info())
+	}
+	return out
 }
 
 // Get returns the terminal with the id, or a not_found error.

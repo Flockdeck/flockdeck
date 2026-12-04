@@ -102,10 +102,8 @@ function useStats(): Stats[] | undefined {
   useEffect(() => {
     if (!connected) return;
     let current = true;
-    // sessions.stats is newer than this branch's copy of proto.ts.
-    const call = app.transport.call as unknown as (m: string, p: object) => Promise<{ stats: Stats[] }>;
     const read = () =>
-      void call("sessions.stats", {}).then(
+      void app.transport.call("sessions.stats", {}).then(
         (r) => current && setStats(r.stats),
         () => current && setStats(undefined),
       );

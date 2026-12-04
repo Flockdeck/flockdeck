@@ -94,7 +94,19 @@ func TestMethodsOverAConnection(t *testing.T) {
 	}
 	call("hello", proto.HelloParams{Major: proto.Major}, nil)
 	var term proto.Terminal
-	call("term.open", proto.TermOpenParams{Cols: 90, Rows: 20}, &term)
+	// A terminal nobody opened as a shell, as a session's is, is not listed.
+	other, err := m.Start(Spec{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	project := proto.ProjectParams{ProjectID: "p1"}
+	call("term.open", proto.TermOpenParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p1"}, Cols: 90, Rows: 20}, &term)
+	var list proto.TermList
+	call("term.list", project, &list)
+	if len(list.Terminals) != 1 || list.Terminals[0].ID != term.ID {
+		t.Fatalf("term.list = %+v, want only %s", list.Terminals, term.ID)
+	}
 	var att proto.TermAttachResult
 	call("term.attach", proto.IDParams{ID: term.ID}, &att)
 	stream = att.Stream
@@ -113,5 +125,10 @@ func TestMethodsOverAConnection(t *testing.T) {
 	call("term.close", proto.IDParams{ID: term.ID}, nil)
 	for !closed {
 		next()
+	}
+	list = proto.TermList{}
+	call("term.list", project, &list)
+	if len(list.Terminals) != 0 {
+		t.Fatalf("term.list after close = %+v", list.Terminals)
 	}
 }

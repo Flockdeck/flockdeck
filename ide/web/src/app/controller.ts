@@ -201,9 +201,22 @@ export class Controller {
     void this.#watchProject();
   }
 
+  // The shells live in the host, so a reloaded page finds them again.
+  async #loadShells(projectId: string): Promise<void> {
+    await this.attempt(async () => {
+      const { terminals } = await this.transport.call("term.list", { projectId });
+      if (this.state.projectId !== projectId) return;
+      this.store.set((s) => ({
+        dockTerms: terminals,
+        dockActive: terminals.some((t) => t.id === s.dockActive) ? s.dockActive : terminals.at(-1)?.id,
+      }));
+    });
+  }
+
   async #watchProject(): Promise<void> {
     const { projectId, checkout } = this.state;
     if (!projectId) return;
+    await this.#loadShells(projectId);
     if (!this.watchOnly) await this.transport.call("files.watch", { projectId, checkout }).catch(() => {});
     await this.refreshStatus();
   }

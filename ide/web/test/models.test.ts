@@ -105,3 +105,18 @@ test("switching project or closing a tab asks before unsaved text is dropped", a
   assert.equal(x.app.buffers.get(key)?.text, "changed");
   x.app.dispose();
 });
+
+test("a reloaded window finds the shells the host still holds", async () => {
+  const x = await window();
+  await x.app.toggleDock();
+  const shell = x.app.state.dockTerms[0]!;
+  x.app.dispose();
+  x.app.transport.close();
+  const again = new Controller(createClient(x.host.connect, { backoff: [0.01] }));
+  await x.settle();
+  await x.settle();
+  assert.deepEqual(again.state.dockTerms.map((t) => t.id), [shell.id]);
+  assert.equal(again.state.dockActive, shell.id);
+  again.dispose();
+  again.transport.close();
+});

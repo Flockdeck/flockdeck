@@ -38,12 +38,18 @@ type Spec struct {
 	Rows int      // 0 means 24
 	// Title is shown for the terminal; empty means the program's name.
 	Title string
+	// Project is set for a shell a client opened, which Manager.Shells then
+	// lists under it.
+	Project string
 }
 
 // Term is one process on a pseudo-terminal.
 type Term struct {
 	id, title string
 	owner     *Manager
+	// project is Spec.Project, and seq the terminal's place in the order.
+	project string
+	seq     uint64
 
 	pty  pty.Pty
 	cmd  *pty.Cmd
@@ -133,7 +139,8 @@ func start(id string, spec Spec) (*Term, error) {
 	}
 	t := &Term{
 		id: id, title: title, cols: cols, rows: rows,
-		pty: p, cmd: cmd, tree: proctree.Contain(cmd.Process.Pid),
+		project: spec.Project,
+		pty:     p, cmd: cmd, tree: proctree.Contain(cmd.Process.Pid),
 		out:    output{replay: ring{buf: make([]byte, proto.TermReplaySize)}, readers: map[*Reader]struct{}{}},
 		reaped: make(chan struct{}),
 		pumped: make(chan struct{}),

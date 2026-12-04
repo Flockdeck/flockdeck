@@ -34,6 +34,7 @@ var Methods = []Method{
 	owner("files.upload", WriteParams{}, StreamResult{}),
 
 	owner("term.open", TermOpenParams{}, Terminal{}),
+	watch("term.list", ProjectParams{}, TermList{}),
 	watch("term.attach", IDParams{}, TermAttachResult{}),
 	owner("term.input", TermInputParams{}, Empty{}),
 	owner("term.resize", TermResizeParams{}, Empty{}),

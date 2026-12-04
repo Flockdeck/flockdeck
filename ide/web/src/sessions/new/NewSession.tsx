@@ -64,13 +64,11 @@ export function NewSession(p: { checkout?: string | undefined }) {
   });
 
   // The host builds the command, so what is shown is what runs.
-  // sessions.preview is newer than this branch's copy of proto.ts.
   useEffect(() => {
     if (!projectId || app.readOnly) return;
     let current = true;
     const t = setTimeout(() => {
-      const call = app.transport.call as unknown as (m: string, p: SessionStartParams) => Promise<{ command: string }>;
-      call("sessions.preview", params()).then(
+      app.transport.call("sessions.preview", params()).then(
         (r) => current && setCommand(r.command),
         () => current && setCommand(undefined),
       );

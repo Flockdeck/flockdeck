@@ -364,6 +364,10 @@ export interface TermInputParams {
   data: string;
 }
 
+export interface TermList {
+  terminals: Terminal[];
+}
+
 export interface TermOpenParams extends CheckoutParams {
   cols: number;
   rows: number;
@@ -410,6 +414,7 @@ export interface Methods {
   "files.download": { params: PathParams; result: ReadResult };
   "files.upload": { params: WriteParams; result: StreamResult };
   "term.open": { params: TermOpenParams; result: Terminal };
+  "term.list": { params: ProjectParams; result: TermList };
   "term.attach": { params: IDParams; result: TermAttachResult };
   "term.input": { params: TermInputParams; result: Empty };
   "term.resize": { params: TermResizeParams; result: Empty };
@@ -505,6 +510,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.download": "owner",
   "files.upload": "owner",
   "term.open": "owner",
+  "term.list": "watch",
   "term.attach": "watch",
   "term.input": "owner",
   "term.resize": "owner",

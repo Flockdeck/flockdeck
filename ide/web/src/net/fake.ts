@@ -43,6 +43,7 @@ export class FakeHost {
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
+  #shells = new Map<string, string>(); // shell id -> project id
   changes = new Map<string, Change[]>();
   diffs = new Map<string, string>();
   branches = ["main"];
@@ -176,8 +177,7 @@ export class FakeHost {
       this.calls.push({ method, params });
       try {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
-        // The last three are newer than this branch's copy of the protocol.
-        const need = ({ ...methodRoles, "files.names": "watch", "sessions.preview": "owner", "sessions.stats": "watch" } as Record<string, Role>)[method];
+        const need = (methodRoles as Record<string, Role>)[method];
         if (need === undefined) throw new HostError("invalid", "No such method");
         if (need === "owner" && this.role !== "owner") throw new HostError("forbidden", "This device can only watch");
         // A stream is only written to after the response that names it.
@@ -348,8 +348,13 @@ export class FakeHost {
         }
         return {};
       }
-      case "term.open":
-        return this.#terminal("shell", p.cols, p.rows);
+      case "term.open": {
+        const t = this.#terminal("shell", p.cols, p.rows);
+        this.#shells.set(t.id, p.projectId);
+        return t;
+      }
+      case "term.list":
+        return { terminals: [...this.terminals.values()].filter((t) => this.#shells.get(t.id) === p.projectId) };
       case "term.attach": {
         const t = terminal();
         const stream = this.#nextStream++;

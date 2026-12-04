@@ -157,6 +157,12 @@ type Terminal struct {
 	Rows  int    `json:"rows"`
 }
 
+// TermList is the shells of a project's checkouts, oldest first. A session's
+// terminal is not in it.
+type TermList struct {
+	Terminals []Terminal `json:"terminals"`
+}
+
 // TermAttachResult is a stream of a terminal's output, starting with up to
 // TermReplaySize bytes of what came before.
 type TermAttachResult struct {
