@@ -1,0 +1,126 @@
+package proto_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+func TestFrameRoundTrip(t *testing.T) {
+	for _, f := range []proto.Frame{
+		{Type: proto.FrameControl, Payload: []byte(`{"id":1,"method":"hello"}`)},
+		{Type: proto.FrameData, Stream: 7, Payload: make([]byte, proto.MaxData)},
+		proto.Window(7, proto.StreamWindow),
+		{Type: proto.FrameClose, Stream: 1<<32 - 1},
+		{Type: proto.FrameReset, Stream: 2, Payload: []byte(`{"code":"git","message":"x"}`)},
+	} {
+		b, err := f.Encode()
+		if err != nil {
+			t.Fatalf("type %d: %v", f.Type, err)
+		}
+		got, err := proto.Decode(b)
+		if err != nil {
+			t.Fatalf("type %d: %v", f.Type, err)
+		}
+		if got.Type != f.Type || got.Stream != f.Stream || !bytes.Equal(got.Payload, f.Payload) {
+			t.Errorf("type %d came back as type %d stream %d", f.Type, got.Type, got.Stream)
+		}
+	}
+	if n := proto.Window(1, 4096).Credit(); n != 4096 {
+		t.Errorf("credit = %d", n)
+	}
+}
+
+func TestFrameLayout(t *testing.T) {
+	b, err := proto.Frame{Type: proto.FrameData, Stream: 0x01020304, Payload: []byte("a")}.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []byte{2, 1, 2, 3, 4, 'a'}; !bytes.Equal(b, want) {
+		t.Errorf("encoded %v, want %v", b, want)
+	}
+}
+
+func TestBadFramesAreRefused(t *testing.T) {
+	for name, f := range map[string]proto.Frame{
+		"unknown type":        {Type: 9, Stream: 1},
+		"control on a stream": {Type: proto.FrameControl, Stream: 1},
+		"data on stream 0":    {Type: proto.FrameData},
+		"data too large":      {Type: proto.FrameData, Stream: 1, Payload: make([]byte, proto.MaxData+1)},
+		"control too large":   {Type: proto.FrameControl, Payload: make([]byte, proto.MaxControl+1)},
+		"short window":        {Type: proto.FrameWindow, Stream: 1, Payload: []byte{1}},
+		"close with payload":  {Type: proto.FrameClose, Stream: 1, Payload: []byte{1}},
+	} {
+		if _, err := f.Encode(); !errors.Is(err, proto.ErrFrame) {
+			t.Errorf("%s: Encode = %v", name, err)
+		}
+		raw := append([]byte{f.Type, 0, 0, 0, byte(f.Stream)}, f.Payload...)
+		if _, err := proto.Decode(raw); !errors.Is(err, proto.ErrFrame) {
+			t.Errorf("%s: Decode = %v", name, err)
+		}
+	}
+	if _, err := proto.Decode([]byte{1, 0, 0, 0}); !errors.Is(err, proto.ErrFrame) {
+		t.Errorf("short header: %v", err)
+	}
+}
+
+func TestRoles(t *testing.T) {
+	for _, c := range []struct {
+		have, need proto.Role
+		want       bool
+	}{
+		{proto.RoleOwner, proto.RoleOwner, true},
+		{proto.RoleOwner, proto.RoleWatch, true},
+		{proto.RoleWatch, proto.RoleWatch, true},
+		{proto.RoleWatch, proto.RoleOwner, false},
+		{"", proto.RoleWatch, false},
+		{proto.RoleOwner, "", false},
+	} {
+		if got := c.have.Allows(c.need); got != c.want {
+			t.Errorf("%q allows %q = %v", c.have, c.need, got)
+		}
+	}
+}
+
+// Only the methods that read are open to a watch connection.
+func TestMethodTable(t *testing.T) {
+	watch := map[string]bool{
+		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.search": true,
+		"term.attach": true, "sessions.list": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
+		"checks.get": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
+	}
+	seen := map[string]bool{}
+	for _, m := range proto.Methods {
+		if seen[m.Name] {
+			t.Errorf("%s is listed twice", m.Name)
+		}
+		seen[m.Name] = true
+		want := proto.RoleOwner
+		if watch[m.Name] {
+			want = proto.RoleWatch
+		}
+		if m.Need != want {
+			t.Errorf("%s needs %q, want %q", m.Name, m.Need, want)
+		}
+		if (m.Params == nil) != (m.Result == nil) {
+			t.Errorf("%s defines only one of params and result", m.Name)
+		}
+	}
+}
+
+func TestResponseCarriesError(t *testing.T) {
+	b, err := json.Marshal(proto.Response{ID: 3, Error: &proto.Error{Code: proto.CodeConflict, Message: "changed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"id":3,"error":{"code":"conflict","message":"changed"}}`; string(b) != want {
+		t.Errorf("%s", b)
+	}
+}

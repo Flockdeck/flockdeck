@@ -1,0 +1,141 @@
+package proto
+
+// Method describes one request. Params and Result are zero values of the types
+// carried; both are nil for a method whose task has not defined them yet.
+type Method struct {
+	Name   string
+	Need   Role
+	Params any
+	Result any
+}
+
+func owner(name string, params, result any) Method { return Method{name, RoleOwner, params, result} }
+func watch(name string, params, result any) Method { return Method{name, RoleWatch, params, result} }
+
+// Methods is every method there is, with the role it needs.
+var Methods = []Method{
+	watch("hello", HelloParams{}, HelloResult{}),
+
+	watch("projects.list", Empty{}, ProjectList{}),
+	owner("projects.open", ProjectOpenParams{}, Project{}),
+	owner("projects.rename", RenameParams{}, Project{}),
+	owner("projects.close", IDParams{}, Empty{}),
+
+	watch("files.tree", PathParams{}, TreeResult{}),
+	watch("files.read", PathParams{}, ReadResult{}),
+	watch("files.search", SearchParams{}, StreamResult{}),
+	owner("files.write", WriteParams{}, StreamResult{}),
+	owner("files.watch", CheckoutParams{}, Empty{}),
+	owner("files.create", CreateParams{}, Empty{}),
+	owner("files.rename", MoveParams{}, Empty{}),
+	owner("files.delete", PathParams{}, Empty{}),
+	owner("files.download", PathParams{}, ReadResult{}),
+	owner("files.upload", WriteParams{}, StreamResult{}),
+
+	owner("term.open", TermOpenParams{}, Terminal{}),
+	watch("term.attach", IDParams{}, TermAttachResult{}),
+	owner("term.input", TermInputParams{}, Empty{}),
+	owner("term.resize", TermResizeParams{}, Empty{}),
+	owner("term.close", IDParams{}, Empty{}),
+
+	watch("sessions.list", Empty{}, SessionList{}),
+	owner("sessions.start", SessionStartParams{}, Session{}),
+	owner("sessions.resume", SessionResumeParams{}, Session{}),
+	owner("sessions.listEarlier", ProjectParams{}, EarlierList{}),
+	owner("sessions.rename", RenameParams{}, Session{}),
+	owner("sessions.restart", IDParams{}, Session{}),
+	owner("sessions.end", IDParams{}, Empty{}),
+	owner("sessions.attachImage", AttachImageParams{}, AttachImageResult{}),
+
+	watch("requests.list", nil, nil),
+	owner("requests.answer", nil, nil),
+
+	watch("vcs.status", CheckoutParams{}, StatusResult{}),
+	watch("vcs.diff", DiffParams{}, DiffResult{}),
+	owner("vcs.stage", PathsParams{}, Empty{}),
+	owner("vcs.revert", PathsParams{}, Empty{}),
+	owner("vcs.commit", CommitParams{}, CommitResult{}),
+	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
+	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
+	owner("vcs.push", CheckoutParams{}, GitOutput{}),
+	owner("vcs.branches", ProjectParams{}, BranchList{}),
+	owner("vcs.worktrees.list", nil, nil),
+	owner("vcs.worktrees.create", nil, nil),
+	owner("vcs.worktrees.remove", nil, nil),
+	owner("vcs.worktrees.prune", nil, nil),
+	owner("vcs.merge", nil, nil),
+	owner("vcs.conflicts", nil, nil),
+	owner("vcs.resolve", nil, nil),
+
+	watch("checks.get", nil, nil),
+	owner("checks.allow", nil, nil),
+	owner("checks.run", nil, nil),
+	watch("checks.output", nil, nil),
+
+	watch("team.tree", nil, nil),
+	owner("team.results", nil, nil),
+	owner("team.roles.list", nil, nil),
+	owner("team.roles.save", nil, nil),
+	owner("team.roles.delete", nil, nil),
+	owner("team.approveSpawn", nil, nil),
+
+	watch("usage.get", nil, nil),
+	owner("usage.setStatusLine", nil, nil),
+
+	watch("devices.list", nil, nil),
+	owner("devices.rename", nil, nil),
+	owner("devices.setRole", nil, nil),
+	owner("devices.revoke", nil, nil),
+	owner("devices.startPairing", nil, nil),
+	owner("devices.audit", nil, nil),
+
+	owner("settings.get", nil, nil),
+	owner("settings.set", nil, nil),
+	owner("keys.list", nil, nil),
+	owner("keys.set", nil, nil),
+	owner("keys.remove", nil, nil),
+
+	owner("host.status", nil, nil),
+	owner("host.checkUpdate", nil, nil),
+	owner("host.install", nil, nil),
+	owner("host.restart", nil, nil),
+	owner("host.logs", nil, nil),
+}
+
+// Event describes one notification. Data is nil when its type is not defined
+// yet.
+type Event struct {
+	Name string
+	Data any
+}
+
+// Events is every notification the host sends. Terminal output and search
+// results are not events: they travel on streams.
+var Events = []Event{
+	{"session.changed", Session{}},
+	{"session.exited", SessionExited{}},
+	{"request.opened", PendingRequest{}},
+	{"request.changed", PendingRequest{}},
+	{"files.changed", FilesChanged{}},
+	{"vcs.changed", CheckoutParams{}},
+	{"check.changed", CheckRun{}},
+	{"team.changed", nil},
+	{"usage.changed", nil},
+	{"device.changed", Device{}},
+	{"settings.changed", nil},
+	{"host.notice", HostNotice{}},
+}
+
+// Types are carried by no method or event, and clients still need them.
+var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, Result{}, AgentRole{}, AuditEntry{}}
+
+// Enums lists the values of each string type, for the generated TypeScript.
+var Enums = []any{
+	[]Code{CodeUnauthorized, CodeForbidden, CodeConflict, CodeNotFound, CodeInvalid, CodeTooLarge, CodeGit, CodeClaude, CodeUnavailable, CodeInternal},
+	[]Role{RoleOwner, RoleWatch},
+	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited},
+	[]WaitKind{WaitPermission, WaitQuestion, WaitPlan},
+	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeUnused},
+	[]EntryKind{KindFile, KindDir, KindSymlink},
+	[]NoticeKind{NoticeOffline, NoticeDiskFull, NoticeUpdateReady},
+}

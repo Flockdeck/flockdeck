@@ -1,0 +1,106 @@
+// Command flockdeck is the IDE's host.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/webui"
+)
+
+// version is set by the linker.
+var version = "dev"
+
+const usage = `usage: flockdeck <command>
+
+  serve [--addr 127.0.0.1:0]   serve the IDE on this computer
+  hook                         receive a Claude Code hook event
+  remote <enable|disable|status|pair|verify|role|revoke>
+  version
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
+	}
+	switch args[0] {
+	case "serve":
+		return serve(ctx, args[1:], stdout, stderr)
+	case "hook":
+		// A hook that cannot reach the host exits 0 and says nothing, so
+		// Claude is never blocked. There is no receiver to reach yet.
+		_, _ = io.Copy(io.Discard, io.LimitReader(stdin, 64<<20))
+		return 0
+	case "remote":
+		fmt.Fprintln(stderr, "flockdeck: remote access is not available in this version")
+		return 1
+	case "version":
+		fmt.Fprintln(stdout, version)
+		return 0
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, usage)
+		return 0
+	}
+	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
+	return 2
+}
+
+func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	addr := fs.String("addr", "127.0.0.1:0", "loopback address and port to listen on")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	ln, err := listenLoopback(*addr)
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	srv := &http.Server{Handler: webui.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(ln) }()
+	fmt.Fprintf(stdout, "Flockdeck is at http://%s/\n", ln.Addr())
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err = srv.Shutdown(shutdown)
+		<-done
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	return 0
+}
+
+// listenLoopback refuses any address that another machine could reach. The
+// host opens no network port; remote access dials out.
+func listenLoopback(addr string) (net.Listener, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		return nil, fmt.Errorf("--addr must be a loopback IP address such as 127.0.0.1, not %q", host)
+	}
+	return net.Listen("tcp", addr)
+}

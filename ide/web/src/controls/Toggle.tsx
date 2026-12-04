@@ -1,0 +1,51 @@
+interface Props {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange?: (checked: boolean) => void;
+}
+
+const change = (p: Props) => (e: Event) => p.onChange?.((e.currentTarget as HTMLInputElement).checked);
+
+/** A setting that applies at once. Set saving until the change is stored. */
+export function Switch(p: Props & { saving?: boolean }) {
+  return (
+    <label class="switch">
+      <input type="checkbox" role="switch" checked={p.checked} disabled={p.disabled || p.saving} onChange={change(p)} />
+      <span>{p.saving ? "Saving..." : p.label}</span>
+    </label>
+  );
+}
+
+export function Checkbox(p: Props) {
+  return (
+    <label class="check">
+      <input type="checkbox" checked={p.checked} disabled={p.disabled} onChange={change(p)} />
+      <span>{p.label}</span>
+    </label>
+  );
+}
+
+export function Segmented<T extends string>(p: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  disabled?: boolean;
+  onChange?: (value: T) => void;
+}) {
+  return (
+    <div class="seg" role="group" aria-label={p.label}>
+      {p.options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === p.value}
+          disabled={p.disabled}
+          onClick={() => p.onChange?.(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,110 @@
+package proto
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+)
+
+// Version of the protocol. A change of Major breaks older clients.
+const (
+	Major = 1
+	Minor = 0
+)
+
+// Frame types.
+const (
+	FrameControl byte = 1 // JSON on stream 0
+	FrameData    byte = 2 // bytes on a stream
+	FrameWindow  byte = 3 // 4 byte big-endian credit being returned
+	FrameClose   byte = 4 // this direction is finished; empty payload
+	FrameReset   byte = 5 // the stream is over; JSON Error payload
+)
+
+// Sizes of frames and streams.
+const (
+	HeaderSize   = 5
+	MaxData      = 64 << 10  // largest data payload
+	MaxControl   = 1 << 20   // largest control or reset payload
+	StreamWindow = 256 << 10 // starting credit of each direction of a stream
+)
+
+// ErrFrame is what every malformed frame is refused with.
+var ErrFrame = errors.New("proto: bad frame")
+
+// Frame is one WebSocket message.
+type Frame struct {
+	Type    byte
+	Stream  uint32
+	Payload []byte
+}
+
+func (f Frame) check() error {
+	bad := func(why string) error {
+		return fmt.Errorf("%w: type %d, stream %d, %d bytes: %s", ErrFrame, f.Type, f.Stream, len(f.Payload), why)
+	}
+	limit := MaxControl
+	switch f.Type {
+	case FrameControl:
+		if f.Stream != 0 {
+			return bad("control frames use stream 0")
+		}
+	case FrameData, FrameWindow, FrameClose, FrameReset:
+		if f.Stream == 0 {
+			return bad("stream 0 carries only control frames")
+		}
+	default:
+		return bad("unknown type")
+	}
+	switch f.Type {
+	case FrameData:
+		limit = MaxData
+	case FrameWindow:
+		if len(f.Payload) != 4 {
+			return bad("a window frame holds 4 bytes")
+		}
+	case FrameClose:
+		limit = 0
+	}
+	if len(f.Payload) > limit {
+		return bad("payload too large")
+	}
+	return nil
+}
+
+// Encode returns the frame as one message.
+func (f Frame) Encode() ([]byte, error) {
+	if err := f.check(); err != nil {
+		return nil, err
+	}
+	b := make([]byte, HeaderSize+len(f.Payload))
+	b[0] = f.Type
+	binary.BigEndian.PutUint32(b[1:HeaderSize], f.Stream)
+	copy(b[HeaderSize:], f.Payload)
+	return b, nil
+}
+
+// Decode reads one message. The payload shares b's memory.
+func Decode(b []byte) (Frame, error) {
+	if len(b) < HeaderSize {
+		return Frame{}, fmt.Errorf("%w: %d bytes is shorter than the header", ErrFrame, len(b))
+	}
+	f := Frame{Type: b[0], Stream: binary.BigEndian.Uint32(b[1:HeaderSize]), Payload: b[HeaderSize:]}
+	if err := f.check(); err != nil {
+		return Frame{}, err
+	}
+	return f, nil
+}
+
+// Window is the frame that returns n bytes of credit on a stream.
+func Window(stream, n uint32) Frame {
+	return Frame{Type: FrameWindow, Stream: stream, Payload: binary.BigEndian.AppendUint32(nil, n)}
+}
+
+// Credit is the number of bytes a window frame returns.
+func (f Frame) Credit() uint32 {
+	if f.Type != FrameWindow || len(f.Payload) != 4 {
+		return 0
+	}
+	return binary.BigEndian.Uint32(f.Payload)
+}

@@ -1,0 +1,98 @@
+/* Design tokens. One dark theme. Where the mockup failed contrast, the value
+   here is the replacement. */
+:root {
+  color-scheme: dark;
+
+  --bg: #17181b; /* app background, tool windows */
+  --pn: #212328; /* toolbar, headers, tab strip, status bar, cards */
+  --ed: #111214; /* editor, dock body, inputs */
+  --tty: #0c0d0f; /* Claude terminal */
+  --ln: #34373f; /* dividers, decorative only */
+  --tx: #e9e9e6;
+  --mu: #9a9ca4; /* secondary text, line numbers */
+  --mu-sel: #c9cacf; /* secondary text on --sel and --res */
+  --bl: #5b83ff; /* focus, selection, progress */
+  --y: #ffd21f; /* waiting and decisions only */
+  --bad: #ff7a6b;
+  --ok: #7fd1a3;
+  --chg: #a9beff;
+  --lk: #9fb6ff;
+  --sel: #2f3d6b;
+  --hov: #2b2e35;
+  --hov-stripe: #33363e;
+  --res: #33405f;
+  --itemon: #262a36;
+  --ctl: #666b76; /* input borders, switch off track */
+  --btn: #8b8e97;
+  --pop: #555a66;
+  --code: #c9cacf;
+  --term: #d6d6d2;
+  --str: #b7d9a8;
+  --com: #83868e;
+  --dim: #858893; /* on --tty only */
+  --add: #16261d;
+  --add-term: #16301f;
+  --del: #33191a;
+  --cur: #272a34;
+  --frame: #4a4e58; /* disabled borders */
+
+  --on-primary-bg: #ffffff;
+  --on-primary: #111111;
+  --on-primary-bad: #b3261e;
+  --on-bl: #0b0c10;
+  --on-y: #141414;
+  --remote: #bcd0ff;
+  --err-bg: #2a1b1b;
+  --err-tx: #ffb3a8;
+  --toast: #2d3038;
+
+  --ui: Archivo, "Segoe UI", sans-serif;
+  --mono: "Red Hat Mono", Consolas, monospace;
+
+  --fs-body: 13px;
+  --lh-body: 18px;
+  --fs-code: 12.5px;
+  --lh-code: 19px;
+  --lh-term: 18px;
+  --fs-2: 12px;
+  --fs-label: 11.5px;
+  --fs-min: 11px; /* floor on desktop */
+  --fs-section: 14px;
+  --fs-title: 16px;
+  --fs-safety: 22px;
+  --lh-safety: 30px;
+
+  --s-2: 2px;
+  --s-4: 4px;
+  --s-6: 6px;
+  --s-8: 8px;
+  --s-10: 10px;
+  --s-12: 12px;
+  --s-14: 14px;
+  --s-16: 16px;
+  --s-20: 20px;
+  --s-24: 24px;
+  --s-28: 28px;
+
+  --r-badge: 3px;
+  --r: 4px;
+  --r-card: 5px;
+  --r-stripe: 6px;
+  --r-pop: 8px;
+  --r-field: 12px;
+
+  --shadow-pop: 0 16px 44px #000b;
+  --shadow-toast: 0 12px 30px #000a;
+  --shadow-hover: 0 8px 24px #0009;
+  --scrim: #0007;
+
+  --target: 24px; /* smallest clickable box on desktop */
+  --target-phone: 44px;
+
+  --h-toolbar: 40px;
+  --w-stripe: 38px;
+  --w-tool: 262px;
+  --h-tabs: 30px;
+  --h-dock: 160px;
+  --h-status: 24px;
+}

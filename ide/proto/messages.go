@@ -1,0 +1,308 @@
+package proto
+
+// Params and results of the milestone 1a methods. Methods of later milestones
+// are named in methods.go and get their types with the task that builds them.
+
+// HelloParams is the first request on a connection.
+type HelloParams struct {
+	Major         int    `json:"major"`
+	Minor         int    `json:"minor"`
+	ClientVersion string `json:"clientVersion"`
+}
+
+// HelloResult tells the client what it is connected to.
+type HelloResult struct {
+	Major    int      `json:"major"`
+	Minor    int      `json:"minor"`
+	Version  string   `json:"version"`
+	Role     Role     `json:"role"`
+	Machine  string   `json:"machine"`
+	Features []string `json:"features"`
+}
+
+// IDParams names one project, session or terminal.
+type IDParams struct {
+	ID string `json:"id"`
+}
+
+// RenameParams renames a project or session.
+type RenameParams struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ProjectParams names a project.
+type ProjectParams struct {
+	ProjectID string `json:"projectId"`
+}
+
+// ProjectList is the open and remembered projects.
+type ProjectList struct {
+	Projects []Project `json:"projects"`
+}
+
+// ProjectOpenParams opens the folder at Path.
+type ProjectOpenParams struct {
+	Path string `json:"path"`
+}
+
+// CheckoutParams names a working tree.
+type CheckoutParams struct {
+	ProjectID string `json:"projectId"`
+	Checkout  string `json:"checkout,omitempty"` // empty means the project root
+}
+
+// PathParams names a path inside a checkout. Paths in the API are relative to
+// the checkout, use forward slashes and may not leave it.
+type PathParams struct {
+	CheckoutParams
+	Path string `json:"path"`
+}
+
+// EntryKind is what a directory entry is.
+type EntryKind string
+
+// Entry kinds.
+const (
+	KindFile    EntryKind = "file"
+	KindDir     EntryKind = "dir"
+	KindSymlink EntryKind = "symlink"
+)
+
+// Entry is one name in a directory.
+type Entry struct {
+	Name string    `json:"name"`
+	Kind EntryKind `json:"kind"`
+	Size int64     `json:"size"`
+}
+
+// TreeResult is one directory's entries.
+type TreeResult struct {
+	Entries []Entry `json:"entries"`
+}
+
+// ReadResult announces a file whose bytes follow on Stream.
+type ReadResult struct {
+	Stream  uint32 `json:"stream"`
+	Version string `json:"version"`
+	Size    int64  `json:"size"`
+}
+
+// WriteParams saves a file. ExpectedVersion is the version that was read, or
+// empty for a file that must not exist yet. The client sends Size bytes on the
+// stream the result names and closes it. The host then saves, and ends its own
+// direction with a close frame, or with a reset carrying the error.
+type WriteParams struct {
+	PathParams
+	ExpectedVersion string `json:"expectedVersion"`
+	Size            int64  `json:"size"`
+}
+
+// StreamResult names a stream the host opened.
+type StreamResult struct {
+	Stream uint32 `json:"stream"`
+}
+
+// CreateParams makes a file or folder.
+type CreateParams struct {
+	PathParams
+	Kind EntryKind `json:"kind"`
+}
+
+// MoveParams renames or moves a path within one checkout.
+type MoveParams struct {
+	PathParams
+	To string `json:"to"`
+}
+
+// SearchParams searches file contents. Results arrive on the returned stream as
+// one SearchHit of JSON per line; resetting the stream cancels the search.
+type SearchParams struct {
+	CheckoutParams
+	Query         string `json:"query"`
+	CaseSensitive bool   `json:"caseSensitive"`
+}
+
+// SearchHit is one matching line.
+type SearchHit struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col"`
+	Text string `json:"text"`
+}
+
+// TermOpenParams starts a shell terminal.
+type TermOpenParams struct {
+	CheckoutParams
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
+}
+
+// Terminal is a terminal the host holds. One PTY has one size.
+type Terminal struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Cols  int    `json:"cols"`
+	Rows  int    `json:"rows"`
+}
+
+// TermAttachResult is a stream of a terminal's output, starting with up to
+// TermReplaySize bytes of what came before.
+type TermAttachResult struct {
+	Stream   uint32   `json:"stream"`
+	Terminal Terminal `json:"terminal"`
+}
+
+// TermInputParams types into a terminal.
+type TermInputParams struct {
+	ID   string `json:"id"`
+	Data string `json:"data"`
+}
+
+// TermResizeParams sets a terminal's size.
+type TermResizeParams struct {
+	ID   string `json:"id"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+}
+
+// SessionList is the sessions of the host.
+type SessionList struct {
+	Sessions []Session `json:"sessions"`
+}
+
+// SessionStartParams starts a Claude session. NewBranch, when set, creates a
+// worktree on that branch for it.
+type SessionStartParams struct {
+	CheckoutParams
+	Name           string   `json:"name,omitempty"`
+	Prompt         string   `json:"prompt,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	PermissionMode string   `json:"permissionMode,omitempty"`
+	NewBranch      string   `json:"newBranch,omitempty"`
+	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
+	Cols           int      `json:"cols"`
+	Rows           int      `json:"rows"`
+}
+
+// SessionResumeParams resumes an earlier conversation.
+type SessionResumeParams struct {
+	ProjectID      string `json:"projectId"`
+	ConversationID string `json:"conversationId"`
+	Cols           int    `json:"cols"`
+	Rows           int    `json:"rows"`
+}
+
+// EarlierConversation is a past Claude conversation of a project.
+type EarlierConversation struct {
+	ConversationID string `json:"conversationId"`
+	Title          string `json:"title"`
+	UpdatedAt      string `json:"updatedAt"`
+}
+
+// EarlierList answers sessions.listEarlier.
+type EarlierList struct {
+	Conversations []EarlierConversation `json:"conversations"`
+}
+
+// AttachImageParams uploads an image for a session, up to MaxImageSize. The
+// client sends the bytes on the returned stream and closes it.
+type AttachImageParams struct {
+	ProjectID string `json:"projectId"`
+	SessionID string `json:"sessionId,omitempty"` // empty before the session starts
+	Name      string `json:"name"`
+	Size      int64  `json:"size"`
+}
+
+// AttachImageResult is the upload stream and where the image will be.
+type AttachImageResult struct {
+	Stream uint32 `json:"stream"`
+	Path   string `json:"path"`
+}
+
+// Change is one changed path. Index and Worktree are git's status letters.
+type Change struct {
+	Path     string `json:"path"`
+	From     string `json:"from,omitempty"` // earlier path of a rename
+	Index    string `json:"index"`
+	Worktree string `json:"worktree"`
+	Conflict bool   `json:"conflict"`
+}
+
+// StatusResult is a working tree's state.
+type StatusResult struct {
+	Checkout Checkout `json:"checkout"`
+	Head     string   `json:"head"` // commit id, empty before the first commit
+	Changes  []Change `json:"changes"`
+}
+
+// DiffParams asks for the diff of one path.
+type DiffParams struct {
+	PathParams
+	Staged bool `json:"staged"`
+}
+
+// DiffResult is a unified diff.
+type DiffResult struct {
+	Diff      string `json:"diff"`
+	Binary    bool   `json:"binary"`
+	Truncated bool   `json:"truncated"`
+}
+
+// PathsParams stages or reverts paths.
+type PathsParams struct {
+	CheckoutParams
+	Paths []string `json:"paths"`
+}
+
+// CommitParams commits Paths. ExpectedHead is the HEAD that was shown; a moved
+// head is a conflict.
+type CommitParams struct {
+	PathsParams
+	Message      string `json:"message"`
+	ExpectedHead string `json:"expectedHead,omitempty"`
+}
+
+// CommitResult is the new commit.
+type CommitResult struct {
+	Commit string `json:"commit"`
+}
+
+// GitOutput is what git printed for a fetch, pull or push.
+type GitOutput struct {
+	Output string `json:"output"`
+}
+
+// BranchList is a project's local branches.
+type BranchList struct {
+	Current  string   `json:"current"`
+	Branches []string `json:"branches"`
+}
+
+// SessionExited is the data of session.exited.
+type SessionExited struct {
+	ID       string `json:"id"`
+	ExitCode int    `json:"exitCode"`
+}
+
+// FilesChanged is the data of files.changed.
+type FilesChanged struct {
+	CheckoutParams
+	Paths []string `json:"paths"`
+}
+
+// HostNotice is the data of host.notice.
+type HostNotice struct {
+	Kind    NoticeKind `json:"kind"`
+	Message string     `json:"message"`
+}
+
+// NoticeKind is what a host notice is about.
+type NoticeKind string
+
+// Host notices.
+const (
+	NoticeOffline     NoticeKind = "offline"
+	NoticeDiskFull    NoticeKind = "diskFull"
+	NoticeUpdateReady NoticeKind = "updateReady"
+)
