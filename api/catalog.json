@@ -44,7 +44,6 @@
     {
       "name": "approveBaton",
       "access": "full",
-      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -128,6 +127,7 @@
     {
       "name": "checkForUpdate",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -174,18 +174,21 @@
     {
       "name": "commentAdd",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.9",
       "status": "stable"
     },
     {
       "name": "commentReopen",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.9",
       "status": "stable"
     },
     {
       "name": "commentResolve",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.9",
       "status": "stable"
     },
@@ -316,6 +319,7 @@
     {
       "name": "exportTranscript",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -545,6 +549,7 @@
     {
       "name": "helperOpen",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -564,6 +569,7 @@
     {
       "name": "helperStop",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -1227,6 +1233,7 @@
     {
       "name": "structuredCancel",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.0",
       "status": "stable"
@@ -1234,6 +1241,7 @@
     {
       "name": "structuredExport",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.20",
       "status": "stable"
     },
@@ -1259,6 +1267,7 @@
     {
       "name": "structuredNewConversation",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.36",
       "status": "stable"
@@ -1266,6 +1275,7 @@
     {
       "name": "structuredQueueClear",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.19",
       "status": "stable"
@@ -1273,6 +1283,7 @@
     {
       "name": "structuredQueueEdit",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.19",
       "status": "stable"
@@ -1280,6 +1291,7 @@
     {
       "name": "structuredQueueRemove",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.19",
       "status": "stable"
@@ -1344,6 +1356,7 @@
     {
       "name": "structuredShellRemove",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.21",
       "status": "stable"
@@ -1367,6 +1380,7 @@
     {
       "name": "structuredShellStop",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.21",
       "status": "stable"
@@ -1485,6 +1499,7 @@
     {
       "name": "unapproveMerge",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.10",
       "status": "stable"
     },

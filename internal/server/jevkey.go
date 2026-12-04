@@ -50,12 +50,19 @@ func (s *Server) jevKey(c *controlClient, kind, text string) {
 	}
 	go func() {
 		defer s.surviveFor(c, "the TypeSafe key")
-		if (kind == "set" || kind == "clear") && !c.mayStillAct() {
+		// Setting and clearing act, so each looks at the device's rights again.
+		refused := func() bool {
+			if c.mayStillAct() {
+				return false
+			}
 			c.notify(e2eNotAllowed, true)
-			return
+			return true
 		}
 		switch kind {
 		case "set":
+			if refused() {
+				return
+			}
 			keyWrites.Lock()
 			err := creds.SetJevKey(text)
 			keyWrites.Unlock()
@@ -65,6 +72,9 @@ func (s *Server) jevKey(c *controlClient, kind, text string) {
 				c.notify("Saved the TypeSafe key. Nothing is sent to TypeSafe until you turn on a setting that uses it", false)
 			}
 		case "clear":
+			if refused() {
+				return
+			}
 			keyWrites.Lock()
 			had, err := creds.ClearJevKey()
 			keyWrites.Unlock()
