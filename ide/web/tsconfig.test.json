@@ -2,11 +2,12 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
+    "module": "preserve",
+    "moduleResolution": "bundler",
     "rewriteRelativeImportExtensions": true,
     "rootDir": "..",
     "outDir": ".test-out"
   },
-  "include": ["test", "src/controls"]
+  "include": ["test", "src"],
+  "exclude": ["src/main.tsx"]
 }

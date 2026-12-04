@@ -35,5 +35,5 @@ test("a field error is tied to its input", () => {
 test("a waiting tab says so in words", () => {
   const html = render(h(Tab, { title: "Move addresses", selected: false, waiting: true }));
   assert.match(html, /tab-waiting/);
-  assert.match(html, /, waiting/);
+  assert.ok(html.includes('<span class="tab-badge">waiting</span>'));
 });

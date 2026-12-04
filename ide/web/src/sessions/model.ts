@@ -1,0 +1,92 @@
+// What a session list says about sessions.
+import type { Session } from "../../../proto/ts/proto.ts";
+
+export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
+
+export function dot(s: Session): Dot {
+  if (s.state === "exited") return "failed";
+  if (s.state === "starting") return "working";
+  return s.state;
+}
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+const kinds = { permission: "permission", question: "question", plan: "plan" };
+
+/** The state in words. The dot is never the only way it is told. */
+export function stateLine(s: Session): string {
+  switch (s.state) {
+    case "waiting": {
+      const what = s.waitingFor === "permission" && s.tool ? s.tool : s.waitingFor ? kinds[s.waitingFor] : "";
+      return what ? `waiting: ${what}` : "waiting";
+    }
+    case "working": {
+      const tool = s.tool ? `: ${s.tool}` : "";
+      return `working${tool}${s.background > 0 ? `, ${s.background} in background` : ""}`;
+    }
+    case "unknown":
+      return `unknown since ${time(s.stateSince)}`;
+    case "exited":
+      return "exited";
+    default:
+      return s.state;
+  }
+}
+
+export interface Stats {
+  id: string;
+  processes: number;
+  /** Bytes. */
+  memory: number;
+  /** Missing until there are two samples to compare. */
+  cpuPercent?: number;
+}
+
+export function processLine(s: Stats): string {
+  const cpu = s.cpuPercent === undefined ? "" : `CPU ${Math.round(s.cpuPercent)}%, `;
+  return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${s.processes} ${s.processes === 1 ? "process" : "processes"}`;
+}
+
+export const checkoutName = (s: Pick<Session, "checkout">) => s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+
+/** Waiting sessions, newest first. */
+export const waiting = (sessions: Session[]) =>
+  sessions.filter((s) => s.state === "waiting").sort((a, b) => b.stateSince.localeCompare(a.stateSince));
+
+/** The waiting session one step on from the current one, going round. */
+export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
+  const list = waiting(sessions);
+  if (list.length === 0) return undefined;
+  const at = list.findIndex((s) => s.id === current);
+  if (at < 0) return list[step === 1 ? 0 : list.length - 1];
+  return list[(at + step + list.length) % list.length];
+}
+
+export function ago(iso: string, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.round(s / 60)} min`;
+  return `${Math.round(s / 3600)} h`;
+}
+
+export function needsLine(s: Session): string {
+  if (s.waitingFor === "question") return "Asked a question";
+  if (s.waitingFor === "plan") return "Wants a plan approved";
+  if (s.waitingFor === "permission" && s.tool) return `Wants to use ${s.tool}`;
+  return "Waiting";
+}
+
+/** Why git would not take this as a new branch name, or undefined. */
+export function branchError(name: string, existing: string[]): string | undefined {
+  if (name === "") return "Name the branch";
+  if (existing.includes(name)) return "A branch with this name exists";
+  const bad = /[\x00-\x20~^:?*[\\\x7f]|\.\.|@\{|\/\/|^[-/.]|[/.]$|\.lock($|\/)|\/\./;
+  return bad.test(name) || name === "@" ? "Git does not allow this branch name" : undefined;
+}
+
+export const imageTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+export function imageError(file: { name: string; type: string; size: number }, limit: number): string | undefined {
+  if (imageTypes.includes(file.type) && file.size <= limit) return undefined;
+  return `${file.name}: only PNG, JPEG, GIF and WebP up to ${limit >> 20} MB`;
+}

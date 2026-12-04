@@ -1,0 +1,436 @@
+// A host held in memory that speaks the real framing, so the client under test
+// is the whole client. Used by the tests, and by the dev server with ?fake
+// until the host's services exist. It is not part of the production build.
+import {
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
+  type Change, type Entry, type Events, type Project, type Role, type Session, type Terminal,
+} from "../../../proto/ts/proto.ts";
+import type { Connect, SocketHandlers } from "./client.ts";
+import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
+import { HostError } from "./transport.ts";
+
+export interface FakeFile {
+  text: string;
+  version: number;
+}
+
+interface Up {
+  size: number;
+  parts: Uint8Array[];
+  finish: (bytes: Uint8Array) => void;
+}
+
+interface Link {
+  handlers: SocketHandlers;
+  open: boolean;
+  greeted: boolean;
+  credit: Map<number, number>;
+  queued: Map<number, Uint8Array[]>;
+  ending: Set<number>;
+}
+
+const text = (b: Uint8Array) => new TextDecoder().decode(b);
+
+export class FakeHost {
+  role: Role = "owner";
+  machine = "build-01";
+  features: string[] = [];
+  /** Refuse every connection, as a stopped host does. */
+  down = false;
+  refuseToken = false;
+  projects: Project[] = [];
+  /** Files by project id and then path. A path ending in / is an empty folder. */
+  files = new Map<string, Map<string, FakeFile>>();
+  sessions: Session[] = [];
+  terminals = new Map<string, Terminal & { output: string; input: string }>();
+  changes = new Map<string, Change[]>();
+  diffs = new Map<string, string>();
+  branches = ["main"];
+  branch = "main";
+  head = "1111111";
+  ahead = 0;
+  behind = 0;
+  earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
+  pushError: string | undefined;
+  notGit = false;
+  /** Every request received, newest last. */
+  calls: { method: string; params: any }[] = [];
+  #links = new Set<Link>();
+  #streams = new Map<number, { link: Link; up?: Up; term?: string }>();
+  #nextStream = 1;
+  #nextId = 1;
+
+  addProject(name: string, root: string, files: Record<string, string> = {}): Project {
+    const p = { id: "p" + this.#nextId++, name, root, openedAt: new Date().toISOString() };
+    this.projects.push(p);
+    this.files.set(p.id, new Map(Object.entries(files).map(([k, v]) => [k, { text: v, version: 1 }])));
+    return p;
+  }
+
+  addSession(projectId: string, name: string, extra: Partial<Session> = {}): Session {
+    const id = "s" + this.#nextId++;
+    const term = this.#terminal(name, 80, 24, `claude: ${name}\r\n> `);
+    const s: Session = {
+      id, conversationId: "c-" + id, projectId, checkout: this.projects.find((p) => p.id === projectId)?.root ?? "",
+      name, state: "idle", stateSince: new Date().toISOString(), background: 0, startedBy: "user", launchId: "l1",
+      termId: term.id, filesTouched: [], ...extra,
+    };
+    this.sessions.push(s);
+    return s;
+  }
+
+  /** Changes a file as something outside the client would. */
+  touch(projectId: string, path: string, content: string): void {
+    const files = this.files.get(projectId)!;
+    files.set(path, { text: content, version: (files.get(path)?.version ?? 0) + 1 });
+    this.emit("files.changed", { projectId, paths: [path] });
+  }
+
+  setSession(id: string, patch: Partial<Session>): void {
+    const s = this.sessions.find((x) => x.id === id)!;
+    Object.assign(s, patch, { stateSince: new Date().toISOString() });
+    this.emit("session.changed", { ...s });
+  }
+
+  output(termId: string, data: string): void {
+    const t = this.terminals.get(termId)!;
+    t.output += data;
+    for (const [id, s] of this.#streams) if (s.term === termId) this.#send(s.link, id, utf8(data));
+  }
+
+  emit<E extends keyof Events>(event: E, data: Events[E]): void {
+    for (const link of this.#links) if (link.greeted) this.#control(link, { event, data });
+  }
+
+  /** Drops every connection. */
+  disconnect(): void {
+    for (const link of [...this.#links]) this.#drop(link);
+  }
+
+  connect: Connect = (handlers) => {
+    const link: Link = { handlers, open: true, greeted: false, credit: new Map(), queued: new Map(), ending: new Set() };
+    queueMicrotask(() => {
+      if (this.down || this.refuseToken) {
+        link.open = false;
+        return handlers.close(this.refuseToken);
+      }
+      this.#links.add(link);
+      handlers.open();
+    });
+    return {
+      send: (bytes) => queueMicrotask(() => link.open && this.#receive(link, bytes.slice())),
+      close: () => this.#drop(link),
+    };
+  };
+
+  #drop(link: Link): void {
+    if (!link.open) return;
+    link.open = false;
+    this.#links.delete(link);
+    for (const [id, s] of this.#streams) if (s.link === link) this.#streams.delete(id);
+    queueMicrotask(() => link.handlers.close(false));
+  }
+
+  #deliver(link: Link, bytes: Uint8Array<ArrayBuffer>): void {
+    queueMicrotask(() => link.open && link.handlers.message(bytes));
+  }
+
+  #control(link: Link, msg: unknown): void {
+    this.#deliver(link, encodeFrame(FrameControl, 0, utf8(JSON.stringify(msg))));
+  }
+
+  #send(link: Link, id: number, bytes: Uint8Array): void {
+    let q = link.queued.get(id);
+    if (!q) link.queued.set(id, (q = []));
+    for (let at = 0; at < bytes.length; at += MaxData) q.push(bytes.slice(at, at + MaxData));
+    this.#flush(link, id);
+  }
+
+  #flush(link: Link, id: number): void {
+    const q = link.queued.get(id) ?? [];
+    let credit = link.credit.get(id) ?? StreamWindow;
+    while (q.length > 0 && q[0]!.length <= credit) {
+      const chunk = q.shift()!;
+      credit -= chunk.length;
+      this.#deliver(link, encodeFrame(FrameData, id, chunk));
+    }
+    link.credit.set(id, credit);
+    if (q.length === 0 && link.ending.delete(id)) this.#deliver(link, encodeFrame(FrameClose, id));
+  }
+
+  #end(link: Link, id: number): void {
+    link.ending.add(id);
+    this.#flush(link, id);
+  }
+
+  #reset(link: Link, id: number, e: HostError): void {
+    this.#deliver(link, encodeFrame(FrameReset, id, utf8(JSON.stringify({ code: e.code, message: e.message, detail: e.detail }))));
+    this.#streams.delete(id);
+  }
+
+  #receive(link: Link, bytes: Uint8Array<ArrayBuffer>): void {
+    const f = decodeFrame(bytes);
+    if (!f) return this.#drop(link);
+    if (f.type === FrameControl) {
+      const { id, method, params } = JSON.parse(text(f.payload));
+      this.calls.push({ method, params });
+      try {
+        if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
+        // The last three are newer than this branch's copy of the protocol.
+        const need = ({ ...methodRoles, "files.names": "watch", "sessions.preview": "owner", "sessions.stats": "watch" } as Record<string, Role>)[method];
+        if (need === undefined) throw new HostError("invalid", "No such method");
+        if (need === "owner" && this.role !== "owner") throw new HostError("forbidden", "This device can only watch");
+        // A stream is only written to after the response that names it.
+        const after: (() => void)[] = [];
+        const result = this.#method(link, method, params ?? {}, after);
+        this.#control(link, { id, result });
+        after.forEach((a) => a());
+      } catch (e) {
+        const err = e instanceof HostError ? e : new HostError("internal", String(e));
+        this.#control(link, { id, error: { code: err.code, message: err.message, detail: err.detail } });
+      }
+      return;
+    }
+    if (f.type === FrameWindow) {
+      const n = new DataView(f.payload.buffer, f.payload.byteOffset).getUint32(0);
+      link.credit.set(f.stream, (link.credit.get(f.stream) ?? StreamWindow) + n);
+      return this.#flush(link, f.stream);
+    }
+    const s = this.#streams.get(f.stream);
+    if (!s) return;
+    if (f.type === FrameData && s.up) {
+      s.up.parts.push(f.payload.slice());
+      this.#deliver(link, windowFrame(f.stream, f.payload.length));
+    } else if (f.type === FrameClose && s.up) {
+      const all = new Uint8Array(s.up.parts.reduce((n, p) => n + p.length, 0));
+      s.up.parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
+      try {
+        if (all.length !== s.up.size) throw new HostError("invalid", "Wrong size");
+        s.up.finish(all);
+        this.#end(link, f.stream);
+      } catch (e) {
+        this.#reset(link, f.stream, e as HostError);
+      }
+    } else if (f.type === FrameReset) {
+      this.#streams.delete(f.stream);
+      link.queued.delete(f.stream);
+    }
+  }
+
+  #terminal(title: string, cols: number, rows: number, output = "$ "): Terminal & { output: string; input: string } {
+    const t = { id: "t" + this.#nextId++, title, cols, rows, output, input: "" };
+    this.terminals.set(t.id, t);
+    return t;
+  }
+
+  #project(id: string): Map<string, FakeFile> {
+    const files = this.files.get(id);
+    if (!files) throw new HostError("not_found", "No such project");
+    return files;
+  }
+
+  #download(link: Link, content: string, after: (() => void)[]): number {
+    const stream = this.#nextStream++;
+    this.#streams.set(stream, { link });
+    after.push(() => {
+      this.#send(link, stream, utf8(content));
+      this.#end(link, stream);
+    });
+    return stream;
+  }
+
+  #upload(link: Link, size: number, finish: (bytes: Uint8Array) => void): number {
+    const stream = this.#nextStream++;
+    this.#streams.set(stream, { link, up: { size, parts: [], finish } });
+    return stream;
+  }
+
+  #method(link: Link, method: string, p: any, after: (() => void)[]): unknown {
+    const session = () => {
+      const s = this.sessions.find((x) => x.id === p.id);
+      if (!s) throw new HostError("not_found", "No such session");
+      return s;
+    };
+    const terminal = () => {
+      const t = this.terminals.get(p.id);
+      if (!t) throw new HostError("not_found", "No such terminal");
+      return t;
+    };
+    const status = () => {
+      if (this.notGit) throw new HostError("not_found", "this folder is not a git repository");
+      return {
+        checkout: {
+          path: p.checkout ?? this.projects.find((x) => x.id === p.projectId)?.root ?? "", branch: this.branch,
+          projectId: p.projectId, dirty: (this.changes.get(p.projectId)?.length ?? 0) > 0, ahead: this.ahead, behind: this.behind,
+        },
+        head: this.head,
+        changes: this.changes.get(p.projectId) ?? [],
+      };
+    };
+    switch (method) {
+      case "hello":
+        link.greeted = true;
+        return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine, features: this.features };
+      case "projects.list":
+        return { projects: this.projects };
+      case "projects.open": {
+        const known = this.projects.find((x) => x.root === p.path);
+        if (known) return known;
+        if (!/^(\/|~|[A-Za-z]:)/.test(p.path) || p.path.includes("missing")) throw new HostError("not_found", `No folder at ${p.path}`);
+        return this.addProject(p.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop()!, p.path);
+      }
+      case "projects.rename": {
+        const x = this.projects.find((y) => y.id === p.id)!;
+        x.name = p.name;
+        return x;
+      }
+      case "projects.close":
+        this.projects = this.projects.filter((x) => x.id !== p.id);
+        return {};
+      case "files.tree": {
+        const prefix = p.path ? p.path + "/" : "";
+        const entries = new Map<string, Entry>();
+        for (const [path, f] of this.#project(p.projectId)) {
+          if (!path.startsWith(prefix) || path === prefix) continue;
+          const [name, ...rest] = path.slice(prefix.length).split("/");
+          entries.set(name!, { name: name!, kind: rest.length ? "dir" : "file", size: rest.length ? 0 : f.text.length });
+        }
+        const sorted = [...entries.values()].sort((a, b) => Number(a.kind !== "dir") - Number(b.kind !== "dir") || a.name.localeCompare(b.name));
+        return { entries: sorted, truncated: false };
+      }
+      case "files.read": {
+        const f = this.#project(p.projectId).get(p.path);
+        if (!f) throw new HostError("not_found", `${p.path} is gone`);
+        const size = utf8(f.text).length;
+        if (size > 5 << 20) throw new HostError("too_large", "Too large to edit");
+        return { stream: this.#download(link, f.text, after), version: String(f.version), size };
+      }
+      case "files.write":
+        return {
+          stream: this.#upload(link, p.size, (bytes) => {
+            const files = this.#project(p.projectId);
+            const now = files.get(p.path);
+            if ((now ? String(now.version) : "") !== p.expectedVersion) throw new HostError("conflict", "The file changed on disk");
+            files.set(p.path, { text: text(bytes), version: (now?.version ?? 0) + 1 });
+            this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
+          }),
+        };
+      case "files.names":
+        return { paths: [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/")).sort(), truncated: false };
+      case "files.watch":
+        return {};
+      case "files.search": {
+        const hits: string[] = [];
+        const norm = (s: string) => (p.caseSensitive ? s : s.toLowerCase());
+        for (const [path, f] of this.#project(p.projectId)) {
+          f.text.split("\n").forEach((line, i) => {
+            const col = norm(line).indexOf(norm(p.query));
+            if (col >= 0 && hits.length < 500) hits.push(JSON.stringify({ path, line: i + 1, col: col + 1, text: line }) + "\n");
+          });
+        }
+        return { stream: this.#download(link, hits.join(""), after) };
+      }
+      case "files.create": {
+        const files = this.#project(p.projectId);
+        if (files.has(p.path) || files.has(p.path + "/")) throw new HostError("invalid", "That name exists");
+        files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: "", version: 1 });
+        return {};
+      }
+      case "files.rename":
+      case "files.delete": {
+        const files = this.#project(p.projectId);
+        const under = [...files.keys()].filter((k) => k === p.path || k.startsWith(p.path + "/"));
+        if (under.length === 0) throw new HostError("not_found", `${p.path} is gone`);
+        if (method === "files.rename" && (files.has(p.to) || files.has(p.to + "/"))) throw new HostError("invalid", "That name exists");
+        for (const k of under) {
+          if (method === "files.rename") files.set(p.to + k.slice(p.path.length), files.get(k)!);
+          files.delete(k);
+        }
+        return {};
+      }
+      case "term.open":
+        return this.#terminal("shell", p.cols, p.rows);
+      case "term.attach": {
+        const t = terminal();
+        const stream = this.#nextStream++;
+        this.#streams.set(stream, { link, term: t.id });
+        after.push(() => this.#send(link, stream, utf8(t.output)));
+        return { stream, terminal: t };
+      }
+      case "term.input":
+        terminal().input += p.data;
+        after.push(() => this.output(p.id, p.data === "\r" ? "\r\n$ " : p.data));
+        return {};
+      case "term.resize":
+        Object.assign(terminal(), { cols: p.cols, rows: p.rows });
+        return {};
+      case "term.close":
+        this.terminals.delete(terminal().id);
+        return {};
+      case "sessions.list":
+        return { sessions: this.sessions };
+      case "sessions.start": {
+        if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "A branch with this name exists");
+        if (p.newBranch) this.branches.push(p.newBranch);
+        return this.addSession(p.projectId, p.name || p.prompt?.slice(0, 40) || "New session", {
+          state: p.prompt ? "working" : "idle", model: p.model, permissionMode: p.permissionMode,
+        });
+      }
+      case "sessions.resume": {
+        const c = this.earlier.find((x) => x.conversationId === p.conversationId);
+        return this.addSession(p.projectId, c?.title ?? "Resumed", { conversationId: p.conversationId });
+      }
+      case "sessions.preview":
+        return { command: ["claude", p.model && `--model ${p.model}`, p.prompt && JSON.stringify(p.prompt)].filter(Boolean).join(" ") };
+      case "sessions.stats":
+        return { stats: this.sessions.filter((s) => s.state !== "exited").map((s) => ({ id: s.id, processes: 3, memory: 412 << 20, cpuPercent: 14 })) };
+      case "sessions.listEarlier":
+        return { conversations: this.earlier };
+      case "sessions.rename":
+        session().name = p.name;
+        return session();
+      case "sessions.restart":
+        Object.assign(session(), { state: "idle", exitCode: undefined });
+        return session();
+      case "sessions.end": {
+        const s = session();
+        this.sessions = this.sessions.filter((x) => x !== s);
+        after.push(() => this.emit("session.exited", { id: s.id, exitCode: 0 }));
+        return {};
+      }
+      case "sessions.attachImage": {
+        const path = "/tmp/images/" + p.name;
+        return { stream: this.#upload(link, p.size, () => {}), path };
+      }
+      case "vcs.status":
+        return status();
+      case "vcs.diff":
+        return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false };
+      case "vcs.stage":
+        return {};
+      case "vcs.revert":
+        this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
+        return {};
+      case "vcs.commit": {
+        if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
+        this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
+        this.head = "c" + this.#nextId++;
+        this.ahead++;
+        return { commit: this.head };
+      }
+      case "vcs.fetch":
+      case "vcs.pull":
+        if (method === "vcs.pull") this.behind = 0;
+        return { output: "Already up to date." };
+      case "vcs.push":
+        if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
+        this.ahead = 0;
+        return { output: "" };
+      case "vcs.branches":
+        if (this.notGit) throw new HostError("git", "fatal: not a git repository");
+        return { current: this.branch, branches: this.branches };
+      default:
+        throw new HostError("unavailable", `${method} is not in the fake host`);
+    }
+  }
+}

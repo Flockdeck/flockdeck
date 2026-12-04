@@ -1,0 +1,87 @@
+// d-projects and s-empty: open a folder, switch, rename and close.
+import { useState } from "preact/hooks";
+import { Button, Input } from "../controls/index.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+
+export function OpenFolder(p: { label: string }) {
+  const app = useApp();
+  const [path, setPath] = useState("");
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    if (!path.trim()) return;
+    setBusy(true);
+    setError(await app.openProject(path));
+    setBusy(false);
+  };
+  return (
+    <form class="open-folder" onSubmit={submit}>
+      <Input label={p.label} value={path} onInput={setPath} error={error} disabled={app.readOnly} />
+      <button type="submit" class="btn btn-primary" disabled={busy || app.readOnly}>
+        {busy ? "Opening..." : "Open"}
+      </button>
+    </form>
+  );
+}
+
+export function ProjectsTab() {
+  const app = useApp();
+  const { projects = [], sessions = [], projectId } = useAppState();
+  const why = app.readOnly ? "This device can only watch" : undefined;
+  const rename = (id: string, name: string) =>
+    app.store.set({ dialog: { kind: "rename", title: "Rename project", value: name, run: (n) => app.renameProject(id, n) } });
+  return (
+    <div class="page">
+      <OpenFolder label="Open a folder" />
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Project</th>
+            <th>Path</th>
+            <th>Sessions</th>
+            <th>
+              <span class="sr">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {projects.map((x) => (
+            <tr key={x.id} class={x.id === projectId ? "is-current" : undefined}>
+              <td>
+                <Button variant="link" onClick={() => app.switchProject(x.id)}>
+                  {x.name}
+                </Button>
+              </td>
+              <td>
+                <code>{x.root}</code>
+              </td>
+              <td>{sessions.filter((s) => s.projectId === x.id && s.state !== "exited").length}</td>
+              <td class="table-actions">
+                <Button small disabledReason={why} onClick={() => rename(x.id, x.name)}>
+                  Rename
+                </Button>
+                <Button small disabledReason={why} onClick={() => void app.closeProject(x.id)}>
+                  Close
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function FirstOpen() {
+  return (
+    <div class="centre">
+      <h1>Open a project</h1>
+      <p class="muted">Choose a folder.</p>
+      <OpenFolder label="Folder path" />
+      <a class="link" href="https://app.flockdeck.ai" target="_blank" rel="noreferrer">
+        Connect to another machine
+      </a>
+    </div>
+  );
+}

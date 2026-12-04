@@ -1,7 +1,7 @@
 // Compiles the tests with tsc, then runs them with Node's test runner. No
 // network and no browser.
 import { execFileSync } from "node:child_process";
-import { readdirSync, rmSync } from "node:fs";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,8 @@ const run = (args) => execFileSync(process.execPath, args, { cwd: web, stdio: "i
 rmSync(out, { recursive: true, force: true });
 try {
   run([tsc, "-p", "tsconfig.test.json"]);
+  // The output is ES modules, and ../proto/ts has no package.json to say so.
+  writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module" }));
   const dir = join(out, "web", "test");
   const tests = readdirSync(dir).filter((f) => f.endsWith(".test.js")).map((f) => join(dir, f));
   if (tests.length === 0) throw new Error("no tests were compiled");

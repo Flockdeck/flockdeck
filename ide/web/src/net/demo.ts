@@ -1,0 +1,37 @@
+// Sample data for the fake host, for looking at the window with ?fake.
+import { FakeHost } from "./fake.ts";
+
+export function demoHost(): FakeHost {
+  const host = new FakeHost();
+  // Lets the browser console drive it: demo.disconnect(), demo.down = true.
+  Object.assign(window, { demo: host });
+  if (new URLSearchParams(location.search).get("fake") === "empty") return host;
+  const p = host.addProject("orchard", "/home/me/code/orchard", {
+    "db/schema.sql": "create table orders (id integer primary key);\n",
+    "src/checkout/address.ts": "export function readAddress(form: FormData) {\n  return Object.fromEntries(form);\n}\n",
+    "src/checkout/submit.ts":
+      "import { readAddress } from './address';\n\n// Check the address before charging.\nexport async function submit(c: Cart) {\n  const address = readAddress(c.form);\n  if (!address) return 'missing';\n  return charge(c, address, 1);\n}\n",
+    "package.json": '{\n  "name": "orchard"\n}\n',
+  });
+  host.addProject("ferry", "/home/me/code/ferry");
+  host.branch = "address-form";
+  host.ahead = 2;
+  host.behind = 1;
+  host.changes.set(p.id, [
+    { path: "src/checkout/address.ts", index: " ", worktree: "M", conflict: false },
+    { path: "src/checkout/submit.ts", index: " ", worktree: "M", conflict: false },
+  ]);
+  host.diffs.set(
+    "src/checkout/address.ts",
+    "@@ -1,3 +1,3 @@\n export function readAddress(form: FormData) {\n-  return null;\n+  return Object.fromEntries(form);\n }\n",
+  );
+  host.earlier = [{ conversationId: "c9", title: "Cart: sold out items", updatedAt: "2026-12-01T10:00:00Z" }];
+  const a = host.addSession(p.id, "Validate the address before charging", {
+    state: "waiting", waitingFor: "permission", tool: "Edit", filesTouched: ["src/checkout/submit.ts"],
+  });
+  host.addSession(p.id, "Move addresses to their own table", { state: "waiting", waitingFor: "question" });
+  host.addSession(p.id, "Rollback every host", { state: "working", tool: "Bash", background: 2 });
+  host.addSession(p.id, "Search filters in the address bar");
+  host.output(a.termId!, "\r\n\x1b[33mDo you want to make this edit to submit.ts?\x1b[0m\r\n  1. Yes\r\n  2. No (esc)\r\n");
+  return host;
+}
