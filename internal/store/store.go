@@ -150,6 +150,11 @@ type Pane struct {
 // the program.
 var DirGuard func(dir string)
 
+// DirName is the name of the state directory under the user's config
+// directory. A program with its own state sets it once, before anything calls
+// Dir: the IDE does so in ide/internal/state.
+var DirName = "flockdeck"
+
 // Dir returns the per-user directory holding Flockdeck's state.
 //
 // It is kept private to the user. Below it sit the local server's auth token
@@ -165,7 +170,7 @@ func Dir() (string, error) {
 	if DirGuard != nil {
 		DirGuard(base)
 	}
-	dir := filepath.Join(base, "flockdeck")
+	dir := filepath.Join(base, DirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create config dir: %w", err)
 	}
