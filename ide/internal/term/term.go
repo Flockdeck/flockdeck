@@ -1,0 +1,267 @@
+package term
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/aymanbagabas/go-pty"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/proctree"
+)
+
+const (
+	defaultCols, defaultRows = 80, 24
+	maxCols, maxRows         = 1000, 500
+
+	// drainGrace is how long the output of a process that has ended is still
+	// read before the pseudo-terminal is released. A Windows pseudo console
+	// does not report the end of its output by itself.
+	drainGrace = 500 * time.Millisecond
+	// killGrace is how long Close waits for the process to be gone.
+	killGrace = 3 * time.Second
+)
+
+// Spec says what to run in a new terminal.
+type Spec struct {
+	Dir  string
+	Argv []string // empty means the user's shell
+	Env  []string // the whole environment; nil means the host's
+	Cols int      // 0 means 80
+	Rows int      // 0 means 24
+	// Title is shown for the terminal; empty means the program's name.
+	Title string
+}
+
+// Term is one process on a pseudo-terminal.
+type Term struct {
+	id, title string
+	owner     *Manager
+
+	pty  pty.Pty
+	cmd  *pty.Cmd
+	tree *proctree.Tree
+	out  output
+
+	reaped chan struct{} // closed when Wait has returned
+	pumped chan struct{} // closed when the output has been read to its end
+	done   chan struct{} // closed when the process has ended and its output is in
+
+	exitCode int // set before done is closed
+
+	// mu serialises resizing with releasing the pseudo-terminal: resizing a
+	// released Windows pseudo console crashes the whole process.
+	mu         sync.Mutex
+	cols, rows int
+	released   bool
+
+	closeOnce sync.Once
+}
+
+func clampSize(cols, rows int) (int, int) {
+	if cols <= 0 {
+		cols = defaultCols
+	}
+	if rows <= 0 {
+		rows = defaultRows
+	}
+	return min(cols, maxCols), min(rows, maxRows)
+}
+
+func invalid(format string, args ...any) error {
+	return &proto.Error{Code: proto.CodeInvalid, Message: fmt.Sprintf(format, args...)}
+}
+
+func start(id string, spec Spec) (*Term, error) {
+	if spec.Dir == "" {
+		return nil, invalid("no folder was named for the terminal")
+	}
+	if fi, err := os.Stat(spec.Dir); errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.IsDir()) {
+		return nil, &proto.Error{Code: proto.CodeNotFound, Message: "the folder " + spec.Dir + " is not there"}
+	}
+	argv := spec.Argv
+	if len(argv) == 0 {
+		argv = shell()
+	}
+	// go-pty looks a relative name up in Dir rather than on PATH.
+	exe, err := exec.LookPath(argv[0])
+	if err != nil {
+		return nil, &proto.Error{Code: proto.CodeNotFound, Message: argv[0] + " was not found on PATH"}
+	}
+	if exe, err = filepath.Abs(exe); err != nil {
+		return nil, err
+	}
+	title := spec.Title
+	if title == "" {
+		title = strings.TrimSuffix(filepath.Base(argv[0]), filepath.Ext(argv[0]))
+	}
+	cols, rows := clampSize(spec.Cols, spec.Rows)
+
+	p, err := pty.New()
+	if err != nil {
+		return nil, fmt.Errorf("term: open pty: %w", err)
+	}
+	if err := p.Resize(cols, rows); err != nil {
+		p.Close()
+		return nil, fmt.Errorf("term: size pty: %w", err)
+	}
+	cmd, err := command(p, exe, argv[1:])
+	if err != nil {
+		p.Close()
+		return nil, err
+	}
+	cmd.Dir = spec.Dir
+	cmd.Env = spec.Env
+	if cmd.Env == nil {
+		cmd.Env = hostEnv()
+	}
+	if err := cmd.Start(); err != nil {
+		p.Close()
+		return nil, fmt.Errorf("term: start %s: %w", argv[0], err)
+	}
+	t := &Term{
+		id: id, title: title, cols: cols, rows: rows,
+		pty: p, cmd: cmd, tree: proctree.Contain(cmd.Process.Pid),
+		out:    output{replay: ring{buf: make([]byte, proto.TermReplaySize)}, readers: map[*Reader]struct{}{}},
+		reaped: make(chan struct{}),
+		pumped: make(chan struct{}),
+		done:   make(chan struct{}),
+	}
+	go t.pump()
+	go t.wait()
+	return t, nil
+}
+
+func (t *Term) pump() {
+	defer close(t.pumped)
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := t.pty.Read(buf)
+		if n > 0 {
+			t.out.publish(buf[:n])
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (t *Term) wait() {
+	_ = t.cmd.Wait()
+	t.exitCode = -1
+	if st := t.cmd.ProcessState; st != nil {
+		t.exitCode = st.ExitCode()
+	}
+	close(t.reaped)
+	select {
+	case <-t.pumped:
+	case <-time.After(drainGrace):
+	}
+	t.release()
+	select {
+	case <-t.pumped:
+	case <-time.After(drainGrace):
+	}
+	t.out.end()
+	close(t.done)
+}
+
+// release closes the pseudo-terminal, once.
+func (t *Term) release() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.released {
+		t.released = true
+		_ = t.pty.Close()
+	}
+}
+
+// ID names the terminal.
+func (t *Term) ID() string { return t.id }
+
+// PID is the process the terminal was started with.
+func (t *Term) PID() int { return t.cmd.Process.Pid }
+
+// Done is closed once the process has ended and its output has been read.
+func (t *Term) Done() <-chan struct{} { return t.done }
+
+// ExitCode is the process's exit code, valid once Done is closed. It is -1 when
+// there is none, as for a process ended by a signal.
+func (t *Term) ExitCode() int {
+	select {
+	case <-t.done:
+		return t.exitCode
+	default:
+		return -1
+	}
+}
+
+// Info describes the terminal as clients see it.
+func (t *Term) Info() proto.Terminal {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return proto.Terminal{ID: t.id, Title: t.title, Cols: t.cols, Rows: t.rows}
+}
+
+// Attach returns a reader of the terminal's output, starting with the last
+// proto.TermReplaySize bytes of it.
+func (t *Term) Attach() *Reader { return t.out.attach() }
+
+func (t *Term) gone() error {
+	return &proto.Error{Code: proto.CodeNotFound, Message: "the process in " + t.title + " has ended"}
+}
+
+// Write types into the terminal. It can block while the process is not reading.
+func (t *Term) Write(p []byte) (int, error) {
+	select {
+	case <-t.reaped:
+		return 0, t.gone()
+	default:
+	}
+	n, err := t.pty.Write(p)
+	if err != nil {
+		return n, t.gone()
+	}
+	return n, nil
+}
+
+// Resize sets the terminal's size. It does nothing once the process has ended.
+func (t *Term) Resize(cols, rows int) error {
+	if cols <= 0 || rows <= 0 {
+		return invalid("a terminal cannot be %d by %d", cols, rows)
+	}
+	cols, rows = clampSize(cols, rows)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.released || (cols == t.cols && rows == t.rows) {
+		return nil
+	}
+	if err := t.pty.Resize(cols, rows); err != nil {
+		return fmt.Errorf("term: resize: %w", err)
+	}
+	t.cols, t.rows = cols, rows
+	return nil
+}
+
+// Close ends the process and everything it started, and removes the terminal
+// from its Manager. It returns once the process is gone, or after a few
+// seconds. A second Close waits for the first.
+func (t *Term) Close() error {
+	t.closeOnce.Do(func() {
+		// Also after the process has exited: what it left running is only
+		// found through the tree.
+		t.tree.End(t.cmd.Process, t.reaped, killGrace)
+		t.release()
+		if t.owner != nil {
+			t.owner.forget(t.id)
+		}
+	})
+	return nil
+}

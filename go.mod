@@ -10,4 +10,13 @@ go 1.27.0
 
 retract [v0.1.0, v0.3.30] // Published under a different licence (MIT); use v0.3.31 or later.
 
-require golang.org/x/sys v0.49.0
+require (
+	github.com/aymanbagabas/go-pty v0.2.3
+	golang.org/x/sys v0.49.0
+)
+
+require (
+	github.com/creack/pty v1.1.24 // indirect
+	github.com/u-root/u-root v0.16.0 // indirect
+	golang.org/x/crypto v0.51.0 // indirect
+)
