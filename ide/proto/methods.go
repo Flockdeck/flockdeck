@@ -24,6 +24,7 @@ var Methods = []Method{
 	watch("files.tree", PathParams{}, TreeResult{}),
 	watch("files.read", PathParams{}, ReadResult{}),
 	watch("files.search", SearchParams{}, StreamResult{}),
+	watch("files.names", CheckoutParams{}, NamesResult{}),
 	owner("files.write", WriteParams{}, StreamResult{}),
 	owner("files.watch", CheckoutParams{}, Empty{}),
 	owner("files.create", CreateParams{}, Empty{}),

@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/webui"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -81,6 +83,17 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		machine = "this computer"
 	}
 	host := api.New(api.Options{Version: version, Machine: machine, Log: log.New(stderr, "flockdeck: ", log.LstdFlags)})
+	dir, err := state.Dir()
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	projects, err := files.OpenProjects(dir)
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	go files.Register(host, projects).Run(ctx)
 	mux := http.NewServeMux()
 	mux.Handle(proto.WSPath, host)
 	mux.Handle("/", webui.Handler())

@@ -83,7 +83,15 @@ type TreeResult struct {
 	Truncated bool    `json:"truncated"`
 }
 
-// ReadResult announces a file whose bytes follow on Stream.
+// NamesResult is every file of a checkout that git does not ignore.
+type NamesResult struct {
+	Paths     []string `json:"paths"`
+	Truncated bool     `json:"truncated"`
+}
+
+// ReadResult announces a file whose bytes follow on Stream. Version is the
+// lowercase hex SHA-256 of the contents, so a client that saved a file knows
+// its new version.
 type ReadResult struct {
 	Stream  uint32 `json:"stream"`
 	Version string `json:"version"`
@@ -125,7 +133,8 @@ type SearchParams struct {
 	CaseSensitive bool   `json:"caseSensitive"`
 }
 
-// SearchHit is one matching line.
+// SearchHit is one matching line. Col is the 1-based column of the first match
+// in UTF-16 units. Text is the line, or the part of a long one around the match.
 type SearchHit struct {
 	Path string `json:"path"`
 	Line int    `json:"line"`

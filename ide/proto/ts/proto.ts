@@ -187,6 +187,11 @@ export interface MoveParams extends PathParams {
   to: string;
 }
 
+export interface NamesResult {
+  paths: string[];
+  truncated: boolean;
+}
+
 export interface Notification {
   event: string;
   data?: unknown;
@@ -385,6 +390,7 @@ export interface Methods {
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
+  "files.names": { params: CheckoutParams; result: NamesResult };
   "files.write": { params: WriteParams; result: StreamResult };
   "files.watch": { params: CheckoutParams; result: Empty };
   "files.create": { params: CreateParams; result: Empty };
@@ -478,6 +484,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",
+  "files.names": "watch",
   "files.write": "owner",
   "files.watch": "owner",
   "files.create": "owner",
