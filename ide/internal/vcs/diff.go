@@ -21,8 +21,11 @@ const (
 var diffArgs = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
 	"--ignore-submodules=dirty", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--relative"}
 
-// Diff is the unified diff of one path: of the index against the last commit
-// when staged, and otherwise of the working tree against the index. An
+// emptyTree is what a diff is against before the first commit.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+// Diff is the unified diff of one path from the last commit: to the index when
+// staged, and otherwise to the working tree, which is what Commit records. An
 // untracked file is shown as added.
 func Diff(ctx context.Context, dir, path string, staged bool) (proto.DiffResult, error) {
 	var res proto.DiffResult
@@ -47,8 +50,13 @@ func Diff(ctx context.Context, dir, path string, staged bool) (proto.DiffResult,
 		}
 	} else {
 		args := append([]string(nil), diffArgs...)
-		if staged {
+		switch {
+		case staged:
 			args = append(args, "--cached")
+		case st.Head == "":
+			args = append(args, emptyTree)
+		default:
+			args = append(args, "HEAD")
 		}
 		args = append(args, "--", literal(path))
 		if c.From != "" {
