@@ -74,6 +74,10 @@ func (s *Server) setKey(c *controlClient, agentID, key string) {
 	}
 	go func() {
 		defer s.surviveFor(c, "saving a key")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		keyWrites.Lock()
 		err := creds.Set(agentID, key)
 		keyWrites.Unlock()
@@ -109,7 +113,7 @@ func (s *Server) savedKeyNotice(agentID string) string {
 // passes through it, so a key pasted on a phone would be read on its way
 // there; keys are set, and cleared, on the machine that uses them.
 func keysAtTheDesk(c *controlClient) bool {
-	if !c.remote {
+	if !c.limited() {
 		return false
 	}
 	c.notify("API keys are set on the machine Flockdeck runs on. A key typed in a window reached through the relay passes through the relay, which can read it", true)
@@ -123,6 +127,10 @@ func (s *Server) clearKey(c *controlClient, agentID string) {
 	}
 	go func() {
 		defer s.surviveFor(c, "clearing a key")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		keyWrites.Lock()
 		had, err := creds.Clear(agentID)
 		keyWrites.Unlock()

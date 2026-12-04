@@ -11,10 +11,13 @@ import { createStore } from "./lib/store.js";
 import { controlUrl } from "./lib/socket.js";
 import { loadKeyDefaults } from "./lib/keytable.js";
 import { watchRemoteHello } from "./lib/e2e-boot.js";
+import { controlE2EUrl, createControlUpgrade } from "./lib/securecontrol.js";
 import { watchPageLifecycle } from "./lib/page-lifecycle.js";
 import { Live } from "./shell/Live.js";
 
-const store = createStore({ url: controlUrl(window.location), keyDefaults: () => loadKeyDefaults(window.fetch.bind(window), window.location) });
+// The machine's key is pinned for the directory the page is served from.
+const upgrade = createControlUpgrade({ url: controlE2EUrl(window.location), scope: new URL(".", window.location.href).pathname });
+const store = createStore({ url: controlUrl(window.location), keyDefaults: () => loadKeyDefaults(window.fetch.bind(window), window.location), upgrade });
 watchRemoteHello(store);
 store.start();
 watchPageLifecycle(window, store);

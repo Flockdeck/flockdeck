@@ -20,6 +20,7 @@
 // Names (of devices, machines and this one) and the relay's own sentences came from
 // people and from the relay: they are drawn as text. The pairing picture is an
 // image whose source is the SVG the desktop drew, so nothing in it runs.
+import { SecureNote } from "./SecureNote.js";
 import { useEffect, useMemo, useRef, useState } from "../vendor/hooks.mjs";
 import { html } from "../html.js";
 import { composing, LIST } from "./keys.js";
@@ -38,7 +39,7 @@ const NEW_MOVE = { open: false, relay: "", invite: "", join: "" };
  *  latest answers, remote says this window was reached through the relay, send is
  *  the store's send and copy(text, what) puts text on the clipboard. news is the
  *  latest notice since the dialog opened. tickMs, pollMs and clock are for tests. */
-export function Remote({ status, roster, challenge = null, pair, outcome, remote, connection = "", send, copy, forget = () => {}, news = "", tickMs = 1000, pollMs = POLL_MS, clock = () => Date.now() }) {
+export function Remote({ status, roster, challenge = null, pair, outcome, remote, held = false, secure = null, connection = "", send, copy, forget = () => {}, news = "", tickMs = 1000, pollMs = POLL_MS, clock = () => Date.now() }) {
   const [now, setNow] = useState(clock());
   const [busy, setBusy] = useState(null);
   const [asking, setAsking] = useState(null);
@@ -367,13 +368,13 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
                     if (!go(controlCommand(d.id, true, challengeRef.current))) setProblem("The desktop has not sent its confirmation for " + name + " yet. Nothing was sent. Try again.");
                   }, { ...about, key: d.approveKey, base: challenge ? challenge.seq || 0 : 0 });
                 }}>Control: off</button>`}
-        <button type="button" class="dialog-btn" onClick=${() => setRenaming({ kind: "device", id: d.id, value: d.name })}>Rename</button>
+        ${held ? null : html`<button type="button" class="dialog-btn" onClick=${() => setRenaming({ kind: "device", id: d.id, value: d.name })}>Rename</button>
         <button type="button" class="dialog-btn dialog-btn--danger" aria-label=${"Unpair " + name}
           onClick=${() => ask("device:" + d.id, mine ? "Unpair this device?" : "Unpair " + name + "?",
             [mine ? "This window will close, and it will need a new pairing link to come back." : "Any window it has open will close."], "Unpair",
-            () => go(revokeCommand(d.id)))}>Unpair</button>
+            () => go(revokeCommand(d.id)))}>Unpair</button>`}
       </div>
-      ${here ? renameBox("device", d.id, d.name) : null}
+      ${here && !held ? renameBox("device", d.id, d.name) : null}
       ${confirmFor("device:" + d.id)}
       ${confirmFor("access:" + d.id)}
       ${confirmFor("approve:" + d.id)}
@@ -394,6 +395,7 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
         ${!remote && ro.devices.some((d) => d.approve)
           ? html`<p class="set-about"><button type="button" class="dialog-btn dialog-btn--danger" id="remote-approve-off" onClick=${() => go(approveOffCommand())}>Stop all approving</button> Turns approving off for every device. Each one is allowed again separately.</p>`
           : null}
+        ${held && n ? html`<p class="set-about" id="remote-held">Renaming and unpairing a device need the encrypted connection, which this window does not have.</p>` : null}
         ${n ? html`<ul class="remote-list" aria-label="Paired devices">${ro.devices.map(deviceRow)}</ul>` : null}
       </section>
       ${ro.hosts.length ? hostsBox() : null}`;
@@ -408,10 +410,10 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
             <div class="key-title"><span class="key-name">${deviceName(h.name) || "Unnamed machine"}</span>${h.self ? html`<span class="key-id">this one</span>` : null}</div>
             <div class="key-status">${h.online ? "online" : "offline — last seen " + ago(h.lastSeen, now)}</div>
           </div>
-          ${h.self
+          ${h.self && (!remote || !held)
             ? html`<div class="key-actions"><button type="button" class="dialog-btn" id="remote-rename" onClick=${() => setRenaming({ kind: "host", id: "", value: h.name })}>Rename</button></div>`
             : null}
-          ${h.self && renaming && renaming.kind === "host" ? renameBox("host", "", h.name) : null}
+          ${h.self && (!remote || !held) && renaming && renaming.kind === "host" ? renameBox("host", "", h.name) : null}
         </li>`)}
       </ul>
       ${ro.hosts.some((h) => !h.self && !h.online)
@@ -430,10 +432,8 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
     if (remote) {
       return html`<section class="remote-sec" aria-labelledby="remote-machine-head">
         <h4 class="set-sub" id="remote-machine-head">This machine</h4>
-        <div class="remote-actions">${retry}</div>
         <p class="set-about" id="remote-desk-only">${DESK_ONLY_REMOTE}</p>
         <p class="set-about">${DESK_ONLY_JOIN}</p>
-        ${o && o.action === "reconnect" && o.error ? html`<p class="set-error" role="alert">${o.error}</p>` : null}
         <p class="set-intro">${ENTERPRISE_WORDS}</p>
       </section>`;
     }
@@ -524,6 +524,7 @@ export function Remote({ status, roster, challenge = null, pair, outcome, remote
   const plan = ro && ro.plan;
   return html`
     <h3 class="set-head">Flockdeck Remote</h3>
+    <${SecureNote} status=${secure} inline=${true} />
     ${news ? html`<p class="set-status" role="status" id="remote-news">${news}</p>` : null}
     ${problem ? html`<p class="set-error" role="alert" id="remote-problem">${problem}</p>` : null}
     ${said ? html`<p class="set-status" role="status" id="remote-said">${said}</p>` : null}

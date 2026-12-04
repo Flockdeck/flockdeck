@@ -21,6 +21,14 @@
       "status": "stable"
     },
     {
+      "name": "actChallenge",
+      "access": "full",
+      "relayRefused": true,
+      "controlE2E": "run",
+      "since": "2.0",
+      "status": "stable"
+    },
+    {
       "name": "addRepoToGroup",
       "access": "full",
       "relayPathGated": true,
@@ -48,6 +56,7 @@
     {
       "name": "approveMerge",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.10",
       "status": "stable"
     },
@@ -67,12 +76,16 @@
     {
       "name": "autoReview",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "autoReviewDefault",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -114,54 +127,68 @@
     {
       "name": "checkForUpdate",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "clearRoutingLog",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "closeFinishedPanes",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "closePane",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "closeProject",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "closeTab",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "commentAdd",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.9",
       "status": "stable"
     },
     {
       "name": "commentReopen",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.9",
       "status": "stable"
     },
     {
       "name": "commentResolve",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.9",
       "status": "stable"
     },
@@ -169,6 +196,7 @@
       "name": "commit",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -177,6 +205,7 @@
     {
       "name": "confirmChecks",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.8",
       "status": "stable"
     },
@@ -290,6 +319,7 @@
     {
       "name": "exportTranscript",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -341,6 +371,8 @@
     {
       "name": "ghInstall",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -356,6 +388,7 @@
       "name": "ghIssueComment",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -364,6 +397,8 @@
     {
       "name": "ghIssueCreate",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -379,6 +414,8 @@
     {
       "name": "ghLogin",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -391,6 +428,8 @@
     {
       "name": "ghLogout",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -407,6 +446,7 @@
       "name": "ghPRComment",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -415,6 +455,8 @@
     {
       "name": "ghPRCreate",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -438,6 +480,8 @@
     {
       "name": "gitFetch",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -446,6 +490,7 @@
       "name": "gitPull",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -455,6 +500,7 @@
       "name": "gitPush",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "C",
       "since": "1.0",
@@ -496,12 +542,14 @@
     {
       "name": "helperInstall",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "helperOpen",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -514,18 +562,21 @@
     {
       "name": "helperStart",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "helperStop",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "helperUninstall",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -538,30 +589,35 @@
     {
       "name": "installVersion",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "jevKey",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "jevStatus",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "keyClear",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "keySet",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -599,6 +655,7 @@
     {
       "name": "mergeBranch",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.10",
       "status": "stable"
     },
@@ -655,6 +712,7 @@
     {
       "name": "msgSend",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.0",
       "status": "stable"
@@ -668,6 +726,8 @@
     {
       "name": "newTab",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -687,6 +747,8 @@
     {
       "name": "openProject",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -712,6 +774,7 @@
     {
       "name": "paneSend",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.0",
       "status": "stable"
@@ -719,12 +782,14 @@
     {
       "name": "panes",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.28",
       "status": "stable"
     },
     {
       "name": "permissionAnswer",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.0",
       "status": "stable"
@@ -744,24 +809,31 @@
     {
       "name": "promote",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "pushAnonymous",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "pushDelay",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "pushNotify",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -775,6 +847,7 @@
     {
       "name": "quit",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -801,6 +874,7 @@
       "name": "recordPane",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -846,6 +920,7 @@
       "name": "remoteReconnect",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -859,6 +934,7 @@
       "name": "remoteRename",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -866,6 +942,7 @@
       "name": "remoteRevoke",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "sealed": "A",
       "since": "1.0",
       "status": "stable"
@@ -885,6 +962,8 @@
     {
       "name": "removeProject",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -921,6 +1000,7 @@
     {
       "name": "requestReview",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.5",
       "status": "stable"
     },
@@ -951,24 +1031,30 @@
     {
       "name": "restart",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "restartPane",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "restartWithBaton",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "resumeConversation",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "sealed": "B",
       "since": "1.0",
@@ -995,6 +1081,7 @@
     {
       "name": "runChecks",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.5",
       "status": "stable"
     },
@@ -1044,12 +1131,15 @@
       "name": "sendPrompt",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "setAgentDefault",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -1092,6 +1182,8 @@
     {
       "name": "setRouting",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -1104,6 +1196,8 @@
     {
       "name": "splitPane",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -1112,6 +1206,7 @@
       "name": "startAgent",
       "access": "full",
       "relayRefused": true,
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.0",
       "status": "stable"
@@ -1119,6 +1214,7 @@
     {
       "name": "startFromBaton",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -1137,6 +1233,7 @@
     {
       "name": "structuredCancel",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.0",
       "status": "stable"
@@ -1144,6 +1241,7 @@
     {
       "name": "structuredExport",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.20",
       "status": "stable"
     },
@@ -1156,6 +1254,7 @@
     {
       "name": "structuredFork",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.25",
       "status": "stable"
     },
@@ -1168,6 +1267,7 @@
     {
       "name": "structuredNewConversation",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.36",
       "status": "stable"
@@ -1175,6 +1275,7 @@
     {
       "name": "structuredQueueClear",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.19",
       "status": "stable"
@@ -1182,6 +1283,7 @@
     {
       "name": "structuredQueueEdit",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.19",
       "status": "stable"
@@ -1189,6 +1291,7 @@
     {
       "name": "structuredQueueRemove",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.19",
       "status": "stable"
@@ -1196,6 +1299,7 @@
     {
       "name": "structuredQueueSendNow",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.19",
       "status": "stable"
@@ -1203,6 +1307,7 @@
     {
       "name": "structuredResume",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.36",
       "status": "stable"
@@ -1210,18 +1315,21 @@
     {
       "name": "structuredRewind",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.25",
       "status": "stable"
     },
     {
       "name": "structuredRewindFiles",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.35",
       "status": "stable"
     },
     {
       "name": "structuredRuleRevoke",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.29",
       "status": "stable"
     },
@@ -1241,12 +1349,14 @@
     {
       "name": "structuredSet",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.17",
       "status": "stable"
     },
     {
       "name": "structuredShellRemove",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.21",
       "status": "stable"
@@ -1254,6 +1364,7 @@
     {
       "name": "structuredShellRun",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.21",
       "status": "stable"
@@ -1261,6 +1372,7 @@
     {
       "name": "structuredShellSend",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.21",
       "status": "stable"
@@ -1268,6 +1380,7 @@
     {
       "name": "structuredShellStop",
       "access": "full",
+      "controlE2E": "challenge",
       "sealed": "B",
       "since": "1.21",
       "status": "stable"
@@ -1275,6 +1388,7 @@
     {
       "name": "structuredSignIn",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.24",
       "status": "stable"
     },
@@ -1308,6 +1422,7 @@
     {
       "name": "submitReview",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.5",
       "status": "stable"
     },
@@ -1320,6 +1435,7 @@
     {
       "name": "teamClose",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -1383,18 +1499,21 @@
     {
       "name": "unapproveMerge",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.10",
       "status": "stable"
     },
     {
       "name": "updates",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
     {
       "name": "wakeSwitch",
       "access": "full",
+      "controlE2E": "challenge",
       "since": "1.0",
       "status": "stable"
     },
@@ -1409,6 +1528,8 @@
     {
       "name": "worktreePrune",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -1416,6 +1537,8 @@
     {
       "name": "worktreeRemove",
       "access": "full",
+      "relayRefused": true,
+      "controlE2E": "challenge",
       "relayPathGated": true,
       "since": "1.0",
       "status": "stable"
@@ -1430,6 +1553,13 @@
     }
   ],
   "messages": [
+    {
+      "name": "actChallenge",
+      "relay": "pass",
+      "why": "a random value, made on the encrypted control socket only",
+      "since": "2.0",
+      "status": "stable"
+    },
     {
       "name": "agentStarted",
       "relay": "pass",

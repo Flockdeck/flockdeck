@@ -583,3 +583,42 @@ test("a frame that cannot be sealed tells its callback false, and the next frame
     console.error = quiet;
   }
 });
+
+// ------------------------------------------------------------ the pinned host key
+
+const pinned = async (pin, offered) => {
+  const e2e = loadE2E();
+  const made = make({ e2e, hostKey: offered, pin: async () => pin });
+  made.pty.start();
+  await sleep(5);
+  return made;
+};
+
+test("a host key other than the pinned one is refused, and no socket is made", async () => {
+  const { pty, log } = await pinned("pinned-key", "another-key");
+  assert.equal(PtySocket.instances.length, 0);
+  assert.equal(log.states.at(-1), "refused");
+  assert.equal(pty.phase, "refused");
+  assert.equal(pty.sendInput("ls"), false);
+  pty.stop();
+});
+
+test("with a pin, a desktop that offers no key is still never spoken to in the clear", async () => {
+  const host = await hostSide(loadE2E());
+  const { pty } = await pinned(host.pub, null);
+  const ws = PtySocket.instances.at(-1);
+  ws.open();
+  pty.sendInput("secret");
+  await waitFor(() => ws.sent.length === 1, "the handshake hello");
+  assert.equal(ws.sent[0].length, 65);
+  pty.stop();
+});
+
+test("a terminal stopped while the pin is being read dials nothing", async () => {
+  PtySocket.reset();
+  const made = make({ pin: async () => null });
+  made.pty.start();
+  made.pty.stop();
+  await sleep(5);
+  assert.equal(PtySocket.instances.length, 0);
+});

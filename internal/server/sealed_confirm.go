@@ -255,6 +255,14 @@ func (s *Server) gitAskedOfDesk(c *controlClient, cmd command) bool {
 	if !c.remote {
 		return false
 	}
+	// The encrypted control socket runs it as the desk does, with no question.
+	if c.enc != nil {
+		if c.lifted() {
+			return false
+		}
+		c.notifyReq(e2eNotAllowed, true, cmd.Req)
+		return true
+	}
 	if c.sealed == nil {
 		if isGHComment(cmd.Cmd) {
 			c.notify(ghDeskOnly, true)

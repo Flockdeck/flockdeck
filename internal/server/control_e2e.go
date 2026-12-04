@@ -37,8 +37,8 @@ import (
 // Any other frame closes the socket; there is no way back to plaintext on this
 // route. The verification is looked at again before each message either way,
 // and the relay's roster every few seconds, which can only take it away
-// (ptyInput). Nothing is permitted here that /ws/control refuses a relay
-// window: c.remote is set and c.sealed is not.
+// (ptyInput). While it holds, the window is treated as one on this machine
+// (e2e_desk.go), but for what changes who may reach or control it.
 
 // capControlE2E is the cap a desk-origin window is told of in the hello of
 // /ws/control. It is added there, and not for the phone or the desk.
@@ -67,10 +67,16 @@ type controlE2E struct {
 	access func() store.DeviceAccess
 	conn   *e2eConn
 	refuse func(reason string)
+
+	mu sync.Mutex
+	// challenges are the unused ones this socket was given, with their expiry.
+	challenges map[string]time.Time
 }
 
 // gate reports whether the socket may still carry anything, and closes it when
-// it may not. A roster lookup that could not say counts as no.
+// it may not. The roster it relies on may be old: when the relay cannot be asked,
+// a key it gave before is used whatever its age (e2eRoster). A lifted command
+// does not rest on that (recheck).
 func (e *controlE2E) gate() bool {
 	if e.in.mayType(e.access()) {
 		return true

@@ -127,7 +127,16 @@ func (s *Server) doMove(c *controlClient, cmd command, rt *structured.Runtime) {
 			return moveFailed
 		}
 	}
-	res, ok := ask(s, move)
+	if !c.mayStillAct() {
+		refuse(c, cmd, errStructured(e2eNotAllowed))
+		return
+	}
+	res, ok := ask(s, func() moveResult {
+		if !c.stillMay() {
+			return moveFailed
+		}
+		return move()
+	})
 	if !ok {
 		return
 	}

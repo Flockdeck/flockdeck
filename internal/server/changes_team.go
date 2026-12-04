@@ -135,7 +135,7 @@ func (s *Server) changesTargetOf(root string) changesTarget {
 func (s *Server) changesCommand(c *controlClient, cmd command) {
 	// The reads the sealed socket carries (sealedCommands) are let through; the
 	// rest of the contract is refused to a window through the relay as before.
-	if c.remote && !c.liftsRelayRefusal(cmd.Cmd) {
+	if c.limited() && !c.liftsRelayRefusal(cmd.Cmd) {
 		s.changesPlanned(c, cmd)
 		return
 	}
@@ -184,6 +184,16 @@ func (s *Server) changesCommand(c *controlClient, cmd command) {
 			go s.changesSubmitReview(c, cmd)
 		}
 	}
+}
+
+// changesStillMay is the look taken where a changes command acts, off the
+// workspace goroutine.
+func changesStillMay(c *controlClient, cmd command) bool {
+	if c.mayStillAct() {
+		return true
+	}
+	changesRefuse(c, cmd, "deskOnly", e2eNotAllowed)
+	return false
 }
 
 // changesRefuse answers a refusal. msg may quote git (see changes.Read) and is for

@@ -382,6 +382,11 @@ func (s *Server) addWorktree(c *controlClient, root, branch, base, path string) 
 		if path == "" {
 			path = gitx.DefaultWorktreePath(root, branch)
 		}
+		// A path left empty was filled in above with the one that needs no more.
+		if !s.mayStillWorktree(c, "worktreeAdd", root, branch, path) {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		if err := gitx.AddFrom(root, path, branch, strings.TrimSpace(base)); err != nil {
 			c.notify(err.Error(), true)
 			return
@@ -424,6 +429,10 @@ func (s *Server) removeWorktree(c *controlClient, root, path string, force bool)
 				n, subject, filepath.Base(path), them), true)
 			return
 		}
+		if !c.mayStillAct() {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		if err := gitx.Remove(root, path, force); err != nil {
 			c.notify(err.Error(), true)
 			return
@@ -440,6 +449,10 @@ func (s *Server) pruneWorktrees(c *controlClient, root string) {
 	go func() {
 		defer s.surviveFor(c, "pruning worktrees")
 		defer s.sendWorktrees(c, s.projectRepos(root), asked) // as addWorktree's
+		if !c.mayStillAct() {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		pruned, err := gitx.Prune(root)
 		if err != nil {
 			c.notify(err.Error(), true)

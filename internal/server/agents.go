@@ -583,6 +583,9 @@ func (s *Server) applyAgentDefault(c *controlClient, cmd command) {
 		}
 		where = filepath.Base(root)
 	}
+	if !c.stillAllowed(cmd) {
+		return
+	}
 	if err := setAgentDefault(root, agentChoice{Agent: cmd.Agent, Model: cmd.Model}); err != nil {
 		c.notify("Could not save the default agent: "+err.Error(), true)
 		return

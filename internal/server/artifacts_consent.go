@@ -131,7 +131,7 @@ type artifactsCapMsg struct {
 // readable by the relay.
 func prefsFor(c *controlClient, p store.Prefs) store.Prefs {
 	p = p.ForWindow()
-	if c.remote {
+	if c.limited() {
 		p.RemoteArtifacts = store.RemoteArtifactsPrefs{}
 		p.UI = withoutDeskOnlyUI(p.UI)
 	}

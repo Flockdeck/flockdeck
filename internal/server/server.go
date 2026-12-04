@@ -293,7 +293,7 @@ type Server struct {
 	// check and stage the named release, forward or back, the way
 	// OnCheckForUpdates stages the latest. What it returns is told to the
 	// window that asked, the same way OnCheckForUpdates's answer is.
-	OnInstallVersion func(ctx context.Context, version string) (message string, isErr bool)
+	OnInstallVersion func(ctx context.Context, version string, guard InstallGuard) (message string, isErr bool)
 
 	// update is the release waiting to be applied, if one has been downloaded.
 	// It is read on every snapshot and written by whatever is watching for

@@ -219,6 +219,10 @@ func (s *Server) structuredRewind(c *controlClient, cmd command) {
 	}
 	go func() {
 		defer forking.Delete(cmd.ID)
+		if !c.mayStillAct() {
+			refuse(c, cmd, errStructured(e2eNotAllowed))
+			return
+		}
 		if fork {
 			s.doFork(c, cmd, rt)
 			return
@@ -353,6 +357,9 @@ func (s *Server) doFork(c *controlClient, cmd command, rt *structured.Runtime) {
 		err error
 	}
 	r, ok := ask(s, func() out {
+		if !c.stillMay() {
+			return out{err: errors.New(e2eNotAllowed)}
+		}
 		id, err := s.ws.SpawnFork(cmd.ID, from)
 		return out{id, err}
 	})

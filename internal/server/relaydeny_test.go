@@ -80,6 +80,7 @@ func TestRelayPassListHoldsWhatAPhoneNeeds(t *testing.T) {
 		"batonSaved", "attachImageResult", "browse", "recents", "worktrees",
 		"ghProgress", "ghStatus", "agentStarted", "detached", "apiMismatch", "unsupported",
 		"changes", "diff", "ghPR", "ghPRs", "ghIssue", "ghIssues", "ghChecks",
+		"actChallenge",
 	}
 	for _, typ := range pinned {
 		if _, ok := relayPass[typ]; !ok {

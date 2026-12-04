@@ -125,7 +125,7 @@ func TestListVersionsIsRefusedThroughTheRelay(t *testing.T) {
 func TestInstallVersionRunsOnInstallVersion(t *testing.T) {
 	srv, _ := newTestServer(t)
 	got := make(chan string, 1)
-	srv.OnInstallVersion = func(ctx context.Context, v string) (string, bool) {
+	srv.OnInstallVersion = func(ctx context.Context, v string, _ InstallGuard) (string, bool) {
 		got <- v
 		return "Rolling back to v1.3.0. Restart flockdeck when you are ready to install it.", false
 	}
@@ -160,7 +160,7 @@ func TestInstallVersionRunsOnInstallVersion(t *testing.T) {
 // anybody made in the picker.
 func TestInstallVersionIgnoresAnEmptyVersion(t *testing.T) {
 	srv, _ := newTestServer(t)
-	srv.OnInstallVersion = func(ctx context.Context, v string) (string, bool) {
+	srv.OnInstallVersion = func(ctx context.Context, v string, _ InstallGuard) (string, bool) {
 		t.Errorf("OnInstallVersion was called with %q", v)
 		return "", false
 	}
@@ -180,7 +180,7 @@ func TestInstallVersionIgnoresAnEmptyVersion(t *testing.T) {
 // installing something on a machine it is not running on.
 func TestInstallVersionIsRefusedThroughTheRelay(t *testing.T) {
 	srv, _ := newTestServer(t)
-	srv.OnInstallVersion = func(ctx context.Context, v string) (string, bool) {
+	srv.OnInstallVersion = func(ctx context.Context, v string, _ InstallGuard) (string, bool) {
 		t.Error("a window through the relay installed a version on the desk's machine")
 		return "", false
 	}

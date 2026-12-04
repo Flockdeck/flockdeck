@@ -87,6 +87,10 @@ func (s *Server) structuredRules(c *controlClient, cmd command) {
 			}
 		}()
 		if cmd.Cmd == "structuredRuleRevoke" {
+			if !c.mayStillAct() {
+				refuse(c, cmd, errStructured(e2eNotAllowed))
+				return
+			}
 			ok, err := rt.RevokePermRule(cmd.Entry)
 			switch {
 			case err != nil:

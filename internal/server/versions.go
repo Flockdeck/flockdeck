@@ -43,7 +43,7 @@ const (
 // OnListVersions, wired up by whatever started the server, the same way
 // OnCheckForUpdates is.
 func (s *Server) listVersions(c *controlClient) {
-	if c.remote {
+	if c.limited() {
 		c.notify("A specific version is installed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		return
 	}
@@ -64,6 +64,18 @@ func (s *Server) listVersions(c *controlClient) {
 	}()
 }
 
+// InstallGuard is what holds an install asked for by one window.
+type InstallGuard struct {
+	// NoOlder refuses any release older than the one running, and any tag that
+	// cannot be ordered against it. It is set for a window reached through the
+	// relay: an old release has none of the refusals added since, so installing
+	// one would be that window giving itself more than it has.
+	NoOlder bool
+	// MayStage is asked once more after the download, before the staged update
+	// is replaced.
+	MayStage func() bool
+}
+
 // installVersion answers the picker's choice: download and check the named
 // release and stage it, reusing the same verified-download machinery every
 // other update goes through (OnInstallVersion, wired up the same way
@@ -71,7 +83,7 @@ func (s *Server) listVersions(c *controlClient) {
 // update chip (state.update) once staged, so restarting onto it goes through
 // the interface's existing confirmation dialog rather than one of its own.
 func (s *Server) installVersion(c *controlClient, target string) {
-	if c.remote {
+	if c.limited() {
 		c.notify("A specific version is installed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		return
 	}
@@ -87,7 +99,11 @@ func (s *Server) installVersion(c *controlClient, target string) {
 		defer s.surviveFor(c, "installing "+target)
 		ctx, cancel := context.WithTimeout(context.Background(), installVersionTimeout)
 		defer cancel()
-		message, isErr := s.OnInstallVersion(ctx, target)
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
+		message, isErr := s.OnInstallVersion(ctx, target, InstallGuard{NoOlder: c.remote, MayStage: c.mayStillAct})
 		c.notify(message, isErr)
 	}()
 }

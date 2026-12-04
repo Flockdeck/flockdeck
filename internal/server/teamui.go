@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -369,7 +370,7 @@ func (s *Server) teamData(root string) (resolved string, data []byte, err error)
 // teamCommand answers the commands of the Team panel. A window reached through
 // the relay is refused all of them.
 func (s *Server) teamCommand(c *controlClient, cmd command) {
-	if c.remote && !c.liftsRelayRefusal(cmd.Cmd) {
+	if c.limited() && !c.liftsRelayRefusal(cmd.Cmd) {
 		c.sendJSON(teamResultMsg{Type: "teamResult", Req: cmd.Req, Op: cmd.Cmd, Error: teamDeskOnly, Code: teamDeskOnlyCode})
 		c.notify(teamDeskOnly, true)
 		return
@@ -589,6 +590,9 @@ func (s *Server) msgSend(c *controlClient, cmd command) {
 		err error
 	}
 	r, ok := ask(s, func() out {
+		if !c.stillMay() {
+			return out{err: errors.New(e2eNotAllowed)}
+		}
 		res, err := s.ws.UserMessage(cmd.Root, cmd.Target, cmd.Text)
 		return out{res, err}
 	})
@@ -635,6 +639,9 @@ func (s *Server) teamClose(c *controlClient, cmd command) {
 		err     error
 	}
 	r, ok := ask(s, func() out {
+		if !c.stillMay() {
+			return out{err: errors.New(e2eNotAllowed)}
+		}
 		n, skipped, err := s.ws.CloseFinishedIn(cmd.Root, cmd.Panes)
 		return out{n, skipped, err}
 	})

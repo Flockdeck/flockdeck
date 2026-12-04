@@ -37,22 +37,9 @@ func TestARelayWindowCannotOpenAProjectToBrowseWithIt(t *testing.T) {
 		t.Errorf("browse after openProject listed %d folders (error %q), want a refusal", len(m.Entries), m.Error)
 	}
 
-	// A folder inside a project already open is still opened, which is what
-	// the picker does after a browse inside it.
-	known := before[0]
-	sub := filepath.Join(known, "inside-folder")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	sendCmd(t, phone, command{Cmd: "openProject", Path: sub})
-	var note noticeMsg
-	readQuick(t, phone, "notice", &note)
-	if note.Error {
-		t.Errorf("openProject of a folder inside a known project was refused: %+v", note)
-	}
-
 	// The desk's window opens anything, as it always has.
 	desk := dialControl(t, srv)
+	var note noticeMsg
 	sendCmd(t, desk, command{Cmd: "openProject", Path: outside})
 	readQuick(t, desk, "notice", &note)
 	if note.Error {
@@ -139,10 +126,11 @@ func TestARelayWindowWorktreesStayInKnownProjects(t *testing.T) {
 	if _, err := os.Stat(made); err != nil {
 		t.Fatalf("the worktree was not made at %s: %v", made, err)
 	}
+	// Removing it is for the encrypted connection (encrypted_only.go).
 	sendCmd(t, phone, command{Cmd: "worktreeRemove", Root: repo, Path: made, Force: true})
-	readQuick(t, phone, "notice", &note)
-	if note.Error {
-		t.Errorf("worktreeRemove of the project's own worktree was refused: %+v", note)
+	wantRefusal(t, phone, "worktreeRemove on the plain relay socket")
+	if _, err := os.Stat(made); err != nil {
+		t.Errorf("the plain relay socket removed a worktree: %v", err)
 	}
 }
 
@@ -190,20 +178,15 @@ func TestARelayWindowCannotOpenAProjectThroughALink(t *testing.T) {
 	wantRefusal(t, phone, "openProject through a link out of a project")
 }
 
-// Opening the project that is open, spelt in other case, switches to it.
-func TestARelayWindowOpenProjectFoldsCaseOnWindows(t *testing.T) {
+// The project that is open, spelt in other case, is still a known folder.
+func TestARelayWindowKnownFoldersFoldCaseOnWindows(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("case folding is Windows' rule")
 	}
 	srv, ws := newTestServer(t)
 	known := ws.ActiveRoot()
-	phone := dialPhone(t, srv)
-	before := projectRoots(srv)
-	sendCmd(t, phone, command{Cmd: "openProject", Path: strings.ToLower(known)})
-	var note noticeMsg
-	readQuick(t, phone, "notice", &note)
-	if note.Error || len(projectRoots(srv)) != len(before) {
-		t.Errorf("openProject of the open project in other case: %+v, projects %v", note, projectRoots(srv))
+	if !srv.remotePathKnown(strings.ToLower(known)) {
+		t.Errorf("%s in other case is not a known folder", known)
 	}
 }
 
@@ -292,10 +275,7 @@ func TestARelayWindowWorktreeRuleIsTheDefaultPlaceOnly(t *testing.T) {
 		t.Fatalf("no worktree at %s: %v", want, err)
 	}
 	sendCmd(t, phone, command{Cmd: "worktreeRemove", Root: repo, Path: want, Force: true})
-	readQuick(t, phone, "notice", &note)
-	if note.Error {
-		t.Errorf("worktreeRemove of a listed worktree was refused: %+v", note)
-	}
+	wantRefusal(t, phone, "worktreeRemove on the plain relay socket")
 	auto := gitx.DefaultWorktreePath(repo, "wt-auto")
 	t.Cleanup(func() { os.RemoveAll(auto) })
 	sendCmd(t, phone, command{Cmd: "worktreeAdd", Root: repo, Text: "wt-auto"})

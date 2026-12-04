@@ -207,6 +207,10 @@ func (s *Server) commentWorkOf(c *controlClient, cmd command) (commentWork, bool
 		var id int
 		var sendErr error
 		if _, ok := ask(s, func() bool {
+			if !c.stillMay() {
+				sendErr = errors.New(e2eNotAllowed)
+				return true
+			}
 			res, err := s.ws.UserMessage(root, to, text)
 			switch {
 			case err != nil:
@@ -237,6 +241,9 @@ func (s *Server) changesCommentAdd(c *controlClient, cmd command) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), changesReadLimit)
 	defer cancel()
+	if !changesStillMay(c, cmd) {
+		return
+	}
 	added, ref := addComment(ctx, w, cmd)
 	if ref != nil {
 		changesRefuse(c, cmd, ref.code, ref.msg)
@@ -253,6 +260,9 @@ func (s *Server) changesCommentMove(c *controlClient, cmd command) {
 	}
 	w, ok := s.commentWorkOf(c, cmd)
 	if !ok {
+		return
+	}
+	if !changesStillMay(c, cmd) {
 		return
 	}
 	moved, ref := moveComment(w, cmd)

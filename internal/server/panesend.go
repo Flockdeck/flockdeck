@@ -37,7 +37,7 @@ type paneSendMsg struct {
 // team socket exists; a terminal pane can be approved from a phone only through
 // the drawer's choice buttons on the sealed terminal path; merges are desk-only.
 func (s *Server) paneSend(c *controlClient, cmd command) {
-	if c.remote && !c.liftsRelayRefusal("paneSend") {
+	if c.limited() && !c.liftsRelayRefusal("paneSend") {
 		c.notifyReq(paneSendDeskOnly, true, cmd.Req)
 		return
 	}
@@ -77,6 +77,9 @@ const (
 // sendToPane hands the text, and the pictures already read, to the workspace.
 func (s *Server) sendToPane(c *controlClient, cmd command, images []structured.Image) {
 	s.do(func() {
+		if !c.stillAllowed(cmd) {
+			return
+		}
 		res, err := s.ws.SendToPaneImages(cmd.ID, cmd.Text, images, cmd.AllowShell, func(err error) { c.notifyReq(err.Error(), true, cmd.Req) })
 		if err != nil {
 			c.notifyReq(err.Error(), true, cmd.Req)

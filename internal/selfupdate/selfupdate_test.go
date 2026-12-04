@@ -1398,3 +1398,18 @@ func TestConcurrentStagesLeaveARecordThatMatchesTheBinary(t *testing.T) {
 		}
 	}
 }
+
+// A gate that says no after the download leaves what was staged before alone.
+func TestStageChosenGateKeepsWhatWasStaged(t *testing.T) {
+	name, archive := buildArchive(t, "the new program")
+	h := sha256.Sum256(archive)
+	srv := releaseServer(t, name, archive, hex.EncodeToString(h[:]))
+	dir := t.TempDir()
+	no := errors.New("no longer allowed")
+	if _, err := StageChosen(context.Background(), fetchRelease(t, srv.URL+"/release"), dir, func() error { return no }); !errors.Is(err, no) || err.Error() != no.Error() {
+		t.Fatalf("err = %v", err)
+	}
+	if p, ok := Load(dir); ok {
+		t.Fatalf("staged anyway: %+v", p)
+	}
+}

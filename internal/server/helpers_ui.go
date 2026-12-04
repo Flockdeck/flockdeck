@@ -182,7 +182,7 @@ func (s *Server) HelperChanged() {
 		return
 	}
 	for _, c := range s.clientList() {
-		if !c.remote {
+		if !c.limited() {
 			c.sendJSON(helpersMsg{Type: "helpers", Rows: s.helperRows()})
 		}
 	}
@@ -191,7 +191,7 @@ func (s *Server) HelperChanged() {
 // helperDeskOnly refuses a window reached through the relay, and a server that
 // has no supervisor.
 func (s *Server) helperDeskOnly(c *controlClient) bool {
-	if c.remote {
+	if c.limited() {
 		c.notify("Helper apps are managed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		return false
 	}
@@ -360,7 +360,16 @@ func (s *Server) helperInstall(c *controlClient, cmd command) {
 			c.notify("Not installed: the release changed since it was shown. Look again before installing.", true)
 			return
 		}
-		info, err := inst.InstallPlan(ctx, plan)
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
+		info, err := inst.InstallPlan(ctx, plan, func() error {
+			if !c.mayStillAct() {
+				return errors.New(e2eNotAllowed)
+			}
+			return nil
+		})
 		if err != nil {
 			c.notify("Not installed: "+err.Error(), true)
 			return
@@ -401,6 +410,10 @@ func (s *Server) helperStop(c *controlClient, id string) {
 	go func() {
 		defer s.helperWG.Done()
 		defer s.surviveFor(c, "stopping a helper")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		_ = sup.Stop(id)
 		s.HelperChanged()
 	}()

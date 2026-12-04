@@ -27,6 +27,8 @@
 //
 // The snapshot:
 //
+//   secure        the encrypted control connection of a remote window
+//                 (socket.js, onSecure), or null where it is not wanted
 //   connection    "idle" | "connecting" | "open" | "waiting"
 //   retryInMs     the wait before the next attempt, while connection is "waiting"
 //   hello         the latest hello (keys, prefs, remote, e2ePublicKey, role...)
@@ -263,15 +265,15 @@ const MACHINE_FILES = ["conversations", "resumeConversation", "paneInfo", "findP
  *  window reached through the relay, so the store does not send them. */
 const HELPER_COMMANDS = ["approveBaton", "helpers", "helperPlan", "helperInstall", "helperStart", "helperStop", "helperOpen", "helperUninstall", "makeBaton"];
 
-/** DESK_SETTINGS are the commands that set a key, or change how this machine is
- *  reached or who may reach it. Each is the desk's: a key typed in a relay window
- *  passes through the relay, and a window that could turn remote access off or on,
- *  or widen what a device may do, could cut or widen its own way in. The desktop
- *  refuses them there; the store does not send them. The list of keys and of
- *  devices, renaming and unpairing are not here: a relay window may do those.
- *  Pairing a device is: a code that pairs another device outlasts unpairing the
- *  phone that asked for it. */
-const DESK_SETTINGS = ["keySet", "keyClear", "jevKey", "remotePair", "remoteEnable", "remoteDisable", "remoteRemove", "remoteMove", "remoteVerify", "remoteUnverify", "setDeviceRole", "setDeviceApprove", "setDeviceControl", "setApprovalsOff", "approveChallenge", "deskConfirmAnswer"];
+/** KEPT_AT_MACHINE are the commands no window reached through the relay may send,
+ *  encrypted or not: what changes who may reach or control the machine (the
+ *  desktop's keptAtMachine, internal/server/e2e_desk.go), and what only happens
+ *  on the machine's own screen. */
+export const KEPT_AT_MACHINE = Object.freeze(["setDeviceRole", "setDeviceControl", "setDeviceApprove", "setApprovalsOff", "approveChallenge", "remoteVerify", "remoteUnverify", "remotePair", "remoteEnable", "remoteDisable", "remoteRemove", "remoteMove", "setRemoteArtifacts", "revokeArtifactDevice", "stopRemoteArtifacts", "deskConfirmAnswer", "approveBaton", "detach", "revealTranscript", "openRecordings"]);
+
+/** DESK_SETTINGS are the commands that set a key, which a window held to the
+ *  relay's rules does not send: a key typed there passes through the relay. */
+const DESK_SETTINGS = ["keySet", "keyClear", "jevKey"];
 
 const GRAPH_OPS = new Set(["graphSnapshot", "graphWatch", "graphUnwatch"]);
 
@@ -294,14 +296,14 @@ const CHANGES_TEAM_COMMANDS = ["changesWatch", "changesUnwatch", "changesSnapsho
  *  MACHINE_FILES and HELPER_COMMANDS. The desktop refuses them there, so the store
  *  does not send them. paneSend is sent from two places, the manager bar and a
  *  structured pane's prompt box, and neither is drawn in a remote window. */
-const DESK_ONLY = (cmd) => typeof cmd === "string" && (CHANGES_TEAM_COMMANDS.includes(cmd) || cmd.startsWith("graph") || cmd.startsWith("structured") || cmd === "permissionAnswer" || cmd === "paneSend" || MACHINE_ONLY.includes(cmd) || MACHINE_FILES.includes(cmd) || HELPER_COMMANDS.includes(cmd) || DESK_SETTINGS.includes(cmd) || TEAM_COMMANDS.includes(cmd));
+const DESK_ONLY = (cmd) => typeof cmd === "string" && (CHANGES_TEAM_COMMANDS.includes(cmd) || cmd.startsWith("graph") || cmd.startsWith("structured") || cmd === "permissionAnswer" || cmd === "paneSend" || MACHINE_ONLY.includes(cmd) || MACHINE_FILES.includes(cmd) || HELPER_COMMANDS.includes(cmd) || DESK_SETTINGS.includes(cmd) || TEAM_COMMANDS.includes(cmd) || KEPT_AT_MACHINE.includes(cmd));
 
 const initial = () => ({
   connection: "idle", retryInMs: 0,
-  hello: null, remote: false, state: null,
+  hello: null, remote: false, relay: false, state: null,
   graph: null, graphGone: null, graphRefused: false, graphError: null,
   notice: null, versions: null, helpers: null, helperPlan: null, recents: null, browse: null, batonDraft: null, batonSaved: null, batonError: null,
-  approvals: [], detached: false, sent: null, started: null, structured: null, structuredError: null, cancelError: null, settingError: null, queueResult: null, shellResult: null, exportResult: null, infoResult: null, signInResult: null, rewindResult: null, conversationResult: null, rulesResult: null, files: null, attached: null, answer: null, asking: null, conversation: null, details: nullMap(), search: null, taskDetail: null, changes: null, diff: null, gitWarn: null, changesBusy: "", changesNote: null, history: null, paneInfo: null, paneMatches: null, keys: null, jevKey: null, radar: null, worktrees: null, agentsList: null, team: null, teamGone: null, teamTasks: null, teamMessages: null, teamResult: null, teamRefused: false, changesTeam: null, changesTeamGone: null, changesTeamRefused: false, changesTeamResult: null, changesTeamResults: [], changesChecks: null, changesDiffs: {}, branchGit: null, session: 0, remoteDevices: null, remotePair: null, approveChallenge: null, deskConfirms: [], remoteOutcome: null, dropped: 0,
+  approvals: [], detached: false, sent: null, started: null, structured: null, structuredError: null, cancelError: null, settingError: null, queueResult: null, shellResult: null, exportResult: null, infoResult: null, signInResult: null, rewindResult: null, conversationResult: null, rulesResult: null, files: null, attached: null, answer: null, asking: null, conversation: null, details: nullMap(), search: null, taskDetail: null, changes: null, diff: null, gitWarn: null, changesBusy: "", changesNote: null, history: null, paneInfo: null, paneMatches: null, keys: null, jevKey: null, radar: null, worktrees: null, agentsList: null, team: null, teamGone: null, teamTasks: null, teamMessages: null, teamResult: null, teamRefused: false, changesTeam: null, changesTeamGone: null, changesTeamRefused: false, changesTeamResult: null, changesTeamResults: [], changesChecks: null, changesDiffs: {}, branchGit: null, session: 0, remoteDevices: null, remotePair: null, approveChallenge: null, deskConfirms: [], remoteOutcome: null, secure: null, dropped: 0,
 });
 
 /** upsert returns entries with each of the new ones in place of the one with its
@@ -457,6 +459,12 @@ export function createStore(opts) {
     },
     onFrame: handle,
     onDrop() { set({ dropped: snap.dropped + 1 }); },
+    onSecure(status) {
+      if (status === snap.secure) return;
+      // A window that loses the encrypted socket is held again at once.
+      const lost = snap.relay && !(status && status.state === "on");
+      set(lost ? { secure: status, remote: true } : { secure: status });
+    },
   });
 
   function sendGraphWatch() {
@@ -522,16 +530,20 @@ export function createStore(opts) {
   function handle(msg) {
     switch (msg.type) {
       case "hello": {
-        const remote = !!msg.remote;
+        // relay: the window is reached through the relay, whatever the connection.
+        // remote: it is also held to the relay's rules, which it is not on the
+        // encrypted socket (internal/server/e2e_desk.go).
+        const relay = !!msg.remote;
+        const remote = relay && !(snap.secure && snap.secure.state === "on");
         // A new hello starts the connection over. What a graph command
         // refused before is tried again unless this window is remote.
-        set({ hello: msg, remote, graphRefused: remote, graphError: null, radar: null, session: ++sessionSeq, changesDiffs: dropErrors(snap.changesDiffs) });
+        set({ hello: msg, remote, relay, graphRefused: remote, teamRefused: false, changesTeamRefused: false, graphError: null, radar: null, session: ++sessionSeq, changesDiffs: dropErrors(snap.changesDiffs) });
         // A server that offers the key table as keys.json plus changes is read that way.
         if (readsKeyFiles(msg)) keysFromFiles();
         // Tell the desktop which API this page speaks; it answers only if they do not match.
         socket.send(clientHello());
-        // A watch asked for before this hello was known is dropped in a remote window, so stop() sends nothing for it.
-        if (remote) { watching = null; watchingPane = null; watchingTeam = null; watchingChanges = null; }
+        // A watch is kept and not sent in a remote window: the encrypted socket may
+        // follow, and its hello sends what is watched.
         if (!remote && watching !== null) sendGraphWatch();
         if (!remote && watchingPane !== null) sendStructuredWatch();
         if (!remote && watchingTeam !== null) sendTeamWatch();
@@ -839,7 +851,7 @@ export function createStore(opts) {
       case "deskConfirm":
         // A paired device's commit, push or pull waits for a yes in a window on this
         // machine; a window reached through the relay is never sent one.
-        if (!snap.remote) set({ deskConfirms: applyDeskConfirm(snap.deskConfirms, msg) });
+        if (!snap.relay) set({ deskConfirms: applyDeskConfirm(snap.deskConfirms, msg) });
         break;
       case "remotePair":
         set({ remotePair: { ...msg, seq: ++pairSeq } });
@@ -972,6 +984,7 @@ export function createStore(opts) {
     send(cmd) {
       // Until the hello says otherwise a window may be remote, so a desk-only command waits for it.
       if ((snap.remote || !snap.hello) && DESK_ONLY(cmd.cmd)) return false;
+      if (snap.relay && KEPT_AT_MACHINE.includes(cmd.cmd)) return false;
       // Sending terminal output to TypeSafe is switched on at the desk; a relay window may switch it off.
       if ((snap.remote || !snap.hello) && cmd.cmd === "jevStatus" && cmd.kind === "on") return false;
       if (cmd.cmd === "permissionAnswer" && askedCards.has(cardKey(cmd))) return true;
@@ -1031,6 +1044,7 @@ export function createStore(opts) {
      *  It returns false, and asks for nothing, in a remote window. */
     watchGraph(root) {
       if (snap.remote) {
+        watching = String(root || "");
         set({ graphRefused: true });
         return false;
       }
@@ -1044,6 +1058,7 @@ export function createStore(opts) {
      *  for nothing, in a remote window. */
     watchTeam(root) {
       if (snap.remote) {
+        watchingTeam = String(root || "");
         set({ teamRefused: true });
         return false;
       }
@@ -1061,6 +1076,7 @@ export function createStore(opts) {
      *  It replaces the project watched before, and returns false, asking for nothing, in a remote window. */
     watchChangesTeam(root) {
       if (snap.remote) {
+        watchingChanges = String(root || "");
         set({ changesTeamRefused: true });
         return false;
       }
@@ -1129,7 +1145,11 @@ export function createStore(opts) {
      *  whenever it changes, for its permission card. It replaces the pane watched
      *  before, and returns false, asking for nothing, in a remote window. */
     watchStructured(id) {
-      if (snap.remote || !id) return false;
+      if (!id) return false;
+      if (snap.remote) {
+        watchingPane = id;
+        return false;
+      }
       const was = watchingPane;
       if (was === id) return true;
       if (was !== null && watchSent()) socket.send({ cmd: "structuredUnwatch", id: was });

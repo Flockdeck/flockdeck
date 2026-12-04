@@ -415,10 +415,19 @@ func (s *Server) commitChangesPinned(c *controlClient, path, message string, pus
 		// its hooks: staging a large repository takes time, and what was written
 		// during it was not in the first look.
 		guard := func() error {
+			// Just before git commit starts, after the staging.
+			if !c.mayStillAct() {
+				return errors.New(e2eNotAllowed)
+			}
 			if s.gitProgramsAccepted(c, dir, path, action, "commit", ans.accept, ans.seen) {
 				return nil
 			}
 			return errAskedAgain
+		}
+		// Before anything is staged.
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
 		}
 		commit := func() error { return gitx.CommitAllGuarded(dir, message, guard) }
 		if listed != nil {
@@ -462,6 +471,12 @@ func (s *Server) commitChangesPinned(c *controlClient, path, message string, pus
 			if !s.gitProgramsAccepted(c, dir, path, "push", "gitPush", ans.accept, ans.seen) {
 				// The commit is made, and the push waits on the question.
 				s.sendChangesWith(c, dir, asked, "gitwarn", true)
+				answered = true
+				return
+			}
+			if !c.mayStillAct() {
+				c.notify("Committed, but not pushed. "+e2eNotAllowed, true)
+				s.sendChangesWith(c, dir, asked, "committed", true)
 				answered = true
 				return
 			}
@@ -520,6 +535,11 @@ func (s *Server) runRemotePinned(c *controlClient, action, path string, ans gitA
 			out string
 			err error
 		)
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			s.sendChanges(c, dir, asked, "")
+			return
+		}
 		switch action {
 		case "push":
 			if pp != nil {

@@ -157,6 +157,10 @@ func (s *Server) ghInstall(c *controlClient) {
 	go func() {
 		defer done()
 		defer s.surviveFor(c, "installing the GitHub CLI")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		err := ghTryInstall(context.Background(), in, func(line string) {
 			c.sendJSON(ghProgressMsg{Type: "ghProgress", Kind: "install", Line: line})
 		})
@@ -185,6 +189,10 @@ func (s *Server) ghLogin(c *controlClient) {
 	go func() {
 		defer doneFn()
 		defer s.surviveFor(c, "signing in to GitHub")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		err := ghLoginFn(ctx, func(ev ghcli.LoginEvent) {
 			c.sendJSON(ghProgressMsg{Type: "ghProgress", Kind: "login", Code: ev.Code, Line: ev.Line, Done: ev.Done})
 		})
@@ -212,6 +220,10 @@ func (s *Server) ghLogout(c *controlClient, path string) {
 	dir := s.reviewDir(path)
 	go func() {
 		defer s.surviveFor(c, "signing out of GitHub")
+		if !c.mayStillAct() {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		if err := ghLogoutFn(dir); err != nil {
 			c.notify(err.Error(), true)
 		}
@@ -275,6 +287,10 @@ func (s *Server) ghPRCreate(c *controlClient, path, title, body, base string, dr
 	go func() {
 		defer s.surviveFor(c, "opening a pull request")
 		msg := ghPRMsg{Type: "ghPR"}
+		if !c.mayStillAct() {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		item, err := ghCreatePR(dir, ghcli.PRCreateOptions{Title: title, Body: body, Base: base, Draft: draft})
 		if err != nil {
 			msg.Error = err.Error()
@@ -294,6 +310,10 @@ func (s *Server) ghPRComment(c *controlClient, path string, number int, body str
 	}
 	go func() {
 		defer s.surviveFor(c, "commenting on a pull request")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		if _, err := ghCommentPR(dir, number, body); err != nil {
 			c.notify(err.Error(), true)
 			return
@@ -354,6 +374,10 @@ func (s *Server) ghIssueCreate(c *controlClient, path, title, body string) {
 	go func() {
 		defer s.surviveFor(c, "opening an issue")
 		msg := ghIssueMsg{Type: "ghIssue"}
+		if !c.mayStillAct() {
+			c.notify(remotePathsDeskOnly, true)
+			return
+		}
 		item, err := ghCreateIssue(dir, ghcli.IssueCreateOptions{Title: title, Body: body})
 		if err != nil {
 			msg.Error = err.Error()
@@ -373,6 +397,10 @@ func (s *Server) ghIssueComment(c *controlClient, path string, number int, body 
 	}
 	go func() {
 		defer s.surviveFor(c, "commenting on an issue")
+		if !c.mayStillAct() {
+			c.notify(e2eNotAllowed, true)
+			return
+		}
 		if _, err := ghCommentIssue(dir, number, body); err != nil {
 			c.notify(err.Error(), true)
 			return

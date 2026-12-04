@@ -502,7 +502,7 @@ func (s *Server) batonCommand(c *controlClient, cmd command) {
 		}
 		if change != "" {
 			switch {
-			case c.remote:
+			case c.limited():
 				approve = &approvalInfo{
 					Asker:  "A phone or other window reached through the relay",
 					Dest:   in.target.Name + " (" + providerText(to, toWhy) + ")",
@@ -532,6 +532,10 @@ func (s *Server) batonCommand(c *controlClient, cmd command) {
 				return
 			}
 		}
+		if !c.mayStillAct() {
+			fail(errors.New(e2eNotAllowed))
+			return
+		}
 		saved := batonSavedMsg{Type: "batonSaved", PaneID: in.id, Req: cmd.Req, Cmd: cmd.Cmd, ID: b.ID, Scrubbed: baton.RedactionCount(b.Redactions)}
 		task := strings.TrimSpace(cmd.Task)
 		switch cmd.Cmd {
@@ -553,7 +557,12 @@ func (s *Server) batonCommand(c *controlClient, cmd command) {
 				c.notify(sourceNotRecorded, true)
 			}
 			type result struct{ err error }
-			r, ok := ask(s, func() result { return result{s.ws.RestartWithBaton(in.id, bp, task)} })
+			r, ok := ask(s, func() result {
+				if !c.stillMay() {
+					return result{errors.New(e2eNotAllowed)}
+				}
+				return result{s.ws.RestartWithBaton(in.id, bp, task)}
+			})
 			if !ok {
 				return
 			}
@@ -596,6 +605,9 @@ func (s *Server) batonCommand(c *controlClient, cmd command) {
 				err error
 			}
 			r, ok := ask(s, func() result {
+				if !c.stillMay() {
+					return result{err: errors.New(e2eNotAllowed)}
+				}
 				id, err := s.ws.Spawn(in.id, workspace.SpawnOptions{
 					Task: task, Cwd: cwd, Split: cmd.Split, Kind: session.KindAgent,
 					Agent: cmd.Agent, Model: cmd.Model, Baton: &bp,

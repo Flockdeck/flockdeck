@@ -455,10 +455,20 @@ func (s *Server) structuredSnapshotOf(id string) (structured.Snapshot, bool) {
 // structuredCommand answers the structured pane commands.
 func (s *Server) structuredCommand(c *controlClient, cmd command) {
 	// structured-pane-relay: the refusal to lift when a sealed channel exists.
-	if c.remote && !c.liftsRelayRefusal(cmd.Cmd) {
+	if c.limited() && !c.liftsRelayRefusal(cmd.Cmd) {
 		c.sendJSON(teamResultMsg{Type: "teamResult", Req: cmd.Req, Op: cmd.Cmd, Error: structuredDeskOnly})
 		c.notify(structuredDeskOnly, true)
 		return
+	}
+	// act runs f on the workspace goroutine, with the rights looked at again there.
+	act := func(f func()) {
+		s.do(func() {
+			if !c.stillMay() {
+				refuse(c, cmd, errStructured(e2eNotAllowed))
+				return
+			}
+			f()
+		})
 	}
 	switch cmd.Cmd {
 	case "structuredSnapshot":
@@ -486,31 +496,31 @@ func (s *Server) structuredCommand(c *controlClient, cmd command) {
 		}
 		c.send(r.data)
 	case "structuredCancel":
-		s.do(func() { s.structuredCancel(c, cmd) })
+		act(func() { s.structuredCancel(c, cmd) })
 	case "structuredSet":
-		s.do(func() { s.structuredSet(c, cmd) })
+		act(func() { s.structuredSet(c, cmd) })
 	case "structuredFiles":
-		s.do(func() { s.structuredFiles(c, cmd) })
+		act(func() { s.structuredFiles(c, cmd) })
 	case "structuredQueueEdit", "structuredQueueRemove", "structuredQueueClear", "structuredQueueSendNow":
-		s.do(func() { s.structuredQueue(c, cmd) })
+		act(func() { s.structuredQueue(c, cmd) })
 	case "structuredExport":
-		s.do(func() { s.structuredExport(c, cmd) })
+		act(func() { s.structuredExport(c, cmd) })
 	case "structuredSignIn":
-		s.do(func() { s.structuredSignIn(c, cmd) })
+		act(func() { s.structuredSignIn(c, cmd) })
 	case "structuredSignInCancel":
-		s.do(func() { s.structuredSignInCancel(c, cmd) })
+		act(func() { s.structuredSignInCancel(c, cmd) })
 	case "structuredInfo":
-		s.do(func() { s.structuredInfo(c, cmd) })
+		act(func() { s.structuredInfo(c, cmd) })
 	case "structuredRules", "structuredRuleRevoke":
-		s.do(func() { s.structuredRules(c, cmd) })
+		act(func() { s.structuredRules(c, cmd) })
 	case "structuredShellRun", "structuredShellStop", "structuredShellRemove", "structuredShellSend":
-		s.do(func() { s.structuredShell(c, cmd) })
+		act(func() { s.structuredShell(c, cmd) })
 	case "structuredRewind", "structuredFork", "structuredRewindFiles":
-		s.do(func() { s.structuredRewind(c, cmd) })
+		act(func() { s.structuredRewind(c, cmd) })
 	case "structuredSessions", "structuredResume", "structuredNewConversation":
-		s.do(func() { s.structuredConversation(c, cmd) })
+		act(func() { s.structuredConversation(c, cmd) })
 	case "structuredWatch":
-		s.do(func() { s.structuredWatch(c, cmd) })
+		act(func() { s.structuredWatch(c, cmd) })
 	case "structuredUnwatch":
 		s.do(func() { c.structID, c.structSent = "", nil })
 	}
@@ -572,6 +582,10 @@ func (s *Server) structuredSet(c *controlClient, cmd command) {
 		return
 	}
 	go func() {
+		if !c.mayStillAct() {
+			refuse(c, cmd, errStructured(e2eNotAllowed))
+			return
+		}
 		err := set()
 		switch {
 		case err == nil:

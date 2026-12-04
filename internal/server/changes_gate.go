@@ -220,6 +220,9 @@ func (s *Server) changesApproveMerge(c *controlClient, cmd command) {
 		changesRefuse(c, cmd, "badRequest", "the config directory cannot be found")
 		return
 	}
+	if !changesStillMay(c, cmd) {
+		return
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	reviewsMu.Lock()
 	st, err := changes.LoadGate(gatePath(statePath))
@@ -249,6 +252,9 @@ func (s *Server) changesUnapproveMerge(c *controlClient, cmd command) {
 	_, statePath, err := changesFiles(root, project)
 	if err != nil {
 		changesRefuse(c, cmd, "badRequest", "the config directory cannot be found")
+		return
+	}
+	if !changesStillMay(c, cmd) {
 		return
 	}
 	reviewsMu.Lock()
@@ -313,6 +319,10 @@ func (s *Server) changesMergeBranch(c *controlClient, cmd command) {
 		return
 	}
 	msg := fmt.Sprintf("Merge branch %q into %s", changes.CleanText(b.Branch, 200), changes.CleanText(b.Base, 200))
+	// Last, after the wait for the lock and the reads above.
+	if !changesStillMay(c, cmd) {
+		return
+	}
 	tip, err := gitx.MergeInto(ctx, baseDir, b.Base, b.HeadSha, msg)
 	// A merge that is made but whose new tip cannot be read is still a merge: it is
 	// recorded, with the approved head standing in for the tip.

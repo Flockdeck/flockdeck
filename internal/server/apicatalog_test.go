@@ -109,6 +109,8 @@ func init() {
 	// pushPrefsGet is the one new command; pushPrefs, deviceRoster and deviceRevoked
 	// are new messages.
 	addedIn["pushPrefsGet"] = "1.42"
+	// actChallenge came with the encrypted control socket (controlE2E, 2.0).
+	addedIn["actChallenge"] = "2.0"
 	// The person's own shell commands came with structuredShell (1.21).
 	for _, n := range []string{"structuredShellRun", "structuredShellStop", "structuredShellRemove", "structuredShellSend"} {
 		addedIn[n] = "1.21"
@@ -147,6 +149,10 @@ type catalogCommand struct {
 	// role: because the answer would carry conversation text (remoteTextCommands)
 	// or for another reason (relayRefusedCommands).
 	RelayRefused bool `json:"relayRefused,omitempty"`
+	// ControlE2E is set on a command /ws/control-e2e runs although a relay window
+	// on /ws/control is refused it: "challenge" when it must carry one
+	// (e2eLifted), "run" for actChallenge itself.
+	ControlE2E string `json:"controlE2E,omitempty"`
 	// RelayPathGated is set when a relay window is let send the command only for
 	// a folder inside a project Flockdeck knows (remotePathFields).
 	RelayPathGated bool `json:"relayPathGated,omitempty"`
@@ -215,8 +221,15 @@ func buildAPICatalog(t *testing.T) catalogFile {
 	sort.Strings(names)
 	for _, name := range names {
 		_, gated := remotePathFields[name]
+		e2e := ""
+		switch {
+		case e2eLifted[name]:
+			e2e = "challenge"
+		case name == "actChallenge":
+			e2e = "run"
+		}
 		c.Commands = append(c.Commands, catalogCommand{Name: name, Access: access[commandAccess[name]],
-			RelayRefused: relayRefusedFor(name), RelayPathGated: gated, Sealed: sealedCommands[name],
+			RelayRefused: relayRefusedFor(name), RelayPathGated: gated, ControlE2E: e2e, Sealed: sealedCommands[name],
 			Since: sinceOf(name), Status: statusOf(name)})
 	}
 	sent := sentMessageTypes(t)

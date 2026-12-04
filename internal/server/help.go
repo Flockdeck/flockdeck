@@ -134,8 +134,8 @@ type keyView struct {
 // sendHello gives a freshly connected window the key table and the prefs. It
 // runs on the workspace goroutine, which is what owns s.prefs.
 func (s *Server) sendHello(c *controlClient) {
-	msg := helloMsg{Type: "hello", Keys: s.effectiveKeys(c.remote), Prefs: prefsFor(c, s.prefs), Remote: c.remote, API: apiFor(c.remote)}
-	msg.KeyOverrides, msg.KeysHidden = s.keyDeltas(c.remote)
+	msg := helloMsg{Type: "hello", Keys: s.effectiveKeys(c.limited()), Prefs: prefsFor(c, s.prefs), Remote: c.remote, API: apiFor(c.remote)}
+	msg.KeyOverrides, msg.KeysHidden = s.keyDeltas(c.limited())
 	// A viewer is told what it is, so its window can say so, and is sent none of
 	// the desk's preferences.
 	if a := s.accessOf(c); a.EffectiveRole() != store.RoleFull {
@@ -302,8 +302,8 @@ func (s *Server) broadcastKeys() {
 		return
 	}
 	for _, cl := range s.clientList() {
-		msg := keyTableMsg{Type: "keyTable", Keys: s.effectiveKeys(cl.remote)}
-		msg.KeyOverrides, msg.KeysHidden = s.keyDeltas(cl.remote)
+		msg := keyTableMsg{Type: "keyTable", Keys: s.effectiveKeys(cl.limited())}
+		msg.KeyOverrides, msg.KeysHidden = s.keyDeltas(cl.limited())
 		data, err := json.Marshal(msg)
 		if err != nil {
 			return
@@ -360,6 +360,11 @@ func (s *Server) updatePrefsThen(c *controlClient, change func(*store.Prefs) boo
 		}
 	}
 	s.do(func() {
+		if c != nil && !c.stillMay() {
+			c.notify(e2eNotAllowed, true)
+			done(prefsFailed)
+			return
+		}
 		p, err := store.ReadPrefs()
 		if err != nil {
 			// Only the window that made the change is told. Every other window
@@ -616,7 +621,7 @@ func (s *Server) setFontFamily(c *controlClient, family string) {
 // The server does not read what is in them. A patch outside the limits is refused,
 // and the window that sent it is told why.
 func (s *Server) setUIPrefs(c *controlClient, patch map[string]json.RawMessage) {
-	if c.remote {
+	if c.limited() {
 		if kept := withoutDeskOnlyUI(patch); len(kept) != len(patch) {
 			c.notify(uiDeskOnly, true)
 			patch = kept
@@ -744,7 +749,7 @@ func (s *Server) setJevStatus(c *controlClient, on bool) {
 // its switch, so it is sent the preferences as they stand. The wake service
 // reads the file, so nothing else needs telling.
 func (s *Server) setWakeSwitch(c *controlClient, cmd command) {
-	if c.remote {
+	if c.limited() {
 		c.notify("Typed wake can only be changed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		s.do(func() { c.sendJSON(prefsMsg{Type: "prefs", Prefs: prefsFor(c, s.prefs)}) })
 		return
@@ -814,7 +819,7 @@ func (s *Server) setStatusLine(c *controlClient, mode string) {
 // terminal because a phone cannot yet answer a structured pane's prompts, and
 // turning structured on is the desk's to decide.
 func (s *Server) setPanes(c *controlClient, choice string) {
-	if c.remote {
+	if c.limited() {
 		c.notify("Which kind of pane new panes start as can only be changed on the machine Flockdeck runs on, not from a window reached through the relay", true)
 		s.do(func() { c.sendJSON(prefsMsg{Type: "prefs", Prefs: prefsFor(c, s.prefs)}) })
 		return
