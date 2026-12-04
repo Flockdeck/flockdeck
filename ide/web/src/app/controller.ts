@@ -94,7 +94,7 @@ export class Controller {
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("session.changed", (s) => this.#session(s)),
-      transport.on("session.exited", () => void this.loadSessions()),
+      transport.on("session.exited", (e) => void this.#exited(e.id)),
       transport.on("files.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         for (const path of e.paths) {
@@ -175,6 +175,14 @@ export class Controller {
     });
   }
 
+  // An ended session leaves the list, and its tabs go with it. One whose
+  // process stopped by itself stays listed, with its terminal.
+  async #exited(id: string): Promise<void> {
+    await this.loadSessions();
+    if (!this.state.sessions || this.state.sessions.some((s) => s.id === id)) return;
+    for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
+  }
+
   #session(s: Session): void {
     const old = this.state.sessions?.find((x) => x.id === s.id);
     this.store.set((state) => ({
@@ -213,7 +221,8 @@ export class Controller {
       if (this.state.projectId === projectId && this.state.checkout === checkout) this.store.set({ status });
     } catch (e) {
       const err = e as HostError;
-      if (err.code !== "git") return;
+      const notRepo = err.code === "not_found" && /not a git/i.test(err.message);
+      if (err.code !== "git" && !notRepo) return;
       const missing = /not found|not recognized|executable/i.test(err.message + (err.detail ?? ""));
       this.store.set({ status: missing ? "nogitbinary" : "nogit" });
     }

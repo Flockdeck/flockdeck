@@ -7,7 +7,7 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sessionMenu } from "./actions.ts";
-import { checkoutName, dot, imageTypes, stateLine } from "./model.ts";
+import { checkoutName, dot, imageTypes, processLine, stateLine, type Stats } from "./model.ts";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppState();
@@ -21,8 +21,9 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const picker = useRef<HTMLInputElement>(null);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
-  const file = s.filesTouched?.at(-1);
-  const notReady = s.state === "exited" && s.exitCode === 127;
+  // Relative to the session's own checkout; one outside it is absolute and not linked.
+  const file = s.filesTouched?.findLast((f) => !/^([\/]|[A-Za-z]:)/.test(f));
+  const checkout = s.checkout === app.project?.root ? "" : s.checkout;
   return (
     <div class="session-tab">
       <div class="session-head">
@@ -41,7 +42,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
         <div class="session-line">
           <span class="muted">{checkoutName(s)}</span>
           {file && (
-            <Button small variant="link" onClick={() => app.openFile(file)}>
+            <Button small variant="link" onClick={() => app.open({ kind: "file", path: file, checkout })}>
               {file}
             </Button>
           )}
@@ -66,16 +67,18 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           />
         </div>
       </div>
-      {s.termId ? <TerminalView key={s.termId} id={s.termId} kind="claude" /> : <Placeholder>The terminal is not available.</Placeholder>}
-      {notReady && (
-        <Banner tone="error" title="Claude Code is not ready">
-          <span>Not found for this user. If installed but signed out, the tab shows the sign-in prompt.</span>
-          <a class="link" href="https://docs.claude.com/en/docs/claude-code/setup" target="_blank" rel="noreferrer">
-            How to sign in
-          </a>
-        </Banner>
+      {s.termId ? (
+        <TerminalView key={s.termId} id={s.termId} kind="claude" />
+      ) : (
+        // A session kept across a host restart has no process until restarted.
+        <div class="centre">
+          <span class="muted">This session is not running. The conversation is saved.</span>
+          <Button variant="primary" disabledReason={app.readOnly ? "Not available while read only" : undefined} onClick={() => restart(app, s)}>
+            Restart (resumes)
+          </Button>
+        </div>
       )}
-      {s.state === "exited" && !notReady && (
+      {s.state === "exited" && (
         <Banner tone="error" title="Claude exited">
           <span>The conversation is saved. The running turn is lost.</span>
           <Button small disabledReason={app.readOnly ? "Not available while read only" : undefined} onClick={() => restart(app, s)}>
@@ -91,9 +94,35 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   );
 }
 
+// The host samples only when asked, so asking stops when this is not shown.
+function useStats(): Stats[] | undefined {
+  const app = useApp();
+  const connected = useAppState().conn.status === "connected";
+  const [stats, setStats] = useState<Stats[]>();
+  useEffect(() => {
+    if (!connected) return;
+    let current = true;
+    // sessions.stats is newer than this branch's copy of proto.ts.
+    const call = app.transport.call as unknown as (m: string, p: object) => Promise<{ stats: Stats[] }>;
+    const read = () =>
+      void call("sessions.stats", {}).then(
+        (r) => current && setStats(r.stats),
+        () => current && setStats(undefined),
+      );
+    read();
+    const timer = setInterval(read, 2000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [connected]);
+  return stats;
+}
+
 export function SessionInfo({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const s = useSession(sessionId);
+  const stats = useStats();
   const { projects = [], conn } = useAppState();
   const [earlier, setEarlier] = useState<EarlierConversation[]>([]);
   useEffect(() => {
@@ -102,10 +131,12 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   }, [s?.projectId, conn.status]);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
+  const usage = stats?.find((x) => x.id === sessionId);
   const why = app.readOnly ? "Not available while read only" : undefined;
   const rows: [string, string][] = [
     ["State", stateLine(s)],
     ["Background work", s.background > 0 ? String(s.background) : "none"],
+    ["Process", usage ? processLine(usage) : "not running"],
     ["Session id", s.id],
     ["Model, mode", `${s.model || "Claude's own"}, ${s.permissionMode || "your setting"} (start flags; change inside with /model)`],
     ["Started", `by ${s.startedBy}`],

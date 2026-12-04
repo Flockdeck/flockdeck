@@ -176,8 +176,8 @@ export class FakeHost {
       this.calls.push({ method, params });
       try {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
-        // The last two are newer than this branch's copy of the protocol.
-        const need = ({ ...methodRoles, "files.names": "watch", "sessions.preview": "owner" } as Record<string, Role>)[method];
+        // The last three are newer than this branch's copy of the protocol.
+        const need = ({ ...methodRoles, "files.names": "watch", "sessions.preview": "owner", "sessions.stats": "watch" } as Record<string, Role>)[method];
         if (need === undefined) throw new HostError("invalid", "No such method");
         if (need === "owner" && this.role !== "owner") throw new HostError("forbidden", "This device can only watch");
         // A stream is only written to after the response that names it.
@@ -257,7 +257,7 @@ export class FakeHost {
       return t;
     };
     const status = () => {
-      if (this.notGit) throw new HostError("git", "fatal: not a git repository");
+      if (this.notGit) throw new HostError("not_found", "this folder is not a git repository");
       return {
         checkout: {
           path: p.checkout ?? this.projects.find((x) => x.id === p.projectId)?.root ?? "", branch: this.branch,
@@ -382,6 +382,8 @@ export class FakeHost {
       }
       case "sessions.preview":
         return { command: ["claude", p.model && `--model ${p.model}`, p.prompt && JSON.stringify(p.prompt)].filter(Boolean).join(" ") };
+      case "sessions.stats":
+        return { stats: this.sessions.filter((s) => s.state !== "exited").map((s) => ({ id: s.id, processes: 3, memory: 412 << 20, cpuPercent: 14 })) };
       case "sessions.listEarlier":
         return { conversations: this.earlier };
       case "sessions.rename":
@@ -392,7 +394,8 @@ export class FakeHost {
         return session();
       case "sessions.end": {
         const s = session();
-        after.push(() => this.setSession(s.id, { state: "exited", exitCode: 0 }));
+        this.sessions = this.sessions.filter((x) => x !== s);
+        after.push(() => this.emit("session.exited", { id: s.id, exitCode: 0 }));
         return {};
       }
       case "sessions.attachImage": {

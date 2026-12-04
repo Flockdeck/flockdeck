@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sideBySide } from "../src/changes/diff.ts";
-import { branchError, imageError, nextWaiting, stateLine } from "../src/sessions/model.ts";
+import { branchError, imageError, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Controller } from "../src/app/controller.ts";
@@ -26,6 +26,21 @@ test("waiting sessions are walked newest first, round and back", () => {
   assert.equal(nextWaiting([], "c", 1), undefined);
   assert.equal(stateLine(s("a", "working", "", { tool: "Bash", background: 2 })), "working: Bash, 2 in background");
   assert.equal(stateLine(s("a", "waiting", "", { waitingFor: "question" })), "waiting: question");
+});
+
+test("ending a session closes its tabs, and a folder outside git is said to be one", async () => {
+  const x = await window();
+  const s = x.host.addSession(x.a.id, "one");
+  await x.app.loadSessions();
+  x.app.openSession(s.id);
+  await x.app.transport.call("sessions.end", { id: s.id });
+  await x.settle();
+  assert.equal(x.app.state.layout.groups.flatMap((g) => g.tabs).length, 0);
+  x.host.notGit = true;
+  await x.app.refreshStatus();
+  assert.equal(x.app.state.status, "nogit");
+  assert.equal(processLine({ id: "a", processes: 1, memory: 412 << 20, cpuPercent: 14.2 }), "CPU 14%, memory 412 MB, 1 process");
+  x.app.dispose();
 });
 
 test("branch names and images are checked before they are sent", () => {

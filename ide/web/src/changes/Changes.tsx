@@ -166,7 +166,8 @@ export function ChangesTool() {
               <span class={c.conflict ? "list-line is-bad" : "list-line"}>
                 {c.conflict
                   ? "conflict"
-                  : sessions.filter((s) => s.projectId === base.projectId && s.filesTouched?.includes(c.path)).map((s) => s.name).join(", ") ||
+                  : sessions
+                      .filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path && s.filesTouched?.includes(c.path)).map((s) => s.name).join(", ") ||
                     "no session reported it"}
               </span>
             </div>

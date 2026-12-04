@@ -133,6 +133,11 @@ export function NewSession(p: { checkout?: string | undefined }) {
             </Button>
           )}
           {showOutput && <pre class="output">{failure.detail}</pre>}
+          {failure.code === "claude" && (
+            <a class="link" href="https://docs.claude.com/en/docs/claude-code/setup" target="_blank" rel="noreferrer">
+              How to install and sign in
+            </a>
+          )}
         </Banner>
       )}
       {git && !p.checkout && (

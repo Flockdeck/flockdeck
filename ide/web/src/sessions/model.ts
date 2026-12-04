@@ -33,6 +33,20 @@ export function stateLine(s: Session): string {
   }
 }
 
+export interface Stats {
+  id: string;
+  processes: number;
+  /** Bytes. */
+  memory: number;
+  /** Missing until there are two samples to compare. */
+  cpuPercent?: number;
+}
+
+export function processLine(s: Stats): string {
+  const cpu = s.cpuPercent === undefined ? "" : `CPU ${Math.round(s.cpuPercent)}%, `;
+  return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${s.processes} ${s.processes === 1 ? "process" : "processes"}`;
+}
+
 export const checkoutName = (s: Pick<Session, "checkout">) => s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
 
 /** Waiting sessions, newest first. */
