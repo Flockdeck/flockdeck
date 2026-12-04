@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -14,7 +15,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/webui"
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // version is set by the linker.
@@ -73,10 +76,25 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
-	srv := &http.Server{Handler: webui.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	machine, err := os.Hostname()
+	if err != nil {
+		machine = "this computer"
+	}
+	host := api.New(api.Options{Version: version, Machine: machine, Log: log.New(stderr, "flockdeck: ", log.LstdFlags)})
+	mux := http.NewServeMux()
+	mux.Handle(proto.WSPath, host)
+	mux.Handle("/", webui.Handler())
+	srv := &http.Server{
+		Handler:           api.RequireLoopback(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		// Shutdown does not close sockets; ending their context does.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
-	fmt.Fprintf(stdout, "Flockdeck is at http://%s/\n", ln.Addr())
+	// The token goes in the fragment, which the browser never sends in a
+	// request.
+	fmt.Fprintf(stdout, "Flockdeck is at http://%s/#%s=%s\n", ln.Addr(), proto.TokenFragment, host.Token())
 	select {
 	case err = <-done:
 	case <-ctx.Done():

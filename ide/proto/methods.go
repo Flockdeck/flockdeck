@@ -40,6 +40,7 @@ var Methods = []Method{
 
 	watch("sessions.list", Empty{}, SessionList{}),
 	owner("sessions.start", SessionStartParams{}, Session{}),
+	owner("sessions.preview", SessionStartParams{}, SessionPreview{}),
 	owner("sessions.resume", SessionResumeParams{}, Session{}),
 	owner("sessions.listEarlier", ProjectParams{}, EarlierList{}),
 	owner("sessions.rename", RenameParams{}, Session{}),
