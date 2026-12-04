@@ -1,0 +1,147 @@
+// Small pieces the views share.
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { Placeholder } from "../controls/index.ts";
+import type { Dot } from "../sessions/model.ts";
+import { useDelayed } from "./ctx.ts";
+
+export function Loading(p: { text: string }) {
+  return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
+}
+
+/** A state dot. Its shape differs by state, and it is named. */
+export function StateDot({ state }: { state: Dot }) {
+  return <span class={"dot dot-" + state} role="img" aria-label={state} />;
+}
+
+export function ToolHeader(p: { title: string; children?: ComponentChildren }) {
+  return (
+    <div class="tool-head">
+      <h2>{p.title}</h2>
+      {p.children}
+    </div>
+  );
+}
+
+export interface MenuItem {
+  label: string;
+  run: () => void;
+  disabled?: boolean;
+  hint?: string;
+}
+
+interface MenuAt {
+  x: number;
+  y: number;
+  items: MenuItem[];
+}
+
+/** A popup menu. Arrows move, Enter chooses, Esc and a click outside close. */
+function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const el = box.current!;
+    // Keep the menu inside the window.
+    el.style.left = Math.max(0, Math.min(at.x, innerWidth - el.offsetWidth - 8)) + "px";
+    el.style.top = Math.max(0, Math.min(at.y, innerHeight - el.offsetHeight - 8)) + "px";
+    el.querySelector<HTMLElement>("button:enabled")?.focus();
+    const outside = (e: Event) => {
+      if (!el.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      if (el.contains(document.activeElement) || document.activeElement === document.body) opener?.focus();
+    };
+  }, []);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const items = [...box.current!.querySelectorAll<HTMLElement>("button:enabled")];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "ArrowDown") items[(i + 1) % items.length]?.focus();
+    else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]?.focus();
+    else if (e.key === "Escape" || e.key === "Tab") onClose();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <div class="menu" role="menu" ref={box} onKeyDown={onKeyDown}>
+      {at.items.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          role="menuitem"
+          class="row menu-item"
+          disabled={item.disabled}
+          onClick={() => {
+            onClose();
+            item.run();
+          }}
+        >
+          <span>{item.label}</span>
+          {item.hint && <span class="muted">{item.hint}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function useMenu() {
+  const [at, setAt] = useState<MenuAt>();
+  return {
+    open(e: Event, items: MenuItem[]) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const m = e as MouseEvent;
+      const pointed = e.type === "contextmenu" && m.clientX > 0;
+      setAt({ x: pointed ? m.clientX : r.left, y: pointed ? m.clientY : r.bottom, items });
+    },
+    node: at ? <Menu at={at} onClose={() => setAt(undefined)} /> : null,
+  };
+}
+
+/** A drag handle between two panes. Arrow keys move it too. */
+export function Splitter(p: { axis: "x" | "y"; label: string; onDrag: (delta: number) => void; onReset?: () => void }) {
+  const last = useRef<number>(undefined);
+  const pos = (e: PointerEvent) => (p.axis === "x" ? e.clientX : e.clientY);
+  return (
+    <div
+      class={"split split-" + p.axis}
+      role="separator"
+      tabIndex={0}
+      aria-label={p.label}
+      aria-orientation={p.axis === "x" ? "vertical" : "horizontal"}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        last.current = pos(e);
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (last.current === undefined) return;
+        p.onDrag(pos(e) - last.current);
+        last.current = pos(e);
+      }}
+      onPointerUp={() => (last.current = undefined)}
+      onDblClick={p.onReset}
+      onKeyDown={(e) => {
+        const back = p.axis === "x" ? "ArrowLeft" : "ArrowUp";
+        const on = p.axis === "x" ? "ArrowRight" : "ArrowDown";
+        if (e.key === back || e.key === on) {
+          e.preventDefault();
+          p.onDrag(e.key === on ? 16 : -16);
+        }
+      }}
+    />
+  );
+}
+
+export async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -1,0 +1,75 @@
+// What the client needs from a connection to a host. The window talks only to
+// this, so the local socket, the sealed remote channel of milestone 1b and the
+// fake host used in tests are interchangeable.
+import type { Code, Events, HelloResult, Methods } from "../../../proto/ts/proto.ts";
+
+export type MethodName = keyof Methods;
+export type EventName = keyof Events;
+
+export class HostError extends Error {
+  code: Code;
+  detail: string | undefined;
+  constructor(code: Code, message: string, detail?: string) {
+    super(message);
+    this.name = "HostError";
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+/** One byte stream the host opened. */
+export interface HostStream {
+  /**
+   * Receives the bytes, including any that arrived before this call. Credit is
+   * returned when the handler, or the promise it returns, finishes.
+   */
+  onData(handler: (chunk: Uint8Array<ArrayBuffer>) => void | Promise<void>): void;
+  /** Resolves when the host ends its direction; rejects if the stream is reset. */
+  readonly done: Promise<void>;
+  /** Sends bytes within the window the host has given. */
+  write(bytes: Uint8Array): Promise<void>;
+  /** This client has no more to send. */
+  close(): void;
+  /** Abandons the stream. */
+  cancel(): void;
+}
+
+export type ConnectionState =
+  | { status: "connecting"; attempt: number }
+  | { status: "connected"; hello: HelloResult }
+  | { status: "disconnected"; attempt: number; lastSeen: Date | undefined; retryAt: Date }
+  | { status: "unauthorized" }
+  | { status: "outdated" };
+
+export interface Transport {
+  readonly state: ConnectionState;
+  /** Called on every change of state. Returns the unsubscribe function. */
+  watchState(listener: (state: ConnectionState) => void): () => void;
+  call<M extends MethodName>(method: M, params: Methods[M]["params"]): Promise<Methods[M]["result"]>;
+  stream(id: number): HostStream;
+  on<E extends EventName>(event: E, listener: (data: Events[E]) => void): () => void;
+  retryNow(): void;
+  close(): void;
+}
+
+/** Reads a whole stream into one buffer. */
+export async function readAll(stream: HostStream): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array[] = [];
+  stream.onData((c) => void chunks.push(c.slice()));
+  await stream.done;
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
+/** Sends a whole body on a stream and waits for the host to accept it. */
+export async function writeAll(stream: HostStream, bytes: Uint8Array): Promise<void> {
+  stream.onData(() => {});
+  await Promise.race([stream.write(bytes), stream.done]);
+  stream.close();
+  await stream.done;
+}

@@ -6,7 +6,7 @@ export function TreeRow(p: { depth: number; selected?: boolean; expanded?: boole
     <button
       type="button"
       class={"row tree-row" + (p.selected ? " is-selected" : "")}
-      style={{ paddingLeft: 10 + 12 * p.depth }}
+      style={{ paddingLeft: `${10 + 12 * p.depth}px` }}
       aria-expanded={p.expanded}
       aria-current={p.selected ? "true" : undefined}
       onClick={p.onClick}
@@ -54,8 +54,16 @@ export function Tab(p: {
   return (
     <div class={"tab" + edge} role="presentation">
       <button type="button" role="tab" aria-selected={p.selected} onClick={p.onSelect}>
-        {p.title}
-        {p.waiting && <span class="sr">, waiting</span>}
+        {p.waiting && <span class="tab-dot" aria-hidden="true" />}
+        <span class="tab-title" title={p.title}>
+          {p.title}
+        </span>
+        {p.waiting && (
+          <>
+            <span class="sr">, </span>
+            <span class="tab-badge">waiting</span>
+          </>
+        )}
       </button>
       <button type="button" aria-label={"Close " + p.title} onClick={p.onClose}>
         ×

@@ -17,11 +17,11 @@ export function Switch(p: Props & { saving?: boolean }) {
   );
 }
 
-export function Checkbox(p: Props) {
+export function Checkbox(p: Props & { hideLabel?: boolean }) {
   return (
     <label class="check">
       <input type="checkbox" checked={p.checked} disabled={p.disabled} onChange={change(p)} />
-      <span>{p.label}</span>
+      <span class={p.hideLabel ? "sr" : undefined}>{p.label}</span>
     </label>
   );
 }
