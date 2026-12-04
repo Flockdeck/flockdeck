@@ -1,0 +1,255 @@
+// The file tree (d-work) and its menu (G7: new file, new folder, rename,
+// delete). Folders are read when they are opened and again when files change.
+import type { ComponentChildren } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { Change, Entry } from "../../../proto/ts/proto.ts";
+import { Button, Placeholder, TreeRow } from "../controls/index.ts";
+import { Loading, ToolHeader, copy, useMenu, type MenuItem } from "../app/bits.tsx";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { closeTab, tabId } from "../app/layout.ts";
+import { useStore } from "../app/store.ts";
+import { changeWord } from "../changes/diff.ts";
+import { fileKey, isDirty } from "./buffers.ts";
+import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
+
+type Edit = { kind: "file" | "dir"; dir: string } | { kind: "rename"; path: string };
+
+function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone: (name?: string) => Promise<string | undefined> }) {
+  const [name, setName] = useState(p.initial);
+  const [error, setError] = useState<string>();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.select(), []);
+  const submit = async () => {
+    if (name === p.initial) return void p.onDone();
+    setError(nameError(name, p.siblings) ?? (await p.onDone(name)));
+  };
+  return (
+    <div class="tree-edit" style={{ paddingLeft: `${10 + 12 * p.depth}px` }}>
+      <input
+        ref={input}
+        class="input"
+        aria-label="Name"
+        aria-invalid={error ? true : undefined}
+        value={name}
+        onInput={(e) => setName(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") void submit();
+          else if (e.key === "Escape") void p.onDone();
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onBlur={() => !error && void p.onDone()}
+      />
+      {error && (
+        <div class="field-error" role="alert">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FileTree() {
+  const app = useApp();
+  const { projectId, checkout, treeTick, status } = useAppState();
+  useStore(app.buffers.store);
+  const [open, setOpen] = useState<Set<string>>(new Set([""]));
+  const [dirs, setDirs] = useState<Record<string, Entry[] | { error: string }>>({});
+  const [truncated, setTruncated] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<string>();
+  const [edit, setEdit] = useState<Edit>();
+  const menu = useMenu();
+  const project = app.project;
+  const root = `${projectId}\n${checkout}`;
+
+  useEffect(() => {
+    setDirs({});
+    setOpen(new Set([""]));
+    setEdit(undefined);
+  }, [root]);
+
+  const load = (dir: string) => {
+    if (!projectId) return;
+    app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
+      (r) => {
+        setDirs((d) => ({ ...d, [dir]: r.entries }));
+        if ((r as { truncated?: boolean }).truncated) setTruncated((t) => new Set(t).add(dir));
+      },
+      (e: Error) => setDirs((d) => ({ ...d, [dir]: { error: e.message } })),
+    );
+  };
+  useEffect(() => open.forEach(load), [root, treeTick]);
+
+  if (!project) return <ToolHeader title="Files" />;
+
+  const changes = typeof status === "object" ? status.changes : [];
+  const marks = new Map<string, Change>(changes.map((c) => [c.path, c]));
+
+  const toggle = (dir: string) => {
+    const next = new Set(open);
+    if (next.delete(dir)) setOpen(next);
+    else {
+      setOpen(next.add(dir));
+      load(dir);
+    }
+  };
+
+  const siblings = (dir: string) => {
+    const e = dirs[dir];
+    return Array.isArray(e) ? e.map((x) => x.name) : [];
+  };
+
+  // Closes the tabs of a path that is being renamed or deleted.
+  const shut = (path: string) => {
+    let layout = app.state.layout;
+    for (const t of layout.groups.flatMap((g) => g.tabs)) {
+      if ((t.kind === "file" || t.kind === "compare" || t.kind === "diff") && t.checkout === checkout && within(t.path, path)) {
+        if (t.kind === "file") app.buffers.forget(fileKey(app.fileRef(t)));
+        layout = closeTab(layout, tabId(t));
+      }
+    }
+    app.setLayout(layout);
+  };
+
+  const unsavedUnder = (path: string) => app.buffers.dirty().filter((b) => b.ref.checkout === checkout && within(b.ref.path, path));
+
+  const done = async (name?: string): Promise<string | undefined> => {
+    if (!edit || name === undefined) {
+      setEdit(undefined);
+      return undefined;
+    }
+    const base = { projectId: project.id, checkout };
+    try {
+      if (edit.kind === "rename") {
+        if (unsavedUnder(edit.path).length > 0) return "Save the unsaved changes first";
+        await app.transport.call("files.rename", { ...base, path: edit.path, to: join(dirOf(edit.path), name) });
+        shut(edit.path);
+        load(dirOf(edit.path));
+      } else {
+        const path = join(edit.dir, name);
+        await app.transport.call("files.create", { ...base, path, kind: edit.kind });
+        load(edit.dir);
+        if (edit.kind === "file") app.openFile(path);
+      }
+      setEdit(undefined);
+      return undefined;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+
+  const remove = (path: string, isDir: boolean) => {
+    const held = unsavedUnder(path).length;
+    const inside = dirs[path];
+    const folder = Array.isArray(inside) ? `The folder and the ${inside.length} items in it are` : "The folder and everything in it is";
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Delete ${path}?`,
+        text:
+          (isDir ? `${folder} deleted from this computer.` : "The file is deleted from this computer.") +
+          " git can restore it only if it was committed." +
+          (held ? " Its unsaved changes are lost." : ""),
+        action: "Delete",
+        busy: "Deleting...",
+        danger: true,
+        run: async () => {
+          await app.transport.call("files.delete", { projectId: project.id, checkout, path });
+          shut(path);
+          load(dirOf(path));
+        },
+      },
+    });
+  };
+
+  const create = (kind: "file" | "dir", dir: string) => {
+    if (!open.has(dir)) toggle(dir);
+    setEdit({ kind, dir });
+  };
+
+  const items = (path: string, entry: Entry | undefined): MenuItem[] => {
+    const dir = !entry ? "" : entry.kind === "dir" ? path : dirOf(path);
+    const disabled = app.readOnly;
+    return [
+      ...(entry && entry.kind !== "dir" ? [{ label: "Open", run: () => app.openFile(path) }] : []),
+      { label: "New file", run: () => create("file", dir), disabled },
+      { label: "New folder", run: () => create("dir", dir), disabled },
+      ...(entry
+        ? [
+            { label: "Rename", run: () => setEdit({ kind: "rename", path }), disabled },
+            { label: "Delete", run: () => remove(path, entry.kind === "dir"), disabled },
+            { label: "Copy path", run: () => void copy(path) },
+          ]
+        : []),
+    ];
+  };
+
+  const rows = (dir: string, depth: number): ComponentChildren => {
+    const entries = dirs[dir];
+    if (!entries) return <Loading text="Loading files..." />;
+    if (!Array.isArray(entries)) return <Placeholder>{entries.error}</Placeholder>;
+    return (
+      <>
+        {edit && edit.kind !== "rename" && edit.dir === dir && <NameRow depth={depth} initial="" siblings={siblings(dir)} onDone={done} />}
+        {entries.map((entry) => {
+          const path = join(dir, entry.name);
+          const isDir = entry.kind === "dir";
+          const expanded = isDir && open.has(path);
+          const mark = marks.get(path);
+          if (edit?.kind === "rename" && edit.path === path) {
+            return <NameRow key={path} depth={depth} initial={baseOf(path)} siblings={siblings(dir)} onDone={done} />;
+          }
+          const buffer = app.buffers.get(fileKey({ projectId: project.id, checkout, path }));
+          return (
+            <div key={path} role="none">
+              <div role="none" onContextMenu={(e) => menu.open(e, items(path, entry))}>
+                <TreeRow
+                  depth={depth}
+                  selected={selected === path}
+                  expanded={isDir ? expanded : undefined}
+                  onClick={() => {
+                    setSelected(path);
+                    if (isDir) toggle(path);
+                    else app.openFile(path);
+                  }}
+                >
+                  <span class="twist" aria-hidden="true">
+                    {isDir ? (expanded ? "▾" : "▸") : ""}
+                  </span>
+                  <span class={mark ? "tree-name changed" : "tree-name"}>
+                    {entry.name}
+                    {buffer && isDirty(buffer) ? " •" : ""}
+                  </span>
+                  {mark && <span class={mark.conflict ? "tree-mark conflict" : "tree-mark"}>{changeWord(mark)}</span>}
+                </TreeRow>
+              </div>
+              {expanded && rows(path, depth + 1)}
+            </div>
+          );
+        })}
+        {truncated.has(dir) && <Placeholder>Not all of this folder is shown.</Placeholder>}
+      </>
+    );
+  };
+
+  return (
+    <>
+      <ToolHeader title="Files">
+        <Button small variant="link" onClick={() => app.open({ kind: "projects" })}>
+          Projects
+        </Button>
+      </ToolHeader>
+      <div class="tool-body" onContextMenu={(e) => menu.open(e, items("", undefined))}>
+        <TreeRow depth={0} expanded={open.has("")} onClick={() => toggle("")}>
+          <span class="twist" aria-hidden="true">
+            {open.has("") ? "▾" : "▸"}
+          </span>
+          <span class="tree-name">{project.name}</span>
+        </TreeRow>
+        {open.has("") && rows("", 1)}
+      </div>
+      {menu.node}
+    </>
+  );
+}
