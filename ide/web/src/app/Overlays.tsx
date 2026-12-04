@@ -1,0 +1,244 @@
+// Dialogs, the notification and the disconnected dialog (s-disconnected).
+import { useEffect, useState } from "preact/hooks";
+import { Button, Dialog, Input } from "../controls/index.ts";
+import { copy } from "./bits.tsx";
+import { useApp, useAppState } from "./ctx.ts";
+import type { DialogSpec } from "./controller.ts";
+import { useStore } from "./store.ts";
+import { baseOf } from "../files/ops.ts";
+
+function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const run = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await d.run();
+      close();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      title={d.title}
+      onCancel={close}
+      actions={
+        <>
+          <Button variant={d.danger ? "primary-danger" : "primary"} busyLabel={busy ? d.busy : undefined} onClick={() => void run()}>
+            {d.action}
+          </Button>
+          <Button initialFocus onClick={close}>
+            Cancel
+          </Button>
+        </>
+      }
+    >
+      <div>{d.text}</div>
+      {error && (
+        <div class="field-error" role="alert">
+          {error}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; close: () => void }) {
+  const [name, setName] = useState(d.value);
+  const [error, setError] = useState<string>();
+  const run = async () => {
+    if (!name.trim()) return;
+    try {
+      await d.run(name.trim());
+      close();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return (
+    <Dialog
+      title={d.title}
+      onCancel={close}
+      actions={
+        <>
+          <Button variant="primary" disabledReason={name.trim() ? undefined : "Type a name"} onClick={() => void run()}>
+            Rename
+          </Button>
+          <Button onClick={close}>Cancel</Button>
+        </>
+      }
+    >
+      <form onSubmit={(e) => (e.preventDefault(), void run())}>
+        <Input label="Name" value={name} onInput={setName} error={error} />
+      </form>
+    </Dialog>
+  );
+}
+
+/** x-close-dirty: also shown before switching away from a project. */
+function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; close: () => void }) {
+  const app = useApp();
+  const all = useStore(app.buffers.store).all;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const names = d.keys.map((k) => baseOf(all[k]?.ref.path ?? "")).join(", ");
+  const done = () => {
+    close();
+    d.then();
+  };
+  const save = async () => {
+    setBusy(true);
+    for (const key of d.keys) {
+      if (!(await app.buffers.save(key))) {
+        const b = app.buffers.get(key);
+        setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose.` : (b?.saveError ?? "Not saved"));
+        setBusy(false);
+        return;
+      }
+    }
+    done();
+  };
+  return (
+    <Dialog
+      title={d.keys.length === 1 ? `Save ${names}?` : `Save ${d.keys.length} files?`}
+      onCancel={close}
+      actions={
+        <>
+          <Button
+            variant="primary"
+            busyLabel={busy ? "Saving..." : undefined}
+            disabledReason={app.readOnly ? "Not available while read only" : undefined}
+            onClick={() => void save()}
+          >
+            Save
+          </Button>
+          <Button variant="danger" onClick={done}>
+            Discard
+          </Button>
+          <Button initialFocus onClick={close}>
+            Cancel
+          </Button>
+        </>
+      }
+    >
+      <div>{names} has unsaved changes. They are lost if you discard them.</div>
+      {error && (
+        <div class="field-error" role="alert">
+          {error}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+const shortcuts: [string, string][] = [
+  ["Ctrl P, or Shift twice", "Files, sessions and actions"],
+  ["Alt+1, Alt+2, Alt+3", "Files, Sessions, Changes"],
+  ["Alt+0", "Terminal dock"],
+  ["Alt+J, Alt+K", "Next and previous waiting session"],
+  ["Ctrl+S", "Save, in the editor"],
+  ["Ctrl+Enter", "Commit, in the message; start, in New session"],
+];
+
+export function Dialogs() {
+  const app = useApp();
+  const { dialog: d } = useAppState();
+  if (!d) return null;
+  const close = () => app.store.set({ dialog: undefined });
+  if (d.kind === "confirm") return <Confirm d={d} close={close} />;
+  if (d.kind === "rename") return <Rename d={d} close={close} />;
+  if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
+  return (
+    <Dialog title="Keys" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
+      <dl class="facts">
+        {shortcuts.map(([k, v]) => (
+          <>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </>
+        ))}
+      </dl>
+    </Dialog>
+  );
+}
+
+export function Disconnected() {
+  const app = useApp();
+  const { conn, everConnected } = useAppState();
+  const buffers = useStore(app.buffers.store).all;
+  const [copied, setCopied] = useState<boolean>();
+  // Stays up while a reconnect attempt is in flight.
+  if (!everConnected || (conn.status !== "disconnected" && conn.status !== "connecting")) return null;
+  const dirty = app.buffers.dirty().length;
+  void buffers;
+  return (
+    <Dialog
+      title={`Lost connection to ${app.machine}`}
+      onCancel={() => {}}
+      actions={
+        <>
+          <Button variant="primary" busyLabel={conn.status === "connecting" ? "Retrying..." : undefined} onClick={() => app.transport.retryNow()}>
+            Retry now
+          </Button>
+          {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
+        </>
+      }
+    >
+      <div>
+        Your sessions are still running there. Reconnecting, attempt {conn.attempt}.
+      </div>
+      {dirty > 0 && (
+        <div>
+          <b>
+            {dirty} {dirty === 1 ? "file" : "files"} with unsaved text {dirty === 1 ? "is" : "are"} held in this window. Do not close it.
+          </b>
+        </div>
+      )}
+      {copied !== undefined && <div role="status">{copied ? "Copied." : "The browser did not allow copying."}</div>}
+    </Dialog>
+  );
+}
+
+export function Toast() {
+  const app = useApp();
+  const { toast } = useAppState();
+  const [held, setHeld] = useState(false);
+  const close = () => {
+    setHeld(false);
+    app.store.set({ toast: undefined });
+  };
+  useEffect(() => {
+    if (!toast || held) return;
+    const t = setTimeout(close, 8000);
+    return () => clearTimeout(t);
+  }, [toast, held]);
+  return (
+    <div class="toast-area" aria-live="polite">
+      {toast && (
+        <div
+          class="toast"
+          onPointerEnter={() => setHeld(true)}
+          onPointerLeave={() => setHeld(false)}
+          onFocusCapture={() => setHeld(true)}
+          onBlurCapture={() => setHeld(false)}
+        >
+          <div class="toast-head">
+            <b>{toast.title}</b>
+            <button type="button" class="icon-btn" aria-label="Dismiss" onClick={close}>
+              ×
+            </button>
+          </div>
+          <div>{toast.text}</div>
+          {toast.sessionId && (
+            <Button small onClick={() => app.openSession(toast.sessionId!)}>
+              Open
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
