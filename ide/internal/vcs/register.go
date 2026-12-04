@@ -1,0 +1,71 @@
+package vcs
+
+import (
+	"context"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+type resolver = func(proto.CheckoutParams) (string, error)
+
+// handle registers a method on one checkout. A method that changes the
+// checkout runs to the end even if the client goes, and tells every client,
+// also when it failed, since it may have got part of the way.
+func handle[P, R any](srv *api.Server, resolve resolver, method string, changes bool,
+	checkout func(P) proto.CheckoutParams, run func(context.Context, string, P) (R, error)) {
+	srv.Handle(method, api.Func(func(ctx context.Context, _ *api.Conn, p P) (R, error) {
+		var none R
+		dir, err := resolve(checkout(p))
+		if err != nil {
+			return none, err
+		}
+		if changes {
+			ctx = context.WithoutCancel(ctx)
+			defer srv.Broadcast("vcs.changed", checkout(p))
+		}
+		return run(ctx, dir, p)
+	}))
+}
+
+func same(p proto.CheckoutParams) proto.CheckoutParams { return p }
+
+func output(f func(context.Context, string) (proto.GitOutput, error)) func(context.Context, string, proto.CheckoutParams) (proto.GitOutput, error) {
+	return func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.GitOutput, error) {
+		return f(ctx, dir)
+	}
+}
+
+// Register serves the vcs methods. resolve gives the folder of a project's
+// checkout, and refuses one that is not the project's.
+func Register(srv *api.Server, resolve resolver) {
+	handle(srv, resolve, "vcs.status", false, same,
+		func(ctx context.Context, dir string, p proto.CheckoutParams) (proto.StatusResult, error) {
+			return Status(ctx, p.ProjectID, dir)
+		})
+	handle(srv, resolve, "vcs.diff", false, func(p proto.DiffParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.DiffParams) (proto.DiffResult, error) {
+			return Diff(ctx, dir, p.Path, p.Staged)
+		})
+	paths := func(p proto.PathsParams) proto.CheckoutParams { return p.CheckoutParams }
+	handle(srv, resolve, "vcs.stage", true, paths,
+		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
+			return proto.Empty{}, Stage(ctx, dir, p.Paths)
+		})
+	handle(srv, resolve, "vcs.revert", true, paths,
+		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
+			return proto.Empty{}, Revert(ctx, dir, p.Paths)
+		})
+	handle(srv, resolve, "vcs.commit", true, func(p proto.CommitParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.CommitParams) (proto.CommitResult, error) {
+			return Commit(ctx, dir, p.Paths, p.Message, p.ExpectedHead)
+		})
+	handle(srv, resolve, "vcs.fetch", true, same, output(Fetch))
+	handle(srv, resolve, "vcs.pull", true, same, output(Pull))
+	handle(srv, resolve, "vcs.push", true, same, output(Push))
+	handle(srv, resolve, "vcs.branches", false,
+		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
+		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
+			return Branches(ctx, dir)
+		})
+}
