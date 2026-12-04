@@ -5,6 +5,11 @@
 // are no HTTP file routes. The Go types here are the source: ts/proto.ts is
 // generated from them and a test fails when the two differ.
 //
+// Locally the socket is at WSPath on 127.0.0.1. The host prints its address as
+// http://127.0.0.1:port/#token=T. The client connects with the subprotocols
+// Subprotocol and TokenProtocolPrefix+T; the host selects Subprotocol and
+// refuses a handshake whose token or Origin is wrong.
+//
 // Each WebSocket binary message is one frame:
 //
 //	byte 0      frame type

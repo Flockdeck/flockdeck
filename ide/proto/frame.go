@@ -12,6 +12,14 @@ const (
 	Minor = 0
 )
 
+// How a local client connects.
+const (
+	WSPath              = "/ws"
+	Subprotocol         = "flockdeck.v1"
+	TokenProtocolPrefix = "token."
+	TokenFragment       = "token" // name in the printed address's fragment
+)
+
 // Frame types.
 const (
 	FrameControl byte = 1 // JSON on stream 0

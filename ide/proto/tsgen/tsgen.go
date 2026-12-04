@@ -38,6 +38,14 @@ func Generate() ([]byte, error) {
 	}
 	b.WriteString("\n")
 
+	for _, c := range []struct{ name, value string }{
+		{"WSPath", proto.WSPath}, {"Subprotocol", proto.Subprotocol},
+		{"TokenProtocolPrefix", proto.TokenProtocolPrefix}, {"TokenFragment", proto.TokenFragment},
+	} {
+		fmt.Fprintf(&b, "export const %s = %q;\n", c.name, c.value)
+	}
+	b.WriteString("\n")
+
 	for _, e := range proto.Enums {
 		v := reflect.ValueOf(e)
 		vals := make([]string, v.Len())

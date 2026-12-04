@@ -15,8 +15,9 @@ import (
 var embedded embed.FS
 
 // csp allows nothing from anywhere but the host itself: no third-party script,
-// style or font.
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; " +
+// style or font. Inline styles are allowed because CodeMirror and xterm.js
+// create their style elements at run time.
+const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
 	"img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 const notBuilt = `<!doctype html><meta charset="utf-8"><title>Flockdeck</title>

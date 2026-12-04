@@ -12,6 +12,7 @@ retract [v0.1.0, v0.3.30] // Published under a different licence (MIT); use v0.3
 
 require (
 	github.com/aymanbagabas/go-pty v0.2.3
+	github.com/coder/websocket v1.8.15
 	golang.org/x/sys v0.49.0
 )
 

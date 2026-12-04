@@ -76,9 +76,11 @@ type Entry struct {
 	Size int64     `json:"size"`
 }
 
-// TreeResult is one directory's entries.
+// TreeResult is one directory's entries. Truncated means the directory holds
+// more than are listed.
 type TreeResult struct {
-	Entries []Entry `json:"entries"`
+	Entries   []Entry `json:"entries"`
+	Truncated bool    `json:"truncated"`
 }
 
 // ReadResult announces a file whose bytes follow on Stream.
@@ -183,6 +185,12 @@ type SessionStartParams struct {
 	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
 	Cols           int      `json:"cols"`
 	Rows           int      `json:"rows"`
+}
+
+// SessionPreview is the command line sessions.start would run for the same
+// params.
+type SessionPreview struct {
+	Command string `json:"command"`
 }
 
 // SessionResumeParams resumes an earlier conversation.
