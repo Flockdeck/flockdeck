@@ -1,0 +1,306 @@
+package vcs
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+var ctx = context.Background()
+
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func setup(t *testing.T, dir string) {
+	t.Helper()
+	git(t, dir, "config", "user.name", "Test")
+	git(t, dir, "config", "user.email", "test@example.invalid")
+	git(t, dir, "config", "core.autocrlf", "false")
+}
+
+// repos returns a checkout with one commit, and the bare remote it was pushed
+// to.
+func repos(t *testing.T) (work, remote string) {
+	t.Helper()
+	remote, work = t.TempDir(), t.TempDir()
+	git(t, remote, "init", "--bare", "--initial-branch=main")
+	git(t, work, "init", "--initial-branch=main")
+	setup(t, work)
+	write(t, work, "a.txt", "one\n")
+	write(t, work, "old name.txt", "moved\nfile\nkeeps\nits\nlines\n")
+	git(t, work, "add", "-A")
+	git(t, work, "commit", "-m", "first")
+	git(t, work, "remote", "add", "origin", remote)
+	git(t, work, "push", "-u", "origin", "main")
+	return work, remote
+}
+
+func status(t *testing.T, dir string) proto.StatusResult {
+	t.Helper()
+	st, err := Status(ctx, "p", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func lines(st proto.StatusResult) []string {
+	var out []string
+	for _, c := range st.Changes {
+		s := c.Index + c.Worktree + " " + c.Path
+		if c.From != "" {
+			s += " <- " + c.From
+		}
+		out = append(out, s)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func wantStatus(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	slices.Sort(want)
+	if got := lines(status(t, dir)); !slices.Equal(got, want) {
+		t.Errorf("status %q, want %q", got, want)
+	}
+}
+
+func code(t *testing.T, err error, want proto.Code) *proto.Error {
+	t.Helper()
+	var pe *proto.Error
+	if !errors.As(err, &pe) || pe.Code != want {
+		t.Fatalf("error %v, want code %s", err, want)
+	}
+	return pe
+}
+
+func TestStatusAndDiff(t *testing.T) {
+	work, _ := repos(t)
+	st := status(t, work)
+	if st.Checkout.Branch != "main" || st.Checkout.Dirty || st.Head != git(t, work, "rev-parse", "HEAD") || st.Changes == nil || st.Checkout.ProjectID != "p" {
+		t.Errorf("clean status %+v", st)
+	}
+	write(t, work, "a.txt", "two\n")
+	write(t, work, "new dir/ü.txt", "fresh\n")
+	git(t, work, "mv", "old name.txt", "renamed.txt")
+	wantStatus(t, work, ".M a.txt", "?? new dir/ü.txt", "R. renamed.txt <- old name.txt")
+
+	for _, c := range []struct {
+		path   string
+		staged bool
+		want   string
+	}{
+		{"a.txt", false, "+two"},
+		{"new dir/ü.txt", false, "+fresh"},
+		{"renamed.txt", true, "rename from old name.txt"},
+	} {
+		d, err := Diff(ctx, work, c.path, c.staged)
+		if err != nil || !strings.Contains(d.Diff, c.want) || d.Binary || d.Truncated {
+			t.Errorf("diff %s: %v %+v", c.path, err, d)
+		}
+	}
+	if d, err := Diff(ctx, work, "a.txt", true); err != nil || d.Diff != "" {
+		t.Errorf("staged diff of an unstaged file: %v %q", err, d.Diff)
+	}
+	write(t, work, "bin", "a\x00b")
+	git(t, work, "add", "bin")
+	if d, err := Diff(ctx, work, "bin", true); err != nil || !d.Binary {
+		t.Errorf("binary: %v %+v", err, d)
+	}
+	write(t, work, "a.txt", strings.Repeat("a long line of text\n", 40000))
+	if d, err := Diff(ctx, work, "a.txt", false); err != nil || !d.Truncated || len(d.Diff) > maxDiff {
+		t.Errorf("large: %v truncated %v, %d bytes", err, d.Truncated, len(d.Diff))
+	}
+}
+
+func TestPathsMayNotLeaveTheCheckout(t *testing.T) {
+	work, _ := repos(t)
+	for _, p := range []string{"", ".", "..", "../x", "a/../../x", "/etc/passwd", `a\b`, ".git/config", "x/.GIT/config", ".git./config", "a//b"} {
+		_, err := Diff(ctx, work, p, false)
+		code(t, err, proto.CodeInvalid)
+		code(t, Revert(ctx, work, []string{p}), proto.CodeInvalid)
+	}
+}
+
+func TestCommitOnlyTheChosenPaths(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "a.txt", "two\n")
+	write(t, work, "new.txt", "new\n")
+	write(t, work, "other.txt", "staged, not chosen\n")
+	git(t, work, "add", "other.txt")
+	git(t, work, "mv", "old name.txt", "renamed.txt")
+	head := status(t, work).Head
+
+	_, err := Commit(ctx, work, []string{"a.txt"}, "  ", head)
+	code(t, err, proto.CodeInvalid)
+	_, err = Commit(ctx, work, []string{"a.txt"}, "m", strings.Repeat("0", 40))
+	code(t, err, proto.CodeConflict)
+	_, err = Commit(ctx, work, nil, "m", head)
+	code(t, err, proto.CodeInvalid)
+
+	res, err := Commit(ctx, work, []string{"a.txt", "new.txt", "renamed.txt"}, "second\n\nbody", head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Commit != git(t, work, "rev-parse", "HEAD") {
+		t.Errorf("commit id %q", res.Commit)
+	}
+	got := git(t, work, "show", "--name-status", "--format=%s", "HEAD")
+	for _, want := range []string{"second", "a.txt", "new.txt", "old name.txt\trenamed.txt"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("commit lacks %q:\n%s", want, got)
+		}
+	}
+	wantStatus(t, work, "A. other.txt")
+}
+
+func TestStageAndStagedDeletion(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "a.txt", "two\n")
+	if err := Stage(ctx, work, []string{"a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "rm", "--quiet", "old name.txt")
+	wantStatus(t, work, "M. a.txt", "D. old name.txt")
+	if err := Stage(ctx, work, []string{"old name.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Commit(ctx, work, []string{"a.txt", "old name.txt"}, "m", ""); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, work)
+}
+
+func TestRevert(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "a.txt", "two\n")
+	write(t, work, "untracked.txt", "x\n")
+	write(t, work, "added.txt", "y\n")
+	git(t, work, "add", "added.txt")
+	git(t, work, "mv", "old name.txt", "renamed.txt")
+	if err := Revert(ctx, work, []string{"a.txt", "untracked.txt", "added.txt", "renamed.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, work)
+	if b, err := os.ReadFile(filepath.Join(work, "a.txt")); err != nil || string(b) != "one\n" {
+		t.Errorf("a.txt = %q, %v", b, err)
+	}
+}
+
+func TestSubfolderCheckout(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/in.txt", "1\n")
+	write(t, work, "a.txt", "outside\n")
+	sub := filepath.Join(work, "sub")
+	wantStatus(t, sub, "?? in.txt")
+	if _, err := Commit(ctx, sub, []string{"in.txt"}, "m", ""); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "sub/in.txt", "2\n")
+	if d, err := Diff(ctx, sub, "in.txt", false); err != nil || !strings.Contains(d.Diff, "b/in.txt") {
+		t.Errorf("diff: %v %q", err, d.Diff)
+	}
+	wantStatus(t, work, ".M a.txt", ".M sub/in.txt")
+}
+
+func TestPushRejectedThenPull(t *testing.T) {
+	work, remote := repos(t)
+	other := t.TempDir()
+	git(t, other, "clone", remote, ".")
+	setup(t, other)
+	write(t, other, "theirs.txt", "t\n")
+	git(t, other, "add", "-A")
+	git(t, other, "commit", "-m", "theirs")
+	if _, err := Push(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Fetch(ctx, work); err != nil {
+		t.Fatal(err)
+	}
+	if st := status(t, work); st.Checkout.Behind != 1 || st.Checkout.Ahead != 0 {
+		t.Errorf("after fetch %+v", st.Checkout)
+	}
+	if _, err := Pull(ctx, work); err != nil {
+		t.Fatal(err)
+	}
+	write(t, other, "theirs.txt", "again\n")
+	git(t, other, "commit", "-am", "more")
+	git(t, other, "push")
+	write(t, work, "a.txt", "mine\n")
+	if _, err := Commit(ctx, work, []string{"a.txt"}, "mine", ""); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Push(ctx, work)
+	if pe := code(t, err, proto.CodeGit); !strings.Contains(pe.Message, "rejected") || pe.Detail == "" {
+		t.Errorf("rejected push: %+v", pe)
+	}
+	_, err = Pull(ctx, work)
+	code(t, err, proto.CodeGit)
+
+	b, err := Branches(ctx, work)
+	if err != nil || b.Current != "main" || !slices.Contains(b.Branches, "main") {
+		t.Errorf("branches %+v, %v", b, err)
+	}
+}
+
+func TestHookFailureCarriesItsOutput(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, ".git/hooks/pre-commit", "#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8; do echo line $i >&2; done\nexit 1\n")
+	if runtime.GOOS != "windows" {
+		os.Chmod(filepath.Join(work, ".git/hooks/pre-commit"), 0o700)
+	}
+	write(t, work, "a.txt", "two\n")
+	_, err := Commit(ctx, work, []string{"a.txt"}, "m", "")
+	if pe := code(t, err, proto.CodeGit); !strings.Contains(pe.Detail, "line 8") {
+		t.Errorf("detail %q", pe.Detail)
+	}
+}
+
+func TestNotARepositoryAndNoRemote(t *testing.T) {
+	_, err := Status(ctx, "p", t.TempDir())
+	code(t, err, proto.CodeNotFound)
+	dir := t.TempDir()
+	git(t, dir, "init", "--initial-branch=main")
+	setup(t, dir)
+	write(t, dir, "f", "1\n")
+	st := status(t, dir)
+	if st.Head != "" || st.Checkout.Branch != "main" {
+		t.Errorf("unborn %+v", st)
+	}
+	if _, err := Commit(ctx, dir, []string{"f"}, "first", ""); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Push(ctx, dir)
+	code(t, err, proto.CodeGit)
+}
