@@ -1,5 +1,6 @@
 // Dialogs, the notification and the disconnected dialog (s-disconnected).
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input } from "../controls/index.ts";
 import { copy } from "./bits.tsx";
 import { useApp, useAppState } from "./ctx.ts";
@@ -10,11 +11,11 @@ import { baseOf } from "../files/ops.ts";
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const run = async () => {
+  const run = async (action: () => Promise<void> = d.run) => {
     setBusy(true);
     setError(undefined);
     try {
-      await d.run();
+      await action();
       close();
     } catch (e) {
       setError((e as Error).message);
@@ -30,6 +31,11 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
           <Button variant={d.danger ? "primary-danger" : "primary"} busyLabel={busy ? d.busy : undefined} onClick={() => void run()}>
             {d.action}
           </Button>
+          {d.other && (
+            <Button variant="danger" disabledReason={busy ? d.busy : undefined} onClick={() => void run(d.other!.run)}>
+              {d.other.action}
+            </Button>
+          )}
           <Button initialFocus onClick={close}>
             Cancel
           </Button>
@@ -170,8 +176,24 @@ export function Disconnected() {
   const { conn, everConnected } = useAppState();
   const buffers = useStore(app.buffers.store).all;
   const [copied, setCopied] = useState<boolean>();
+  const [address, setAddress] = useState("");
+  const [addressError, setAddressError] = useState<string>();
+  // A restarted host refuses the old token. Stays set while an attempt is in flight.
+  const refused = useRef(false);
+  if (conn.status === "unauthorized") refused.current = true;
+  else if (conn.status === "connected") refused.current = false;
   // Stays up while a reconnect attempt is in flight.
-  if (!everConnected || (conn.status !== "disconnected" && conn.status !== "connecting")) return null;
+  if (!everConnected || conn.status === "connected" || conn.status === "outdated") return null;
+  const connect = () => {
+    const token = tokenIn(address, location.origin);
+    if (!token) {
+      setAddressError(`Paste the whole address, starting ${location.origin}/. For another address, copy your unsaved text first.`);
+      return;
+    }
+    setAddressError(undefined);
+    keepToken(token);
+    app.transport.retryNow();
+  };
   const dirty = app.buffers.dirty().length;
   void buffers;
   return (
@@ -180,16 +202,25 @@ export function Disconnected() {
       onCancel={() => {}}
       actions={
         <>
-          <Button variant="primary" busyLabel={conn.status === "connecting" ? "Retrying..." : undefined} onClick={() => app.transport.retryNow()}>
-            Retry now
+          <Button
+            variant="primary"
+            busyLabel={conn.status === "connecting" ? "Retrying..." : undefined}
+            onClick={refused.current ? connect : () => app.transport.retryNow()}
+          >
+            {refused.current ? "Connect" : "Retry now"}
           </Button>
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
         </>
       }
     >
-      <div>
-        Your sessions are still running there. Reconnecting, attempt {conn.attempt}.
-      </div>
+      {refused.current ? (
+        <form onSubmit={(e) => (e.preventDefault(), connect())}>
+          <p>Flockdeck was restarted there and this window's key no longer works. Paste the new address it printed.</p>
+          <Input label="New address" value={address} onInput={setAddress} error={addressError} />
+        </form>
+      ) : (
+        <div>Your sessions are still running there. Reconnecting{"attempt" in conn ? `, attempt ${conn.attempt}` : ""}.</div>
+      )}
       {dirty > 0 && (
         <div>
           <b>

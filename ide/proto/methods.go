@@ -61,7 +61,7 @@ var Methods = []Method{
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
-	owner("vcs.push", CheckoutParams{}, GitOutput{}),
+	owner("vcs.push", PushParams{}, GitOutput{}),
 	owner("vcs.branches", ProjectParams{}, BranchList{}),
 	owner("vcs.worktrees.list", nil, nil),
 	owner("vcs.worktrees.create", nil, nil),

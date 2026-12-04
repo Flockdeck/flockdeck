@@ -36,8 +36,12 @@ const usage = `usage: flockdeck <command>
   version
 `
 
+// stopSignals end the host in order, so that its terminals are closed. SIGHUP
+// is what a closed console or a dropped ssh connection sends.
+var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
 	os.Exit(run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
@@ -87,7 +91,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if errors.Is(err, state.ErrHostRunning) {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		if info, err := state.ReadHost(dir); err == nil {
-			fmt.Fprintf(stderr, "flockdeck: it is at %s\n", pageURL(info.Addr, info.Token))
+			// Without the token: this output may be a log others can read.
+			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. Use the address it printed when it started.\n", info.Addr)
 		}
 		return 1
 	}

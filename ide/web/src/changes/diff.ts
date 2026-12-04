@@ -56,3 +56,22 @@ export const untracked = (c: Change) => c.index === "?" || c.worktree === "?";
 
 /** The word shown beside a changed file in the tree. */
 export const changeWord = (c: Change) => (c.conflict ? "conflict" : "changed");
+
+/** What reverting this change does, as the question asked before it. */
+export function revertText(c: Change): { title: string; text: string; action: string; busy: string; danger: boolean } {
+  if (untracked(c)) {
+    return { title: `Delete ${c.path}?`, text: "It is not in git and cannot be recovered.", action: "Delete", busy: "Deleting...", danger: true };
+  }
+  const renamed = c.index === "R" || c.worktree === "R";
+  if (renamed || c.index === "A" || c.index === "C" || c.worktree === "A") {
+    const old = renamed && c.from ? ` ${c.from} is restored.` : "";
+    return {
+      title: `Unstage ${c.path}?`,
+      text: `It is not in the last commit. It is taken out of the index and the file is kept.${old}`,
+      action: "Unstage",
+      busy: "Unstaging...",
+      danger: false,
+    };
+  }
+  return { title: `Revert ${c.path}?`, text: "Uncommitted changes in this file are lost.", action: "Revert", busy: "Reverting...", danger: true };
+}

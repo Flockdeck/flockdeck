@@ -234,6 +234,10 @@ export interface ProjectParams {
   projectId: string;
 }
 
+export interface PushParams extends CheckoutParams {
+  confirm?: string;
+}
+
 export interface ReadResult {
   stream: number;
   version: string;
@@ -357,6 +361,7 @@ export interface StreamResult {
 export interface TermAttachResult {
   stream: number;
   terminal: Terminal;
+  replay: number;
 }
 
 export interface TermInputParams {
@@ -438,7 +443,7 @@ export interface Methods {
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
-  "vcs.push": { params: CheckoutParams; result: GitOutput };
+  "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };
   "vcs.worktrees.list": { params: unknown; result: unknown };
   "vcs.worktrees.create": { params: unknown; result: unknown };

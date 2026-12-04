@@ -132,3 +132,13 @@ func TestMethodsOverAConnection(t *testing.T) {
 		t.Fatalf("term.list after close = %+v", list.Terminals)
 	}
 }
+
+func TestReplayLenCountsWhatAReaderStartsWith(t *testing.T) {
+	r := ring{buf: make([]byte, 8)}
+	for _, p := range []string{"abc", "defg", "hij", "klmnopqrst"} {
+		r.write([]byte(p))
+		if r.len() != len(r.bytes()) {
+			t.Fatalf("after %q: len %d, bytes %d", p, r.len(), len(r.bytes()))
+		}
+	}
+}

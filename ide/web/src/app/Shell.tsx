@@ -425,7 +425,8 @@ export function Shell() {
   const { conn, everConnected, projects, command, dockOpen, dockHeight, projectId, layout } = useAppState();
   useShortcuts();
 
-  if (conn.status === "unauthorized") {
+  // A window that was connected stays, with its unsaved text, under a dialog.
+  if (conn.status === "unauthorized" && !everConnected) {
     return (
       <div class="centre full">
         <h1>Open the address Flockdeck printed</h1>

@@ -19,19 +19,17 @@ async function connection(): Promise<Connect> {
   if (import.meta.env.DEV && new URLSearchParams(location.search).has("fake")) {
     return (await import("./net/demo.ts")).demoHost().connect;
   }
-  const token = takeToken();
-  // With no token there is nothing to try.
-  if (!token) {
-    return (handlers) => {
-      queueMicrotask(() => handlers.close(true));
-      return { send: () => {}, close: () => {} };
-    };
-  }
-  return webSocketConnect(token);
+  takeToken();
+  return webSocketConnect();
 }
 
 void connection().then((connect) => {
   const app = new Controller(createClient(connect), localStorage, innerWidth);
+  // A new address typed into this tab changes only the fragment: no reload.
+  addEventListener("hashchange", () => {
+    takeToken();
+    app.transport.retryNow();
+  });
   render(
     <App.Provider value={app}>
       <Shell />

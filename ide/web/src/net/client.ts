@@ -274,7 +274,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       return () => void set.delete(listener as (data: never) => void);
     },
     retryNow() {
-      if (state.status === "disconnected") open();
+      if (state.status === "disconnected" || state.status === "unauthorized") open();
     },
     close() {
       closed = true;

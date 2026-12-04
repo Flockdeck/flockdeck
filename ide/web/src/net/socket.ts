@@ -14,8 +14,29 @@ export function takeToken(): string | undefined {
   return sessionStorage.getItem(key) ?? undefined;
 }
 
-export function webSocketConnect(token: string): Connect {
+/** The token in an address Flockdeck printed, if it is this page's address. */
+export function tokenIn(address: string, origin: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(address.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.origin !== origin) return undefined;
+  return url.hash.match(/(?:^#|&)token=([^&]+)/)?.[1];
+}
+
+export const keepToken = (token: string): void => sessionStorage.setItem(key, token);
+
+/** The token is read at each attempt, so that a new address can be taken up. */
+export function webSocketConnect(): Connect {
   return (handlers) => {
+    const token = sessionStorage.getItem(key);
+    // With no token there is nothing to try.
+    if (!token) {
+      queueMicrotask(() => handlers.close(true));
+      return { send: () => {}, close: () => {} };
+    }
     const scheme = location.protocol === "https:" ? "wss://" : "ws://";
     const ws = new WebSocket(scheme + location.host + "/ws", ["flockdeck.v1", "token." + token]);
     ws.binaryType = "arraybuffer";

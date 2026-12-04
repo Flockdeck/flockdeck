@@ -62,7 +62,10 @@ func Register(srv *api.Server, resolve resolver) {
 		})
 	handle(srv, resolve, "vcs.fetch", true, same, output(Fetch))
 	handle(srv, resolve, "vcs.pull", true, same, output(Pull))
-	handle(srv, resolve, "vcs.push", true, same, output(Push))
+	handle(srv, resolve, "vcs.push", true, func(p proto.PushParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
+			return Push(ctx, dir, p.Confirm)
+		})
 	handle(srv, resolve, "vcs.branches", false,
 		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
 		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {

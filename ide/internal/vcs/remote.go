@@ -32,7 +32,16 @@ func Pull(ctx context.Context, dir string) (proto.GitOutput, error) {
 }
 
 // Push sends the branch to its remote, setting the upstream the first time.
-func Push(ctx context.Context, dir string) (proto.GitOutput, error) {
+// Where the repository's settings would send more than that branch, or send it
+// elsewhere, it is refused with a conflict whose detail names the setting, until
+// confirm repeats that detail.
+func Push(ctx context.Context, dir, confirm string) (proto.GitOutput, error) {
+	if _, err := repo(ctx, dir); err != nil {
+		return proto.GitOutput{}, err
+	}
+	if risk := gitx.PushSettingsRisk(dir); risk != "" && risk != confirm {
+		return proto.GitOutput{}, &proto.Error{Code: proto.CodeConflict, Message: "this push needs confirmation: " + risk, Detail: risk}
+	}
 	return network(ctx, dir, gitx.Push)
 }
 

@@ -7,16 +7,14 @@ import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { HostError } from "../net/transport.ts";
-import { sideBySide, untracked, type Cell } from "./diff.ts";
+import type { HostError } from "../net/transport.ts";
+import { revertText, sideBySide, type Cell } from "./diff.ts";
 
 export function ChangesTool() {
   const app = useApp();
-  const { status, projectId, checkout, sessions = [], pushRejected } = useAppState();
-  const [off, setOff] = useState<Set<string>>(new Set());
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState<"commit" | "fetch" | "pull" | "push">();
-  const [error, setError] = useState<string>();
+  const { status, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
+  const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
+  const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
 
   useEffect(() => {
     void app.refreshStatus();
@@ -57,31 +55,16 @@ export function ChangesTool() {
   const checked = changes.filter((c) => !off.has(c.path));
   const why = app.readOnly ? "Not available while read only" : undefined;
 
-  const run = async (what: "commit" | "fetch" | "pull" | "push", action: () => Promise<unknown>) => {
-    setBusy(what);
-    setError(undefined);
-    try {
-      await action();
-      if (what === "push" || what === "pull") app.store.set({ pushRejected: undefined });
-    } catch (e) {
-      const err = e as HostError;
-      const text = err.detail ? `${err.message}\n${err.detail}` : err.message;
-      if (what === "push" && err.code === "git") app.store.set({ pushRejected: text });
-      else if (err.code === "conflict") setError("The branch moved since it was shown. Check the changes and commit again.");
-      else setError(text);
-    }
-    await app.refreshStatus();
-    setBusy(undefined);
-  };
-
   const unsaved = checked.filter((c) => {
     const b = app.buffers.get(fileKey({ ...base, path: c.path }));
     return b && isDirty(b);
   });
 
-  const commit = () => {
+  const commit = async () => {
     if (why || busy || !message.trim() || checked.length === 0) return;
-    void run("commit", async () => {
+    const here = () => app.state.projectId === base.projectId && app.state.checkout === base.checkout;
+    app.store.set({ gitBusy: "commit", gitError: undefined });
+    try {
       await app.transport.call("vcs.commit", {
         ...base,
         // A rename is committed with both of its paths.
@@ -89,23 +72,21 @@ export function ChangesTool() {
         message,
         expectedHead: status.head || undefined,
       });
-      setMessage("");
-      setOff(new Set());
-    });
+      if (here()) app.store.set({ commitMessage: "", unchecked: new Set() });
+    } catch (e) {
+      const err = e as HostError;
+      const text = err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : err.detail ? `${err.message}\n${err.detail}` : err.message;
+      if (here()) app.store.set({ gitError: text });
+    }
+    app.store.set({ gitBusy: undefined });
+    await app.refreshStatus();
   };
 
-  const pull = () => run("pull", () => app.transport.call("vcs.pull", base));
-
   const revert = (c: Change) => {
-    const isNew = untracked(c);
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: isNew ? `Delete ${c.path}?` : `Revert ${c.path}?`,
-        text: isNew ? "It is not in git and cannot be recovered." : "Uncommitted changes in this file are lost.",
-        action: isNew ? "Delete" : "Revert",
-        busy: isNew ? "Deleting..." : "Reverting...",
-        danger: true,
+        ...revertText(c),
         run: async () => {
           await app.transport.call("vcs.revert", { ...base, paths: c.from ? [c.from, c.path] : [c.path] });
           await app.refreshStatus();
@@ -131,7 +112,7 @@ export function ChangesTool() {
               disabledReason={why}
               busyLabel={busy === "pull" || busy === "push" ? "Working..." : undefined}
               onClick={() =>
-                void pull().then(() => run("push", () => app.transport.call("vcs.push", base)))
+                void app.pullThenPush()
               }
             >
               Pull, then push
@@ -189,7 +170,7 @@ export function ChangesTool() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
-              commit();
+              void commit();
             }
           }}
         />
@@ -204,7 +185,7 @@ export function ChangesTool() {
             variant="primary"
             busyLabel={busy === "commit" ? "Committing..." : undefined}
             disabledReason={why ?? (checked.length === 0 ? "No file is checked" : !message.trim() ? "Write a commit message" : undefined)}
-            onClick={commit}
+            onClick={() => void commit()}
           >
             {`Commit ${checked.length}`}
           </Button>
@@ -213,13 +194,13 @@ export function ChangesTool() {
           <span class="muted grow">
             {branch} {position}
           </span>
-          <Button small disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void run("fetch", () => app.transport.call("vcs.fetch", base))}>
+          <Button small disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
             Fetch
           </Button>
-          <Button small disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void pull()}>
+          <Button small disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
             Pull
           </Button>
-          <Button small disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => void run("push", () => app.transport.call("vcs.push", base))}>
+          <Button small disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => void app.git("push")}>
             Push
           </Button>
         </div>

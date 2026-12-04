@@ -37,6 +37,13 @@ func (r *ring) write(p []byte) {
 	r.next = (r.next + len(p)) % len(r.buf)
 }
 
+func (r *ring) len() int {
+	if r.full {
+		return len(r.buf)
+	}
+	return r.next
+}
+
 // bytes returns a copy of what is held, oldest first.
 func (r *ring) bytes() []byte {
 	if !r.full {

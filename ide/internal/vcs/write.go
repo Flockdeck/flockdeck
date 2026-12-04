@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -29,6 +30,12 @@ func selected(ctx context.Context, dir string, paths []string) (proto.StatusResu
 	}
 	changes := make([]proto.Change, 0, len(paths))
 	for _, p := range paths {
+		// The old name of a chosen rename comes with that change.
+		if slices.ContainsFunc(st.Changes, func(c proto.Change) bool { return c.From == p && slices.Contains(paths, c.Path) }) {
+			if _, ok := find(st.Changes, p); !ok {
+				continue
+			}
+		}
 		c, ok := find(st.Changes, p)
 		if !ok {
 			return st, nil, coded(proto.CodeConflict, p+" has no changes any more")
@@ -139,35 +146,58 @@ func messageFile(message string) (string, error) {
 	return f.Name(), nil
 }
 
-// Revert returns the paths to the last commit. A file that is not in it is
-// deleted.
+// Revert returns the paths to the last commit. An untracked file is deleted.
+// A file that is not in the last commit for another reason (added, copied or
+// the new name of a rename) is only taken out of the index: it stays on disk.
 func Revert(ctx context.Context, dir string, paths []string) error {
 	st, changes, err := selected(ctx, dir, paths)
 	if err != nil {
 		return err
 	}
-	var tracked, added strings.Builder
+	inHead := func(path string) bool {
+		if st.Head == "" {
+			return false
+		}
+		_, err := gitx.ReadOnly(ctx, dir, "cat-file", "-e", "HEAD:./"+path)
+		return err == nil
+	}
+	var tracked, staged, added, deleted strings.Builder
 	var untracked []string
 	for _, c := range changes {
 		switch {
 		case c.Index == "?":
 			untracked = append(untracked, c.Path)
-		case st.Head == "" || c.Index == "A" || c.Index == "C" || c.Index == "R":
-			added.WriteString(literal(c.Path) + "\x00")
-			if c.Index == "R" && c.From != "" {
-				tracked.WriteString(literal(c.From) + "\x00")
-			}
-		default:
+		case inHead(c.Path):
 			tracked.WriteString(literal(c.Path) + "\x00")
+		default:
+			added.WriteString(literal(c.Path) + "\x00")
+			// Deleted since it was staged: the index holds the only copy.
+			if c.Worktree == "D" {
+				deleted.WriteString(literal(c.Path) + "\x00")
+			}
+		}
+		if (c.Index == "R" || c.Worktree == "R") && c.From != "" {
+			// A file made again under the old name is not written over.
+			if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(c.From))); errors.Is(err, os.ErrNotExist) {
+				tracked.WriteString(literal(c.From) + "\x00")
+			} else {
+				staged.WriteString(literal(c.From) + "\x00")
+			}
 		}
 	}
-	if added.Len() > 0 {
-		if err := gitx.WriteIndex(dir, added.String(), onStdin("rm", "--force", "--quiet")...); err != nil {
-			return gitFailed(err)
+	for _, step := range []struct {
+		spec string
+		args []string
+	}{
+		{deleted.String(), []string{"restore", "--worktree"}},
+		{added.String(), []string{"rm", "--cached", "--force", "--quiet"}},
+		{staged.String(), []string{"restore", "--source=HEAD", "--staged"}},
+		{tracked.String(), []string{"restore", "--source=HEAD", "--staged", "--worktree"}},
+	} {
+		if step.spec == "" {
+			continue
 		}
-	}
-	if tracked.Len() > 0 {
-		if err := gitx.WriteIndex(dir, tracked.String(), onStdin("restore", "--source=HEAD", "--staged", "--worktree")...); err != nil {
+		if err := gitx.WriteIndex(dir, step.spec, onStdin(step.args...)...); err != nil {
 			return gitFailed(err)
 		}
 	}

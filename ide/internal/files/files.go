@@ -66,6 +66,57 @@ func cleanChange(p string) (string, error) {
 	return c, nil
 }
 
+// guardGit refuses a change whose path reaches git's own files through a link
+// to a folder: every component is resolved before the names are looked at. With
+// last false the final component is not followed, as for what removes or moves a
+// link itself.
+func guardGit(root *os.Root, c string, last bool) error {
+	base, err := filepath.Abs(root.Name())
+	if err != nil {
+		return err
+	}
+	parts := strings.Split(filepath.ToSlash(c), "/")
+	done := "."
+	for hops := 0; len(parts) > 0; {
+		next := filepath.Join(done, parts[0])
+		parts = parts[1:]
+		fi, err := root.Lstat(next)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			done = next
+		case err != nil:
+			return err
+		// Windows reports a junction as irregular.
+		case fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 && (last || len(parts) > 0):
+			to, err := root.Readlink(next)
+			if err != nil {
+				return err
+			}
+			if hops++; hops > maxLinkHops {
+				return api.Errorf(proto.CodeInvalid, "too many links")
+			}
+			if filepath.IsAbs(to) {
+				to, err = filepath.Rel(base, to)
+			} else {
+				to = filepath.Join(done, to)
+			}
+			if err != nil || !filepath.IsLocal(to) {
+				return api.Errorf(proto.CodeInvalid, "that link leads outside the project")
+			}
+			parts = append(strings.Split(filepath.ToSlash(to), "/"), parts...)
+			done = "."
+		default:
+			done = next
+		}
+		if done != "." {
+			if _, err := cleanChange(filepath.ToSlash(done)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // fsError turns an error of the file system into one for the client. os.Root
 // refuses a symlink or junction that leads outside.
 func fsError(err error) error {
@@ -243,7 +294,7 @@ func Write(dir, p, expected string, data []byte) error {
 		if err != nil {
 			return err
 		}
-		if _, err := cleanChange(filepath.ToSlash(target)); err != nil {
+		if err := guardGit(root, c, true); err != nil {
 			return err
 		}
 		mode := fs.FileMode(0o644)
@@ -319,9 +370,17 @@ func Create(dir, p string, kind proto.EntryKind) error {
 	}
 	switch kind {
 	case proto.KindDir:
-		return within(dir, func(root *os.Root) error { return root.Mkdir(c, 0o755) })
+		return within(dir, func(root *os.Root) error {
+			if err := guardGit(root, c, false); err != nil {
+				return err
+			}
+			return root.Mkdir(c, 0o755)
+		})
 	case proto.KindFile:
 		return within(dir, func(root *os.Root) error {
+			if err := guardGit(root, c, false); err != nil {
+				return err
+			}
 			f, err := root.OpenFile(c, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 			if err != nil {
 				return err
@@ -345,6 +404,11 @@ func Rename(dir, from, to string) error {
 	writes.Lock()
 	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {
+		for _, p := range []string{a, b} {
+			if err := guardGit(root, p, false); err != nil {
+				return err
+			}
+		}
 		src, err := root.Lstat(a)
 		if err != nil {
 			return err
@@ -370,6 +434,9 @@ func Delete(dir, p string) error {
 		return err
 	}
 	return within(dir, func(root *os.Root) error {
+		if err := guardGit(root, c, false); err != nil {
+			return err
+		}
 		if _, err := root.Lstat(c); err != nil {
 			return err
 		}

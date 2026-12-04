@@ -7,6 +7,7 @@ import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import type { Terminal } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import type { HostStream } from "../net/transport.ts";
+import { replayGate } from "./replay.ts";
 
 export interface Held {
   id: string;
@@ -58,7 +59,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
 
   let stream: HostStream | undefined;
   let size: { cols: number; rows: number } | undefined;
-  let replaying = true;
+  let replay = replayGate(Infinity); // until the attach says how much
   let opened = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
@@ -79,7 +80,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
 
   term.onData((data) => {
     // xterm answers the queries in the replayed output; those are old.
-    if (replaying || app.readOnly) return;
+    if (replay.replaying || app.readOnly) return;
     // One PTY has one size, set by the last window to type.
     fitNow();
     sendSize();
@@ -96,21 +97,17 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       const t: Terminal = r.terminal;
       size = { cols: t.cols, rows: t.rows };
       stream = app.transport.stream(r.stream);
-      let first = true;
-      stream.onData((chunk) => {
-        const wasFirst = first;
-        first = false;
-        return new Promise<void>((done) =>
-          term.write(chunk, () => {
-            if (wasFirst) replaying = false;
-            done();
+      const gate = (replay = replayGate(r.replay));
+      stream.onData(
+        (chunk) =>
+          new Promise<void>((done) => {
+            const length = chunk.length;
+            term.write(chunk, () => {
+              gate.written(length);
+              done();
+            });
           }),
-        );
-      });
-      // A terminal with nothing to replay is ready for input at once.
-      setTimeout(() => {
-        if (first) replaying = false;
-      }, 200);
+      );
     },
     (e: Error) => fail(e.message),
   );

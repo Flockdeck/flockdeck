@@ -211,7 +211,8 @@ func TestRevert(t *testing.T) {
 	if err := Revert(ctx, work, []string{"a.txt", "untracked.txt", "added.txt", "renamed.txt"}); err != nil {
 		t.Fatal(err)
 	}
-	wantStatus(t, work)
+	// What is not in the last commit is unstaged and kept.
+	wantStatus(t, work, "?? added.txt", "?? renamed.txt")
 	if b, err := os.ReadFile(filepath.Join(work, "a.txt")); err != nil || string(b) != "one\n" {
 		t.Errorf("a.txt = %q, %v", b, err)
 	}
@@ -241,7 +242,7 @@ func TestPushRejectedThenPull(t *testing.T) {
 	write(t, other, "theirs.txt", "t\n")
 	git(t, other, "add", "-A")
 	git(t, other, "commit", "-m", "theirs")
-	if _, err := Push(ctx, other); err != nil {
+	if _, err := Push(ctx, other, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -261,7 +262,7 @@ func TestPushRejectedThenPull(t *testing.T) {
 	if _, err := Commit(ctx, work, []string{"a.txt"}, "mine", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Push(ctx, work)
+	_, err := Push(ctx, work, "")
 	if pe := code(t, err, proto.CodeGit); !strings.Contains(pe.Message, "rejected") || pe.Detail == "" {
 		t.Errorf("rejected push: %+v", pe)
 	}
@@ -301,6 +302,6 @@ func TestNotARepositoryAndNoRemote(t *testing.T) {
 	if _, err := Commit(ctx, dir, []string{"f"}, "first", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, err = Push(ctx, dir)
+	_, err = Push(ctx, dir, "")
 	code(t, err, proto.CodeGit)
 }

@@ -2,7 +2,7 @@
 // view (x-compare).
 import { useEffect } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
+import { copy, Loading } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
@@ -26,17 +26,30 @@ function useBuffer(tab: { path: string; checkout: string }) {
 
 function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean }) {
   const app = useApp();
-  const gone = p.buffer.disk!.text === undefined;
+  const why = p.buffer.disk!.why;
+  const gone = p.buffer.disk!.text === undefined && !why;
   const disabledReason = app.readOnly ? "Not available while read only" : undefined;
   return (
     <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
-      <span>{p.comparing ? "Left: on disk. Right: your unsaved text." : "The file changed while you had unsaved edits."}</span>
-      {!gone && !p.comparing && (
+      <span>
+        {p.comparing ? "Left: on disk. Right: your unsaved text." : "The file changed while you had unsaved edits."}
+        {why ? ` ${why[0]!.toUpperCase()}${why.slice(1).replace(/\.?$/, ".")} Copy your text if you want to keep it.` : ""}
+      </span>
+      {!gone && !why && !p.comparing && (
         <Button small onClick={() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout })}>
           Compare
         </Button>
       )}
-      <Button small disabledReason={disabledReason} onClick={() => void app.buffers.keepMine(p.tabKey)}>
+      {why && (
+        <Button small onClick={() => void copy(p.buffer.text)}>
+          Copy my text
+        </Button>
+      )}
+      <Button
+        small
+        disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
+        onClick={() => void app.buffers.keepMine(p.tabKey)}
+      >
         Keep mine
       </Button>
       <Button small onClick={() => app.buffers.takeTheirs(p.tabKey)}>

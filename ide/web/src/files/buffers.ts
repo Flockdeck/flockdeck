@@ -15,6 +15,8 @@ export interface Disk {
   /** undefined when the file was deleted. */
   text: string | undefined;
   version: string;
+  /** Set when the file is there but cannot be shown, and says why. */
+  why?: string;
 }
 
 export interface Buffer {
@@ -39,7 +41,7 @@ export const isDirty = (b: Buffer) => b.status === "ready" && b.text !== b.saved
 
 const params = (r: FileRef) => ({ projectId: r.projectId, checkout: r.checkout, path: r.path });
 
-type Read = { kind: "text"; text: string; version: string } | { kind: "binary" } | { kind: "gone" };
+type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" };
 
 export class Buffers {
   readonly store: Store<{ all: Record<string, Buffer> }> = createStore({ all: {} });
@@ -66,12 +68,12 @@ export class Buffers {
     try {
       const r = await this.#transport.call("files.read", params(ref));
       const bytes = await readAll(this.#transport.stream(r.stream));
-      if (bytes.includes(0)) return { kind: "binary" };
+      if (bytes.includes(0)) return { kind: "binary", version: r.version };
       try {
         // ignoreBOM keeps a byte order mark, so saving does not strip it.
         return { kind: "text", version: r.version, text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
       } catch {
-        return { kind: "binary" };
+        return { kind: "binary", version: r.version };
       }
     } catch (e) {
       if (e instanceof HostError && e.code === "not_found") return { kind: "gone" };
@@ -138,7 +140,8 @@ export class Buffers {
       const err = e as HostError;
       this.#patch(key, { saving: false });
       if (err.code === "conflict") await this.changedOnDisk(key);
-      else this.#patch(key, { saveError: err.message });
+      // A conflict that left nothing to choose about still has to be said.
+      if (err.code !== "conflict" || !this.get(key)?.disk) this.#patch(key, { saveError: err.message });
       return false;
     }
   }
@@ -150,12 +153,22 @@ export class Buffers {
     let r: Read;
     try {
       r = await this.#read(before.ref);
-    } catch {
-      return; // the next change or the next save reports it
+    } catch (e) {
+      const err = e as HostError;
+      // Anything else is passing: the next change or the next save reports it.
+      if (err.code !== "too_large" && err.code !== "invalid") return;
+      const now = this.get(key);
+      if (!now || now.saving) return;
+      if (isDirty(now)) return this.#patch(key, { disk: { text: undefined, version: "", why: err.message } });
+      return this.#patch(key, err.code === "too_large" ? { status: "tooLarge", disk: undefined } : { status: "error", error: err.message, disk: undefined });
     }
     const b = this.get(key); // the user may have typed while it was read
     if (!b || b.saving) return;
-    if (r.kind === "binary") r = { kind: "gone" };
+    if (r.kind === "binary") {
+      if (!isDirty(b)) return this.#patch(key, { status: "binary", disk: undefined });
+      if (r.version === b.version) return this.#patch(key, { disk: undefined });
+      return this.#patch(key, { disk: { text: undefined, version: r.version, why: "It is no longer a text file." } });
+    }
     const text = r.kind === "text" ? r.text : undefined;
     const version = r.kind === "text" ? r.version : "";
     if (version === b.version) return this.#patch(key, { disk: undefined });
@@ -170,7 +183,8 @@ export class Buffers {
   /** Saves over exactly the disk version the user was shown. */
   async keepMine(key: string): Promise<boolean> {
     const b = this.get(key);
-    if (!b?.disk) return false;
+    // With no version of what is there, there is nothing to save over safely.
+    if (!b?.disk || (b.disk.why && !b.disk.version)) return false;
     const { version } = b.disk;
     this.#patch(key, { disk: undefined, version });
     return this.#write(key, b.text, version);
@@ -180,7 +194,11 @@ export class Buffers {
   takeTheirs(key: string): void {
     const b = this.get(key);
     if (!b?.disk) return;
-    const { text, version } = b.disk;
+    const { text, version, why } = b.disk;
+    if (why) {
+      this.forget(key);
+      return void this.open(b.ref);
+    }
     if (text === undefined) return this.forget(key);
     this.#patch(key, { text, saved: text, version, disk: undefined, revision: b.revision + 1 });
   }

@@ -33,6 +33,7 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 			return res, err
 		}
 		res.Terminal = t.Info()
+		res.Replay = t.ReplayLen()
 		res.Stream, err = c.Stream(ctx, func(s *api.Stream) error {
 			// Attached here, so that a stream which never starts leaves no
 			// reader behind.

@@ -168,6 +168,8 @@ type TermList struct {
 type TermAttachResult struct {
 	Stream   uint32   `json:"stream"`
 	Terminal Terminal `json:"terminal"`
+	// Replay is how many of the stream's first bytes are that earlier output.
+	Replay int `json:"replay"`
 }
 
 // TermInputParams types into a terminal.
@@ -293,6 +295,13 @@ type DiffResult struct {
 type PathsParams struct {
 	CheckoutParams
 	Paths []string `json:"paths"`
+}
+
+// PushParams pushes the checkout's branch. Confirm repeats the detail of the
+// conflict a push was refused with, to push all the same.
+type PushParams struct {
+	CheckoutParams
+	Confirm string `json:"confirm,omitempty"`
 }
 
 // CommitParams commits Paths. ExpectedHead is the HEAD that was shown; a moved

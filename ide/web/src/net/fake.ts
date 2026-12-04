@@ -53,6 +53,9 @@ export class FakeHost {
   behind = 0;
   earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
   pushError: string | undefined;
+  /** A setting that makes a push need confirmation. */
+  pushRisk: string | undefined;
+  pullError: string | undefined;
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
@@ -360,7 +363,7 @@ export class FakeHost {
         const stream = this.#nextStream++;
         this.#streams.set(stream, { link, term: t.id });
         after.push(() => this.#send(link, stream, utf8(t.output)));
-        return { stream, terminal: t };
+        return { stream, terminal: t, replay: utf8(t.output).length };
       }
       case "term.input":
         terminal().input += p.data;
@@ -425,9 +428,11 @@ export class FakeHost {
       }
       case "vcs.fetch":
       case "vcs.pull":
+        if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
       case "vcs.push":
+        if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;
         return { output: "" };

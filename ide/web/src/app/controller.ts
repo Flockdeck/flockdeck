@@ -19,7 +19,7 @@ export interface Toast {
 }
 
 export type DialogSpec =
-  | { kind: "confirm"; title: string; text: string; action: string; busy: string; danger?: boolean; run: () => Promise<void> }
+  | { kind: "confirm"; title: string; text: string; action: string; busy: string; danger?: boolean; run: () => Promise<void>; other?: { action: string; run: () => Promise<void> } }
   | { kind: "rename"; title: string; value: string; run: (name: string) => Promise<void> }
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | { kind: "help" };
@@ -54,7 +54,16 @@ export interface State {
   /** Rises when folders may have changed on disk. */
   treeTick: number;
   pushRejected: string | undefined;
+  /** The commit being written. It belongs to one checkout of one project. */
+  commitMessage: string;
+  unchecked: ReadonlySet<string>;
+  gitBusy: GitAction | "commit" | undefined;
+  gitError: string | undefined;
 }
+
+export type GitAction = "fetch" | "pull" | "push";
+
+const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), gitError: undefined, pushRejected: undefined });
 
 export interface Storage {
   getItem(key: string): string | null;
@@ -89,7 +98,7 @@ export class Controller {
       toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
       dockTerms: [], dockActive: undefined, command: undefined, dialog: undefined, toast: undefined,
-      cursor: undefined, treeTick: 0, pushRejected: undefined,
+      cursor: undefined, treeTick: 0, gitBusy: undefined, ...noCommit(),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
@@ -105,6 +114,7 @@ export class Controller {
       }),
       transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.refreshStatusSoon()),
     );
+    this.#offs.push(this.#closeSettledCompares());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -196,7 +206,7 @@ export class Controller {
 
   #enter(id: string | undefined): void {
     const layout = id ? parseLayout(this.#storage.getItem(layoutKey(id))) : emptyLayout();
-    this.store.set({ projectId: id, checkout: "", layout, status: undefined, pushRejected: undefined, dockTerms: [], dockActive: undefined });
+    this.store.set({ projectId: id, checkout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.#storage.setItem("flockdeck.project", id);
     void this.#watchProject();
   }
@@ -231,7 +241,11 @@ export class Controller {
     if (!projectId) return;
     try {
       const status = await this.transport.call("vcs.status", { projectId, checkout });
-      if (this.state.projectId === projectId && this.state.checkout === checkout) this.store.set({ status });
+      if (this.state.projectId === projectId && this.state.checkout === checkout) {
+        const before = this.state.status;
+        this.store.set({ status });
+        if (typeof before === "object") this.#closeStaleDiffs(checkout, before, status);
+      }
     } catch (e) {
       const err = e as HostError;
       const notRepo = err.code === "not_found" && /not a git/i.test(err.message);
@@ -239,6 +253,75 @@ export class Controller {
       const missing = /not found|not recognized|executable/i.test(err.message + (err.detail ?? ""));
       this.store.set({ status: missing ? "nogitbinary" : "nogit" });
     }
+  }
+
+  // A diff of a change that has been committed or reverted shows nothing true.
+  #closeStaleDiffs(checkout: string, before: StatusResult, now: StatusResult): void {
+    const changed = new Set(now.changes.map((c) => c.path));
+    for (const c of before.changes.filter((x) => !changed.has(x.path))) {
+      const id = tabId({ kind: "diff", path: c.path, checkout });
+      if (find(this.state.layout, id)) this.setLayout(closeTab(this.state.layout, id));
+    }
+  }
+
+  // A compare tab goes once there is nothing left to choose.
+  #closeSettledCompares(): () => void {
+    let before = this.buffers.store.get().all;
+    return this.buffers.store.subscribe(() => {
+      const was = before;
+      before = this.buffers.store.get().all;
+      for (const [key, b] of Object.entries(was)) {
+        if (!b.disk || before[key]?.disk || b.ref.projectId !== this.state.projectId) continue;
+        const id = tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout });
+        if (find(this.state.layout, id)) this.setLayout(closeTab(this.state.layout, id));
+      }
+    });
+  }
+
+  /* Git */
+
+  /** Fetches, pulls or pushes the checkout, and says whether it did. */
+  async git(what: GitAction, confirm?: string): Promise<boolean> {
+    const { projectId, checkout } = this.state;
+    if (!projectId || this.state.gitBusy) return false;
+    const base = { projectId, checkout };
+    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
+    this.store.set({ gitBusy: what, gitError: undefined });
+    let done = false;
+    try {
+      await this.transport.call(`vcs.${what}`, what === "push" && confirm ? { ...base, confirm } : base);
+      done = true;
+      if (what !== "fetch" && here()) this.store.set({ pushRejected: undefined });
+    } catch (e) {
+      const err = e as HostError;
+      const text = err.detail ? `${err.message}\n${err.detail}` : err.message;
+      if (!here()) this.store.set({ toast: { title: "Flockdeck", text: err.message } });
+      else if (what === "push" && err.code === "conflict" && err.detail) {
+        const risk = err.detail;
+        this.store.set({
+          dialog: {
+            kind: "confirm",
+            title: "Push anyway?",
+            text: `This repository's settings change what a push sends: ${risk}.`,
+            action: "Push anyway",
+            busy: "Pushing...",
+            danger: true,
+            run: async () => {
+              if (here()) await this.git("push", risk);
+            },
+          },
+        });
+      } else if (what === "push" && err.code === "git") this.store.set({ pushRejected: text });
+      else this.store.set({ gitError: text });
+    }
+    this.store.set({ gitBusy: undefined });
+    await this.refreshStatus();
+    return done;
+  }
+
+  /** Pulls, and pushes only if the pull worked. */
+  async pullThenPush(): Promise<void> {
+    if (await this.git("pull")) await this.git("push");
   }
 
   /** Runs an action and says why it failed. Returns whether it succeeded. */
@@ -277,6 +360,10 @@ export class Controller {
 
   openSession(sessionId: string): void {
     const s = this.state.sessions?.find((x) => x.id === sessionId);
+    if (s && this.state.projects && !this.state.projects.some((p) => p.id === s.projectId)) {
+      this.store.set({ toast: { title: "Flockdeck", text: `Open the project folder again to reach ${s.name}.` } });
+      return;
+    }
     const tab: Tab = { kind: "session", sessionId };
     if (s && s.projectId !== this.state.projectId) this.switchProject(s.projectId, () => this.open(tab));
     else this.open(tab);
@@ -344,7 +431,7 @@ export class Controller {
   }
 
   setCheckout(checkout: string): void {
-    this.store.set({ checkout, status: undefined, treeTick: this.state.treeTick + 1 });
+    this.store.set({ checkout, status: undefined, ...noCommit(), treeTick: this.state.treeTick + 1 });
     void this.#watchProject();
   }
 
@@ -368,7 +455,9 @@ export class Controller {
 
   async closeProject(id: string): Promise<void> {
     await this.attempt(async () => {
-      const go = async () => {
+      const sessions = (this.state.sessions ?? []).filter((s) => s.projectId === id && s.termId && s.state !== "exited");
+      const { terminals } = await this.transport.call("term.list", { projectId: id });
+      const remove = async () => {
         await this.transport.call("projects.close", { id });
         const { projects } = await this.transport.call("projects.list", {});
         this.store.set({ projects });
@@ -377,9 +466,34 @@ export class Controller {
           this.#enter(projects[0]?.id);
         }
       };
-      const keys = this.state.projectId === id ? this.buffers.dirty().map((b) => fileKey(b.ref)) : [];
-      if (keys.length > 0) this.store.set({ dialog: { kind: "unsaved", keys, then: () => void this.attempt(go) } });
-      else await go();
+      const end = async () => {
+        for (const s of sessions) await this.transport.call("sessions.end", { id: s.id });
+        for (const t of terminals) await this.transport.call("term.close", { id: t.id });
+        await remove();
+        await this.loadSessions();
+      };
+      // Unsaved files are asked about first, and nothing is ended before that.
+      const unsaved = async (then: () => Promise<void>) => {
+        const keys = this.state.projectId === id ? this.buffers.dirty().map((b) => fileKey(b.ref)) : [];
+        if (keys.length === 0) return then();
+        // After the dialog that asked has closed itself.
+        setTimeout(() => this.store.set({ dialog: { kind: "unsaved", keys, then: () => void this.attempt(then) } }));
+      };
+      if (sessions.length + terminals.length === 0) return unsaved(remove);
+      const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
+      const what = [count(sessions.length, "Claude session"), count(terminals.length, "shell")].filter(Boolean).join(" and ");
+      const name = this.state.projects?.find((p) => p.id === id)?.name ?? "the project";
+      this.store.set({
+        dialog: {
+          kind: "confirm",
+          title: `Close ${name}?`,
+          text: `Running in it: ${what}. Kept running, they are there again when you open the folder.`,
+          action: "Close, keep running",
+          busy: "Closing...",
+          run: () => unsaved(remove),
+          other: { action: "End them and close", run: () => unsaved(end) },
+        },
+      });
     });
   }
 

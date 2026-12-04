@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -73,4 +75,35 @@ func TestUnknownCommand(t *testing.T) {
 			t.Errorf("%v: exit %d", args, code)
 		}
 	}
+}
+
+func TestSIGHUPStopsTheHost(t *testing.T) {
+	if !slices.Contains(stopSignals, os.Signal(syscall.SIGHUP)) {
+		t.Error("SIGHUP is not handled")
+	}
+}
+
+func TestSecondServeDoesNotPrintTheToken(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, w := io.Pipe()
+	done := make(chan int, 1)
+	go func() { done <- run(ctx, []string{"serve"}, nil, w, io.Discard) }()
+	line, err := bufio.NewReader(r).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, ok := strings.Cut(strings.TrimSpace(line), "#token=")
+	if !ok {
+		t.Fatalf("printed %q", line)
+	}
+	var errOut strings.Builder
+	if code := run(context.Background(), []string{"serve"}, nil, io.Discard, &errOut); code != 1 {
+		t.Errorf("exit %d", code)
+	}
+	if strings.Contains(errOut.String(), token) {
+		t.Error("the token was printed")
+	}
+	cancel()
+	<-done
 }

@@ -24,6 +24,9 @@ import (
 
 const maxProjectName = 100
 
+// maxClosed is how many closed projects are remembered.
+const maxClosed = 100
+
 // Projects is the saved list of projects, kept under "projects" in
 // config.json. The file's other keys are kept as they are.
 type Projects struct {
@@ -32,6 +35,9 @@ type Projects struct {
 	mu   sync.Mutex
 	all  map[string]json.RawMessage
 	list []proto.Project
+	// closed are projects taken off the list, kept so that opening the folder
+	// again gives the same id, and with it the sessions and shells still held.
+	closed []proto.Project
 }
 
 // OpenProjects reads the list from dir. A config.json that cannot be read is an
@@ -50,6 +56,11 @@ func OpenProjects(dir string) (*Projects, error) {
 	}
 	if raw, ok := p.all["projects"]; ok {
 		if err := json.Unmarshal(raw, &p.list); err != nil {
+			return nil, errors.New("config.json is damaged: " + err.Error())
+		}
+	}
+	if raw, ok := p.all["closedProjects"]; ok {
+		if err := json.Unmarshal(raw, &p.closed); err != nil {
 			return nil, errors.New("config.json is damaged: " + err.Error())
 		}
 	}
@@ -125,6 +136,18 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 			return x, nil
 		}
 	}
+	if i := slices.IndexFunc(p.closed, func(x proto.Project) bool { return sameDir(x.Root, root) }); i >= 0 {
+		x := p.closed[i]
+		before := p.closed
+		if err := p.setClosed(slices.Delete(slices.Clone(p.closed), i, i+1)); err != nil {
+			return proto.Project{}, err
+		}
+		if err := p.save(append(slices.Clone(p.list), x)); err != nil {
+			p.closed = before
+			return proto.Project{}, err
+		}
+		return x, nil
+	}
 	var id [8]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return proto.Project{}, err
@@ -153,12 +176,26 @@ func (p *Projects) Rename(id, name string) (proto.Project, error) {
 	return list[i], p.save(list)
 }
 
+// setClosed changes what the next save writes under "closedProjects".
+func (p *Projects) setClosed(closed []proto.Project) error {
+	raw, err := json.Marshal(closed)
+	if err != nil {
+		return err
+	}
+	p.all["closedProjects"], p.closed = raw, closed
+	return nil
+}
+
 // Close takes a project off the list. Nothing on disk or running changes.
 func (p *Projects) Close(id string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	i, err := p.index(id)
 	if err != nil {
+		return err
+	}
+	closed := append(slices.Clone(p.closed), p.list[i])
+	if err := p.setClosed(closed[max(0, len(closed)-maxClosed):]); err != nil {
 		return err
 	}
 	return p.save(slices.Delete(slices.Clone(p.list), i, i+1))

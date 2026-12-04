@@ -226,6 +226,13 @@ func (t *Term) Info() proto.Terminal {
 // proto.TermReplaySize bytes of it.
 func (t *Term) Attach() *Reader { return t.out.attach() }
 
+// ReplayLen is how much earlier output a Reader attached now would start with.
+func (t *Term) ReplayLen() int {
+	t.out.mu.Lock()
+	defer t.out.mu.Unlock()
+	return t.out.replay.len()
+}
+
 func (t *Term) gone() error {
 	return &proto.Error{Code: proto.CodeNotFound, Message: "the process in " + t.title + " has ended"}
 }
