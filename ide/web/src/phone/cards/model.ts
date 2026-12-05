@@ -7,6 +7,44 @@ import type { PendingRequest } from "../../../../proto/ts/proto.ts";
 export const visible = (s: string): string =>
   s.replace(/[^\P{Cc}\n\t]|\p{Cf}|\p{Zl}|\p{Zp}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
 
+// A run of this many blank lines or more is collapsed.
+const blanks = 3;
+
+export type Piece = { text: string } | { blank: number };
+
+/** Text with its long runs of blank lines counted, so they cannot push the rest out of sight. */
+export function pieces(text: string): Piece[] {
+  const out: Piece[] = [];
+  let kept: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length >= blanks) {
+      if (kept.length > 0) out.push({ text: kept.join("\n") });
+      out.push({ blank: run.length });
+      kept = [];
+    } else kept.push(...run);
+    run = [];
+  };
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") run.push(line);
+    else {
+      flush();
+      kept.push(line);
+    }
+  }
+  flush();
+  if (kept.length > 0) out.push({ text: kept.join("\n") });
+  return out;
+}
+
+/** How much there is to read, for text that may not fit one screen. */
+export function size(text: string): string | undefined {
+  const lines = text.split("\n").length;
+  const long = text.length > 500 ? `, ${text.length} characters` : "";
+  if (lines === 1) return long ? `1 line${long}` : undefined;
+  return `${lines} lines${long}`;
+}
+
 export interface Line {
   sign: "+" | "−";
   text: string;
@@ -165,6 +203,8 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
       return { heading: "Closed", lines: [`No longer waiting for an answer from here: ${what}. It was answered or dropped at the desk.`], tone: "closed" };
     case "expired":
       return { heading: "The card expired", lines: ["Claude is still waiting in the terminal."], tone: "closed" };
+    case "unknown":
+      return { heading: "Not known", lines: [`Claude did not say what happened: ${what}.`, "Look in the terminal."], tone: "closed" };
     case "unused":
       return { heading: "Closed", lines: [`Your answer was not used: ${what}.`], tone: "closed" };
   }
@@ -173,6 +213,9 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
 /** The requests of one session, oldest first, that a screen shows: the open ones and those it has seen. */
 export const shown = (requests: readonly PendingRequest[], sessionId: string, seen: ReadonlySet<string>): PendingRequest[] =>
   requests.filter((r) => r.sessionId === sessionId && (r.outcome === "open" || seen.has(r.id)));
+
+/** Changes when a card comes, goes or changes height, which moves the buttons below. */
+export const layoutKey = (list: readonly PendingRequest[]): string => list.map((r) => `${r.id}:${r.outcome}`).join(" ");
 
 export const openCount = (requests: readonly PendingRequest[], sessionId: string): number =>
   requests.filter((r) => r.sessionId === sessionId && r.outcome === "open").length;

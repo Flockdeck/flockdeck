@@ -40,14 +40,17 @@ const (
 	// maxInput is the largest tool input a card carries whole. A larger one is
 	// cut, and can then only be refused: nobody should allow what they were
 	// not shown.
-	maxInput  = 64 << 10
-	maxOpen   = 32
-	maxClosed = 100
+	maxInput = 64 << 10
+	maxOpen  = 32
+	// maxOpenSession keeps one session from taking all of maxOpen.
+	maxOpenSession = 8
+	maxClosed      = 100
 )
 
 type request struct {
 	proto.PendingRequest
 	key   [sha256.Size]byte
+	agent string          // the subagent that asked, or "" for the main one
 	input json.RawMessage // whole, unless Truncated
 	// reply wakes the held hook: the JSON to print, or nil to say nothing.
 	reply chan []byte
@@ -137,13 +140,24 @@ func (m *Manager) close(r *request, outcome proto.Outcome) {
 	m.requestChanged(r)
 }
 
-// closeRequests ends everything a session was asking. The caller holds m.mu.
+// closeRequests ends everything a session whose claude has gone was asking.
+// The caller holds m.mu.
 func (m *Manager) closeRequests(sessionID string, outcome proto.Outcome) {
 	for _, r := range m.requests {
 		if r.SessionID == sessionID {
 			m.close(r, outcome)
+			m.forget(r)
 			r.done = true
 		}
+	}
+}
+
+// forget gives up on hearing what became of an answer that was sent. The caller
+// holds m.mu.
+func (m *Manager) forget(r *request) {
+	if r.Outcome == proto.OutcomeSent {
+		r.Outcome = proto.OutcomeUnknown
+		m.requestChanged(r)
 	}
 }
 
@@ -161,32 +175,67 @@ func (m *Manager) openRequest(sessionID string) *request {
 func (m *Manager) settle(sessionID string, e Event) {
 	switch e.Name {
 	case "PostToolUse", "PostToolUseFailure":
-		key := requestKey(e.ToolName, e.rawInput)
+		m.ran(sessionID, e)
+	case "Stop", "StopFailure", "UserPromptSubmit":
+		// An open request's hook is still connected, so it is still being asked:
+		// a background subagent outlives the turn. Its answer is also left
+		// open to a later PostToolUse.
 		for _, r := range m.requests {
-			if r.SessionID != sessionID || r.done || r.key != key {
-				continue
+			if r.SessionID == sessionID && r.Outcome != proto.OutcomeOpen {
+				m.forget(r)
+				r.done = r.done || r.agent == ""
 			}
-			switch r.Outcome {
-			case proto.OutcomeOpen:
-				m.close(r, proto.OutcomeAnsweredAtDesk)
-			case proto.OutcomeSent:
-				if e.Interrupted {
-					break
-				}
-				r.Outcome = proto.OutcomeConfirmed
-				m.requestChanged(r)
-			case proto.OutcomeDeniedSent:
-				// The tool ran all the same: the desk was first.
-				r.Outcome = proto.OutcomeUnused
-				m.requestChanged(r)
+		}
+	case "SubagentStop":
+		for _, r := range m.requests {
+			if r.SessionID == sessionID && e.AgentID != "" && r.agent == e.AgentID && r.Outcome != proto.OutcomeOpen {
+				m.forget(r)
+				r.done = true
 			}
+		}
+	}
+}
+
+// ran takes the end of a tool call. The caller holds m.mu.
+func (m *Manager) ran(sessionID string, e Event) {
+	key := requestKey(e.ToolName, e.rawInput)
+	var matching []*request
+	for _, r := range m.requests {
+		if r.SessionID == sessionID && r.agent == e.AgentID && !r.done && r.key == key {
+			matching = append(matching, r)
+		}
+	}
+	if len(matching) == 0 {
+		return
+	}
+	// Which of several identical calls it was is not said, so none is confirmed.
+	if len(matching) > 1 {
+		for _, r := range matching {
+			m.close(r, proto.OutcomeUnknown)
+			m.forget(r)
 			r.done = true
+		}
+		return
+	}
+	r := matching[0]
+	r.done = true
+	switch r.Outcome {
+	case proto.OutcomeOpen:
+		m.close(r, proto.OutcomeAnsweredAtDesk)
+		return
+	case proto.OutcomeSent, proto.OutcomeUnknown:
+		if e.Interrupted {
+			m.forget(r)
 			return
 		}
-	case "Stop", "StopFailure", "UserPromptSubmit":
-		// The turn moved on, so nothing from before is still being asked.
-		m.closeRequests(sessionID, proto.OutcomeAnsweredAtDesk)
+		r.Outcome = proto.OutcomeConfirmed
+	case proto.OutcomeDeniedSent:
+		// The tool ran all the same: the desk was first.
+		r.Outcome = proto.OutcomeUnused
+	default:
+		return
 	}
+	m.requestChanged(r)
 }
 
 // add records a request, forgetting the oldest closed ones. The caller holds
@@ -217,13 +266,16 @@ func (m *Manager) open(sessionID, launchID string, e Event) *request {
 	if s == nil || !s.cards {
 		return nil
 	}
-	open := 0
+	open, own := 0, 0
 	for _, x := range m.requests {
 		if x.Outcome == proto.OutcomeOpen {
 			open++
+			if x.SessionID == sessionID {
+				own++
+			}
 		}
 	}
-	if open >= maxOpen {
+	if open >= maxOpen || own >= maxOpenSession {
 		return nil
 	}
 	shown, truncated := cardInput(e.rawInput)
@@ -233,6 +285,7 @@ func (m *Manager) open(sessionID, launchID string, e Event) *request {
 			ToolInput: shown, Truncated: truncated, OpenedAt: now(), Outcome: proto.OutcomeOpen,
 		},
 		key:   requestKey(e.ToolName, e.rawInput),
+		agent: e.AgentID,
 		reply: make(chan []byte, 1),
 	}
 	if !truncated {
@@ -240,7 +293,8 @@ func (m *Manager) open(sessionID, launchID string, e Event) *request {
 	}
 	// An identical earlier call can no longer be told from this one.
 	for _, x := range m.requests {
-		if x.SessionID == sessionID && x.key == r.key && x.Outcome != proto.OutcomeOpen {
+		if x.SessionID == sessionID && x.agent == r.agent && x.key == r.key && x.Outcome != proto.OutcomeOpen {
+			m.forget(x)
 			x.done = true
 		}
 	}
@@ -344,7 +398,7 @@ func (m *Manager) Answer(p proto.RequestAnswerParams) (proto.PendingRequest, err
 		r.Outcome = proto.OutcomeUnused
 		m.requestChanged(r)
 		return r.PendingRequest, nil
-	case proto.OutcomeUnused:
+	case proto.OutcomeUnused, proto.OutcomeUnknown:
 		return r.PendingRequest, nil
 	default:
 		return proto.PendingRequest{}, api.Errorf(proto.CodeConflict, "that request was already answered")

@@ -398,3 +398,68 @@ func TestThisComputerGrantsWithoutProof(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+// Hammering with bad proofs writes one line and then a count, so older entries
+// are not rotated away.
+func TestGrantRefusalsAreCounted(t *testing.T) {
+	g := grantSetup(t)
+	boss := g.owner("Phone", true)
+	id, _ := g.watcher()
+	for range 5 {
+		if e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner}, nil); !refused(e) {
+			t.Fatal(e)
+		}
+	}
+	lines, err := g.s.audit.List(Filter{Action: ActionRefused})
+	if err != nil || len(lines) != 1 {
+		t.Fatal(len(lines), err)
+	}
+	g.s.audit.Close()
+	lines, err = g.s.audit.List(Filter{Action: ActionRefused})
+	if err != nil || len(lines) != 2 || lines[0].Count != 4 {
+		t.Fatal(lines, err)
+	}
+}
+
+func TestGrantByADemotedCaller(t *testing.T) {
+	g := grantSetup(t)
+	boss := g.owner("Phone", true)
+	g.owner("Desk", true)
+	id, fp := g.watcher()
+	proof := g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
+	if err := g.s.SetRole(boss.id, proto.RoleWatch, Shell); err != nil {
+		t.Fatal(err)
+	}
+	e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil)
+	if !refused(e) || g.role(id) != proto.RoleWatch {
+		t.Fatal(e)
+	}
+}
+
+// A revoke lands wholly before or wholly after a grant: a refused one changed
+// nothing, and none gets through once the revoke has returned.
+func TestRevokeRacingAGrant(t *testing.T) {
+	for range 10 {
+		g := grantSetup(t)
+		boss := g.owner("Phone", true)
+		id, fp := g.watcher()
+		p := proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})}
+		later := proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})}
+		revoked := make(chan error, 1)
+		go func() {
+			_, err := g.s.Revoke(context.Background(), boss.id, Shell)
+			revoked <- err
+		}()
+		e := boss.conn.call(t, "devices.setRole", p, nil)
+		if err := <-revoked; err != nil {
+			t.Fatal(err)
+		}
+		if got := g.role(id); (e == nil) != (got == proto.RoleOwner) {
+			t.Fatal(e, got)
+		}
+		before := g.role(id)
+		if e := boss.conn.call(t, "devices.setRole", later, nil); !refused(e) || g.role(id) != before {
+			t.Fatal("after the revoke:", e)
+		}
+	}
+}

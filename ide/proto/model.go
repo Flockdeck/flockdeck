@@ -80,6 +80,8 @@ const (
 	OutcomeAnsweredAtDesk Outcome = "answeredAtDesk"
 	OutcomeExpired        Outcome = "expired"
 	OutcomeUnused         Outcome = "unused"
+	// OutcomeUnknown is a request whose fate Claude did not say.
+	OutcomeUnknown Outcome = "unknown"
 )
 
 // PendingRequest is a question Claude is waiting on. It lives in memory only.

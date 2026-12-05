@@ -199,7 +199,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		return s
 	}
 	// Another call may run while one still waits to be answered.
-	if r := m.openRequest(s.ID); r != nil && s.State == proto.StateWorking {
+	if r := m.openRequest(s.ID); r != nil && s.State != proto.StateWaiting {
 		wait(r.Kind, r.ToolName)
 	}
 	after := s.view()

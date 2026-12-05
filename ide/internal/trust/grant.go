@@ -123,7 +123,7 @@ func (s *Store) confirm(o GrantOptions, conn *api.Conn, by, method string, targe
 	if why == "" {
 		return nil
 	}
-	s.audit.Write(Entry{DeviceID: by, Action: ActionRefused, Target: method, Outcome: "grant_" + why})
+	s.audit.Repeated(Entry{DeviceID: by, Action: ActionRefused, Target: method, Outcome: "grant_" + why})
 	return api.Errorf(proto.CodeForbidden, "the confirmation was not accepted; nothing was changed")
 }
 

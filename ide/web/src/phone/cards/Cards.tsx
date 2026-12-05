@@ -1,11 +1,14 @@
 // The cards of one session (p-choices to p-late). An answer is "sent" until
 // Claude's own events say more.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Input } from "../../controls/index.ts";
 import "./cards.css";
-import { card, openCount, settled, shown, type Card } from "./model.ts";
+import { card, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
+
+// How long the answer buttons are held after the cards move.
+const holdMs = 800;
 
 const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
@@ -18,12 +21,23 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   }
   const list = shown(requests, p.session.id, seen.current);
   const open = openCount(requests, p.session.id);
+  // A tap meant for one card must not land on the Allow that moved under it.
+  const key = layoutKey(list);
+  const was = useRef(key);
+  const [moved, setMoved] = useState(false);
+  useLayoutEffect(() => {
+    if (was.current === key) return;
+    was.current = key;
+    setMoved(true);
+    const t = setTimeout(() => setMoved(false), holdMs);
+    return () => clearTimeout(t);
+  }, [key]);
   return (
     <div class="phone-page cards">
       {open > 1 && <b>{open} waiting</b>}
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
       {list.map((r, i) => (
-        <RequestCard key={r.id} request={r} session={p.session} position={list.length > 1 ? `${i + 1} of ${list.length}` : undefined} />
+        <RequestCard key={r.id} moved={moved} request={r} session={p.session} position={list.length > 1 ? `${i + 1} of ${list.length}` : undefined} />
       ))}
       {app.watchOnly && <p class="muted">This device can only watch, so it cannot answer.</p>}
       <Button onClick={p.onTerminal}>Show the terminal</Button>
@@ -37,7 +51,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   );
 }
 
-function RequestCard(p: { request: PendingRequest; session: Session; position: string | undefined }) {
+function RequestCard(p: { moved: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
   const app = useApp();
   const { answers, conn } = useAppState();
   const r = p.request;
@@ -75,7 +89,7 @@ function RequestCard(p: { request: PendingRequest; session: Session; position: s
     setBusy(false);
   };
   const held = busy ? "Sending..." : undefined;
-  const off = conn.status === "connected" ? undefined : "Not connected";
+  const off = conn.status !== "connected" ? "Not connected" : p.moved ? "The cards moved" : undefined;
   const why = reason.trim() ? { reason: reason.trim() } : {};
 
   return (
@@ -132,23 +146,40 @@ function RequestCard(p: { request: PendingRequest; session: Session; position: s
   );
 }
 
+const blankRun = (n: number, sign = "") => <div class="req-blank">{`${sign} [${n} blank lines]`.trim()}</div>;
+
+// Allow comes after this, and nothing here scrolls or clips: the whole input is
+// on the page.
 function Body({ card: c }: { card: Card }) {
   return (
     <>
-      {c.parts.map((part, i) => (
-        <div key={i}>
-          {part.label && <span class="muted">{part.label}</span>}
-          <pre class="req-body">
-            {part.lines
-              ? part.lines.map((l, n) => (
-                  <div key={n} class={l.sign === "+" ? "req-add" : "req-del"}>
-                    {l.sign} {l.text}
-                  </div>
-                ))
-              : part.text}
-          </pre>
-        </div>
-      ))}
+      {c.parts.map((part, i) => {
+        const whole = part.lines ? part.lines.map((l) => l.text).join("\n") : (part.text ?? "");
+        const about = [part.label, size(whole)].filter(Boolean).join(", ");
+        return (
+          <div key={i}>
+            {about && <span class="muted">{about}</span>}
+            <pre class="req-body">
+              {part.lines
+                ? signedRuns(part.lines)
+                : pieces(whole).map((x, n) => <div key={n}>{"blank" in x ? blankRun(x.blank) : x.text}</div>)}
+            </pre>
+          </div>
+        );
+      })}
     </>
   );
+}
+
+// The removed and added halves of a diff are collapsed apart.
+function signedRuns(lines: readonly Line[]) {
+  return (["−", "+"] as const).flatMap((sign) => {
+    const own = lines.filter((l) => l.sign === sign);
+    if (own.length === 0) return [];
+    return pieces(own.map((l) => l.text).join("\n")).map((x, n) => (
+      <div key={sign + n} class={sign === "+" ? "req-add" : "req-del"}>
+        {"blank" in x ? blankRun(x.blank, sign) : x.text.split("\n").map((t, m) => <div key={m}>{`${sign} ${t}`}</div>)}
+      </div>
+    ));
+  });
 }
