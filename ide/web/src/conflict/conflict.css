@@ -1,0 +1,20 @@
+.conflict-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px;
+}
+
+.conflict-side pre {
+  height: 150px;
+  margin: 4px 0 0;
+  overflow: auto;
+  font-family: var(--mono);
+}
+
+.conflict-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}

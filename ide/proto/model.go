@@ -6,6 +6,10 @@ type Project struct {
 	Name     string `json:"name"`
 	Root     string `json:"root"` // absolute
 	OpenedAt string `json:"openedAt"`
+	// Model is what this project's sessions start with when none is chosen.
+	Model string `json:"model,omitempty"`
+	// SpawnUnasked lets this project's sessions start helpers without asking.
+	SpawnUnasked bool `json:"spawnUnasked,omitempty"`
 }
 
 // Checkout is a working tree of a project. It is read from git, never stored.
@@ -154,6 +158,7 @@ type CheckRun struct {
 	Exit      int    `json:"exit"`
 	StartedAt string `json:"startedAt"`
 	LogFile   string `json:"logFile"`
+	Running   bool   `json:"running,omitempty"` // Exit means nothing yet
 }
 
 // Device is a paired device as clients see it. Its keys stay in the host.

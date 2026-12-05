@@ -7,7 +7,9 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sessionMenu } from "./actions.ts";
-import { checkoutName, dot, imageTypes, processLine, stateLine, type Stats } from "./model.ts";
+import { checkoutName, dot, imageTypes, processLine, stateLine } from "./model.ts";
+import { useStats } from "./stats.ts";
+import { headLine } from "../usage/model.ts";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppState();
@@ -18,6 +20,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const s = useSession(sessionId);
   const menu = useMenu();
+  const usage = headLine(useAppState().usage?.sessions.find((x) => x.id === sessionId));
   const picker = useRef<HTMLInputElement>(null);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
@@ -32,6 +35,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <StateDot state={dot(s)} />
           <span class={s.state === "waiting" ? "is-waiting" : "muted"}>{stateLine(s)}</span>
           <span class="grow" />
+          {usage && <span class="muted">{usage}</span>}
           <Button small variant="link" onClick={() => app.open({ kind: "sessionInfo", sessionId })}>
             Session info
           </Button>
@@ -92,29 +96,6 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       {menu.node}
     </div>
   );
-}
-
-// The host samples only when asked, so asking stops when this is not shown.
-function useStats(): Stats[] | undefined {
-  const app = useApp();
-  const connected = useAppState().conn.status === "connected";
-  const [stats, setStats] = useState<Stats[]>();
-  useEffect(() => {
-    if (!connected) return;
-    let current = true;
-    const read = () =>
-      void app.transport.call("sessions.stats", {}).then(
-        (r) => current && setStats(r.stats),
-        () => current && setStats(undefined),
-      );
-    read();
-    const timer = setInterval(read, 2000);
-    return () => {
-      current = false;
-      clearInterval(timer);
-    };
-  }, [connected]);
-  return stats;
 }
 
 export function SessionInfo({ sessionId }: { sessionId: string }) {

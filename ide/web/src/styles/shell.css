@@ -835,3 +835,7 @@ button.status-item.is-offscreen {
   background: var(--hov);
 }
 .signin-help { padding: 16px 20px; max-width: 48em; overflow: auto; }
+/* The branch has its own line above the buttons. */
+.changes-git > .grow {
+  flex-basis: 100%;
+}

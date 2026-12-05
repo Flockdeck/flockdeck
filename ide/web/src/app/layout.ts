@@ -8,8 +8,13 @@ export type Tab =
   | { kind: "projects" }
   | { kind: "signin" }
   | { kind: "signinHelp" }
+  | { kind: "trees" }
+  | { kind: "claude" }
+  | { kind: "team" }
+  | { kind: "review"; checkout: string }
   | { kind: "diff"; path: string; checkout: string }
-  | { kind: "compare"; path: string; checkout: string };
+  | { kind: "compare"; path: string; checkout: string }
+  | { kind: "conflict"; path: string; checkout: string };
 
 export interface Group {
   tabs: Tab[];
@@ -32,7 +37,10 @@ export function tabId(t: Tab): string {
     case "file":
     case "diff":
     case "compare":
+    case "conflict":
       return `${t.kind}:${t.checkout}:${t.path}`;
+    case "review":
+      return `${t.kind}:${t.checkout}`;
     case "session":
     case "sessionInfo":
       return `${t.kind}:${t.sessionId}`;

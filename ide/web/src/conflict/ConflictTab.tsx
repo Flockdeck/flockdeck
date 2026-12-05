@@ -1,0 +1,168 @@
+// Resolve a merge conflict (d-conflict): each side of one block, and the file
+// itself, editable, below.
+import { useEffect, useState } from "preact/hooks";
+import type { ConflictFile } from "../../../proto/ts/proto.ts";
+import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Loading } from "../app/bits.tsx";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { closeTab, tabId, type Tab } from "../app/layout.ts";
+import { useStore } from "../app/store.ts";
+import { CodeEditor } from "../editor/CodeEditor.tsx";
+import { fileKey } from "../files/buffers.ts";
+import { hasMarkers, hunks, keep } from "./model.ts";
+import "./conflict.css";
+
+export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
+  const app = useApp();
+  const { projectId, conn } = useAppState();
+  const ref = app.fileRef(tab);
+  const key = fileKey(ref);
+  const buffer = useStore(app.buffers.store).all[key];
+  const [file, setFile] = useState<ConflictFile | "none">();
+  const [at, setAt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const why = app.readOnly ? "Not available while read only" : undefined;
+  const params = { projectId: projectId!, checkout: tab.checkout };
+
+  useEffect(() => {
+    if (conn.status !== "connected") return;
+    app.transport.call("vcs.conflicts", params).then(
+      (r) => setFile(r.files.find((f) => f.path === tab.path) ?? "none"),
+      (e: Error) => setError(e.message),
+    );
+    void app.buffers.open(ref);
+  }, [key, conn.status]);
+
+  const done = async (take: string) => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      // A failed save leaves its own message on the buffer.
+      if (take === "" && !(await app.buffers.save(key))) {
+        setError(app.buffers.get(key)?.saveError ?? "The file changed on disk. Open it and choose which to keep.");
+      } else {
+        await app.transport.call("vcs.resolve", { ...params, path: tab.path, take: take || undefined });
+        app.buffers.forget(key);
+        app.setLayout(closeTab(app.state.layout, tabId(tab)));
+        app.store.set({ tool: "changes" });
+        await app.refreshStatus();
+        return;
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setSaving(false);
+  };
+
+  const failed = error && (
+    <Banner tone="error" title="Not resolved">
+      {error}
+    </Banner>
+  );
+  if (!file) return failed || <Loading text="Opening..." />;
+  if (file === "none") return <Placeholder>{tab.path} has no merge conflict.</Placeholder>;
+
+  const text = buffer?.status === "ready" ? buffer.text : undefined;
+  const found = text === undefined ? [] : hunks(text);
+  const n = Math.min(at, Math.max(0, found.length - 1));
+  const hunk = found[n];
+  const whole = !file.ours || !file.theirs || buffer?.status === "binary";
+  const busy = saving ? "Saving..." : undefined;
+
+  if (whole) {
+    return (
+      <div class="file-tab">
+        {failed}
+        <div class="centre">
+          <b>{tab.path}</b>
+          <span>
+            {!file.ours ? "You deleted this file and theirs changed it." : !file.theirs ? "Theirs deleted this file and you changed it." : "Both sides changed a file that is not text."}
+          </span>
+          <div class="actions">
+            {file.ours && (
+              <Button disabledReason={why ?? busy} onClick={() => void done("ours")}>
+                Keep yours
+              </Button>
+            )}
+            {file.theirs && (
+              <Button disabledReason={why ?? busy} onClick={() => void done("theirs")}>
+                Keep theirs
+              </Button>
+            )}
+            <Button variant="danger" disabledReason={why ?? busy} onClick={() => void done("delete")}>
+              Delete the file
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (text === undefined) {
+    return buffer?.status === "error" ? <Banner tone="error" title="Cannot open file">{buffer.error}</Banner> : <Loading text="Opening..." />;
+  }
+
+  const take = (side: "ours" | "theirs" | "both") => app.buffers.replace(key, keep(app.buffers.get(key)!.text, hunk!, side));
+  return (
+    <div class="file-tab">
+      <Banner tone="error" title="Merge conflict">
+        <span>
+          {tab.path} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}, line ${hunk.line}.` : " No markers are left."}
+        </span>
+        {found.length > 1 && (
+          <>
+            <Button small disabledReason={n === 0 ? "This is the first" : undefined} onClick={() => setAt(n - 1)}>
+              Previous
+            </Button>
+            <Button small disabledReason={n === found.length - 1 ? "This is the last" : undefined} onClick={() => setAt(n + 1)}>
+              Next
+            </Button>
+          </>
+        )}
+      </Banner>
+      {failed}
+      {hunk && (
+        <div class="conflict-sides">
+          {(["ours", "theirs"] as const).map((side) => (
+            <div class="conflict-side" key={side}>
+              <div class="conflict-bar">
+                <span class="grow">
+                  {(side === "ours" ? hunk.oursName : hunk.theirsName) || side} ({side === "ours" ? "yours" : "theirs"})
+                </span>
+                <Button small disabledReason={why} onClick={() => take(side)}>
+                  Keep
+                </Button>
+              </div>
+              <pre>{side === "ours" ? hunk.ours : hunk.theirs}</pre>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="conflict-bar">
+        <span class="grow">Result, editable</span>
+        <Button small disabledReason={why ?? (!hunk ? "No block is left" : undefined)} onClick={() => take("both")}>
+          Keep both
+        </Button>
+        <Button
+          small
+          variant="primary"
+          disabledReason={why ?? busy ?? (hasMarkers(text) ? "Conflict markers remain" : undefined)}
+          onClick={() => void done("")}
+        >
+          Mark resolved
+        </Button>
+      </div>
+      <CodeEditor
+        key={key}
+        id={key + "\nconflict"}
+        path={tab.path}
+        text={text}
+        revision={buffer!.revision}
+        readOnly={app.readOnly}
+        line={hunk?.line}
+        onChange={(t) => app.buffers.edit(key, t)}
+        onCursor={() => {}}
+      />
+    </div>
+  );
+}

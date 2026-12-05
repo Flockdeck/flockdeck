@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal, type LSPServer
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -42,7 +42,14 @@ export class FakeHost {
   /** Files by project id and then path. A path ending in / is an empty folder. */
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
+  worktrees: Worktree[] = [{ path: "/work/orchard", branch: "main", main: true, kept: "the project folder" }];
+  usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
+  keys: Key[] = [];
+  checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
+  roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
+  merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "" };
+  team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
   #shells = new Map<string, string>(); // shell id -> project id
@@ -431,6 +438,60 @@ export class FakeHost {
         after.push(() => this.emit("request.changed", { ...r }));
         return { ...r };
       }
+      case "claude.status":
+        return { installed: true, version: "2.1.300", signedIn: true };
+      case "checks.get":
+        return this.checks;
+      case "checks.allow":
+        if (p.hash !== this.checks.hash) throw new HostError("conflict", "the checks file changed since it was shown");
+        this.checks = { ...this.checks, allowed: true };
+        return {};
+      case "checks.run":
+        this.checks = {
+          ...this.checks,
+          runs: this.checks.checks.map((c) => ({ projectId: p.projectId, commit: this.checks.commit, name: c.name, command: c.command, exit: 0, startedAt: "", logFile: c.name })),
+        };
+        after.push(() => this.checks.runs.forEach((r) => this.emit("check.changed", r)));
+        return {};
+      case "checks.output":
+        return { text: "ok\n", truncated: false };
+      case "team.roles.list":
+        return { roles: this.roles };
+      case "team.roles.save": {
+        if (this.roles.some((r) => r.id !== p.id && r.name === p.name)) throw new HostError("conflict", "a role has that name");
+        const saved = { ...p, id: p.id || "r" + this.#nextId++ };
+        this.roles = p.id ? this.roles.map((r) => (r.id === p.id ? saved : r)) : [...this.roles, saved];
+        return { roles: this.roles };
+      }
+      case "team.roles.delete":
+        this.roles = this.roles.filter((r) => r.id !== p.id);
+        return { roles: this.roles };
+      case "team.results":
+        return { results: [] };
+      case "team.tree":
+        return this.team;
+      case "team.approveSpawn":
+        this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
+        after.push(() => this.emit("team.changed", this.team));
+        return {};
+      case "team.setSpawnAsk": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        x.spawnUnasked = !p.ask;
+        return { ...x };
+      }
+      case "keys.list":
+        return { keys: this.keys };
+      case "keys.set":
+        this.keys = [...this.keys.filter((k) => k.name !== p.name || k.projectId !== p.projectId), { name: p.name, projectId: p.projectId, masked: "••••••••" }];
+        return { keys: this.keys };
+      case "keys.remove":
+        this.keys = this.keys.filter((k) => k.name !== p.name || k.projectId !== p.projectId);
+        return { keys: this.keys };
+      case "usage.get":
+        return this.usage;
+      case "usage.setStatusLine":
+        this.usage = { statusLine: p.on, windows: [], sessions: [] };
+        return this.usage;
       case "sessions.list":
         return { sessions: this.sessions };
       case "sessions.start": {
@@ -492,9 +553,35 @@ export class FakeHost {
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;
         return { output: "" };
+      case "vcs.mergePreview":
+        return this.merge;
+      case "vcs.merge":
+        if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
+        if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
+        return { commit: "9b01e44" };
+      case "vcs.conflicts":
+        return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };
+      case "vcs.resolve":
+        this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).map((c) => (c.path === p.path ? { ...c, conflict: false, index: "M", worktree: "." } : c)));
+        return {};
       case "vcs.branches":
         if (this.notGit) throw new HostError("git", "fatal: not a git repository");
         return { current: this.branch, branches: this.branches };
+      case "vcs.worktrees.list":
+        return { worktrees: this.worktrees, overlaps: [] };
+      case "vcs.worktrees.create": {
+        const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true };
+        this.worktrees.push(w);
+        return w;
+      }
+      case "vcs.worktrees.remove":
+        this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
+        return {};
+      case "vcs.worktrees.prune": {
+        const before = this.worktrees.length;
+        this.worktrees = this.worktrees.filter((w) => !w.prunable);
+        return { pruned: before - this.worktrees.length };
+      }
       default:
         throw new HostError("unavailable", `${method} is not in the fake host`);
     }

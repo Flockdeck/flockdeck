@@ -31,6 +31,13 @@ func (s *Store) Context(ctx context.Context, peer secure.PublicKeys) context.Con
 	return context.WithValue(ctx, callerKey{}, id)
 }
 
+// Record writes to the audit log something the connection's device did. target
+// must hold no secret.
+func (s *Store) Record(ctx context.Context, action, target string) {
+	by, _ := ctx.Value(callerKey{}).(string)
+	s.audit.Write(Entry{DeviceID: by, Action: action, Target: target, Outcome: OutcomeOK})
+}
+
 func caller(ctx context.Context) (string, error) {
 	id, _ := ctx.Value(callerKey{}).(string)
 	if id == "" {

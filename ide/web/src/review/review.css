@@ -1,0 +1,46 @@
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.check-command {
+  overflow-wrap: anywhere;
+}
+
+.check-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border: 2px solid var(--mu);
+  border-radius: 50%;
+}
+
+.check-dot.is-passed {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.check-dot.is-failed {
+  border-color: var(--bad);
+  background: var(--bad);
+}
+
+/* A ring, not a yellow dot: yellow means a decision is needed. */
+.check-dot.is-running {
+  border-color: var(--bl);
+}
+
+.review-diff {
+  margin: 0;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}
+
+.merge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}

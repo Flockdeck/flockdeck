@@ -382,3 +382,24 @@
 
 .push-devices { border-collapse: collapse; }
 .push-devices th, .push-devices td { text-align: left; padding: 2px 10px 2px 0; }
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.spawn-task {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.confirm-text {
+  white-space: pre-line;
+}

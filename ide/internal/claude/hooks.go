@@ -45,6 +45,7 @@ type Event struct {
 	Notification   string `json:"notification_type"`
 	Interrupted    bool   `json:"is_interrupt"`
 	AgentID        string `json:"agent_id"`
+	LastMessage    string `json:"last_assistant_message"`
 	BackgroundTask []struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
@@ -140,6 +141,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		}
 	case "UserPromptSubmit":
 		working("")
+		s.final = ""
 		if !s.named && shorten(e.Prompt) != "" {
 			s.Name, s.named = shorten(e.Prompt), true
 		}
@@ -174,6 +176,9 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		working("")
 	case "Stop", "StopFailure":
 		s.stopped = true
+		if e.LastMessage != "" {
+			s.final = e.LastMessage
+		}
 		s.stopBackground(e)
 		if s.Background == 0 {
 			rest(proto.StateFinished)
@@ -207,6 +212,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		len(after.FilesTouched) != len(before.FilesTouched) {
 		m.save()
 	}
+	m.tell(s)
 	if !same(before, after) {
 		m.changed(s)
 	}
@@ -255,14 +261,26 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.serveHeld(w, r, session, launchID, e)
 		return
 	}
-	m.Apply(session, launchID, e)
+	m.mu.Lock()
+	of := m.apply(session, launchID, e)
+	m.mu.Unlock()
+	// A turn starts with what helpers answered while nobody was waiting.
+	if of != nil && e.Name == "UserPromptSubmit" && m.o.Team != nil {
+		if text := m.o.Team.Handover(session); text != "" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"hookSpecificOutput": map[string]any{
+				"hookEventName": "UserPromptSubmit", "additionalContext": text,
+			}})
+			return
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // RunHook is the `flockdeck hook` command: it hands the event on stdin to the
-// host. It always succeeds, and says nothing unless it was started with --hold
-// and a device answered the permission request, so that Claude is never blocked
-// by a host that has gone.
+// host. It always succeeds, and says nothing unless a device answered a held
+// permission request or helpers' answers wait for a prompt, so that Claude is
+// never blocked by a host that has gone.
 func RunHook(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) {
 	var payload []byte
 	if stdin != nil {
@@ -297,7 +315,8 @@ func RunHook(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return
 	}
 	defer res.Body.Close()
-	if !*hold || res.StatusCode != http.StatusOK {
+	// The host answers 200 only when there is something to print.
+	if res.StatusCode != http.StatusOK {
 		return
 	}
 	// Whole or not at all.

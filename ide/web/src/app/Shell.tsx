@@ -25,6 +25,14 @@ import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
+import { Trees } from "../trees/Trees.tsx";
+import { ConflictTab } from "../conflict/ConflictTab.tsx";
+import { TeamTab } from "../team/TeamTab.tsx";
+import { Review } from "../review/Review.tsx";
+import { SpawnAsk } from "../team/SpawnAsk.tsx";
+import { ClaudeSettings } from "../settings/claude/ClaudeSettings.tsx";
+import { shared } from "../trees/model.ts";
+import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 
 function useShortcuts() {
@@ -57,7 +65,9 @@ function useShortcuts() {
       else if (action.type === "save") {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
-      } else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
+      } else if (action.tool === "worktrees") app.open({ kind: "trees" });
+      else if (action.tool === "team") app.open({ kind: "team" });
+      else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
     };
     const onResize = () => app.resize(innerWidth);
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -84,11 +94,14 @@ function Toolbar() {
     ...projects.map((p) => ({ label: p.name, hint: p.id === projectId ? "open" : undefined, run: () => app.switchProject(p.id) })),
     { label: "Open folder...", run: () => app.open({ kind: "projects" }) },
     { label: "All projects", run: () => app.open({ kind: "projects" }) },
+    { label: "Team and roles...", run: () => app.open({ kind: "team" }) },
+    { label: "Claude and API keys...", run: () => app.open({ kind: "claude" }) },
   ];
   const branchMenu = () =>
     git
       ? [
           { label: `${app.project?.name} (project folder)`, run: () => app.setCheckout("") },
+          { label: "Worktrees...", run: () => app.open({ kind: "trees" }) },
           // Other checkouts are the ones sessions work in. It never runs git checkout.
           ...[...new Set((app.state.sessions ?? []).filter((s) => s.projectId === projectId && s.checkout && s.checkout !== project?.root).map((s) => s.checkout))].map(
             (path) => ({ label: baseOf(path.replaceAll("\\", "/")), run: () => app.setCheckout(path) }),
@@ -116,6 +129,7 @@ function Toolbar() {
         <span class="muted">{isMac() ? "Cmd P" : "Ctrl P"}</span>
       </button>
       <span class="grow" />
+      <UsageButton />
       <RemoteChip />
       {project && (
         <Button
@@ -147,6 +161,8 @@ function Stripe() {
         onClick={() => app.showTool("sessions")}
       />
       <StripeButton icon="changes" name="Changes" shortcut="Alt+3" active={tool === "changes"} onClick={() => app.showTool("changes")} />
+      <StripeButton icon="trees" name="Worktrees" shortcut="Alt+4" active={false} onClick={() => app.open({ kind: "trees" })} />
+      <StripeButton icon="team" name="Team" shortcut="Alt+5" active={false} onClick={() => app.open({ kind: "team" })} />
       <span class="grow" />
       <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen && dockView === "terminal"} onClick={() => void app.toggleDock()} />
     </nav>
@@ -223,6 +239,16 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Sign in to Claude" };
     case "signinHelp":
       return { title: "Help" };
+    case "trees":
+      return { title: "Worktrees" };
+    case "conflict":
+      return { title: baseOf(tab.path) + " conflict", conflict: true };
+    case "claude":
+      return { title: "Settings" };
+    case "team":
+      return { title: "Team" };
+    case "review":
+      return { title: "Review" };
   }
 }
 
@@ -271,6 +297,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <DiffTab key={tabId(tab)} tab={tab} />;
     case "compare":
       return <CompareTab tab={tab} />;
+    case "conflict":
+      return <ConflictTab key={tabId(tab)} tab={tab} />;
     case "session":
       return <SessionTab key={tab.sessionId} sessionId={tab.sessionId} />;
     case "sessionInfo":
@@ -283,6 +311,14 @@ function TabBody({ tab }: { tab: Tab }) {
       return <SignInTerminal />;
     case "signinHelp":
       return <SignInHelp />;
+    case "trees":
+      return <Trees />;
+    case "claude":
+      return <ClaudeSettings />;
+    case "team":
+      return <TeamTab />;
+    case "review":
+      return <Review key={tabId(tab)} checkout={tab.checkout} />;
   }
 }
 
@@ -399,6 +435,7 @@ function StatusBar() {
   }
   const queue = projectId ? waiting(sessions) : [];
   const offscreen = queue.find((s) => !app.visibleSessions().includes(s.id));
+  const overlaps = shared(sessions.filter((s) => s.projectId === projectId)).length;
   const working = sessions.filter((s) => s.state === "working").length;
   const conflicts = typeof status === "object" ? status.changes.filter((c) => c.conflict).length : 0;
   const small = width === "narrow" || width === "phone";
@@ -414,6 +451,11 @@ function StatusBar() {
       {queue.length > 0 && (
         <button type="button" class="status-item is-waiting" onClick={() => app.showTool("needs", false)}>
           {plural(queue.length, "session")} waiting
+        </button>
+      )}
+      {overlaps > 0 && !small && (
+        <button type="button" class="status-item is-waiting" onClick={() => app.open({ kind: "trees" })}>
+          {plural(overlaps, "overlap warning")}
         </button>
       )}
       {conflicts > 0 && (
@@ -513,6 +555,7 @@ export function Shell() {
       </div>
       <StatusBar />
       {command && <CommandBox />}
+      <SpawnAsk />
       <Dialogs />
       <Disconnected />
       <Toast />

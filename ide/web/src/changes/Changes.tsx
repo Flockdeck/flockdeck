@@ -1,5 +1,5 @@
 // d-changes: the changed files, commit, push, pull and fetch, and the side by
-// side diff. Review and overlap warnings are milestone 4 and are not shown.
+// side diff. Review opens in a tab of its own.
 import { useEffect, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
@@ -8,6 +8,8 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { revertText, sideBySide, type Cell } from "./diff.ts";
+
+import { shared, sharedText } from "../trees/model.ts";
 
 export function ChangesTool() {
   const app = useApp();
@@ -84,6 +86,15 @@ export function ChangesTool() {
     <>
       {header}
       <div class="tool-body">
+        {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
+          <Card tone="waiting" key={s.checkout}>
+            <b>Overlap: {s.files.join(", ")}</b>
+            <span>{sharedText(s)}</span>
+            <Button small onClick={() => app.open({ kind: "trees" })}>
+              Worktrees
+            </Button>
+          </Card>
+        ))}
         {pushRejected && (
           <Card tone="error">
             <b role="alert">Push rejected</b>
@@ -121,7 +132,7 @@ export function ChangesTool() {
                 class="change-path"
                 title={c.path}
                 aria-label={`Show diff of ${c.path}`}
-                onClick={() => app.open({ kind: "diff", path: c.path, checkout })}
+                onClick={() => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout })}
               >
                 {c.path.split("/").pop()}
               </button>
@@ -171,10 +182,13 @@ export function ChangesTool() {
             {`Commit ${checked.length}`}
           </Button>
         </div>
-        <div class="actions">
+        <div class="actions changes-git">
           <span class="muted grow">
             {branch} {position}
           </span>
+          <Button small onClick={() => app.open({ kind: "review", checkout })}>
+            Review
+          </Button>
           <Button small disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
             Fetch
           </Button>

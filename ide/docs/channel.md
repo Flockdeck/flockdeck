@@ -525,7 +525,7 @@ Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` al
 
 The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
 
-The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off.
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
 
 The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 

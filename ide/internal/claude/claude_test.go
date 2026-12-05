@@ -500,3 +500,93 @@ func TestEnvironmentDropsTheOuterSession(t *testing.T) {
 		}
 	}
 }
+
+type modelProject struct {
+	oneProject
+	model string
+}
+
+func (p modelProject) Get(id string) (proto.Project, error) {
+	return proto.Project{ID: id, Root: p.root, Model: p.model}, nil
+}
+
+func TestSessionTakesTheProjectsKeysAndModel(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("ANTHROPIC_API_KEY", "from-the-host")
+	f.o.Projects = modelProject{oneProject{f.root}, "haiku"}
+	f.o.Keys = func(string) []string { return []string{"ANTHROPIC_API_KEY=from-the-store"} }
+	f.start(t, proto.SessionStartParams{})
+	spec := f.terms.started[0].spec
+	var keys []string
+	for _, kv := range spec.Env {
+		if strings.HasPrefix(kv, "ANTHROPIC_API_KEY=") {
+			keys = append(keys, kv)
+		}
+	}
+	if !slices.Equal(keys, []string{"ANTHROPIC_API_KEY=from-the-store"}) {
+		t.Fatalf("env %v", keys)
+	}
+	if i := slices.Index(spec.Argv, "--model"); i < 0 || spec.Argv[i+1] != "haiku" {
+		t.Fatalf("argv %v", spec.Argv)
+	}
+	if strings.Contains(strings.Join(spec.Argv, " "), "from-the-store") {
+		t.Fatalf("key on the command line: %v", spec.Argv)
+	}
+}
+
+type fakeTeam struct{ finals []string }
+
+func (f *fakeTeam) Role(id string) (proto.AgentRole, bool) {
+	switch id {
+	case "manager":
+		return proto.AgentRole{ID: id, MaySpawn: true, Briefing: "Delegate."}, true
+	case "worker":
+		return proto.AgentRole{ID: id, Briefing: "Work."}, true
+	}
+	return proto.AgentRole{}, false
+}
+func (f *fakeTeam) Event(s proto.Session, final string) {
+	if s.State == proto.StateFinished {
+		f.finals = append(f.finals, final)
+	}
+}
+func (f *fakeTeam) Handover(string) string { return "an answer" }
+
+func TestOnlySpawningRolesGetTheTools(t *testing.T) {
+	f := newFixture(t)
+	team := &fakeTeam{}
+	f.o.Team = team
+	f.start(t, proto.SessionStartParams{RoleID: "manager"})
+	w := f.start(t, proto.SessionStartParams{RoleID: "worker"})
+	lead, worker := f.terms.started[0].spec.Argv, f.terms.started[1].spec.Argv
+	if !slices.Contains(lead, "--mcp-config") || slices.Contains(worker, "--mcp-config") {
+		t.Fatalf("lead %v\nworker %v", lead, worker)
+	}
+	if i := slices.Index(worker, "--append-system-prompt"); i < 0 || worker[i+1] != "Work." {
+		t.Fatalf("worker %v", worker)
+	}
+	config, err := os.ReadFile(lead[slices.Index(lead, "--mcp-config")+1])
+	if err != nil || !strings.Contains(string(config), `/spawn"`) || strings.Contains(string(config), f.Token()) {
+		t.Fatalf("%s %v", config, err)
+	}
+
+	launch := f.get(t, w.ID).LaunchID
+	post := func(event string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, HookPath+"?session="+w.ID, strings.NewReader(event))
+		r.Header.Set("Authorization", "Bearer "+f.Token())
+		r.Header.Set("Flockdeck-Launch", launch)
+		rec := httptest.NewRecorder()
+		f.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := post(`{"hook_event_name":"UserPromptSubmit","prompt":"go"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"additionalContext":"an answer"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	post(`{"hook_event_name":"Stop","last_assistant_message":"all done"}`)
+	if !slices.Equal(team.finals, []string{"all done"}) {
+		t.Fatalf("finals %v", team.finals)
+	}
+	if _, err := f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, RoleID: "nope"}); err == nil {
+		t.Fatal("started with a role that is not there")
+	}
+}

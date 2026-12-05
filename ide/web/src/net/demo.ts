@@ -52,5 +52,35 @@ export function demoHost(): FakeHost {
     device("d2", "Phone", { role: "watch", lastSeen: "2026-12-04T09:00:00Z" }),
     device("d3", "Client tablet", { role: "watch", pending: true }),
   ];
+  host.keys = [{ name: "ANTHROPIC_API_KEY", projectId: p.id, masked: "sk-ant-…9fQ2" }];
+  host.roles = [
+    { id: "manager", name: "manager", model: "opus", maySpawn: true, briefing: "Plan and delegate" },
+    { id: "worker", name: "worker", model: "sonnet", maySpawn: false, briefing: "One task, own worktree" },
+  ];
+  host.team = { helpers: [{ sessionId: host.sessions[2]!.id, parentId: a.id, name: "Rollback every host", state: "finished", finished: true, readByParent: false }], pending: [] };
+  host.sessions[2]!.parentId = a.id;
+  host.checks = {
+    present: true, allowed: true, hash: "h", commit: "3f9c1a2", dirty: false,
+    checks: [{ name: "unit tests", command: "npm test" }, { name: "type check", command: "npx tsc --noEmit" }],
+    runs: [
+      { projectId: p.id, commit: "3f9c1a2", name: "unit tests", command: "npm test", exit: 0, startedAt: "", logFile: "1" },
+      { projectId: p.id, commit: "3f9c1a2", name: "type check", command: "npx tsc --noEmit", exit: 0, running: true, startedAt: "", logFile: "2" },
+    ],
+  };
+  host.merge = { ...host.merge, blocked: "type check still running.", passed: 1, diff: ["@@ -1 +1 @@", "-old", "+new"].join("\n") };
+  host.changes.get(p.id)!.push({ path: "src/checkout/repo.ts", index: "U", worktree: "U", conflict: true });
+  host.files.get(p.id)!.set("src/checkout/repo.ts", {
+    text: [
+      "export async function findOrder(id: string) {",
+      "<<<<<<< HEAD",
+      "  return db.one('orders', { id, ...q?.filters });",
+      "=======",
+      "  return db.one('orders', { id, user_id: userId });",
+      ">>>>>>> accounts",
+      "}",
+      "",
+    ].join("\n"),
+    version: 1,
+  });
   return host;
 }

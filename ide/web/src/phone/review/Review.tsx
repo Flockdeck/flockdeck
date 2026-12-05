@@ -1,11 +1,13 @@
-// p-review and x-p-review-states: diff, commit, push and pull. Merge, checks
-// and worktrees are milestone 4 and are not shown.
+// p-review and x-p-review-states: diff, commit, push, pull, and the merge of a
+// working tree's branch.
 import { useEffect, useState } from "preact/hooks";
-import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
+import type { Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
+import { MergeCard } from "../../review/merge/MergeCard.tsx";
+import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
@@ -25,7 +27,29 @@ export function Review(p: { onOpen: (path: string) => void }) {
     <div class="phone-review">
       <ProjectPick />
       {body}
+      {typeof status === "object" && <Merges key={projectId} />}
     </div>
+  );
+}
+
+/** A merge card for each working tree with a branch of its own to merge. */
+function Merges() {
+  const app = useApp();
+  const { projectId, conn } = useAppState();
+  const [trees, setTrees] = useState<Worktree[]>([]);
+  useEffect(() => {
+    if (conn.status !== "connected" || app.watchOnly) return;
+    app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
+      (r) => setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
+      () => setTrees([]),
+    );
+  }, [conn.status]);
+  return (
+    <>
+      {trees.map((w) => (
+        <MergeCard key={w.path} checkout={w.path} />
+      ))}
+    </>
   );
 }
 

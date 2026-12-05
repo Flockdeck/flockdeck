@@ -199,6 +199,7 @@ type SessionStartParams struct {
 	Model          string   `json:"model,omitempty"`
 	PermissionMode string   `json:"permissionMode,omitempty"`
 	NewBranch      string   `json:"newBranch,omitempty"`
+	RoleID         string   `json:"roleId,omitempty"`
 	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
 	Cols           int      `json:"cols"`
 	Rows           int      `json:"rows"`
@@ -442,4 +443,261 @@ type SetRoleParams struct {
 type DeviceKeys struct {
 	MLDSA   string `json:"mldsa"`
 	Ed25519 string `json:"ed25519"`
+}
+
+// UsageWindow is how much of one of the sign-in's limits is used. Name is
+// Claude Code's: "five_hour" or "seven_day". ResetsAt is Unix seconds, 0 when
+// not said.
+type UsageWindow struct {
+	Name     string `json:"name"`
+	Percent  int    `json:"percent"`
+	ResetsAt int64  `json:"resetsAt,omitempty"`
+}
+
+// SessionUsage is what one session's status line last reported. CostUSD is
+// Claude Code's own estimate.
+type SessionUsage struct {
+	ID             string  `json:"id"`
+	ContextPercent *int    `json:"contextPercent,omitempty"`
+	CostUSD        float64 `json:"costUsd,omitempty"`
+}
+
+// Usage answers usage.get and travels with usage.changed. Windows is empty for
+// an API key sign-in, which has no limits.
+type Usage struct {
+	StatusLine bool           `json:"statusLine"`
+	Windows    []UsageWindow  `json:"windows"`
+	Sessions   []SessionUsage `json:"sessions"`
+}
+
+// UsageSetParams turns reading the status line on or off.
+type UsageSetParams struct {
+	On bool `json:"on"`
+}
+
+// Worktree is one working tree of a project's repository. Dirty counts files
+// with uncommitted or untracked changes. Kept says why it cannot be removed,
+// and is empty when it can.
+type Worktree struct {
+	Path     string `json:"path"`
+	Branch   string `json:"branch"`
+	Main     bool   `json:"main,omitempty"`
+	Dirty    int    `json:"dirty,omitempty"`
+	Merged   bool   `json:"merged,omitempty"`
+	Prunable bool   `json:"prunable,omitempty"`
+	Kept     string `json:"kept,omitempty"`
+}
+
+// Overlap is two working trees whose work touches the same files. Conflicts are
+// those of Files git could not merge.
+type Overlap struct {
+	A         string   `json:"a"`
+	B         string   `json:"b"`
+	Files     []string `json:"files"`
+	Conflicts []string `json:"conflicts,omitempty"`
+}
+
+// WorktreeList answers vcs.worktrees.list.
+type WorktreeList struct {
+	Worktrees []Worktree `json:"worktrees"`
+	Overlaps  []Overlap  `json:"overlaps"`
+}
+
+// WorktreeCreateParams makes a working tree on a new branch.
+type WorktreeCreateParams struct {
+	ProjectID string `json:"projectId"`
+	Branch    string `json:"branch"`
+}
+
+// WorktreeRemoveParams removes a working tree that is clean and merged.
+type WorktreeRemoveParams struct {
+	ProjectID string `json:"projectId"`
+	Path      string `json:"path"`
+}
+
+// PruneResult is how many records of missing folders were dropped.
+type PruneResult struct {
+	Pruned int `json:"pruned"`
+}
+
+// Key describes a stored API key. Its value is in no message from the host.
+type Key struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+	Masked    string `json:"masked"`
+}
+
+// KeyList answers the keys methods.
+type KeyList struct {
+	Keys []Key `json:"keys"`
+}
+
+// KeyParams names a key.
+type KeyParams struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+}
+
+// KeySetParams adds or replaces a key.
+type KeySetParams struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+	Value     string `json:"value"`
+}
+
+// ClaudeStatus is the installed Claude Code. SignedIn is absent when it did not
+// say.
+type ClaudeStatus struct {
+	Installed bool   `json:"installed"`
+	Version   string `json:"version,omitempty"`
+	SignedIn  *bool  `json:"signedIn,omitempty"`
+}
+
+// ModelParams sets a project's default model; empty means Claude's own.
+type ModelParams struct {
+	ProjectID string `json:"projectId"`
+	Model     string `json:"model"`
+}
+
+// Helper is a session another one started. Finished means it has an answer
+// stored; ReadByParent that its parent has been given it.
+type Helper struct {
+	SessionID    string       `json:"sessionId"`
+	ParentID     string       `json:"parentId"`
+	Name         string       `json:"name"`
+	State        SessionState `json:"state"`
+	Finished     bool         `json:"finished"`
+	ReadByParent bool         `json:"readByParent"`
+}
+
+// SpawnRequest is a helper a session wants to start and the user has not
+// answered about.
+type SpawnRequest struct {
+	ID        string `json:"id"`
+	ParentID  string `json:"parentId"`
+	Parent    string `json:"parent"` // its name
+	ProjectID string `json:"projectId"`
+	Task      string `json:"task"`
+	Worktree  string `json:"worktree,omitempty"` // new branch
+	Model     string `json:"model,omitempty"`
+	Role      string `json:"role"`
+	Mode      string `json:"mode,omitempty"` // permission mode; empty is the user's setting
+}
+
+// TeamState answers team.tree and travels with team.changed.
+type TeamState struct {
+	Helpers []Helper       `json:"helpers"`
+	Pending []SpawnRequest `json:"pending"`
+}
+
+// ResultList answers team.results.
+type ResultList struct {
+	Results []Result `json:"results"`
+}
+
+// ApproveSpawnParams answers a SpawnRequest.
+type ApproveSpawnParams struct {
+	ID    string `json:"id"`
+	Allow bool   `json:"allow"`
+}
+
+// SpawnAskParams sets whether a project's spawns ask the user.
+type SpawnAskParams struct {
+	ProjectID string `json:"projectId"`
+	Ask       bool   `json:"ask"`
+}
+
+// CheckDef is one command a project's checks file lists.
+type CheckDef struct {
+	Name    string `json:"name"`
+	Command string `json:"command"`
+}
+
+// ChecksState answers checks.get. Runs holds the latest run of each check on
+// Commit, and nothing of any other commit. Hash names the file's content, and
+// checks.allow takes it back.
+type ChecksState struct {
+	Present bool       `json:"present"`
+	Problem string     `json:"problem,omitempty"` // why the file cannot be used
+	Hash    string     `json:"hash,omitempty"`
+	Allowed bool       `json:"allowed"`
+	Commit  string     `json:"commit"`
+	Dirty   bool       `json:"dirty"`
+	Checks  []CheckDef `json:"checks"`
+	Runs    []CheckRun `json:"runs"`
+}
+
+// CheckAllowParams lets the checks file with this hash run.
+type CheckAllowParams struct {
+	CheckoutParams
+	Hash string `json:"hash"`
+}
+
+// CheckOutputParams names the log of a run.
+type CheckOutputParams struct {
+	ProjectID string `json:"projectId"`
+	LogFile   string `json:"logFile"`
+}
+
+// CheckOutput is the end of a run's log.
+type CheckOutput struct {
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
+}
+
+// ConflictFile is a file with an unresolved merge. Ours or Theirs is false when
+// that side deleted it.
+type ConflictFile struct {
+	Path   string `json:"path"`
+	Ours   bool   `json:"ours"`
+	Theirs bool   `json:"theirs"`
+}
+
+// ConflictList answers vcs.conflicts.
+type ConflictList struct {
+	Files []ConflictFile `json:"files"`
+}
+
+// ResolveParams marks a path resolved. Take is empty to stage the file as it
+// is, "ours", "theirs" or "delete".
+type ResolveParams struct {
+	CheckoutParams
+	Path string `json:"path"`
+	Take string `json:"take,omitempty"`
+}
+
+// RoleList answers the team.roles methods.
+type RoleList struct {
+	Roles []AgentRole `json:"roles"`
+}
+
+// MergeState answers vcs.mergePreview: what merging a checkout's branch into
+// the project's own checkout would take, and why it may not yet be done.
+type MergeState struct {
+	Branch     string `json:"branch"`
+	Commit     string `json:"commit"`
+	Subject    string `json:"subject"`
+	Into       string `json:"into"`
+	IntoCommit string `json:"intoCommit"`
+	Commits    int    `json:"commits"`
+	Files      int    `json:"files"`
+	Added      int    `json:"added"`
+	Removed    int    `json:"removed"`
+	Passed     int    `json:"passed"` // checks passed on Commit
+	Blocked    string `json:"blocked,omitempty"`
+	Diff       string `json:"diff"`
+	DiffCut    bool   `json:"diffCut,omitempty"`
+}
+
+// MergeParams merges the commit the user was shown into the one shown.
+type MergeParams struct {
+	CheckoutParams
+	Commit     string `json:"commit"`
+	IntoCommit string `json:"intoCommit"`
+}
+
+// MergeResult is the merge commit, or the files left to resolve.
+type MergeResult struct {
+	Commit    string         `json:"commit,omitempty"`
+	Conflicts []ConflictFile `json:"conflicts,omitempty"`
 }

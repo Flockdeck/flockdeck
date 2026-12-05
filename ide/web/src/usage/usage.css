@@ -1,0 +1,31 @@
+.usage {
+  position: relative;
+}
+
+.usage-pop {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  z-index: 20;
+  width: min(520px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  text-align: left;
+  background: var(--pn);
+  border: 1px solid var(--pop);
+  border-radius: 8px;
+  box-shadow: 0 16px 44px #000b;
+}
+
+.usage-limit {
+  display: grid;
+  grid-template-columns: 100px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.usage-limit meter {
+  width: 100%;
+}

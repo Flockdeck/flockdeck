@@ -142,3 +142,61 @@ func TestReplayLenCountsWhatAReaderStartsWith(t *testing.T) {
 		}
 	}
 }
+
+// The sign-in terminal has no project and prints the login URL.
+func TestShellWithNoProjectIsOwnersOnly(t *testing.T) {
+	m := NewManager()
+	defer m.CloseAll()
+	srv := api.New(api.Options{})
+	Register(srv, m, func(proto.CheckoutParams) (string, error) { return t.TempDir(), nil })
+	shell, err := m.Start(Spec{Dir: t.TempDir(), Project: noProject})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []proto.Role{proto.RoleWatch, proto.RoleOwner} {
+		p := pipe{make(chan []byte), make(chan []byte, 1024)}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		go srv.ServeConn(ctx, p, role)
+		var id uint64
+		call := func(method string, params any) proto.Response {
+			id++
+			raw, _ := json.Marshal(params)
+			req, _ := json.Marshal(proto.Request{ID: id, Method: method, Params: raw})
+			b, _ := proto.Frame{Type: proto.FrameControl, Payload: req}.Encode()
+			p.in <- b
+			for {
+				select {
+				case b := <-p.out:
+					f, err := proto.Decode(b)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var res proto.Response
+					if f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &res) == nil && res.ID == id {
+						return res
+					}
+				case <-ctx.Done():
+					t.Fatal("timed out")
+				}
+			}
+		}
+		call("hello", proto.HelloParams{Major: proto.Major})
+		owner := role == proto.RoleOwner
+		// "~" is how the host marks them, and no way round.
+		for _, project := range []string{"", noProject} {
+			var list proto.TermList
+			res := call("term.list", proto.ProjectParams{ProjectID: project})
+			if err := json.Unmarshal(res.Result, &list); err != nil {
+				t.Fatalf("%s: term.list: %v %v", role, res.Error, err)
+			}
+			if got := len(list.Terminals) == 1; got != owner {
+				t.Errorf("%s: term.list %q = %+v", role, project, list.Terminals)
+			}
+		}
+		res := call("term.attach", proto.IDParams{ID: shell.Info().ID})
+		if owner && res.Error != nil || !owner && (res.Error == nil || res.Error.Code != proto.CodeForbidden) {
+			t.Errorf("%s: term.attach error = %v", role, res.Error)
+		}
+	}
+}

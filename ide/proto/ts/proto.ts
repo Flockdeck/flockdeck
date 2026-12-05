@@ -40,6 +40,11 @@ export interface AgentRole {
   briefing: string;
 }
 
+export interface ApproveSpawnParams {
+  id: string;
+  allow: boolean;
+}
+
 export interface AttachImageParams {
   projectId: string;
   sessionId?: string;
@@ -84,6 +89,25 @@ export interface Change {
   conflict: boolean;
 }
 
+export interface CheckAllowParams extends CheckoutParams {
+  hash: string;
+}
+
+export interface CheckDef {
+  name: string;
+  command: string;
+}
+
+export interface CheckOutput {
+  text: string;
+  truncated: boolean;
+}
+
+export interface CheckOutputParams {
+  projectId: string;
+  logFile: string;
+}
+
 export interface CheckRun {
   projectId: string;
   commit: string;
@@ -92,6 +116,7 @@ export interface CheckRun {
   exit: number;
   startedAt: string;
   logFile: string;
+  running?: boolean;
 }
 
 export interface Checkout {
@@ -108,6 +133,23 @@ export interface CheckoutParams {
   checkout?: string;
 }
 
+export interface ChecksState {
+  present: boolean;
+  problem?: string;
+  hash?: string;
+  allowed: boolean;
+  commit: string;
+  dirty: boolean;
+  checks: CheckDef[];
+  runs: CheckRun[];
+}
+
+export interface ClaudeStatus {
+  installed: boolean;
+  version?: string;
+  signedIn?: boolean;
+}
+
 export interface CommitParams extends PathsParams {
   message: string;
   expectedHead?: string;
@@ -115,6 +157,16 @@ export interface CommitParams extends PathsParams {
 
 export interface CommitResult {
   commit: string;
+}
+
+export interface ConflictFile {
+  path: string;
+  ours: boolean;
+  theirs: boolean;
+}
+
+export interface ConflictList {
+  files: ConflictFile[];
 }
 
 export interface CreateParams extends PathParams {
@@ -235,6 +287,15 @@ export interface HelloResult {
   features: string[];
 }
 
+export interface Helper {
+  sessionId: string;
+  parentId: string;
+  name: string;
+  state: SessionState;
+  finished: boolean;
+  readByParent: boolean;
+}
+
 export interface HostNotice {
   kind: NoticeKind;
   message: string;
@@ -242,6 +303,27 @@ export interface HostNotice {
 
 export interface IDParams {
   id: string;
+}
+
+export interface Key {
+  name: string;
+  projectId: string;
+  masked: string;
+}
+
+export interface KeyList {
+  keys: Key[];
+}
+
+export interface KeyParams {
+  name: string;
+  projectId: string;
+}
+
+export interface KeySetParams {
+  name: string;
+  projectId: string;
+  value: string;
 }
 
 export interface LSPAction {
@@ -350,6 +432,37 @@ export interface LSPTextEdit {
   newText: string;
 }
 
+export interface MergeParams extends CheckoutParams {
+  commit: string;
+  intoCommit: string;
+}
+
+export interface MergeResult {
+  commit?: string;
+  conflicts?: ConflictFile[];
+}
+
+export interface MergeState {
+  branch: string;
+  commit: string;
+  subject: string;
+  into: string;
+  intoCommit: string;
+  commits: number;
+  files: number;
+  added: number;
+  removed: number;
+  passed: number;
+  blocked?: string;
+  diff: string;
+  diffCut?: boolean;
+}
+
+export interface ModelParams {
+  projectId: string;
+  model: string;
+}
+
 export interface MoveParams extends PathParams {
   to: string;
 }
@@ -362,6 +475,13 @@ export interface NamesResult {
 export interface Notification {
   event: string;
   data?: unknown;
+}
+
+export interface Overlap {
+  a: string;
+  b: string;
+  files: string[];
+  conflicts?: string[];
 }
 
 export interface PairingLink {
@@ -393,6 +513,8 @@ export interface Project {
   name: string;
   root: string;
   openedAt: string;
+  model?: string;
+  spawnUnasked?: boolean;
 }
 
 export interface ProjectList {
@@ -405,6 +527,10 @@ export interface ProjectOpenParams {
 
 export interface ProjectParams {
   projectId: string;
+}
+
+export interface PruneResult {
+  pruned: number;
 }
 
 export interface PushDevice {
@@ -467,6 +593,11 @@ export interface RequestList {
   requests: PendingRequest[];
 }
 
+export interface ResolveParams extends CheckoutParams {
+  path: string;
+  take?: string;
+}
+
 export interface Response {
   id: number;
   result?: unknown;
@@ -483,11 +614,19 @@ export interface Result {
   readByParent: boolean;
 }
 
+export interface ResultList {
+  results: Result[];
+}
+
 export interface RevokeResult {
   removed: Device[];
   others?: Device[];
   warning: string;
   notSaved?: boolean;
+}
+
+export interface RoleList {
+  roles: AgentRole[];
 }
 
 export interface SearchHit {
@@ -551,6 +690,7 @@ export interface SessionStartParams extends CheckoutParams {
   model?: string;
   permissionMode?: string;
   newBranch?: string;
+  roleId?: string;
   images?: string[];
   cols: number;
   rows: number;
@@ -567,10 +707,33 @@ export interface SessionStatsList {
   stats: SessionStats[];
 }
 
+export interface SessionUsage {
+  id: string;
+  contextPercent?: number;
+  costUsd?: number;
+}
+
 export interface SetRoleParams {
   id: string;
   role: Role;
   grant?: GrantProof;
+}
+
+export interface SpawnAskParams {
+  projectId: string;
+  ask: boolean;
+}
+
+export interface SpawnRequest {
+  id: string;
+  parentId: string;
+  parent: string;
+  projectId: string;
+  task: string;
+  worktree?: string;
+  model?: string;
+  role: string;
+  mode?: string;
 }
 
 export interface StartPairingParams {
@@ -585,6 +748,11 @@ export interface StatusResult {
 
 export interface StreamResult {
   stream: number;
+}
+
+export interface TeamState {
+  helpers: Helper[];
+  pending: SpawnRequest[];
 }
 
 export interface TermAttachResult {
@@ -625,10 +793,51 @@ export interface TreeResult {
   truncated: boolean;
 }
 
+export interface Usage {
+  statusLine: boolean;
+  windows: UsageWindow[];
+  sessions: SessionUsage[];
+}
+
+export interface UsageSetParams {
+  on: boolean;
+}
+
+export interface UsageWindow {
+  name: string;
+  percent: number;
+  resetsAt?: number;
+}
+
 export interface VerifyParams {
   fingerprint: string;
   yes: boolean;
   grant?: GrantProof;
+}
+
+export interface Worktree {
+  path: string;
+  branch: string;
+  main?: boolean;
+  dirty?: number;
+  merged?: boolean;
+  prunable?: boolean;
+  kept?: string;
+}
+
+export interface WorktreeCreateParams {
+  projectId: string;
+  branch: string;
+}
+
+export interface WorktreeList {
+  worktrees: Worktree[];
+  overlaps: Overlap[];
+}
+
+export interface WorktreeRemoveParams {
+  projectId: string;
+  path: string;
 }
 
 export interface WriteParams extends PathParams {
@@ -680,13 +889,14 @@ export interface Methods {
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
   "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };
-  "vcs.worktrees.list": { params: unknown; result: unknown };
-  "vcs.worktrees.create": { params: unknown; result: unknown };
-  "vcs.worktrees.remove": { params: unknown; result: unknown };
-  "vcs.worktrees.prune": { params: unknown; result: unknown };
-  "vcs.merge": { params: unknown; result: unknown };
-  "vcs.conflicts": { params: unknown; result: unknown };
-  "vcs.resolve": { params: unknown; result: unknown };
+  "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
+  "vcs.worktrees.create": { params: WorktreeCreateParams; result: Worktree };
+  "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
+  "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
+  "vcs.mergePreview": { params: CheckoutParams; result: MergeState };
+  "vcs.merge": { params: MergeParams; result: MergeResult };
+  "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
+  "vcs.resolve": { params: ResolveParams; result: Empty };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -696,18 +906,19 @@ export interface Methods {
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
-  "checks.get": { params: unknown; result: unknown };
-  "checks.allow": { params: unknown; result: unknown };
-  "checks.run": { params: unknown; result: unknown };
-  "checks.output": { params: unknown; result: unknown };
-  "team.tree": { params: unknown; result: unknown };
-  "team.results": { params: unknown; result: unknown };
-  "team.roles.list": { params: unknown; result: unknown };
-  "team.roles.save": { params: unknown; result: unknown };
-  "team.roles.delete": { params: unknown; result: unknown };
-  "team.approveSpawn": { params: unknown; result: unknown };
-  "usage.get": { params: unknown; result: unknown };
-  "usage.setStatusLine": { params: unknown; result: unknown };
+  "checks.get": { params: CheckoutParams; result: ChecksState };
+  "checks.allow": { params: CheckAllowParams; result: Empty };
+  "checks.run": { params: CheckoutParams; result: Empty };
+  "checks.output": { params: CheckOutputParams; result: CheckOutput };
+  "team.tree": { params: Empty; result: TeamState };
+  "team.results": { params: IDParams; result: ResultList };
+  "team.roles.list": { params: Empty; result: RoleList };
+  "team.roles.save": { params: AgentRole; result: RoleList };
+  "team.roles.delete": { params: IDParams; result: RoleList };
+  "team.approveSpawn": { params: ApproveSpawnParams; result: Empty };
+  "team.setSpawnAsk": { params: SpawnAskParams; result: Project };
+  "usage.get": { params: Empty; result: Usage };
+  "usage.setStatusLine": { params: UsageSetParams; result: Usage };
   "devices.list": { params: Empty; result: DeviceList };
   "devices.rename": { params: RenameParams; result: Empty };
   "devices.setRole": { params: SetRoleParams; result: Empty };
@@ -725,9 +936,11 @@ export interface Methods {
   "push.test": { params: IDParams; result: Empty };
   "settings.get": { params: unknown; result: unknown };
   "settings.set": { params: unknown; result: unknown };
-  "keys.list": { params: unknown; result: unknown };
-  "keys.set": { params: unknown; result: unknown };
-  "keys.remove": { params: unknown; result: unknown };
+  "settings.setModel": { params: ModelParams; result: Project };
+  "keys.list": { params: Empty; result: KeyList };
+  "keys.set": { params: KeySetParams; result: KeyList };
+  "keys.remove": { params: KeyParams; result: KeyList };
+  "claude.status": { params: Empty; result: ClaudeStatus };
   "host.status": { params: unknown; result: unknown };
   "host.checkUpdate": { params: unknown; result: unknown };
   "host.install": { params: unknown; result: unknown };
@@ -745,8 +958,8 @@ export interface Events {
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
-  "team.changed": unknown;
-  "usage.changed": unknown;
+  "team.changed": TeamState;
+  "usage.changed": Usage;
   "device.changed": Device;
   "settings.changed": unknown;
   "host.notice": HostNotice;
@@ -800,6 +1013,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.worktrees.create": "owner",
   "vcs.worktrees.remove": "owner",
   "vcs.worktrees.prune": "owner",
+  "vcs.mergePreview": "owner",
   "vcs.merge": "owner",
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
@@ -822,6 +1036,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "team.roles.save": "owner",
   "team.roles.delete": "owner",
   "team.approveSpawn": "owner",
+  "team.setSpawnAsk": "owner",
   "usage.get": "watch",
   "usage.setStatusLine": "owner",
   "devices.list": "watch",
@@ -841,9 +1056,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "push.test": "watch",
   "settings.get": "owner",
   "settings.set": "owner",
+  "settings.setModel": "owner",
   "keys.list": "owner",
   "keys.set": "owner",
   "keys.remove": "owner",
+  "claude.status": "owner",
   "host.status": "owner",
   "host.checkUpdate": "owner",
   "host.install": "owner",

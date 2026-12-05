@@ -1,0 +1,24 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { shared, sharedText, stateText } from "../src/trees/model.ts";
+import type { Session } from "../../proto/ts/proto.ts";
+
+const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;
+
+test("overlap is a file two sessions of one folder both edited", () => {
+  const found = shared([
+    s("Validate", "/w/a", ["src/submit.ts", "src/address.ts"]),
+    s("Filters", "/w/a", ["src/submit.ts"]),
+    s("Elsewhere", "/w/b", ["src/submit.ts"]),
+    s("Gone", "/w/a", ["src/address.ts"], "exited"),
+  ]);
+  assert.equal(found.length, 1);
+  assert.deepEqual(found[0]!.files, ["src/submit.ts"]);
+  assert.equal(sharedText(found[0]!), "Validate and Filters both edited src/submit.ts.");
+});
+
+test("a worktree's state says whether it is clean and merged", () => {
+  assert.equal(stateText({ path: "/w", branch: "main", main: true }), "clean");
+  assert.equal(stateText({ path: "/w", branch: "t", dirty: 2 }), "2 uncommitted, not merged");
+  assert.equal(stateText({ path: "/w", branch: "t", merged: true }), "clean, merged");
+});

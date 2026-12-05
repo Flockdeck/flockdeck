@@ -37,10 +37,16 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		}
 		return t.Info(), nil
 	}))
-	srv.Handle("term.list", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.TermList, error) {
+	srv.Handle("term.list", api.Func(func(_ context.Context, c *api.Conn, p proto.ProjectParams) (proto.TermList, error) {
 		project := p.ProjectID
 		if project == "" {
 			project = noProject
+		}
+		// A shell with no project is the sign-in terminal, whose output holds
+		// the login URL. A watching device is told of none, and not refused:
+		// every device lists these when no project is open.
+		if project == noProject && c.Role() != proto.RoleOwner {
+			return proto.TermList{Terminals: []proto.Terminal{}}, nil
 		}
 		return proto.TermList{Terminals: m.Shells(project)}, nil
 	}))
@@ -49,6 +55,9 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		t, err := m.Get(p.ID)
 		if err != nil {
 			return res, err
+		}
+		if t.project == noProject && c.Role() != proto.RoleOwner {
+			return res, api.Errorf(proto.CodeForbidden, "a watching device cannot read a shell opened with no project")
 		}
 		res.Terminal = t.Info()
 		res.Replay = t.ReplayLen()

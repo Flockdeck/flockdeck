@@ -1,0 +1,103 @@
+// The usage chip and its popover (d-usage).
+import { useEffect, useRef, useState } from "preact/hooks";
+import { Chip, Placeholder, Switch } from "../controls/index.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { useStats } from "../sessions/stats.ts";
+import { chipText, context, cost, resets, windowName } from "./model.ts";
+import "./usage.css";
+
+function Popover({ close }: { close: () => void }) {
+  const app = useApp();
+  const { usage, sessions = [] } = useAppState();
+  const stats = useStats();
+  const [saving, setSaving] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    box.current?.focus();
+    const outside = (e: Event) => !(e.target as Element).closest(".usage") && close();
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      opener?.focus();
+    };
+  }, []);
+  const running = sessions.filter((s) => s.state !== "exited");
+  return (
+    <div
+      class="usage-pop"
+      role="dialog"
+      aria-label="Usage"
+      tabIndex={-1}
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        close();
+      }}
+    >
+      <b>Usage</b>
+      {usage?.windows.map((w) => (
+        <div class="usage-limit" key={w.name}>
+          <span>{windowName(w)}</span>
+          <meter min={0} max={100} high={80} value={w.percent} aria-label={windowName(w)} />
+          <span class="muted">{[`${w.percent}%`, resets(w.resetsAt)].filter(Boolean).join(", ")}</span>
+        </div>
+      ))}
+      {usage?.statusLine && usage.windows.length === 0 && usage.sessions.length === 0 && <Placeholder>No usage reported yet</Placeholder>}
+      {running.length > 0 && (
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Session</th>
+              <th>Context</th>
+              <th>Cost</th>
+              <th>CPU</th>
+              <th>Memory</th>
+            </tr>
+          </thead>
+          <tbody>
+            {running.map((s) => {
+              const u = usage?.sessions.find((x) => x.id === s.id);
+              const p = stats?.find((x) => x.id === s.id);
+              return (
+                <tr key={s.id}>
+                  <td class="ellipsis">{s.name}</td>
+                  <td>{context(u) || "-"}</td>
+                  <td>{cost(u) || "-"}</td>
+                  <td>{p?.cpuPercent === undefined ? "-" : `${p.cpuPercent}%`}</td>
+                  <td>{p ? `${Math.round(p.memory / (1 << 20))} MB` : "-"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <Switch
+        label="Read limits from the status line"
+        checked={usage?.statusLine ?? false}
+        saving={saving}
+        disabled={!usage || app.readOnly}
+        onChange={(on) => {
+          setSaving(true);
+          void app.setStatusLine(on).finally(() => setSaving(false));
+        }}
+      />
+      <span class="muted">
+        Limits show for Pro and Max sign-ins. With an API key only cost shows. Applies to sessions started or restarted from now on. Your own
+        status line still shows.
+      </span>
+    </div>
+  );
+}
+
+export function UsageButton() {
+  const { usage, width } = useAppState();
+  const [open, setOpen] = useState(false);
+  return (
+    <span class="usage">
+      <Chip onClick={() => setOpen(!open)}>{chipText(usage, width !== "wide" && width !== "full")}</Chip>
+      {open && <Popover close={() => setOpen(false)} />}
+    </span>
+  );
+}

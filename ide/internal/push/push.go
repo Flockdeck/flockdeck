@@ -40,8 +40,12 @@ const (
 	between = time.Minute
 	// betweenTests bounds "Send test".
 	betweenTests = 5 * time.Second
-	maxEndpoint  = 1024
-	sendLimit    = 20 * time.Second
+	// betweenWatchTests bounds the tests of all watching devices together. The
+	// relay counts every push against the account's limit, which the
+	// notifications themselves need.
+	betweenWatchTests = time.Minute
+	maxEndpoint       = 1024
+	sendLimit         = 20 * time.Second
 )
 
 type kind int
@@ -63,7 +67,9 @@ type Service struct {
 	states map[string]proto.SessionState // by session
 	sent   map[string]time.Time          // by device
 	tested map[string]time.Time
-	wg     sync.WaitGroup
+	// watchTested is the last test any watching device asked for.
+	watchTested time.Time
+	wg          sync.WaitGroup
 }
 
 // New makes a service that sends nothing until SetRelay.
@@ -257,23 +263,27 @@ func Register(srv *api.Server, s *Service) {
 		d.Sub.Kinds = p.Kinds
 		return proto.Empty{}, s.devices.SetPush(d.ID, &d.Sub)
 	}))
-	srv.Handle("push.test", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
+	srv.Handle("push.test", api.Func(func(ctx context.Context, c *api.Conn, p proto.IDParams) (proto.Empty, error) {
 		d, err := s.target(ctx, p.ID)
 		if err != nil {
 			return proto.Empty{}, err
 		}
 		s.mu.Lock()
 		relay, now := s.relay, s.now()
-		soon := now.Sub(s.tested[d.ID]) < betweenTests
-		if !soon {
+		watching := c.Role() != proto.RoleOwner
+		soon := now.Sub(s.tested[d.ID]) < betweenTests || watching && now.Sub(s.watchTested) < betweenWatchTests
+		if !soon && relay != nil {
 			s.tested[d.ID] = now
+			if watching {
+				s.watchTested = now
+			}
 		}
 		s.mu.Unlock()
 		switch {
 		case relay == nil:
 			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "remote access is off")
 		case soon:
-			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "a test was just sent; wait a few seconds")
+			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "a test was just sent; wait a little and try again")
 		}
 		if err := s.send(ctx, relay, d); err != nil {
 			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "%v", err)

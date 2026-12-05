@@ -1,0 +1,21 @@
+.team-node {
+  display: block;
+  min-width: 230px;
+  padding: 6px 10px;
+  margin-top: 4px;
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  background: var(--pn);
+  color: var(--tx);
+  text-align: left;
+  font: inherit;
+}
+
+.team-branch {
+  padding-left: 42px;
+  border-left: 2px solid var(--ln);
+}
+
+.team-result {
+  max-width: 720px;
+}

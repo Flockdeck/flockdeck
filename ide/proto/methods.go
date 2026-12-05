@@ -63,13 +63,14 @@ var Methods = []Method{
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
 	owner("vcs.push", PushParams{}, GitOutput{}),
 	owner("vcs.branches", ProjectParams{}, BranchList{}),
-	owner("vcs.worktrees.list", nil, nil),
-	owner("vcs.worktrees.create", nil, nil),
-	owner("vcs.worktrees.remove", nil, nil),
-	owner("vcs.worktrees.prune", nil, nil),
-	owner("vcs.merge", nil, nil),
-	owner("vcs.conflicts", nil, nil),
-	owner("vcs.resolve", nil, nil),
+	owner("vcs.worktrees.list", ProjectParams{}, WorktreeList{}),
+	owner("vcs.worktrees.create", WorktreeCreateParams{}, Worktree{}),
+	owner("vcs.worktrees.remove", WorktreeRemoveParams{}, Empty{}),
+	owner("vcs.worktrees.prune", ProjectParams{}, PruneResult{}),
+	owner("vcs.mergePreview", CheckoutParams{}, MergeState{}),
+	owner("vcs.merge", MergeParams{}, MergeResult{}),
+	owner("vcs.conflicts", CheckoutParams{}, ConflictList{}),
+	owner("vcs.resolve", ResolveParams{}, Empty{}),
 
 	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
 	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),
@@ -81,20 +82,21 @@ var Methods = []Method{
 	owner("lsp.symbols", LSPSymbolsParams{}, LSPSymbols{}),
 	owner("lsp.restart", LSPRestartParams{}, Empty{}),
 
-	watch("checks.get", nil, nil),
-	owner("checks.allow", nil, nil),
-	owner("checks.run", nil, nil),
-	watch("checks.output", nil, nil),
+	watch("checks.get", CheckoutParams{}, ChecksState{}),
+	owner("checks.allow", CheckAllowParams{}, Empty{}),
+	owner("checks.run", CheckoutParams{}, Empty{}),
+	watch("checks.output", CheckOutputParams{}, CheckOutput{}),
 
-	watch("team.tree", nil, nil),
-	owner("team.results", nil, nil),
-	owner("team.roles.list", nil, nil),
-	owner("team.roles.save", nil, nil),
-	owner("team.roles.delete", nil, nil),
-	owner("team.approveSpawn", nil, nil),
+	watch("team.tree", Empty{}, TeamState{}),
+	owner("team.results", IDParams{}, ResultList{}),
+	owner("team.roles.list", Empty{}, RoleList{}),
+	owner("team.roles.save", AgentRole{}, RoleList{}),
+	owner("team.roles.delete", IDParams{}, RoleList{}),
+	owner("team.approveSpawn", ApproveSpawnParams{}, Empty{}),
+	owner("team.setSpawnAsk", SpawnAskParams{}, Project{}),
 
-	watch("usage.get", nil, nil),
-	owner("usage.setStatusLine", nil, nil),
+	watch("usage.get", Empty{}, Usage{}),
+	owner("usage.setStatusLine", UsageSetParams{}, Usage{}),
 
 	watch("devices.list", Empty{}, DeviceList{}),
 	owner("devices.rename", RenameParams{}, Empty{}),
@@ -115,9 +117,11 @@ var Methods = []Method{
 
 	owner("settings.get", nil, nil),
 	owner("settings.set", nil, nil),
-	owner("keys.list", nil, nil),
-	owner("keys.set", nil, nil),
-	owner("keys.remove", nil, nil),
+	owner("settings.setModel", ModelParams{}, Project{}),
+	owner("keys.list", Empty{}, KeyList{}),
+	owner("keys.set", KeySetParams{}, KeyList{}),
+	owner("keys.remove", KeyParams{}, KeyList{}),
+	owner("claude.status", Empty{}, ClaudeStatus{}),
 
 	owner("host.status", nil, nil),
 	owner("host.checkUpdate", nil, nil),
@@ -145,15 +149,15 @@ var Events = []Event{
 	{"lsp.status", LSPServer{}},
 	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
-	{"team.changed", nil},
-	{"usage.changed", nil},
+	{"team.changed", TeamState{}},
+	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
 	{"settings.changed", nil},
 	{"host.notice", HostNotice{}},
 }
 
 // Types are carried by no method or event, and clients still need them.
-var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, Result{}, AgentRole{}, AuditEntry{}}
+var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AuditEntry{}}
 
 // Enums lists the values of each string type, for the generated TypeScript.
 var Enums = []any{
