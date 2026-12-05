@@ -4,6 +4,7 @@ import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow,
   type Events, type HelloResult, type Methods,
 } from "../../../proto/ts/proto.ts";
+import { cleanName } from "./remote/text.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame, type Frame } from "./frames.ts";
 import { HostError, type ConnectionState, type EventName, type HostStream, type MethodName, type Transport } from "./transport.ts";
 
@@ -12,6 +13,8 @@ export interface SocketHandlers {
   message(bytes: Uint8Array<ArrayBuffer>): void;
   /** unauthorized: the host refused the token or origin. */
   close(unauthorized: boolean): void;
+  /** This socket is due to be replaced by a fresh one before it is cut. */
+  replace?(): void;
 }
 
 export interface Socket {
@@ -24,7 +27,27 @@ export type Connect = (handlers: SocketHandlers) => Socket;
 export interface ClientOptions {
   clientVersion?: string;
   /** Seconds to wait before each reconnect attempt; the last one repeats. */
-  backoff?: number[];
+  backoff?: number[] | Delays;
+  /** How long a replaced socket is given to answer what it was asked. */
+  drainSeconds?: number;
+}
+
+/** A reconnect policy that is told how long each connection lasted. */
+export interface Delays {
+  /** Milliseconds to wait before the next try. */
+  delay(): number;
+  ended(readyMs: number): void;
+}
+
+// One socket and what was asked on it. A replaced socket keeps its own until
+// it has been answered.
+interface Link {
+  socket: Socket;
+  pending: Map<number, Pending>;
+  streams: Map<number, Stream>;
+  dead: boolean;
+  /** Set while draining: closes it once nothing is outstanding. */
+  settled?: () => void;
 }
 
 class Stream implements HostStream {
@@ -136,16 +159,19 @@ interface Pending {
 
 export function createClient(connect: Connect, options: ClientOptions = {}): Transport {
   const backoff = options.backoff ?? [1, 2, 4, 8, 15];
-  const pending = new Map<number, Pending>();
-  const streams = new Map<number, Stream>();
   const listeners = new Map<string, Set<(data: never) => void>>();
   const watchers = new Set<(state: ConnectionState) => void>();
   let state: ConnectionState = { status: "connecting", attempt: 0 };
-  let socket: Socket | undefined;
-  let generation = 0;
+  let current: Link | undefined;
+  // Where the last answer came from. A stream id in it means that link's
+  // stream: ids start again on each connection.
+  let answered: Link | undefined;
+  let successor: Link | undefined;
+  const draining = new Set<Link>();
   let nextId = 1;
   let attempt = 0;
   let lastSeen: Date | undefined;
+  let readyAt: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
 
@@ -154,35 +180,41 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     watchers.forEach((w) => w(next));
   };
 
-  const drop = () => {
+  const drop = (link: Link) => {
+    if (link.dead) return;
+    link.dead = true;
+    draining.delete(link);
     const gone = new HostError("unavailable", "The connection was lost");
-    for (const p of pending.values()) p.reject(gone);
-    pending.clear();
-    for (const s of [...streams.values()]) s.fail(gone);
-    streams.clear();
+    for (const p of link.pending.values()) p.reject(gone);
+    link.pending.clear();
+    for (const s of [...link.streams.values()]) s.fail(gone);
+    link.streams.clear();
   };
 
-  const streamFor = (id: number, gen: number): Stream => {
-    let s = streams.get(id);
+  const streamFor = (link: Link, id: number): Stream => {
+    let s = link.streams.get(id);
     if (!s) {
       s = new Stream(
         id,
-        (bytes) => gen === generation && socket?.send(bytes),
-        () => gen === generation && streams.delete(id),
+        (bytes) => !link.dead && link.socket.send(bytes),
+        () => {
+          link.streams.delete(id);
+          link.settled?.();
+        },
       );
-      streams.set(id, s);
+      link.streams.set(id, s);
     }
     return s;
   };
 
-  const request = (method: string, params: unknown): Promise<never> =>
+  const request = (link: Link, method: string, params: unknown): Promise<never> =>
     new Promise((resolve, reject) => {
       const id = nextId++;
-      pending.set(id, { resolve, reject });
-      socket!.send(encodeFrame(FrameControl, 0, utf8(JSON.stringify({ id, method, params }))));
+      link.pending.set(id, { resolve, reject });
+      link.socket.send(encodeFrame(FrameControl, 0, utf8(JSON.stringify({ id, method, params }))));
     });
 
-  const control = (payload: Uint8Array) => {
+  const control = (link: Link, payload: Uint8Array) => {
     let msg: { id?: number; result?: unknown; error?: { code: HostError["code"]; message: string; detail?: string }; event?: string; data?: unknown };
     try {
       msg = JSON.parse(new TextDecoder().decode(payload));
@@ -190,65 +222,133 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
       return;
     }
     if (msg.event !== undefined) {
-      listeners.get(msg.event)?.forEach((l) => l(msg.data as never));
+      // A draining link's events also arrive on the one that replaced it.
+      if (link === current) listeners.get(msg.event)?.forEach((l) => l(msg.data as never));
       return;
     }
-    const p = msg.id === undefined ? undefined : pending.get(msg.id);
+    const p = msg.id === undefined ? undefined : link.pending.get(msg.id);
     if (!p) return;
-    pending.delete(msg.id!);
+    link.pending.delete(msg.id!);
+    answered = link;
     if (msg.error) p.reject(new HostError(msg.error.code, msg.error.message, msg.error.detail));
     else p.resolve((msg.result ?? {}) as never);
+    link.settled?.();
   };
 
-  const open = () => {
-    clearTimeout(timer);
-    const gen = ++generation;
-    setState({ status: "connecting", attempt });
-    socket = connect({
+  const ended = () => {
+    if (readyAt !== undefined && !Array.isArray(backoff)) backoff.ended(Date.now() - readyAt);
+    readyAt = undefined;
+  };
+
+  // Moves to a ready successor, and gives the old link time to be answered.
+  const take = (link: Link, hello: HelloResult) => {
+    const old = current;
+    ended();
+    current = link;
+    successor = undefined;
+    attempt = 0;
+    readyAt = Date.now();
+    lastSeen = new Date();
+    if (old) {
+      draining.add(old);
+      const finish = () => {
+        clearTimeout(limit);
+        old.settled = undefined;
+        drop(old);
+        old.socket.close();
+      };
+      const limit = setTimeout(finish, (options.drainSeconds ?? 30) * 1000);
+      // Whoever was answered may ask for a stream next, so look a turn later.
+      old.settled = () => setTimeout(() => !old.dead && old.pending.size === 0 && old.streams.size === 0 && finish());
+      setState({ status: "connected", hello });
+      old.settled?.();
+    } else setState({ status: "connected", hello });
+  };
+
+  const dial = (replacing: boolean) => {
+    const link: Link = { socket: undefined as unknown as Socket, pending: new Map(), streams: new Map(), dead: false };
+    if (replacing) successor = link;
+    else {
+      current = link;
+      answered = undefined;
+      setState({ status: "connecting", attempt });
+    }
+    const live = () => !link.dead && (link === current || link === successor);
+    link.socket = connect({
       open: () => {
-        if (gen !== generation) return;
-        request("hello", { major: Major, minor: Minor, clientVersion: options.clientVersion ?? "dev" }).then(
+        if (!live()) return;
+        request(link, "hello", { major: Major, minor: Minor, clientVersion: options.clientVersion ?? "dev" }).then(
           (hello: HelloResult) => {
-            if (gen !== generation) return;
+            if (!live()) return;
+            // The host chose it, and it is shown (section 5.4).
+            hello.machine = cleanName(hello.machine);
             if (hello.major !== Major) return stop({ status: "outdated" });
+            if (link === successor) return take(link, hello);
             attempt = 0;
+            readyAt = Date.now();
             lastSeen = new Date();
             setState({ status: "connected", hello });
           },
           (e: HostError) => {
-            if (gen !== generation) return;
+            if (!live()) return;
             if (e.code === "unauthorized") stop({ status: "unauthorized" });
             else if (e.code === "invalid") stop({ status: "outdated" });
-            else socket?.close();
+            else link.socket.close();
           },
         );
       },
       message: (bytes) => {
-        if (gen !== generation) return;
+        if (link.dead) return;
         const frame = decodeFrame(bytes);
         if (!frame) return;
         lastSeen = new Date();
-        if (frame.type === FrameControl) control(frame.payload);
-        else streamFor(frame.stream, gen).receive(frame);
+        if (frame.type === FrameControl) control(link, frame.payload);
+        else streamFor(link, frame.stream).receive(frame);
+      },
+      replace: () => {
+        if (link === current && !successor && !closed && state.status === "connected") dial(true);
       },
       close: (unauthorized) => {
-        if (gen !== generation || closed) return;
-        generation++;
-        drop();
+        if (link.dead || closed) return;
+        drop(link);
+        // A successor that failed, or an old link that closed early, changes
+        // nothing: the current one carries on.
+        if (link === successor) {
+          successor = undefined;
+          return;
+        }
+        if (link !== current) return;
+        ended();
+        // A successor still on its way takes over as the connection.
+        if (successor) {
+          current = successor;
+          successor = undefined;
+          setState({ status: "connecting", attempt });
+          return;
+        }
         if (unauthorized) return setState({ status: "unauthorized" });
-        const wait = backoff[Math.min(attempt, backoff.length - 1)]!;
+        const wait = Array.isArray(backoff) ? backoff[Math.min(attempt, backoff.length - 1)]! * 1000 : backoff.delay();
         attempt++;
-        timer = setTimeout(open, wait * 1000);
-        setState({ status: "disconnected", attempt, lastSeen, retryAt: new Date(Date.now() + wait * 1000) });
+        timer = setTimeout(open, wait);
+        setState({ status: "disconnected", attempt, lastSeen, retryAt: new Date(Date.now() + wait) });
       },
     });
   };
 
-  const stop = (final: ConnectionState) => {
-    generation++;
+  const open = () => {
     clearTimeout(timer);
-    socket?.close();
-    drop();
+    dial(false);
+  };
+
+  const stop = (final: ConnectionState) => {
+    clearTimeout(timer);
+    ended();
+    for (const link of [current, successor, ...draining]) {
+      if (!link) continue;
+      drop(link);
+      link.socket.close();
+    }
+    current = successor = undefined;
     setState(final);
   };
 
@@ -264,9 +364,16 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     },
     call<M extends MethodName>(method: M, params: Methods[M]["params"]): Promise<Methods[M]["result"]> {
       if (state.status !== "connected") return Promise.reject(new HostError("unavailable", "Not connected"));
-      return request(method, params);
+      return request(current!, method, params);
     },
-    stream: (id) => streamFor(id, generation),
+    // Asked for as soon as the call that returned the id has been answered.
+    stream: (id) => {
+      const link = answered ?? current;
+      if (link && !link.dead) return streamFor(link, id);
+      const gone = new Stream(id, () => {}, () => {});
+      gone.fail(new HostError("unavailable", "The connection was lost"));
+      return gone;
+    },
     on<E extends EventName>(event: E, listener: (data: Events[E]) => void) {
       let set = listeners.get(event);
       if (!set) listeners.set(event, (set = new Set()));

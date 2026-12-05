@@ -1,0 +1,43 @@
+// What a remote window shows that a local one does not.
+import { createContext } from "preact";
+import { useContext } from "preact/hooks";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { Banner, Chip } from "../controls/index.ts";
+
+export const sealedText =
+  "Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.";
+
+export interface RemoteInfo {
+  /** Back to the list of machines. */
+  leave(): void;
+}
+
+export const RemoteContext = createContext<RemoteInfo | undefined>(undefined);
+
+export function RemoteChip() {
+  const remote = useContext(RemoteContext);
+  const app = useApp();
+  const { conn } = useAppState();
+  if (!remote) return null;
+  const role = conn.status === "connected" ? conn.hello.role : undefined;
+  return (
+    <span title={sealedText}>
+      <Chip remote onClick={() => remote.leave()}>
+        Remote: {app.machine}
+        {role && `, sealed, ${role}`}
+      </Chip>
+    </span>
+  );
+}
+
+export function ViewOnly() {
+  const remote = useContext(RemoteContext);
+  const app = useApp();
+  useAppState();
+  if (!remote || !app.watchOnly) return null;
+  return (
+    <Banner tone="info" title="View only">
+      This device can watch. An owner device can raise its role.
+    </Banner>
+  );
+}

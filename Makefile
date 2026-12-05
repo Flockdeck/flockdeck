@@ -5,12 +5,17 @@ BINARY  := flockdeck$(if $(filter windows,$(shell go env GOOS)),.exe,)
 
 export CGO_ENABLED = 0
 
-.PHONY: all web build generate test vet fmt clean
+.PHONY: all web web-remote build generate test vet fmt clean
 
 all: test build
 
 web:
 	cd ide/web && npm ci --no-audit --no-fund && npm run build
+
+# The browser client that reaches a host through a relay, for static hosting of
+# its own. RELAY is the relay's origin, such as wss://relay.example.
+web-remote:
+	cd ide/web && npm ci --no-audit --no-fund && FLOCKDECK_RELAY=$(RELAY) npm run build:remote
 
 build: web
 	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(BINARY) ./ide/cmd/flockdeck

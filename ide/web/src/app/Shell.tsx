@@ -15,6 +15,8 @@ import { baseOf } from "../files/ops.ts";
 import { forgetEditor } from "../editor/CodeEditor.tsx";
 import { FirstOpen, ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
+import { DevicesButton } from "../devices/Devices.tsx";
+import { RemoteChip, ViewOnly } from "../devices/Remote.tsx";
 import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
@@ -110,6 +112,7 @@ function Toolbar() {
         <span class="muted">{isMac() ? "Cmd P" : "Ctrl P"}</span>
       </button>
       <span class="grow" />
+      <RemoteChip />
       {project && (
         <Button
           variant="primary"
@@ -409,6 +412,7 @@ function StatusBar() {
       {!small && working > 0 && <span>{working} working</span>}
       <span class="grow" />
       {app.watchOnly && <span>Watch only</span>}
+      <DevicesButton />
       {wide && app.activeTab()?.kind === "file" && cursor && (
         <button type="button" class="status-item" onClick={() => app.store.set({ command: { chip: "Everything" } })}>
           Ln {cursor.line}, Col {cursor.col}
@@ -458,6 +462,7 @@ export function Shell() {
   return (
     <div class="shell">
       <Toolbar />
+      <ViewOnly />
       <div class="middle">
         <Stripe />
         <div class="work">

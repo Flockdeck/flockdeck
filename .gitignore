@@ -5,6 +5,7 @@
 
 ide/web/node_modules/
 ide/web/.test-out/
+ide/web/dist-remote/
 # The built client is not committed. The one file kept lets go:embed find the
 # directory in a fresh checkout.
 ide/internal/webui/dist/*
