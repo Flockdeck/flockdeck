@@ -1,0 +1,59 @@
+.phone-term {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.phone-term-box {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--tty);
+  overflow: hidden;
+}
+.phone-term-box .xterm-host {
+  inset: var(--s-4) var(--s-6);
+}
+.phone-term-ended {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--s-6) var(--s-12);
+}
+/* The row scrolls sideways, so every key keeps its 44 px. */
+.phone-keys {
+  display: flex;
+  flex: none;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-6);
+  overflow-x: auto;
+}
+.phone-keys button {
+  flex: 1 0 var(--target-phone);
+  min-height: var(--target-phone);
+  border: 1px solid var(--ctl);
+  border-radius: var(--r-card);
+  background: var(--pn);
+  font-family: var(--mono);
+  touch-action: manipulation;
+}
+.phone-keys button:disabled {
+  color: var(--mu);
+}
+.phone-say {
+  display: flex;
+  gap: var(--s-6);
+  padding: 0 var(--s-6);
+}
+.phone-say .input {
+  flex: 1;
+  min-width: 0;
+}
+.phone-term-tools {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 var(--s-12);
+}
+.phone-term-tools .btn {
+  min-width: var(--target-phone);
+}

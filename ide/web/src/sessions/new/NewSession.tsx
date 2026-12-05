@@ -9,7 +9,7 @@ import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
 import { branchError, imageTypes } from "../model.ts";
 
-const models = [
+export const models = [
   { value: "", label: "Claude's own default" },
   { value: "opus", label: "opus" },
   { value: "sonnet", label: "sonnet" },

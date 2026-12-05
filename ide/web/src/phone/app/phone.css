@@ -1,0 +1,114 @@
+/* The phone companion, designed at 390. Body text is 14 px, inputs 16 px so
+   iOS does not zoom, and every target is at least 44 px. */
+.phone {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  line-height: 20px;
+}
+.phone-status {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-12);
+  background: var(--pn);
+  color: var(--mu);
+  font-size: 12px;
+}
+.phone-status.is-offline {
+  color: var(--bad);
+}
+.phone-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-height: var(--target-phone);
+  padding: 0 var(--s-12);
+  background: var(--pn);
+  border-bottom: 1px solid var(--ln);
+}
+.phone-head h1 {
+  margin: 0;
+  font-size: 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.phone-back {
+  min-width: var(--target-phone);
+  min-height: var(--target-phone);
+  padding: 0 var(--s-4);
+  border: 0;
+  background: none;
+  color: var(--lk);
+}
+.phone-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.phone-page {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-12);
+  padding: var(--s-16);
+}
+.phone-page h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.phone-page p {
+  margin: 0;
+}
+.phone-tabs {
+  display: flex;
+  background: var(--pn);
+  border-top: 1px solid var(--ln);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.phone-tabs button {
+  flex: 1;
+  min-height: 54px;
+  border: 0;
+  border-top: 3px solid transparent;
+  background: none;
+  color: var(--mu);
+  font-size: 12px;
+}
+.phone-tabs button[aria-current] {
+  border-top-color: var(--bl);
+  color: var(--tx);
+  font-weight: 700;
+}
+.phone .btn,
+.phone .seg button {
+  min-height: var(--target-phone);
+  justify-content: center;
+}
+.phone .btn-small {
+  min-width: var(--target-phone);
+}
+.phone .input,
+.phone select,
+.phone textarea {
+  font-size: 16px;
+  min-height: var(--target-phone);
+}
+/* Every phone confirmation is a bottom sheet (x-p-revoke). */
+.phone .scrim {
+  display: flex;
+  align-items: flex-end;
+}
+.phone .dialog {
+  position: static;
+  transform: none;
+  width: 100%;
+  margin: 0;
+  border-radius: var(--r-pop) var(--r-pop) 0 0;
+}

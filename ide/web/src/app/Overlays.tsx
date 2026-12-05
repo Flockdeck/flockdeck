@@ -236,7 +236,8 @@ export function Disconnected() {
   );
 }
 
-export function Toast() {
+/** onOpen replaces how a toast's session is opened. */
+export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
   const app = useApp();
   const { toast } = useAppState();
   const [held, setHeld] = useState(false);
@@ -267,7 +268,7 @@ export function Toast() {
           </div>
           <div>{toast.text}</div>
           {toast.sessionId && (
-            <Button small onClick={() => app.openSession(toast.sessionId!)}>
+            <Button small onClick={() => (onOpen ? (onOpen(toast.sessionId!), close()) : app.openSession(toast.sessionId!))}>
               Open
             </Button>
           )}
