@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from "preact/hooks";
 import type { ClaudeStatus, Key, Project } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Placeholder, Select, Switch } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
+import { Row } from "../Row.tsx";
 import { models } from "../../sessions/new/NewSession.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
 
@@ -120,7 +121,7 @@ export function ClaudeSettings() {
     <div class="settings-stack">
       {project && (
         <>
-          <b>Defaults per project</b>
+          <h3>Defaults per project</h3>
           <Select
             label={`${project.name} model`}
             value={project.model ?? ""}
@@ -136,28 +137,33 @@ export function ClaudeSettings() {
           />
         </>
       )}
-      <b>Sign-in</b>
-      <div class="actions">
-        <span>
-          Claude Code on {app.machine}: {status ? statusText(status) : "checking..."}
-        </span>
+      <h3>Sign-in</h3>
+      <Row
+        label={`Claude Code on ${app.machine}`}
+        help={
+          status?.installed && (
+            <Button variant="link" disabledReason={why} onClick={() => void run("claude auth login")}>
+              {status.signedIn === false ? "Sign in" : "Sign in again"}
+            </Button>
+          )
+        }
+      >
+        {status?.installed && <span class={"dot dot-" + (status.signedIn === false ? "failed" : "finished")} aria-hidden="true" />}
+        <span>{status ? statusText(status) : "checking..."}</span>
         {status && !status.installed && (
           <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer">
             Install Claude Code
           </a>
         )}
-        {status?.installed && (
-          <>
-            <Button small disabledReason={why} onClick={() => void run("claude auth login")}>
-              {status.signedIn === false ? "Sign in" : "Sign in again"}
-            </Button>
-            <Button small disabledReason={why} onClick={() => void run("claude update")}>
-              Update Claude Code
-            </Button>
-          </>
-        )}
-      </div>
-      <b>API keys</b>
+      </Row>
+      {status?.installed && (
+        <Row label="Update Claude Code">
+          <Button small disabledReason={why} onClick={() => void run("claude update")}>
+            Run in a terminal
+          </Button>
+        </Row>
+      )}
+      <h3>API keys</h3>
       {keys?.length === 0 && <Placeholder>No API keys</Placeholder>}
       {!!keys?.length && (
         <table class="table">

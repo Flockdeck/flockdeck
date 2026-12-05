@@ -204,20 +204,32 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
 }
 
 export function Devices({ onClose }: { onClose: () => void }) {
+  return <DeviceTable onClose={onClose} />;
+}
+
+/** The list, as the settings page (no onClose) or as a dialog. */
+export function DeviceTable({ onClose }: { onClose?: () => void }) {
   const app = useApp();
   const devs = useDevices();
   const { list, devices, error, owner } = devs;
   const [asked, setAsked] = useState<Asked>();
 
-  if (asked) return <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />;
+  // A dialog gives way to the one asked for; a page stays under it.
+  if (asked && onClose) return <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />;
 
-  return (
-    <Dialog key="list" title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
-      <div class="devices">
+  const body = (
+      <div class={onClose ? "devices" : "devices devices-page"}>
+        {owner && (
+          <div class="devices-pair">
+            <Button variant="primary" onClick={() => setAsked({ kind: "link" })}>
+              Pair a device
+            </Button>
+            <span class="muted">Shows a one-time link and QR code.</span>
+          </div>
+        )}
         <div class="muted">
           You can also run <code>flockdeck remote pair</code> on {app.machine}.
         </div>
-        {owner && <Button onClick={() => setAsked({ kind: "link" })}>Pair a device</Button>}
         {error && <Banner tone="error" title={error} />}
         <AfterRevoke devs={devs} onRevoke={(device) => setAsked({ kind: "revoke", device })} />
         {!list ? (
@@ -225,7 +237,7 @@ export function Devices({ onClose }: { onClose: () => void }) {
         ) : devices.length === 0 ? (
           <Placeholder>No paired devices</Placeholder>
         ) : (
-          <table>
+          <table class="table">
             <thead>
               <tr>
                 <th>Device</th>
@@ -244,7 +256,7 @@ export function Devices({ onClose }: { onClose: () => void }) {
                     {d.id === list.self && <span class="muted"> (this device)</span>}
                   </td>
                   <td>{d.role === "owner" ? "Owner" : "Watch"}</td>
-                  <td>{d.pending ? "no" : "yes"}</td>
+                  <td class={d.pending ? "is-waiting" : undefined}>{d.pending ? "no" : "yes"}</td>
                   <td>{who(d.addedBy, devices)}</td>
                   <td>{d.connected ? "now" : when(d.lastSeen)}</td>
                   <td class="devices-actions">
@@ -258,7 +270,23 @@ export function Devices({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
         )}
+        {owner && devices.length > 0 && (
+          <Banner tone="warning" title="Raising a role or verifying asks you again" />
+        )}
       </div>
+  );
+
+  if (!onClose) {
+    return (
+      <>
+        {body}
+        {asked && <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />}
+      </>
+    );
+  }
+  return (
+    <Dialog key="list" title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
+      {body}
     </Dialog>
   );
 }

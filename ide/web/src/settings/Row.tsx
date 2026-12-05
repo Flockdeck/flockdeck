@@ -1,0 +1,14 @@
+// One setting: its name and help on the left, its control on the right.
+import type { ComponentChildren } from "preact";
+
+export function Row(p: { label: string; help?: ComponentChildren; children?: ComponentChildren }) {
+  return (
+    <div class="setting-row">
+      <span class="setting-name">
+        <b>{p.label}</b>
+        {p.help && <span class="muted">{p.help}</span>}
+      </span>
+      <span class="setting-control">{p.children}</span>
+    </div>
+  );
+}

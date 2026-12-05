@@ -63,6 +63,10 @@ export function demoHost(): FakeHost {
     device("d3", "Client tablet", { role: "watch", pending: true }),
   ];
   host.worktrees.push({ path: "/home/me/code/orchard-db-move", branch: "db-move", dirty: 1 });
+  host.audit = [
+    { time: new Date().toISOString(), deviceId: "d1", action: "verify", target: "d2", outcome: "ok" },
+    { time: "2026-12-03T10:15:00Z", deviceId: "", action: "refused", target: "d3", outcome: "watch_role" },
+  ];
   host.keys = [{ name: "ANTHROPIC_API_KEY", projectId: p.id, masked: "sk-ant-…9fQ2" }];
   host.roles = [
     { id: "manager", name: "manager", model: "opus", maySpawn: true, briefing: "Plan and delegate" },

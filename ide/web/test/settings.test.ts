@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { auditText } from "../src/settings/auditText.ts";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
@@ -81,4 +82,11 @@ test("the update screen says what a restart would lose", () => {
   assert.equal(restartText(s), "1 session is working. Its current turn will be lost. All conversations can be resumed afterwards.");
   assert.equal(restartText({ ...s, working: 0, open: 0 }), "No session is open.");
   assert.match(quitText(3), /^3 sessions are running/);
+});
+
+test("an audit line is words, not codes", () => {
+  const devices = [{ id: "d2", name: "Phone" }] as unknown as Parameters<typeof auditText>[1];
+  const entry = { time: "2026-12-05T10:00:00Z", deviceId: "d1", action: "verify", target: "d2", outcome: "ok" };
+  assert.equal(auditText(entry, devices), "Verified Phone");
+  assert.equal(auditText({ ...entry, action: "refused", outcome: "watch_role", count: 3 }, devices), "Refused Phone (watch role), 3 times");
 });

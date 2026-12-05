@@ -27,6 +27,17 @@
   text-align: left;
   padding: 4px 8px;
 }
+.devices-page {
+  max-height: none;
+}
+.devices-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.devices td.is-waiting {
+  color: var(--y);
+}
 .devices-actions {
   display: flex;
   gap: 6px;

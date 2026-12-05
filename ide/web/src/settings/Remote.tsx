@@ -5,6 +5,7 @@ import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Input, Placeholder, Select, Switch } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { Devices } from "../devices/Devices.tsx";
+import { Row } from "./Row.tsx";
 import { accountRows } from "./model.ts";
 
 export function Remote() {
@@ -71,11 +72,11 @@ export function Remote() {
           </Button>
         </div>
       )}
-      <div class="settings-actions">
+      <Row label="Pair a device">
         <Button disabledReason={state.enabled ? undefined : "Turn remote access on first"} onClick={() => setPairing(true)}>
-          Pair a device
+          Pair
         </Button>
-      </div>
+      </Row>
 
       <h3>Account</h3>
       {state.accountError && (
@@ -87,14 +88,11 @@ export function Remote() {
       {!account && !state.accountError && <p class="muted">Turn remote access on to register with the relay.</p>}
       {account && (
         <>
-          <dl class="facts">
-            {accountRows(state).map(([k, v]) => (
-              <>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </>
-            ))}
-          </dl>
+          {accountRows(state).map(([k, v]) => (
+            <Row key={k} label={k}>
+              <span>{v}</span>
+            </Row>
+          ))}
           <p class="settings-actions">
             <a href={state.clientOrigin} target="_blank" rel="noreferrer">
               {account.email ? "Manage account" : "Sign in"}
