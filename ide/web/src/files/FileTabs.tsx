@@ -24,7 +24,8 @@ function useBuffer(tab: { path: string; checkout: string }) {
   return { key, buffer };
 }
 
-function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean }) {
+/** onCompare replaces how the compare view is opened. */
+export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void }) {
   const app = useApp();
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
@@ -36,7 +37,7 @@ function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; check
         {why ? ` ${why[0]!.toUpperCase()}${why.slice(1).replace(/\.?$/, ".")} Copy your text if you want to keep it.` : ""}
       </span>
       {!gone && !why && !p.comparing && (
-        <Button small onClick={() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout })}>
+        <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
           Compare
         </Button>
       )}

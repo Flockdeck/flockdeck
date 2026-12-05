@@ -1,6 +1,6 @@
 // The state of the window and everything that changes it. Components read the
 // store and call these methods; none of them talks to the socket for state.
-import type { Project, Session, StatusResult, Terminal } from "../../../proto/ts/proto.ts";
+import type { Change, Project, Session, StatusResult, Terminal } from "../../../proto/ts/proto.ts";
 import { HostError, type ConnectionState, type Transport } from "../net/transport.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { nextWaiting } from "../sessions/model.ts";
@@ -317,6 +317,31 @@ export class Controller {
     this.store.set({ gitBusy: undefined });
     await this.refreshStatus();
     return done;
+  }
+
+  /** Commits these changes with the message being written. */
+  async commit(checked: Change[]): Promise<void> {
+    const { projectId, checkout, commitMessage: message, status, gitBusy } = this.state;
+    if (!projectId || typeof status !== "object" || this.readOnly || gitBusy || !message.trim() || checked.length === 0) return;
+    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
+    this.store.set({ gitBusy: "commit", gitError: undefined });
+    try {
+      await this.transport.call("vcs.commit", {
+        projectId,
+        checkout,
+        // A rename is committed with both of its paths.
+        paths: checked.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])),
+        message,
+        expectedHead: status.head || undefined,
+      });
+      if (here()) this.store.set({ commitMessage: "", unchecked: new Set() });
+    } catch (e) {
+      const err = e as HostError;
+      const text = err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : err.detail ? `${err.message}\n${err.detail}` : err.message;
+      if (here()) this.store.set({ gitError: text });
+    }
+    this.store.set({ gitBusy: undefined });
+    await this.refreshStatus();
   }
 
   /** Pulls, and pushes only if the pull worked. */

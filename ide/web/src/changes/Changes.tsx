@@ -7,7 +7,6 @@ import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import type { HostError } from "../net/transport.ts";
 import { revertText, sideBySide, type Cell } from "./diff.ts";
 
 export function ChangesTool() {
@@ -61,25 +60,7 @@ export function ChangesTool() {
   });
 
   const commit = async () => {
-    if (why || busy || !message.trim() || checked.length === 0) return;
-    const here = () => app.state.projectId === base.projectId && app.state.checkout === base.checkout;
-    app.store.set({ gitBusy: "commit", gitError: undefined });
-    try {
-      await app.transport.call("vcs.commit", {
-        ...base,
-        // A rename is committed with both of its paths.
-        paths: checked.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])),
-        message,
-        expectedHead: status.head || undefined,
-      });
-      if (here()) app.store.set({ commitMessage: "", unchecked: new Set() });
-    } catch (e) {
-      const err = e as HostError;
-      const text = err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : err.detail ? `${err.message}\n${err.detail}` : err.message;
-      if (here()) app.store.set({ gitError: text });
-    }
-    app.store.set({ gitBusy: undefined });
-    await app.refreshStatus();
+    if (!why) await app.commit(checked);
   };
 
   const revert = (c: Change) => {

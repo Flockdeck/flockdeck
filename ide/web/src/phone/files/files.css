@@ -1,0 +1,48 @@
+.phone-search-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  padding: var(--s-8) var(--s-12);
+}
+.phone-result {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--target-phone);
+  padding: var(--s-6) var(--s-12);
+  border: 0;
+  border-bottom: 1px solid var(--ln);
+  background: none;
+  text-align: left;
+}
+.phone-result > * {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.phone-file {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.phone-file .editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.phone-file-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-12);
+  padding: var(--s-8) var(--s-12);
+}
+/* Side by side at 390 px only reads if long lines wrap. */
+.phone-file .editor-compare .cm-content,
+.phone-file .editor-compare .cm-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

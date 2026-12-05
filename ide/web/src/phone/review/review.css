@@ -1,0 +1,47 @@
+.phone-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  padding: var(--s-8) var(--s-12);
+}
+.phone-review p {
+  margin: 0;
+}
+.phone-change {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  border-bottom: 1px solid var(--ln);
+}
+.phone-change > button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
+  min-width: 0;
+  min-height: 55px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.phone-change-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.phone-diff {
+  margin: var(--s-6) 0;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--ed);
+  font-size: 12px;
+}
+.phone-diff .is-added {
+  background: var(--add);
+}
+.phone-diff .is-removed {
+  background: var(--del);
+}

@@ -7,6 +7,8 @@ import "@xterm/xterm/css/xterm.css";
 import "../sessions/sessions.css";
 import "../term/term.css";
 import "../start/start.css";
+import "../files/files.css";
+import "../review/review.css";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { useStore, type Store } from "../../app/store.ts";
@@ -16,7 +18,10 @@ import { More } from "./More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { PhoneTerminal } from "../term/PhoneTerminal.tsx";
 import { Start } from "../start/Start.tsx";
-import { createNav, tabNames, tabs, type Nav } from "./nav.ts";
+import { File } from "../files/File.tsx";
+import { Search } from "../files/Search.tsx";
+import { Review } from "../review/Review.tsx";
+import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 
 export interface PhoneProps {
@@ -26,7 +31,7 @@ export interface PhoneProps {
 
 export function PhoneShell({ onFullIde }: PhoneProps) {
   const app = useApp();
-  const { conn, everConnected, sessions, toast } = useAppState();
+  const { conn, everConnected, sessions, toast, projectId } = useAppState();
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 
@@ -61,6 +66,16 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
     if (open && toast?.sessionId === open.id) app.store.set({ toast: undefined });
   }, [toast, open?.id]);
 
+  const [query, setQuery] = useState("");
+  const file = screen?.kind === "file" ? screen : undefined;
+  const openFile = (path: string, line?: number) => nav.set({ tab: "files", screen: { kind: "file", path, line } });
+  // A file belongs to the project it was opened in.
+  const was = useRef(projectId);
+  useEffect(() => {
+    if (was.current && was.current !== projectId && nav.get().screen?.kind === "file") nav.set({ screen: undefined });
+    was.current = projectId;
+  }, [projectId]);
+
   // A retry in flight keeps the offline screen up.
   const lost = useRef(false);
   if (conn.status === "disconnected") lost.current = true;
@@ -86,13 +101,15 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   if (lost.current) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
   else if (open) body = <PhoneTerminal key={open.id} session={open} />;
+  else if (file) body = <File key={file.path} path={file.path} line={file.line} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
-  else if (tab === "more") body = <More onFullIde={onFullIde} />;
-  else body = <div class="phone-page muted">{tabNames[tab]}</div>;
+  else if (tab === "review") body = <Review onOpen={openFile} />;
+  else if (tab === "files") body = <Search query={query} onQuery={setQuery} onOpen={openFile} />;
+  else body = <More onFullIde={onFullIde} />;
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? tabNames[tab]) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? file?.path.split("/").pop() ?? tabNames[tab]) : app.machine} offline={lost.current}>
       <ViewOnly />
       {body}
       <Dialogs />
