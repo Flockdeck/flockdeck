@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Launch agent for the host. Unproven: it has not been run on a Mac.
+     Copy to ~/Library/LaunchAgents, change HOME_DIR to your home directory,
+     put flockdeck in HOME_DIR/.local/bin, then
+     launchctl load ~/Library/LaunchAgents/ai.flockdeck.host.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>ai.flockdeck.host</string>
+  <key>ProgramArguments</key>
+  <array><string>HOME_DIR/.local/bin/flockdeck</string><string>serve</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>HOME_DIR/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>WorkingDirectory</key><string>HOME_DIR</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <!-- stdout carries only the page address with its access token. -->
+  <key>StandardOutPath</key><string>/dev/null</string>
+</dict>
+</plist>

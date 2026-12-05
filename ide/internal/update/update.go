@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -160,6 +162,9 @@ func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error 
 	if !u.Released() {
 		return errors.New("this build is not from a release, so it does not update itself")
 	}
+	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
+		return errors.New("this copy cannot be replaced; update it the way it was installed")
+	}
 	if err := u.begin(PhaseInstalling); err != nil {
 		return err
 	}
@@ -197,6 +202,17 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	}
 	u.set(func(s *State) { s.Staged = rel.Version })
 	return nil
+}
+
+// writable reports whether the program can be replaced: one a package put in
+// /usr/bin is the package manager's to update.
+func writable(dir string) error {
+	f, err := os.CreateTemp(dir, ".flockdeck-update-*")
+	if err != nil {
+		return err
+	}
+	f.Close()
+	return os.Remove(f.Name())
 }
 
 // Restart restarts the host, now or once no session is working.

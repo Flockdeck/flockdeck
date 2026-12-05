@@ -1,0 +1,131 @@
+name: ide-release
+
+# A tag ide-v* builds every package, signs the checksums and publishes a GitHub
+# release that is never marked latest: installed copies of the old app read the
+# latest release of this repository, and must not be given this program.
+on:
+  push:
+    tags: ["ide-v*"]
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: make web
+      - run: go vet ./... && go test -p 1 ./...
+      - run: npm run typecheck && npm test
+        working-directory: ide/web
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, goos: linux, arches: amd64 }
+          - { os: ubuntu-24.04-arm, goos: linux, arches: arm64 }
+          - { os: windows-latest, goos: windows, arches: amd64 arm64 }
+          - { os: macos-latest, goos: darwin, arches: amd64 arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      # Nothing cached goes into what is signed.
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - name: Install GTK and WebKitGTK
+        if: matrix.goos == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Build the client
+        run: make web
+      - name: Build and pack
+        env:
+          ARCHES: ${{ matrix.arches }}
+        run: |
+          for arch in $ARCHES; do
+            if [ "${{ matrix.goos }}" = darwin ]; then
+              clang_arch=$([ "$arch" = amd64 ] && echo x86_64 || echo arm64)
+              export CGO_CFLAGS="-arch $clang_arch" CGO_LDFLAGS="-arch $clang_arch"
+            fi
+            go run ./ide/build/pack -version "$TAG" -os "${{ matrix.goos }}" -arch "$arch" -out dist
+          done
+      - name: Build the .deb and .rpm
+        if: matrix.goos == 'linux'
+        env:
+          ARCH: ${{ matrix.arches }}
+        run: |
+          export VERSION="${TAG#ide-v}" BIN="dist/bin/linux_$ARCH"
+          for kind in deb rpm; do
+            go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0 package \
+              -f ide/build/linux/nfpm.yaml -p "$kind" -t "dist/flockdeck_${TAG}_linux_${ARCH}.${kind}"
+          done
+      - name: Build the Windows installer
+        if: matrix.goos == 'windows'
+        run: |
+          choco install nsis -y --no-progress
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          # NSIS's File wants backslashes.
+          root="$(pwd -W | tr '/' '\\')"
+          version="${TAG#ide-v}"
+          makensis -DVERSION="${version%%-*}" -DDIST="$root\\dist" \
+            -DOUT="$root\\dist\\flockdeck_${TAG}_windows_installer.exe" ide/build/windows/installer.nsi
+      - run: rm -rf dist/bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    # Holds the signing key. Its deployment rules must allow ide-v* tags.
+    environment: release
+    concurrency: { group: release, cancel-in-progress: false }
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/download-artifact@v4
+        with: { pattern: dist-*, path: dist, merge-multiple: true }
+      - name: Checksum and sign
+        env:
+          FLOCKDECK_SIGNING_KEY: ${{ secrets.FLOCKDECK_SIGNING_KEY }}
+        run: |
+          go run ./cmd/release -sums -out dist
+          go run ./cmd/release -sign -version "$TAG" -out dist
+      # Never latest, and nothing goes to the old download site.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "${TAG#ide-v}" in *-*) pre="--prerelease" ;; esac
+          before=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+          gh release create "$TAG" dist/* --title "$TAG" --generate-notes --latest=false $pre
+          # --latest=false has been lost on the way before, so it is said again.
+          id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f make_latest=false >/dev/null
+          after=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+          case "$after" in
+            ide-*) echo "::error::$after is marked latest; mark $before latest again now"; exit 1 ;;
+          esac
