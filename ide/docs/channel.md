@@ -43,6 +43,7 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 | Someone who sends the user a pairing link of their own | Get the user to type into the attacker's machine | A link never replaces a stored pin, and a known name with a new fingerprint is warned about (5.5) | A first pairing pins whatever host the link names. The user has to know they made the link |
 | Revoked or never-paired device | Connect | Host refuses the key. A paired but unverified key gets `pending` and no API frames (4.5) | It can use up connection attempts, which are limited |
 | Stolen unlocked device | Act with that device's role | Revoke. Grants need the passkey's user check again (6.4) | Anything done before the revoke. An Owner device can open a shell, and from a shell it can grant without re-confirmation |
+| Web host that serves a changed service worker | Keep code running in the browser after the page is closed | Nothing in this protocol | See 8.7. It can show notifications with any text and, if it adds a fetch handler, answer the origin's requests |
 | Script injected into the client origin | Use or copy browser keys | Strict content security policy, no third-party script. The Ed25519 key cannot be exported | If it runs, it can use the keys while the page is open and can copy the ML-DSA seed. A copy without the Ed25519 key cannot connect from elsewhere |
 | Any process of the host's user, Claude included | Read host keys and `host.json`, call the local API, run `remote pair` and `remote verify`, edit state files while the host is stopped | Speed bumps only (6.5). Accepted for the first version | Such a process can give itself lasting remote access. Commands and notices record it, but the same process can edit those records |
 | Watch device | Get more than it was given by reading files or terminal output | The files and git methods refuse the state directory (6.6); `remote pair` will not print into an IDE terminal (5.1) | Anything else a project or terminal shows |
@@ -54,7 +55,7 @@ Whoever serves the web client can change it, and a changed client can do anythin
 
 The safety code does not protect against hostile delivered code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the user the safety code of those keys, which matches what the host shows.
 
-Required: no third-party script, the content security policy in 8.7, no service worker (push may change this, 8.7), no long caching, and published reproducible build hashes. Any text that says traffic is sealed must carry both sentences:
+Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes. Any text that says traffic is sealed must carry both sentences:
 
 > Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.
 
@@ -72,7 +73,7 @@ Browsers accept `TLS_CHACHA20_POLY1305_SHA256` only. Go's AES in WebAssembly is 
 - Hiding who talks to whom, or when. Records are padded to 1 024 bytes (4.3), which hides small sizes but not timing or volume.
 - Availability against the relay.
 - Constant-time behaviour in WebAssembly. Go does not promise it there. The G1 reviewer is asked to judge the exposure to timing from other pages or processes on the device.
-- Push notifications, which cannot be post-quantum and carry no project, command or session text.
+- Push notifications, which cannot be post-quantum. They have no content at all (8.8). The push service and the relay learn when a device was notified.
 - Independent assurance. The reviews are internal.
 
 ## 3. Identities
@@ -325,7 +326,7 @@ The link in the mockup (`/pair#8K2M-QH7D`) is a sample and is too short to carry
 
 The host's device list is the only authority. The relay cannot add a device: a route (8.4) lets bytes reach the host and nothing more.
 
-Each entry in `devices.json` holds: id, name, role, both public keys, the passkey if any, `addedAt`, `expiresAt` (while pending), `verifiedAt`, `firstSeen` (first time it reached `ready`), `lastSeen`, `roleRaisedAt`, `addedBy` and `verifiedBy` (`shell` or a device id), the relay route id and the SHA-384 of the route token. The token itself is not kept: `PUT /host/routes` (8.4) needs only the hash. The file also holds the notices (6.5).
+Each entry in `devices.json` holds: id, name, role, both public keys, the passkey if any, `addedAt`, `expiresAt` (while pending), `verifiedAt`, `firstSeen` (first time it reached `ready`), `lastSeen`, `roleRaisedAt`, `addedBy` and `verifiedBy` (`shell` or a device id), the relay route id and the SHA-384 of the route token, and the push subscription if the device has one (8.8). The token itself is not kept: `PUT /host/routes` (8.4) needs only the hash. The file also holds the notices (6.5).
 
 The running host is the only writer. It reads the file once at start, keeps the list in memory and writes it atomically after each change. An edit made by anything else while it runs is ignored and overwritten, so removing a line by hand revokes nothing. The `remote` commands make their changes through the host's local API, with the token in `host.json`. With no host running, a command takes `host.lock` for the whole of its read and write. `remote pair` needs a running host. If the list cannot be read or parsed, the host refuses every remote device and does not overwrite it.
 
@@ -501,9 +502,32 @@ Strict-Transport-Security: max-age=31536000
 Cache-Control: no-cache
 ```
 
-In 1b the client registers no service worker, and nothing is used from cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
+The client keeps nothing in a cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
 
-Open question for milestone 2: push notifications need a service worker. A push-only one, with no fetch handler and no cache, is the candidate, and it has to be judged against delivered code, since a hostile worker stays registered after the page closes. Revoking a device deletes its push subscription (6.3). Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` allows inline styles because the editor and terminal libraries set them at run time.
+**The service worker.** Push notifications need one, and it is delivered code that outlives a page load. It stays registered after every page of the origin is closed, the browser runs it when a push arrives, and a new version served by the web host replaces it without the user opening the client. A hostile web host could therefore leave code in the browser that keeps running there after the user has stopped using the client, and a worker with a fetch handler could go on answering the origin's requests from its own cache after the host was repaired.
+
+The worker delivered here (`sw.js`) is limited to this:
+
+- Handlers for `install`, `push` and `notificationclick`. No fetch handler, no cache, no storage and no imported script. A test reads the file for this.
+- `push` shows the title "Flockdeck" and the body "Something needs you", and reads nothing the push carries.
+- It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
+
+These describe the file we ship. They do not bind whoever serves it, so any text about sealed traffic keeps both sentences of "Delivered code". Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
+
+Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` allows inline styles because the editor and terminal libraries set them at run time.
+
+### 8.8 Push notifications
+
+| Call | By | Does |
+|---|---|---|
+| `GET /host/push` | host | `{"vapidPublicKey":"..."}`, or 404 `no_push` from a relay without VAPID keys |
+| `POST /host/push` `{"endpoint":"..."}` | host | Posts one push with an empty body to that endpoint, signed with the relay's VAPID key. Answers `{"gone":true}` when the subscription no longer exists |
+
+The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
+
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off.
+
+The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 
 ## 9. Tests this requires
 
@@ -550,6 +574,8 @@ Grants (milestone 2): no re-confirmation; nonce reused, expired, from another co
 Client (task R6): a link does not replace a stored pin; the same-name warning; the Ed25519 key is not extractable; the route token is stored only encrypted; an ALPN refusal deletes nothing; a passkey is enrolled at pairing; "It does not match" after `verified` shows the revoke instruction.
 
 A test vector for the fingerprint, the safety code, the binding message and the grant message is checked by both the native and WebAssembly builds.
+
+Push (task H5): the relay is given an endpoint and nothing else; the post it makes is empty; a revoke removes the subscription from `devices.json`; a gone subscription is dropped; the service worker has no fetch handler or cache and shows the fixed text.
 
 Relay and hosting (task R3): the end-to-end test inspects the bytes the relay saw and finds no plaintext; each limit in 8.6; a replaced route set closes streams; a wrong `Origin` is refused; the client's response headers are those in 8.7.
 

@@ -89,12 +89,15 @@ func TestRoles(t *testing.T) {
 	}
 }
 
-// Only the methods that read are open to a watch connection.
+// Only the methods that read are open to a watch connection, and the push
+// methods, with which it changes its own notifications and nothing else
+// (the host checks whose).
 func TestMethodTable(t *testing.T) {
 	watch := map[string]bool{
 		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.search": true, "files.names": true,
 		"term.attach": true, "term.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
 		"checks.get": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
+		"push.status": true, "push.subscribe": true, "push.unsubscribe": true, "push.set": true, "push.test": true,
 	}
 	seen := map[string]bool{}
 	for _, m := range proto.Methods {

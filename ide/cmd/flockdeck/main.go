@@ -18,6 +18,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
@@ -131,10 +132,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
+	pushes := push.New(devices, logger)
+	push.Register(host, pushes)
 	sessions, err := claude.New(claude.Options{
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
-		Broadcast: host.Broadcast, Log: logger,
+		Log:       logger,
+		Broadcast: func(event string, data any) { host.Broadcast(event, data); pushes.Observe(event, data) },
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)
@@ -145,7 +149,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mux.Handle(claude.HookPath, sessions)
 	mux.Handle(proto.WSPath, host)
 	mux.Handle("/", webui.Handler())
-	defer serveRemote(ctx, dir, devices, host, mux, terms, logger)()
+	defer serveRemote(ctx, dir, devices, host, mux, terms, pushes, logger)()
 	srv := &http.Server{
 		Handler:           api.RequireLoopback(mux),
 		ReadHeaderTimeout: 10 * time.Second,

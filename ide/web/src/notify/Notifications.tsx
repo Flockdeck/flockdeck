@@ -1,8 +1,8 @@
-// set-notify, without push to devices: that needs a service worker, which is
-// not decided.
+// set-notify.
 import { useState } from "preact/hooks";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Button, Dialog, Switch } from "../controls/index.ts";
+import { PushDevices } from "./PushDevices.tsx";
 
 const cannot = "This browser cannot show notifications from this page.";
 
@@ -32,6 +32,7 @@ export function NotificationSettings() {
       {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
       {said && <p role="status">{said}</p>}
       <p class="muted">A notification says only that something needs you. It reaches this browser only while Flockdeck is open in it.</p>
+      <PushDevices />
     </>
   );
 }

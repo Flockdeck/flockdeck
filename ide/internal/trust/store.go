@@ -81,6 +81,7 @@ type device struct {
 	VerifiedBy   string     `json:"verifiedBy,omitempty"`
 	RouteID      string     `json:"routeId"`
 	RouteHash    string     `json:"routeHash"`
+	Push         *PushSub   `json:"push,omitempty"` // goes with the entry on revoke
 }
 
 func (d *device) verified() bool { return !d.VerifiedAt.IsZero() }

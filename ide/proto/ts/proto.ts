@@ -299,8 +299,36 @@ export interface ProjectParams {
   projectId: string;
 }
 
+export interface PushDevice {
+  id: string;
+  name: string;
+  kinds: PushKinds;
+}
+
+export interface PushKinds {
+  waiting: boolean;
+  finished: boolean;
+  error: boolean;
+}
+
 export interface PushParams extends CheckoutParams {
   confirm?: string;
+}
+
+export interface PushSetParams {
+  id: string;
+  kinds: PushKinds;
+}
+
+export interface PushStatus {
+  key: string;
+  self: string;
+  devices: PushDevice[];
+}
+
+export interface PushSubscribeParams {
+  endpoint: string;
+  kinds: PushKinds;
 }
 
 export interface ReadResult {
@@ -573,6 +601,11 @@ export interface Methods {
   "devices.grantChallenge": { params: GrantChallengeParams; result: GrantChallenge };
   "devices.audit": { params: AuditParams; result: AuditList };
   "devices.auditDownload": { params: Empty; result: StreamResult };
+  "push.status": { params: Empty; result: PushStatus };
+  "push.subscribe": { params: PushSubscribeParams; result: Empty };
+  "push.unsubscribe": { params: Empty; result: Empty };
+  "push.set": { params: PushSetParams; result: Empty };
+  "push.test": { params: IDParams; result: Empty };
   "settings.get": { params: unknown; result: unknown };
   "settings.set": { params: unknown; result: unknown };
   "keys.list": { params: unknown; result: unknown };
@@ -673,6 +706,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.grantChallenge": "owner",
   "devices.audit": "owner",
   "devices.auditDownload": "owner",
+  "push.status": "watch",
+  "push.subscribe": "watch",
+  "push.unsubscribe": "watch",
+  "push.set": "watch",
+  "push.test": "watch",
   "settings.get": "owner",
   "settings.set": "owner",
   "keys.list": "owner",
