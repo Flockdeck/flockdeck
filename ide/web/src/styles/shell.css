@@ -104,7 +104,7 @@ p {
   min-width: 240px;
   height: 26px;
   padding: 0 var(--s-10);
-  border: 1px solid var(--ctl);
+  border: 1px solid var(--ln);
   border-radius: var(--r);
   background: var(--ed);
   color: var(--mu);
@@ -281,9 +281,26 @@ p {
 .session-line {
   display: flex;
   align-items: center;
-  gap: var(--s-8);
-  min-height: var(--target);
+  gap: var(--s-12);
+  height: var(--target);
   min-width: 0;
+  white-space: nowrap;
+}
+.session-line + .session-line {
+  height: 23px;
+  font-size: var(--fs-label);
+}
+.session-state,
+.session-usage {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-usage {
+  font-size: var(--fs-label);
+}
+.session-line .btn {
+  flex: none;
 }
 .term {
   display: flex;
@@ -337,8 +354,16 @@ p {
   overflow: hidden;
   background: var(--pn);
   border-top: 1px solid var(--ln);
+  color: var(--mu);
   font-size: var(--fs-2);
   white-space: nowrap;
+}
+button.status-item {
+  color: var(--mu);
+}
+button.status-item.is-waiting,
+button.status-item.is-bad {
+  font-weight: 700;
 }
 .status-item {
   height: var(--h-status);
@@ -582,6 +607,74 @@ button.status-item.is-bad {
 .card .btn {
   margin-top: var(--s-6);
 }
+.card-waiting .card-waiting .btn,
+.card-waiting > .btn:first-of-type {
+  background: var(--on-y);
+  color: #ffffff;
+}
+.card-waiting > .btn + .btn {
+  background: transparent;
+  color: var(--on-y);
+}
+.card > b,
+.card > span,
+.card > div {
+  display: block;
+}
+.card > .actions {
+  display: flex;
+}
+.card > .needs-line {
+  margin-top: var(--s-6);
+}
+.card:not(.card-waiting) > .needs-line {
+  color: var(--mu);
+}
+.card:not(.card-waiting) > .btn {
+  display: flex;
+  width: max-content;
+}
+.card-waiting > .btn {
+  display: flex;
+  width: max-content;
+}
+.needs-note {
+  padding: var(--s-4) var(--s-10);
+}
+.tool-bar-start {
+  align-items: flex-start;
+}
+.tool-foot-ruled {
+  border-top: 1px solid var(--ln);
+}
+.tool-foot-ruled .btn {
+  justify-content: center;
+}
+.session-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  column-gap: var(--s-8);
+}
+.session-row > .dot {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+}
+.session-row > .list-title,
+.session-row > .list-line {
+  grid-column: 2;
+}
+.facts-ruled {
+  gap: 0;
+}
+.facts-ruled dt,
+.facts-ruled dd {
+  padding: var(--s-6) 0;
+  border-bottom: 1px solid var(--ln);
+}
+.facts-ruled dt {
+  padding-right: var(--s-12);
+}
 
 .diff-rows {
   flex: 1;
@@ -663,6 +756,29 @@ button.status-item.is-bad {
   align-items: center;
   gap: var(--s-12);
 }
+.command-chips .seg {
+  gap: var(--s-6);
+  border: 0;
+}
+.command-chips .seg button {
+  border: 1px solid var(--ln);
+  border-radius: var(--r);
+}
+.command-chips .seg [aria-pressed="true"] {
+  border-color: var(--bl);
+}
+.command-find {
+  padding: var(--s-8) var(--s-4) var(--s-2);
+  border-top: 1px solid var(--ln);
+  font-weight: 700;
+}
+.command-find .input {
+  flex: 0 1 180px;
+  font-weight: 400;
+}
+.command-find .muted {
+  font-weight: 400;
+}
 .command-results {
   min-height: 0;
   max-height: 260px;
@@ -674,12 +790,17 @@ button.status-item.is-bad {
   gap: var(--s-8);
   align-items: center;
   width: 100%;
-  height: 26px;
-  padding: 0 var(--s-6);
+  height: 30px;
+  flex: none;
+  padding: 0 var(--s-8);
   border: 0;
+  border-radius: var(--r);
   background: transparent;
   text-align: left;
   cursor: pointer;
+}
+.command-row > :last-child {
+  font-size: var(--fs-label);
 }
 .command-row:hover {
   background: var(--hov);
@@ -839,7 +960,71 @@ button.status-item.is-offscreen {
   background: var(--hov);
 }
 .signin-help { padding: 16px 20px; max-width: 48em; overflow: auto; }
-/* The branch has its own line above the buttons. */
-.changes-git > .grow {
-  flex-basis: 100%;
+
+
+.tree-type {
+  flex: none;
+  width: 14px;
+  color: var(--mu);
+  font-size: var(--fs-min);
+  font-weight: 700;
+}
+.tree-row.is-selected .tree-type {
+  color: var(--mu-sel);
+}
+
+/* The dock's tabs are underlined, not boxed. */
+.dock-head .tab {
+  border-top: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-size: var(--fs-2);
+}
+.dock-head .tab-focused {
+  border-bottom-color: var(--bl);
+}
+.dock-head h2 {
+  font-size: var(--fs-body);
+}
+
+/* Code starts 46 px in, as drawn. */
+.editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 36px;
+}
+
+/* d-new */
+.role-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+.role-row > .field {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 320px);
+  flex: 0 1 452px;
+  gap: var(--s-12);
+  align-items: center;
+}
+.role-row > .field > .field-label {
+  color: var(--mu);
+  font-weight: 400;
+}
+.new-session .hint {
+  font-size: var(--fs-label);
+}
+.new-session > .field > .runs {
+  max-width: 640px;
+  padding: var(--s-4) var(--s-8);
+}
+
+/* d-changes */
+.changes-list {
+  flex: 0 1 auto;
+}
+.tool-foot.commit,
+.tool-foot.changes-git {
+  border-top: 1px solid var(--ln);
+}
+.tool-foot.commit textarea {
+  min-height: 26px;
 }

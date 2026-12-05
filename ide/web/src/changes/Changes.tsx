@@ -9,7 +9,8 @@ import type { Tab } from "../app/layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { revertText, sideBySide, type Cell } from "./diff.ts";
 
-import { shared, sharedText } from "../trees/model.ts";
+import { shared } from "../trees/model.ts";
+import { checkoutName } from "../sessions/model.ts";
 
 export function ChangesTool() {
   const app = useApp();
@@ -85,14 +86,13 @@ export function ChangesTool() {
   return (
     <>
       {header}
-      <div class="tool-body">
+      <div class="tool-body changes-list">
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
-          <Card tone="waiting" key={s.checkout}>
-            <b>Overlap: {s.files.join(", ")}</b>
-            <span>{sharedText(s)}</span>
-            <Button small onClick={() => app.open({ kind: "trees" })}>
-              Worktrees
-            </Button>
+          <Card key={s.checkout}>
+            <b class="is-waiting">Overlap: {s.files.map((f) => f.split("/").pop()).join(", ")}</b>
+            <span>
+              {s.sessions.length === 2 ? "Two" : s.sessions.length} sessions edited {s.files.length === 1 ? "it" : "them"} in {checkoutName(s)}.
+            </span>
           </Card>
         ))}
         {pushRejected && (
@@ -153,7 +153,7 @@ export function ChangesTool() {
       <div class="tool-foot commit">
         <textarea
           class="input"
-          rows={3}
+          rows={1}
           aria-label="Commit message"
           placeholder="Commit message"
           value={message}
@@ -181,21 +181,21 @@ export function ChangesTool() {
           >
             {`Commit ${checked.length}`}
           </Button>
+          <Button onClick={() => app.open({ kind: "review", checkout })}>Review</Button>
         </div>
-        <div class="actions changes-git">
-          <span class="muted grow">
-            {branch} {position}
-          </span>
-          <Button small onClick={() => app.open({ kind: "review", checkout })}>
-            Review
-          </Button>
-          <Button small disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
+      </div>
+      <div class="tool-foot changes-git">
+        <span>
+          <b>{branch}</b> <b class="muted">{position}</b>
+        </span>
+        <div class="actions">
+          <Button disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
             Fetch
           </Button>
-          <Button small disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
+          <Button disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
             Pull
           </Button>
-          <Button small disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => void app.git("push")}>
+          <Button disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => void app.git("push")}>
             Push
           </Button>
         </div>
@@ -238,7 +238,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   return (
     <div class="diff">
       <div class="crumbs">
-        <span>{tab.path}: uncommitted change. Left: HEAD. Right: on disk.</span>
+        <span title={tab.path}>Uncommitted change. Left: HEAD. Right: on disk.</span>
         <span class="grow" />
         <Button small variant="link" onClick={() => app.openFile(tab.path)}>
           Open file

@@ -1,21 +1,53 @@
+.team {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-height: 0;
+  overflow: auto;
+}
+.team-graph {
+  flex: 3 1 420px;
+}
+.team-side {
+  flex: 2 1 380px;
+  border-left: 1px solid var(--ln);
+}
+.team-start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+.team-start .field-label {
+  font-weight: 400;
+  color: var(--mu);
+}
 .team-node {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--s-10);
   min-width: 230px;
-  padding: 6px 10px;
-  margin-top: 4px;
+  padding: var(--s-6) var(--s-12);
+  margin-top: var(--s-8);
   border: 1px solid var(--ln);
-  border-radius: 6px;
+  border-radius: var(--r-stripe);
   background: var(--pn);
   color: var(--tx);
   text-align: left;
-  font: inherit;
+  cursor: pointer;
 }
-
+.team-node > span {
+  display: flex;
+  flex-direction: column;
+}
 .team-branch {
-  padding-left: 42px;
-  border-left: 2px solid var(--ln);
+  margin-left: 20px;
+  padding-left: 22px;
+  border-left: 2px solid var(--sel);
 }
-
+.team-line {
+  min-height: 28px;
+  padding-right: var(--s-8);
+}
 .team-result {
   max-width: 720px;
 }

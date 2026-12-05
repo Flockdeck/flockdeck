@@ -4,7 +4,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer
+  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -58,6 +58,7 @@ export class FakeHost {
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "" };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
+  audit: AuditEntry[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
   #shells = new Map<string, string>(); // shell id -> project id
   changes = new Map<string, Change[]>();
@@ -448,6 +449,8 @@ export class FakeHost {
         return { current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase: "idle", working: 1, open: 3, local: true };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
+      case "devices.audit":
+        return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
       case "host.logs":
         return { lines: this.log };
       case "settings.get":

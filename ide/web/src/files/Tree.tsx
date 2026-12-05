@@ -14,6 +14,9 @@ import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
 
+// The two letter tag of a script file, as in the mockup.
+const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
+
 type Edit = { kind: "file" | "dir"; dir: string } | { kind: "rename"; path: string };
 
 function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone: (name?: string) => Promise<string | undefined> }) {
@@ -54,7 +57,7 @@ function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone
 
 export function FileTree() {
   const app = useApp();
-  const { projectId, checkout, treeTick, status } = useAppState();
+  const { projectId, checkout, treeTick, status, projects = [] } = useAppState();
   useStore(app.buffers.store);
   const [open, setOpen] = useState<Set<string>>(new Set([""]));
   const [dirs, setDirs] = useState<Record<string, Entry[] | { error: string }>>({});
@@ -231,6 +234,11 @@ export function FileTree() {
                   <span class="twist" aria-hidden="true">
                     {isDir ? (expanded ? "▾" : "▸") : ""}
                   </span>
+                  {!isDir && (
+                    <span class="tree-type" aria-hidden="true">
+                      {tag(entry.name)}
+                    </span>
+                  )}
                   <span class={mark ? "tree-name changed" : "tree-name"}>
                     {entry.name}
                     {buffer && isDirty(buffer) ? " •" : ""}
@@ -262,6 +270,16 @@ export function FileTree() {
           <span class="tree-name">{project.name}</span>
         </TreeRow>
         {open.has("") && rows("", 1)}
+        {projects
+          .filter((p) => p.id !== project.id)
+          .map((p) => (
+            <TreeRow key={p.id} depth={0} expanded={false} onClick={() => app.switchProject(p.id)}>
+              <span class="twist" aria-hidden="true">
+                ▸
+              </span>
+              <span class="tree-name">{p.name}</span>
+            </TreeRow>
+          ))}
       </div>
       {menu.node}
     </>

@@ -165,15 +165,15 @@ export function NewSession(p: { checkout?: string | undefined }) {
               { value: "shared", label: `${app.project?.name} (shared)` },
             ]}
           />
-          <span class="muted">
+          <span class="muted hint">
             {where === "worktree" ? "Its own branch and files, so agents do not overwrite each other." : "Works in the folder you have open."}
           </span>
         </div>
       )}
       {worktree && <Input label="Branch" value={branch} onInput={setBranch} error={branch ? bad : undefined} />}
       <Input label="Name" value={name} onInput={setName} />
-      <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
-      <div class="actions">
+      <div class="role-row">
+        <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
         <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
           Edit roles
         </Button>
@@ -215,6 +215,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         <button type="submit" class="btn btn-primary" disabled={starting || why !== undefined}>
           {starting ? "Starting..." : "Start session"}
         </button>
+        <Button onClick={() => app.open({ kind: "team" })}>Start a team instead</Button>
         {why && <span class="muted">{why}</span>}
       </div>
     </form>

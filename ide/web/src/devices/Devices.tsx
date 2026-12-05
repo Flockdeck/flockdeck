@@ -204,62 +204,96 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
 }
 
 export function Devices({ onClose }: { onClose: () => void }) {
-  const app = useApp();
   const devs = useDevices();
-  const { list, devices, error, owner } = devs;
   const [asked, setAsked] = useState<Asked>();
 
   if (asked) return <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />;
 
   return (
     <Dialog key="list" title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
-      <div class="devices">
-        <div class="muted">
-          You can also run <code>flockdeck remote pair</code> on {app.machine}.
-        </div>
-        {owner && <Button onClick={() => setAsked({ kind: "link" })}>Pair a device</Button>}
-        {error && <Banner tone="error" title={error} />}
-        <AfterRevoke devs={devs} onRevoke={(device) => setAsked({ kind: "revoke", device })} />
-        {!list ? (
-          !error && <Placeholder>Loading...</Placeholder>
-        ) : devices.length === 0 ? (
-          <Placeholder>No paired devices</Placeholder>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Device</th>
-                <th>Role</th>
-                <th>Verified</th>
-                <th>Added by</th>
-                <th>Last seen</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {devices.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    {deviceName(d)}
-                    {d.id === list.self && <span class="muted"> (this device)</span>}
-                  </td>
-                  <td>{d.role === "owner" ? "Owner" : "Watch"}</td>
-                  <td>{d.pending ? "no" : "yes"}</td>
-                  <td>{who(d.addedBy, devices)}</td>
-                  <td>{d.connected ? "now" : when(d.lastSeen)}</td>
-                  <td class="devices-actions">
-                    <Button small onClick={() => setAsked({ kind: "code", device: d })}>
-                      Safety code
-                    </Button>
-                    {owner && <DeviceActions device={d} onAsk={setAsked} />}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <DeviceTable devs={devs} onAsk={setAsked} />
     </Dialog>
+  );
+}
+
+/** The Devices page of settings (set-devices): the same list, in the page. */
+export function DevicesPage() {
+  const devs = useDevices();
+  const [asked, setAsked] = useState<Asked>();
+  return (
+    <>
+      <DeviceTable devs={devs} onAsk={setAsked} />
+      {asked && <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />}
+    </>
+  );
+}
+
+function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void }) {
+  const app = useApp();
+  const { list, devices, error, owner } = devs;
+  return (
+    <div class="devices">
+      <div class="actions">
+        {owner && (
+          <Button variant="primary" onClick={() => onAsk({ kind: "link" })}>
+            Pair a device
+          </Button>
+        )}
+        <span class="muted">
+          {owner ? "Shows a one-time link and QR code. " : ""}You can also run <code>flockdeck remote pair</code> on {app.machine}.
+        </span>
+      </div>
+      {error && <Banner tone="error" title={error} />}
+      <AfterRevoke devs={devs} onRevoke={(device) => onAsk({ kind: "revoke", device })} />
+      {!list ? (
+        !error && <Placeholder>Loading...</Placeholder>
+      ) : devices.length === 0 ? (
+        <Placeholder>No paired devices</Placeholder>
+      ) : (
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>Role</th>
+              <th>Verified</th>
+              <th>Added by</th>
+              <th>Last seen</th>
+              <th>
+                <span class="sr">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {devices.map((d) => (
+              <tr key={d.id}>
+                <td>
+                  {deviceName(d)}
+                  {d.id === list.self && <span class="muted"> (this device)</span>}
+                </td>
+                <td>{d.role === "owner" ? "Owner" : "Watch"}</td>
+                <td>
+                  {d.pending ? (
+                    <span class="is-waiting">no</span>
+                  ) : (
+                    <>
+                      <span class="dot dot-finished" aria-hidden="true" /> yes
+                    </>
+                  )}
+                </td>
+                <td>{who(d.addedBy, devices)}</td>
+                <td>{d.connected ? "now" : when(d.lastSeen)}</td>
+                <td class="devices-actions">
+                  <Button small onClick={() => onAsk({ kind: "code", device: d })}>
+                    Safety code
+                  </Button>
+                  {owner && <DeviceActions device={d} onAsk={onAsk} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 

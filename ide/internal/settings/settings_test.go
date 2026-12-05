@@ -27,7 +27,7 @@ func TestSettingsSurviveARestartAndKeepTheProjects(t *testing.T) {
 	if _, err := p.Open(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	accent := "#3cc3b0"
+	accent := "#56c2a8"
 	keys := map[string]string{"waitingNext": "Alt+KeyN"}
 	if _, err := s.Set(proto.SettingsPatch{Accent: &accent, Shortcuts: &keys}); err != nil {
 		t.Fatal(err)

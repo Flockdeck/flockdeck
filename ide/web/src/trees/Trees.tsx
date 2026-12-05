@@ -1,7 +1,7 @@
 // Worktrees and overlap (d-trees).
 import { useEffect, useState } from "preact/hooks";
 import type { Overlap, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
-import { Button, Card, Input, Placeholder } from "../controls/index.ts";
+import { Button, Card, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
@@ -83,7 +83,14 @@ export function Trees() {
     });
 
   const problem = branch ? branchError(branch, list.worktrees.map((w) => w.branch)) : undefined;
-  const between = (o: Overlap) => `${nameOf(o.a)} and ${nameOf(o.b)}`;
+  // What a row shares with another working tree, in the words of d-trees.
+  const overlapText = (o: Overlap, path: string) => {
+    const other = nameOf(o.a === path ? o.b : o.a);
+    const files = o.conflicts ?? o.files;
+    const what = files.length === 1 ? files[0]!.split("/").pop() : `${files.length} files`;
+    return o.conflicts ? `will conflict with ${other} in ${what}` : `${what} shared with ${other}`;
+  };
+  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map((f) => f.split("/").pop()) ?? [];
 
   return (
     <div class="page">
@@ -122,19 +129,18 @@ export function Trees() {
               <tr key={w.path}>
                 <td title={w.path}>{checkoutName({ checkout: w.path })}</td>
                 <td>{w.branch}</td>
-                <td>{here(w).map((s) => s.name).join(", ") || "none"}</td>
+                <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
                 <td>{stateText(w)}</td>
-                <td>
-                  {mine.length === 0
-                    ? "none"
-                    : mine.map((o) => (
-                        <div key={o.a + o.b} class={o.conflicts ? "is-bad" : undefined} title={o.files.join("\n")}>
-                          {o.conflicts ? `${o.conflicts.length} conflicting` : `${o.files.length} shared`} with {nameOf(o.a === w.path ? o.b : o.a)}
-                        </div>
-                      ))}
+                <td class="is-waiting">
+                  {sharedIn(w.path).length > 0 && <div>{sharedIn(w.path).join(", ")} shared</div>}
+                  {mine.map((o) => (
+                    <div key={o.a + o.b} title={o.files.join("\n")}>
+                      {overlapText(o, w.path)}
+                    </div>
+                  ))}
                 </td>
                 <td class="table-actions">
-                  {!w.prunable && (
+                  {!w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0) && (
                     <Button
                       small
                       disabledReason={why}
@@ -154,14 +160,15 @@ export function Trees() {
           })}
         </tbody>
       </table>
-      {list.overlaps.map((o) => (
-        <p class="muted" key={o.a + o.b}>
-          {between(o)}: {o.files.join(", ")}
-          {o.conflicts && ` (would conflict: ${o.conflicts.join(", ")})`}
-        </p>
-      ))}
       <div class="actions">
-        <Input label="New branch name" value={branch} onInput={setBranch} error={problem} />
+        <input
+          class="input"
+          aria-label="New branch name"
+          placeholder="New branch name"
+          aria-invalid={problem ? true : undefined}
+          value={branch}
+          onInput={(e) => setBranch(e.currentTarget.value)}
+        />
         <Button
           disabledReason={why ?? (creating ? "Creating..." : !branch ? "Name the branch" : problem)}
           onClick={() => void create()}
@@ -174,6 +181,7 @@ export function Trees() {
           </Button>
         )}
       </div>
+      {problem && <div class="field-error">{problem}</div>}
       {error && (
         <div class="field-error" role="alert">
           {error}
