@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createNav, tabs } from "../src/phone/app/nav.ts";
 import type { Session } from "../../proto/ts/proto.ts";
 import { roster } from "../src/phone/sessions/groups.ts";
+import { startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
 import { keyData, keys, sayData } from "../src/phone/term/keys.ts";
 
 test("the phone has five tabs and starts on Sessions", () => {
@@ -30,4 +31,12 @@ test("the key row sends what a keyboard sends", () => {
 test("said text is followed by Enter, and cannot end its own paste", () => {
   assert.deepEqual(sayData("hi", false), ["hi", "\r"]);
   assert.deepEqual(sayData("a\x1b[201~\nb", true), ["\x1b[200~a\rb\x1b[201~", "\r"]);
+});
+
+test("Start is held while a photo uploads", () => {
+  const ready = { readOnly: false, projectId: "p1", uploading: false, branchError: undefined };
+  assert.equal(startBlocked(ready), undefined);
+  assert.match(startBlocked({ ...ready, uploading: true })!, /upload/);
+  assert.ok(startBlocked({ ...ready, projectId: undefined }));
+  assert.equal(suggestBranch("The error on the checkout page is cut off!"), "the-error-on-the-checkout");
 });

@@ -6,6 +6,7 @@ import "./phone.css";
 import "@xterm/xterm/css/xterm.css";
 import "../sessions/sessions.css";
 import "../term/term.css";
+import "../start/start.css";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { useStore, type Store } from "../../app/store.ts";
@@ -14,6 +15,7 @@ import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { More } from "./More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { PhoneTerminal } from "../term/PhoneTerminal.tsx";
+import { Start } from "../start/Start.tsx";
 import { createNav, tabNames, tabs, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 
@@ -85,6 +87,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   else if (!everConnected) body = <Connecting />;
   else if (open) body = <PhoneTerminal key={open.id} session={open} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
+  else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "more") body = <More onFullIde={onFullIde} />;
   else body = <div class="phone-page muted">{tabNames[tab]}</div>;
 
