@@ -23,10 +23,6 @@
 .settings-keys > div { justify-content: space-between; padding: var(--s-4) 0; border-bottom: 1px solid var(--ln); }
 .settings-keys dd { margin: 0; }
 .settings-keys kbd { font-family: var(--mono); }
-@media (max-width: 800px) {
-  .settings { flex-direction: column; }
-  .settings-nav { flex: 0 0 auto; flex-direction: row; }
-}
 .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-8); margin: var(--s-8) 0; }
 .settings-body a { color: var(--lk); }
 .settings-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-12); }
@@ -73,3 +69,19 @@
 .settings-rows .facts dt, .settings-rows .facts dd { padding: var(--s-10) 0; border-bottom: 1px solid var(--ln); }
 .settings-rows .facts dt { color: var(--tx); font-weight: 700; }
 .settings-rows .facts dd { text-align: right; }
+
+/* Section 3: under 1100, or in a narrow group, the nav is a select. */
+.settings-wrap { display: flex; flex: 1; min-height: 0; container-type: inline-size; }
+.settings { flex: 1; min-width: 0; }
+.settings-pick { display: none; margin: var(--s-8) var(--s-12) 0; }
+@container (max-width: 640px) {
+  .settings { flex-direction: column; }
+  .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
+  .settings-nav { display: none; }
+  .settings-body { padding: var(--s-12); }
+}
+@media (max-width: 1099px) {
+  .settings { flex-direction: column; }
+  .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
+  .settings-nav { display: none; }
+}

@@ -1051,3 +1051,7 @@ button.status-item.is-offscreen {
 .first-open h1 {
   font-size: var(--fs-title);
 }
+
+.card > .merge-card {
+  display: flex;
+}
