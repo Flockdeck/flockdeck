@@ -132,6 +132,24 @@ type Device struct {
 	VerifiedAt string `json:"verifiedAt,omitempty"`
 	AddedBy    string `json:"addedBy"`
 	LastSeen   string `json:"lastSeen,omitempty"`
+	Pending    bool   `json:"pending,omitempty"` // waiting to be verified
+	AddedAt    string `json:"addedAt"`
+	ExpiresAt  string `json:"expiresAt,omitempty"` // while pending
+	VerifiedBy string `json:"verifiedBy,omitempty"`
+	Connected  bool   `json:"connected,omitempty"`
+	// SafetyCode is eight groups of five digits, to compare again at any time.
+	SafetyCode []string `json:"safetyCode"`
+}
+
+// DeviceNotice records a new pending device, a verified one or a role raise.
+// Each client shows it until its user dismisses it there.
+type DeviceNotice struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"` // pending, verified or role
+	DeviceID string `json:"deviceId"`
+	Device   string `json:"device"` // its name then
+	By       string `json:"by"`     // "shell" or a device id
+	At       string `json:"at"`
 }
 
 // AuditEntry is one line of the audit log.
@@ -141,4 +159,5 @@ type AuditEntry struct {
 	Action   string `json:"action"`
 	Target   string `json:"target"`
 	Outcome  string `json:"outcome"`
+	Count    int    `json:"count,omitempty"` // repeats counted into this line
 }
