@@ -1,0 +1,113 @@
+// The phone companion (under 700 px): a header, one screen and five tabs. It
+// runs on the same controller as the desktop window.
+import type { ComponentChildren } from "preact";
+import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
+import "./phone.css";
+import { useApp, useAppState } from "../../app/ctx.ts";
+import { Dialogs, Toast } from "../../app/Overlays.tsx";
+import { useStore, type Store } from "../../app/store.ts";
+import { Button } from "../../controls/index.ts";
+import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
+import { More } from "./More.tsx";
+import { createNav, tabNames, tabs, type Nav } from "./nav.ts";
+import { Connecting, Unreachable } from "./Offline.tsx";
+
+export interface PhoneProps {
+  /** Leaves the companion for the desktop client. */
+  onFullIde: () => void;
+}
+
+export function PhoneShell({ onFullIde }: PhoneProps) {
+  const app = useApp();
+  const { conn, everConnected } = useAppState();
+  const nav = useMemo(createNav, []);
+  const { tab, screen } = useStore(nav);
+
+  useEffect(() => {
+    const onResize = () => app.resize(innerWidth);
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (app.buffers.dirty().length > 0) e.preventDefault();
+    };
+    addEventListener("resize", onResize);
+    addEventListener("beforeunload", onLeave);
+    return () => {
+      removeEventListener("resize", onResize);
+      removeEventListener("beforeunload", onLeave);
+    };
+  }, []);
+
+  // A retry in flight keeps the offline screen up.
+  const lost = useRef(false);
+  if (conn.status === "disconnected") lost.current = true;
+  else if (conn.status !== "connecting") lost.current = false;
+
+  if (conn.status === "unauthorized" || conn.status === "outdated") {
+    return (
+      <Frame nav={nav} title={app.machine}>
+        <div class="phone-page">
+          <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
+          <p>
+            {conn.status === "outdated" ? "The machine speaks a newer protocol." : "Open the new address Flockdeck printed on the machine."}
+          </p>
+          <Button variant="primary" onClick={() => location.reload()}>
+            Reload
+          </Button>
+        </div>
+      </Frame>
+    );
+  }
+
+  let body: ComponentChildren;
+  if (lost.current) body = <Unreachable />;
+  else if (!everConnected) body = <Connecting />;
+  else if (tab === "more") body = <More onFullIde={onFullIde} />;
+  else body = <div class="phone-page muted">{tabNames[tab]}</div>;
+
+  return (
+    <Frame nav={nav} title={everConnected && !lost.current ? (screen ? "" : tabNames[tab]) : app.machine} offline={lost.current}>
+      <ViewOnly />
+      {body}
+      <Dialogs />
+      <Toast />
+    </Frame>
+  );
+}
+
+/** The status line, the title, the screen and the tab bar. */
+export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; children: ComponentChildren }) {
+  const app = useApp();
+  const remote = useContext(RemoteContext);
+  const { tab, screen } = useStore(p.nav);
+  return (
+    <div class="phone">
+      <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
+        <span>{p.offline ? "offline" : remote ? "sealed" : "this network"}</span>
+        <span>{app.machine}</span>
+      </div>
+      <header class="phone-head">
+        {screen && (
+          <button type="button" class="phone-back" onClick={() => p.nav.set({ screen: undefined })}>
+            ‹ Back
+          </button>
+        )}
+        <h1>{p.title}</h1>
+      </header>
+      <main class="phone-body">{p.children}</main>
+      <nav class="phone-tabs" aria-label="Sections">
+        {tabs.map((t) => (
+          <button key={t} type="button" aria-current={t === tab ? "page" : undefined} onClick={() => p.nav.set({ tab: t, screen: undefined })}>
+            {tabNames[t]}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** The desktop window, or the companion on a narrow screen. */
+export function Adaptive(p: { desk: () => ComponentChildren }) {
+  const { width } = useAppState();
+  const [full, setFull] = useState(false);
+  // Chosen once on a narrow screen, the desktop client stays.
+  return width === "phone" && !full ? <PhoneShell onFullIde={() => setFull(true)} /> : <>{p.desk()}</>;
+}

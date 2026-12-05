@@ -5,6 +5,7 @@ import "../devices/devices.css";
 import { Controller } from "../app/controller.ts";
 import { App } from "../app/ctx.ts";
 import { Shell } from "../app/Shell.tsx";
+import { widthClass } from "../app/layout.ts";
 import { createStore, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input } from "../controls/index.ts";
 import { SafetyCode } from "../devices/Code.tsx";
@@ -15,6 +16,8 @@ import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
 import { parseFragment, parseLink, type PairLink } from "./link.ts";
 import { enrolPasskey } from "./passkey.ts";
+import { HomeScreenHint } from "../phone/pair/hint.tsx";
+import { Adaptive } from "../phone/app/PhoneShell.tsx";
 import { resumePairing, startPairing, type Pairing, type PairState } from "./pairing.ts";
 
 type Screen =
@@ -204,6 +207,7 @@ function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: st
           <Button onClick={() => void p.pairing.matches()}>It matches</Button>
           <Button onClick={() => void p.pairing.doesNotMatch()}>It does not match</Button>
         </div>,
+        <HomeScreenHint />,
       );
     case "waiting":
       return page(
@@ -284,11 +288,13 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
       </div>
     </main>
   );
-  if (!everConnected) return screen;
+  // On a phone the companion draws its own connecting and unreachable screens.
+  const plain = (is === undefined || is === "unreachable") && widthClass(innerWidth) === "phone";
+  if (!everConnected && !plain) return screen;
   return (
     <App.Provider value={live.app}>
       <RemoteContext.Provider value={{ leave, refused: is === "refused" }}>
-        <Shell />
+        <Adaptive desk={() => <Shell />} />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}
       </RemoteContext.Provider>

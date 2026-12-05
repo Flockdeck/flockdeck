@@ -11,6 +11,7 @@ import "./styles/shell.css";
 import { Controller } from "./app/controller.ts";
 import { App } from "./app/ctx.ts";
 import { Shell } from "./app/Shell.tsx";
+import { Adaptive } from "./phone/app/PhoneShell.tsx";
 import { createClient, type Connect } from "./net/client.ts";
 import { takeToken, webSocketConnect } from "./net/socket.ts";
 
@@ -37,7 +38,7 @@ if (relay) {
   });
   render(
     <App.Provider value={app}>
-      <Shell />
+      <Adaptive desk={() => <Shell />} />
     </App.Provider>,
     document.getElementById("app")!,
   );
