@@ -78,9 +78,9 @@ var Methods = []Method{
 
 	watch("team.tree", Empty{}, TeamState{}),
 	owner("team.results", IDParams{}, ResultList{}),
-	owner("team.roles.list", nil, nil),
-	owner("team.roles.save", nil, nil),
-	owner("team.roles.delete", nil, nil),
+	owner("team.roles.list", Empty{}, RoleList{}),
+	owner("team.roles.save", AgentRole{}, RoleList{}),
+	owner("team.roles.delete", IDParams{}, RoleList{}),
 	owner("team.approveSpawn", ApproveSpawnParams{}, Empty{}),
 	owner("team.setSpawnAsk", SpawnAskParams{}, Project{}),
 
@@ -138,7 +138,7 @@ var Events = []Event{
 }
 
 // Types are carried by no method or event, and clients still need them.
-var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AgentRole{}, AuditEntry{}}
+var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AuditEntry{}}
 
 // Enums lists the values of each string type, for the generated TypeScript.
 var Enums = []any{

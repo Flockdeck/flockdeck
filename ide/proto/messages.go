@@ -664,3 +664,8 @@ type ResolveParams struct {
 	Path string `json:"path"`
 	Take string `json:"take,omitempty"`
 }
+
+// RoleList answers the team.roles methods.
+type RoleList struct {
+	Roles []AgentRole `json:"roles"`
+}

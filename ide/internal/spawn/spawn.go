@@ -336,7 +336,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	if a.Role == "" {
 		a.Role = "worker"
 	}
-	role, ok := t.roles.Get(a.Role)
+	role, ok := t.roles.Find(a.Role)
 	if !ok {
 		return "", fmt.Errorf("there is no role %q", a.Role)
 	}
@@ -581,8 +581,27 @@ func (t *Team) Result(parentID, id string) (string, error) {
 	return report(c, proto.StateFinished), nil
 }
 
-// Register adds the team methods that are about helpers.
-func Register(srv *api.Server, t *Team) {
+// Register adds the team methods. record writes a change to the audit log.
+func Register(srv *api.Server, t *Team, record func(ctx context.Context, action, target string)) {
+	roles := func() proto.RoleList { return proto.RoleList{Roles: t.roles.List()} }
+	srv.Handle("team.roles.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.RoleList, error) {
+		return roles(), nil
+	}))
+	srv.Handle("team.roles.save", api.Func(func(ctx context.Context, _ *api.Conn, p proto.AgentRole) (proto.RoleList, error) {
+		if err := t.roles.Save(p); err != nil {
+			return proto.RoleList{}, err
+		}
+		record(ctx, "role_save", p.Name)
+		return roles(), nil
+	}))
+	srv.Handle("team.roles.delete", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.RoleList, error) {
+		r, _ := t.roles.Get(p.ID)
+		if err := t.roles.Delete(p.ID); err != nil {
+			return proto.RoleList{}, err
+		}
+		record(ctx, "role_delete", r.Name)
+		return roles(), nil
+	}))
 	srv.Handle("team.tree", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.TeamState, error) {
 		return t.Tree(), nil
 	}))

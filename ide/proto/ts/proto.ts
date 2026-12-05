@@ -463,6 +463,10 @@ export interface RevokeResult {
   notSaved?: boolean;
 }
 
+export interface RoleList {
+  roles: AgentRole[];
+}
+
 export interface SearchHit {
   path: string;
   line: number;
@@ -735,9 +739,9 @@ export interface Methods {
   "checks.output": { params: CheckOutputParams; result: CheckOutput };
   "team.tree": { params: Empty; result: TeamState };
   "team.results": { params: IDParams; result: ResultList };
-  "team.roles.list": { params: unknown; result: unknown };
-  "team.roles.save": { params: unknown; result: unknown };
-  "team.roles.delete": { params: unknown; result: unknown };
+  "team.roles.list": { params: Empty; result: RoleList };
+  "team.roles.save": { params: AgentRole; result: RoleList };
+  "team.roles.delete": { params: IDParams; result: RoleList };
   "team.approveSpawn": { params: ApproveSpawnParams; result: Empty };
   "team.setSpawnAsk": { params: SpawnAskParams; result: Project };
   "usage.get": { params: Empty; result: Usage };

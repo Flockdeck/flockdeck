@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -47,6 +47,7 @@ export class FakeHost {
   requests: PendingRequest[] = [];
   keys: Key[] = [];
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
+  roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
@@ -417,6 +418,17 @@ export class FakeHost {
         return {};
       case "checks.output":
         return { text: "ok\n", truncated: false };
+      case "team.roles.list":
+        return { roles: this.roles };
+      case "team.roles.save": {
+        if (this.roles.some((r) => r.id !== p.id && r.name === p.name)) throw new HostError("conflict", "a role has that name");
+        const saved = { ...p, id: p.id || "r" + this.#nextId++ };
+        this.roles = p.id ? this.roles.map((r) => (r.id === p.id ? saved : r)) : [...this.roles, saved];
+        return { roles: this.roles };
+      }
+      case "team.roles.delete":
+        this.roles = this.roles.filter((r) => r.id !== p.id);
+        return { roles: this.roles };
       case "team.tree":
         return this.team;
       case "team.approveSpawn":

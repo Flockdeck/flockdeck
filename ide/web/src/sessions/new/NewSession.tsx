@@ -1,7 +1,6 @@
-// d-new and x-new-errors: the form that starts a session. Role and "Start a
-// team instead" are milestone 4 and are not shown.
+// d-new and x-new-errors: the form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
+import type { AgentRole, SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { Banner, Button, Input, Segmented, Select, TextArea } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { closeTab, openTab } from "../../app/layout.ts";
@@ -31,6 +30,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [branches, setBranches] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
+  const [roleId, setRole] = useState("");
+  const [roles, setRoles] = useState<AgentRole[]>([]);
   const [mode, setMode] = useState("");
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState<{ name: string; path: string }[]>([]);
@@ -50,12 +51,21 @@ export function NewSession(p: { checkout?: string | undefined }) {
     );
   }, [projectId]);
 
+  useEffect(() => {
+    if (app.readOnly) return;
+    app.transport.call("team.roles.list", {}).then(
+      (r) => setRoles(r.roles),
+      () => setRoles([]),
+    );
+  }, []);
+
   const params = (): SessionStartParams => ({
     projectId: projectId!,
     checkout: p.checkout ?? checkout,
     name: name || undefined,
     prompt: prompt || undefined,
     model: model || undefined,
+    roleId: roleId || undefined,
     permissionMode: mode || undefined,
     newBranch: worktree ? branch : undefined,
     images: images.length ? images.map((i) => i.path) : undefined,
@@ -77,7 +87,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, name, prompt, model, mode, worktree, branch, images]);
+  }, [projectId, name, prompt, model, roleId, mode, worktree, branch, images]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.readOnly ? "Not available while read only" : bad;
@@ -157,6 +167,12 @@ export function NewSession(p: { checkout?: string | undefined }) {
       )}
       {worktree && <Input label="Branch" value={branch} onInput={setBranch} error={branch ? bad : undefined} />}
       <Input label="Name" value={name} onInput={setName} />
+      <Select label="Role" value={roleId} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
+      <div class="actions">
+        <Button small variant="link" onClick={() => app.open({ kind: "team" })}>
+          Edit roles
+        </Button>
+      </div>
       <Select label="Model" value={model} options={models} onInput={setModel} />
       <Select label="Permission mode" value={mode} options={modes} onInput={setMode} />
       <TextArea label="First message" value={prompt} onInput={setPrompt} />

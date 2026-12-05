@@ -257,3 +257,38 @@ func TestToolsOverMCP(t *testing.T) {
 		}
 	}
 }
+
+func TestRolesAreSavedAndDeleted(t *testing.T) {
+	dir := t.TempDir()
+	r, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Save(proto.AgentRole{Name: "Worker"}); err == nil {
+		t.Fatal("two roles with one name")
+	}
+	if err := r.Save(proto.AgentRole{Name: "x", Model: "--dangerously-skip-permissions"}); err == nil {
+		t.Fatal("a flag as a model")
+	}
+	if err := r.Save(proto.AgentRole{Name: "tester", Briefing: "Test.", Model: "haiku"}); err != nil {
+		t.Fatal(err)
+	}
+	x, ok := r.Find("Tester")
+	if !ok || x.ID == "" || x.MaySpawn {
+		t.Fatalf("%+v", x)
+	}
+	x.MaySpawn = true
+	if err := r.Save(x); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Delete("reviewer"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := again.Get(x.ID); !got.MaySpawn || len(again.List()) != 3 {
+		t.Fatalf("%+v", again.List())
+	}
+}

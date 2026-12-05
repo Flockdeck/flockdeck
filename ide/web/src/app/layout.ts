@@ -8,6 +8,7 @@ export type Tab =
   | { kind: "projects" }
   | { kind: "trees" }
   | { kind: "claude" }
+  | { kind: "team" }
   | { kind: "review"; checkout: string }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string }

@@ -25,6 +25,7 @@ import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
+import { TeamTab } from "../team/TeamTab.tsx";
 import { Review } from "../review/Review.tsx";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { ClaudeSettings } from "../settings/claude/ClaudeSettings.tsx";
@@ -90,6 +91,7 @@ function Toolbar() {
     ...projects.map((p) => ({ label: p.name, hint: p.id === projectId ? "open" : undefined, run: () => app.switchProject(p.id) })),
     { label: "Open folder...", run: () => app.open({ kind: "projects" }) },
     { label: "All projects", run: () => app.open({ kind: "projects" }) },
+    { label: "Team and roles...", run: () => app.open({ kind: "team" }) },
     { label: "Claude and API keys...", run: () => app.open({ kind: "claude" }) },
   ];
   const branchMenu = () =>
@@ -234,6 +236,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: baseOf(tab.path) + " conflict", conflict: true };
     case "claude":
       return { title: "Settings" };
+    case "team":
+      return { title: "Team" };
     case "review":
       return { title: "Review" };
   }
@@ -298,6 +302,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <Trees />;
     case "claude":
       return <ClaudeSettings />;
+    case "team":
+      return <TeamTab />;
     case "review":
       return <Review key={tabId(tab)} checkout={tab.checkout} />;
   }

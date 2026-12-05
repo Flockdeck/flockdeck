@@ -182,7 +182,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	claude.Register(host, sessions)
 	team.Bind(sessions)
-	spawn.Register(host, team)
+	spawn.Register(host, team, devices.Record)
 	host.Handle("team.setSpawnAsk", api.Func(func(_ context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
 		return projects.SetSpawnAsk(p.ProjectID, p.Ask)
 	}))
