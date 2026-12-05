@@ -473,3 +473,48 @@ type Usage struct {
 type UsageSetParams struct {
 	On bool `json:"on"`
 }
+
+// Worktree is one working tree of a project's repository. Dirty counts files
+// with uncommitted or untracked changes. Kept says why it cannot be removed,
+// and is empty when it can.
+type Worktree struct {
+	Path     string `json:"path"`
+	Branch   string `json:"branch"`
+	Main     bool   `json:"main,omitempty"`
+	Dirty    int    `json:"dirty,omitempty"`
+	Merged   bool   `json:"merged,omitempty"`
+	Prunable bool   `json:"prunable,omitempty"`
+	Kept     string `json:"kept,omitempty"`
+}
+
+// Overlap is two working trees whose work touches the same files. Conflicts are
+// those of Files git could not merge.
+type Overlap struct {
+	A         string   `json:"a"`
+	B         string   `json:"b"`
+	Files     []string `json:"files"`
+	Conflicts []string `json:"conflicts,omitempty"`
+}
+
+// WorktreeList answers vcs.worktrees.list.
+type WorktreeList struct {
+	Worktrees []Worktree `json:"worktrees"`
+	Overlaps  []Overlap  `json:"overlaps"`
+}
+
+// WorktreeCreateParams makes a working tree on a new branch.
+type WorktreeCreateParams struct {
+	ProjectID string `json:"projectId"`
+	Branch    string `json:"branch"`
+}
+
+// WorktreeRemoveParams removes a working tree that is clean and merged.
+type WorktreeRemoveParams struct {
+	ProjectID string `json:"projectId"`
+	Path      string `json:"path"`
+}
+
+// PruneResult is how many records of missing folders were dropped.
+type PruneResult struct {
+	Pruned int `json:"pruned"`
+}

@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal, type Usage,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal, type Usage, type Worktree,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -42,6 +42,7 @@ export class FakeHost {
   /** Files by project id and then path. A path ending in / is an empty folder. */
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
+  worktrees: Worktree[] = [{ path: "/work/orchard", branch: "main", main: true, kept: "the project folder" }];
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   devices: Device[] = [];
@@ -465,6 +466,21 @@ export class FakeHost {
       case "vcs.branches":
         if (this.notGit) throw new HostError("git", "fatal: not a git repository");
         return { current: this.branch, branches: this.branches };
+      case "vcs.worktrees.list":
+        return { worktrees: this.worktrees, overlaps: [] };
+      case "vcs.worktrees.create": {
+        const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true };
+        this.worktrees.push(w);
+        return w;
+      }
+      case "vcs.worktrees.remove":
+        this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
+        return {};
+      case "vcs.worktrees.prune": {
+        const before = this.worktrees.length;
+        this.worktrees = this.worktrees.filter((w) => !w.prunable);
+        return { pruned: before - this.worktrees.length };
+      }
       default:
         throw new HostError("unavailable", `${method} is not in the fake host`);
     }

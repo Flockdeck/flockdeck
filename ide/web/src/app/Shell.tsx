@@ -23,6 +23,8 @@ import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
+import { Trees } from "../trees/Trees.tsx";
+import { shared } from "../trees/model.ts";
 import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 
@@ -56,7 +58,8 @@ function useShortcuts() {
       else if (action.type === "save") {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
-      } else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
+      } else if (action.tool === "worktrees") app.open({ kind: "trees" });
+      else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
     };
     const onResize = () => app.resize(innerWidth);
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -88,6 +91,7 @@ function Toolbar() {
     git
       ? [
           { label: `${app.project?.name} (project folder)`, run: () => app.setCheckout("") },
+          { label: "Worktrees...", run: () => app.open({ kind: "trees" }) },
           // Other checkouts are the ones sessions work in. It never runs git checkout.
           ...[...new Set((app.state.sessions ?? []).filter((s) => s.projectId === projectId && s.checkout && s.checkout !== project?.root).map((s) => s.checkout))].map(
             (path) => ({ label: baseOf(path.replaceAll("\\", "/")), run: () => app.setCheckout(path) }),
@@ -146,6 +150,7 @@ function Stripe() {
         onClick={() => app.showTool("sessions")}
       />
       <StripeButton icon="changes" name="Changes" shortcut="Alt+3" active={tool === "changes"} onClick={() => app.showTool("changes")} />
+      <StripeButton icon="trees" name="Worktrees" shortcut="Alt+4" active={false} onClick={() => app.open({ kind: "trees" })} />
       <span class="grow" />
       <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen && projectId !== undefined} onClick={() => void app.toggleDock()} />
     </nav>
@@ -218,6 +223,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "New session" };
     case "projects":
       return { title: "Projects" };
+    case "trees":
+      return { title: "Worktrees" };
   }
 }
 
@@ -274,6 +281,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <NewSession checkout={tab.checkout} />;
     case "projects":
       return <ProjectsTab />;
+    case "trees":
+      return <Trees />;
   }
 }
 
@@ -390,6 +399,7 @@ function StatusBar() {
   }
   const queue = projectId ? waiting(sessions) : [];
   const offscreen = queue.find((s) => !app.visibleSessions().includes(s.id));
+  const overlaps = shared(sessions.filter((s) => s.projectId === projectId)).length;
   const working = sessions.filter((s) => s.state === "working").length;
   const conflicts = typeof status === "object" ? status.changes.filter((c) => c.conflict).length : 0;
   const small = width === "narrow" || width === "phone";
@@ -405,6 +415,11 @@ function StatusBar() {
       {queue.length > 0 && (
         <button type="button" class="status-item is-waiting" onClick={() => app.showTool("needs", false)}>
           {plural(queue.length, "session")} waiting
+        </button>
+      )}
+      {overlaps > 0 && !small && (
+        <button type="button" class="status-item is-waiting" onClick={() => app.open({ kind: "trees" })}>
+          {plural(overlaps, "overlap warning")}
         </button>
       )}
       {conflicts > 0 && (

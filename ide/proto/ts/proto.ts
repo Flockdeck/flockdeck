@@ -256,6 +256,13 @@ export interface Notification {
   data?: unknown;
 }
 
+export interface Overlap {
+  a: string;
+  b: string;
+  files: string[];
+  conflicts?: string[];
+}
+
 export interface PairingLink {
   url: string;
   expiresAt: string;
@@ -297,6 +304,10 @@ export interface ProjectOpenParams {
 
 export interface ProjectParams {
   projectId: string;
+}
+
+export interface PruneResult {
+  pruned: number;
 }
 
 export interface PushParams extends CheckoutParams {
@@ -517,6 +528,31 @@ export interface VerifyParams {
   grant?: GrantProof;
 }
 
+export interface Worktree {
+  path: string;
+  branch: string;
+  main?: boolean;
+  dirty?: number;
+  merged?: boolean;
+  prunable?: boolean;
+  kept?: string;
+}
+
+export interface WorktreeCreateParams {
+  projectId: string;
+  branch: string;
+}
+
+export interface WorktreeList {
+  worktrees: Worktree[];
+  overlaps: Overlap[];
+}
+
+export interface WorktreeRemoveParams {
+  projectId: string;
+  path: string;
+}
+
 export interface WriteParams extends PathParams {
   expectedVersion: string;
   size: number;
@@ -566,10 +602,10 @@ export interface Methods {
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
   "vcs.push": { params: PushParams; result: GitOutput };
   "vcs.branches": { params: ProjectParams; result: BranchList };
-  "vcs.worktrees.list": { params: unknown; result: unknown };
-  "vcs.worktrees.create": { params: unknown; result: unknown };
-  "vcs.worktrees.remove": { params: unknown; result: unknown };
-  "vcs.worktrees.prune": { params: unknown; result: unknown };
+  "vcs.worktrees.list": { params: ProjectParams; result: WorktreeList };
+  "vcs.worktrees.create": { params: WorktreeCreateParams; result: Worktree };
+  "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
+  "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
   "vcs.merge": { params: unknown; result: unknown };
   "vcs.conflicts": { params: unknown; result: unknown };
   "vcs.resolve": { params: unknown; result: unknown };

@@ -228,6 +228,14 @@ func (m *Manager) List() []proto.Session {
 	return out
 }
 
+// RunningIn says whether a session's process is running in a folder or under it.
+func (m *Manager) RunningIn(dir string) bool {
+	return slices.ContainsFunc(m.List(), func(s proto.Session) bool {
+		rel, err := filepath.Rel(dir, s.Checkout)
+		return s.PID != 0 && s.State != proto.StateExited && err == nil && filepath.IsLocal(rel)
+	})
+}
+
 const maxName = 60
 
 func shorten(text string) string {

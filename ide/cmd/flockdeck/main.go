@@ -150,6 +150,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	claude.Register(host, sessions)
+	vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn)
 	mux := http.NewServeMux()
 	mux.Handle(claude.HookPath, sessions)
 	mux.HandleFunc(claude.StatusLinePath, sessions.StatusLine)

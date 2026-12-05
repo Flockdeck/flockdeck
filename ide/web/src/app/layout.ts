@@ -6,6 +6,7 @@ export type Tab =
   | { kind: "sessionInfo"; sessionId: string }
   | { kind: "newSession"; checkout?: string }
   | { kind: "projects" }
+  | { kind: "trees" }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string };
 
