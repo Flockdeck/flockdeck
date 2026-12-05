@@ -81,7 +81,7 @@ func releaseHost(t *testing.T, key ed25519.PrivateKey) *httptest.Server {
 			{"tag_name": "v9.0.0"}, // the old app's
 			{"tag_name": "ide-v2.0.0", "draft": true},
 			{"tag_name": "ide-v1.9.0-rc.1", "prerelease": true},
-			{"tag_name": "ide-v1.0.0"},
+			{"tag_name": "ide-v1.0.0", "prerelease": true}, // every IDE release is marked so
 			{"tag_name": "ide-v1.1.0", "assets": assets},
 		})
 	}))

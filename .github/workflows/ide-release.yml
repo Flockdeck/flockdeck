@@ -1,8 +1,11 @@
 name: ide-release
 
-# A tag ide-v* builds every package, signs the checksums and publishes a GitHub
-# release that is never marked latest: installed copies of the old app read the
-# latest release of this repository, and must not be given this program.
+# A tag ide-v* builds every package and the remote browser client, signs the
+# checksums and publishes a GitHub release. It is always marked a pre-release
+# and never latest: installed copies of the old app pass over both, and their
+# picker would otherwise offer this program (same asset names, same key). The
+# IDE's own updater reads pre-release marked releases; a candidate is told by
+# its tag. See ide/docs/releasing.md.
 on:
   push:
     tags: ["ide-v*"]
@@ -92,8 +95,36 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The browser client that reaches a host through the relay, and the hashes
+  # anyone can check what is served against. A job of its own, so that no npm
+  # package runs where the signing key is.
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      FLOCKDECK_RELAY: wss://remote.flockdeck.ai
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v7
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - name: Build the remote client
+        run: make web-remote RELAY="$FLOCKDECK_RELAY"
+      - name: Pack it with its hashes
+        run: |
+          mkdir dist
+          (cd ide/web && npm run -s hash:remote) > "dist/flockdeck_${TAG}_web_hashes.txt"
+          tar -czf "dist/flockdeck_${TAG}_web.tar.gz" -C ide/web/dist-remote .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-web
+          path: dist/*
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, web]
     runs-on: ubuntu-latest
     # Holds the signing key. Its deployment rules must allow ide-v* tags.
     environment: release
@@ -118,10 +149,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pre=""
-          case "${TAG#ide-v}" in *-*) pre="--prerelease" ;; esac
           before=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
-          gh release create "$TAG" dist/* --title "$TAG" --generate-notes --latest=false $pre
+          gh release create "$TAG" dist/* --title "$TAG" --generate-notes --latest=false --prerelease
           # --latest=false has been lost on the way before, so it is said again.
           id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f make_latest=false >/dev/null

@@ -276,6 +276,9 @@ func latestFromGitHub(ctx context.Context) (*Release, error) {
 	// pre-release mark was taken off by hand is given like any other. The
 	// site refuses a candidate by its version, and so does this, whichever of
 	// the two says it is one.
+	if strings.HasPrefix(rel.Version, "ide-") {
+		return nil, fmt.Errorf("GitHub names %s, which is not this program", rel.Version)
+	}
 	if rel.Pre || prerelease(rel.Version) {
 		return nil, fmt.Errorf("GitHub names %s, a pre-release, which is never the latest", rel.Version)
 	}
@@ -336,7 +339,9 @@ func listFromGitHub(ctx context.Context, limit int) ([]*Release, error) {
 	}
 	out := rels[:0]
 	for _, r := range rels {
-		if r.Draft || r.Pre || prerelease(r.Version) {
+		// ide-v* tags are the IDE, another program with the same asset names
+		// and key.
+		if r.Draft || r.Pre || prerelease(r.Version) || strings.HasPrefix(r.Version, "ide-") {
 			continue
 		}
 		out = append(out, r)

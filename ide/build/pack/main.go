@@ -103,6 +103,13 @@ func run(t target) error {
 		files = append(files, app)
 	}
 	files = append(files, "LICENSE", "THIRD-PARTY-NOTICES.md")
+	// What a headless install needs beside the program.
+	switch t.os {
+	case "linux":
+		files = append(files, "ide/deploy/install.sh", "ide/deploy/flockdeck.service")
+	case "darwin":
+		files = append(files, "ide/build/darwin/ai.flockdeck.host.plist")
+	}
 	for _, ext := range t.archives() {
 		path := filepath.Join(t.out, t.name(ext))
 		write := writeTarGz
@@ -134,6 +141,9 @@ func build(t target, dir, pkg, out, ld string, cgo bool) error {
 
 // programs are the files that keep an execute bit.
 func mode(path string) int64 {
+	if filepath.Ext(path) == ".sh" {
+		return 0o755
+	}
 	if ext := filepath.Ext(path); ext == "" && filepath.Base(path) != "LICENSE" || ext == ".exe" {
 		return 0o755
 	}

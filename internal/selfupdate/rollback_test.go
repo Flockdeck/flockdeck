@@ -111,6 +111,7 @@ func TestListFiltersDraftsAndPrereleases(t *testing.T) {
 		{"tag_name": "v1.5.0", "body": "five, still a draft", "draft": true},
 		{"tag_name": "v1.4.9", "body": "marked a pre-release", "prerelease": true},
 		{"tag_name": "v1.4.0", "body": "four"},
+		{"tag_name": "ide-v1.0.0", "body": "the IDE, which is another program"},
 	})
 	if err != nil {
 		t.Fatal(err)

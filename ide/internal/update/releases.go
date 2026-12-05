@@ -66,7 +66,10 @@ func releases(ctx context.Context, api string) ([]*selfupdate.Release, error) {
 	}
 	out := slices.DeleteFunc(all, func(r *selfupdate.Release) bool {
 		v, ok := version(r.Version)
-		return !ok || r.Draft || r.Pre || strings.Contains(v, "-")
+		// Not r.Pre: every release of the IDE is marked a pre-release, so that
+		// installed copies of the old app pass over it. A candidate says so in
+		// its tag.
+		return !ok || r.Draft || strings.Contains(v, "-")
 	})
 	slices.SortStableFunc(out, func(a, b *selfupdate.Release) int {
 		switch {
