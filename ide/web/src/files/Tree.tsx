@@ -1,7 +1,7 @@
 // The file tree (d-work) and its menu (G7: new file, new folder, rename,
 // delete). Folders are read when they are opened and again when files change.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TreeRow } from "../controls/index.ts";
 import { Loading, ToolHeader, copy, useMenu, type MenuItem } from "../app/bits.tsx";
@@ -9,6 +9,8 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { closeTab, tabId } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { changeWord } from "../changes/diff.ts";
+import { RemoteContext } from "../devices/Remote.tsx";
+import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
 
@@ -60,6 +62,8 @@ export function FileTree() {
   const [selected, setSelected] = useState<string>();
   const [edit, setEdit] = useState<Edit>();
   const menu = useMenu();
+  // Away from the machine a file can be taken as a download (x-menu-file).
+  const remote = useContext(RemoteContext);
   const project = app.project;
   const root = `${projectId}\n${checkout}`;
 
@@ -173,6 +177,16 @@ export function FileTree() {
     const disabled = app.readOnly;
     return [
       ...(entry && entry.kind !== "dir" ? [{ label: "Open", run: () => app.openFile(path) }] : []),
+      ...(remote && entry && entry.kind !== "dir"
+        ? [
+            {
+              label: "Download",
+              disabled,
+              run: () =>
+                void app.attempt(async () => saveToBrowser(baseOf(path), await download(app.transport, { projectId: project!.id, checkout, path }))),
+            },
+          ]
+        : []),
       { label: "New file", run: () => create("file", dir), disabled },
       { label: "New folder", run: () => create("dir", dir), disabled },
       ...(entry

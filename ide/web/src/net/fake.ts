@@ -309,6 +309,7 @@ export class FakeHost {
         const sorted = [...entries.values()].sort((a, b) => Number(a.kind !== "dir") - Number(b.kind !== "dir") || a.name.localeCompare(b.name));
         return { entries: sorted, truncated: false };
       }
+      case "files.download":
       case "files.read": {
         const f = this.#project(p.projectId).get(p.path);
         if (!f) throw new HostError("not_found", `${p.path} is gone`);
