@@ -185,7 +185,7 @@ After the binding, on `flockdeck/1`, the host sends one of:
 | `{"status":"ready","role":"owner"\|"watch"}` | API frames may follow in both directions |
 | `{"status":"pending"}` | Paired, not yet verified. The host closes |
 
-The host must neither send an API frame nor act on one before it has verified the device binding and sent `ready`. Verified state and role are read from the device list at admission, under the lock that revoke takes (6.2), never from anything noted during the handshake. From there the protocol is `ide/proto`, starting with `hello`. The role is attached to the connection by the host from its device list and checked on every method. Grant methods are not refused for arriving on a tunnel connection; they need the re-confirmation in 6.4.
+The host must neither send an API frame nor act on one before it has verified the device binding and sent `ready`. Verified state and role are read from the device list at admission, under the lock that revoke takes (6.2), never from anything noted during the handshake. From there the protocol is `ide/proto`, starting with `hello`. The role is attached to the connection by the host from its device list and checked on every method. In 1b grant methods are refused on a tunnel connection; from milestone 2 they are served there and need the re-confirmation in 6.4 (see 6.4).
 
 ### 4.6 Limits before a device is accepted
 
@@ -344,11 +344,11 @@ Then:
 7. Removes the relay routes (8.4) and any stored push subscription of every removed device.
 8. Writes one audit line per device.
 
-The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host and the command reports the failure.
+The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host, and the command fails with an error that says the revoked devices would be admitted again after a restart.
 
 Revoking does not end sessions or processes the device started, and does not undo what it did. A revoked Owner may have left other ways in (an SSH key, a scheduled job, a changed program), which this list cannot show; the command says so.
 
-A role change writes the list and closes that device's connections, so the next connection carries the new role.
+A role change writes the list and closes that device's connections, so the next connection carries the new role. Demoting an Owner also cancels any open pairing link it made and removes any pending device from such a link, closing its connection.
 
 `remote disable` closes every remote connection and removes all routes. The device list is kept.
 
@@ -364,7 +364,7 @@ From milestone 2 an Owner device may call these over the tunnel:
 | `devices.verify` | Verifies or refuses the pending device, naming its fingerprint as in 5.4 |
 | `devices.setRole` | Changes a role |
 
-Making a link, verifying and raising a role need a fresh re-confirmation each time. Refusing, lowering a role and revoking do not.
+Making a link, verifying and raising a role need a fresh re-confirmation each time. Refusing, lowering a role and revoking do not. Lowering an Owner's role cancels its open link and pending device (6.3).
 
 In 1b the local API serves what the `remote` commands need, and a tunnel connection that calls `devices.startPairing`, `devices.verify` or `devices.setRole` must be refused, whatever its role and including a refusal or a lowering. A 1b test covers this. Milestone 2 serves them over the tunnel with the steps below.
 
