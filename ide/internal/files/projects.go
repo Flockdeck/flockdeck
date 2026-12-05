@@ -179,6 +179,19 @@ func (p *Projects) Rename(id, name string) (proto.Project, error) {
 	return list[i], p.save(list)
 }
 
+// SetModel keeps the model a project's sessions start with.
+func (p *Projects) SetModel(id, model string) (proto.Project, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	i, err := p.index(id)
+	if err != nil {
+		return proto.Project{}, err
+	}
+	list := slices.Clone(p.list)
+	list[i].Model = model
+	return list[i], p.save(list)
+}
+
 // setClosed changes what the next save writes under "closedProjects".
 func (p *Projects) setClosed(closed []proto.Project) error {
 	raw, err := json.Marshal(closed)

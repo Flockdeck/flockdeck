@@ -6,6 +6,8 @@ type Project struct {
 	Name     string `json:"name"`
 	Root     string `json:"root"` // absolute
 	OpenedAt string `json:"openedAt"`
+	// Model is what this project's sessions start with when none is chosen.
+	Model string `json:"model,omitempty"`
 }
 
 // Checkout is a working tree of a project. It is read from git, never stored.

@@ -518,3 +518,42 @@ type WorktreeRemoveParams struct {
 type PruneResult struct {
 	Pruned int `json:"pruned"`
 }
+
+// Key describes a stored API key. Its value is in no message from the host.
+type Key struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+	Masked    string `json:"masked"`
+}
+
+// KeyList answers the keys methods.
+type KeyList struct {
+	Keys []Key `json:"keys"`
+}
+
+// KeyParams names a key.
+type KeyParams struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+}
+
+// KeySetParams adds or replaces a key.
+type KeySetParams struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+	Value     string `json:"value"`
+}
+
+// ClaudeStatus is the installed Claude Code. SignedIn is absent when it did not
+// say.
+type ClaudeStatus struct {
+	Installed bool   `json:"installed"`
+	Version   string `json:"version,omitempty"`
+	SignedIn  *bool  `json:"signedIn,omitempty"`
+}
+
+// ModelParams sets a project's default model; empty means Claude's own.
+type ModelParams struct {
+	ProjectID string `json:"projectId"`
+	Model     string `json:"model"`
+}

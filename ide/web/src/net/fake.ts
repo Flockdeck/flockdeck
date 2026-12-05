@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal, type Usage, type Worktree,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type Role, type Session, type Terminal, type Usage, type Worktree,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -45,6 +45,7 @@ export class FakeHost {
   worktrees: Worktree[] = [{ path: "/work/orchard", branch: "main", main: true, kept: "the project folder" }];
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
+  keys: Key[] = [];
   devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
   #shells = new Map<string, string>(); // shell id -> project id
@@ -397,6 +398,16 @@ export class FakeHost {
         after.push(() => this.emit("request.changed", { ...r }));
         return { ...r };
       }
+      case "claude.status":
+        return { installed: true, version: "2.1.300", signedIn: true };
+      case "keys.list":
+        return { keys: this.keys };
+      case "keys.set":
+        this.keys = [...this.keys.filter((k) => k.name !== p.name || k.projectId !== p.projectId), { name: p.name, projectId: p.projectId, masked: "••••••••" }];
+        return { keys: this.keys };
+      case "keys.remove":
+        this.keys = this.keys.filter((k) => k.name !== p.name || k.projectId !== p.projectId);
+        return { keys: this.keys };
       case "usage.get":
         return this.usage;
       case "usage.setStatusLine":

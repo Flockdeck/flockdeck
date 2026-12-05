@@ -7,6 +7,7 @@ export type Tab =
   | { kind: "newSession"; checkout?: string }
   | { kind: "projects" }
   | { kind: "trees" }
+  | { kind: "claude" }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string };
 

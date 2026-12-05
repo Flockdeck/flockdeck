@@ -160,6 +160,7 @@ func quote(s string) string {
 // Preview is the command Start would run. The session's id is chosen at start,
 // so it is shown as "<new>".
 func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, error) {
+	p = m.withModel(p)
 	if err := m.check(p); err != nil {
 		return proto.SessionPreview{}, err
 	}
@@ -267,6 +268,36 @@ func environment(base []string, goos string, extra ...string) []string {
 	return append(env, extra...)
 }
 
+// override sets variables in env, taking out what they replace.
+func override(env []string, goos string, set []string) []string {
+	key := func(kv string) string {
+		name, _, _ := strings.Cut(kv, "=")
+		if goos == "windows" {
+			name = strings.ToUpper(name)
+		}
+		return name
+	}
+	env = slices.DeleteFunc(env, func(kv string) bool {
+		return slices.ContainsFunc(set, func(s string) bool { return key(s) == key(kv) })
+	})
+	return append(env, set...)
+}
+
+// withModel fills in the project's default model.
+func (m *Manager) withModel(p proto.SessionStartParams) proto.SessionStartParams {
+	if p.Model == "" {
+		if project, err := m.o.Projects.Get(p.ProjectID); err == nil {
+			p.Model = project.Model
+		}
+	}
+	return p
+}
+
+// CheckModel refuses what could not be passed as --model.
+func (m *Manager) CheckModel(model string) error {
+	return m.check(proto.SessionStartParams{Model: model})
+}
+
 // run starts claude for s in a terminal. The caller holds m.mu, so that no
 // hook of the new process is read before s says which launch it is.
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
@@ -275,10 +306,14 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 		return err
 	}
 	launchID := randomHex(8)
+	env := environment(os.Environ(), runtime.GOOS, envToken+"="+m.hookToken, envLaunch+"="+launchID)
+	if m.o.Keys != nil {
+		env = override(env, runtime.GOOS, m.o.Keys(s.ProjectID))
+	}
 	t, err := m.o.Terminals.Start(term.Spec{
 		Dir:  s.Checkout,
 		Argv: append([]string{exe}, m.args(l)...),
-		Env:  environment(os.Environ(), runtime.GOOS, envToken+"="+m.hookToken, envLaunch+"="+launchID),
+		Env:  env,
 		Cols: cols, Rows: rows, Title: s.Name,
 	})
 	if err != nil {
@@ -299,6 +334,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 // which is kept if claude then fails to start.
 func (m *Manager) Start(ctx context.Context, p proto.SessionStartParams) (proto.Session, error) {
 	var none proto.Session
+	p = m.withModel(p)
 	if err := m.check(p); err != nil {
 		return none, err
 	}

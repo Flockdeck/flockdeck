@@ -500,3 +500,36 @@ func TestEnvironmentDropsTheOuterSession(t *testing.T) {
 		}
 	}
 }
+
+type modelProject struct {
+	oneProject
+	model string
+}
+
+func (p modelProject) Get(id string) (proto.Project, error) {
+	return proto.Project{ID: id, Root: p.root, Model: p.model}, nil
+}
+
+func TestSessionTakesTheProjectsKeysAndModel(t *testing.T) {
+	f := newFixture(t)
+	t.Setenv("ANTHROPIC_API_KEY", "from-the-host")
+	f.o.Projects = modelProject{oneProject{f.root}, "haiku"}
+	f.o.Keys = func(string) []string { return []string{"ANTHROPIC_API_KEY=from-the-store"} }
+	f.start(t, proto.SessionStartParams{})
+	spec := f.terms.started[0].spec
+	var keys []string
+	for _, kv := range spec.Env {
+		if strings.HasPrefix(kv, "ANTHROPIC_API_KEY=") {
+			keys = append(keys, kv)
+		}
+	}
+	if !slices.Equal(keys, []string{"ANTHROPIC_API_KEY=from-the-store"}) {
+		t.Fatalf("env %v", keys)
+	}
+	if i := slices.Index(spec.Argv, "--model"); i < 0 || spec.Argv[i+1] != "haiku" {
+		t.Fatalf("argv %v", spec.Argv)
+	}
+	if strings.Contains(strings.Join(spec.Argv, " "), "from-the-store") {
+		t.Fatalf("key on the command line: %v", spec.Argv)
+	}
+}

@@ -73,6 +73,8 @@ type Options struct {
 	Log       *log.Logger
 	// Program is the claude to run; empty means the one on PATH.
 	Program string
+	// Keys gives the API key variables of a project's sessions. It may be nil.
+	Keys func(projectID string) []string
 	// Status takes the figures of sessions' status lines. It may be nil.
 	Status StatusSink
 }
@@ -324,6 +326,19 @@ func (m *Manager) watch(s *session, t Terminal) {
 // Register adds the session and request methods to srv.
 func Register(srv *api.Server, m *Manager) {
 	registerRequests(srv, m)
+	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.ClaudeStatus, error) {
+		return m.Account(ctx), nil
+	}))
+	if projects, ok := m.o.Projects.(interface {
+		SetModel(id, model string) (proto.Project, error)
+	}); ok {
+		srv.Handle("settings.setModel", api.Func(func(_ context.Context, _ *api.Conn, p proto.ModelParams) (proto.Project, error) {
+			if err := m.CheckModel(p.Model); err != nil {
+				return proto.Project{}, err
+			}
+			return projects.SetModel(p.ProjectID, p.Model)
+		}))
+	}
 	srv.Handle("sessions.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.SessionList, error) {
 		return proto.SessionList{Sessions: m.List()}, nil
 	}))

@@ -99,9 +99,11 @@ var Methods = []Method{
 
 	owner("settings.get", nil, nil),
 	owner("settings.set", nil, nil),
-	owner("keys.list", nil, nil),
-	owner("keys.set", nil, nil),
-	owner("keys.remove", nil, nil),
+	owner("settings.setModel", ModelParams{}, Project{}),
+	owner("keys.list", Empty{}, KeyList{}),
+	owner("keys.set", KeySetParams{}, KeyList{}),
+	owner("keys.remove", KeyParams{}, KeyList{}),
+	owner("claude.status", Empty{}, ClaudeStatus{}),
 
 	owner("host.status", nil, nil),
 	owner("host.checkUpdate", nil, nil),

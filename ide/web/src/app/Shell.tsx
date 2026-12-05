@@ -24,6 +24,7 @@ import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
+import { ClaudeSettings } from "../settings/claude/ClaudeSettings.tsx";
 import { shared } from "../trees/model.ts";
 import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
@@ -86,6 +87,7 @@ function Toolbar() {
     ...projects.map((p) => ({ label: p.name, hint: p.id === projectId ? "open" : undefined, run: () => app.switchProject(p.id) })),
     { label: "Open folder...", run: () => app.open({ kind: "projects" }) },
     { label: "All projects", run: () => app.open({ kind: "projects" }) },
+    { label: "Claude and API keys...", run: () => app.open({ kind: "claude" }) },
   ];
   const branchMenu = () =>
     git
@@ -225,6 +227,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Projects" };
     case "trees":
       return { title: "Worktrees" };
+    case "claude":
+      return { title: "Settings" };
   }
 }
 
@@ -283,6 +287,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <ProjectsTab />;
     case "trees":
       return <Trees />;
+    case "claude":
+      return <ClaudeSettings />;
   }
 }
 

@@ -106,6 +106,12 @@ export interface CheckoutParams {
   checkout?: string;
 }
 
+export interface ClaudeStatus {
+  installed: boolean;
+  version?: string;
+  signedIn?: boolean;
+}
+
 export interface CommitParams extends PathsParams {
   message: string;
   expectedHead?: string;
@@ -242,6 +248,32 @@ export interface IDParams {
   id: string;
 }
 
+export interface Key {
+  name: string;
+  projectId: string;
+  masked: string;
+}
+
+export interface KeyList {
+  keys: Key[];
+}
+
+export interface KeyParams {
+  name: string;
+  projectId: string;
+}
+
+export interface KeySetParams {
+  name: string;
+  projectId: string;
+  value: string;
+}
+
+export interface ModelParams {
+  projectId: string;
+  model: string;
+}
+
 export interface MoveParams extends PathParams {
   to: string;
 }
@@ -292,6 +324,7 @@ export interface Project {
   name: string;
   root: string;
   openedAt: string;
+  model?: string;
 }
 
 export interface ProjectList {
@@ -633,9 +666,11 @@ export interface Methods {
   "devices.auditDownload": { params: Empty; result: StreamResult };
   "settings.get": { params: unknown; result: unknown };
   "settings.set": { params: unknown; result: unknown };
-  "keys.list": { params: unknown; result: unknown };
-  "keys.set": { params: unknown; result: unknown };
-  "keys.remove": { params: unknown; result: unknown };
+  "settings.setModel": { params: ModelParams; result: Project };
+  "keys.list": { params: Empty; result: KeyList };
+  "keys.set": { params: KeySetParams; result: KeyList };
+  "keys.remove": { params: KeyParams; result: KeyList };
+  "claude.status": { params: Empty; result: ClaudeStatus };
   "host.status": { params: unknown; result: unknown };
   "host.checkUpdate": { params: unknown; result: unknown };
   "host.install": { params: unknown; result: unknown };
@@ -733,9 +768,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.auditDownload": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
+  "settings.setModel": "owner",
   "keys.list": "owner",
   "keys.set": "owner",
   "keys.remove": "owner",
+  "claude.status": "owner",
   "host.status": "owner",
   "host.checkUpdate": "owner",
   "host.install": "owner",
