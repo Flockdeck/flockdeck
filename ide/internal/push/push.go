@@ -99,6 +99,9 @@ func (s *Service) Observe(event string, data any) {
 		id, state, code = e.ID, e.State, e.ExitCode
 	case proto.SessionExited:
 		id, state, code = e.ID, proto.StateExited, &e.ExitCode
+		if e.Ended {
+			code = nil
+		}
 	default:
 		return
 	}

@@ -10,7 +10,7 @@ type Asking = { what: "restart" | "install"; version?: string } | { what: "quit"
 
 export function Updates() {
   const app = useApp();
-  const { settings } = useAppState();
+  const { settings, conn } = useAppState();
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
@@ -22,10 +22,13 @@ export function Updates() {
   };
   const call = (what: () => Promise<UpdateStatus>) => void app.attempt(async () => take(await what()));
   useEffect(() => {
+    // Read again on every connection: the host that restarted sends nothing to
+    // say it is back.
+    if (conn.status !== "connected") return;
     call(() => app.transport.call("host.updateStatus", {}));
     // A broadcast does not know who it is for, so local stays as it was.
     return app.transport.on("host.update", setStatus);
-  }, []);
+  }, [conn.status]);
 
   if (!status) return <Placeholder>Loading...</Placeholder>;
   const busy = status.phase !== "idle";

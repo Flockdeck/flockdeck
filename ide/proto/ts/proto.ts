@@ -721,6 +721,7 @@ export interface Session {
 export interface SessionExited {
   id: string;
   exitCode: number;
+  ended?: boolean;
 }
 
 export interface SessionList {

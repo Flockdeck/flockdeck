@@ -334,7 +334,7 @@ func (m *Manager) End(id string) error {
 	m.sessions = slices.DeleteFunc(m.sessions, func(x *session) bool { return x == s })
 	m.removeSettings(s.ID)
 	m.save()
-	m.o.Broadcast("session.exited", proto.SessionExited{ID: id, ExitCode: code})
+	m.o.Broadcast("session.exited", proto.SessionExited{ID: id, ExitCode: code, Ended: true})
 	return nil
 }
 

@@ -213,3 +213,12 @@ func connectWatch(t *testing.T, srv *api.Server) func(device string) *proto.Erro
 	}
 	return func(device string) *proto.Error { return call("push.test", proto.IDParams{ID: device}) }
 }
+
+func TestEndingASessionYourselfIsNotAFailure(t *testing.T) {
+	s, relay, _, _ := service(proto.PushKinds{Error: true})
+	s.Observe("session.exited", proto.SessionExited{ID: "1", ExitCode: -1, Ended: true})
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatal("pushed a failure for a session its user ended")
+	}
+}

@@ -334,6 +334,7 @@ type BranchList struct {
 type SessionExited struct {
 	ID       string `json:"id"`
 	ExitCode int    `json:"exitCode"`
+	Ended    bool   `json:"ended,omitempty"` // somebody ended it; no failure
 }
 
 // FilesChanged is the data of files.changed.
