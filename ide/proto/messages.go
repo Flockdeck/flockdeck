@@ -581,6 +581,7 @@ type SpawnRequest struct {
 	Worktree  string `json:"worktree,omitempty"` // new branch
 	Model     string `json:"model,omitempty"`
 	Role      string `json:"role"`
+	Mode      string `json:"mode,omitempty"` // permission mode; empty is the user's setting
 }
 
 // TeamState answers team.tree and travels with team.changed.

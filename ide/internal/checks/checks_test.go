@@ -228,3 +228,22 @@ func TestTheMergeGate(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 }
+
+func TestFilesOutsideTheCommitStopAPass(t *testing.T) {
+	ctx := context.Background()
+	r, err := Open(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := repo(t, two)
+	write(t, dir, "conftest.py", "x")
+	if s, _ := r.Get(ctx, "p", dir); !s.Dirty {
+		t.Fatal("an untracked file did not count")
+	}
+	commit(t, dir, "two")
+	git(t, dir, "update-index", "--assume-unchanged", "conftest.py")
+	write(t, dir, "conftest.py", "y")
+	if s, _ := r.Get(ctx, "p", dir); !s.Dirty {
+		t.Fatal("an assumed-unchanged file did not count")
+	}
+}

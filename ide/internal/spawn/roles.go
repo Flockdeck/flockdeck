@@ -87,6 +87,13 @@ func (r *Roles) Find(idOrName string) (proto.AgentRole, bool) {
 	return r.list[i], true
 }
 
+// validModel says whether a string can be a model's name, or is empty.
+func validModel(m string) bool {
+	return len(m) <= 100 && !strings.HasPrefix(m, "-") && strings.IndexFunc(m, func(c rune) bool {
+		return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("-._:/[]@", c)
+	}) < 0
+}
+
 // Save changes the role with x's id, or adds x when it has none.
 func (r *Roles) Save(x proto.AgentRole) error {
 	x.Name = strings.TrimSpace(x.Name)
@@ -94,9 +101,7 @@ func (r *Roles) Save(x proto.AgentRole) error {
 	switch {
 	case x.Name == "" || len(x.Name) > 40 || strings.IndexFunc(x.Name, unicode.IsControl) >= 0:
 		return api.Errorf(proto.CodeInvalid, "a name is 1 to 40 characters on one line")
-	case len(x.Model) > 100 || strings.HasPrefix(x.Model, "-") || strings.IndexFunc(x.Model, func(c rune) bool {
-		return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("-._:/[]@", c)
-	}) >= 0:
+	case !validModel(x.Model):
 		return api.Errorf(proto.CodeInvalid, "that is not a model name")
 	case len(x.Briefing) > maxBriefing || strings.ContainsRune(x.Briefing, 0):
 		return api.Errorf(proto.CodeInvalid, "a briefing is at most %d KB", maxBriefing>>10)

@@ -597,6 +597,7 @@ export interface SpawnRequest {
   worktree?: string;
   model?: string;
   role: string;
+  mode?: string;
 }
 
 export interface StartPairingParams {

@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -66,6 +67,7 @@ type child struct {
 	record
 	lastEvent time.Time
 	state     proto.SessionState
+	finish    int // counts finishes, so that an old one is not stored late
 }
 
 type ask struct {
@@ -89,6 +91,7 @@ type Team struct {
 	moved    chan struct{}  // closed and replaced when a child changes
 	now      func() time.Time
 	askFor   time.Duration
+	bg       sync.WaitGroup // answers being stored
 }
 
 // Options configures a Team.
@@ -229,13 +232,31 @@ func (t *Team) Event(s proto.Session, final string) {
 		if len(final) > maxAnswer {
 			final = strings.ToValidUTF8(final[:maxAnswer], "") + "\n[cut]"
 		}
-		c.FinalMessage, c.ReadByParent = final, false
-		c.FinishedAt = t.now().UTC().Format(time.RFC3339)
-		c.Branch, c.Commits, c.Files = changes(c.Checkout, c.Base)
-		t.save(c)
+		// The answer is not ready until git has been asked, which is not
+		// done here: the session manager is locked.
+		c.finish++
+		c.FinishedAt = ""
+		t.bg.Add(1)
+		go t.finished(c, c.finish, final, c.Checkout, c.Base)
 	case was == s.State && name == s.Name:
 		return
 	}
+	t.changed()
+}
+
+// finished stores a helper's answer with what it changed.
+func (t *Team) finished(c *child, finish int, final, checkout, base string) {
+	defer t.bg.Done()
+	branch, commits, files := changes(checkout, base)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if c.finish != finish {
+		return
+	}
+	c.FinalMessage, c.ReadByParent = final, false
+	c.FinishedAt = t.now().UTC().Format(time.RFC3339)
+	c.Branch, c.Commits, c.Files = branch, commits, files
+	t.save(c)
 	t.changed()
 }
 
@@ -347,6 +368,13 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	if a.Model == "" {
 		a.Model = role.Model
 	}
+	// What the user is shown must be what runs.
+	if hidden(a.Task, "\n\r\t") || hidden(a.Worktree, "") || len(a.Worktree) > 200 {
+		return "", errors.New("the task or branch name holds characters a screen would hide")
+	}
+	if !validModel(a.Model) {
+		return "", errors.New("that is not a model name")
+	}
 	project, err := t.project(parent.ProjectID)
 	if err != nil {
 		return "", err
@@ -368,6 +396,8 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout},
 		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: 120, Rows: 32,
+		// A helper may do no more unasked than the session that started it.
+		PermissionMode: parent.PermissionMode,
 	}, parent.ID)
 	if err != nil {
 		return "", err
@@ -385,6 +415,14 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	t.save(c)
 	t.changed()
 	return s.ID, nil
+}
+
+// hidden says whether s holds a character that is not seen, other than those
+// allowed.
+func hidden(s, allowed string) bool {
+	return strings.IndexFunc(s, func(r rune) bool {
+		return !strings.ContainsRune(allowed, r) && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029 || r >= 0xe0000 && r <= 0xe007f)
+	}) >= 0
 }
 
 // reserve counts a helper about to start against the limits.
@@ -441,7 +479,7 @@ func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) e
 	q := &ask{
 		SpawnRequest: proto.SpawnRequest{
 			ID: hex.EncodeToString(id[:]), ParentID: parent.ID, Parent: parent.Name, ProjectID: parent.ProjectID,
-			Task: a.Task, Worktree: a.Worktree, Model: a.Model, Role: a.Role,
+			Task: a.Task, Worktree: a.Worktree, Model: a.Model, Role: a.Role, Mode: parent.PermissionMode,
 		},
 		answer: make(chan bool, 1),
 	}
@@ -513,14 +551,15 @@ func (t *Team) Wait(ctx context.Context, parentID string, ids []string, timeout 
 		want := ids
 		if len(want) == 0 {
 			for id, c := range t.children {
-				if c.ParentID == parentID && (running[id] || c.FinishedAt != "" && !c.ReadByParent) {
+				read := c.FinishedAt != "" && c.ReadByParent && t.stateOf(c) != proto.StateWorking
+				if c.ParentID == parentID && (running[id] && !read || c.FinishedAt != "" && !c.ReadByParent) {
 					want = append(want, id)
 				}
 			}
 			slices.Sort(want)
 		}
 		var done, others strings.Builder
-		read := false
+		read, pending := false, false
 		for _, id := range want {
 			c, err := t.mine(parentID, id)
 			if err != nil {
@@ -537,6 +576,7 @@ func (t *Team) Wait(ctx context.Context, parentID string, ids []string, timeout 
 			case state == proto.StateWaiting:
 				fmt.Fprintf(&done, "helper %s (%s): needs the user\n", id, c.Name)
 			default:
+				pending = pending || c.FinishedAt == "" || state == proto.StateWorking
 				fmt.Fprintf(&others, "helper %s (%s): %s\n", id, c.Name, state)
 			}
 		}
@@ -550,6 +590,8 @@ func (t *Team) Wait(ctx context.Context, parentID string, ids []string, timeout 
 			return done.String() + others.String(), nil
 		case len(want) == 0:
 			return "No helpers are running.", nil
+		case !pending:
+			return "Nothing left to wait for.\n" + others.String(), nil
 		}
 		select {
 		case <-moved:
@@ -608,7 +650,15 @@ func Register(srv *api.Server, t *Team, record func(ctx context.Context, action,
 	srv.Handle("team.results", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.ResultList, error) {
 		return t.Results(p.ID), nil
 	}))
-	srv.Handle("team.approveSpawn", api.Func(func(_ context.Context, _ *api.Conn, p proto.ApproveSpawnParams) (proto.Empty, error) {
-		return proto.Empty{}, t.Approve(p.ID, p.Allow)
+	srv.Handle("team.approveSpawn", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ApproveSpawnParams) (proto.Empty, error) {
+		if err := t.Approve(p.ID, p.Allow); err != nil {
+			return proto.Empty{}, err
+		}
+		action := "spawn_refuse"
+		if p.Allow {
+			action = "spawn_allow"
+		}
+		record(ctx, action, p.ID)
+		return proto.Empty{}, nil
 	}))
 }

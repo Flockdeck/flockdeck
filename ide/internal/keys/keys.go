@@ -22,8 +22,9 @@ import (
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
-// A name is limited to Claude's own variables, so that adding a key cannot
-// change how the session finds programs or loads code.
+// A name is limited to Claude's own variables, so that a key cannot be PATH or
+// a loader's variable. Some of Claude's own change what it runs; only the Owner
+// can set one.
 var name = regexp.MustCompile(`^(ANTHROPIC|CLAUDE_CODE)_[A-Z0-9_]{1,80}$`)
 
 const (

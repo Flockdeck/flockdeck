@@ -39,6 +39,8 @@ function Ask({ ask }: { ask: SpawnRequest }) {
         <dd>{ask.model || "Claude's own default"}</dd>
         <dt>Role</dt>
         <dd>{ask.role}</dd>
+        <dt>Permission mode</dt>
+        <dd>{ask.mode || "your setting"}</dd>
       </dl>
     </Dialog>
   );

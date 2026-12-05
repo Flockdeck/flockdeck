@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 
@@ -12,6 +13,8 @@ import (
 func shell(command string) *exec.Cmd {
 	cmd := exec.Command("cmd")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd /S /C "` + command + `"`}
+	// cmd would otherwise run a go.bat or npm.cmd lying in the checkout.
+	cmd.Env = append(os.Environ(), "NoDefaultCurrentDirectoryInExePath=1")
 	sysproc.NoWindow(cmd)
 	return cmd
 }

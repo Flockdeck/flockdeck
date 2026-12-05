@@ -11,12 +11,15 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// Gate is why the commit of the checkout at from may not be merged into the one
+// Gate is why commit, of the checkout at from, may not be merged into the one
 // at into, or empty. The count is the checks that passed.
-func (r *Runner) Gate(ctx context.Context, projectID, from, into string) (why string, passed int, err error) {
+func (r *Runner) Gate(ctx context.Context, projectID, from, into, commit string) (why string, passed int, err error) {
 	s, err := r.Get(ctx, projectID, from)
 	if err != nil {
 		return "", 0, err
+	}
+	if s.Commit != commit {
+		return "The branch moved; look again.", 0, nil
 	}
 	runs := map[string]proto.CheckRun{}
 	for _, x := range s.Runs {
@@ -60,7 +63,7 @@ func (r *Runner) preview(ctx context.Context, projectID, from, into string) (pro
 	if err != nil {
 		return s, err
 	}
-	why, passed, err := r.Gate(ctx, projectID, from, into)
+	why, passed, err := r.Gate(ctx, projectID, from, into, s.Commit)
 	if err != nil {
 		return s, err
 	}

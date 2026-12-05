@@ -81,6 +81,7 @@ func start(t *testing.T, team *Team, task string) string {
 
 func finish(team *Team, id, answer string) {
 	team.Event(proto.Session{ID: id, Name: "helper", State: proto.StateFinished}, answer)
+	team.bg.Wait()
 }
 
 func TestOnlySpawningRolesAndAFewAtOnce(t *testing.T) {
@@ -290,5 +291,35 @@ func TestRolesAreSavedAndDeleted(t *testing.T) {
 	}
 	if got, _ := again.Get(x.ID); !got.MaySpawn || len(again.List()) != 3 {
 		t.Fatalf("%+v", again.List())
+	}
+}
+
+func TestNothingLeftIsNotWaitedFor(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), true)
+	a := start(t, team, "a")
+	finish(team, a, "done")
+	if _, err := team.Wait(context.Background(), "lead", []string{a}, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	for _, ids := range [][]string{nil, {a}} {
+		began := time.Now()
+		if _, err := team.Wait(context.Background(), "lead", ids, time.Minute); err != nil || time.Since(began) > 10*time.Second {
+			t.Fatalf("%v waited %v %v", ids, time.Since(began), err)
+		}
+	}
+}
+
+func TestAHelperGetsItsParentsModeAndAReadableTask(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "tidy ‮ up"}); err == nil {
+		t.Fatal("a task with hidden characters")
+	}
+	planning := lead
+	planning.PermissionMode = "plan"
+	if _, err := team.Spawn(context.Background(), planning, SpawnArgs{Task: "one\ntwo"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.started[len(f.started)-1].PermissionMode; got != "plan" {
+		t.Fatalf("mode %q", got)
 	}
 }

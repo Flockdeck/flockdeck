@@ -184,8 +184,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	claude.Register(host, sessions)
 	team.Bind(sessions)
 	spawn.Register(host, team, devices.Record)
-	host.Handle("team.setSpawnAsk", api.Func(func(_ context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
-		return projects.SetSpawnAsk(p.ProjectID, p.Ask)
+	host.Handle("team.setSpawnAsk", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
+		project, err := projects.SetSpawnAsk(p.ProjectID, p.Ask)
+		if err == nil {
+			action := "spawn_unasked"
+			if p.Ask {
+				action = "spawn_ask"
+			}
+			devices.Record(ctx, action, project.Name)
+		}
+		return project, err
 	}))
 	vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn)
 	mux := http.NewServeMux()
