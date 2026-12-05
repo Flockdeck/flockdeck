@@ -1,0 +1,545 @@
+package trust
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/jmwri/flockdeck/ide/internal/secure"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/store"
+)
+
+const (
+	listFile = "devices.json"
+	// Shell is who did something that was not done by a device.
+	Shell = "shell"
+
+	maxName    = 64
+	maxNotices = 100
+	relayLimit = 15 * time.Second
+)
+
+var b64 = base64.RawURLEncoding
+
+// Errors of the list. Their text reaches the shell and the local API.
+var (
+	ErrUnreadable = errors.New("the device list cannot be read; every remote device is refused until it can")
+	ErrNoDevice   = errors.New("there is no such device")
+	ErrNotAllowed = errors.New("that device may not do this")
+	// ErrNotSaved: done in the running host, and lost at a restart.
+	ErrNotSaved = errors.New("the device list could not be written: the revoked devices are refused now and would be admitted again after a restart")
+)
+
+// Passkey is the WebAuthn credential a device enrolled at pairing.
+type Passkey struct {
+	ID        string `json:"id"`
+	PublicKey string `json:"publicKey"`
+}
+
+// device is one entry of devices.json (section 6.1).
+type device struct {
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	Role         proto.Role `json:"role"`
+	MLDSA        []byte     `json:"mldsa"`
+	Ed25519      []byte     `json:"ed25519"`
+	Passkey      *Passkey   `json:"passkey,omitempty"`
+	AddedAt      time.Time  `json:"addedAt"`
+	ExpiresAt    time.Time  `json:"expiresAt,omitzero"` // while pending
+	VerifiedAt   time.Time  `json:"verifiedAt,omitzero"`
+	FirstSeen    time.Time  `json:"firstSeen,omitzero"`
+	LastSeen     time.Time  `json:"lastSeen,omitzero"`
+	RoleRaisedAt time.Time  `json:"roleRaisedAt,omitzero"`
+	AddedBy      string     `json:"addedBy"`
+	VerifiedBy   string     `json:"verifiedBy,omitempty"`
+	RouteID      string     `json:"routeId"`
+	RouteHash    string     `json:"routeHash"`
+}
+
+func (d *device) verified() bool { return !d.VerifiedAt.IsZero() }
+
+func (d *device) keys() secure.PublicKeys {
+	return secure.PublicKeys{MLDSA: d.MLDSA, Ed25519: d.Ed25519}
+}
+
+// Notice is what section 6.5 records.
+type Notice struct {
+	ID       string    `json:"id"`
+	Kind     string    `json:"kind"` // NoticePending, NoticeVerified or NoticeRole
+	DeviceID string    `json:"deviceId"`
+	Device   string    `json:"device"`
+	By       string    `json:"by"`
+	At       time.Time `json:"at"`
+	Seen     bool      `json:"seen,omitempty"` // acknowledged at the shell
+}
+
+// Kinds of notice.
+const (
+	NoticePending  = "pending"
+	NoticeVerified = "verified"
+	NoticeRole     = "role"
+)
+
+type listData struct {
+	Devices []*device `json:"devices"`
+	Notices []Notice  `json:"notices,omitempty"`
+}
+
+// Route is one entry of the relay's route set (section 8.4).
+type Route struct {
+	ID   string `json:"routeId"`
+	Hash string `json:"hash"`
+}
+
+// Relay is what the list asks of the relay. The tunnel implements it. An error
+// never undoes anything here: the whole set is sent again on the next connect.
+type Relay interface {
+	OpenRendezvous(ctx context.Context, hash string, ttl time.Duration) error
+	CloseRendezvous(ctx context.Context) error
+	SetRoutes(ctx context.Context, routes []Route) error
+}
+
+// Options configures a Store.
+type Options struct {
+	Dir     string // the state directory
+	Machine string // sent to a pairing device
+	Relay   Relay  // nil until SetRelay
+	Log     *log.Logger
+	// Changed is told after the list or the notices change.
+	Changed func()
+	// LinkTTL is for tests; zero means 10 minutes.
+	LinkTTL time.Duration
+}
+
+// Store is the host's device list, and the only writer of it. mu is the one
+// lock that admission, verify, role changes and revoke take.
+type Store struct {
+	o     Options
+	audit *Audit
+
+	mu     sync.Mutex
+	data   listData
+	broken error // the list could not be read
+	live   map[string]map[*liveConn]struct{}
+	link   *link
+	pairs  map[*pairConn]struct{}
+	expiry *time.Timer
+	closed bool
+
+	// relayMu keeps a stale route set from overtaking a newer one.
+	relayMu sync.Mutex
+	relayV  sync.Mutex
+	relay   Relay
+}
+
+type liveConn struct{ c io.Closer }
+
+// Open reads the list. A list that is there and cannot be read or parsed is
+// not an error: the store refuses every device and never writes over it.
+// The caller holds host.lock.
+func Open(o Options) *Store {
+	if o.Log == nil {
+		o.Log = log.New(io.Discard, "", 0)
+	}
+	if o.LinkTTL == 0 {
+		o.LinkTTL = linkTTL
+	}
+	s := &Store{
+		o: o, relay: o.Relay,
+		audit: OpenAudit(o.Dir, o.Log),
+		live:  map[string]map[*liveConn]struct{}{},
+		pairs: map[*pairConn]struct{}{},
+	}
+	b, err := os.ReadFile(filepath.Join(o.Dir, listFile))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		s.broken = err
+	default:
+		if err := json.Unmarshal(b, &s.data); err != nil {
+			s.broken = err
+		} else if slices.Contains(s.data.Devices, nil) {
+			s.broken = errors.New("an empty entry")
+		}
+	}
+	if s.broken != nil {
+		s.data = listData{}
+		o.Log.Printf("trust: %s: %v", listFile, s.broken)
+		return s
+	}
+	s.mu.Lock()
+	s.expireLocked()
+	s.mu.Unlock()
+	return s
+}
+
+// Close stops the timers and flushes the audit log.
+func (s *Store) Close() {
+	s.mu.Lock()
+	s.closed = true
+	if s.expiry != nil {
+		s.expiry.Stop()
+	}
+	s.mu.Unlock()
+	s.audit.Close()
+}
+
+// Audit is the store's log.
+func (s *Store) Audit() *Audit { return s.audit }
+
+// Err says whether the list could be read.
+func (s *Store) Err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.usableLocked()
+}
+
+func (s *Store) usableLocked() error {
+	if s.broken != nil {
+		return ErrUnreadable
+	}
+	return nil
+}
+
+// SetRelay sets or, with nil, clears the relay.
+func (s *Store) SetRelay(r Relay) {
+	s.relayV.Lock()
+	s.relay = r
+	s.relayV.Unlock()
+}
+
+func (s *Store) theRelay() Relay {
+	s.relayV.Lock()
+	defer s.relayV.Unlock()
+	return s.relay
+}
+
+func (s *Store) saveLocked() error {
+	if s.broken != nil {
+		return ErrUnreadable
+	}
+	b, err := json.MarshalIndent(s.data, "", "  ")
+	if err == nil {
+		err = store.WriteAtomic(filepath.Join(s.o.Dir, listFile), b)
+	}
+	if err != nil {
+		s.o.Log.Printf("trust: writing %s: %v", listFile, err)
+	}
+	return err
+}
+
+// OnChange sets who is told after the list or the notices change.
+func (s *Store) OnChange(f func()) {
+	s.relayV.Lock()
+	s.o.Changed = f
+	s.relayV.Unlock()
+}
+
+func (s *Store) changed() {
+	s.relayV.Lock()
+	f := s.o.Changed
+	s.relayV.Unlock()
+	if f != nil {
+		f()
+	}
+}
+
+// Routes is the whole route set: what the tunnel sends after each connect.
+func (s *Store) Routes() []Route {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	routes := []Route{}
+	for _, d := range s.data.Devices {
+		if d.RouteID != "" {
+			routes = append(routes, Route{ID: d.RouteID, Hash: d.RouteHash})
+		}
+	}
+	return routes
+}
+
+// syncRoutes tells the relay the set as it is now.
+func (s *Store) syncRoutes() {
+	r := s.theRelay()
+	if r == nil {
+		return
+	}
+	s.relayMu.Lock()
+	defer s.relayMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), relayLimit)
+	defer cancel()
+	if err := r.SetRoutes(ctx, s.Routes()); err != nil {
+		s.o.Log.Printf("trust: relay routes: %v", err)
+	}
+}
+
+func (s *Store) findLocked(id string) *device {
+	for _, d := range s.data.Devices {
+		if d.ID == id {
+			return d
+		}
+	}
+	return nil
+}
+
+func (s *Store) byKeyLocked(mldsa []byte) *device {
+	for _, d := range s.data.Devices {
+		if bytes.Equal(d.MLDSA, mldsa) {
+			if !d.verified() && !time.Now().Before(d.ExpiresAt) {
+				return nil
+			}
+			return d
+		}
+	}
+	return nil
+}
+
+// Known is secure.Devices. It runs before the peer has proved anything and
+// changes nothing.
+func (s *Store) Known(mldsaPublic []byte) ([]byte, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.byKeyLocked(mldsaPublic)
+	if d == nil {
+		return nil, false
+	}
+	return bytes.Clone(d.Ed25519), true
+}
+
+// Admit is secure.Devices (section 6.2). conn's Close must not call back into
+// the store: a revoke calls it under the lock.
+func (s *Store) Admit(peer secure.PublicKeys, conn io.Closer) (secure.Admission, error) {
+	s.mu.Lock()
+	d := s.byKeyLocked(peer.MLDSA)
+	if d == nil || !d.keys().Equal(peer) {
+		s.mu.Unlock()
+		return secure.Admission{}, ErrNoDevice
+	}
+	if !d.verified() {
+		s.mu.Unlock()
+		return secure.Admission{}, nil
+	}
+	if d.Role != proto.RoleOwner && d.Role != proto.RoleWatch {
+		s.mu.Unlock()
+		return secure.Admission{}, ErrNotAllowed
+	}
+	lc := &liveConn{conn}
+	if s.live[d.ID] == nil {
+		s.live[d.ID] = map[*liveConn]struct{}{}
+	}
+	s.live[d.ID][lc] = struct{}{}
+	now := time.Now().UTC()
+	if d.FirstSeen.IsZero() {
+		d.FirstSeen = now
+	}
+	d.LastSeen = now
+	_ = s.saveLocked() // logged; a time lost is no reason to refuse
+	id, name, role := d.ID, d.Name, d.Role
+	s.mu.Unlock()
+
+	s.audit.Repeated(Entry{DeviceID: id, Action: ActionConnect, Target: name, Outcome: OutcomeOK})
+	s.changed()
+	return secure.Admission{Verified: true, Role: role, Release: func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.live[id], lc)
+		if len(s.live[id]) == 0 {
+			delete(s.live, id)
+		}
+	}}, nil
+}
+
+// dropLocked closes a device's connections.
+func (s *Store) dropLocked(id string) {
+	for lc := range s.live[id] {
+		lc.c.Close()
+	}
+	delete(s.live, id)
+}
+
+// Refused records a tunnel the host would not accept. err is what
+// secure.Host.Accept returned.
+func (s *Store) Refused(err error) {
+	e := Entry{Action: ActionRefused, Outcome: "error"}
+	var r *secure.Refusal
+	switch {
+	case errors.Is(err, secure.ErrPending):
+		e.Outcome = "pending"
+	case errors.As(err, &r):
+		e.Outcome = string(r.Reason)
+		if r.Claimed != nil {
+			sum := sha512.Sum384(r.Claimed)
+			e.Target = "claimed " + hex.EncodeToString(sum[:6])
+			s.mu.Lock()
+			for _, d := range s.data.Devices {
+				if bytes.Equal(d.MLDSA, r.Claimed) {
+					e.Target = "claimed " + d.Name
+				}
+			}
+			s.mu.Unlock()
+		}
+	}
+	s.audit.Repeated(e)
+}
+
+// Forbidden records a method refused for a connection's role. It fits
+// api.Options.OnForbidden.
+func (s *Store) Forbidden(role proto.Role, method string) {
+	s.audit.Repeated(Entry{Action: ActionRefused, Target: method, Outcome: "role_" + string(role)})
+}
+
+// Info is a device as the shell and clients see it.
+type Info struct {
+	proto.Device
+	Pending     bool      `json:"pending,omitempty"`
+	AddedAt     time.Time `json:"addedAt"`
+	ExpiresAt   time.Time `json:"expiresAt,omitzero"`
+	VerifiedBy  string    `json:"verifiedBy,omitempty"`
+	Connected   bool      `json:"connected,omitempty"`
+	Fingerprint string    `json:"fingerprint"`
+
+	code secure.PublicKeys // for the safety code
+}
+
+func stamp(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func (s *Store) infoLocked(d *device) Info {
+	fp := d.keys().Fingerprint()
+	return Info{
+		Device: proto.Device{ID: d.ID, Name: d.Name, Role: d.Role, VerifiedAt: stamp(d.VerifiedAt),
+			AddedBy: d.AddedBy, LastSeen: stamp(d.LastSeen)},
+		Pending: !d.verified(), AddedAt: d.AddedAt, ExpiresAt: d.ExpiresAt, VerifiedBy: d.VerifiedBy,
+		Connected: len(s.live[d.ID]) > 0, Fingerprint: b64.EncodeToString(fp[:]), code: d.keys(),
+	}
+}
+
+// List is every device, oldest first.
+func (s *Store) List() ([]Info, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usableLocked(); err != nil {
+		return nil, err
+	}
+	out := []Info{}
+	for _, d := range s.data.Devices {
+		out = append(out, s.infoLocked(d))
+	}
+	return out, nil
+}
+
+// Rename changes a verified or pending device's name.
+func (s *Store) Rename(id, name string) error {
+	s.mu.Lock()
+	err := s.usableLocked()
+	d := s.findLocked(id)
+	if err == nil && d == nil {
+		err = ErrNoDevice
+	}
+	if err == nil {
+		d.Name = s.uniqueNameLocked(CleanName(name), id)
+		err = s.saveLocked()
+	}
+	s.mu.Unlock()
+	if err == nil {
+		s.changed()
+	}
+	return err
+}
+
+// CleanName makes a name chosen by the other side safe to print (section 5.4):
+// no control, format or bidirectional characters, at most 64 characters.
+func CleanName(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r == unicode.ReplacementChar || !unicode.IsGraphic(r) || unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp,
+			unicode.Bidi_Control, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+			return -1
+		}
+		return r
+	}, name)
+	if r := []rune(strings.TrimSpace(name)); len(r) > maxName {
+		name = string(r[:maxName])
+	}
+	if name = strings.TrimSpace(name); name == "" {
+		return "Unnamed device"
+	}
+	return name
+}
+
+// uniqueNameLocked gives a duplicate a numbered suffix.
+func (s *Store) uniqueNameLocked(name, self string) string {
+	taken := func(n string) bool {
+		return slices.ContainsFunc(s.data.Devices, func(d *device) bool { return d.ID != self && strings.EqualFold(d.Name, n) })
+	}
+	for out, i := name, 2; ; i++ {
+		if !taken(out) {
+			return out
+		}
+		suffix := fmt.Sprintf(" %d", i)
+		r := []rune(name)
+		out = string(r[:min(len(r), maxName-len(suffix))]) + suffix
+	}
+}
+
+func (s *Store) noticeLocked(kind string, d *device, by string) {
+	s.data.Notices = append(s.data.Notices, Notice{ID: randomID(), Kind: kind, DeviceID: d.ID, Device: d.Name, By: by, At: time.Now().UTC()})
+	if n := len(s.data.Notices) - maxNotices; n > 0 {
+		s.data.Notices = slices.Delete(s.data.Notices, 0, n)
+	}
+}
+
+// Notices are every notice kept, oldest first. Each client remembers what its
+// user has dismissed.
+func (s *Store) Notices() []Notice {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Notice{}, s.data.Notices...)
+}
+
+// SeeNotices acknowledges at the shell the notices with these ids.
+func (s *Store) SeeNotices(ids []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.usableLocked(); err != nil {
+		return err
+	}
+	for i := range s.data.Notices {
+		if slices.Contains(ids, s.data.Notices[i].ID) {
+			s.data.Notices[i].Seen = true
+		}
+	}
+	return s.saveLocked()
+}
+
+func random(n int) []byte {
+	b := make([]byte, n)
+	rand.Read(b) // never fails
+	return b
+}
+
+func randomID() string { return hex.EncodeToString(random(8)) }
+
+func hashOf(secret []byte) string {
+	sum := sha512.Sum384(secret)
+	return b64.EncodeToString(sum[:])
+}
