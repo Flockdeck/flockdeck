@@ -230,7 +230,7 @@ export function CommandBox() {
   else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
   else if (text && searching === "running") note = "Searching...";
   else if (text && hits.length >= 500) note = "More than 500 results. Narrow the search.";
-  else if (list.length === 0 && (query || !text)) note = "No matches";
+  else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
   return (
     <div class="scrim command-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>

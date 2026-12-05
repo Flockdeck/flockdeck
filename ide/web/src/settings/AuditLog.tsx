@@ -55,7 +55,7 @@ export function AuditLog() {
       {!shown ? (
         !error && <Placeholder>Loading...</Placeholder>
       ) : shown.length === 0 ? (
-        <Placeholder>No events</Placeholder>
+        <Placeholder>{entries!.length === 0 && !action ? "Nothing logged yet." : "No events match."}</Placeholder>
       ) : (
         <table class="table audit">
           <thead>

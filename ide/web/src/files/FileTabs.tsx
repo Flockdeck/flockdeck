@@ -13,6 +13,8 @@ import type { Intelligence } from "../editor/lsp/extension.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
 import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
+import { download, saveToBrowser } from "./download.ts";
+import { baseOf } from "./ops.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -137,6 +139,19 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
   return lines;
 }
 
+function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
+  const app = useApp();
+  return (
+    <Button
+      small
+      disabledReason={app.readOnly ? "Not available while read only" : undefined}
+      onClick={() => void app.attempt(async () => saveToBrowser(baseOf(tab.path), await download(app.transport, app.fileRef(tab))))}
+    >
+      Download
+    </Button>
+  );
+}
+
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
   const { key, buffer } = useBuffer(tab);
@@ -149,12 +164,19 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   };
   let body;
   if (!buffer || buffer.status === "loading") body = <Loading text="Opening..." />;
-  else if (buffer.status === "binary") body = <div class="centre">This file is not text</div>;
-  else if (buffer.status === "tooLarge") {
+  else if (buffer.status === "binary") {
+    body = (
+      <div class="centre">
+        <b>This file is not text</b>
+        <DownloadFile tab={tab} />
+      </div>
+    );
+  } else if (buffer.status === "tooLarge") {
     body = (
       <div class="centre">
         <b>Too large to edit</b>
         <span class="muted">The limit is 5 MB.</span>
+        <DownloadFile tab={tab} />
       </div>
     );
   } else if (buffer.status === "error") {

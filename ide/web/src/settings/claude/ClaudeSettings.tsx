@@ -164,7 +164,7 @@ export function ClaudeSettings() {
         </Row>
       )}
       <h3>API keys</h3>
-      {keys?.length === 0 && <Placeholder>No API keys</Placeholder>}
+      {keys?.length === 0 && <Placeholder>No API keys. Claude uses its own sign-in.</Placeholder>}
       {!!keys?.length && (
         <table class="table">
           <thead>
