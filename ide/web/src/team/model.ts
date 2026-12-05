@@ -1,0 +1,54 @@
+// The tree of a project's team: who started whom.
+import type { Helper, Session, SessionState } from "../../../proto/ts/proto.ts";
+
+export interface Node {
+  id: string;
+  name: string;
+  roleId?: string | undefined;
+  state: SessionState | "finished";
+  depth: number;
+  /** Answers its parent has not been given yet. */
+  unread: number;
+  /** It has an answer stored. */
+  finished: boolean;
+  /** Its session is still listed, so a tab can be opened on it. */
+  open: boolean;
+}
+
+/**
+ * Sessions that started helpers or were started by one, parents before their
+ * helpers. A helper whose session has ended stays, from what the host kept.
+ */
+export function tree(sessions: Session[], helpers: Helper[], projectId: string): Node[] {
+  const mine = new Map(sessions.filter((s) => s.projectId === projectId).map((s) => [s.id, s]));
+  const all = new Map<string, { parent: string; node: Omit<Node, "depth" | "unread"> }>();
+  for (const s of mine.values()) {
+    all.set(s.id, { parent: s.parentId ?? "", node: { id: s.id, name: s.name, roleId: s.roleId, state: s.state, finished: false, open: true } });
+  }
+  for (const h of helpers) {
+    const s = mine.get(h.sessionId);
+    if (!s && !mine.has(h.parentId)) continue;
+    const state = !s ? "exited" : h.state === "unknown" ? "unknown" : s.state;
+    all.set(h.sessionId, { parent: h.parentId, node: { id: h.sessionId, name: s?.name ?? h.name, roleId: s?.roleId, state, finished: h.finished, open: !!s } });
+  }
+  const children = new Map<string, string[]>();
+  for (const [id, x] of all) {
+    const parent = all.has(x.parent) ? x.parent : "";
+    children.set(parent, [...(children.get(parent) ?? []), id]);
+  }
+  const unread = (id: string) => helpers.filter((h) => h.parentId === id && h.finished && !h.readByParent).length;
+  const out: Node[] = [];
+  const walk = (id: string, depth: number) => {
+    out.push({ ...all.get(id)!.node, depth, unread: unread(id) });
+    for (const c of children.get(id) ?? []) walk(c, depth + 1);
+  };
+  const team = new Set(helpers.flatMap((h) => [h.parentId, h.sessionId]));
+  for (const id of children.get("") ?? []) if (team.has(id)) walk(id, 0);
+  return out;
+}
+
+export function nodeLine(n: Node, role: string | undefined): string {
+  const state = n.finished && n.state === "exited" ? "finished" : n.state;
+  const waiting = n.unread ? `${n.unread} ${n.unread === 1 ? "result" : "results"} waiting to be read` : "";
+  return [role, waiting || state].filter(Boolean).join(", ");
+}

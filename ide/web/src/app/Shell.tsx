@@ -64,6 +64,7 @@ function useShortcuts() {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
       } else if (action.tool === "worktrees") app.open({ kind: "trees" });
+      else if (action.tool === "team") app.open({ kind: "team" });
       else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
     };
     const onResize = () => app.resize(innerWidth);
@@ -158,6 +159,7 @@ function Stripe() {
       />
       <StripeButton icon="changes" name="Changes" shortcut="Alt+3" active={tool === "changes"} onClick={() => app.showTool("changes")} />
       <StripeButton icon="trees" name="Worktrees" shortcut="Alt+4" active={false} onClick={() => app.open({ kind: "trees" })} />
+      <StripeButton icon="team" name="Team" shortcut="Alt+5" active={false} onClick={() => app.open({ kind: "team" })} />
       <span class="grow" />
       <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen && projectId !== undefined} onClick={() => void app.toggleDock()} />
     </nav>

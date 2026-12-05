@@ -429,6 +429,8 @@ export class FakeHost {
       case "team.roles.delete":
         this.roles = this.roles.filter((r) => r.id !== p.id);
         return { roles: this.roles };
+      case "team.results":
+        return { results: [] };
       case "team.tree":
         return this.team;
       case "team.approveSpawn":
