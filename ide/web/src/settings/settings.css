@@ -65,3 +65,11 @@
 .devices-actions { display: flex; flex-wrap: wrap; gap: var(--s-4); }
 .audit-bar { display: flex; gap: var(--s-8); margin-bottom: var(--s-8); }
 .audit-bar input { width: 180px; }
+
+.settings-body:has(> .settings-rows) > .settings-rows > h3:first-child { margin-top: 0; }
+.settings-rows > .field > .input { min-width: 180px; }
+.settings-rows > .muted { font-size: var(--fs-label); }
+.settings-rows .facts { gap: 0; }
+.settings-rows .facts dt, .settings-rows .facts dd { padding: var(--s-10) 0; border-bottom: 1px solid var(--ln); }
+.settings-rows .facts dt { color: var(--tx); font-weight: 700; }
+.settings-rows .facts dd { text-align: right; }

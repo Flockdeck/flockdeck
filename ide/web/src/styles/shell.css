@@ -290,7 +290,9 @@ p {
   height: 23px;
   font-size: var(--fs-label);
 }
-.session-state,
+.session-state {
+  flex: none;
+}
 .session-usage {
   flex: 0 1 auto;
   overflow: hidden;
@@ -301,6 +303,9 @@ p {
 }
 .session-line .btn {
   flex: none;
+}
+.session-line > b {
+  min-width: 60px;
 }
 .term {
   display: flex;
@@ -1027,4 +1032,22 @@ button.status-item.is-offscreen {
 }
 .tool-foot.commit textarea {
   min-height: 26px;
+}
+
+/* s-empty */
+.centre.first-open {
+  background: var(--ed);
+}
+.first-open .open-folder {
+  width: min(320px, 100%);
+}
+.first-open .open-folder .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.first-open h1 {
+  font-size: var(--fs-title);
 }

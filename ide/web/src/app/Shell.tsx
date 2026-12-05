@@ -141,7 +141,7 @@ function Toolbar() {
         <span class="muted">{keys("commandBox")}</span>
       </button>
       <span class="grow" />
-      <UsageButton />
+      {project && <UsageButton />}
       <RemoteChip />
       {project && (
         <Chip disabled={app.readOnly} onClick={() => app.open({ kind: "newSession" })}>

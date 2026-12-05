@@ -44,3 +44,21 @@
   align-items: flex-start;
   gap: 6px;
 }
+
+.review {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-height: 0;
+  overflow: auto;
+}
+
+.review-checks {
+  flex: 0 1 340px;
+  border-right: 1px solid var(--ln);
+  background: var(--bg);
+}
+
+.review-merge {
+  flex: 1 1 420px;
+}

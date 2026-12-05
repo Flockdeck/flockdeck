@@ -35,9 +35,6 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <span class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>{stateLine(s)}</span>
           <span class="grow" />
           {usage && <span class="muted session-usage">{usage}</span>}
-          <Button small variant="link" onClick={() => app.open({ kind: "sessionInfo", sessionId })}>
-            Session info
-          </Button>
           <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" onClick={(e) => menu.open(e, sessionMenu(app, s))}>
             Session menu
           </button>

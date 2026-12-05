@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
+import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
 import { cascade, deviceName, dismiss, noticeText, unseen, who } from "./model.ts";
@@ -281,7 +282,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
                   )}
                 </td>
                 <td>{who(d.addedBy, devices)}</td>
-                <td>{d.connected ? "now" : when(d.lastSeen)}</td>
+                <td title={when(d.lastSeen)}>{d.connected ? "now" : d.lastSeen ? ago(d.lastSeen) : "never"}</td>
                 <td class="devices-actions">
                   <Button small onClick={() => onAsk({ kind: "code", device: d })}>
                     Safety code
