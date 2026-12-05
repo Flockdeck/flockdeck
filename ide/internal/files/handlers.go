@@ -31,8 +31,11 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		return proto.Empty{}, err
 	}))
 
-	srv.Handle("files.tree", api.Func(func(_ context.Context, _ *api.Conn, q proto.PathParams) (proto.TreeResult, error) {
+	srv.Handle("files.tree", api.Func(func(_ context.Context, c *api.Conn, q proto.PathParams) (proto.TreeResult, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
+		if err == nil {
+			err = watchMayRead(c, dir, q.Path)
+		}
 		if err != nil {
 			return proto.TreeResult{}, err
 		}
@@ -42,12 +45,20 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		}
 		return res, err
 	}))
-	srv.Handle("files.names", api.Func(func(ctx context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.NamesResult, error) {
+	srv.Handle("files.names", api.Func(func(ctx context.Context, c *api.Conn, q proto.CheckoutParams) (proto.NamesResult, error) {
 		dir, err := p.Checkout(q)
+		if err == nil {
+			err = watchMayRead(c, dir, "")
+		}
 		if err != nil {
 			return proto.NamesResult{}, err
 		}
-		return Names(ctx, dir)
+		release, err := c.Reserve(maxLsFiles)
+		if err != nil {
+			return proto.NamesResult{}, err
+		}
+		defer release()
+		return Names(ctx, dir, watchSkips(c, dir)...)
 	}))
 
 	read := api.Func(func(ctx context.Context, c *api.Conn, q proto.PathParams) (proto.ReadResult, error) {
@@ -55,16 +66,41 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		if err != nil {
 			return proto.ReadResult{}, err
 		}
+		if err := watchMayRead(c, dir, q.Path); err != nil {
+			return proto.ReadResult{}, err
+		}
+		// Reserved before the file is read, and again if it grew.
+		size, err := Size(dir, q.Path)
+		if err != nil {
+			return proto.ReadResult{}, err
+		}
+		release, err := c.Reserve(size)
+		if err != nil {
+			return proto.ReadResult{}, err
+		}
+		opened := false
+		defer func() {
+			if !opened {
+				release()
+			}
+		}()
 		data, version, err := Read(dir, q.Path)
 		if err != nil {
 			return proto.ReadResult{}, err
+		}
+		if int64(len(data)) > size {
+			release()
+			if release, err = c.Reserve(int64(len(data))); err != nil {
+				return proto.ReadResult{}, err
+			}
 		}
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			// A client that resets the stream has stopped wanting it.
 			_, _ = s.Write(data)
 			return nil
-		})
+		}, release)
+		opened = err == nil
 		return proto.ReadResult{Stream: id, Version: version, Size: int64(len(data))}, err
 	})
 	srv.Handle("files.read", read)
@@ -81,13 +117,20 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		if q.Size < 0 || q.Size > proto.MaxFileSize {
 			return proto.StreamResult{}, api.Errorf(proto.CodeTooLarge, "the file is over %d MB", proto.MaxFileSize>>20)
 		}
+		release, err := c.Reserve(q.Size)
+		if err != nil {
+			return proto.StreamResult{}, err
+		}
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			data, err := Receive(s, q.Size)
 			if err != nil {
 				return err
 			}
 			return Write(dir, q.Path, q.ExpectedVersion, data)
-		})
+		}, release)
+		if err != nil {
+			release()
+		}
 		return proto.StreamResult{Stream: id}, err
 	})
 	srv.Handle("files.write", write)
@@ -101,13 +144,25 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		if err := checkQuery(q.Query); err != nil {
 			return proto.StreamResult{}, err
 		}
+		if err := watchMayRead(c, dir, ""); err != nil {
+			return proto.StreamResult{}, err
+		}
+		skip := watchSkips(c, dir)
+		// A search holds the file it is on for as long as its reader is slow.
+		release, err := c.Reserve(proto.MaxFileSize)
+		if err != nil {
+			return proto.StreamResult{}, err
+		}
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
-			err := Search(s.Context(), dir, q.Query, q.CaseSensitive, s)
+			err := Search(s.Context(), dir, q.Query, q.CaseSensitive, s, skip...)
 			if isCancel(err) {
 				return nil
 			}
 			return err
-		})
+		}, release)
+		if err != nil {
+			release()
+		}
 		return proto.StreamResult{Stream: id}, err
 	}))
 

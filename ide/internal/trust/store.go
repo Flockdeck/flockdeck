@@ -34,6 +34,14 @@ const (
 	maxName    = 64
 	maxNotices = 100
 	relayLimit = 15 * time.Second
+
+	// maxDevices is the most listed: the relay takes no larger route set.
+	maxDevices = 64
+	// maxPerDevice is the most connections of one device, enough to replace
+	// one (4.7) in two windows.
+	maxPerDevice = 4
+	// maxWatchLive keeps Watch devices from taking every tunnel.
+	maxWatchLive = 24
 )
 
 var b64 = base64.RawURLEncoding
@@ -43,6 +51,8 @@ var (
 	ErrUnreadable = errors.New("the device list cannot be read; every remote device is refused until it can")
 	ErrNoDevice   = errors.New("there is no such device")
 	ErrNotAllowed = errors.New("that device may not do this")
+	ErrTooMany    = errors.New("too many connections are open")
+	ErrFull       = fmt.Errorf("this machine has %d devices, the most it can hold; revoke one first (flockdeck remote list, then flockdeck remote revoke)", maxDevices)
 	// ErrNotSaved: done in the running host, and lost at a restart.
 	ErrNotSaved = errors.New("the device list could not be written: the revoked devices are refused now and would be admitted again after a restart")
 )
@@ -126,6 +136,8 @@ type Options struct {
 	Changed func()
 	// LinkTTL is for tests; zero means 10 minutes.
 	LinkTTL time.Duration
+	// SecretTimeout is for tests; zero means 10 seconds.
+	SecretTimeout time.Duration
 }
 
 // Store is the host's device list, and the only writer of it. mu is the one
@@ -160,6 +172,9 @@ func Open(o Options) *Store {
 	}
 	if o.LinkTTL == 0 {
 		o.LinkTTL = linkTTL
+	}
+	if o.SecretTimeout == 0 {
+		o.SecretTimeout = secretTimeout
 	}
 	s := &Store{
 		o: o, relay: o.Relay,
@@ -339,6 +354,10 @@ func (s *Store) Admit(peer secure.PublicKeys, conn io.Closer) (secure.Admission,
 		s.mu.Unlock()
 		return secure.Admission{}, ErrNotAllowed
 	}
+	if len(s.live[d.ID]) >= maxPerDevice || d.Role == proto.RoleWatch && s.watchingLocked() >= maxWatchLive {
+		s.mu.Unlock()
+		return secure.Admission{}, ErrTooMany
+	}
 	lc := &liveConn{conn}
 	if s.live[d.ID] == nil {
 		s.live[d.ID] = map[*liveConn]struct{}{}
@@ -363,6 +382,16 @@ func (s *Store) Admit(peer secure.PublicKeys, conn io.Closer) (secure.Admission,
 			delete(s.live, id)
 		}
 	}}, nil
+}
+
+// watchingLocked counts the live connections of Watch devices.
+func (s *Store) watchingLocked() (n int) {
+	for id, conns := range s.live {
+		if d := s.findLocked(id); d != nil && d.Role == proto.RoleWatch {
+			n += len(conns)
+		}
+	}
+	return n
 }
 
 // dropLocked closes a device's connections.

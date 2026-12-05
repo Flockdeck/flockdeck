@@ -71,6 +71,8 @@ type Server struct {
 	mu     sync.Mutex
 	routes map[string]route
 	conns  map[*Conn]struct{}
+	// Bytes reserved by every connection, and by those that only watch.
+	held, heldWatch int64
 }
 
 // New returns a server with a fresh token.

@@ -34,6 +34,11 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 		}
 		res.Terminal = t.Info()
 		res.Replay = t.ReplayLen()
+		// The most a reader can come to hold.
+		release, err := c.Reserve(proto.TermReplaySize + maxBacklog)
+		if err != nil {
+			return res, err
+		}
 		res.Stream, err = c.Stream(ctx, func(s *api.Stream) error {
 			// Attached here, so that a stream which never starts leaves no
 			// reader behind.
@@ -53,7 +58,10 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 					return nil // the client reset the stream or went
 				}
 			}
-		})
+		}, release)
+		if err != nil {
+			release()
+		}
 		return res, err
 	}))
 	// Ordered, so that keystrokes arrive as typed.

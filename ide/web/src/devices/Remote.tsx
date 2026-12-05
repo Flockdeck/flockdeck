@@ -23,13 +23,20 @@ export function RemoteChip() {
   if (!remote) return null;
   const role = conn.status === "connected" ? conn.hello.role : undefined;
   return (
-    <span title={sealedText}>
+    <span>
       <Chip remote onClick={() => remote.leave()}>
         Remote: {app.machine}
         {role && `, sealed, ${role}`}
       </Chip>
     </span>
   );
+}
+
+/** The two sentences, as text: a tooltip is not seen on a touch screen. */
+export function Sealed() {
+  const remote = useContext(RemoteContext);
+  if (!remote) return null;
+  return <p class="muted remote-sealed">{sealedText}</p>;
 }
 
 export function ViewOnly() {

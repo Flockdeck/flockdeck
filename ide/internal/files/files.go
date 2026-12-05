@@ -257,6 +257,24 @@ func Read(dir, p string) ([]byte, string, error) {
 	return b, Version(b), nil
 }
 
+// Size is the size of the file at p, for reserving room before Read.
+func Size(dir, p string) (int64, error) {
+	c, err := clean(p)
+	if err != nil {
+		return 0, err
+	}
+	var n int64
+	err = within(dir, func(root *os.Root) error {
+		fi, err := root.Stat(c)
+		if err != nil {
+			return err
+		}
+		n = min(fi.Size(), proto.MaxFileSize)
+		return nil
+	})
+	return n, err
+}
+
 // followLinks returns what a save to c should replace, so that saving through a
 // symlink changes the file and leaves the link.
 func followLinks(root *os.Root, c string) (string, error) {

@@ -16,7 +16,7 @@ import { forgetEditor } from "../editor/CodeEditor.tsx";
 import { FirstOpen, ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
 import { DevicesButton } from "../devices/Devices.tsx";
-import { RemoteChip, ViewOnly } from "../devices/Remote.tsx";
+import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
@@ -462,6 +462,7 @@ export function Shell() {
   return (
     <div class="shell">
       <Toolbar />
+      <Sealed />
       <ViewOnly />
       <div class="middle">
         <Stripe />

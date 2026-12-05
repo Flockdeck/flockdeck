@@ -79,6 +79,12 @@ p {
   flex-direction: column;
   height: 100%;
 }
+.remote-sealed {
+  flex: none;
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+}
 .toolbar {
   display: flex;
   flex: none;

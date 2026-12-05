@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -14,11 +15,26 @@ type resolver = func(proto.CheckoutParams) (string, error)
 // also when it failed, since it may have got part of the way.
 func handle[P, R any](srv *api.Server, resolve resolver, method string, changes bool,
 	checkout func(P) proto.CheckoutParams, run func(context.Context, string, P) (R, error)) {
-	srv.Handle(method, api.Func(func(ctx context.Context, _ *api.Conn, p P) (R, error) {
+	srv.Handle(method, api.Func(func(ctx context.Context, c *api.Conn, p P) (R, error) {
 		var none R
 		dir, err := resolve(checkout(p))
 		if err != nil {
 			return none, err
+		}
+		// A Watch device reads nothing inside .git.
+		if c.Role() != proto.RoleOwner {
+			path := ""
+			if d, ok := any(p).(proto.DiffParams); ok {
+				path = d.Path
+				release, err := c.Reserve(maxDiffRead)
+				if err != nil {
+					return none, err
+				}
+				defer release()
+			}
+			if files.InGit(dir, path) {
+				return none, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+			}
 		}
 		if changes {
 			ctx = context.WithoutCancel(ctx)

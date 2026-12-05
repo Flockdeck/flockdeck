@@ -18,6 +18,10 @@ const (
 	linkTTL    = 10 * time.Minute
 	maxWrong   = 5
 	maxPasskey = 1024
+	// secretTimeout is how long a pairing connection has to send the secret,
+	// which a client does as soon as the channel is up. A silent one would
+	// otherwise keep one of the two places for as long as the link.
+	secretTimeout = 10 * time.Second
 )
 
 // Errors of pairing and verifying.
@@ -93,6 +97,10 @@ func (s *Store) StartPairing(ctx context.Context, origin string, host secure.Fin
 	if by != Shell && !s.isOwnerLocked(by) {
 		s.mu.Unlock()
 		return Link{}, ErrNotAllowed
+	}
+	if len(s.data.Devices)-len(s.pendingLocked()) >= maxDevices {
+		s.mu.Unlock()
+		return Link{}, ErrFull
 	}
 	closing, removed := s.cancelLinkLocked()
 	for _, d := range s.pendingLocked() {
@@ -304,7 +312,9 @@ func (s *Store) ServePairing(ctx context.Context, c Channel) {
 	ctx, cancel := context.WithDeadline(ctx, expires)
 	defer cancel()
 
-	m, err := readPairing(ctx, c)
+	first, cancelFirst := context.WithTimeout(ctx, s.o.SecretTimeout)
+	m, err := readPairing(first, c)
+	cancelFirst()
 	if err != nil || m.Pair == nil || m.Abort != "" {
 		return
 	}

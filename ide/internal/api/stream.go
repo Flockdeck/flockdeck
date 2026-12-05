@@ -17,6 +17,7 @@ type Stream struct {
 	c      *Conn
 	id     uint32
 	f      func(*Stream) error
+	done   []func() // run once f will not run again
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -38,8 +39,9 @@ var errReset = errors.New("api: the client reset the stream")
 // queued. When f returns nil the host's direction is closed; when it returns an
 // error the stream is reset with it. The stream is over once f returns, so a
 // function that expects bytes from the client reads them all first. f must stop
-// when s.Context ends.
-func (c *Conn) Stream(ctx context.Context, f func(s *Stream) error) (uint32, error) {
+// when s.Context ends. done runs when the stream is over, whether or not f ran;
+// when Stream fails it is the caller's to run.
+func (c *Conn) Stream(ctx context.Context, f func(s *Stream) error, done ...func()) (uint32, error) {
 	cl, ok := ctx.Value(callKey{}).(*call)
 	if !ok {
 		return 0, errors.New("api: a stream needs the request's context")
@@ -55,7 +57,7 @@ func (c *Conn) Stream(ctx context.Context, f func(s *Stream) error) (uint32, err
 			break
 		}
 	}
-	st := &Stream{c: c, id: c.nextStream, f: f, credit: proto.StreamWindow, owed: proto.StreamWindow}
+	st := &Stream{c: c, id: c.nextStream, f: f, done: done, credit: proto.StreamWindow, owed: proto.StreamWindow}
 	st.cond = sync.NewCond(&st.mu)
 	st.ctx, st.cancel = context.WithCancel(c.ctx)
 	c.streams[st.id] = st
@@ -68,6 +70,7 @@ func (s *Stream) Context() context.Context { return s.ctx }
 
 // serve runs the stream's function and ends our direction.
 func (s *Stream) serve() {
+	defer s.release()
 	var err error
 	func() {
 		defer func() {
@@ -94,6 +97,12 @@ func (s *Stream) serve() {
 	}
 	s.abort(errClosed)
 	s.c.forget(s.id)
+}
+
+func (s *Stream) release() {
+	for _, f := range s.done {
+		f()
+	}
 }
 
 func (c *Conn) forget(id uint32) {
@@ -131,6 +140,9 @@ func (s *Stream) Write(p []byte) (int, error) {
 		n := min(len(p), s.credit, proto.MaxData)
 		s.credit -= n
 		s.mu.Unlock()
+		if !s.c.room(s.ctx, n) {
+			return sent, errClosed
+		}
 		s.c.sendFrame(proto.Frame{Type: proto.FrameData, Stream: s.id, Payload: p[:n]})
 		p = p[n:]
 		sent += n

@@ -191,7 +191,14 @@ The host must neither send an API frame nor act on one before it has verified th
 
 - 10 seconds from tunnel open to a verified binding, then close.
 - At most 8 connections at once that have not reached `ready` or `pending`.
-- Pairing connections: at most 2 at once, each closed no later than its link's expiry.
+- Pairing connections: at most 2 at once, each closed no later than its link's expiry. One that has not sent its `pair` message 10 seconds after the binding is closed.
+
+After admission:
+
+- At most 4 connections of one device, and at most 24 of all Watch devices together, so that Watch devices cannot take every tunnel. One more is refused, and the device retries.
+- Unsent stream data of a connection is bounded at 4 MiB. What requests and streams hold in memory (files, terminal backlogs, searches, diffs) is bounded at 96 MiB a connection and 384 MiB a host, of which Watch connections together get half. A request past a bound fails with `unavailable`.
+- Requests not yet started when a connection is closed are never run.
+- The host lists at most 64 devices, as the relay takes at most 64 routes (8.4). `remote pair` fails with an error that says to revoke one.
 
 ### 4.7 Fresh keys
 
@@ -398,6 +405,8 @@ These, the re-confirmation, the terminal-only check in 5.4 and the pairing refus
 ### 6.6 State directory
 
 The files API and every other method that returns file names or contents (search, watch, download, git status and diff) must refuse the state directory and everything in it, for every role and for local connections too. A project rooted at the home directory would otherwise contain `identity/`, `host.json` and `devices.json`. The check is on the resolved file, so symlinks, junctions, short names and letter case do not get round it, and search and git output skip the directory. Terminals are not covered: an Owner's shell can read it.
+
+A Watch device reads nothing inside a `.git` folder or file through the files and vcs methods, however it is reached. Its terminals' output is not covered.
 
 ## 7. Audit
 

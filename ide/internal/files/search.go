@@ -78,8 +78,9 @@ func listFiles(ctx context.Context, dir string) (paths []string, truncated bool,
 	return paths, truncated, err
 }
 
-// Names lists the files of a checkout for the command box.
-func Names(ctx context.Context, dir string) (proto.NamesResult, error) {
+// Names lists the files of a checkout for the command box, without those a skip
+// reports.
+func Names(ctx context.Context, dir string, skip ...func(rel string) bool) (proto.NamesResult, error) {
 	res := proto.NamesResult{Paths: []string{}}
 	if err := refuse(dir, "."); err != nil {
 		return res, err
@@ -92,7 +93,7 @@ func Names(ctx context.Context, dir string) (proto.NamesResult, error) {
 	res.Truncated = truncated
 	size := 0
 	for _, p := range all {
-		if hidden.hides(p) {
+		if hidden.hides(p) || skipped(skip, p) {
 			continue
 		}
 		if size += len(p) + 8; size > maxNameBytes {
@@ -106,8 +107,8 @@ func Names(ctx context.Context, dir string) (proto.NamesResult, error) {
 
 // Search writes a SearchHit of JSON per matching line to w, up to
 // MaxSearchResults. Binary files, links and files over the size limit are
-// skipped. Cancelling ctx stops it.
-func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Writer) error {
+// skipped, as is what a skip reports. Cancelling ctx stops it.
+func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Writer, skip ...func(rel string) bool) error {
 	if err := checkQuery(query); err != nil {
 		return err
 	}
@@ -139,7 +140,7 @@ func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Wri
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if hidden.hides(p) {
+		if hidden.hides(p) || skipped(skip, p) {
 			continue
 		}
 		local := filepath.FromSlash(p)
@@ -168,6 +169,10 @@ func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Wri
 		}
 	}
 	return nil
+}
+
+func skipped(skip []func(string) bool, p string) bool {
+	return slices.ContainsFunc(skip, func(f func(string) bool) bool { return f(p) })
 }
 
 func checkQuery(q string) error {

@@ -19,6 +19,18 @@ const (
 	maxStreams       = 128
 	maxInFlight      = 64
 	maxOrdered       = 1024
+	// maxQueuedData is how much unsent stream data a connection may hold. A
+	// stream's Write waits for room.
+	maxQueuedData = 4 << 20
+)
+
+// What requests and streams hold in memory for a client, by Reserve. Watch
+// connections together may take only part of the host's, so that they cannot
+// shut an Owner out.
+const (
+	maxHeldPerConn = 96 << 20
+	maxHeld        = 384 << 20
+	maxHeldWatch   = 192 << 20
 )
 
 // Conn is one client's connection.
@@ -33,12 +45,68 @@ type Conn struct {
 	mu         sync.Mutex
 	control    [][]byte // encoded frames, sent before any data
 	controlLen int
-	data       [][]byte // bounded by each stream's credit
+	data       []queued
+	dataLen    int           // reserved by room, at most maxQueuedData
+	space      chan struct{} // closed when dataLen falls; nil with nobody waiting
 	wake       chan struct{}
 	streams    map[uint32]*Stream
 	nextStream uint32
 
+	held int64 // guarded by srv.mu
+
 	work sync.WaitGroup
+}
+
+type queued struct {
+	msg []byte
+	n   int // bytes counted in dataLen
+}
+
+// Reserve counts n bytes that are about to be held for this client. release
+// gives them back and may be called more than once.
+func (c *Conn) Reserve(n int64) (release func(), err error) {
+	s := c.srv
+	watch := c.role != proto.RoleOwner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.held+n > maxHeldPerConn || s.held+n > maxHeld || watch && s.heldWatch+n > maxHeldWatch {
+		return nil, Errorf(proto.CodeUnavailable, "too much is waiting to be received; try again shortly")
+	}
+	add := func(n int64) {
+		c.held += n
+		s.held += n
+		if watch {
+			s.heldWatch += n
+		}
+	}
+	add(n)
+	return sync.OnceFunc(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		add(-n)
+	}), nil
+}
+
+// room waits until n more bytes of stream data may be queued, or ctx ends.
+func (c *Conn) room(ctx context.Context, n int) bool {
+	for {
+		c.mu.Lock()
+		if c.dataLen+n <= maxQueuedData {
+			c.dataLen += n
+			c.mu.Unlock()
+			return true
+		}
+		if c.space == nil {
+			c.space = make(chan struct{})
+		}
+		space := c.space
+		c.mu.Unlock()
+		select {
+		case <-space:
+		case <-ctx.Done():
+			return false
+		}
+	}
 }
 
 var errClosed = errors.New("api: connection closed")
@@ -67,6 +135,10 @@ func (s *Server) ServeConn(ctx context.Context, t Transport, role proto.Role) er
 		for {
 			select {
 			case f := <-ordered:
+				// select picks at random when both are ready.
+				if ctx.Err() != nil {
+					return
+				}
 				f()
 			case <-ctx.Done():
 				return
@@ -109,7 +181,13 @@ func (c *Conn) write() {
 			msg, c.control = c.control[0], c.control[1:]
 			c.controlLen -= len(msg)
 		case len(c.data) > 0:
-			msg, c.data = c.data[0], c.data[1:]
+			msg = c.data[0].msg
+			c.dataLen -= c.data[0].n
+			c.data = c.data[1:]
+			if c.space != nil {
+				close(c.space)
+				c.space = nil
+			}
 		}
 		c.mu.Unlock()
 		if msg == nil {
@@ -132,13 +210,13 @@ func (c *Conn) drop() {
 	_ = c.t.Close()
 }
 
-func (c *Conn) queue(msg []byte, control bool) {
+func (c *Conn) queue(msg []byte, control bool, n int) {
 	c.mu.Lock()
 	if control {
 		c.control = append(c.control, msg)
 		c.controlLen += len(msg)
 	} else {
-		c.data = append(c.data, msg)
+		c.data = append(c.data, queued{msg, n})
 	}
 	full := c.controlLen > maxQueuedControl
 	c.mu.Unlock()
@@ -158,7 +236,7 @@ func (c *Conn) sendControl(payload []byte) {
 		c.srv.opts.Log.Printf("api: %v", err)
 		return
 	}
-	c.queue(msg, true)
+	c.queue(msg, true, 0)
 }
 
 // sendFrame queues a stream frame behind the stream's earlier ones. Window
@@ -169,7 +247,11 @@ func (c *Conn) sendFrame(f proto.Frame) {
 		c.srv.opts.Log.Printf("api: %v", err)
 		return
 	}
-	c.queue(msg, f.Type == proto.FrameWindow)
+	n := 0
+	if f.Type == proto.FrameData {
+		n = len(f.Payload)
+	}
+	c.queue(msg, f.Type == proto.FrameWindow, n)
 }
 
 func (c *Conn) read(ordered chan<- func()) error {
@@ -271,6 +353,10 @@ type call struct{ start []*Stream }
 type callKey struct{}
 
 func (c *Conn) run(req proto.Request, h Handler) {
+	// What had not started when the device was revoked never does.
+	if c.ctx.Err() != nil {
+		return
+	}
 	cl := &call{}
 	var result any
 	var err error
@@ -324,6 +410,7 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call) {
 		if resp.Error != nil {
 			st.abort(errClosed) // the client never heard of it
 			c.forget(st.id)
+			st.release()
 			continue
 		}
 		c.work.Add(1)

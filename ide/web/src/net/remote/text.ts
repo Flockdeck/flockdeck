@@ -16,13 +16,18 @@ export function fromBase64url(text: string): Bytes | undefined {
   return toBase64url(out) === text ? out : undefined;
 }
 
+// What the host's CleanName removes: anything not graphic (control, format,
+// private use, unassigned, surrogate, line and paragraph separators), the
+// replacement character, and what is ignored when shown, variation selectors
+// included.
+const hidden = /[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]|[\p{Default_Ignorable_Code_Point}\ufffd]/gu;
+
 /**
- * A machine or device name as section 5.4 cleans it: no control, format
- * (which holds the bidirectional marks), line separator or unpaired surrogate
- * characters, and at most 64 characters.
+ * A machine or device name as section 5.4 cleans it: none of the characters
+ * above, and at most 64 characters.
  */
 export function cleanName(name: unknown, fallback = "unnamed machine"): string {
   if (typeof name !== "string") return fallback;
-  const kept = [...name.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, "").trim()].slice(0, 64).join("").trim();
+  const kept = [...name.replace(hidden, "").trim()].slice(0, 64).join("").trim();
   return kept || fallback;
 }
