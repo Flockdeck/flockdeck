@@ -465,3 +465,33 @@ func TestStatsCountTheTreeOfThisProcess(t *testing.T) {
 		t.Errorf("an older child was counted: %v", got)
 	}
 }
+
+func TestEnvironmentDropsTheOuterSession(t *testing.T) {
+	inherited := []string{
+		"CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID",
+		"CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED",
+		"CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS", "CLAUDE_CODE_EXECPATH",
+		"CLAUDE_EFFORT", "AI_AGENT",
+	}
+	kept := []string{
+		"ANTHROPIC_API_KEY=k", "ANTHROPIC_BASE_URL=u", "CLAUDE_CONFIG_DIR=d",
+		"CLAUDE_CODE_OAUTH_TOKEN=o", "CLAUDE_CODE_USE_BEDROCK=1",
+	}
+	base := slices.Clone(kept)
+	for _, name := range inherited {
+		base = append(base, name+"=x")
+	}
+	for _, goos := range []string{"linux", "windows"} {
+		env := environment(base, goos)
+		for _, name := range inherited {
+			if slices.Contains(env, name+"=x") {
+				t.Errorf("%s: %s was passed on", goos, name)
+			}
+		}
+		for _, kv := range kept {
+			if !slices.Contains(env, kv) {
+				t.Errorf("%s: %s was dropped", goos, kv)
+			}
+		}
+	}
+}

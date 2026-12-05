@@ -223,10 +223,16 @@ func atLeast(version string, min [3]int) bool {
 }
 
 // markers say the host itself was started inside a Claude Code session, which
-// a new one must not believe about itself.
+// a new one must not believe about itself, nor be handed that session's
+// messaging socket and token. Settings the user may have set for sign-in or
+// configuration (ANTHROPIC_*, CLAUDE_CONFIG_DIR and the like) are kept.
 var markers = []string{
 	"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
-	"CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_SESSION_ACCESS_TOKEN", envToken, envLaunch,
+	"CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+	"CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID",
+	"CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED",
+	"CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS", "CLAUDE_CODE_EXECPATH",
+	"CLAUDE_EFFORT", "AI_AGENT", envToken, envLaunch,
 }
 
 func environment(base []string, goos string, extra ...string) []string {
