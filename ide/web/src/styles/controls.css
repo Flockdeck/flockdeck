@@ -404,6 +404,33 @@
   overflow: auto;
 }
 
+.confirm-code {
+  margin: 0;
+  padding: var(--s-8);
+  overflow: auto;
+  max-height: 40vh;
+  background: var(--ed);
+  border-radius: var(--r);
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.confirm-facts {
+  margin: 0;
+}
+.confirm-facts div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  padding: var(--s-6) 0;
+  border-bottom: 1px solid var(--ln);
+}
+.confirm-facts dt {
+  color: var(--mu);
+}
+.confirm-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .confirm-text {
   white-space: pre-line;
 }

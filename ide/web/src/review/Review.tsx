@@ -46,7 +46,9 @@ function Checks({ checkout }: { checkout: string }) {
       dialog: {
         kind: "confirm",
         title: `Run these checks for ${app.project?.name}?`,
-        text: `The file .flockdeck/checks.json in this project lists:\n${checks.checks.map((c) => c.command).join("\n")}\nThey run on ${app.machine} with your permissions.`,
+        text: "The file .flockdeck/checks.json in this project lists:",
+        code: checks.checks.map((c) => c.command).join("\n"),
+        note: `They run on ${app.machine} with your permissions.`,
         action: "Allow and run",
         busy: "Starting...",
         run: async () => {

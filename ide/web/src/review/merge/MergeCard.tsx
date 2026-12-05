@@ -1,9 +1,10 @@
 // The merge card and its confirmation (d-review, x-merge, p-review). The host
 // says whether the branch may be merged, and merges only the commits shown.
-import { useState } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
+import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
-import { conflictWarning, selfMerge } from "../model.ts";
+import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
 import "../review.css";
 
@@ -14,6 +15,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
   const { projectId } = useAppState();
   const { value: merge, error, setError, again: read } = useMerge(checkout);
   const [done, setDone] = useState<string>();
+  const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
 
   // Merging is the Owner's.
@@ -28,13 +30,9 @@ export function MergeCard({ checkout }: { checkout: string }) {
       dialog: {
         kind: "confirm",
         title: `Merge ${shown.branch} into ${shown.into}?`,
-        text: [
-          `Commit: ${short(shown.commit)} ${shown.subject}`,
-          `Checks: ${shown.passed ? `${shown.passed} passed on this commit` : "none for this project"}`,
-          `Into: ${shown.into} at ${short(shown.intoCommit)}`,
-          `Confirming from: this device, on ${app.machine}`,
-          ...(conflictWarning(shown) ? [`${conflictWarning(shown)}. The conflicts are left in the project folder to resolve.`] : []),
-        ].join("\n"),
+        text: "",
+        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer"),
+        note: conflictWarning(shown) ? `${conflictWarning(shown)}. The conflicts are left in the project folder to resolve.` : undefined,
         action: "Merge",
         busy: "Merging...",
         run: async () => {

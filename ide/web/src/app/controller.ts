@@ -23,7 +23,8 @@ export interface Toast {
 }
 
 export type DialogSpec =
-  | { kind: "confirm"; title: string; text: string; action: string; busy: string; danger?: boolean; run: () => Promise<void>; other?: { action: string; run: () => Promise<void> } }
+  // Under the text: a block of code, then a line, or a table of facts.
+  | { kind: "confirm"; title: string; text: string; code?: string; note?: string; facts?: [string, string][]; action: string; busy: string; danger?: boolean; run: () => Promise<void>; other?: { action: string; run: () => Promise<void> } }
   | { kind: "rename"; title: string; value: string; run: (name: string) => Promise<void> }
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | { kind: "help" };

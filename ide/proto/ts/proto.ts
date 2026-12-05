@@ -953,6 +953,7 @@ export interface Methods {
   "files.rename": { params: MoveParams; result: Empty };
   "files.delete": { params: PathParams; result: Empty };
   "files.download": { params: PathParams; result: ReadResult };
+  "files.reveal": { params: PathParams; result: Empty };
   "files.upload": { params: WriteParams; result: StreamResult };
   "term.open": { params: TermOpenParams; result: Terminal };
   "term.list": { params: ProjectParams; result: TermList };
@@ -1082,6 +1083,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.rename": "owner",
   "files.delete": "owner",
   "files.download": "owner",
+  "files.reveal": "owner",
   "files.upload": "owner",
   "term.open": "owner",
   "term.list": "watch",

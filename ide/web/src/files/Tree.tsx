@@ -200,6 +200,9 @@ export function FileTree() {
             { label: "Copy path", run: () => void copy(path), separated: true },
           ]
         : []),
+      ...(!remote && entry
+        ? [{ label: "Reveal in folder", disabled, run: () => void app.attempt(() => app.transport.call("files.reveal", { projectId: project!.id, checkout, path })) }]
+        : []),
       ...(remote && entry && entry.kind !== "dir"
         ? [
             {

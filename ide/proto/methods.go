@@ -31,6 +31,7 @@ var Methods = []Method{
 	owner("files.rename", MoveParams{}, Empty{}),
 	owner("files.delete", PathParams{}, Empty{}),
 	owner("files.download", PathParams{}, ReadResult{}),
+	owner("files.reveal", PathParams{}, Empty{}),
 	owner("files.upload", WriteParams{}, StreamResult{}),
 
 	owner("term.open", TermOpenParams{}, Terminal{}),

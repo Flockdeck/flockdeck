@@ -25,6 +25,8 @@ export interface Held {
   takeSize(): void;
   onMatches(listener: (index: number, count: number) => void): () => void;
   onError(listener: (message: string | undefined) => void): () => void;
+  /** Called once the host has attached the terminal, at once if it has. */
+  onReady(listener: () => void): () => void;
 }
 
 interface Inner extends Held {
@@ -73,6 +75,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   };
 
   let stream: HostStream | undefined;
+  const readies = new Set<() => void>();
   let size: { cols: number; rows: number } | undefined;
   let replay = replayGate(Infinity); // until the attach says how much
   let opened = false;
@@ -128,6 +131,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       const t: Terminal = r.terminal;
       size = { cols: t.cols, rows: t.rows };
       stream = app.transport.stream(r.stream);
+      readies.forEach((l) => l());
       // The box may have been measured while there was no size to compare.
       fitNow();
       sendSize();
@@ -204,6 +208,11 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       errors.add(listener);
       listener(error);
       return () => void errors.delete(listener);
+    },
+    onReady(listener) {
+      readies.add(listener);
+      if (stream) listener();
+      return () => void readies.delete(listener);
     },
     dispose() {
       disposed = true;

@@ -66,10 +66,11 @@ test("the account rows are the relay's words, and nothing when it has none", () 
     account: { subscribed: false, desktops: 1, devices: 2 },
   };
   assert.deepEqual(accountRows(state), [
-    ["Signed in", "Not signed in"],
+    // An empty account is drawn as the Sign in button alone.
+    ["Account", ""],
     ["Plan", "No plan"],
-    ["Linked", "1 computer, 2 browsers"],
     ["Single sign-on", "Not set up on this relay"],
+    ["Linked", "1 computer, 2 browsers"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });

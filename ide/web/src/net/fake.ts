@@ -445,6 +445,7 @@ export class FakeHost {
         return this.remote;
       case "remote.set":
         return (this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay });
+      case "files.reveal":
       case "remote.retry":
         return {};
       case "remote.emailPairing":

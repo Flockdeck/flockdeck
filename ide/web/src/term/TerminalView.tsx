@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import { Button, Placeholder, Tab } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import { Loading } from "../app/bits.tsx";
 import { terminal } from "./terminals.ts";
 
 export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
@@ -10,6 +11,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   const { conn, everConnected } = useAppState();
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
+  const [ready, setReady] = useState(false);
   // A new connection needs a new attach; while away the old text stays.
   const epoch = useRef(0);
   const was = useRef(conn);
@@ -20,10 +22,13 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   useEffect(() => {
     if (!everConnected) return;
     const t = terminal(app, p.id, p.kind);
+    setReady(false);
     const off = t.onError(setError);
+    const offReady = t.onReady(() => setReady(true));
     const unmount = t.mount(box.current!);
     return () => {
       off();
+      offReady();
       unmount();
     };
   }, [p.id, epoch.current, everConnected]);
@@ -31,6 +36,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   return (
     <div class={"term term-" + p.kind} data-terminal={p.id}>
       {error && <Placeholder>{error}</Placeholder>}
+      {!ready && !error && <Loading text={p.kind === "claude" ? "Loading terminal..." : "Starting shell..."} />}
       <div class="term-box" ref={box} />
     </div>
   );

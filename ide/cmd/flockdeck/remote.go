@@ -120,7 +120,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		var r trust.Reply
 		if r, err = c.do(ctx, op, trust.Request{Relay: *relay, Origin: *origin,
 			Join: os.Getenv("FLOCKDECK_REMOTE_JOIN"), Invite: os.Getenv("FLOCKDECK_REMOTE_INVITE")}); err == nil {
-			c.status(r.Status)
+			c.status(c.settled(ctx, r.Status, 250*time.Millisecond))
 		}
 	case "disable":
 		if _, err = c.do(ctx, op, trust.Request{}); err == nil {
@@ -227,6 +227,33 @@ func (c *remoteCmd) status(st *trust.RemoteStatus) {
 	if st.Error != "" {
 		fmt.Fprintln(c.out, st.Error)
 	}
+	if st.Refused {
+		fmt.Fprintln(c.out, "The relay refused this machine. Run: flockdeck remote disable, then flockdeck remote enable")
+	}
+}
+
+// settled waits up to twenty steps for the running host's first dial to end,
+// either way.
+func (c *remoteCmd) settled(ctx context.Context, st *trust.RemoteStatus, step time.Duration) *trust.RemoteStatus {
+	for i := 0; i < 20 && st != nil && st.Enabled && !st.Connected && st.Error == ""; i++ {
+		select {
+		case <-ctx.Done():
+			return st
+		case <-time.After(step):
+		}
+		r, err := c.do(ctx, "status", trust.Request{})
+		// With no host running, nothing will dial.
+		if err != nil || r.Status == nil || !r.Status.Enabled {
+			return st
+		}
+		// The account comes with the enable and may not with every status.
+		if r.Status.Account == "" {
+			r.Status.Account = st.Account
+		}
+		r.Status.Note = st.Note
+		st = r.Status
+	}
+	return st
 }
 
 func (c *remoteCmd) pair(ctx context.Context) error {

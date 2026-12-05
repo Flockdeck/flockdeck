@@ -1,5 +1,6 @@
 // set-remote, x-account and x-remote-off. The host shows status; the account,
 // billing and sign-on pages are the relay's own and open in a new tab.
+import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Input, Placeholder, Select, Switch } from "../controls/index.ts";
@@ -93,11 +94,6 @@ export function Remote() {
           <p class="muted">Needed only if the relay asks for one. A join code from another of your computers puts this one on the same account.</p>
         </>
       )}
-      {account && (
-        <Row label="Join code for another desktop" help="Made on the relay's page.">
-          <Page state={state} label="Create code" />
-        </Row>
-      )}
       <Row label="Pair a device">
         <Button disabledReason={state.enabled ? undefined : "Turn remote access on first"} onClick={() => setPairing(true)}>
           Pair
@@ -115,33 +111,41 @@ export function Remote() {
       {account && (
         <>
           {accountRows(state).map(([k, v]) => (
-            <Row key={k} label={k}>
-              <span>{v}</span>
-              {k === "Signed in" && <Page state={state} label={account.email ? "Manage account" : "Sign in"} />}
-              {k === "Plan" && <Page state={state} label="Billing" />}
-            </Row>
+            <Fragment key={k}>
+              {/* x-account puts the switch above single sign-on. */}
+              {k === "Single sign-on" && account.emailPairing && (
+                <Select
+                  label="Pair by email"
+                  value={account.emailPairing}
+                  disabled={readOnly}
+                  options={[
+                    { value: "off", label: "Off" },
+                    ...(state.local || account.emailPairing !== "off"
+                      ? [
+                          { value: "link+code", label: "A link and a code" },
+                          { value: "link", label: "A link" },
+                        ]
+                      : []),
+                  ]}
+                  onInput={(mode) => run(() => app.transport.call("remote.emailPairing", { mode }))}
+                />
+              )}
+              <Row label={k}>
+                <span>{v}</span>
+                {k === "Account" && <Page state={state} label={v ? "Manage account" : "Sign in"} />}
+                {k === "Plan" && <Page state={state} label="Billing" />}
+              </Row>
+              {k === "Single sign-on" && (
+                <Row label="Join code" help="Adds another computer to this account. Made on the relay's page.">
+                  <Page state={state} label="Create join code" />
+                </Row>
+              )}
+            </Fragment>
           ))}
           <Row label="Invite by email" help="Sent from the relay's page.">
             <Page state={state} label="Send invite" />
           </Row>
-          {account.emailPairing && (
-            <Select
-              label="Pair by email"
-              value={account.emailPairing}
-              disabled={readOnly}
-              options={[
-                { value: "off", label: "Off" },
-                ...(state.local || account.emailPairing !== "off"
-                  ? [
-                      { value: "link+code", label: "A link and a code" },
-                      { value: "link", label: "A link" },
-                    ]
-                  : []),
-              ]}
-              onInput={(mode) => run(() => app.transport.call("remote.emailPairing", { mode }))}
-            />
-          )}
-          <p class="muted">The relay's pages open in a new tab and need a browser that is paired with the relay.</p>
+          <p class="muted">Account, billing and sign-on pages open in a new tab. They belong to the relay, and need a browser that is paired with it.</p>
         </>
       )}
 

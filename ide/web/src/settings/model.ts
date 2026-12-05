@@ -102,10 +102,10 @@ export function accountRows(s: RemoteState): [string, string][] {
   if (!a) return [];
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return [
-    ["Signed in", a.email || "Not signed in"],
+    ["Account", a.email ?? ""],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
-    ["Linked", `${count(a.desktops, "computer")}, ${count(a.devices, "browser")}`],
     ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
+    ["Linked", `${count(a.desktops, "computer")}, ${count(a.devices, "browser")}`],
   ];
 }
 

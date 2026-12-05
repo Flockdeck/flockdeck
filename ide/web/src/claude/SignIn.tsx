@@ -36,7 +36,7 @@ export function SignInHelp() {
         Other routes: claude setup-token, or an API key. If ANTHROPIC_API_KEY is set on {app.machine} it overrides a subscription sign-in.
       </p>
       <p class="muted">Claude also asks you to trust each new folder, in the same terminal. Flockdeck never asks for your Claude password.</p>
-      <Button onClick={done}>Done, open a project</Button>
+      <Button variant="primary" onClick={done}>Done, open a project</Button>
     </div>
   );
 }

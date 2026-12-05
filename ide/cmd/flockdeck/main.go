@@ -165,6 +165,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return 1, nil
 	}
 	go files.Register(host, projects).Run(ctx)
+	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	prefs := settings.Register(host, projects)
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()

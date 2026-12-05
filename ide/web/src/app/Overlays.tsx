@@ -46,7 +46,19 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
         </>
       }
     >
-      <div class="confirm-text">{d.text}</div>
+      {d.text && <div class="confirm-text">{d.text}</div>}
+      {d.code !== undefined && <pre class="confirm-code">{d.code}</pre>}
+      {d.facts && (
+        <dl class="confirm-facts">
+          {d.facts.map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {d.note && <div class="confirm-text muted">{d.note}</div>}
       {error && (
         <div class="field-error" role="alert">
           {error}

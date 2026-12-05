@@ -78,3 +78,16 @@ export function checkCounts(s: ChecksState): string {
     .map(([n, k]) => `${n} ${k}`)
     .join(", ");
 }
+
+/** The table of x-merge: exactly what will be merged, and from where. */
+export function mergeFacts(
+  m: { commit: string; subject: string; passed: number; into: string; intoCommit: string },
+  from: string,
+): [string, string][] {
+  return [
+    ["Commit", `${m.commit.slice(0, 7)} ${m.subject}`],
+    ["Checks", m.passed ? `${m.passed} passed on this commit` : "none for this project"],
+    ["Into", `${m.into} at ${m.intoCommit.slice(0, 7)}`],
+    ["Confirming from", from],
+  ];
+}
