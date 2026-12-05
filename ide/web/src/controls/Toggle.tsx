@@ -8,11 +8,11 @@ interface Props {
 const change = (p: Props) => (e: Event) => p.onChange?.((e.currentTarget as HTMLInputElement).checked);
 
 /** A setting that applies at once. Set saving until the change is stored. */
-export function Switch(p: Props & { saving?: boolean }) {
+export function Switch(p: Props & { saving?: boolean; hideLabel?: boolean }) {
   return (
     <label class="switch">
       <input type="checkbox" role="switch" checked={p.checked} disabled={p.disabled || p.saving} onChange={change(p)} />
-      <span>{p.saving ? "Saving..." : p.label}</span>
+      <span class={p.hideLabel ? "sr" : undefined}>{p.saving ? "Saving..." : p.label}</span>
     </label>
   );
 }

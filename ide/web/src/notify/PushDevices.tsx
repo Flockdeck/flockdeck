@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { PushKinds, PushStatus } from "../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
-import { Button, Checkbox, Switch } from "../controls/index.ts";
+import { Button, Switch } from "../controls/index.ts";
 import { pushBrowser, subscribe, unsubscribe } from "./push.ts";
 
 const defaults: PushKinds = { waiting: true, finished: false, error: true };
@@ -79,7 +79,7 @@ export function PushDevices() {
                   <td>{d.name}</td>
                   {columns.map(([k, label]) => (
                     <td key={k}>
-                      <Checkbox
+                      <Switch
                         label={`${label} on ${d.name}`}
                         hideLabel
                         checked={d.kinds[k]}

@@ -85,3 +85,10 @@
 .setting-control { display: flex; align-items: center; gap: var(--s-8); }
 .settings-body .settings-stack { gap: 0; align-items: stretch; }
 .settings-body .settings-stack .actions { margin-block: var(--s-8); }
+
+/* The push table's cells hold bare switches, not setting rows. */
+.settings-body .push-devices { width: 100%; border-collapse: collapse; text-align: left; }
+.settings-body .push-devices th { color: var(--mu); }
+.settings-body .push-devices :is(th, td) { padding: var(--s-4) 0; border-bottom: 1px solid var(--ln); }
+.settings-body .push-devices .switch { width: auto; min-height: 0; padding: 0; border: 0; flex-direction: row; }
+.settings-body .switch { font-weight: 700; }

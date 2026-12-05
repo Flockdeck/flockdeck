@@ -4,7 +4,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer
+  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -58,6 +58,7 @@ export class FakeHost {
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "" };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
+  push: PushStatus = { key: "", self: "", devices: [] };
   audit: AuditEntry[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
   #shells = new Map<string, string>(); // shell id -> project id
@@ -438,6 +439,8 @@ export class FakeHost {
         return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+      case "push.status":
+        return this.push;
       case "remote.get":
         return this.remote;
       case "remote.set":

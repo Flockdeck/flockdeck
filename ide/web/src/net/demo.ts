@@ -57,6 +57,13 @@ export function demoHost(): FakeHost {
     id, name, role: "owner" as const, addedBy: "shell", addedAt: "2026-12-01T10:00:00Z", fingerprint: id,
     safetyCode: ["11904", "55210", "38476", "02219", "85530", "64127", "90358", "11746"], ...extra,
   });
+  host.push = {
+    key: "k", self: "",
+    devices: [
+      { id: "d2", name: "Phone", kinds: { waiting: true, finished: false, error: true } },
+      { id: "d1", name: "Work laptop", kinds: { waiting: false, finished: false, error: false } },
+    ],
+  };
   host.devices = [
     device("d1", "Work laptop", { connected: true }),
     device("d2", "Phone", { role: "watch", lastSeen: "2026-12-04T09:00:00Z" }),
