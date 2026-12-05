@@ -397,7 +397,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		CheckoutParams: proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout},
 		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: 120, Rows: 32,
 		// A helper may do no more unasked than the session that started it.
-		PermissionMode: parent.PermissionMode,
+		PermissionMode: modeNow(parent),
 	}, parent.ID)
 	if err != nil {
 		return "", err
@@ -415,6 +415,15 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	t.save(c)
 	t.changed()
 	return s.ID, nil
+}
+
+// modeNow is the permission mode the session is in, or was started in when no
+// hook has said.
+func modeNow(s proto.Session) string {
+	if s.Mode != "" {
+		return s.Mode
+	}
+	return s.PermissionMode
 }
 
 // hidden says whether s holds a character that is not seen, other than those
@@ -479,7 +488,7 @@ func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) e
 	q := &ask{
 		SpawnRequest: proto.SpawnRequest{
 			ID: hex.EncodeToString(id[:]), ParentID: parent.ID, Parent: parent.Name, ProjectID: parent.ProjectID,
-			Task: a.Task, Worktree: a.Worktree, Model: a.Model, Role: a.Role, Mode: parent.PermissionMode,
+			Task: a.Task, Worktree: a.Worktree, Model: a.Model, Role: a.Role, Mode: modeNow(parent),
 		},
 		answer: make(chan bool, 1),
 	}

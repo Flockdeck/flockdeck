@@ -70,6 +70,9 @@ type Session struct {
 	PID            int          `json:"pid,omitempty"`
 	TermID         string       `json:"termId,omitempty"` // terminal the CLI runs in
 	FilesTouched   []string     `json:"filesTouched"`     // from hook events
+	// Mode is the permission mode the session is in now, as its last hook
+	// said; PermissionMode is the one it was started with.
+	Mode string `json:"mode,omitempty"`
 }
 
 // Outcome is what became of a pending request.

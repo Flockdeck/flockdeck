@@ -715,6 +715,7 @@ export interface Session {
   pid?: number;
   termId?: string;
   filesTouched: string[];
+  mode?: string;
 }
 
 export interface SessionExited {

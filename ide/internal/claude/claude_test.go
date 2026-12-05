@@ -590,3 +590,23 @@ func TestOnlySpawningRolesGetTheTools(t *testing.T) {
 		t.Fatal("started with a role that is not there")
 	}
 }
+
+func TestTheModeTheSessionIsInNowIsKept(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{PermissionMode: "bypassPermissions"})
+	launch := f.get(t, s.ID).LaunchID
+	for _, c := range []struct{ payload, want string }{
+		{`{"hook_event_name":"UserPromptSubmit","permission_mode":"plan"}`, "plan"},
+		{`{"hook_event_name":"PreToolUse","tool_name":"Edit"}`, "plan"},
+		{`{"hook_event_name":"PreToolUse","permission_mode":"nonsense"}`, "plan"},
+	} {
+		e, err := parse([]byte(c.payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, launch, e)
+		if got := f.get(t, s.ID).Mode; got != c.want {
+			t.Fatalf("%s: mode %q", c.payload, got)
+		}
+	}
+}

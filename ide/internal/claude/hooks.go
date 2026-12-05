@@ -41,6 +41,7 @@ type Event struct {
 	Trigger        string `json:"trigger"`
 	Prompt         string `json:"prompt"`
 	ToolName       string `json:"tool_name"`
+	PermissionMode string `json:"permission_mode"`
 	ToolInput      input  `json:"tool_input"`
 	Notification   string `json:"notification_type"`
 	Interrupted    bool   `json:"is_interrupt"`
@@ -84,7 +85,7 @@ func parse(payload []byte) (Event, error) {
 	}
 	e.rawInput = whole.ToolInput
 	for _, s := range []*string{&e.Name, &e.SessionID, &e.Source, &e.Trigger, &e.Prompt, &e.ToolName,
-		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID} {
+		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID, &e.PermissionMode} {
 		*s = capped(*s)
 	}
 	return e, nil
@@ -117,6 +118,10 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	}
 	m.settle(s.ID, e)
 	before := s.view()
+	// A subagent may run in a mode of its own.
+	if e.AgentID == "" && slices.Contains(permissionModes, e.PermissionMode) {
+		s.Mode = e.PermissionMode
+	}
 	wait := func(kind proto.WaitKind, tool string) {
 		s.setState(proto.StateWaiting)
 		s.WaitingFor, s.Tool = kind, tool

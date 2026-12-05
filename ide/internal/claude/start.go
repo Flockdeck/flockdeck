@@ -368,6 +368,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 		return &proto.Error{Code: proto.CodeClaude, Message: "Claude could not be started", Detail: err.Error()}
 	}
 	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
+	s.Mode = "" // what the new launch is in is not known until it says
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
 	s.cards = cards

@@ -323,3 +323,16 @@ func TestAHelperGetsItsParentsModeAndAReadableTask(t *testing.T) {
 		t.Fatalf("mode %q", got)
 	}
 }
+
+// A bypass session switched to plan starts no bypass helpers.
+func TestAHelperGetsTheModeItsParentIsInNow(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	switched := lead
+	switched.PermissionMode, switched.Mode = "bypassPermissions", "plan"
+	if _, err := team.Spawn(context.Background(), switched, SpawnArgs{Task: "look"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.started[len(f.started)-1].PermissionMode; got != "plan" {
+		t.Fatalf("mode %q", got)
+	}
+}
