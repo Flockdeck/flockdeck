@@ -27,3 +27,12 @@
   .settings { flex-direction: column; }
   .settings-nav { flex: 0 0 auto; flex-direction: row; }
 }
+.settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-8); margin: var(--s-8) 0; }
+.settings-body a { color: var(--lk); }
+.log-tail, .log-view pre {
+  font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code);
+  overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.log-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--ed); }
+.log-view pre { flex: 1; margin: 0; padding: var(--s-8) var(--s-12); }
+.log-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-4) var(--s-12); }

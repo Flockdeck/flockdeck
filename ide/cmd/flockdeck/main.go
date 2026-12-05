@@ -18,6 +18,8 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/hostctl"
+	"github.com/jmwri/flockdeck/ide/internal/hostlog"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
@@ -112,7 +114,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		machine = "this computer"
 	}
-	logger := log.New(stderr, "flockdeck: ", log.LstdFlags)
+	logOut := stderr
+	hostLog, err := hostlog.Open(dir)
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck: no log file:", err)
+		hostLog = nil
+	} else {
+		defer hostLog.Close()
+		logOut = io.MultiWriter(stderr, hostLog)
+	}
+	logger := log.New(logOut, "flockdeck: ", log.LstdFlags)
 	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
 	defer devices.Close()
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, OnForbidden: devices.Forbidden})
@@ -124,6 +135,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	go files.Register(host, projects).Run(ctx)
 	settings.Register(host, projects)
+	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()
 	defer terms.CloseAll()
 	term.Register(host, terms, projects.Checkout)

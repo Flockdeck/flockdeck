@@ -24,6 +24,7 @@ import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Dock } from "../term/TerminalView.tsx";
+import { LogTab } from "../settings/Help.tsx";
 import { SettingsTab } from "../settings/Settings.tsx";
 import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
 
@@ -230,6 +231,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Projects" };
     case "settings":
       return { title: "Settings" };
+    case "log":
+      return { title: "Error log" };
   }
 }
 
@@ -288,6 +291,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <ProjectsTab />;
     case "settings":
       return <SettingsTab />;
+    case "log":
+      return <LogTab />;
   }
 }
 

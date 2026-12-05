@@ -103,11 +103,12 @@ var Methods = []Method{
 	owner("keys.set", nil, nil),
 	owner("keys.remove", nil, nil),
 
-	owner("host.status", nil, nil),
+	owner("host.status", Empty{}, HostStatus{}),
 	owner("host.checkUpdate", nil, nil),
 	owner("host.install", nil, nil),
 	owner("host.restart", nil, nil),
-	owner("host.logs", nil, nil),
+	owner("host.logs", Empty{}, LogTail{}),
+	owner("host.logsDownload", Empty{}, StreamResult{}),
 }
 
 // Event describes one notification. Data is nil when its type is not defined

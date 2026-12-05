@@ -34,6 +34,7 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
 export class FakeHost {
   settings: Settings = defaults;
+  log: string[] = [];
   role: Role = "owner";
   machine = "build-01";
   features: string[] = [];
@@ -387,6 +388,10 @@ export class FakeHost {
         return {};
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+      case "host.status":
+        return { version: "fake", os: "linux", arch: "amd64" };
+      case "host.logs":
+        return { lines: this.log };
       case "settings.get":
         return this.settings;
       case "settings.set": {

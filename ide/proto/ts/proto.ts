@@ -238,8 +238,18 @@ export interface HostNotice {
   message: string;
 }
 
+export interface HostStatus {
+  version: string;
+  os: string;
+  arch: string;
+}
+
 export interface IDParams {
   id: string;
+}
+
+export interface LogTail {
+  lines: string[];
 }
 
 export interface MoveParams extends PathParams {
@@ -598,11 +608,12 @@ export interface Methods {
   "keys.list": { params: unknown; result: unknown };
   "keys.set": { params: unknown; result: unknown };
   "keys.remove": { params: unknown; result: unknown };
-  "host.status": { params: unknown; result: unknown };
+  "host.status": { params: Empty; result: HostStatus };
   "host.checkUpdate": { params: unknown; result: unknown };
   "host.install": { params: unknown; result: unknown };
   "host.restart": { params: unknown; result: unknown };
-  "host.logs": { params: unknown; result: unknown };
+  "host.logs": { params: Empty; result: LogTail };
+  "host.logsDownload": { params: Empty; result: StreamResult };
 }
 
 export interface Events {
@@ -703,4 +714,5 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "host.install": "owner",
   "host.restart": "owner",
   "host.logs": "owner",
+  "host.logsDownload": "owner",
 };
