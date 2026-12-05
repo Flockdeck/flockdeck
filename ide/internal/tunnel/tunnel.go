@@ -16,7 +16,6 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
-	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 const (
@@ -72,8 +71,6 @@ type Config struct {
 	// OnRefused is told why a tunnel was not accepted, for the audit log: a
 	// *secure.Refusal or secure.ErrPending.
 	OnRefused func(error)
-	// OnGrantRefused is told of a grant method called over a tunnel.
-	OnGrantRefused func(peer secure.PublicKeys, method string)
 
 	Log    *log.Logger   // nil discards
 	Timing secure.Timing // zero for the specified times
@@ -361,7 +358,7 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 		return
 	}
 	peer := c.Peer()
-	t := &remote{conn: c, peer: peer, refused: h.cfg.OnGrantRefused}
+	t := &remote{conn: c}
 	sctx := live
 	if h.cfg.Context != nil {
 		sctx = h.cfg.Context(live, peer)
@@ -372,56 +369,21 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 	}
 }
 
-// refusedInMilestone1b are the grant methods (section 6.4). No tunnel
-// connection may call them, whatever its role.
-var refusedInMilestone1b = map[string]bool{
-	"devices.startPairing": true,
-	"devices.verify":       true,
-	"devices.setRole":      true,
-}
-
 // remote is an accepted connection as the API sees it.
 type remote struct {
-	conn    *secure.Conn
-	peer    secure.PublicKeys
-	refused func(secure.PublicKeys, string)
+	conn *secure.Conn
 }
 
 func (r *remote) Read(ctx context.Context) ([]byte, error) {
-	for {
-		msg, err := r.conn.Read(ctx)
-		if err != nil {
-			return nil, err
-		}
-		// What was buffered before a revoke is dropped.
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		// Parsed exactly as the API parses it, so the two cannot disagree on
-		// which method was called.
-		f, err := proto.Decode(msg)
-		if err != nil || f.Type != proto.FrameControl {
-			return msg, nil
-		}
-		var req proto.Request
-		if json.Unmarshal(f.Payload, &req) != nil || req.ID == 0 || !refusedInMilestone1b[req.Method] {
-			return msg, nil
-		}
-		if r.refused != nil {
-			r.refused(r.peer, req.Method)
-		}
-		body, err := json.Marshal(proto.Response{ID: req.ID, Error: api.Errorf(proto.CodeForbidden, "do this at the machine, with the flockdeck remote command")})
-		if err != nil {
-			return nil, err
-		}
-		out, err := proto.Frame{Type: proto.FrameControl, Payload: body}.Encode()
-		if err != nil {
-			return nil, err
-		}
-		if err := r.Write(ctx, out); err != nil {
-			return nil, err
-		}
+	msg, err := r.conn.Read(ctx)
+	if err != nil {
+		return nil, err
 	}
+	// What was buffered before a revoke is dropped.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return msg, nil
 }
 
 func (r *remote) Write(ctx context.Context, msg []byte) error {

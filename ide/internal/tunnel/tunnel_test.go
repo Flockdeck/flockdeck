@@ -335,7 +335,6 @@ type fixture struct {
 	mu      sync.Mutex
 	delays  []time.Duration
 	calls   []string
-	grants  []string
 	refused []secure.Reason
 	routes  []Route
 }
@@ -382,11 +381,6 @@ func newFixture(t *testing.T, change func(*Config)) *fixture {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.refused = append(f.refused, r.Reason)
-		},
-		OnGrantRefused: func(_ secure.PublicKeys, m string) {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			f.grants = append(f.grants, m)
 		},
 	}
 	if change != nil {
@@ -593,26 +587,21 @@ func TestWhatTheRelaySaysDecidesNothing(t *testing.T) {
 	}
 }
 
-func TestGrantMethodsAreRefused(t *testing.T) {
+// Milestone 2 serves the grant methods over the tunnel; ide/internal/trust
+// checks the proof each needs. The tunnel only marks whose connection it is.
+func TestGrantMethodsReachTheAPI(t *testing.T) {
 	f := newFixture(t, nil)
 	f.start()
 	c := f.client(f.pair(proto.RoleOwner))
-	grants := []string{"devices.startPairing", "devices.verify", "devices.setRole"}
-	for _, m := range grants {
-		resp := c.call(m, map[string]any{"refuse": true, "role": "watch"})
-		if resp.Error == nil || resp.Error.Code != proto.CodeForbidden {
-			t.Fatal(m, resp.Error)
-		}
-	}
-	for _, m := range []string{"devices.list", "devices.revoke"} {
+	for _, m := range []string{"devices.startPairing", "devices.setRole"} {
 		if resp := c.call(m, proto.Empty{}); resp.Error != nil {
 			t.Fatal(m, resp.Error)
 		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if fmt.Sprint(f.grants) != fmt.Sprint(grants) || len(f.calls) != 2 {
-		t.Fatal(f.grants, f.calls)
+	if want := "[devices.startPairing remote=true devices.setRole remote=true]"; fmt.Sprint(f.calls) != want {
+		t.Fatal(f.calls)
 	}
 }
 

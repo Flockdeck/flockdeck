@@ -88,9 +88,12 @@ var Methods = []Method{
 
 	watch("devices.list", Empty{}, DeviceList{}),
 	owner("devices.rename", RenameParams{}, Empty{}),
-	owner("devices.setRole", nil, nil),
+	owner("devices.setRole", SetRoleParams{}, Empty{}),
 	owner("devices.revoke", IDParams{}, RevokeResult{}),
-	owner("devices.startPairing", nil, nil),
+	owner("devices.startPairing", StartPairingParams{}, PairingLink{}),
+	owner("devices.verify", VerifyParams{}, Empty{}),
+	owner("devices.keys", IDParams{}, DeviceKeys{}),
+	owner("devices.grantChallenge", GrantChallengeParams{}, GrantChallenge{}),
 	owner("devices.audit", AuditParams{}, AuditList{}),
 	owner("devices.auditDownload", Empty{}, StreamResult{}),
 

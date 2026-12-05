@@ -373,7 +373,17 @@ From milestone 2 an Owner device may call these over the tunnel:
 
 Making a link, verifying and raising a role need a fresh re-confirmation each time. Refusing, lowering a role and revoking do not. Lowering an Owner's role cancels its open link and pending device (6.3).
 
-In 1b the local API serves what the `remote` commands need, and a tunnel connection that calls `devices.startPairing`, `devices.verify` or `devices.setRole` must be refused, whatever its role and including a refusal or a lowering. A 1b test covers this. Milestone 2 serves them over the tunnel with the steps below.
+In 1b the tunnel refused these three. Milestone 2 serves them over the tunnel with the steps below.
+
+| Method | Params | Needs proof |
+|---|---|---|
+| `devices.keys` | `id` | No. Returns the device's `mldsa` and `ed25519` public keys, from which the client computes the 40 digits and the fingerprint |
+| `devices.grantChallenge` | `method`, `id` (target, empty for a link), `role` (empty for a link, `watch` for verify) | No. Returns `nonce` and `passkeyId` |
+| `devices.startPairing` | `grant` | Yes |
+| `devices.verify` | `fingerprint`, `yes`, `grant` | When `yes` |
+| `devices.setRole` | `id`, `role`, `grant` | When `role` is `owner` |
+
+`grant` is `{nonce, authenticatorData, clientDataJSON, signature, mldsaSignature, ed25519Signature}`, all base64url without padding. The ML-DSA-87 signature is made with an empty context string and the Ed25519 signature is plain Ed25519, both over the grant message; its leading label keeps them apart from other signatures. One device holds at most 8 unused nonces.
 
 Before it verifies a device, an Owner client shows the pending device's 40 digits (5.3), computed from the keys the host reports, with a box "The codes match" that starts unticked. The passkey prompt cannot be started until it is ticked. The prompt is drawn by the browser or operating system and does not show what is being granted: method, target and role are shown only by the client page, so hostile client code can ask for one grant while showing another (section 2, "Delivered code").
 
@@ -531,7 +541,6 @@ Tunnel (task R5):
 - The limits in 4.6; an idle connection is closed after 90 seconds (4.3).
 - Identity keys that exist but cannot be read are not replaced, and remote access does not start.
 - A revoke drops the device's live connection.
-- In 1b, a tunnel connection calling `devices.startPairing`, `devices.verify` or `devices.setRole` is refused while the local API serves what the shell commands need.
 - The client origin and relying party id are unchanged by anything the relay sends.
 
 Grants (milestone 2): no re-confirmation; nonce reused, expired, from another connection or for another target; user verified flag unset; wrong origin; either identity signature wrong; a Watch or just-revoked caller; a device with no passkey; a revoke racing the grant; success over a tunnel. The client cannot start the passkey prompt with "The codes match" unticked.

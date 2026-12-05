@@ -9,6 +9,7 @@ import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
 import { lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
+import { NotificationsDialog } from "../notify/Notifications.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -239,6 +240,7 @@ export function Disconnected() {
 /** onOpen replaces how a toast's session is opened. */
 export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
   const app = useApp();
+  const [settings, setSettings] = useState(false);
   const { toast } = useAppState();
   const [held, setHeld] = useState(false);
   const close = () => {
@@ -252,6 +254,7 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
   }, [toast, held]);
   return (
     <div class="toast-area" aria-live="polite">
+      {settings && <NotificationsDialog onClose={() => setSettings(false)} />}
       {toast && (
         <div
           class="toast"
@@ -267,6 +270,9 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
             </button>
           </div>
           <div>{toast.text}</div>
+          <Button variant="link" onClick={() => (setSettings(true), close())}>
+            Notification settings
+          </Button>
           {toast.sessionId && (
             <Button small onClick={() => (onOpen ? (onOpen(toast.sessionId!), close()) : app.openSession(toast.sessionId!))}>
               Open

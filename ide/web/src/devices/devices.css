@@ -67,3 +67,13 @@
     font-size: 16px;
   }
 }
+.devices-link {
+  overflow-wrap: anywhere;
+  user-select: all;
+  font: 12px/18px "Red Hat Mono", monospace;
+}
+/* The grant dialog can be taller than a phone. */
+.dialog:has(.safety-code) {
+  max-height: 100dvh;
+  overflow: auto;
+}

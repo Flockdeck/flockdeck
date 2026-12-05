@@ -67,6 +67,9 @@ function fakeRemote(dial: () => Promise<Channel>, dialPair: () => Promise<Channe
   const secure: Secure = {
     newSeed: () => fill(32, 100 + seeds++),
     publicKeys: (_, ed) => ({ mldsa: fill(8, 9), ed25519: ed, fingerprint: fill(48, 9) }),
+    fingerprint: () => print,
+    grantMessage: () => fill(1, 0),
+    signGrant: () => fill(1, 0),
     safetyCode: () => ["11111", "22222", "33333", "44444", "55555", "66666", "77777", "88888"],
     backoff: () => ({ delay: () => 5, ended() {} }),
     dial: () => dialing(dial()),
@@ -355,7 +358,7 @@ test("a replaced connection is drained, with no gap", async () => {
 });
 
 test("revoking takes what the device added or verified", () => {
-  const d = (id: string, addedBy: string, verifiedBy = "shell") => ({ id, addedBy, verifiedBy, name: id, role: "owner" as const, addedAt: "", safetyCode: [] });
+  const d = (id: string, addedBy: string, verifiedBy = "shell") => ({ id, addedBy, verifiedBy, name: id, role: "owner" as const, addedAt: "", safetyCode: [], fingerprint: "" });
   const all = [d("a", "shell"), d("b", "a"), d("c", "shell", "b"), d("e", "shell")];
   assert.deepEqual(cascade(all, "a").map((x) => x.id), ["b", "c"]);
   const kept = new Map<string, string>();

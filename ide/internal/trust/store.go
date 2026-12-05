@@ -154,6 +154,7 @@ type Store struct {
 	pairs  map[*pairConn]struct{}
 	expiry *time.Timer
 	closed bool
+	nonces map[string]*challenge // grant challenges not yet used (6.4)
 
 	// relayMu keeps a stale route set from overtaking a newer one.
 	relayMu sync.Mutex
@@ -178,9 +179,10 @@ func Open(o Options) *Store {
 	}
 	s := &Store{
 		o: o, relay: o.Relay,
-		audit: OpenAudit(o.Dir, o.Log),
-		live:  map[string]map[*liveConn]struct{}{},
-		pairs: map[*pairConn]struct{}{},
+		audit:  OpenAudit(o.Dir, o.Log),
+		live:   map[string]map[*liveConn]struct{}{},
+		pairs:  map[*pairConn]struct{}{},
+		nonces: map[string]*challenge{},
 	}
 	b, err := os.ReadFile(filepath.Join(o.Dir, listFile))
 	switch {

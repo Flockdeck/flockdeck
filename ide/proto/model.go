@@ -169,6 +169,8 @@ type Device struct {
 	Connected  bool   `json:"connected,omitempty"`
 	// SafetyCode is eight groups of five digits, to compare again at any time.
 	SafetyCode []string `json:"safetyCode"`
+	// Fingerprint names both public keys; devices.verify takes it back.
+	Fingerprint string `json:"fingerprint"`
 }
 
 // DeviceNotice records a new pending device, a verified one or a role raise.

@@ -132,6 +132,12 @@ export interface Device {
   verifiedBy?: string;
   connected?: boolean;
   safetyCode: string[];
+  fingerprint: string;
+}
+
+export interface DeviceKeys {
+  mldsa: string;
+  ed25519: string;
 }
 
 export interface DeviceList {
@@ -192,6 +198,26 @@ export interface GitOutput {
   output: string;
 }
 
+export interface GrantChallenge {
+  nonce: string;
+  passkeyId: string;
+}
+
+export interface GrantChallengeParams {
+  method: string;
+  id?: string;
+  role?: Role;
+}
+
+export interface GrantProof {
+  nonce: string;
+  authenticatorData: string;
+  clientDataJSON: string;
+  signature: string;
+  mldsaSignature: string;
+  ed25519Signature: string;
+}
+
 export interface HelloParams {
   major: number;
   minor: number;
@@ -228,6 +254,11 @@ export interface NamesResult {
 export interface Notification {
   event: string;
   data?: unknown;
+}
+
+export interface PairingLink {
+  url: string;
+  expiresAt: string;
 }
 
 export interface PathParams extends CheckoutParams {
@@ -400,6 +431,16 @@ export interface SessionStatsList {
   stats: SessionStats[];
 }
 
+export interface SetRoleParams {
+  id: string;
+  role: Role;
+  grant?: GrantProof;
+}
+
+export interface StartPairingParams {
+  grant?: GrantProof;
+}
+
 export interface StatusResult {
   checkout: Checkout;
   head: string;
@@ -446,6 +487,12 @@ export interface Terminal {
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
+}
+
+export interface VerifyParams {
+  fingerprint: string;
+  yes: boolean;
+  grant?: GrantProof;
 }
 
 export interface WriteParams extends PathParams {
@@ -518,9 +565,12 @@ export interface Methods {
   "usage.setStatusLine": { params: unknown; result: unknown };
   "devices.list": { params: Empty; result: DeviceList };
   "devices.rename": { params: RenameParams; result: Empty };
-  "devices.setRole": { params: unknown; result: unknown };
+  "devices.setRole": { params: SetRoleParams; result: Empty };
   "devices.revoke": { params: IDParams; result: RevokeResult };
-  "devices.startPairing": { params: unknown; result: unknown };
+  "devices.startPairing": { params: StartPairingParams; result: PairingLink };
+  "devices.verify": { params: VerifyParams; result: Empty };
+  "devices.keys": { params: IDParams; result: DeviceKeys };
+  "devices.grantChallenge": { params: GrantChallengeParams; result: GrantChallenge };
   "devices.audit": { params: AuditParams; result: AuditList };
   "devices.auditDownload": { params: Empty; result: StreamResult };
   "settings.get": { params: unknown; result: unknown };
@@ -618,6 +668,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.setRole": "owner",
   "devices.revoke": "owner",
   "devices.startPairing": "owner",
+  "devices.verify": "owner",
+  "devices.keys": "owner",
+  "devices.grantChallenge": "owner",
   "devices.audit": "owner",
   "devices.auditDownload": "owner",
   "settings.get": "owner",

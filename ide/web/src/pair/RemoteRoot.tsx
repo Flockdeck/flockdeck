@@ -12,6 +12,7 @@ import { SafetyCode } from "../devices/Code.tsx";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { createClient } from "../net/client.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
+import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
 import { parseFragment, parseLink, type PairLink } from "./link.ts";
@@ -261,6 +262,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     },
     [live],
   );
+  const grant = useMemo(() => granting(remote.secure, remote.vault, machine), [machine.id]);
   const { is } = useStore(live.trouble);
   const { conn, everConnected } = useStore(live.app.store);
   const leave = () => {
@@ -293,7 +295,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
   if (!everConnected && !plain) return screen;
   return (
     <App.Provider value={live.app}>
-      <RemoteContext.Provider value={{ leave, refused: is === "refused" }}>
+      <RemoteContext.Provider value={{ leave, refused: is === "refused", granting: grant }}>
         <Adaptive desk={() => <Shell />} />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}

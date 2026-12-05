@@ -55,7 +55,7 @@ func wire(d Info, host secure.PublicKeys) proto.Device {
 	p := d.Device
 	p.Pending, p.Connected = d.Pending, d.Connected
 	p.AddedAt, p.ExpiresAt, p.VerifiedBy = stamp(d.AddedAt), stamp(d.ExpiresAt), d.VerifiedBy
-	p.SafetyCode = []string{}
+	p.SafetyCode, p.Fingerprint = []string{}, d.Fingerprint
 	if len(host.MLDSA) > 0 {
 		c := secure.SafetyCode(host, d.code)
 		p.SafetyCode = c[:]
@@ -63,9 +63,8 @@ func wire(d Info, host secure.PublicKeys) proto.Device {
 	return p
 }
 
-// Register adds the devices methods of 1b to srv. host gives the host's public
-// keys, and is empty before remote access was ever enabled. The grant methods
-// (devices.startPairing, verify and setRole) are not served (section 6.4).
+// Register adds the devices methods of 1b to srv; RegisterGrants adds the rest. host gives the host's public
+// keys, and is empty before remote access was ever enabled.
 func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 	wireAll := func(in []Info) []proto.Device {
 		keys := host()
@@ -141,15 +140,4 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 		})
 		return proto.StreamResult{Stream: id}, err
 	}))
-}
-
-// GrantRefused records a grant method called over a tunnel, which 1b refuses.
-func (s *Store) GrantRefused(peer secure.PublicKeys, method string) {
-	s.mu.Lock()
-	id := ""
-	if d := s.byKeyLocked(peer.MLDSA); d != nil {
-		id = d.ID
-	}
-	s.mu.Unlock()
-	s.audit.Repeated(Entry{DeviceID: id, Action: ActionRefused, Target: method, Outcome: "grant_not_served"})
 }

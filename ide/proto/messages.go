@@ -384,3 +384,62 @@ type AuditParams struct {
 type AuditList struct {
 	Entries []AuditEntry `json:"entries"`
 }
+
+// GrantChallengeParams asks to re-confirm one grant: the method, the device it
+// is about (empty for a link) and the role it gives (empty for a link).
+type GrantChallengeParams struct {
+	Method string `json:"method"`
+	ID     string `json:"id,omitempty"`
+	Role   Role   `json:"role,omitempty"`
+}
+
+// GrantChallenge is good once, on this connection, for two minutes.
+type GrantChallenge struct {
+	Nonce     string `json:"nonce"`
+	PasskeyID string `json:"passkeyId"` // the passkey this device enrolled
+}
+
+// GrantProof is a device's re-confirmation: the passkey's assertion over
+// SHA-384 of the grant message, and both identity signatures of the message.
+// All fields are base64url without padding. A local connection sends none.
+type GrantProof struct {
+	Nonce             string `json:"nonce"`
+	AuthenticatorData string `json:"authenticatorData"`
+	ClientDataJSON    string `json:"clientDataJSON"`
+	Signature         string `json:"signature"`
+	MLDSASignature    string `json:"mldsaSignature"`
+	Ed25519Signature  string `json:"ed25519Signature"`
+}
+
+// StartPairingParams makes a pairing link.
+type StartPairingParams struct {
+	Grant *GrantProof `json:"grant,omitempty"`
+}
+
+// PairingLink is a secret: it is shown once and kept nowhere.
+type PairingLink struct {
+	URL       string `json:"url"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+// VerifyParams answers for the pending device with this fingerprint. With Yes
+// false it is removed, which needs no proof.
+type VerifyParams struct {
+	Fingerprint string      `json:"fingerprint"`
+	Yes         bool        `json:"yes"`
+	Grant       *GrantProof `json:"grant,omitempty"`
+}
+
+// SetRoleParams changes a role. Only a raise needs proof.
+type SetRoleParams struct {
+	ID    string      `json:"id"`
+	Role  Role        `json:"role"`
+	Grant *GrantProof `json:"grant,omitempty"`
+}
+
+// DeviceKeys are a device's public keys, base64url, from which a client works
+// out the safety code and fingerprint itself.
+type DeviceKeys struct {
+	MLDSA   string `json:"mldsa"`
+	Ed25519 string `json:"ed25519"`
+}

@@ -3,6 +3,7 @@ import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Banner, Chip } from "../controls/index.ts";
+import type { Granting } from "../net/remote/grant.ts";
 
 export const sealedText =
   "Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.";
@@ -12,6 +13,8 @@ export interface RemoteInfo {
   leave(): void;
   /** The machine refused the last attempt to reconnect. */
   refused: boolean;
+  /** Grants need this device's passkey and keys. */
+  granting?: Granting;
 }
 
 export const RemoteContext = createContext<RemoteInfo | undefined>(undefined);

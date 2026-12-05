@@ -200,6 +200,7 @@ func (s *Store) removeLocked(d *device) (closing []Channel) {
 		}
 	}
 	s.dropLocked(d.ID)
+	s.forgetChallengesLocked(d.ID)
 	for p := range s.pairs {
 		if p.deviceID == d.ID {
 			closing = append(closing, p.c)

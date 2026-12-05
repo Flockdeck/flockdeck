@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Entry, type Events, type Project, type Role, type Session, type Terminal,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -42,6 +42,8 @@ export class FakeHost {
   /** Files by project id and then path. A path ending in / is an empty folder. */
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
+  requests: PendingRequest[] = [];
+  devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
   #shells = new Map<string, string>(); // shell id -> project id
   changes = new Map<string, Change[]>();
@@ -104,6 +106,12 @@ export class FakeHost {
 
   emit<E extends keyof Events>(event: E, data: Events[E]): void {
     for (const link of this.#links) if (link.greeted) this.#control(link, { event, data });
+  }
+
+  setRequest(id: string, patch: Partial<PendingRequest>): void {
+    const r = this.requests.find((x) => x.id === id)!;
+    Object.assign(r, patch);
+    this.emit("request.changed", { ...r });
   }
 
   /** Drops every connection. */
@@ -375,6 +383,18 @@ export class FakeHost {
       case "term.close":
         this.terminals.delete(terminal().id);
         return {};
+      case "devices.list":
+        return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+      case "requests.list":
+        return { requests: this.requests };
+      case "requests.answer": {
+        const r = this.requests.find((x) => x.id === p.id);
+        if (!r) throw new HostError("not_found", "that request is gone");
+        if (r.outcome !== "open") throw new HostError("conflict", "that request was already answered");
+        r.outcome = p.decision === "deny" || p.decision === "dismiss" ? "deniedSent" : "sent";
+        after.push(() => this.emit("request.changed", { ...r }));
+        return { ...r };
+      }
       case "sessions.list":
         return { sessions: this.sessions };
       case "sessions.start": {

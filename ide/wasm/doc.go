@@ -9,6 +9,7 @@
 //	fingerprint({mldsa, ed25519})       48 bytes
 //	safetyCode(hostKeys, deviceKeys)    eight strings of five digits
 //	grantMessage({host, device, method, target, role, nonce})
+//	signGrant(seed, message)            the ML-DSA signature of a grant
 //	backoff()                           {delay(): ms, ended(readyMs)}
 //	dial({..., host: {mldsa, ed25519}}) flockdeck/1
 //	dialPair({..., fingerprint})        flockdeck-pair/1

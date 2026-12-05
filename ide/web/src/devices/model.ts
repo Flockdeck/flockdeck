@@ -65,3 +65,12 @@ export function noticeText(n: DeviceNotice, devices: readonly Device[]): string 
   if (n.kind === "verified") return `${name} was verified by ${by}.`;
   return `${name} was given a higher role by ${by}.`;
 }
+
+/**
+ * What a grant dialog allows. The passkey cannot be started until the codes are
+ * ticked, and nothing is granted without both (channel.md 6.4).
+ */
+export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: boolean; needsPasskey: boolean; hasProof: boolean }) {
+  const compared = !g.needsCode || (g.hasCode && g.ticked);
+  return { passkey: compared, grant: compared && (!g.needsPasskey || g.hasProof) };
+}

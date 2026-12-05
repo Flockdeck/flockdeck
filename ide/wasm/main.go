@@ -43,6 +43,13 @@ func main() {
 		}
 		return toJS(g.Message())
 	})
+	set("signGrant", func(a []js.Value) any {
+		sig, err := secure.SignGrant(fromJS(a[0]), fromJS(a[1]))
+		if err != nil {
+			panic(err)
+		}
+		return toJS(sig)
+	})
 	set("backoff", func([]js.Value) any {
 		var b secure.Backoff
 		return map[string]any{

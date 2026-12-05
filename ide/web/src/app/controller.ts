@@ -1,6 +1,8 @@
 // The state of the window and everything that changes it. Components read the
 // store and call these methods; none of them talks to the socket for state.
-import type { Change, Project, Session, StatusResult, Terminal } from "../../../proto/ts/proto.ts";
+import type { Change, PendingRequest, Project, Session, StatusResult, Terminal } from "../../../proto/ts/proto.ts";
+import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
+import type { Answered } from "../phone/cards/model.ts";
 import { HostError, type ConnectionState, type Transport } from "../net/transport.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { nextWaiting } from "../sessions/model.ts";
@@ -50,6 +52,11 @@ export interface State {
   command: { chip: string; find?: boolean } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
+  /** What Claude is waiting on, and what was recently. */
+  requests: PendingRequest[];
+  /** What this window answered, by request id. */
+  answers: Record<string, Answered>;
+  notify: NotifySettings;
   cursor: Cursor | undefined;
   /** Rises when folders may have changed on disk. */
   treeTick: number;
@@ -81,6 +88,10 @@ export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
   readonly transport: Transport;
+  /** The browser's notifications. Tests put their own here. */
+  notifier: Notifier = browserNotifier();
+  /** Set by the phone companion, which shows a session its own way. */
+  onNotificationClick: ((sessionId: string) => void) | undefined;
   #storage: Storage;
   #offs: (() => void)[] = [];
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -98,11 +109,14 @@ export class Controller {
       toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
       dockTerms: [], dockActive: undefined, command: undefined, dialog: undefined, toast: undefined,
+      requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, treeTick: 0, gitBusy: undefined, ...noCommit(),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("session.changed", (s) => this.#session(s)),
+      transport.on("request.opened", (r) => this.#request(r)),
+      transport.on("request.changed", (r) => this.#request(r)),
       transport.on("session.exited", (e) => void this.#exited(e.id)),
       transport.on("files.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
@@ -171,6 +185,11 @@ export class Controller {
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
       await this.loadSessions();
+      // A host without cards has none to list.
+      await this.transport.call("requests.list", {}).then(
+        (r) => this.store.set({ requests: r.requests ?? [] }),
+        () => this.store.set({ requests: [] }),
+      );
       if (id !== this.state.projectId) this.#enter(id);
       else await this.#watchProject();
       this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
@@ -198,10 +217,38 @@ export class Controller {
     this.store.set((state) => ({
       sessions: old ? state.sessions!.map((x) => (x.id === s.id ? s : x)) : [...(state.sessions ?? []), s],
     }));
-    if (s.state === "waiting" && old?.state !== "waiting" && !this.visibleSessions().includes(s.id)) {
-      this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
+    if (s.state === "waiting" && old?.state !== "waiting") {
+      const visible = this.visibleSessions().includes(s.id);
+      const { notify } = this.state;
+      if (notify.inApp && !visible) {
+        this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
+      }
+      const away = !visible || globalThis.document?.visibilityState === "hidden";
+      if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
     this.refreshStatusSoon();
+  }
+
+  #request(r: PendingRequest): void {
+    this.store.set((s) => ({
+      requests: s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r],
+    }));
+  }
+
+  /** Sends a device's decision. What came of it arrives with the request. */
+  async answer(id: string, mine: Answered, extra: { reason?: string; choice?: string } = {}): Promise<void> {
+    const r = await this.transport.call("requests.answer", { id, decision: mine.decision, ...extra });
+    // Kept only once the host took it.
+    this.store.set((s) => ({ answers: { ...s.answers, [id]: mine } }));
+    // The change may have arrived first, and may have moved on from this reply.
+    const held = this.state.requests.find((x) => x.id === id);
+    if (!held || held.outcome === "open") this.#request(r);
+  }
+
+  setNotify(patch: Partial<NotifySettings>): void {
+    const notify = { ...this.state.notify, ...patch };
+    writeSettings(this.#storage, notify);
+    this.store.set(notify.inApp ? { notify } : { notify, toast: undefined });
   }
 
   #enter(id: string | undefined): void {

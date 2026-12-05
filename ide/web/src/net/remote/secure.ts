@@ -45,6 +45,11 @@ export interface Secure {
   newSeed(): Bytes;
   publicKeys(seed: Bytes, ed25519Public: Bytes): Keys;
   safetyCode(host: HostKeys, device: HostKeys): string[];
+  fingerprint(keys: HostKeys): Bytes;
+  /** The bytes of a grant; target is left out for a link. */
+  grantMessage(g: { host: Bytes; device: Bytes; method: string; target?: Bytes; role: string; nonce: Bytes }): Bytes;
+  /** The ML-DSA signature of a grant. */
+  signGrant(seed: Bytes, message: Bytes): Bytes;
   backoff(): Backoff;
   dial(options: DialOptions & { host: HostKeys }): Dialing;
   dialPair(options: DialOptions & { fingerprint: Bytes }): Dialing;

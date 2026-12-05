@@ -14,13 +14,15 @@ import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
-import { More } from "./More.tsx";
+import { More } from "../more/More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { PhoneTerminal } from "../term/PhoneTerminal.tsx";
 import { Start } from "../start/Start.tsx";
 import { File } from "../files/File.tsx";
 import { Search } from "../files/Search.tsx";
 import { Review } from "../review/Review.tsx";
+import { Cards } from "../cards/Cards.tsx";
+import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 
@@ -31,7 +33,7 @@ export interface PhoneProps {
 
 export function PhoneShell({ onFullIde }: PhoneProps) {
   const app = useApp();
-  const { conn, everConnected, sessions, toast, projectId } = useAppState();
+  const { conn, everConnected, sessions, toast, projectId, requests } = useAppState();
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 
@@ -53,7 +55,8 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   const openSession = (sessionId: string) => {
     const s = app.state.sessions?.find((x) => x.id === sessionId);
     if (!s) return;
-    const show = () => nav.set({ tab: "sessions", screen: { kind: "session", sessionId } });
+    // A session that is asking opens on its cards.
+    const show = () => nav.set({ tab: "sessions", screen: { kind: "session", sessionId, cards: openCount(app.state.requests, sessionId) > 0 } });
     if (app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
     else show();
   };
@@ -65,6 +68,16 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   useEffect(() => {
     if (open && toast?.sessionId === open.id) app.store.set({ toast: undefined });
   }, [toast, open?.id]);
+
+  useEffect(() => {
+    app.onNotificationClick = openSession;
+    return () => {
+      app.onNotificationClick = undefined;
+    };
+  }, []);
+  const cards = screen?.kind === "session" && screen.cards === true;
+  const setCards = (on: boolean) => open && nav.set({ screen: { kind: "session", sessionId: open.id, cards: on } });
+  const asked = open ? openCount(requests, open.id) : 0;
 
   const [query, setQuery] = useState("");
   const file = screen?.kind === "file" ? screen : undefined;
@@ -100,7 +113,20 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   let body: ComponentChildren;
   if (lost.current) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
-  else if (open) body = <PhoneTerminal key={open.id} session={open} />;
+  else if (open && cards)
+    body = <Cards key={open.id} session={open} onTerminal={() => setCards(false)} onBack={() => nav.set({ screen: undefined })} />;
+  // A card that arrives does not take the terminal away while it is typed in.
+  else if (open)
+    body = (
+      <>
+        {asked > 0 && (
+          <Button variant="primary" onClick={() => setCards(true)}>
+            {asked === 1 ? "Claude is asking. Show the card" : `Claude is asking. Show ${asked} cards`}
+          </Button>
+        )}
+        <PhoneTerminal key={open.id} session={open} />
+      </>
+    );
   else if (file) body = <File key={file.path} path={file.path} line={file.line} />;
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;

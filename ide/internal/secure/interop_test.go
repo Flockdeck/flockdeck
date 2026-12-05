@@ -3,6 +3,7 @@
 package secure
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -84,7 +85,7 @@ func TestNativeHostAgainstWasm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err, stderr.String())
 	}
-	var got struct{ Role, Code, WrongPin string }
+	var got struct{ Role, Code, WrongPin, Grant, GrantSig, GrantEd string }
 	if err := json.Unmarshal(out, &got); err != nil {
 		t.Fatal(err, string(out))
 	}
@@ -95,6 +96,15 @@ func TestNativeHostAgainstWasm(t *testing.T) {
 	}
 	if got.Code != strings.Join(code[:], " ") {
 		t.Error("the two builds show different safety codes:", got.Code)
+	}
+	fp := device.Fingerprint()
+	want := Grant{Host: link, Device: fp, Method: "devices.setRole", Target: fp[:], Role: "owner", Nonce: bytes.Repeat([]byte{6}, 32)}.Message()
+	raw := func(s string) []byte { b, _ := hex.DecodeString(s); return b }
+	if got.Grant != hex.EncodeToString(want) {
+		t.Error("the two builds form different grants")
+	}
+	if !VerifyGrant(device, want, raw(got.GrantSig), raw(got.GrantEd)) {
+		t.Error("the native build does not accept the browser's grant signatures")
 	}
 	if got.WrongPin != "host_key" {
 		t.Error("a wrong pin gave", got.WrongPin)

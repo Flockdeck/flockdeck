@@ -1,0 +1,57 @@
+// set-notify, without push to devices: that needs a service worker, which is
+// not decided.
+import { useState } from "preact/hooks";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { Button, Dialog, Switch } from "../controls/index.ts";
+
+const cannot = "This browser cannot show notifications from this page.";
+
+export function NotificationSettings() {
+  const app = useApp();
+  const { notify } = useAppState();
+  const [permission, setPermission] = useState(() => app.notifier.permission());
+  const [said, setSaid] = useState<string>();
+
+  const browser = async (on: boolean) => {
+    setSaid(undefined);
+    if (on) {
+      const p = await app.notifier.ask();
+      setPermission(p);
+      if (p !== "granted") return app.setNotify({ browser: false });
+    }
+    app.setNotify({ browser: on });
+  };
+  const on = notify.browser && permission === "granted";
+
+  return (
+    <>
+      <Switch label="Desktop notification when a session waits" checked={notify.inApp} onChange={(inApp) => app.setNotify({ inApp })} />
+      <Switch label="Browser notification" checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />
+      {permission === "denied" && <p class="muted">Allow notifications in the browser.</p>}
+      {permission === "unsupported" && <p class="muted">{cannot}</p>}
+      {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
+      {said && <p role="status">{said}</p>}
+      <p class="muted">A notification says only that something needs you. It reaches this browser only while Flockdeck is open in it.</p>
+    </>
+  );
+}
+
+export function NotificationsDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog title="Notifications" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
+      <NotificationSettings />
+    </Dialog>
+  );
+}
+
+export function NotificationsButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" class="status-item" onClick={() => setOpen(true)}>
+        Notifications
+      </button>
+      {open && <NotificationsDialog onClose={() => setOpen(false)} />}
+    </>
+  );
+}

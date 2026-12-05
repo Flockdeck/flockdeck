@@ -1,0 +1,63 @@
+// Notices that a session is waiting (set-notify). The settings are this
+// client's own. A browser notification carries fixed text only: it can show on
+// a locked screen, so it names no project, command or session.
+export interface NotifySettings {
+  /** The notice inside the window. */
+  inApp: boolean;
+  /** The browser's own notification. */
+  browser: boolean;
+}
+
+interface Storage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const key = "flockdeck.notify";
+
+export function readSettings(storage: Storage): NotifySettings {
+  try {
+    const v = JSON.parse(storage.getItem(key) ?? "{}") as Partial<NotifySettings>;
+    return { inApp: v.inApp !== false, browser: v.browser === true };
+  } catch {
+    return { inApp: true, browser: false };
+  }
+}
+
+export const writeSettings = (storage: Storage, s: NotifySettings): void => storage.setItem(key, JSON.stringify(s));
+
+export type Permission = "granted" | "denied" | "default" | "unsupported";
+
+export interface Notifier {
+  permission(): Permission;
+  ask(): Promise<Permission>;
+  /** Shows the fixed text. Reports false where the browser will not. */
+  show(onClick?: () => void): boolean;
+}
+
+export const title = "Flockdeck";
+export const body = "Something needs you";
+
+export function browserNotifier(api: typeof Notification | undefined = globalThis.Notification): Notifier {
+  return {
+    permission: () => api?.permission ?? "unsupported",
+    ask: async () => (api ? api.requestPermission() : "unsupported"),
+    show(onClick) {
+      if (api?.permission !== "granted") return false;
+      try {
+        // One at a time: a later one replaces it.
+        const n = new api(title, { body, tag: "flockdeck-waiting" });
+        n.onclick = () => {
+          globalThis.focus?.();
+          onClick?.();
+          n.close();
+        };
+        return true;
+      } catch {
+        // Some phone browsers only notify through a service worker, which
+        // this client does not register.
+        return false;
+      }
+    },
+  };
+}

@@ -7,12 +7,14 @@ import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import { terminal, type Held } from "../../term/terminals.ts";
 import { keyData, keys, nextSize, sayData, textSizes } from "./keys.ts";
+import "../cards/cards.css";
+import { dialogChoices, openCount, type DialogChoice } from "../cards/model.ts";
 
 const sizeKey = "flockdeck.phone.textSize";
 
 export function PhoneTerminal(p: { session: Session }) {
   const app = useApp();
-  const { conn, everConnected } = useAppState();
+  const { conn, everConnected, requests } = useAppState();
   const box = useRef<HTMLDivElement>(null);
   const held = useRef<Held>(undefined);
   const picker = useRef<HTMLInputElement>(null);
@@ -58,6 +60,27 @@ export function PhoneTerminal(p: { session: Session }) {
     }
   };
 
+  // With no card to answer, the dialog's own choices are offered as buttons
+  // that press its keys (p-keys).
+  const asking = p.session.state === "waiting" && p.session.waitingFor === "permission" && openCount(requests, p.session.id) === 0;
+  const expired = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "expired";
+  const [choices, setChoices] = useState<DialogChoice[]>([]);
+  const dialog = () => {
+    const t = held.current;
+    if (!t) return [];
+    const b = t.term.buffer.active;
+    const lines: string[] = [];
+    for (let y = 0; y < t.term.rows; y++) lines.push(b.getLine(b.baseY + y)?.translateToString(true) ?? "");
+    return dialogChoices(lines);
+  };
+  useEffect(() => {
+    const t = held.current;
+    if (!asking || !t) return setChoices([]);
+    setChoices(dialog());
+    const off = t.term.onWriteParsed(() => setChoices(dialog()));
+    return () => off.dispose();
+  }, [asking, id, epoch.current, everConnected]);
+
   const online = conn.status === "connected";
   const send = async () => {
     if (!text || !online) return;
@@ -75,8 +98,23 @@ export function PhoneTerminal(p: { session: Session }) {
         </div>
       )}
       {id ? <div class="phone-term-box" data-terminal={id} ref={box} /> : <Placeholder>There is no terminal.</Placeholder>}
+      {asking && expired && <Placeholder>The card expired. Claude is still waiting here.</Placeholder>}
       {!app.watchOnly && (
         <>
+          {asking && choices.length > 0 && (
+            <div class="phone-term-dialog" role="group" aria-label="Claude's choices">
+              {choices.map((c) => (
+                <Button
+                  key={c.key}
+                  disabledReason={online ? undefined : "Not connected"}
+                  // The screen is read again, so a dialog that has gone takes no key.
+                  onClick={() => dialog().some((x) => x.label === c.label) && void write(c.key)}
+                >
+                  {c.label}
+                </Button>
+              ))}
+            </div>
+          )}
           <div class="phone-keys" role="group" aria-label="Keys">
             {keys.map((k) => (
               <button

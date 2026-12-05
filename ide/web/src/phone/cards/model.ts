@@ -1,0 +1,203 @@
+// What a card says about a pending request (p-choices, p-question, p-plan and
+// the end states). Pure, so it is tested without a browser. A card shows the
+// whole of what it asks to allow, or offers no Allow.
+import type { PendingRequest } from "../../../../proto/ts/proto.ts";
+
+/** Control and bidirectional characters, shown so that text cannot hide or reorder itself. */
+export const visible = (s: string): string =>
+  s.replace(/[^\P{Cc}\n\t]|\p{Cf}|\p{Zl}|\p{Zp}/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
+
+export interface Line {
+  sign: "+" | "−";
+  text: string;
+}
+
+export interface Part {
+  label?: string;
+  text?: string;
+  lines?: Line[];
+}
+
+export interface Choice {
+  /** Sent back exactly as the host gave it. */
+  value: string;
+  label: string;
+  description: string;
+}
+
+export interface Card {
+  /** The tool and what it is about, such as "Edit src/submit.ts". */
+  title: string;
+  parts: Part[];
+  /** Whether Allow, a choice or Approve may be offered. */
+  canAllow: boolean;
+  /** Why there is no Allow. */
+  note?: string;
+  question?: { text: string; choices: Choice[] };
+}
+
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
+const signed = (sign: Line["sign"], text: string): Line[] => visible(text).split("\n").map((t) => ({ sign, text: t }));
+
+function relative(path: string, checkout: string): string {
+  const norm = (p: string) => p.replaceAll("\\", "/");
+  const root = norm(checkout).replace(/\/+$/, "") + "/";
+  const p = norm(path);
+  // A path that climbs back out is shown whole.
+  return checkout && p.toLowerCase().startsWith(root.toLowerCase()) && !p.split("/").includes("..") ? p.slice(root.length) : p;
+}
+
+const tooLarge = "This is too large to show here. Allow it in the terminal, or deny it.";
+
+export function card(r: PendingRequest, checkout = ""): Card {
+  const input = (r.toolInput ?? {}) as Record<string, unknown>;
+  const tool = visible(r.toolName);
+  if (r.kind === "plan") {
+    const plan = str(input["plan"]);
+    if (r.truncated || plan === undefined) {
+      return { title: "Plan ready", parts: [], canAllow: false, note: r.truncated ? tooLarge : "This plan cannot be shown here." };
+    }
+    return { title: "Plan ready", parts: [{ text: visible(plan) }], canAllow: true };
+  }
+  if (r.kind === "question") {
+    const title = "Claude asks";
+    const questions = Array.isArray(input["questions"]) ? (input["questions"] as Record<string, unknown>[]) : [];
+    const q = questions[0];
+    const options = Array.isArray(q?.["options"]) ? (q["options"] as Record<string, unknown>[]) : [];
+    const text = str(q?.["question"]);
+    // Several questions and multi-select were not tested against Claude.
+    if (r.truncated || questions.length !== 1 || q?.["multiSelect"] === true || !text || options.length === 0 || options.some((o) => !str(o["label"]))) {
+      return {
+        title,
+        parts: questions.map((x) => ({ text: visible(str(x["question"]) ?? "") })),
+        canAllow: false,
+        note: "Typing your own answer, or several questions at once: use the terminal.",
+      };
+    }
+    return {
+      title,
+      parts: [],
+      canAllow: true,
+      question: {
+        text: visible(text),
+        choices: options.map((o) => ({ value: str(o["label"])!, label: visible(str(o["label"])!), description: visible(str(o["description"]) ?? "") })),
+      },
+    };
+  }
+
+  const used = new Set<string>();
+  const take = (key: string) => {
+    const v = str(input[key]);
+    if (v !== undefined) used.add(key);
+    return v;
+  };
+  const parts: Part[] = [];
+  const path = take("file_path") ?? take("notebook_path");
+  const command = take("command");
+  const title = path !== undefined ? `${tool} ${visible(relative(path, checkout))}` : tool;
+  if (command !== undefined) parts.push({ text: visible(command) });
+  if (r.toolName === "Edit") {
+    const before = take("old_string");
+    const after = take("new_string");
+    const lines = [...(before ? signed("−", before) : []), ...(after ? signed("+", after) : [])];
+    if (lines.length > 0) parts.push({ lines });
+  } else if (r.toolName === "Write") {
+    const content = take("content");
+    if (content !== undefined) parts.push({ lines: signed("+", content) });
+  }
+  // Everything else the call carries is shown too.
+  for (const [key, value] of Object.entries(input)) {
+    if (used.has(key)) continue;
+    parts.push({ label: visible(key), text: visible(typeof value === "string" ? value : JSON.stringify(value, null, 2)) });
+  }
+  if (r.truncated) return { title, parts, canAllow: false, note: tooLarge };
+  return { title, parts, canAllow: true };
+}
+
+export interface Settled {
+  heading: string;
+  lines: string[];
+  tone: "waiting" | "closed";
+}
+
+/** What this window did about a request. */
+export interface Answered {
+  decision: "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
+  /** When it was sent, as shown. */
+  at: string;
+}
+
+const verbs = { allow: "Allow", deny: "Deny", choice: "Answer", approvePlan: "Approve", dismiss: "Dismiss" };
+
+/**
+ * A request that is no longer open. "Confirmed" says only what is known: Claude
+ * ran the tool. A desk approval of a long command can still be open when a
+ * phone answers, and then it was the desk's approval that ran it.
+ */
+export function settled(r: PendingRequest, title: string, mine: Answered | undefined, confirmedAt?: string): Settled | undefined {
+  const what = r.kind === "permission" ? title : r.kind === "plan" ? "the plan" : "the question";
+  const sentHeading = mine ? `Sent ${mine.at}` : "Sent from a device";
+  switch (r.outcome) {
+    case "open":
+      return undefined;
+    case "sent":
+      return { heading: sentHeading, lines: [mine ? `${verbs[mine.decision]}: ${what}` : what, "Waiting for Claude to confirm."], tone: "waiting" };
+    case "confirmed":
+      return {
+        heading: confirmedAt ? `Confirmed ${confirmedAt}` : "Confirmed",
+        lines: [
+          r.kind === "permission" ? `${title} ran.` : r.kind === "plan" ? "Claude went on with the plan." : "Claude got an answer to the question.",
+          "If it was also answered at the desk, Claude does not say whose answer it used.",
+        ],
+        tone: "closed",
+      };
+    case "deniedSent":
+      return {
+        heading: sentHeading,
+        lines: [
+          `${mine?.decision === "dismiss" ? "Dismiss" : "Deny"}: ${what}`,
+          "If it arrives in time, Claude shows “Denied by PermissionRequest hook” and carries on. The reason reaches it as error text.",
+        ],
+        tone: "waiting",
+      };
+    case "answeredAtDesk":
+      return { heading: "Closed", lines: [`No longer waiting for an answer from here: ${what}. It was answered or dropped at the desk.`], tone: "closed" };
+    case "expired":
+      return { heading: "The card expired", lines: ["Claude is still waiting in the terminal."], tone: "closed" };
+    case "unused":
+      return { heading: "Closed", lines: [`Your answer was not used: ${what}.`], tone: "closed" };
+  }
+}
+
+/** The requests of one session, oldest first, that a screen shows: the open ones and those it has seen. */
+export const shown = (requests: readonly PendingRequest[], sessionId: string, seen: ReadonlySet<string>): PendingRequest[] =>
+  requests.filter((r) => r.sessionId === sessionId && (r.outcome === "open" || seen.has(r.id)));
+
+export const openCount = (requests: readonly PendingRequest[], sessionId: string): number =>
+  requests.filter((r) => r.sessionId === sessionId && r.outcome === "open").length;
+
+export interface DialogChoice {
+  key: string;
+  label: string;
+}
+
+/**
+ * The numbered choices of the dialog Claude draws, read from the terminal's
+ * lines (p-keys). Anything not recognised gives none, and the key row remains.
+ */
+export function dialogChoices(lines: readonly string[]): DialogChoice[] {
+  const text = lines.map((l) => l.replace(/^[\s│|]+|[\s│|]+$/g, ""));
+  let asked = -1;
+  text.forEach((l, i) => {
+    if (/^(Do you want|Would you like)\b.*\?$/.test(l)) asked = i;
+  });
+  if (asked < 0) return [];
+  const out: DialogChoice[] = [];
+  for (const l of text.slice(asked + 1)) {
+    const m = /^(?:[❯>]\s*)?([1-9])\.\s+(.+)$/.exec(l);
+    if (m && Number(m[1]) === out.length + 1) out.push({ key: m[1]!, label: `${m[1]}. ${m[2]}` });
+    else if (out.length > 0 && l === "") break;
+  }
+  return out.length >= 2 ? out : [];
+}

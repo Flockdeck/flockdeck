@@ -41,13 +41,12 @@ func init() {
 		}
 		r := tunnel.NewRemote(tunnel.Config{
 			StateDir: dir, API: srv, Devices: store,
-			Pairing:        store.Pairing,
-			Pair:           func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
-			Routes:         func() []tunnel.Route { return tunnelRoutes(store.Routes()) },
-			Context:        store.Context,
-			OnRefused:      store.Refused,
-			OnGrantRefused: store.GrantRefused,
-			Log:            logger,
+			Pairing:   store.Pairing,
+			Pair:      func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
+			Routes:    func() []tunnel.Route { return tunnelRoutes(store.Routes()) },
+			Context:   store.Context,
+			OnRefused: store.Refused,
+			Log:       logger,
 		}, machine)
 		t := theTunnel{r}
 		store.SetRelay(t)

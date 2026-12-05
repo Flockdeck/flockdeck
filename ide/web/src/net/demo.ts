@@ -33,5 +33,24 @@ export function demoHost(): FakeHost {
   host.addSession(p.id, "Rollback every host", { state: "working", tool: "Bash", background: 2 });
   host.addSession(p.id, "Search filters in the address bar");
   host.output(a.termId!, "\r\n\x1b[33mDo you want to make this edit to submit.ts?\x1b[0m\r\n  1. Yes\r\n  2. No (esc)\r\n");
+  host.requests.push(
+    {
+      id: "r1", sessionId: a.id, kind: "permission", toolName: "Edit", openedAt: new Date().toISOString(), outcome: "open",
+      toolInput: { file_path: p.root + "/src/checkout/submit.ts", old_string: "  if (!address) return 'missing';", new_string: "  if (!address.ok) {\n    throw new FieldError(address.field);\n  }" },
+    },
+    {
+      id: "r2", sessionId: a.id, kind: "permission", toolName: "Read", openedAt: new Date().toISOString(), outcome: "open",
+      toolInput: { file_path: "/home/me/code/shared/postcodes.json" },
+    },
+  );
+  const device = (id: string, name: string, extra: object) => ({
+    id, name, role: "owner" as const, addedBy: "shell", addedAt: "2026-12-01T10:00:00Z", fingerprint: id,
+    safetyCode: ["11904", "55210", "38476", "02219", "85530", "64127", "90358", "11746"], ...extra,
+  });
+  host.devices = [
+    device("d1", "Work laptop", { connected: true }),
+    device("d2", "Phone", { role: "watch", lastSeen: "2026-12-04T09:00:00Z" }),
+    device("d3", "Client tablet", { role: "watch", pending: true }),
+  ];
   return host;
 }

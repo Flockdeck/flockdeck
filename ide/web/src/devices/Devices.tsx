@@ -1,69 +1,101 @@
-// The device list: read, rename and revoke. In milestone 1b roles are read
-// only and a device is paired from a shell on the machine.
+// The device list: read, rename, verify, change roles, revoke and pair. The
+// dialogs are shared with the phone companion's More tab.
 import { useEffect, useState } from "preact/hooks";
 import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
 import { SafetyCode } from "./Code.tsx";
+import { Grant, type GrantAsk } from "./Grant.tsx";
 import { cascade, deviceName, dismiss, noticeText, unseen, who } from "./model.ts";
 
-type Asked = { kind: "revoke"; device: Device } | { kind: "rename"; device: Device; name: string } | { kind: "code"; device: Device };
+export type Asked =
+  | { kind: "revoke"; device: Device }
+  | { kind: "rename"; device: Device; name: string }
+  | { kind: "code"; device: Device }
+  | { kind: "lower"; device: Device }
+  | GrantAsk;
 
-const when = (at: string | undefined) => (at ? new Date(at).toLocaleString() : "never");
+export const when = (at: string | undefined) => (at ? new Date(at).toLocaleString() : "never");
 
-export function Devices({ onClose }: { onClose: () => void }) {
+export function useDevices() {
   const app = useApp();
   const { conn } = useAppState();
   const [list, setList] = useState<DeviceList>();
   const [error, setError] = useState<string>();
-  const [asked, setAsked] = useState<Asked>();
-  const [busy, setBusy] = useState(false);
   const [after, setAfter] = useState<{ warning: string; others: Device[] }>();
   const owner = conn.status === "connected" && conn.hello.role === "owner";
-
   const load = () =>
     app.transport.call("devices.list", {}).then(setList, (e: Error) => setError(e.message));
   useEffect(() => {
     void load();
     return app.transport.on("device.changed", () => void load());
   }, [conn.status]);
+  const revoked = (r: { removed: Device[]; others?: Device[]; warning: string; notSaved?: boolean }) => {
+    const gone = new Set(r.removed.map((d) => d.id));
+    const warning = r.notSaved ? `${r.warning} The list could not be saved: these devices return if the machine restarts.` : r.warning;
+    setAfter((was) => ({
+      warning,
+      others: [...(was?.others ?? []), ...(r.others ?? [])].filter((d, i, all) => !gone.has(d.id) && all.findIndex((x) => x.id === d.id) === i),
+    }));
+  };
+  return { list, devices: list?.devices ?? [], error, after, owner, load, revoked };
+}
+
+export type Devs = ReturnType<typeof useDevices>;
+
+/** What the last revoke could not undo, and what else it offers to remove. */
+export function AfterRevoke({ devs, onRevoke }: { devs: Devs; onRevoke: (d: Device) => void }) {
+  const { after, owner } = devs;
+  if (!after) return null;
+  return (
+    <Banner tone="warning" title={after.warning}>
+      {after.others.length > 0 && <div>These were added, verified or raised since then and are still listed:</div>}
+      {after.others.map((d) => (
+        <div key={d.id}>
+          {deviceName(d)}{" "}
+          <Button small disabledReason={owner ? undefined : "This device can only watch"} onClick={() => onRevoke(d)}>
+            Revoke
+          </Button>
+        </div>
+      ))}
+    </Banner>
+  );
+}
+
+/** The one dialog asked for. The keys give each its own mount, so each takes and returns focus. */
+export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs; onAsk: (a: Asked | undefined) => void }) {
+  const app = useApp();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const cancel = () => onAsk(undefined);
 
   const run = async (act: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
     try {
       await act();
-      setAsked(undefined);
-      await load();
+      cancel();
+      await devs.load();
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy(false);
   };
+  const failed = error && (
+    <div class="field-error" role="alert">
+      {error}
+    </div>
+  );
 
-  const revoke = (device: Device) =>
-    run(async () => {
-      const r = await app.transport.call("devices.revoke", { id: device.id });
-      const gone = new Set(r.removed.map((d) => d.id));
-      const warning = r.notSaved ? `${r.warning} The list could not be saved: these devices return if the machine restarts.` : r.warning;
-      setAfter((was) => ({
-        warning,
-        others: [...(was?.others ?? []), ...(r.others ?? [])].filter((d, i, all) => !gone.has(d.id) && all.findIndex((x) => x.id === d.id) === i),
-      }));
-    });
+  if (asked.kind === "link" || asked.kind === "owner" || asked.kind === "verify") {
+    return <Grant key={asked.kind} ask={asked} onClose={() => (cancel(), void devs.load())} />;
+  }
+  const d = asked.device;
 
-  const ask = (next: Asked) => {
-    setError(undefined);
-    setAsked(next);
-  };
-  const cancel = () => setAsked(undefined);
-  const devices = list?.devices ?? [];
-
-  // The keys give each dialog its own mount, so each takes and returns focus.
-  if (asked?.kind === "revoke") {
-    const d = asked.device;
-    const also = cascade(devices, d.id);
-    const self = d.id === list?.self || also.some((x) => x.id === list?.self);
+  if (asked.kind === "revoke") {
+    const also = cascade(devs.devices, d.id);
+    const self = d.id === devs.list?.self || also.some((x) => x.id === devs.list?.self);
+    const revoke = () => run(async () => devs.revoked(await app.transport.call("devices.revoke", { id: d.id })));
     return (
       <Dialog
         key="revoke"
@@ -71,7 +103,7 @@ export function Devices({ onClose }: { onClose: () => void }) {
         onCancel={cancel}
         actions={
           <>
-            <Button variant="danger" busyLabel={busy ? "Revoking..." : undefined} onClick={() => void revoke(d)}>
+            <Button variant="danger" busyLabel={busy ? "Revoking..." : undefined} onClick={() => void revoke()}>
               Revoke
             </Button>
             <Button initialFocus onClick={cancel}>
@@ -85,17 +117,37 @@ export function Devices({ onClose }: { onClose: () => void }) {
           <b key={x.id}>{deviceName(x)}</b>
         ))}
         {self && <div>You will lose this connection.</div>}
-        {error && (
-          <div class="field-error" role="alert">
-            {error}
-          </div>
-        )}
+        {failed}
       </Dialog>
     );
   }
 
-  if (asked?.kind === "rename") {
-    const d = asked.device;
+  if (asked.kind === "lower") {
+    const lower = () => run(async () => void (await app.transport.call("devices.setRole", { id: d.id, role: "watch" })));
+    return (
+      <Dialog
+        key="lower"
+        title={`Make "${deviceName(d)}" watch only?`}
+        onCancel={cancel}
+        actions={
+          <>
+            <Button variant="danger" busyLabel={busy ? "Changing..." : undefined} onClick={() => void lower()}>
+              Make watch only
+            </Button>
+            <Button initialFocus onClick={cancel}>
+              Cancel
+            </Button>
+          </>
+        }
+      >
+        <div>It is disconnected and comes back able only to look.</div>
+        {d.id === devs.list?.self && <div>This is the device you are using.</div>}
+        {failed}
+      </Dialog>
+    );
+  }
+
+  if (asked.kind === "rename") {
     const name = asked.name.trim();
     const save = () => {
       if (name) void run(async () => void (await app.transport.call("devices.rename", { id: d.id, name })));
@@ -115,40 +167,59 @@ export function Devices({ onClose }: { onClose: () => void }) {
         }
       >
         <form onSubmit={(e) => (e.preventDefault(), save())}>
-          <Input label="Name" value={asked.name} onInput={(v) => setAsked({ ...asked, name: v })} error={error} />
+          <Input label="Name" value={asked.name} onInput={(v) => onAsk({ ...asked, name: v })} error={error} />
         </form>
       </Dialog>
     );
   }
 
-  if (asked?.kind === "code") {
-    return (
-      <Dialog key="code" title={`Safety code of ${deviceName(asked.device)}`} onCancel={cancel} actions={<Button onClick={cancel}>Close</Button>}>
-        <SafetyCode code={asked.device.safetyCode} />
-      </Dialog>
-    );
-  }
+  return (
+    <Dialog key="code" title={`Safety code of ${deviceName(d)}`} onCancel={cancel} actions={<Button onClick={cancel}>Close</Button>}>
+      <SafetyCode code={d.safetyCode} />
+    </Dialog>
+  );
+}
+
+/** What an Owner may do with one device. */
+export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a: Asked) => void }) {
+  return (
+    <>
+      {d.pending ? (
+        <Button small variant="primary" onClick={() => onAsk({ kind: "verify", device: d })}>
+          Verify
+        </Button>
+      ) : (
+        <Button small onClick={() => onAsk({ kind: d.role === "owner" ? "lower" : "owner", device: d })}>
+          {d.role === "owner" ? "Make watch only" : "Make owner"}
+        </Button>
+      )}
+      <Button small onClick={() => onAsk({ kind: "rename", device: d, name: deviceName(d) })}>
+        Rename
+      </Button>
+      <Button small variant="danger" onClick={() => onAsk({ kind: "revoke", device: d })}>
+        Revoke
+      </Button>
+    </>
+  );
+}
+
+export function Devices({ onClose }: { onClose: () => void }) {
+  const app = useApp();
+  const devs = useDevices();
+  const { list, devices, error, owner } = devs;
+  const [asked, setAsked] = useState<Asked>();
+
+  if (asked) return <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />;
 
   return (
     <Dialog key="list" title="Devices" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
       <div class="devices">
         <div class="muted">
-          To pair a device, run <code>flockdeck remote pair</code> on {app.machine}.
+          You can also run <code>flockdeck remote pair</code> on {app.machine}.
         </div>
+        {owner && <Button onClick={() => setAsked({ kind: "link" })}>Pair a device</Button>}
         {error && <Banner tone="error" title={error} />}
-        {after && (
-          <Banner tone="warning" title={after.warning}>
-            {after.others.length > 0 && <div>These were added, verified or raised since then and are still listed:</div>}
-            {after.others.map((d) => (
-              <div key={d.id}>
-                {deviceName(d)}{" "}
-                <Button small disabledReason={owner ? undefined : "This device can only watch"} onClick={() => ask({ kind: "revoke", device: d })}>
-                  Revoke
-                </Button>
-              </div>
-            ))}
-          </Banner>
-        )}
+        <AfterRevoke devs={devs} onRevoke={(device) => setAsked({ kind: "revoke", device })} />
         {!list ? (
           !error && <Placeholder>Loading...</Placeholder>
         ) : devices.length === 0 ? (
@@ -177,19 +248,10 @@ export function Devices({ onClose }: { onClose: () => void }) {
                   <td>{who(d.addedBy, devices)}</td>
                   <td>{d.connected ? "now" : when(d.lastSeen)}</td>
                   <td class="devices-actions">
-                    <Button small onClick={() => ask({ kind: "code", device: d })}>
+                    <Button small onClick={() => setAsked({ kind: "code", device: d })}>
                       Safety code
                     </Button>
-                    {owner && (
-                      <>
-                        <Button small onClick={() => ask({ kind: "rename", device: d, name: deviceName(d) })}>
-                          Rename
-                        </Button>
-                        <Button small variant="danger" onClick={() => ask({ kind: "revoke", device: d })}>
-                          Revoke
-                        </Button>
-                      </>
-                    )}
+                    {owner && <DeviceActions device={d} onAsk={setAsked} />}
                   </td>
                 </tr>
               ))}

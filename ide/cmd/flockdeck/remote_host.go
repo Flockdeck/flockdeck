@@ -45,6 +45,24 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 	if newRemote != nil {
 		control.Remote, stop = newRemote(ctx, dir, store, srv, logger)
 	}
+	trust.RegisterGrants(srv, store, trust.GrantOptions{
+		Host: func() secure.PublicKeys {
+			id, err := identity()
+			if err != nil {
+				return secure.PublicKeys{}
+			}
+			return id.Public()
+		},
+		Origin: func() string {
+			if control.Remote == nil {
+				return ""
+			}
+			if st := control.Remote.Status(); st.Enabled {
+				return st.ClientOrigin
+			}
+			return ""
+		},
+	})
 	mux.Handle(trust.ControlPath, control.Handler(srv.Token()))
 	for _, n := range store.Notices() {
 		if !n.Seen {

@@ -50,6 +50,18 @@ async function echo(c, size) {
 }
 
 // The host serves these in order: a pairing connection, then flockdeck/1.
+// A grant (channel.md 6.4) as the browser forms and signs it.
+const grant = secure.grantMessage({
+  host: bytes(link),
+  device: mine.fingerprint,
+  method: "devices.setRole",
+  target: mine.fingerprint,
+  role: "owner",
+  nonce: new Uint8Array(32).fill(6),
+});
+const grantSig = secure.signGrant(identity.seed, grant);
+const grantEd = new Uint8Array(await identity.sign(grant));
+
 const p = await open("dialPair", { fingerprint: bytes(link) });
 await echo(p, 100);
 const code = secure.safetyCode(p.host, mine).join(" ");
@@ -68,5 +80,5 @@ try {
 } catch (e) {
   wrongPin = e.code;
 }
-console.log(JSON.stringify({ role, code, wrongPin }));
+console.log(JSON.stringify({ role, code, wrongPin, grant: hex(grant), grantSig: hex(grantSig), grantEd: hex(grantEd) }));
 process.exit(0);
