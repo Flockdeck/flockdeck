@@ -14,7 +14,7 @@ import "./conflict.css";
 
 export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
   const app = useApp();
-  const { projectId, conn } = useAppState();
+  const { projectId, conn, status } = useAppState();
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];
@@ -32,7 +32,8 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       (e: Error) => setError(e.message),
     );
     void app.buffers.open(ref);
-  }, [key, conn.status]);
+    // Read again with git status: an aborted merge leaves nothing to resolve.
+  }, [key, conn.status, status]);
 
   const done = async (take: string) => {
     setSaving(true);
