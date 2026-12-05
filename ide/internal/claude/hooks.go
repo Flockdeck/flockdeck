@@ -49,6 +49,7 @@ type Event struct {
 		ID     string `json:"id"`
 		Status string `json:"status"`
 	} `json:"background_tasks"`
+	rawInput json.RawMessage // tool_input as sent, to match and show requests
 }
 
 // input is the part of a tool's input that is kept: the file it touched.
@@ -74,6 +75,13 @@ func parse(payload []byte) (Event, error) {
 	if err := json.Unmarshal(payload, &e); err != nil {
 		return e, err
 	}
+	var whole struct {
+		ToolInput json.RawMessage `json:"tool_input"`
+	}
+	if err := json.Unmarshal(payload, &whole); err != nil {
+		return e, err
+	}
+	e.rawInput = whole.ToolInput
 	for _, s := range []*string{&e.Name, &e.SessionID, &e.Source, &e.Trigger, &e.Prompt, &e.ToolName,
 		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID} {
 		*s = capped(*s)
@@ -96,10 +104,17 @@ func waitKind(tool string) proto.WaitKind {
 func (m *Manager) Apply(sessionID, launchID string, e Event) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.apply(sessionID, launchID, e)
+}
+
+// apply is Apply with m.mu held. It returns the session the event is of, or nil
+// when it was dropped.
+func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	s, err := m.find(sessionID)
 	if err != nil || launchID == "" || s.LaunchID != launchID || s.State == proto.StateExited {
-		return
+		return nil
 	}
+	m.settle(s.ID, e)
 	before := s.view()
 	wait := func(kind proto.WaitKind, tool string) {
 		s.setState(proto.StateWaiting)
@@ -181,7 +196,11 @@ func (m *Manager) Apply(sessionID, launchID string, e Event) {
 		}
 	default:
 		// SessionEnd among them: only the process exiting means exited.
-		return
+		return s
+	}
+	// Another call may run while one still waits to be answered.
+	if r := m.openRequest(s.ID); r != nil && s.State == proto.StateWorking {
+		wait(r.Kind, r.ToolName)
 	}
 	after := s.view()
 	if after.ConversationID != before.ConversationID || after.Name != before.Name ||
@@ -191,6 +210,7 @@ func (m *Manager) Apply(sessionID, launchID string, e Event) {
 	if !same(before, after) {
 		m.changed(s)
 	}
+	return s
 }
 
 func same(a, b proto.Session) bool {
@@ -230,14 +250,20 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad payload", http.StatusBadRequest)
 		return
 	}
-	m.Apply(r.URL.Query().Get("session"), r.Header.Get("Flockdeck-Launch"), e)
+	session, launchID := r.URL.Query().Get("session"), r.Header.Get("Flockdeck-Launch")
+	if r.URL.Query().Get("hold") == "1" && e.Name == "PermissionRequest" {
+		m.serveHeld(w, r, session, launchID, e)
+		return
+	}
+	m.Apply(session, launchID, e)
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // RunHook is the `flockdeck hook` command: it hands the event on stdin to the
-// host. It always succeeds and says nothing, so that Claude is never blocked by
-// a host that has gone.
-func RunHook(ctx context.Context, args []string, stdin io.Reader) {
+// host. It always succeeds, and says nothing unless it was started with --hold
+// and a device answered the permission request, so that Claude is never blocked
+// by a host that has gone.
+func RunHook(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) {
 	var payload []byte
 	if stdin != nil {
 		// Read even when nothing will be sent, so claude's write is not cut.
@@ -247,13 +273,18 @@ func RunHook(ctx context.Context, args []string, stdin io.Reader) {
 	fs.SetOutput(io.Discard)
 	endpoint := fs.String("endpoint", "", "")
 	id := fs.String("session", "", "")
+	hold := fs.Bool("hold", false, "")
 	token, launchID := os.Getenv(envToken), os.Getenv(envLaunch)
 	if fs.Parse(args) != nil || !validID(*id) || token == "" || !strings.HasPrefix(*endpoint, "http://127.0.0.1:") && !strings.HasPrefix(*endpoint, "http://[::1]:") {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	limit, url := 3*time.Second, *endpoint+"?session="+*id
+	if *hold {
+		limit, url = holdFor+holdMargin, url+"&hold=1"
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, *endpoint+"?session="+*id, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
 		return
 	}
@@ -261,7 +292,16 @@ func RunHook(ctx context.Context, args []string, stdin io.Reader) {
 	req.Header.Set("Flockdeck-Launch", launchID)
 	// No proxy: the token must not leave this computer.
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
-	if res, err := client.Do(req); err == nil {
-		res.Body.Close()
+	res, err := client.Do(req)
+	if err != nil {
+		return
+	}
+	defer res.Body.Close()
+	if !*hold || res.StatusCode != http.StatusOK {
+		return
+	}
+	// Whole or not at all.
+	if reply, err := io.ReadAll(io.LimitReader(res.Body, 1<<20)); err == nil && json.Valid(reply) {
+		_, _ = stdout.Write(reply)
 	}
 }

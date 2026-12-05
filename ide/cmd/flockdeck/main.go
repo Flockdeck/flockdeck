@@ -57,8 +57,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return serve(ctx, args[1:], stdout, stderr)
 	case "hook":
 		// A hook that cannot reach the host exits 0 and says nothing, so
-		// Claude is never blocked.
-		claude.RunHook(ctx, args[1:], stdin)
+		// Claude is never blocked. Only a device's answer is printed.
+		claude.RunHook(ctx, args[1:], stdin, stdout)
 		return 0
 	case "remote":
 		return remote(ctx, args[1:], stdin, stdout, stderr)

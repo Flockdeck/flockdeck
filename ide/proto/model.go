@@ -89,8 +89,38 @@ type PendingRequest struct {
 	Kind      WaitKind       `json:"kind"`
 	ToolName  string         `json:"toolName"`
 	ToolInput map[string]any `json:"toolInput"`
-	OpenedAt  string         `json:"openedAt"`
-	Outcome   Outcome        `json:"outcome"`
+	// Truncated means ToolInput is not all of it: only the terminal, or a
+	// refusal, can answer.
+	Truncated bool    `json:"truncated,omitempty"`
+	OpenedAt  string  `json:"openedAt"`
+	Outcome   Outcome `json:"outcome"`
+}
+
+// Decision is a device's answer to a pending request.
+type Decision string
+
+// Decisions. Allow is for a permission, choice and dismiss for a question,
+// approvePlan for a plan; deny refuses any of them.
+const (
+	DecisionAllow       Decision = "allow"
+	DecisionDeny        Decision = "deny"
+	DecisionChoice      Decision = "choice"
+	DecisionApprovePlan Decision = "approvePlan"
+	DecisionDismiss     Decision = "dismiss"
+)
+
+// RequestList answers requests.list: the open requests and recently closed
+// ones, oldest first.
+type RequestList struct {
+	Requests []PendingRequest `json:"requests"`
+}
+
+// RequestAnswerParams answers one request.
+type RequestAnswerParams struct {
+	ID       string   `json:"id"`
+	Decision Decision `json:"decision"`
+	Reason   string   `json:"reason,omitempty"` // with deny and dismiss
+	Choice   string   `json:"choice,omitempty"` // the label picked, with choice
 }
 
 // Result is what a finished helper session returns to the one that started it.

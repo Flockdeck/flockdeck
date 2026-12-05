@@ -1,0 +1,5 @@
+{"hook": {"hook_event_name": "UserPromptSubmit", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\proj\\m.txt", "content": "ok"}, "tool_use_id": "toolu_01KmgeDu1hsJZMCNy8n67Cmt", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PermissionRequest", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\proj\\m.txt", "content": "ok"}, "permission_mode": "default"}}
+{"gone": 0}
+{"answer": 0, "decision": {"behavior": "allow"}}

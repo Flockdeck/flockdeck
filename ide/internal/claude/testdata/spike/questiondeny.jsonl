@@ -1,0 +1,5 @@
+{"hook": {"hook_event_name": "UserPromptSubmit", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "Which colour do you want?", "header": "Colour", "options": [{"label": "Red", "description": "Choose red."}, {"label": "Blue", "description": "Choose blue."}], "multiSelect": false}]}, "tool_use_id": "toolu_019cwzNoNAgW17DV7fVDirqa", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PermissionRequest", "tool_name": "AskUserQuestion", "tool_input": {"questions": [{"question": "Which colour do you want?", "header": "Colour", "options": [{"label": "Red", "description": "Choose red."}, {"label": "Blue", "description": "Choose blue."}], "multiSelect": false}]}, "permission_mode": "default"}}
+{"answer": 0, "decision": {"behavior": "deny", "message": "The user dismissed the question from their phone. Stop."}}
+{"hook": {"hook_event_name": "Stop", "permission_mode": "default"}}

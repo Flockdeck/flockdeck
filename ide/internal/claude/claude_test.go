@@ -401,7 +401,7 @@ func TestTheHookCommandReachesTheReceiverOnlyWithTheToken(t *testing.T) {
 	send := func(token, launch string) proto.SessionState {
 		t.Setenv(envToken, token)
 		t.Setenv(envLaunch, launch)
-		RunHook(context.Background(), args, strings.NewReader(`{"hook_event_name":"UserPromptSubmit"}`))
+		RunHook(context.Background(), args, strings.NewReader(`{"hook_event_name":"UserPromptSubmit"}`), io.Discard)
 		return f.get(t, s.ID).State
 	}
 	if got := send("wrong", s.LaunchID); got != proto.StateStarting {

@@ -1,0 +1,9 @@
+{"hook": {"hook_event_name": "UserPromptSubmit", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "ToolSearch", "tool_input": {"query": "select:ExitPlanMode", "max_results": 5}, "tool_use_id": "toolu_019CVWdU67cFPNSDYKnAg9DH", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "ToolSearch", "tool_input": {"query": "select:ExitPlanMode", "max_results": 5}, "tool_use_id": "toolu_019CVWdU67cFPNSDYKnAg9DH", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\plan.md", "content": "Create q.txt in the project directory containing the text \"ok\".\n"}, "tool_use_id": "toolu_01SuDPSg4g4aQEX9N61ddwM1", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\plan.md", "content": "Create q.txt in the project directory containing the text \"ok\".\n"}, "tool_use_id": "toolu_01SuDPSg4g4aQEX9N61ddwM1", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "tool_input": {"plan": "Create q.txt in the project directory containing the text \"ok\".\n", "planFilePath": "C:\\spike\\plan.md"}, "tool_use_id": "toolu_016ruA5PkGqiRuqXbLF9qUbR", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PermissionRequest", "tool_name": "ExitPlanMode", "tool_input": {"plan": "Create q.txt in the project directory containing the text \"ok\".\n", "planFilePath": "C:\\spike\\plan.md"}, "permission_mode": "plan"}}
+{"answer": 0, "decision": {"behavior": "deny", "message": "Rejected from the phone. Reply with the word REJECTED-SEEN and stop."}}
+{"hook": {"hook_event_name": "Stop", "permission_mode": "plan"}}

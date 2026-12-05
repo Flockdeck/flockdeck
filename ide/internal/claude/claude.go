@@ -85,6 +85,7 @@ type session struct {
 	stopped bool // the last turn event was a stop
 	named   bool // the name was chosen or taken from a prompt
 	busy    bool // being restarted or ended
+	cards   bool // this launch holds permission requests for devices
 }
 
 // Manager holds the sessions.
@@ -96,6 +97,10 @@ type Manager struct {
 	mu       sync.Mutex
 	sessions []*session
 	stats    sampler
+	requests []*request // oldest first; memory only
+
+	goos string
+	hold time.Duration
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -107,7 +112,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: randomHex(32)}
+	m := &Manager{o: o, hookToken: randomHex(32), goos: defaultGOOS(), hold: holdFor}
 	b, err := os.ReadFile(m.savedPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
@@ -280,6 +285,7 @@ func (m *Manager) End(id string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.closeRequests(s.ID, proto.OutcomeExpired)
 	m.sessions = slices.DeleteFunc(m.sessions, func(x *session) bool { return x == s })
 	m.removeSettings(s.ID)
 	m.save()
@@ -297,6 +303,7 @@ func (m *Manager) watch(s *session, t Terminal) {
 		return
 	}
 	code := t.ExitCode()
+	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.setState(proto.StateExited)
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0
@@ -304,8 +311,9 @@ func (m *Manager) watch(s *session, t Terminal) {
 	m.o.Broadcast("session.exited", proto.SessionExited{ID: s.ID, ExitCode: code})
 }
 
-// Register adds the session methods to srv.
+// Register adds the session and request methods to srv.
 func Register(srv *api.Server, m *Manager) {
+	registerRequests(srv, m)
 	srv.Handle("sessions.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.SessionList, error) {
 		return proto.SessionList{Sessions: m.List()}, nil
 	}))

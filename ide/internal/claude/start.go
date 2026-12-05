@@ -45,7 +45,7 @@ func (m *Manager) removeSettings(id string) { _ = os.Remove(m.settingsPath(id)) 
 // writeSettings writes the file passed with --settings. Its hooks hold no
 // secret: a command line can be read by other users, so the token is in the
 // environment.
-func (m *Manager) writeSettings(id string) error {
+func (m *Manager) writeSettings(id string, cards bool) error {
 	type hook struct {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
@@ -57,10 +57,15 @@ func (m *Manager) writeSettings(id string) error {
 	}
 	hooks := map[string][]matcher{}
 	for _, event := range hookEvents {
-		hooks[event] = []matcher{{Hooks: []hook{{
+		h := hook{
 			Type: "command", Command: m.o.Self, Timeout: 5,
 			Args: []string{"hook", "--endpoint", m.o.Endpoint, "--session", id},
-		}}}}
+		}
+		if cards && event == "PermissionRequest" {
+			h.Timeout = int((holdFor + holdMargin) / time.Second)
+			h.Args = append(h.Args, "--hold")
+		}
+		hooks[event] = []matcher{{Hooks: []hook{h}}}
 	}
 	b, err := json.MarshalIndent(map[string]any{
 		"hooks": hooks,
@@ -261,7 +266,8 @@ func environment(base []string, goos string, extra ...string) []string {
 // run starts claude for s in a terminal. The caller holds m.mu, so that no
 // hook of the new process is read before s says which launch it is.
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
-	if err := m.writeSettings(s.ID); err != nil {
+	cards := m.offersCards()
+	if err := m.writeSettings(s.ID, cards); err != nil {
 		return err
 	}
 	launchID := randomHex(8)
@@ -278,6 +284,8 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
+	s.cards = cards
+	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)
 	return nil

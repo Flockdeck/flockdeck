@@ -26,6 +26,7 @@ export type Role = "owner" | "watch";
 export type SessionState = "starting" | "working" | "waiting" | "idle" | "finished" | "unknown" | "exited";
 export type WaitKind = "permission" | "question" | "plan";
 export type Outcome = "open" | "sent" | "confirmed" | "deniedSent" | "answeredAtDesk" | "expired" | "unused";
+export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
 export type NoticeKind = "offline" | "diskFull" | "updateReady";
 
@@ -243,6 +244,7 @@ export interface PendingRequest {
   kind: WaitKind;
   toolName: string;
   toolInput: Record<string, unknown>;
+  truncated?: boolean;
   openedAt: string;
   outcome: Outcome;
 }
@@ -285,6 +287,17 @@ export interface Request {
   id: number;
   method: string;
   params?: unknown;
+}
+
+export interface RequestAnswerParams {
+  id: string;
+  decision: Decision;
+  reason?: string;
+  choice?: string;
+}
+
+export interface RequestList {
+  requests: PendingRequest[];
 }
 
 export interface Response {
@@ -473,8 +486,8 @@ export interface Methods {
   "sessions.end": { params: IDParams; result: Empty };
   "sessions.attachImage": { params: AttachImageParams; result: AttachImageResult };
   "sessions.stats": { params: Empty; result: SessionStatsList };
-  "requests.list": { params: unknown; result: unknown };
-  "requests.answer": { params: unknown; result: unknown };
+  "requests.list": { params: Empty; result: RequestList };
+  "requests.answer": { params: RequestAnswerParams; result: PendingRequest };
   "vcs.status": { params: CheckoutParams; result: StatusResult };
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.stage": { params: PathsParams; result: Empty };

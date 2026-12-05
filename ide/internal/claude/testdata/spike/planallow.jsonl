@@ -1,0 +1,14 @@
+{"hook": {"hook_event_name": "UserPromptSubmit", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "ToolSearch", "tool_input": {"query": "select:ExitPlanMode", "max_results": 5}, "tool_use_id": "toolu_01GKmwi1pjYc5tAzrKURqoyb", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "ToolSearch", "tool_input": {"query": "select:ExitPlanMode", "max_results": 5}, "tool_use_id": "toolu_01GKmwi1pjYc5tAzrKURqoyb", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\plan.md", "content": "Create p.txt in the project directory containing the text \"ok\".\n"}, "tool_use_id": "toolu_01VPoxN6JAFXho4kXbkf2p3u", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\plan.md", "content": "Create p.txt in the project directory containing the text \"ok\".\n"}, "tool_use_id": "toolu_01VPoxN6JAFXho4kXbkf2p3u", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "ExitPlanMode", "tool_input": {"plan": "Create p.txt in the project directory containing the text \"ok\".\n", "planFilePath": "C:\\spike\\plan.md"}, "tool_use_id": "toolu_01Qb8FNKVgmfEhuzYfXJE76r", "permission_mode": "plan"}}
+{"hook": {"hook_event_name": "PermissionRequest", "tool_name": "ExitPlanMode", "tool_input": {"plan": "Create p.txt in the project directory containing the text \"ok\".\n", "planFilePath": "C:\\spike\\plan.md"}, "permission_mode": "plan"}}
+{"answer": 0, "decision": {"behavior": "allow", "updatedInput": {"plan": "Create p.txt in the project directory containing the text \"ok\".\n", "planFilePath": "C:\\spike\\plan.md"}}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "ExitPlanMode", "tool_input": {}, "tool_use_id": "toolu_01Qb8FNKVgmfEhuzYfXJE76r", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\proj\\p.txt", "content": "ok\n"}, "tool_use_id": "toolu_013Mc2vhSKcQiJo5aszWfRxB", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PermissionRequest", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\proj\\p.txt", "content": "ok\n"}, "permission_mode": "default"}}
+{"answer": 1, "decision": {"behavior": "allow"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": {"file_path": "C:\\spike\\proj\\p.txt", "content": "ok\n"}, "tool_use_id": "toolu_013Mc2vhSKcQiJo5aszWfRxB", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "Stop", "permission_mode": "default"}}

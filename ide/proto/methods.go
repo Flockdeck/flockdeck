@@ -51,8 +51,8 @@ var Methods = []Method{
 	owner("sessions.attachImage", AttachImageParams{}, AttachImageResult{}),
 	watch("sessions.stats", Empty{}, SessionStatsList{}),
 
-	watch("requests.list", nil, nil),
-	owner("requests.answer", nil, nil),
+	watch("requests.list", Empty{}, RequestList{}),
+	owner("requests.answer", RequestAnswerParams{}, PendingRequest{}),
 
 	watch("vcs.status", CheckoutParams{}, StatusResult{}),
 	watch("vcs.diff", DiffParams{}, DiffResult{}),
@@ -141,6 +141,7 @@ var Enums = []any{
 	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited},
 	[]WaitKind{WaitPermission, WaitQuestion, WaitPlan},
 	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeUnused},
+	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
 	[]EntryKind{KindFile, KindDir, KindSymlink},
 	[]NoticeKind{NoticeOffline, NoticeDiskFull, NoticeUpdateReady},
 }

@@ -1,0 +1,10 @@
+{"hook": {"hook_event_name": "UserPromptSubmit", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "C:\\spike\\outside\\r1.txt"}, "tool_use_id": "toolu_01UuXMNRmnB3LKvFSPXREy3S", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "C:\\spike\\outside\\r2.txt"}, "tool_use_id": "toolu_01VLHS2ygCtpynLPF9ax8HNK", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PermissionRequest", "tool_name": "Read", "tool_input": {"file_path": "C:\\spike\\outside\\r1.txt"}, "permission_mode": "default"}}
+{"hook": {"hook_event_name": "PermissionRequest", "tool_name": "Read", "tool_input": {"file_path": "C:\\spike\\outside\\r2.txt"}, "permission_mode": "default"}}
+{"answer": 1, "decision": {"behavior": "allow"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"file_path": "C:\\spike\\outside\\r2.txt"}, "tool_use_id": "toolu_01VLHS2ygCtpynLPF9ax8HNK", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "Notification", "notification_type": "permission_prompt"}}
+{"hook": {"hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"file_path": "C:\\spike\\outside\\r1.txt"}, "tool_use_id": "toolu_01UuXMNRmnB3LKvFSPXREy3S", "permission_mode": "default"}}
+{"hook": {"hook_event_name": "Stop", "permission_mode": "default"}}
