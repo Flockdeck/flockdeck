@@ -141,3 +141,15 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 		return proto.StreamResult{Stream: id}, err
 	}))
 }
+
+// IsLocal reports whether a call came from this computer.
+func IsLocal(ctx context.Context) bool {
+	id, _ := ctx.Value(callerKey{}).(string)
+	return id == Shell
+}
+
+// Record writes an audit line for what the caller did.
+func (s *Store) Record(ctx context.Context, action, target string) {
+	id, _ := ctx.Value(callerKey{}).(string)
+	s.audit.Write(Entry{DeviceID: id, Action: action, Target: target, Outcome: OutcomeOK})
+}

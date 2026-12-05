@@ -97,6 +97,10 @@ var Methods = []Method{
 	owner("devices.audit", AuditParams{}, AuditList{}),
 	owner("devices.auditDownload", Empty{}, StreamResult{}),
 
+	owner("remote.get", Empty{}, RemoteState{}),
+	owner("remote.set", RemoteSetParams{}, RemoteState{}),
+	owner("remote.emailPairing", EmailPairingParams{}, RemoteState{}),
+
 	owner("settings.get", Empty{}, Settings{}),
 	owner("settings.set", SettingsPatch{}, Settings{}),
 	owner("keys.list", nil, nil),

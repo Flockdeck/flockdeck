@@ -4,7 +4,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Settings, type Session, type Terminal,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type RemoteState, type Settings, type Session, type Terminal,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -34,6 +34,10 @@ const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
 export class FakeHost {
   settings: Settings = defaults;
+  remote: RemoteState = {
+    enabled: true, connected: true, relay: "https://remote.flockdeck.ai", clientOrigin: "https://app.flockdeck.ai", local: true,
+    account: { email: "j***@example.com", plan: "Pro", subscribed: true, desktops: 1, devices: 2, signIn: "Example sign-in", emailPairing: "off" },
+  };
   log: string[] = [];
   role: Role = "owner";
   machine = "build-01";
@@ -388,6 +392,12 @@ export class FakeHost {
         return {};
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+      case "remote.get":
+        return this.remote;
+      case "remote.set":
+        return (this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay });
+      case "remote.emailPairing":
+        return (this.remote = { ...this.remote, account: { ...this.remote.account!, emailPairing: p.mode } });
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
       case "host.logs":

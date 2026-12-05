@@ -1,0 +1,166 @@
+// set-remote, x-account and x-remote-off. The host shows status; the account,
+// billing and sign-on pages are the relay's own and open in a new tab.
+import { useEffect, useState } from "preact/hooks";
+import type { RemoteState } from "../../../proto/ts/proto.ts";
+import { Banner, Button, Dialog, Input, Placeholder, Select, Switch } from "../controls/index.ts";
+import { useApp } from "../app/ctx.ts";
+import { Devices } from "../devices/Devices.tsx";
+import { accountRows } from "./model.ts";
+
+export function Remote() {
+  const app = useApp();
+  const [state, setState] = useState<RemoteState>();
+  const [failed, setFailed] = useState<string>();
+  const [relay, setRelay] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState<"off" | "relay">();
+  const [pairing, setPairing] = useState(false);
+
+  const take = (s: RemoteState) => {
+    setState(s);
+    setRelay(s.relay);
+    setFailed(undefined);
+  };
+  const run = (what: () => Promise<RemoteState>) => {
+    setBusy(true);
+    what()
+      .then(take, (e: Error) => setFailed(e.message))
+      .finally(() => setBusy(false));
+  };
+  const load = () => run(() => app.transport.call("remote.get", {}));
+  useEffect(load, []);
+
+  if (!state) {
+    return failed ? (
+      <>
+        <p class="field-error">{failed}</p>
+        <Button onClick={load}>Retry</Button>
+      </>
+    ) : (
+      <Placeholder>Loading...</Placeholder>
+    );
+  }
+  const readOnly = app.readOnly || busy;
+  const set = (enabled: boolean, to?: string) => run(() => app.transport.call("remote.set", { enabled, relay: to }));
+  const account = state.account;
+  return (
+    <>
+      {failed && <Banner tone="error" title={failed} />}
+      <h3>Remote</h3>
+      <Switch
+        label="Remote access"
+        checked={state.enabled}
+        saving={busy}
+        disabled={app.readOnly || (!state.enabled && !state.local)}
+        onChange={(on) => (on ? set(true) : setAsking("off"))}
+      />
+      <p class="muted">
+        {!state.enabled
+          ? `Off: no device can reach ${app.machine} until someone turns it on there.`
+          : state.connected
+            ? "Connected to the relay."
+            : `Not connected to the relay${state.error ? `: ${state.error}` : "."}`}
+      </p>
+      <Input label="Relay" value={relay} onInput={setRelay} disabled={readOnly || !state.local} />
+      <p class="muted">{state.local ? "Changing it re-pairs every device." : `Only ${app.machine} itself can change it.`}</p>
+      {state.local && relay.trim() !== state.relay && (
+        <div class="settings-actions">
+          <Button onClick={() => setAsking("relay")}>Change relay</Button>
+          <Button variant="link" onClick={() => setRelay(state.relay)}>
+            Keep {state.relay}
+          </Button>
+        </div>
+      )}
+      <div class="settings-actions">
+        <Button disabledReason={state.enabled ? undefined : "Turn remote access on first"} onClick={() => setPairing(true)}>
+          Pair a device
+        </Button>
+      </div>
+
+      <h3>Account</h3>
+      {state.accountError && (
+        <>
+          <p class="field-error">{state.accountError}</p>
+          <Button onClick={load}>Retry</Button>
+        </>
+      )}
+      {!account && !state.accountError && <p class="muted">Turn remote access on to register with the relay.</p>}
+      {account && (
+        <>
+          <dl class="facts">
+            {accountRows(state).map(([k, v]) => (
+              <>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </>
+            ))}
+          </dl>
+          <p class="settings-actions">
+            <a href={state.clientOrigin} target="_blank" rel="noreferrer">
+              {account.email ? "Manage account" : "Sign in"}
+            </a>
+            <a href={state.clientOrigin} target="_blank" rel="noreferrer">
+              Billing
+            </a>
+            <a href={state.clientOrigin} target="_blank" rel="noreferrer">
+              Join another computer
+            </a>
+          </p>
+          <p class="muted">Account, billing, sign-on and join code pages open in a new tab. They belong to the relay.</p>
+          {account.emailPairing && (
+            <Select
+              label="Pair by email"
+              value={account.emailPairing}
+              disabled={readOnly}
+              options={[
+                { value: "off", label: "Off" },
+                ...(state.local || account.emailPairing !== "off"
+                  ? [
+                      { value: "link+code", label: "A link and a code" },
+                      { value: "link", label: "A link" },
+                    ]
+                  : []),
+              ]}
+              onInput={(mode) => run(() => app.transport.call("remote.emailPairing", { mode }))}
+            />
+          )}
+        </>
+      )}
+
+      {asking === "off" && (
+        <Dialog
+          title="Turn remote access off?"
+          onCancel={() => setAsking(undefined)}
+          actions={
+            <>
+              <Button variant="primary-danger" onClick={() => (setAsking(undefined), set(false))}>
+                Turn off
+              </Button>
+              <Button onClick={() => setAsking(undefined)}>Cancel</Button>
+            </>
+          }
+        >
+          <p>All remote devices disconnect.</p>
+          {!state.local && <p>You are on one of them, so you will lose this connection. Only someone at {app.machine} can turn it on again.</p>}
+        </Dialog>
+      )}
+      {asking === "relay" && (
+        <Dialog
+          title="Change relay?"
+          onCancel={() => setAsking(undefined)}
+          actions={
+            <>
+              <Button variant="primary" onClick={() => (setAsking(undefined), set(true, relay.trim()))}>
+                Change relay
+              </Button>
+              <Button onClick={() => setAsking(undefined)}>Cancel</Button>
+            </>
+          }
+        >
+          <p>Every device has to pair again.</p>
+        </Dialog>
+      )}
+      {pairing && <Devices onClose={() => setPairing(false)} />}
+    </>
+  );
+}

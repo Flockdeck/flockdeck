@@ -1,6 +1,6 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts of section 4b with what may replace them.
-import type { Settings } from "../../../proto/ts/proto.ts";
+import type { RemoteState, Settings } from "../../../proto/ts/proto.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
@@ -93,4 +93,17 @@ export function rebind(changed: Bindings, id: Shortcut, combo: string): Record<s
   if (other) next[other.id] = had;
   for (const s of shortcutList) if (next[s.id] === s.keys) delete next[s.id];
   return next;
+}
+
+/** The rows of the account, so that tests can read them without a page. */
+export function accountRows(s: RemoteState): [string, string][] {
+  const a = s.account;
+  if (!a) return [];
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return [
+    ["Account", a.email || "Not signed in"],
+    ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
+    ["Linked", `${count(a.desktops, "computer")}, ${count(a.devices, "browser")}`],
+    ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
+  ];
 }

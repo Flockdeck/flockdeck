@@ -4,7 +4,7 @@ import { Controller } from "../src/app/controller.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { clash, comboLabel, comboOf, rebind, refused } from "../src/settings/model.ts";
+import { accountRows, clash, comboLabel, comboOf, rebind, refused } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -58,4 +58,18 @@ test("a setting that is not saved goes back, and one saved elsewhere arrives", a
   assert.equal(app.state.settings.accent, "#5b83ff");
   app.dispose();
   app.transport.close();
+});
+
+test("the account rows are the relay's words, and nothing when it has none", () => {
+  const state = {
+    enabled: true, connected: true, relay: "r", clientOrigin: "c", local: true,
+    account: { subscribed: false, desktops: 1, devices: 2 },
+  };
+  assert.deepEqual(accountRows(state), [
+    ["Account", "Not signed in"],
+    ["Plan", "No plan"],
+    ["Linked", "1 computer, 2 browsers"],
+    ["Single sign-on", "Not set up on this relay"],
+  ]);
+  assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });

@@ -11,3 +11,44 @@ type HostStatus struct {
 type LogTail struct {
 	Lines []string `json:"lines"`
 }
+
+// RemoteState answers remote.get: remote access and the relay account. The
+// host holds no payment details; billing and sign-on are the relay's pages.
+type RemoteState struct {
+	Enabled      bool   `json:"enabled"`
+	Connected    bool   `json:"connected"`
+	Relay        string `json:"relay"`
+	ClientOrigin string `json:"clientOrigin"` // the relay's web pages
+	Error        string `json:"error,omitempty"`
+	// Local means this connection is on the computer itself, so it may turn
+	// remote access on and change the relay.
+	Local bool `json:"local"`
+	// Account is absent before this host has registered, or when the relay
+	// could not be asked; AccountError then says why.
+	Account      *RelayAccount `json:"account,omitempty"`
+	AccountError string        `json:"accountError,omitempty"`
+}
+
+// RelayAccount is what the relay says of this host's account.
+type RelayAccount struct {
+	Email      string `json:"email,omitempty"` // masked by the relay
+	Plan       string `json:"plan,omitempty"`
+	Subscribed bool   `json:"subscribed"`
+	Desktops   int    `json:"desktops"`
+	Devices    int    `json:"devices"`
+	SignIn     string `json:"signIn,omitempty"` // the single sign-on provider
+	// EmailPairing is off, link+code or link; empty on a relay without it.
+	EmailPairing string `json:"emailPairing,omitempty"`
+}
+
+// RemoteSetParams turns remote access on or off. An empty Relay keeps the one
+// in use.
+type RemoteSetParams struct {
+	Enabled bool   `json:"enabled"`
+	Relay   string `json:"relay,omitempty"`
+}
+
+// EmailPairingParams sets pairing by email.
+type EmailPairingParams struct {
+	Mode string `json:"mode"`
+}

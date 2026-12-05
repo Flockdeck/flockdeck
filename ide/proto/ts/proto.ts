@@ -175,6 +175,10 @@ export interface EarlierList {
   conversations: EarlierConversation[];
 }
 
+export interface EmailPairingParams {
+  mode: string;
+}
+
 export interface Empty {
 }
 
@@ -317,6 +321,32 @@ export interface ReadResult {
   stream: number;
   version: string;
   size: number;
+}
+
+export interface RelayAccount {
+  email?: string;
+  plan?: string;
+  subscribed: boolean;
+  desktops: number;
+  devices: number;
+  signIn?: string;
+  emailPairing?: string;
+}
+
+export interface RemoteSetParams {
+  enabled: boolean;
+  relay?: string;
+}
+
+export interface RemoteState {
+  enabled: boolean;
+  connected: boolean;
+  relay: string;
+  clientOrigin: string;
+  error?: string;
+  local: boolean;
+  account?: RelayAccount;
+  accountError?: string;
 }
 
 export interface RenameParams {
@@ -603,6 +633,9 @@ export interface Methods {
   "devices.grantChallenge": { params: GrantChallengeParams; result: GrantChallenge };
   "devices.audit": { params: AuditParams; result: AuditList };
   "devices.auditDownload": { params: Empty; result: StreamResult };
+  "remote.get": { params: Empty; result: RemoteState };
+  "remote.set": { params: RemoteSetParams; result: RemoteState };
+  "remote.emailPairing": { params: EmailPairingParams; result: RemoteState };
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "keys.list": { params: unknown; result: unknown };
@@ -704,6 +737,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.grantChallenge": "owner",
   "devices.audit": "owner",
   "devices.auditDownload": "owner",
+  "remote.get": "owner",
+  "remote.set": "owner",
+  "remote.emailPairing": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
   "keys.list": "owner",
