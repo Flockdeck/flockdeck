@@ -4,7 +4,7 @@ import { Controller } from "../src/app/controller.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { accountRows, clash, comboLabel, comboOf, rebind, refused } from "../src/settings/model.ts";
+import { accountRows, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -72,4 +72,13 @@ test("the account rows are the relay's words, and nothing when it has none", () 
     ["Single sign-on", "Not set up on this relay"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
+});
+
+test("the update screen says what a restart would lose", () => {
+  const s = { current: "ide-v0.10.2", versions: [], available: true, latest: "ide-v0.11.0", checkedAt: "x", phase: "idle", working: 1, open: 5, local: true };
+  assert.equal(versionLine(s), "0.10.2, 0.11.0 available");
+  assert.equal(versionLine({ ...s, available: false }), "0.10.2, latest");
+  assert.equal(restartText(s), "1 session is working. Its current turn will be lost. All conversations can be resumed afterwards.");
+  assert.equal(restartText({ ...s, working: 0, open: 0 }), "No session is open.");
+  assert.match(quitText(3), /^3 sessions are running/);
 });

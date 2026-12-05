@@ -121,6 +121,7 @@ export class Controller {
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
+      transport.on("host.notice", (n) => n.kind === "updateReady" && this.store.set({ toast: { title: "Flockdeck", text: n.message } })),
       transport.on("settings.changed", (s) => this.#settings(s)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("request.opened", (r) => this.#request(r)),

@@ -8,6 +8,8 @@ type Settings struct {
 	// "Alt+KeyJ" or "Mod+KeyP", where Mod is Ctrl, or Cmd on a Mac.
 	Shortcuts map[string]string `json:"shortcuts"`
 	Terminal  TerminalSettings  `json:"terminal"`
+	// UpdateCheck looks for a release once a day. Nothing installs by itself.
+	UpdateCheck bool `json:"updateCheck"`
 }
 
 // TerminalSettings are how terminals are drawn.
@@ -23,6 +25,7 @@ type TerminalSettings struct {
 type SettingsPatch struct {
 	Accent *string `json:"accent,omitempty"`
 	// Shortcuts replaces every changed shortcut; an empty map restores all.
-	Shortcuts *map[string]string `json:"shortcuts,omitempty"`
-	Terminal  *TerminalSettings  `json:"terminal,omitempty"`
+	Shortcuts   *map[string]string `json:"shortcuts,omitempty"`
+	Terminal    *TerminalSettings  `json:"terminal,omitempty"`
+	UpdateCheck *bool              `json:"updateCheck,omitempty"`
 }

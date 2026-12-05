@@ -52,3 +52,38 @@ type RemoteSetParams struct {
 type EmailPairingParams struct {
 	Mode string `json:"mode"`
 }
+
+// UpdateStatus answers host.updateStatus and the update methods.
+type UpdateStatus struct {
+	Current string `json:"current"`
+	// Versions are the releases there are, newest first.
+	Versions  []string `json:"versions"`
+	Latest    string   `json:"latest,omitempty"`
+	Available bool     `json:"available"`
+	CheckedAt string   `json:"checkedAt,omitempty"`
+	// Phase is idle, checking, installing, waiting (for sessions to finish) or
+	// restarting.
+	Phase string `json:"phase"`
+	// Staged is downloaded and verified, and goes in at the next restart.
+	Staged string `json:"staged,omitempty"`
+	Error  string `json:"error,omitempty"`
+	// Working is how many sessions a restart now would interrupt, and Open how
+	// many there are.
+	Working int `json:"working"`
+	Open    int `json:"open"`
+	// Local means this connection may quit the host.
+	Local bool `json:"local"`
+}
+
+// InstallParams installs a version and restarts. An empty Version means the
+// newest. WhenIdle waits until no session is working.
+type InstallParams struct {
+	Version  string `json:"version,omitempty"`
+	WhenIdle bool   `json:"whenIdle,omitempty"`
+}
+
+// RestartParams restarts the host, or with Cancel stops waiting to.
+type RestartParams struct {
+	WhenIdle bool `json:"whenIdle,omitempty"`
+	Cancel   bool `json:"cancel,omitempty"`
+}

@@ -398,6 +398,11 @@ export class FakeHost {
         return (this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay });
       case "remote.emailPairing":
         return (this.remote = { ...this.remote, account: { ...this.remote.account!, emailPairing: p.mode } });
+      case "host.updateStatus":
+      case "host.checkUpdate":
+      case "host.restart":
+      case "host.install":
+        return { current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase: "idle", working: 1, open: 3, local: true };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
       case "host.logs":

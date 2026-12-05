@@ -252,6 +252,11 @@ export interface IDParams {
   id: string;
 }
 
+export interface InstallParams {
+  version?: string;
+  whenIdle?: boolean;
+}
+
 export interface LogTail {
   lines: string[];
 }
@@ -377,6 +382,11 @@ export interface Response {
   error?: Error;
 }
 
+export interface RestartParams {
+  whenIdle?: boolean;
+  cancel?: boolean;
+}
+
 export interface Result {
   sessionId: string;
   finalMessage: string;
@@ -481,12 +491,14 @@ export interface Settings {
   accent: string;
   shortcuts: Record<string, string>;
   terminal: TerminalSettings;
+  updateCheck: boolean;
 }
 
 export interface SettingsPatch {
   accent?: string;
   shortcuts?: Record<string, string>;
   terminal?: TerminalSettings;
+  updateCheck?: boolean;
 }
 
 export interface StartPairingParams {
@@ -547,6 +559,20 @@ export interface TerminalSettings {
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
+}
+
+export interface UpdateStatus {
+  current: string;
+  versions: string[];
+  latest?: string;
+  available: boolean;
+  checkedAt?: string;
+  phase: string;
+  staged?: string;
+  error?: string;
+  working: number;
+  open: number;
+  local: boolean;
 }
 
 export interface VerifyParams {
@@ -642,9 +668,11 @@ export interface Methods {
   "keys.set": { params: unknown; result: unknown };
   "keys.remove": { params: unknown; result: unknown };
   "host.status": { params: Empty; result: HostStatus };
-  "host.checkUpdate": { params: unknown; result: unknown };
-  "host.install": { params: unknown; result: unknown };
-  "host.restart": { params: unknown; result: unknown };
+  "host.updateStatus": { params: Empty; result: UpdateStatus };
+  "host.checkUpdate": { params: Empty; result: UpdateStatus };
+  "host.install": { params: InstallParams; result: UpdateStatus };
+  "host.restart": { params: RestartParams; result: UpdateStatus };
+  "host.quit": { params: Empty; result: Empty };
   "host.logs": { params: Empty; result: LogTail };
   "host.logsDownload": { params: Empty; result: StreamResult };
 }
@@ -662,6 +690,7 @@ export interface Events {
   "device.changed": Device;
   "settings.changed": Settings;
   "host.notice": HostNotice;
+  "host.update": UpdateStatus;
 }
 
 export const methodRoles: Record<keyof Methods, Role> = {
@@ -746,9 +775,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "keys.set": "owner",
   "keys.remove": "owner",
   "host.status": "owner",
+  "host.updateStatus": "owner",
   "host.checkUpdate": "owner",
   "host.install": "owner",
   "host.restart": "owner",
+  "host.quit": "owner",
   "host.logs": "owner",
   "host.logsDownload": "owner",
 };

@@ -108,9 +108,11 @@ var Methods = []Method{
 	owner("keys.remove", nil, nil),
 
 	owner("host.status", Empty{}, HostStatus{}),
-	owner("host.checkUpdate", nil, nil),
-	owner("host.install", nil, nil),
-	owner("host.restart", nil, nil),
+	owner("host.updateStatus", Empty{}, UpdateStatus{}),
+	owner("host.checkUpdate", Empty{}, UpdateStatus{}),
+	owner("host.install", InstallParams{}, UpdateStatus{}),
+	owner("host.restart", RestartParams{}, UpdateStatus{}),
+	owner("host.quit", Empty{}, Empty{}),
 	owner("host.logs", Empty{}, LogTail{}),
 	owner("host.logsDownload", Empty{}, StreamResult{}),
 }
@@ -137,6 +139,7 @@ var Events = []Event{
 	{"device.changed", Device{}},
 	{"settings.changed", Settings{}},
 	{"host.notice", HostNotice{}},
+	{"host.update", UpdateStatus{}},
 }
 
 // Types are carried by no method or event, and clients still need them.

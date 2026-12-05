@@ -4,6 +4,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -53,6 +54,8 @@ type Options struct {
 	Machine  string
 	Features []string
 	Log      *log.Logger // nil discards
+	// Token is kept from the host before a restart. Empty makes a fresh one.
+	Token string
 	// OnForbidden is told of a method refused for the connection's role.
 	OnForbidden func(role proto.Role, method string)
 }
@@ -89,7 +92,7 @@ func New(opts Options) *Server {
 	}
 	s := &Server{
 		opts:    opts,
-		token:   hex.EncodeToString(b[:]),
+		token:   cmp.Or(opts.Token, hex.EncodeToString(b[:])),
 		methods: make(map[string]proto.Method, len(proto.Methods)),
 		routes:  map[string]route{},
 		conns:   map[*Conn]struct{}{},

@@ -32,9 +32,10 @@ func New(config Config) *Store { return &Store{config: config} }
 // Defaults is what nothing has been changed from.
 func Defaults() proto.Settings {
 	return proto.Settings{
-		Accent:    "#5b83ff",
-		Shortcuts: map[string]string{},
-		Terminal:  proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
+		Accent:      "#5b83ff",
+		UpdateCheck: true,
+		Shortcuts:   map[string]string{},
+		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
 	}
 }
 
@@ -134,6 +135,9 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 			return v, err
 		}
 		v.Terminal = *p.Terminal
+	}
+	if p.UpdateCheck != nil {
+		v.UpdateCheck = *p.UpdateCheck
 	}
 	return v, s.config.SetValue(key, v)
 }

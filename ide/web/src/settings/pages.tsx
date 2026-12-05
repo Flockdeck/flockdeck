@@ -7,6 +7,7 @@ import { NotificationSettings } from "../notify/Notifications.tsx";
 import { General } from "./General.tsx";
 import { Help } from "./Help.tsx";
 import { Remote } from "./Remote.tsx";
+import { Updates } from "./Updates.tsx";
 
 function DevicesPage() {
   const [open, setOpen] = useState(false);
@@ -24,5 +25,6 @@ export const pages: { id: string; label: string; page: ComponentType }[] = [
   { id: "notifications", label: "Notifications", page: NotificationSettings },
   { id: "remote", label: "Remote and account", page: Remote },
   { id: "devices", label: "Devices", page: DevicesPage },
+  { id: "updates", label: "Updates", page: Updates },
   { id: "help", label: "Help and logs", page: Help },
 ];

@@ -1,10 +1,11 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts of section 4b with what may replace them.
-import type { RemoteState, Settings } from "../../../proto/ts/proto.ts";
+import type { RemoteState, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
   shortcuts: {},
+  updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
 };
 
@@ -107,3 +108,22 @@ export function accountRows(s: RemoteState): [string, string][] {
     ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
   ];
 }
+
+const plain = (v: string) => v.replace(/^ide-v/, "");
+const sessions = (n: number) => (n === 1 ? "1 session is" : `${n} sessions are`);
+
+export function versionLine(s: UpdateStatus): string {
+  const current = plain(s.current);
+  if (s.staged && s.staged !== s.current) return `${current}, ${plain(s.staged)} goes in at the next restart`;
+  if (s.available && s.latest) return `${current}, ${plain(s.latest)} available`;
+  if (!s.checkedAt) return current;
+  return s.latest ? `${current}, latest` : `${current}, no releases yet`;
+}
+
+export function restartText(s: UpdateStatus): string {
+  const lost = s.working > 0 ? `${sessions(s.working)} working. ${s.working === 1 ? "Its current turn" : "Their current turns"} will be lost. ` : "";
+  return s.open > 0 ? `${lost}All conversations can be resumed afterwards.` : "No session is open.";
+}
+
+export const quitText = (open: number): string =>
+  open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
