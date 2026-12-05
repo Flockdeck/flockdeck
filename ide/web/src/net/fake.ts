@@ -1,9 +1,10 @@
 // A host held in memory that speaks the real framing, so the client under test
 // is the whole client. Used by the tests, and by the dev server with ?fake
 // until the host's services exist. It is not part of the production build.
+import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Settings, type Session, type Terminal,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -32,6 +33,7 @@ interface Link {
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
 export class FakeHost {
+  settings: Settings = defaults;
   role: Role = "owner";
   machine = "build-01";
   features: string[] = [];
@@ -385,6 +387,13 @@ export class FakeHost {
         return {};
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+      case "settings.get":
+        return this.settings;
+      case "settings.set": {
+        const now = (this.settings = { ...this.settings, ...p } as Settings);
+        after.push(() => this.emit("settings.changed", now));
+        return now;
+      }
       case "requests.list":
         return { requests: this.requests };
       case "requests.answer": {

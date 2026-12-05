@@ -97,8 +97,8 @@ var Methods = []Method{
 	owner("devices.audit", AuditParams{}, AuditList{}),
 	owner("devices.auditDownload", Empty{}, StreamResult{}),
 
-	owner("settings.get", nil, nil),
-	owner("settings.set", nil, nil),
+	owner("settings.get", Empty{}, Settings{}),
+	owner("settings.set", SettingsPatch{}, Settings{}),
 	owner("keys.list", nil, nil),
 	owner("keys.set", nil, nil),
 	owner("keys.remove", nil, nil),
@@ -130,7 +130,7 @@ var Events = []Event{
 	{"team.changed", nil},
 	{"usage.changed", nil},
 	{"device.changed", Device{}},
-	{"settings.changed", nil},
+	{"settings.changed", Settings{}},
 	{"host.notice", HostNotice{}},
 }
 

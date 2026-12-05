@@ -24,6 +24,14 @@ import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Dock } from "../term/TerminalView.tsx";
+import { SettingsTab } from "../settings/Settings.tsx";
+import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+
+/** The keys an action has now, as written on screen. */
+function useKeys() {
+  const { settings } = useAppState();
+  return (id: Shortcut) => comboLabel(bindingOf(id, settings.shortcuts), isMac());
+}
 
 function useShortcuts() {
   const app = useApp();
@@ -31,13 +39,14 @@ function useShortcuts() {
     const twice = doubleShift();
     const mac = isMac();
     const onKey = (e: KeyboardEvent) => {
+      if (app.state.recording) return;
       if (twice(e, e.timeStamp)) {
         app.store.set({ command: { chip: "Everything" } });
         return;
       }
       const target = e.target as HTMLElement;
       const focus: Focus = target.closest?.(".term") ? "terminal" : target.closest?.("[data-editor]") ? "editor" : "other";
-      const action = actionFor(e, focus, mac);
+      const action = actionFor(e, focus, mac, app.state.settings.shortcuts);
       if (!action) return;
       // Overlays and fields handle their own Esc.
       if (action.type === "escape") {
@@ -77,6 +86,7 @@ function Toolbar() {
   const { projects = [], status, projectId } = useAppState();
   const menu = useMenu();
   const project = app.project;
+  const keys = useKeys();
   const git = typeof status === "object" ? status : undefined;
   const projectMenu: MenuItem[] = [
     ...projects.map((p) => ({ label: p.name, hint: p.id === projectId ? "open" : undefined, run: () => app.switchProject(p.id) })),
@@ -110,7 +120,7 @@ function Toolbar() {
       <span class="grow" />
       <button type="button" class="search-field" onClick={() => app.store.set({ command: { chip: "Everything" } })}>
         <span class="ellipsis">Go to file, session or action</span>
-        <span class="muted">{isMac() ? "Cmd P" : "Ctrl P"}</span>
+        <span class="muted">{keys("commandBox")}</span>
       </button>
       <span class="grow" />
       <RemoteChip />
@@ -132,20 +142,22 @@ function Stripe() {
   const app = useApp();
   const { tool, sessions = [], dockOpen, projectId } = useAppState();
   const count = projectId ? waiting(sessions).length : 0;
+  const keys = useKeys();
   return (
     <nav class="stripe-bar" aria-label="Tool windows">
-      <StripeButton icon="files" name="Files" shortcut="Alt+1" active={tool === "files"} onClick={() => app.showTool("files")} />
+      <StripeButton icon="files" name="Files" shortcut={keys("files")} active={tool === "files"} onClick={() => app.showTool("files")} />
       <StripeButton
         icon="sessions"
         name="Sessions"
-        shortcut="Alt+2"
+        shortcut={keys("sessions")}
         badge={count || undefined}
         active={tool === "sessions" || tool === "needs"}
         onClick={() => app.showTool("sessions")}
       />
-      <StripeButton icon="changes" name="Changes" shortcut="Alt+3" active={tool === "changes"} onClick={() => app.showTool("changes")} />
+      <StripeButton icon="changes" name="Changes" shortcut={keys("changes")} active={tool === "changes"} onClick={() => app.showTool("changes")} />
       <span class="grow" />
-      <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen && projectId !== undefined} onClick={() => void app.toggleDock()} />
+      <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && projectId !== undefined} onClick={() => void app.toggleDock()} />
+      <StripeButton icon="settings" name="Settings" active={false} onClick={() => app.openSettings()} />
     </nav>
   );
 }
@@ -216,6 +228,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "New session" };
     case "projects":
       return { title: "Projects" };
+    case "settings":
+      return { title: "Settings" };
   }
 }
 
@@ -272,6 +286,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <NewSession checkout={tab.checkout} />;
     case "projects":
       return <ProjectsTab />;
+    case "settings":
+      return <SettingsTab />;
   }
 }
 
@@ -279,6 +295,7 @@ function NoSessions() {
   const app = useApp();
   const { sessions = [], projectId } = useAppState();
   const none = !sessions.some((s) => s.projectId === projectId);
+  const keys = useKeys();
   return (
     <div class="centre">
       <b>{none ? `No sessions in ${app.project?.name}` : "No tab is open"}</b>
@@ -292,7 +309,7 @@ function NoSessions() {
           New session
         </Button>
         <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>
-        <Button onClick={() => app.store.set({ command: { chip: "Files" } })}>Go to file Ctrl P</Button>
+        <Button onClick={() => app.store.set({ command: { chip: "Files" } })}>Go to file {keys("commandBox")}</Button>
       </div>
     </div>
   );

@@ -437,6 +437,18 @@ export interface SetRoleParams {
   grant?: GrantProof;
 }
 
+export interface Settings {
+  accent: string;
+  shortcuts: Record<string, string>;
+  terminal: TerminalSettings;
+}
+
+export interface SettingsPatch {
+  accent?: string;
+  shortcuts?: Record<string, string>;
+  terminal?: TerminalSettings;
+}
+
 export interface StartPairingParams {
   grant?: GrantProof;
 }
@@ -482,6 +494,14 @@ export interface Terminal {
   title: string;
   cols: number;
   rows: number;
+}
+
+export interface TerminalSettings {
+  fontSize: number;
+  scrollback: number;
+  cursor: string;
+  cursorBlink: boolean;
+  screenReader: boolean;
 }
 
 export interface TreeResult {
@@ -573,8 +593,8 @@ export interface Methods {
   "devices.grantChallenge": { params: GrantChallengeParams; result: GrantChallenge };
   "devices.audit": { params: AuditParams; result: AuditList };
   "devices.auditDownload": { params: Empty; result: StreamResult };
-  "settings.get": { params: unknown; result: unknown };
-  "settings.set": { params: unknown; result: unknown };
+  "settings.get": { params: Empty; result: Settings };
+  "settings.set": { params: SettingsPatch; result: Settings };
   "keys.list": { params: unknown; result: unknown };
   "keys.set": { params: unknown; result: unknown };
   "keys.remove": { params: unknown; result: unknown };
@@ -596,7 +616,7 @@ export interface Events {
   "team.changed": unknown;
   "usage.changed": unknown;
   "device.changed": Device;
-  "settings.changed": unknown;
+  "settings.changed": Settings;
   "host.notice": HostNotice;
 }
 
