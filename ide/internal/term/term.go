@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -133,6 +134,8 @@ func start(id string, spec Spec) (*Term, error) {
 	if cmd.Env == nil {
 		cmd.Env = hostEnv()
 	}
+	// So that `flockdeck remote pair` can tell it is in an IDE terminal.
+	cmd.Env = append(slices.Clip(cmd.Env), Marker+"=1")
 	if err := cmd.Start(); err != nil {
 		p.Close()
 		return nil, fmt.Errorf("term: start %s: %w", argv[0], err)

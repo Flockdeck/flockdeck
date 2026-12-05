@@ -27,6 +27,20 @@ func newID() string {
 	return "t-" + hex.EncodeToString(b[:])
 }
 
+// Marker is set in the environment of every terminal the host starts.
+const Marker = "FLOCKDECK_IDE_TERMINAL"
+
+// PIDs are the processes the terminals run.
+func (m *Manager) PIDs() []int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var pids []int
+	for _, t := range m.terms {
+		pids = append(pids, t.PID())
+	}
+	return pids
+}
+
 // Start runs spec on a new terminal.
 func (m *Manager) Start(spec Spec) (*Term, error) {
 	t, err := start(newID(), spec)

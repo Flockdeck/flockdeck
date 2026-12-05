@@ -196,3 +196,15 @@ func TestSlowReaderIsDroppedNotStalled(t *testing.T) {
 		t.Error("the dropped reader is still fed")
 	}
 }
+
+func TestTerminalsAreMarkedAndListed(t *testing.T) {
+	m := NewManager()
+	defer m.CloseAll()
+	tm := startT(t, m, sh("echo mark=%"+Marker+"%", "echo mark=$"+Marker))
+	r := tm.Attach()
+	defer r.Close()
+	readUntil(t, r, regexp.MustCompile(`mark=1`))
+	if pids := m.PIDs(); len(pids) != 1 || pids[0] != tm.PID() {
+		t.Error(pids)
+	}
+}
