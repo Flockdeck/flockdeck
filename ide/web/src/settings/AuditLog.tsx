@@ -1,18 +1,21 @@
 // set-audit: who did what to the devices of this machine, and a copy of it.
 import { useEffect, useState } from "preact/hooks";
-import type { AuditEntry, Device } from "../../../proto/ts/proto.ts";
+import type { AuditEntry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
-import { who } from "../devices/model.ts";
+import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
+import { deviceName, who } from "../devices/model.ts";
 import { saveToBrowser } from "../files/download.ts";
 import { readAll } from "../net/transport.ts";
-import { actions, matches, whatText, whenText } from "./audit.ts";
+import { actions, matches, revocable, whatText, whenText } from "./audit.ts";
 
 export function AuditLog() {
   const app = useApp();
   const { conn } = useAppState();
   const [entries, setEntries] = useState<AuditEntry[]>();
-  const [devices, setDevices] = useState<Device[]>([]);
+  const devs = useDevices();
+  const { devices, owner } = devs;
+  const [asked, setAsked] = useState<Asked>();
   const [error, setError] = useState<string>();
   const [filter, setFilter] = useState("");
   const [action, setAction] = useState("");
@@ -23,11 +26,7 @@ export function AuditLog() {
       (r) => (setEntries(r.entries), setError(undefined)),
       (e: Error) => setError(e.message),
     );
-    app.transport.call("devices.list", {}).then(
-      (r) => setDevices(r.devices ?? []),
-      () => {},
-    );
-  }, [conn.status, action]);
+  }, [conn.status, action, asked]);
 
   if (app.watchOnly) return <p class="muted">This device can only watch.</p>;
 
@@ -64,6 +63,9 @@ export function AuditLog() {
               <th>Time</th>
               <th>Who</th>
               <th>What</th>
+              <th>
+                <span class="sr">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -72,11 +74,19 @@ export function AuditLog() {
                 <td title={new Date(e.time).toLocaleString()}>{whenText(e.time)}</td>
                 <td>{actor(e)}</td>
                 <td>{whatText(e)}</td>
+                <td class="table-actions">
+                  {owner && revocable(e, devices, deviceName) && (
+                    <Button small onClick={() => setAsked({ kind: "revoke", device: revocable(e, devices, deviceName)! })}>
+                      Revoke
+                    </Button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {asked && <DeviceDialog asked={asked} devs={devs} onAsk={setAsked} />}
     </>
   );
 }

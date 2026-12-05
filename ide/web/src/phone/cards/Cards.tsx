@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
-import { Button, Input } from "../../controls/index.ts";
+import { Button } from "../../controls/index.ts";
 import "./cards.css";
 import { card, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
 
@@ -32,18 +32,31 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
     const t = setTimeout(() => setMoved(false), holdMs);
     return () => clearTimeout(t);
   }, [key]);
+  const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open");
   return (
     <div class="phone-page cards">
-      {open > 1 && <b>{open} waiting</b>}
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
       {list.map((r, i) => (
-        <RequestCard key={r.id} moved={moved} request={r} session={p.session} position={list.length > 1 ? `${i + 1} of ${list.length}` : undefined} />
+        <RequestCard
+          key={r.id}
+          moved={moved}
+          request={r}
+          session={p.session}
+          // The first one still open is drawn large and takes a reason.
+          first={r.id === list.find((x) => x.outcome === "open")?.id}
+          position={list.length > 1 ? `${i + 1} of ${list.length}${i === 0 && open > 0 ? " waiting" : ""}` : undefined}
+        />
       ))}
       {app.watchOnly && <p class="muted">This device can only watch, so it cannot answer.</p>}
-      <Button onClick={p.onTerminal}>Show the terminal</Button>
-      {open > 0 && <p class="muted">The same question is open there.</p>}
+      <div class="phone-link-line">
+        <Button variant="link" onClick={p.onTerminal}>
+          Show the terminal
+        </Button>
+        {open > 0 && <p class="muted">The same question is open there.</p>}
+      </div>
+      {asksQuestion && <p class="muted">Typing your own answer, or several questions at once: use the terminal.</p>}
       {open === 0 && (
-        <Button variant="link" onClick={p.onBack}>
+        <Button onClick={p.onBack}>
           Back to sessions
         </Button>
       )}
@@ -51,7 +64,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   );
 }
 
-function RequestCard(p: { moved: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
+function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
   const app = useApp();
   const { answers, conn } = useAppState();
   const r = p.request;
@@ -70,9 +83,11 @@ function RequestCard(p: { moved: boolean; request: PendingRequest; session: Sess
   if (end) {
     return (
       <section class={end.tone === "waiting" ? "req req-open" : "req"} aria-live="polite">
-        <b>{end.heading}</b>
-        {end.lines.map((l) => (
-          <p key={l}>{l}</p>
+        <span class="req-kicker">{end.heading}</span>
+        {end.lines.map((l, i) => (
+          <p key={l} class={i === 0 ? "req-title" : "muted"}>
+            {l}
+          </p>
         ))}
       </section>
     );
@@ -94,10 +109,10 @@ function RequestCard(p: { moved: boolean; request: PendingRequest; session: Sess
 
   return (
     <section class="req req-open" aria-label={c.title}>
-      {p.position && <span class="muted">{p.position}</span>}
-      <b class="req-title">{c.title}</b>
+      {(p.position || r.kind !== "permission") && <span class="req-kicker">{p.position ?? (r.kind === "plan" ? "Plan ready" : "Claude asks")}</span>}
+      {r.kind === "permission" && <b class="req-title">{c.title}</b>}
       <Body card={c} />
-      {c.question && <p>{c.question.text}</p>}
+      {c.question && <b class="req-title">{c.question.text}</b>}
       {c.note && <p>{c.note}</p>}
       {!app.watchOnly && (
         <>
@@ -113,9 +128,9 @@ function RequestCard(p: { moved: boolean; request: PendingRequest; session: Sess
               ))}
             </div>
           )}
-          <div class="req-actions">
+          <div class={r.kind === "question" || p.first ? "req-actions" : "req-actions req-actions-row"}>
             {r.kind !== "question" && c.canAllow && (
-              <Button variant="primary" busyLabel={held} disabledReason={off} onClick={() => void answer(r.kind === "plan" ? "approvePlan" : "allow")}>
+              <Button variant={p.first ? "primary" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer(r.kind === "plan" ? "approvePlan" : "allow")}>
                 {r.kind === "plan" ? "Approve plan" : "Allow"}
               </Button>
             )}
@@ -124,15 +139,24 @@ function RequestCard(p: { moved: boolean; request: PendingRequest; session: Sess
                 Dismiss the question
               </Button>
             ) : (
-              <Button busyLabel={held} disabledReason={off} onClick={() => void answer("deny", why)}>
+              <Button variant={p.first ? "danger" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer("deny", why)}>
                 {r.kind === "plan" ? "Reject" : "Deny"}
               </Button>
             )}
           </div>
-          {r.kind !== "question" && (
+          {r.kind !== "question" && p.first && (
             <>
-              <Input label={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"} value={reason} onInput={setReason} />
-              <p class="muted">Claude reads the reason as a tool error. It may not act on it. To tell Claude what to do, type it in the terminal.</p>
+              <input
+                class="input"
+                type="text"
+                aria-label={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
+                placeholder={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
+                value={reason}
+                onInput={(e) => setReason(e.currentTarget.value)}
+              />
+              {r.kind === "permission" && (
+                <p class="muted req-hint">Claude reads the reason as a tool error. It may not act on it. To tell Claude what to do, type it in the terminal.</p>
+              )}
             </>
           )}
         </>
@@ -155,11 +179,13 @@ function Body({ card: c }: { card: Card }) {
     <>
       {c.parts.map((part, i) => {
         const whole = part.lines ? part.lines.map((l) => l.text).join("\n") : (part.text ?? "");
-        const about = [part.label, size(whole)].filter(Boolean).join(", ");
+        // How much there is to read matters only when it runs past a screen.
+        const long = whole.length > 500 || whole.split("\n").length > 12;
+        const about = [part.label, long ? size(whole) : undefined].filter(Boolean).join(", ");
         return (
           <div key={i}>
             {about && <span class="muted">{about}</span>}
-            <pre class="req-body">
+            <pre class={c.prose ? "req-body req-prose" : "req-body"}>
               {part.lines
                 ? signedRuns(part.lines)
                 : pieces(whole).map((x, n) => <div key={n}>{"blank" in x ? blankRun(x.blank) : x.text}</div>)}

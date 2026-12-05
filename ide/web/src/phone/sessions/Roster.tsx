@@ -3,12 +3,11 @@ import { Loading, StateDot } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
-import { chipText } from "../../usage/model.ts";
-import { reason, roster } from "./groups.ts";
+import { reason, roster, usageLine } from "./groups.ts";
 
 export function Roster(p: { onOpen: (sessionId: string) => void; onStart: () => void }) {
   const app = useApp();
-  const { sessions, projects = [], usage } = useAppState();
+  const { sessions, projects = [], usage, requests } = useAppState();
   const [only, setOnly] = useState<string>();
   if (!sessions) return <Loading text="Connecting..." />;
   const filter = projects.some((x) => x.id === only) ? only : undefined;
@@ -24,7 +23,6 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onStart: () => 
           ))}
         </div>
       )}
-      {usage && usage.windows.length > 0 && <p class="muted phone-usage">{chipText(usage, false)}</p>}
       {groups.length === 0 && (
         <div class="phone-page">
           <b>No sessions</b>
@@ -43,16 +41,14 @@ export function Roster(p: { onOpen: (sessionId: string) => void; onStart: () => 
               <StateDot state={dot(s)} />
               <span class="phone-row-text">
                 <b>{s.name}</b>
-                <span class="muted">
-                  {reason(s)}
-                  {!filter && projects.length > 1 && `, ${projects.find((x) => x.id === s.projectId)?.name ?? "closed project"}`}
-                </span>
+                <span class="muted">{reason(s, projects.find((x) => x.id === s.projectId)?.name ?? "closed project", requests)}</span>
               </span>
               <span aria-hidden="true">›</span>
             </button>
           ))}
         </section>
       ))}
+      {usageLine(usage) && <p class="muted phone-usage">{usageLine(usage)}</p>}
     </>
   );
 }

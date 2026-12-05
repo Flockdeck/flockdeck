@@ -294,6 +294,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
           </tbody>
         </table>
       )}
+      {owner && devices.length > 0 && <Banner tone="warning" title="Raising a role or verifying asks you again" />}
     </div>
   );
 }

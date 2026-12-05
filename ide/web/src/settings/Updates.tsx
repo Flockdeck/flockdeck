@@ -2,8 +2,9 @@
 // itself, and nothing is applied without a verified signature.
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Dialog, Placeholder, Select, Switch } from "../controls/index.ts";
+import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import { Row } from "./Row.tsx";
 import { quitText, restartText, versionLine } from "./model.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
@@ -61,31 +62,31 @@ export function Updates() {
         </Banner>
       )}
 
-      <h3>Version</h3>
-      <p>{status.phase === "checking" ? "Checking..." : versionLine(status)}</p>
-      <div class="settings-actions">
-        <Button disabledReason={readOnly} onClick={() => call(() => app.transport.call("host.checkUpdate", {}))}>
+      <Row label="Version">
+        <span>{status.phase === "checking" ? "Checking..." : versionLine(status)}</span>
+      </Row>
+      <Row label="Check for updates">
+        <Button small disabledReason={readOnly} onClick={() => call(() => app.transport.call("host.checkUpdate", {}))}>
           Check now
         </Button>
-      </div>
+      </Row>
       {status.versions.length > 0 && (
-        <>
-          <Select
-            label="Install a version"
-            value={chosen}
-            onInput={setVersion}
-            options={status.versions.map((v) => ({ value: v, label: v.replace("ide-v", "") }))}
-          />
-          <div class="settings-actions">
-            <Button
-              variant="primary"
-              disabledReason={readOnly ?? (chosen === status.current ? "That version is running" : undefined)}
-              onClick={() => setAsking({ what: "install", version: chosen })}
-            >
-              Install and restart
-            </Button>
-          </div>
-        </>
+        <Row label="Install a version">
+          <select class="input" aria-label="Install a version" value={chosen} onInput={(e) => setVersion(e.currentTarget.value)}>
+            {status.versions.map((v) => (
+              <option key={v} value={v}>
+                {v.replace("ide-v", "")}
+              </option>
+            ))}
+          </select>
+          <Button
+            variant="primary"
+            disabledReason={readOnly ?? (chosen === status.current ? "That version is running" : undefined)}
+            onClick={() => setAsking({ what: "install", version: chosen })}
+          >
+            Install and restart
+          </Button>
+        </Row>
       )}
       <Switch
         label="Check once a day"
@@ -93,31 +94,33 @@ export function Updates() {
         disabled={app.readOnly}
         onChange={(updateCheck) => void app.saveSettings({ updateCheck })}
       />
-
-      <h3>Restart Flockdeck</h3>
-      <p class="muted">Sessions stop and can be resumed.</p>
-      <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
-        Restart
-      </Button>
+      <Row label="Restart Flockdeck" help="Sessions stop and can be resumed.">
+        <Button disabledReason={readOnly} onClick={() => setAsking({ what: "restart" })}>
+          Restart
+        </Button>
+      </Row>
 
       {local && (
         <>
           <h3>At this computer only</h3>
-          <p class="muted">Close the window and keep sessions running.</p>
-          <Button
-            onClick={() => {
-              window.close();
-              // A browser ignores this for a tab the page did not open. If it
-              // closed, this never runs.
-              setTimeout(() => app.store.set({ toast: { title: "Flockdeck", text: "Close this tab yourself. Sessions keep running." } }), 300);
-            }}
-          >
-            Detach
-          </Button>
-          <p class="muted">Stop every session and quit. Not offered from other devices.</p>
-          <Button variant="danger" onClick={() => setAsking({ what: "quit" })}>
-            Quit
-          </Button>
+          <Row label="Detach">
+            <Button
+              small
+              onClick={() => {
+                window.close();
+                // A browser ignores this for a tab the page did not open. If it
+                // closed, this never runs.
+                setTimeout(() => app.store.set({ toast: { title: "Flockdeck", text: "Close this tab yourself. Sessions keep running." } }), 300);
+              }}
+            >
+              Close window, keep sessions running
+            </Button>
+          </Row>
+          <Row label="Quit" help="Not offered from other devices.">
+            <Button small variant="danger" onClick={() => setAsking({ what: "quit" })}>
+              Stop every session and quit
+            </Button>
+          </Row>
         </>
       )}
 

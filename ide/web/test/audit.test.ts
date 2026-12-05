@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matches, whatText, whenText } from "../src/settings/audit.ts";
+import { matches, revocable, whatText, whenText } from "../src/settings/audit.ts";
 
 const line = { time: "2026-12-03T09:58:00Z", deviceId: "d1", action: "verify", target: "Phone", outcome: "ok" };
 
@@ -18,4 +18,12 @@ test("the filter matches who and what", () => {
 
 test("an older line shows its day", () => {
   assert.match(whenText(line.time, new Date("2026-12-05T10:00:00Z")), /3/);
+});
+
+test("a grant can be revoked from its line only when the name means one device", () => {
+  const name = (d: { name?: string }) => d.name ?? "";
+  const phone = { id: "d2", name: "Phone" } as never;
+  assert.equal(revocable(line, [phone], name), phone);
+  assert.equal(revocable(line, [phone, phone], name), undefined);
+  assert.equal(revocable({ ...line, action: "connect" }, [phone], name), undefined);
 });

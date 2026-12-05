@@ -4,6 +4,7 @@ import type { HostStatus } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { readAll } from "../net/transport.ts";
+import { Row } from "./Row.tsx";
 import { saveFile } from "./download.ts";
 
 export const docs = "https://docs.flockdeck.ai";
@@ -52,29 +53,48 @@ export function Help() {
     });
   return (
     <>
-      <h3>Help</h3>
-      <p>
-        <a href={docs} target="_blank" rel="noreferrer">
+      <Row label="Help" help={status && `Flockdeck ${status.version} on ${app.machine}, ${status.os} ${status.arch}`}>
+        <kbd>F1</kbd>
+        <a class="btn btn-small" href={docs} target="_blank" rel="noreferrer">
           Open help
-        </a>{" "}
-        <span class="muted">F1 shows the keys.</span>
-      </p>
-      {status && (
-        <p class="muted">
-          Flockdeck {status.version} on {app.machine}, {status.os} {status.arch}
-        </p>
-      )}
-      <h3>Error log</h3>
-      <div class="settings-actions">
-        <Button onClick={() => app.open({ kind: "log" })}>Open</Button>
-        <Button onClick={download}>Download</Button>
-      </div>
+        </a>
+      </Row>
+      <Row label="Error log">
+        <Button small onClick={() => app.open({ kind: "log" })}>
+          Open
+        </Button>
+        <Button small onClick={download}>
+          Download
+        </Button>
+      </Row>
       {typeof lines === "object" && lines.length > 0 ? (
         <pre class="log-tail">{lines.slice(-8).join("\n")}</pre>
       ) : (
         <p class="muted">{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "No errors"}</p>
       )}
       <h3>Install elsewhere</h3>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Where</th>
+            <th>How</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>macOS, Linux</td>
+            <td>install script or package</td>
+          </tr>
+          <tr>
+            <td>Windows</td>
+            <td>installer</td>
+          </tr>
+          <tr>
+            <td>Containers</td>
+            <td>Docker image, Helm chart</td>
+          </tr>
+        </tbody>
+      </table>
       <p>
         <a href={docs + "/install"} target="_blank" rel="noreferrer">
           Install Flockdeck on another machine

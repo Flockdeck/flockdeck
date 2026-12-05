@@ -1,5 +1,5 @@
 // What the audit log page says about a line of the log.
-import type { AuditEntry } from "../../../proto/ts/proto.ts";
+import type { AuditEntry, Device } from "../../../proto/ts/proto.ts";
 
 export const actions = [
   { value: "", label: "All events" },
@@ -47,4 +47,12 @@ export function whenText(iso: string, now = new Date()): string {
 export function matches(e: AuditEntry, who: string, filter: string): boolean {
   const f = filter.trim().toLowerCase();
   return !f || `${who} ${whatText(e)}`.toLowerCase().includes(f);
+}
+
+/** The listed device a line granted something to, if it can only mean one. The log names it, not its id. */
+export function revocable(e: AuditEntry, devices: Device[], name: (d: Device) => string): Device | undefined {
+  if (e.action !== "verify" && e.action !== "role") return undefined;
+  if (e.action === "verify" && e.outcome !== "ok") return undefined;
+  const found = devices.filter((d) => name(d) === e.target);
+  return found.length === 1 ? found[0] : undefined;
 }

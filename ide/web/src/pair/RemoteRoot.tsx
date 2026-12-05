@@ -202,7 +202,7 @@ function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: st
             title={`You already have a machine called ${state.machine} with a different identity. This is a different machine, or someone pretending to be yours.`}
           />
         ),
-        <p>Safety code. Check it matches the one on {state.machine}.</p>,
+        <p>Check this matches {state.machine}.</p>,
         <SafetyCode code={state.code} />,
         <div class="remote-actions">
           <Button onClick={() => void p.pairing.matches()}>It matches</Button>
@@ -278,7 +278,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
         ? [`${name} refused this device`, "It may have been revoked. Retrying meanwhile."]
         : is === "pending"
           ? [`Waiting to be verified on ${name}.`, "Run flockdeck remote verify there."]
-          : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
+          : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, conn.status === "disconnected" ? "" : "Setting up encryption."];
   const screen = (
     <main class="remote-page">
       <h1>{title}</h1>
@@ -286,7 +286,16 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
       <div class="remote-actions">
         {!stop && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry now</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-        <Button onClick={leave}>{stop ? "Choose another machine" : "Back"}</Button>
+        {stop && (
+          // Its stored keys name a machine that has changed.
+          <Button
+            variant="danger"
+            onClick={() => confirm(`Forget ${name}? You will need a new pairing link.`) && void remote.vault.forget(machine.id).then(leave)}
+          >
+            Forget this machine
+          </Button>
+        )}
+        <Button onClick={leave}>{stop ? "Choose another machine" : conn.status === "connecting" ? "Cancel" : "Back"}</Button>
       </div>
     </main>
   );

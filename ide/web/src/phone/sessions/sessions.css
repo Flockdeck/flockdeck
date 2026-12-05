@@ -15,7 +15,17 @@
   white-space: nowrap;
 }
 .phone-filter button[aria-pressed="true"] {
-  background: var(--sel);
+  border-color: var(--bl);
+  background: var(--bl);
+  color: var(--on-bl);
+  font-weight: 700;
+}
+.phone-usage {
+  margin: 0;
+  padding: var(--s-8) var(--s-12);
+}
+.phone-row-text > .muted {
+  font-size: 12px;
 }
 .phone-heading {
   margin: 0;

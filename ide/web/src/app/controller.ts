@@ -379,6 +379,8 @@ export class Controller {
   openSettings(page?: string): void {
     if (page) this.store.set({ settingsPage: page });
     this.open({ kind: "settings" });
+    // The settings design has no tool window; Files is the one open by default.
+    if (this.state.tool === "files") this.store.set({ tool: undefined });
   }
 
   /* Git */

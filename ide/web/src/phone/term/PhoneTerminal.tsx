@@ -6,7 +6,7 @@ import { Button, Placeholder } from "../../controls/index.ts";
 import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import { terminal, type Held } from "../../term/terminals.ts";
-import { keyData, keys, nextSize, sayData, textSizes } from "./keys.ts";
+import { keyData, keys, nextSize, sayData, shortChoice, textSizes } from "./keys.ts";
 import "../cards/cards.css";
 import { dialogChoices, openCount, type DialogChoice } from "../cards/model.ts";
 
@@ -70,7 +70,14 @@ export function PhoneTerminal(p: { session: Session }) {
     if (!t) return [];
     const b = t.term.buffer.active;
     const lines: string[] = [];
-    for (let y = 0; y < t.term.rows; y++) lines.push(b.getLine(b.baseY + y)?.translateToString(true) ?? "");
+    // A choice that wrapped at the phone's width is one line again.
+    for (let y = 0; y < t.term.rows; y++) {
+      const line = b.getLine(b.baseY + y);
+      const wraps = b.getLine(b.baseY + y + 1)?.isWrapped === true;
+      const text = line?.translateToString(!wraps) ?? "";
+      if (line?.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+      else lines.push(text);
+    }
     return dialogChoices(lines);
   };
   useEffect(() => {
@@ -91,6 +98,7 @@ export function PhoneTerminal(p: { session: Session }) {
   return (
     <div class="phone-term">
       {error && <Placeholder>{error}</Placeholder>}
+      {asking && expired && <p class="phone-term-expired">The card expired. Claude is still waiting here.</p>}
       {p.session.state === "exited" && !app.watchOnly && (
         <div class="phone-term-ended">
           <span>This session has exited.</span>
@@ -98,19 +106,19 @@ export function PhoneTerminal(p: { session: Session }) {
         </div>
       )}
       {id ? <div class="phone-term-box" data-terminal={id} ref={box} /> : <Placeholder>There is no terminal.</Placeholder>}
-      {asking && expired && <Placeholder>The card expired. Claude is still waiting here.</Placeholder>}
       {!app.watchOnly && (
         <>
           {asking && choices.length > 0 && (
             <div class="phone-term-dialog" role="group" aria-label="Claude's choices">
-              {choices.map((c) => (
+              {choices.map((c, i) => (
                 <Button
                   key={c.key}
+                  variant={i === 0 ? "primary" : "secondary"}
                   disabledReason={online ? undefined : "Not connected"}
                   // The screen is read again, so a dialog that has gone takes no key.
                   onClick={() => dialog().some((x) => x.label === c.label) && void write(c.key)}
                 >
-                  {c.label}
+                  {shortChoice(c.label)}
                 </Button>
               ))}
             </div>

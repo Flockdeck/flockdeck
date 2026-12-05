@@ -69,6 +69,8 @@ export interface Card {
   parts: Part[];
   /** Whether Allow, a choice or Approve may be offered. */
   canAllow: boolean;
+  /** The parts are words to read, not code. */
+  prose?: boolean;
   /** Why there is no Allow. */
   note?: string;
   question?: { text: string; choices: Choice[] };
@@ -96,7 +98,7 @@ export function card(r: PendingRequest, checkout = ""): Card {
     if (r.truncated || plan === undefined) {
       return { title: "Plan ready", parts: [], canAllow: false, note: r.truncated ? tooLarge : "This plan cannot be shown here." };
     }
-    return { title: "Plan ready", parts: [{ text: visible(plan) }], canAllow: true };
+    return { title: "Plan ready", parts: [{ text: visible(plan) }], canAllow: true, prose: true };
   }
   if (r.kind === "question") {
     const title = "Claude asks";

@@ -5,6 +5,7 @@ import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Input, Placeholder, Select, Switch } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { Devices } from "../devices/Devices.tsx";
+import { Row } from "./Row.tsx";
 import { accountPage, accountRows } from "./model.ts";
 
 export function Remote() {
@@ -82,11 +83,11 @@ export function Remote() {
           <p class="muted">Needed only if the relay asks for one. A join code from another of your computers puts this one on the same account.</p>
         </>
       )}
-      <div class="settings-actions">
+      <Row label="Pair a device">
         <Button disabledReason={state.enabled ? undefined : "Turn remote access on first"} onClick={() => setPairing(true)}>
-          Pair a device
+          Pair
         </Button>
-      </div>
+      </Row>
 
       <h3>Account</h3>
       {state.accountError && (
@@ -98,14 +99,11 @@ export function Remote() {
       {!account && !state.accountError && <p class="muted">Turn remote access on to register with the relay.</p>}
       {account && (
         <>
-          <dl class="facts">
-            {accountRows(state).map(([k, v]) => (
-              <>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </>
-            ))}
-          </dl>
+          {accountRows(state).map(([k, v]) => (
+            <Row key={k} label={k}>
+              <span>{v}</span>
+            </Row>
+          ))}
           {accountPage(state) && (
             <p class="settings-actions">
               <a href={accountPage(state)} target="_blank" rel="noreferrer">
@@ -113,6 +111,9 @@ export function Remote() {
               </a>
               <a href={accountPage(state)} target="_blank" rel="noreferrer">
                 Billing
+              </a>
+              <a href={accountPage(state)} target="_blank" rel="noreferrer">
+                Join another computer
               </a>
             </p>
           )}

@@ -29,11 +29,21 @@ export function demoHost(): FakeHost {
   const a = host.addSession(p.id, "Validate the address before charging", {
     state: "waiting", waitingFor: "permission", tool: "Edit", filesTouched: ["src/checkout/submit.ts"],
   });
-  host.addSession(p.id, "Move addresses to their own table", { state: "waiting", waitingFor: "question" });
+  const q = host.addSession(p.id, "Move addresses to their own table", { state: "waiting", waitingFor: "question" });
+  const plan = host.addSession(p.id, "Retry button", { state: "waiting", waitingFor: "plan" });
   host.addSession(p.id, "Rollback every host", { state: "working", tool: "Bash", background: 2 });
   host.addSession(p.id, "Search filters in the address bar");
   host.output(a.termId!, "\r\n\x1b[33mDo you want to make this edit to submit.ts?\x1b[0m\r\n  1. Yes\r\n  2. No (esc)\r\n");
+  host.usage = { statusLine: true, windows: [{ name: "seven_day", percent: 61 }], sessions: [{ id: a.id, costUsd: 3.05 }] };
   host.requests.push(
+    {
+      id: "r3", sessionId: q.id, kind: "question", toolName: "AskUserQuestion", openedAt: new Date().toISOString(), outcome: "open",
+      toolInput: { questions: [{ question: "When should orders.address_json be dropped?", options: [{ label: "Next release" }, { label: "In 0042" }] }] },
+    },
+    {
+      id: "r4", sessionId: plan.id, kind: "plan", toolName: "ExitPlanMode", openedAt: new Date().toISOString(), outcome: "open",
+      toolInput: { plan: "Retry only the charge\n1. Add retryCharge route\n2. Button on the failed charge page\n3. Test that a paid order is not charged twice" },
+    },
     {
       id: "r1", sessionId: a.id, kind: "permission", toolName: "Edit", openedAt: new Date().toISOString(), outcome: "open",
       toolInput: { file_path: p.root + "/src/checkout/submit.ts", old_string: "  if (!address) return 'missing';", new_string: "  if (!address.ok) {\n    throw new FieldError(address.field);\n  }" },
@@ -51,6 +61,11 @@ export function demoHost(): FakeHost {
     device("d1", "Work laptop", { connected: true }),
     device("d2", "Phone", { role: "watch", lastSeen: "2026-12-04T09:00:00Z" }),
     device("d3", "Client tablet", { role: "watch", pending: true }),
+  ];
+  host.worktrees.push({ path: "/home/me/code/orchard-db-move", branch: "db-move", dirty: 1 });
+  host.audit = [
+    { time: new Date().toISOString(), deviceId: "d1", action: "verify", target: "d2", outcome: "ok" },
+    { time: "2026-12-03T10:15:00Z", deviceId: "", action: "refused", target: "d3", outcome: "watch_role" },
   ];
   host.keys = [{ name: "ANTHROPIC_API_KEY", projectId: p.id, masked: "sk-ant-…9fQ2" }];
   host.roles = [

@@ -24,9 +24,9 @@ export function Unreachable() {
   if (conn.status === "disconnected") seen.current = conn.lastSeen;
   const trying = conn.status === "connecting";
   return (
-    <div class="phone-page" role="alert">
+    <div class="phone-page phone-lost" role="alert">
       <h2>Cannot reach {app.machine}</h2>
-      <p>{lastSeenLine(seen.current)}</p>
+      <p class="muted">{lastSeenLine(seen.current)}</p>
       <Button variant="primary" busyLabel={trying ? "Trying..." : undefined} onClick={() => app.transport.retryNow()}>
         Try again
       </Button>

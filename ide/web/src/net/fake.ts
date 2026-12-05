@@ -434,6 +434,8 @@ export class FakeHost {
       case "term.close":
         this.terminals.delete(terminal().id);
         return {};
+      case "devices.audit":
+        return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "remote.get":
@@ -449,8 +451,6 @@ export class FakeHost {
         return { current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase: "idle", working: 1, open: 3, local: true };
       case "host.status":
         return { version: "fake", os: "linux", arch: "amd64" };
-      case "devices.audit":
-        return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
       case "host.logs":
         return { lines: this.log };
       case "settings.get":

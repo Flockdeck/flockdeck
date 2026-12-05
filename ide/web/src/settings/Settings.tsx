@@ -36,7 +36,7 @@ export function SettingsTab() {
         ))}
       </nav>
       <div class="settings-body">
-        <h2>{current.label}</h2>
+        <h2 class="sr">{current.label}</h2>
         <Page key={current.id} />
       </div>
     </div>
