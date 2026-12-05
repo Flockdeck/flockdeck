@@ -247,3 +247,14 @@ func TestFilesOutsideTheCommitStopAPass(t *testing.T) {
 		t.Fatal("an assumed-unchanged file did not count")
 	}
 }
+
+func TestAFileGitIsToldToSkipStopsAPass(t *testing.T) {
+	dir := repo(t, two)
+	write(t, dir, "a.txt", "a")
+	commit(t, dir, "two")
+	git(t, dir, "update-index", "--skip-worktree", "a.txt")
+	write(t, dir, "a.txt", "changed")
+	if _, dirty, err := head(context.Background(), dir); err != nil || !dirty {
+		t.Fatal(dirty, err)
+	}
+}

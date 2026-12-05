@@ -36,6 +36,12 @@ reached through `https://remote.flockdeck.ai` and sends no push:
    separate from the relay's. Neither the image nor the chart has been run yet.
 5. Check `/api/ide/v1/pair` on the relay answers, then pair a real device.
 
+The client now ships `manifest.webmanifest` and an icon, which an iPhone needs
+for web push. The relay repository's client server (`internal/ideclient`, on
+`ide-relay`) sends `default-src 'none'` with no `manifest-src`, so add
+`manifest-src 'self'` there and check it serves the `.webmanifest` type before
+step 4. iOS push has not been tried.
+
 Do steps 1, 2 and 4 before telling anyone to turn remote access on.
 
 For another relay, build the client with its address and see

@@ -45,13 +45,26 @@ func main() {
 		URL:              url,
 		HTML:             page,
 	})
-	if err == nil {
+	if dir != "" {
 		// A host that was stopped and started again has a new address, which
-		// the page cannot find for itself.
+		// the page cannot find for itself. One that failed to start is tried
+		// again, less often.
+		failed := err != nil
 		go func() {
+			var tried time.Time
 			for range time.Tick(2 * time.Second) {
-				if next, ok := desk.URL(dir); ok && next != url {
-					url = next
+				next, ok := desk.URL(dir)
+				if !ok && failed && time.Since(tried) > 15*time.Second {
+					tried = time.Now()
+					if self, err := os.Executable(); err == nil {
+						ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+						next, err = desk.Open(ctx, dir, func() error { return desk.Serve(desk.HostProgram(self)) })
+						ok = err == nil
+						cancel()
+					}
+				}
+				if ok && next != url {
+					url, failed = next, false
 					window.SetURL(next)
 				}
 			}

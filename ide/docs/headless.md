@@ -30,6 +30,9 @@ client in it, and its local page only says so.
 
 ## 2. Install
 
+A release's Linux archive holds `flockdeck`, `install.sh` and
+`flockdeck.service` together: unpack it and run `sh install.sh flockdeck`.
+
 On the machine, as the user who will own the sessions:
 
 ```sh

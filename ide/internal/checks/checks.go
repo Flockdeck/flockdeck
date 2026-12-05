@@ -173,7 +173,8 @@ func visible(s string, max int) bool {
 
 // head is the commit of a checkout and whether the folder differs from it. A
 // file git does not ignore counts, tracked or not: a check could pass on it.
-// So does a tracked file git was told to assume unchanged.
+// So does a tracked file git was told to assume unchanged, or one it was told
+// to skip that is there all the same.
 func head(ctx context.Context, dir string) (commit string, dirty bool, err error) {
 	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
 	if err != nil {
@@ -189,9 +190,15 @@ func head(ctx context.Context, dir string) (commit string, dirty bool, err error
 		if err != nil {
 			return "", false, &proto.Error{Code: proto.CodeGit, Message: "git ls-files failed", Detail: gitx.ErrorOutput(err)}
 		}
-		// A lower-case tag marks an assumed-unchanged file.
+		// A lower-case tag marks an assumed-unchanged file, S one in
+		// skip-worktree. A sparse checkout's skipped files are not there.
 		for _, l := range strings.Split(files, "\n") {
-			if l != "" && l[0] >= 'a' && l[0] <= 'z' {
+			skipped := strings.HasPrefix(l, "S ")
+			if skipped {
+				_, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(l[2:])))
+				skipped = err == nil
+			}
+			if skipped || l != "" && l[0] >= 'a' && l[0] <= 'z' {
 				dirty = true
 				break
 			}

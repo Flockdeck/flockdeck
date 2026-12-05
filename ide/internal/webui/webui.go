@@ -18,7 +18,7 @@ var embedded embed.FS
 // style or font. Inline styles are allowed because CodeMirror and xterm.js
 // create their style elements at run time.
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
-	"img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 const notBuilt = `<!doctype html><meta charset="utf-8"><title>Flockdeck</title>
 <p>The client is not part of this build. Run <code>npm ci && npm run build</code> in ide/web, then build the host again.</p>
@@ -63,6 +63,9 @@ func handler(dist fs.FS) http.Handler {
 			if strings.HasPrefix(name, "assets/") {
 				h.Set("Cache-Control", "public, max-age=31536000, immutable") // names carry a content hash
 			}
+		}
+		if strings.HasSuffix(r.URL.Path, ".webmanifest") {
+			h.Set("Content-Type", "application/manifest+json") // not every system knows it
 		}
 		files.ServeHTTP(w, r)
 	})

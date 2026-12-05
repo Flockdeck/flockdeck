@@ -104,7 +104,16 @@ export function Updates() {
         <>
           <h3>At this computer only</h3>
           <p class="muted">Close the window and keep sessions running.</p>
-          <Button onClick={() => window.close()}>Detach</Button>
+          <Button
+            onClick={() => {
+              window.close();
+              // A browser ignores this for a tab the page did not open. If it
+              // closed, this never runs.
+              setTimeout(() => app.store.set({ toast: { title: "Flockdeck", text: "Close this tab yourself. Sessions keep running." } }), 300);
+            }}
+          >
+            Detach
+          </Button>
           <p class="muted">Stop every session and quit. Not offered from other devices.</p>
           <Button variant="danger" onClick={() => setAsking({ what: "quit" })}>
             Quit

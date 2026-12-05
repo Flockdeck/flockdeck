@@ -58,3 +58,15 @@ func TestSaysWhenTheClientIsNotBuilt(t *testing.T) {
 		t.Errorf("%d %q", w.Code, w.Body)
 	}
 }
+
+// Without a manifest an iPhone cannot add the page to its home screen, which is
+// what web push needs there.
+func TestTheManifestMayBeRead(t *testing.T) {
+	w := get(handler(fstest.MapFS{"index.html": {Data: []byte("x")}, "manifest.webmanifest": {Data: []byte("{}")}}), "GET", "/manifest.webmanifest")
+	if got := w.Header().Get("Content-Security-Policy"); !strings.Contains(got, "manifest-src 'self'") {
+		t.Errorf("policy %q", got)
+	}
+	if got := w.Header().Get("Content-Type"); got != "application/manifest+json" {
+		t.Errorf("type %q", got)
+	}
+}

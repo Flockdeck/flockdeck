@@ -56,10 +56,14 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
           let result;
           try {
             result = await app.transport.call("vcs.merge", { ...at, commit: shown.commit, intoCommit: shown.intoCommit });
-          } finally {
-            // A refusal means the card shows something old.
+          } catch (e) {
+            // A refusal means what was shown is old: the dialog closes, so
+            // that merging is asked again about what is there now.
             await read();
+            setError((e as Error).message);
+            return;
           }
+          await read();
           const conflict = result.conflicts?.[0];
           if (conflict) {
             setDone(`The merge has ${result.conflicts!.length} conflicting file(s). Resolve them in the project folder, then commit.`);
