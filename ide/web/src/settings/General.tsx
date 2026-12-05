@@ -34,7 +34,7 @@ function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   };
   return (
     <Dialog
-      title={`Shortcut for ${action.label}`}
+      title={`Change "${action.label}"`}
       onCancel={onClose}
       actions={
         <>
@@ -45,7 +45,7 @@ function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
         </>
       }
     >
-      <p>Press the keys. Esc cancels.</p>
+      <p>Press the new keys. Esc cancels.</p>
       <p role="status">
         <b>{combo ? comboLabel(combo, isMac()) : "Nothing yet"}</b>
       </p>

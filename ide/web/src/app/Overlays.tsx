@@ -126,7 +126,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
             Save
           </Button>
           <Button variant="danger" onClick={done}>
-            Discard
+            Do not save
           </Button>
           <Button initialFocus onClick={close}>
             Cancel
@@ -134,7 +134,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
         </>
       }
     >
-      <div>{names} has unsaved changes. They are lost if you discard them.</div>
+      <div>Your changes to {names} are not saved.</div>
       {error && (
         <div class="field-error" role="alert">
           {error}
