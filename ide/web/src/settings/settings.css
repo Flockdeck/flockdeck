@@ -24,7 +24,8 @@
 .settings-keys dd { margin: 0; }
 .settings-keys kbd { font-family: var(--mono); }
 .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-8); margin: var(--s-8) 0; }
-.settings-body a { color: var(--lk); }
+.settings-body a:not(.btn) { color: var(--lk); }
+.settings-body a.btn { color: var(--tx); text-decoration: none; }
 .settings-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-12); }
 .settings-stack > .actions, .settings-stack > .table { align-self: stretch; }
 .log-tail, .log-view pre {

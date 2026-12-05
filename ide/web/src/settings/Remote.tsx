@@ -8,6 +8,16 @@ import { Devices } from "../devices/Devices.tsx";
 import { Row } from "./Row.tsx";
 import { accountPage, accountRows } from "./model.ts";
 
+/** A button for one of the relay's own pages, where there is one. */
+function Page({ state, label }: { state: RemoteState; label: string }) {
+  const href = accountPage(state);
+  return href ? (
+    <a class="btn btn-small" href={href} target="_blank" rel="noreferrer">
+      {label}
+    </a>
+  ) : null;
+}
+
 export function Remote() {
   const app = useApp();
   const [state, setState] = useState<RemoteState>();
@@ -83,6 +93,11 @@ export function Remote() {
           <p class="muted">Needed only if the relay asks for one. A join code from another of your computers puts this one on the same account.</p>
         </>
       )}
+      {account && (
+        <Row label="Join code for another desktop" help="Made on the relay's page.">
+          <Page state={state} label="Create code" />
+        </Row>
+      )}
       <Row label="Pair a device">
         <Button disabledReason={state.enabled ? undefined : "Turn remote access on first"} onClick={() => setPairing(true)}>
           Pair
@@ -102,24 +117,13 @@ export function Remote() {
           {accountRows(state).map(([k, v]) => (
             <Row key={k} label={k}>
               <span>{v}</span>
+              {k === "Signed in" && <Page state={state} label={account.email ? "Manage account" : "Sign in"} />}
+              {k === "Plan" && <Page state={state} label="Billing" />}
             </Row>
           ))}
-          {accountPage(state) && (
-            <p class="settings-actions">
-              <a href={accountPage(state)} target="_blank" rel="noreferrer">
-                {account.email ? "Manage account" : "Sign in"}
-              </a>
-              <a href={accountPage(state)} target="_blank" rel="noreferrer">
-                Billing
-              </a>
-              <a href={accountPage(state)} target="_blank" rel="noreferrer">
-                Join another computer
-              </a>
-            </p>
-          )}
-          <p class="muted">
-            Account, billing, sign-on and join codes for your other computers are the relay's pages. They open in a new tab and need a browser that is paired with the relay.
-          </p>
+          <Row label="Invite by email" help="Sent from the relay's page.">
+            <Page state={state} label="Send invite" />
+          </Row>
           {account.emailPairing && (
             <Select
               label="Pair by email"
@@ -137,6 +141,7 @@ export function Remote() {
               onInput={(mode) => run(() => app.transport.call("remote.emailPairing", { mode }))}
             />
           )}
+          <p class="muted">The relay's pages open in a new tab and need a browser that is paired with the relay.</p>
         </>
       )}
 
