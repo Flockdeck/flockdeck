@@ -1055,3 +1055,12 @@ button.status-item.is-offscreen {
 .card > .merge-card {
   display: flex;
 }
+
+.menu-item.is-separated {
+  margin-top: var(--s-4);
+  border-top: 1px solid var(--ln);
+  padding-top: var(--s-4);
+}
+.menu-item.is-bad {
+  color: var(--bad);
+}

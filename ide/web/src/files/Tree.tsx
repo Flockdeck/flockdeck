@@ -179,7 +179,27 @@ export function FileTree() {
     const dir = !entry ? "" : entry.kind === "dir" ? path : dirOf(path);
     const disabled = app.readOnly;
     return [
-      ...(entry && entry.kind !== "dir" ? [{ label: "Open", run: () => app.openFile(path) }] : []),
+      ...(entry && entry.kind !== "dir"
+        ? [
+            { label: "Open", run: () => app.openFile(path) },
+            {
+              label: "Open to the right",
+              run: () => {
+                app.openFile(path);
+                app.split(tabId({ kind: "file", path, checkout }));
+              },
+            },
+          ]
+        : []),
+      { label: "New file...", run: () => create("file", dir), disabled, separated: !!entry && entry.kind !== "dir" },
+      { label: "New folder...", run: () => create("dir", dir), disabled },
+      ...(entry
+        ? [
+            { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled },
+            { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
+            { label: "Copy path", run: () => void copy(path), separated: true },
+          ]
+        : []),
       ...(remote && entry && entry.kind !== "dir"
         ? [
             {
@@ -188,15 +208,6 @@ export function FileTree() {
               run: () =>
                 void app.attempt(async () => saveToBrowser(baseOf(path), await download(app.transport, { projectId: project!.id, checkout, path }))),
             },
-          ]
-        : []),
-      { label: "New file", run: () => create("file", dir), disabled },
-      { label: "New folder", run: () => create("dir", dir), disabled },
-      ...(entry
-        ? [
-            { label: "Rename", run: () => setEdit({ kind: "rename", path }), disabled },
-            { label: "Delete", run: () => remove(path, entry.kind === "dir"), disabled },
-            { label: "Copy path", run: () => void copy(path) },
           ]
         : []),
     ];

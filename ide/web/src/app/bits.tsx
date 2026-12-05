@@ -28,6 +28,9 @@ export interface MenuItem {
   run: () => void;
   disabled?: boolean;
   hint?: string;
+  /** A line is drawn above it. */
+  separated?: boolean;
+  danger?: boolean;
 }
 
 interface MenuAt {
@@ -72,7 +75,7 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
           key={item.label}
           type="button"
           role="menuitem"
-          class="row menu-item"
+          class={`row menu-item${item.separated ? " is-separated" : ""}${item.danger ? " is-bad" : ""}`}
           disabled={item.disabled}
           onClick={() => {
             onClose();

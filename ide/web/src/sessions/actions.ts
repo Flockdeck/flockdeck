@@ -81,13 +81,24 @@ export async function attachToSession(app: Controller, s: Session, file: File): 
   });
 }
 
+/** Opens the system file picker for an image to attach. */
+function pickImage(app: Controller, s: Session): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/png,image/jpeg,image/gif,image/webp";
+  input.onchange = () => input.files?.[0] && void attachToSession(app, s, input.files[0]);
+  input.click();
+}
+
 export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const disabled = app.readOnly;
+  const exited = s.state === "exited";
   return [
+    { label: "Rename...", run: () => rename(app, s), disabled },
+    { label: exited ? "Resume" : "Restart (resumes)", run: () => restart(app, s), disabled },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
-    { label: "Rename", run: () => rename(app, s), disabled },
-    { label: s.state === "exited" ? "Resume" : "Restart (resumes)", run: () => restart(app, s), disabled },
-    { label: "End session", run: () => end(app, s), disabled: disabled || s.state === "exited" },
+    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || exited },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
+    { label: "End session...", run: () => end(app, s), disabled: disabled || exited, separated: true, danger: true },
   ];
 }

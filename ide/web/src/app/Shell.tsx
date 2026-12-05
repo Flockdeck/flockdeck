@@ -102,8 +102,12 @@ function Toolbar() {
   const keys = useKeys();
   const git = typeof status === "object" ? status : undefined;
   const projectMenu: MenuItem[] = [
-    ...projects.map((p) => ({ label: p.name, hint: p.id === projectId ? "open" : undefined, run: () => app.switchProject(p.id) })),
-    { label: "Open folder...", run: () => app.open({ kind: "projects" }) },
+    ...projects.map((p) => {
+      const n = (app.state.sessions ?? []).filter((s) => s.projectId === p.id && s.state !== "exited").length;
+      const hint = p.id === projectId ? "current" : n ? `${n} session${n === 1 ? "" : "s"}` : undefined;
+      return { label: p.name, hint, run: () => app.switchProject(p.id) };
+    }),
+    { label: "Open folder...", run: () => app.open({ kind: "projects" }), separated: true },
     { label: "All projects", run: () => app.open({ kind: "projects" }) },
     { label: "Team and roles...", run: () => app.open({ kind: "team" }) },
     { label: "Claude and API keys...", run: () => app.openSettings("claude") },
