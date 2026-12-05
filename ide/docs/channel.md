@@ -1,6 +1,6 @@
 # Remote channel specification
 
-Version 2, 5 December 2026, amended after the first G1 review, which did not pass version 1. This covers remote access to a Flockdeck host: the encrypted channel, pairing, revocation and the relay API the channel runs over. None of it is built. Gate G1 (a separate security review) must pass this before `internal/secure`, `internal/trust`, `internal/tunnel` or the relay work starts.
+Version 3, 5 December 2026, amended after the G1 reviews. The first did not pass version 1. This covers remote access to a Flockdeck host: the encrypted channel, pairing, revocation and the relay API the channel runs over. None of it is built. Gate G1 (a separate security review) must pass this before `internal/secure`, `internal/trust`, `internal/tunnel` or the relay work starts.
 
 "Must" marks a requirement that a test has to cover. Sizes are in bytes.
 
@@ -17,6 +17,8 @@ Version 2, 5 December 2026, amended after the first G1 review, which did not pas
 A verified device with the Owner role is the owner. It may pair, verify and raise roles remotely, after a fresh re-confirmation (6.4). This was the user's decision of 4 December and replaces the 3 December rule that self-grants stay at the machine.
 
 The device is the TLS client and the host is the TLS server. TLS runs end to end between them. The relay holds no channel keys.
+
+The client origin and the WebAuthn relying party id are built into the host and client, or set in the host's configuration by someone who runs their own client hosting. They are never taken from the relay: not from registration, a control message, a response or anything on the tunnel. A custom relay (`remote enable --relay`) used with the hosted client is not supported in version 1, because that client's content security policy names one relay (8.7) and the pairing link names none.
 
 The host listens on no network port for this. Remote is off until `flockdeck remote enable`.
 
@@ -39,7 +41,7 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 | Web host that serves changed client code | Read and send anything the browser can, and pair its own keys | Nothing in this protocol | See "Delivered code" |
 | Someone who sees the pairing link | Pair their own device first | The new device stays unverified until the owner compares safety codes and says yes | The real user's pairing fails and they must make a new link. An owner who says yes without comparing admits the attacker |
 | Someone who sends the user a pairing link of their own | Get the user to type into the attacker's machine | A link never replaces a stored pin, and a known name with a new fingerprint is warned about (5.5) | A first pairing pins whatever host the link names. The user has to know they made the link |
-| Revoked or never-paired device | Connect | Host refuses the key | It can use up connection attempts, which are limited |
+| Revoked or never-paired device | Connect | Host refuses the key. A paired but unverified key gets `pending` and no API frames (4.5) | It can use up connection attempts, which are limited |
 | Stolen unlocked device | Act with that device's role | Revoke. Grants need the passkey's user check again (6.4) | Anything done before the revoke. An Owner device can open a shell, and from a shell it can grant without re-confirmation |
 | Script injected into the client origin | Use or copy browser keys | Strict content security policy, no third-party script. The Ed25519 key cannot be exported | If it runs, it can use the keys while the page is open and can copy the ML-DSA seed. A copy without the Ed25519 key cannot connect from elsewhere |
 | Any process of the host's user, Claude included | Read host keys and `host.json`, call the local API, run `remote pair` and `remote verify`, edit state files while the host is stopped | Speed bumps only (6.5). Accepted for the first version | Such a process can give itself lasting remote access. Commands and notices record it, but the same process can edit those records |
@@ -52,7 +54,7 @@ Whoever serves the web client can change it, and a changed client can do anythin
 
 The safety code does not protect against hostile delivered code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the user the safety code of those keys, which matches what the host shows.
 
-Required: no third-party script, the content security policy in 8.7, no service worker, no long caching, and published reproducible build hashes. Any text that says traffic is sealed must carry both sentences:
+Required: no third-party script, the content security policy in 8.7, no service worker (push may change this, 8.7), no long caching, and published reproducible build hashes. Any text that says traffic is sealed must carry both sentences:
 
 > Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.
 
@@ -240,14 +242,16 @@ A Watch device can read terminal output, including replayed scrollback, so neith
 3. The host accepts any ML-DSA-87 device certificate on this ALPN, and only while a link is open. Rules 1 to 5 of 4.2 apply. The device cannot check the host key yet.
 4. Binding (4.4), both messages carrying the Ed25519 public key.
 5. The device computes the fingerprint from the host's certificate key and Ed25519 key and compares it with the one in the link. If they differ it stops: "This is not the machine you paired with". The secret has not been sent.
-6. The device sends `{"pair":{"secret":"…","name":"…","passkey":{"id":"…","publicKey":"…"}}}`. `passkey` is a WebAuthn credential for the client origin, made with user verification required. It is optional; a device paired without one cannot grant (6.4).
-7. The host compares the secret in constant time. In one step under one lock it checks that the link is open and unexpired and marks it used, so two connections with the right secret cannot both succeed. It then stores the device as unverified with its public keys, passkey, `addedAt` and `expiresAt`, registers a relay route (8.4), and replies `{"pending":{"routeId":"…","routeToken":"…","machine":"build-01","expiresAt":"…"}}`. A wrong secret closes the connection, and five wrong secrets cancel the link.
+6. The device sends `{"pair":{"secret":"…","name":"…","passkey":{"id":"…","publicKey":"…"}}}`. `passkey` is a WebAuthn credential for the client origin and relying party id (section 1), made with user verification required. A 1b client enrols one at pairing whenever the browser can, although grants only arrive in milestone 2, because a passkey cannot be added later (6.4). The field may be absent; a device paired without one cannot grant.
+7. The host compares the secret in constant time. In one step under one lock it checks that the link is open and unexpired and marks it used, so two connections with the right secret cannot both succeed. It then stores the device as unverified with its public keys, passkey, `addedAt` and `expiresAt`, registers a relay route (8.4), and replies `{"pending":{"routeId":"…","routeToken":"…","machine":"build-01","expiresAt":"…"}}`. The device sanitises `machine` as in 5.4 before it shows, stores or compares it. A wrong secret closes the connection, and five wrong secrets cancel the link.
 8. The device computes the safety code (5.3) from its own keys and the host keys it has just checked, never from a value the host sends, and shows it with "It matches" and "It does not match". Neither button is the default and Enter does not choose one.
-9. The owner compares the code and answers, at the shell (5.4) or on an Owner device (6.4).
+9. The owner compares the code and answers, at the shell (5.4) or, from milestone 2, on an Owner device (6.4).
 10. The host sends `{"verified":{"role":"watch"}}` or `{"refused":{}}` on the pairing connection and closes it. If that connection has dropped, the device learns the same by connecting on `flockdeck/1`.
 11. The device uses the connection for work only when the user has chosen "It matches" and the host has verified it. It then connects on `flockdeck/1`.
 
 "It does not match" sends `{"abort":"mismatch"}` if it can, and the device deletes the new keys. The host removes the pending device and logs a refusal.
+
+The owner may already have answered yes when the user chooses "It does not match". The host has then verified a device, and the pairing connection may be closed, so the abort does not remove it. Whenever the device has received `verified`, or cannot tell whether the host did, it deletes its keys and shows the "Mismatch after yes" text (5.6), which tells the user to revoke the device on the host.
 
 `flockdeck-pair/1` never carries API frames.
 
@@ -283,9 +287,9 @@ The default is no. Anything but `y` refuses the device, removes it and writes an
 - `verify` refuses to run when its input is not a terminal, and takes no flag that answers for the user.
 - `pair`, `verify` and `role` refuse to run when `CLAUDECODE` or `CLAUDE_CODE_ENTRYPOINT` is set (6.5).
 
-A verified device starts as Watch. `flockdeck remote role "Work laptop" owner` raises it, or an Owner device does (6.4).
+A verified device starts as Watch. `flockdeck remote role "Work laptop" owner` raises it, or from milestone 2 an Owner device does (6.4).
 
-The device name is chosen by the other side, so it is hostile input. The host trims it to 64 characters, removes control, format and bidirectional characters before it is stored, printed or logged, and gives a duplicate a numbered suffix.
+The device name is chosen by the other side, so it is hostile input. The host removes control, format and bidirectional characters and trims it to 64 characters before it is stored, printed or logged, and gives a duplicate a numbered suffix. The machine name the host sends is hostile input to a client in the same way: the client removes the same characters and applies the same limit.
 
 ### 5.5 Stored pins
 
@@ -298,8 +302,9 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 | b-link title | "Pair with build-01" and "Name this device" |
 | b-link code | "Safety code. Check it matches the one on build-01." |
 | b-link buttons | "It matches", "It does not match" |
-| b-link waiting | "Waiting to be verified for build-01. Run flockdeck remote verify there, or approve from an Owner device." |
+| b-link waiting | "Waiting to be verified for build-01. Run flockdeck remote verify there." From milestone 2, add "Or approve from an Owner device." |
 | b-link failed | "Pairing failed. The link expired or the machine refused this device. Run flockdeck remote pair on build-01 for a new link." |
+| Mismatch after yes | "build-01 may already trust a device with these codes. On build-01, run flockdeck remote revoke and choose Work laptop." |
 | Same name, new identity | "You already have a machine called build-01 with a different identity. This is a different machine, or someone pretending to be yours." |
 | Changed host key | "This is not the machine you paired with. The identity key of build-01 changed. Nothing was sent." |
 | h-pair | "Open on your phone or laptop. Works once, 10 minutes." |
@@ -323,16 +328,23 @@ The host looks the device up by its ML-DSA key in `VerifyConnection`, only to re
 
 ### 6.3 Revoke, role change, disable
 
-`flockdeck remote revoke <device>`, or `devices.revoke` from an Owner:
+`flockdeck remote revoke <device>`, or `devices.revoke` from an Owner. The target goes first, so that it cannot act, or add or raise another device, while the rest is worked out.
 
-1. Works out the cascade: the device and every device it added or verified, directly or through others. These are listed and removed together.
-2. Also lists every other device added, verified or raised in role since the revoked one's `firstSeen`, whoever did it, and offers to remove each. An Owner device has a shell, and what it does there is recorded as `shell`, so `addedBy` alone would miss it.
-3. Removes the chosen entries and writes the list.
-4. Closes their live and pending connections. Requests not yet started are dropped. Cancels any open pairing link and unused grant nonce they made.
-5. Removes their relay routes (8.4).
-6. Writes one audit line per device.
+In one hold of the lock that admission (6.2), grants (6.4) and verify take:
 
-Steps 3 and 4 do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect.
+1. Reads the caller's role again, for a call from a device.
+2. Removes the target from the list and closes its live and pending connections. Requests not yet started are dropped. Its unused grant nonces are cancelled.
+3. If the target was an Owner, cancels any open pairing link and removes any pending device, whoever made the link, closing its connection.
+4. Works out the cascade from the removed entry: every device it added or verified, directly or through others. These are listed, removed and disconnected in the same way, and steps 2 and 3 apply to each.
+5. Writes the list.
+
+Then:
+
+6. Lists every other device added, verified or raised in role since the revoked one's `firstSeen`, whoever did it, and offers to remove each. An Owner device has a shell, and what it does there is recorded as `shell`, so `addedBy` alone would miss it. Each one chosen is removed as above.
+7. Removes the relay routes (8.4) and any stored push subscription of every removed device.
+8. Writes one audit line per device.
+
+The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host and the command reports the failure.
 
 Revoking does not end sessions or processes the device started, and does not undo what it did. A revoked Owner may have left other ways in (an SSH key, a scheduled job, a changed program), which this list cannot show; the command says so.
 
@@ -344,7 +356,7 @@ The host's identity does not rotate in version 1. Replacing it means deleting `i
 
 ### 6.4 Grants from an Owner device
 
-An Owner device may call these over the tunnel:
+From milestone 2 an Owner device may call these over the tunnel:
 
 | Method | Does |
 |---|---|
@@ -352,7 +364,11 @@ An Owner device may call these over the tunnel:
 | `devices.verify` | Verifies or refuses the pending device, naming its fingerprint as in 5.4 |
 | `devices.setRole` | Changes a role |
 
-Making a link, verifying and raising a role need a fresh re-confirmation each time. Refusing, lowering a role and revoking do not. These methods arrive in milestone 2; until then the host does not serve them to anyone.
+Making a link, verifying and raising a role need a fresh re-confirmation each time. Refusing, lowering a role and revoking do not.
+
+In 1b the local API serves what the `remote` commands need, and a tunnel connection that calls `devices.startPairing`, `devices.verify` or `devices.setRole` must be refused, whatever its role and including a refusal or a lowering. A 1b test covers this. Milestone 2 serves them over the tunnel with the steps below.
+
+Before it verifies a device, an Owner client shows the pending device's 40 digits (5.3), computed from the keys the host reports, with a box "The codes match" that starts unticked. The passkey prompt cannot be started until it is ticked. The prompt is drawn by the browser or operating system and does not show what is being granted: method, target and role are shown only by the client page, so hostile client code can ask for one grant while showing another (section 2, "Delivered code").
 
 1. The device asks for a challenge, naming the method, target and role. The host returns a 32-byte nonce bound to that connection and request, valid once and for 2 minutes.
 2. Both ends form:
@@ -364,9 +380,9 @@ Making a link, verifying and raising a role need a fresh re-confirmation each ti
    ```
 3. The device obtains a WebAuthn assertion from its enrolled passkey, with `userVerification` `required` and challenge `SHA-384(grant)`. This makes the person unlock again (biometric or PIN).
 4. The device signs `grant` with both identity keys and sends the method with the nonce, the assertion and both signatures.
-5. The host verifies the type (`webauthn.get`), challenge, origin, relying party hash, user present and user verified flags and the passkey signature (ES256), then both identity signatures, then reads the caller's role again under the revoke lock. Any failure refuses the call, uses up the nonce and writes an audit line.
+5. The host verifies the type (`webauthn.get`), challenge, origin, relying party hash, user present and user verified flags and the passkey signature (ES256), then both identity signatures. It then takes the revoke lock, reads the caller's role again and applies the grant in the same hold, so a revoke or role change lands wholly before or wholly after it. Any failure refuses the call, uses up the nonce and writes an audit line.
 
-A passkey is enrolled only at pairing (5.2 step 6). A connected device cannot add or replace one. The passkey signature is classical; it shows that a person was there, and the identity signatures and the channel carry the post-quantum protection. A local connection (loopback with the host token) needs no re-confirmation.
+A passkey is enrolled only at pairing (5.2 step 6), by 1b clients too. A connected device cannot add or replace one. The passkey signature is classical; it shows that a person was there, and the identity signatures and the channel carry the post-quantum protection. A local connection (loopback with the host token) needs no re-confirmation.
 
 ### 6.5 Notices and speed bumps
 
@@ -385,7 +401,7 @@ The files API and every other method that returns file names or contents (search
 
 ## 7. Audit
 
-Pair, verify, role change, revoke, every successful connect, every grant call and every refusal write one line (`audit.jsonl`). A connect is written only after admission (6.2). No secrets, route tokens, keys or terminal text. Repeated refusals from one cause, and repeated connects by one device, are counted into one line per minute, so that someone hammering the host cannot rotate older entries out of the file.
+Pair, verify, role change, revoke, every successful connect, every grant call and every refusal write one line (`audit.jsonl`). A connect is written only after admission (6.2). A refusal's cause is a reason code from a fixed list in the host, never an error string or other text from the peer or the relay. No secrets, route tokens, keys or terminal text. Repeated refusals from one cause, and repeated connects by one device, are counted into one line per minute, so that someone hammering the host cannot rotate older entries out of the file.
 
 ## 8. Relay API
 
@@ -416,7 +432,7 @@ For each `open`, the host dials `GET /host/tunnels/<tunnel>` (WebSocket) within 
 
 A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. After a reconnect it sends its full route set (8.4).
 
-What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do.
+What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do. The relay never supplies the client origin or the relying party id (section 1).
 
 ### 8.3 Pairing rendezvous
 
@@ -464,7 +480,9 @@ Strict-Transport-Security: max-age=31536000
 Cache-Control: no-cache
 ```
 
-The client registers no service worker, and nothing is used from cache without revalidation, so a bad build can be withdrawn. Push notifications would need a service worker; that is decided with them in milestone 2. Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. Whether the editor and terminal libraries work under this `style-src` is untested (task R6).
+In 1b the client registers no service worker, and nothing is used from cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
+
+Open question for milestone 2: push notifications need a service worker. A push-only one, with no fetch handler and no cache, is the candidate, and it has to be judged against delivered code, since a hostile worker stays registered after the page closes. Revoking a device deletes its push subscription (6.3). Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. Whether the editor and terminal libraries work under this `style-src` is untested (task R6).
 
 ## 9. Tests this requires
 
@@ -472,7 +490,7 @@ Channel (task R2), each refusal with its own test:
 
 - TLS 1.2; another group; each AES suite in the WebAssembly client.
 - Empty ALPN, at each end; an unknown ALPN.
-- No client certificate; a certificate with a non-ML-DSA-87 key; unknown, unverified and revoked keys; a changed host key.
+- No client certificate; a certificate with a non-ML-DSA-87 key; unknown and revoked keys; a changed host key. An unverified key gets `pending`, is closed and exchanges no API frame.
 - A peer presenting a paired certificate without its private key, in both directions: refused, and `lastSeen`, `firstSeen`, the live set and any pin are unchanged.
 - Ed25519 signature missing, wrong, made for the other role, or replayed from another connection; a key sent on `flockdeck/1`.
 - An API frame before `ready`; a record over the limit; non-zero padding; a flipped byte; a replayed record; a truncated stream.
@@ -486,16 +504,30 @@ Pairing and trust (task R4):
 - Expired, reused and wrong secret; five wrong secrets; two connections with the right secret at once; fingerprint mismatch (secret not sent).
 - A new link removes older pending devices; a pending device times out, also across a restart.
 - Verify after the pending device changed fails; verify with several candidates picks none; verify with input that is not a terminal; `pair`, `verify`, `role` with the Claude markers set.
-- Revoke racing a connect; a role change racing a connect; cascade over added and verified; the since-`firstSeen` list includes a device added from a shell.
+- Revoke racing a connect, a grant, a verify and a pairing by the target; a role change racing a connect and a grant. These run under the race detector. Revoking an Owner cancels the open link and the pending device; cascade over added and verified; the since-`firstSeen` list includes a device added from a shell.
 - An outside edit to `devices.json` is ignored; a command with no host takes `host.lock`; unreadable list; `expiresAt` and the route token hash survive a restart.
 - Hostile device names; notices on every client and at start; audit of successful connects and its counting.
 - `remote pair` inside an IDE terminal prints no link, and a Watch replay never contains one.
 - Files, search, watch, download and git methods refuse the state directory, through a symlink or junction and from a project rooted above it, for Owner, Watch and local.
 - Generated settings contain the deny rules.
+- A Watch device cannot type into or resize a terminal, write files, commit or run any other writing method, or call any `devices` method except `devices.list`.
+- A hostile machine name is sanitised by the client; audit causes are reason codes only.
 
-Grants (milestone 2): no re-confirmation; nonce reused, expired, from another connection or for another target; user verified flag unset; wrong origin; either identity signature wrong; a Watch or just-revoked caller; a device with no passkey; success over a tunnel.
+Tunnel (task R5):
 
-Client (task R6): a link does not replace a stored pin; the same-name warning; the Ed25519 key is not extractable; the route token is stored only encrypted; an ALPN refusal deletes nothing.
+- No API frame is sent or accepted outside the end-to-end TLS.
+- After a host restart it reconnects and sends its full route set; backoff as in 8.2.
+- Close 4001 stops retrying; close 4002 from a second control connection is handled as in 8.2.
+- A `routeId` or `pair` from the relay decides nothing: a wrong or swapped one admits no one and changes no role.
+- The limits in 4.6; an idle connection is closed after 90 seconds (4.3).
+- Identity keys that exist but cannot be read are not replaced, and remote access does not start.
+- A revoke drops the device's live connection.
+- In 1b, a tunnel connection calling `devices.startPairing`, `devices.verify` or `devices.setRole` is refused while the local API serves what the shell commands need.
+- The client origin and relying party id are unchanged by anything the relay sends.
+
+Grants (milestone 2): no re-confirmation; nonce reused, expired, from another connection or for another target; user verified flag unset; wrong origin; either identity signature wrong; a Watch or just-revoked caller; a device with no passkey; a revoke racing the grant; success over a tunnel. The client cannot start the passkey prompt with "The codes match" unticked.
+
+Client (task R6): a link does not replace a stored pin; the same-name warning; the Ed25519 key is not extractable; the route token is stored only encrypted; an ALPN refusal deletes nothing; a passkey is enrolled at pairing; "It does not match" after `verified` shows the revoke instruction.
 
 A test vector for the fingerprint, the safety code, the binding message and the grant message is checked by both the native and WebAssembly builds.
 
@@ -516,3 +548,4 @@ Still for review:
 1. Constant-time behaviour of ML-DSA and ML-KEM in WebAssembly.
 2. The re-confirmation and grant message in 6.4, given the limits in 6.5.
 3. Fresh keys are met by replacing the connection and re-attaching terminals; interrupted file transfers restart instead of resuming.
+4. Milestone 2: whether a push-only service worker is acceptable (8.7).
