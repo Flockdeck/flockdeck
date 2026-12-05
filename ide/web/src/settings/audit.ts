@@ -13,6 +13,8 @@ export const actions = [
   { value: "expire", label: "Expiry" },
   { value: "enable", label: "Remote turned on" },
   { value: "disable", label: "Remote turned off" },
+  { value: "merge", label: "Merges" },
+  { value: "restart", label: "Restarts" },
 ];
 
 export function whatText(e: AuditEntry): string {
@@ -28,6 +30,18 @@ export function whatText(e: AuditEntry): string {
     expire: `${t} expired`,
     enable: "Turned Remote on",
     disable: "Turned Remote off",
+    "remote on": `Turned Remote on (${t})`,
+    "remote off": "Turned Remote off",
+    "email pairing": `Set pairing by email to ${t === "link+code" ? "a link and a code" : t === "link" ? "a link" : "off"}`,
+    update: `Updated Flockdeck to ${t.replace("ide-v", "")}`,
+    restart: "Restarted Flockdeck",
+    quit: "Quit Flockdeck",
+    merge: t.replace(/^([0-9a-f]{7})[0-9a-f]* into (.*)$/, "Merged commit $1 into $2"),
+    checks_allow: `Allowed the checks of ${t.split(/[\/]/).pop()}`,
+    key_set: `Saved the API key ${t}`,
+    key_remove: `Removed the API key ${t}`,
+    role_save: `Saved the role ${t}`,
+    role_delete: `Deleted the role ${t}`,
   };
   const text = (said[e.action] ?? `${e.action} ${t}`).trim();
   const why = e.outcome && e.outcome !== "ok" && e.action !== "role" ? ` (${e.outcome.replaceAll("_", " ")})` : "";

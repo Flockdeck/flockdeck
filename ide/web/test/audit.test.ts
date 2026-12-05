@@ -27,3 +27,10 @@ test("a grant can be revoked from its line only when the name means one device",
   assert.equal(revocable(line, [phone, phone], name), undefined);
   assert.equal(revocable({ ...line, action: "connect" }, [phone], name), undefined);
 });
+
+test("merges and restarts are worded for people", () => {
+  const e = (action: string, target: string) => whatText({ time: "", deviceId: "d", action, target, outcome: "ok" });
+  assert.equal(e("merge", "3f9c1a2b44 into main"), "Merged commit 3f9c1a2 into main");
+  assert.equal(e("restart", ""), "Restarted Flockdeck");
+  assert.equal(e("key_set", "ANTHROPIC_API_KEY"), "Saved the API key ANTHROPIC_API_KEY");
+});
