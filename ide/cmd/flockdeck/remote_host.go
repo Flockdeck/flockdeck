@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"log"
@@ -17,11 +18,14 @@ import (
 
 // newRemote makes the tunnel's side of the running host. It is nil until the
 // tunnel is wired in, and the commands that need it then say so.
-var newRemote func(dir string, store *trust.Store, srv *api.Server, logger *log.Logger) trust.Remote
+// ctx is the host's lifetime; the returned function ends every tunnel.
+var newRemote func(ctx context.Context, dir string, store *trust.Store, srv *api.Server, logger *log.Logger) (trust.Remote, func())
 
 // serveRemote adds the device list to the running host: the devices methods and
-// the endpoint of the remote commands. The store is closed by the caller.
-func serveRemote(dir string, store *trust.Store, srv *api.Server, mux *http.ServeMux, terms *term.Manager, logger *log.Logger) {
+// the endpoint of the remote commands. The caller runs the returned function
+// before it closes the store.
+func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, mux *http.ServeMux, terms *term.Manager, logger *log.Logger) (stop func()) {
+	stop = func() {}
 	store.OnChange(func() { srv.Broadcast("device.changed", proto.Device{SafetyCode: []string{}}) })
 	identity := func() (*secure.Identity, error) { return secure.LoadHostIdentity(dir) }
 	trust.Register(srv, store, func() secure.PublicKeys {
@@ -39,7 +43,7 @@ func serveRemote(dir string, store *trust.Store, srv *api.Server, mux *http.Serv
 		InTerminal: func(pid int) bool { return descends(pid, terms.PIDs(), proctree.Parents()) },
 	}
 	if newRemote != nil {
-		control.Remote = newRemote(dir, store, srv, logger)
+		control.Remote, stop = newRemote(ctx, dir, store, srv, logger)
 	}
 	mux.Handle(trust.ControlPath, control.Handler(srv.Token()))
 	for _, n := range store.Notices() {
@@ -47,6 +51,7 @@ func serveRemote(dir string, store *trust.Store, srv *api.Server, mux *http.Serv
 			logger.Printf("notice: %s (flockdeck remote notices --seen to acknowledge)", noticeText(n, nil))
 		}
 	}
+	return stop
 }
 
 // descends reports whether pid is one of roots or a descendant of one.

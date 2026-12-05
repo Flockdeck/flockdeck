@@ -145,7 +145,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mux.Handle(claude.HookPath, sessions)
 	mux.Handle(proto.WSPath, host)
 	mux.Handle("/", webui.Handler())
-	serveRemote(dir, devices, host, mux, terms, logger)
+	defer serveRemote(ctx, dir, devices, host, mux, terms, logger)()
 	srv := &http.Server{
 		Handler:           api.RequireLoopback(mux),
 		ReadHeaderTimeout: 10 * time.Second,
