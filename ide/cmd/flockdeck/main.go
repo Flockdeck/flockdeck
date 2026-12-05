@@ -20,6 +20,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/internal/webui"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -32,7 +33,7 @@ const usage = `usage: flockdeck <command>
 
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
-  remote <enable|disable|status|pair|verify|role|revoke>
+  remote <enable|disable|status|pair|verify|role|revoke|list|notices>
   version
 `
 
@@ -60,8 +61,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		claude.RunHook(ctx, args[1:], stdin)
 		return 0
 	case "remote":
-		fmt.Fprintln(stderr, "flockdeck: remote access is not available in this version")
-		return 1
+		return remote(ctx, args[1:], stdin, stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, version)
 		return 0
@@ -112,7 +112,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		machine = "this computer"
 	}
 	logger := log.New(stderr, "flockdeck: ", log.LstdFlags)
-	host := api.New(api.Options{Version: version, Machine: machine, Log: logger})
+	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
+	defer devices.Close()
+	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, OnForbidden: devices.Forbidden})
 	projects, err := files.OpenProjects(dir)
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)
@@ -142,11 +144,12 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	mux.Handle(claude.HookPath, sessions)
 	mux.Handle(proto.WSPath, host)
 	mux.Handle("/", webui.Handler())
+	serveRemote(dir, devices, host, mux, terms, logger)
 	srv := &http.Server{
 		Handler:           api.RequireLoopback(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		// Shutdown does not close sockets; ending their context does.
-		BaseContext: func(net.Listener) context.Context { return ctx },
+		BaseContext: func(net.Listener) context.Context { return trust.Local(ctx) },
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()

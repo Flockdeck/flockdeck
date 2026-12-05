@@ -1,0 +1,113 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/internal/trust"
+)
+
+func command(t *testing.T, stdin string, args ...string) (int, string) {
+	t.Helper()
+	var out bytes.Buffer
+	code := run(context.Background(), append([]string{"remote"}, args...), strings.NewReader(stdin), &out, &out)
+	return code, out.String()
+}
+
+func unmarked(t *testing.T) {
+	for _, name := range append([]string{term.Marker}, claudeMarkers...) {
+		t.Setenv(name, "")
+	}
+}
+
+func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
+	unmarked(t)
+	if code, out := command(t, "y\n", "verify"); code == 0 || !strings.Contains(out, "terminal") {
+		t.Error("verify with a pipe as input:", out)
+	}
+	t.Setenv(term.Marker, "1")
+	if code, out := command(t, "", "pair"); code == 0 || !strings.Contains(out, "IDE terminal") {
+		t.Error("pair in an IDE terminal:", out)
+	}
+	t.Setenv(term.Marker, "")
+	for _, marker := range claudeMarkers {
+		t.Setenv(marker, "1")
+		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}} {
+			if code, out := command(t, "", args...); code == 0 || !strings.Contains(out, "Claude Code") {
+				t.Error(marker, args, out)
+			}
+		}
+		t.Setenv(marker, "")
+	}
+}
+
+func TestRemoteCommandsWithAndWithoutAHost(t *testing.T) {
+	unmarked(t)
+	if code, out := command(t, "", "list"); code != 0 || !strings.Contains(out, "No paired devices") {
+		t.Fatal("with no host:", out)
+	}
+	if code, out := command(t, "", "enable"); code == 0 || !strings.Contains(out, "flockdeck serve") {
+		t.Fatal("enable with no host:", out)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	r, w := io.Pipe()
+	done := make(chan int, 1)
+	go func() { done <- run(ctx, []string{"serve"}, nil, w, io.Discard) }()
+	defer func() { cancel(); <-done }()
+	if _, err := bufio.NewReader(r).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := command(t, "", "list"); code != 0 || !strings.Contains(out, "No paired devices") {
+		t.Fatal("through the host:", out)
+	}
+	if code, out := command(t, "", "revoke", "nobody"); code == 0 {
+		t.Fatal(out)
+	}
+
+	dir, err := state.Dir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := state.ReadHost(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, header := range map[string]http.Header{
+		"no token":  {},
+		"bad token": {"Authorization": {"Bearer x"}},
+		"a browser": {"Authorization": {"Bearer " + info.Token}, "Origin": {"http://" + info.Addr}},
+	} {
+		req, err := http.NewRequest(http.MethodPost, "http://"+info.Addr+trust.ControlPath+"list", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header = header
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Error(name, res.Status)
+		}
+	}
+}
+
+func TestDescends(t *testing.T) {
+	parents := map[int]int{40: 30, 30: 20, 20: 1, 50: 1, 60: 60}
+	if !descends(40, []int{30}, parents) || !descends(30, []int{30}, parents) {
+		t.Error("a child of a terminal")
+	}
+	if descends(50, []int{30}, parents) || descends(60, []int{30}, parents) || descends(os.Getpid(), nil, parents) {
+		t.Error("not a child of a terminal")
+	}
+}
