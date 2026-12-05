@@ -53,17 +53,24 @@ func (u Updates) Notify(srv *api.Server, current string) {
 // RegisterUpdates answers host.updateStatus, checkUpdate, install, restart and
 // quit.
 func RegisterUpdates(srv *api.Server, current string, u Updates) {
+	for method, h := range u.handlers(current) {
+		srv.Handle(method, h)
+	}
+}
+
+func (u Updates) handlers(current string) map[string]api.Handler {
+	m := map[string]api.Handler{}
 	reply := func(ctx context.Context) proto.UpdateStatus { return u.status(u.Local(ctx), current) }
-	srv.Handle("host.updateStatus", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.UpdateStatus, error) {
+	m["host.updateStatus"] = api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.UpdateStatus, error) {
 		return reply(ctx), nil
-	}))
-	srv.Handle("host.checkUpdate", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.UpdateStatus, error) {
+	})
+	m["host.checkUpdate"] = api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.UpdateStatus, error) {
 		if err := u.Updater.Check(ctx); errors.Is(err, update.ErrBusy) {
 			return proto.UpdateStatus{}, coded(err)
 		}
 		return reply(ctx), nil // a failed check is in the status
-	}))
-	srv.Handle("host.install", api.Func(func(ctx context.Context, _ *api.Conn, p proto.InstallParams) (proto.UpdateStatus, error) {
+	})
+	m["host.install"] = api.Func(func(ctx context.Context, _ *api.Conn, p proto.InstallParams) (proto.UpdateStatus, error) {
 		u.Record(ctx, "update", p.Version)
 		// A device that goes away must not leave half a download behind.
 		ctx2, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Hour)
@@ -72,8 +79,8 @@ func RegisterUpdates(srv *api.Server, current string, u Updates) {
 			return proto.UpdateStatus{}, coded(err)
 		}
 		return reply(ctx), nil
-	}))
-	srv.Handle("host.restart", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RestartParams) (proto.UpdateStatus, error) {
+	})
+	m["host.restart"] = api.Func(func(ctx context.Context, _ *api.Conn, p proto.RestartParams) (proto.UpdateStatus, error) {
 		if p.Cancel {
 			u.Updater.Cancel()
 			return reply(ctx), nil
@@ -83,15 +90,16 @@ func RegisterUpdates(srv *api.Server, current string, u Updates) {
 			return proto.UpdateStatus{}, coded(err)
 		}
 		return reply(ctx), nil
-	}))
-	srv.Handle("host.quit", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.Empty, error) {
+	})
+	m["host.quit"] = api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.Empty, error) {
 		if !u.Local(ctx) {
 			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "only this computer itself can do that")
 		}
 		u.Record(ctx, "quit", "")
 		time.AfterFunc(300*time.Millisecond, u.Quit)
 		return proto.Empty{}, nil
-	}))
+	})
+	return m
 }
 
 // Daily checks for a release once a day while enabled says so, and tells ready
