@@ -1,0 +1,144 @@
+// p-term: the CLI itself, with a row of keys and a field to type in.
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { Session } from "../../../../proto/ts/proto.ts";
+import { useApp, useAppState } from "../../app/ctx.ts";
+import { Button, Placeholder } from "../../controls/index.ts";
+import { attachToSession, restart } from "../../sessions/actions.ts";
+import { imageTypes } from "../../sessions/model.ts";
+import { terminal, type Held } from "../../term/terminals.ts";
+import { keyData, keys, nextSize, sayData, textSizes } from "./keys.ts";
+
+const sizeKey = "flockdeck.phone.textSize";
+
+export function PhoneTerminal(p: { session: Session }) {
+  const app = useApp();
+  const { conn, everConnected } = useAppState();
+  const box = useRef<HTMLDivElement>(null);
+  const held = useRef<Held>(undefined);
+  const picker = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string>();
+  const [text, setText] = useState("");
+  const [size, setSize] = useState(() => {
+    const kept = Number(localStorage.getItem(sizeKey));
+    return textSizes.includes(kept) ? kept : textSizes[0]!;
+  });
+  const id = p.session.termId;
+  // A new connection needs a new attach.
+  const epoch = useRef(0);
+  const was = useRef(conn);
+  if (conn.status === "connected" && was.current !== conn) epoch.current++;
+  was.current = conn;
+
+  useEffect(() => {
+    if (!everConnected || !id) return;
+    const t = terminal(app, id, "claude");
+    held.current = t;
+    t.setFontSize(size);
+    const off = t.onError(setError);
+    const unmount = t.mount(box.current!);
+    return () => {
+      held.current = undefined;
+      off();
+      unmount();
+    };
+  }, [id, epoch.current, everConnected]);
+
+  const write = async (...parts: string[]) => {
+    const t = held.current;
+    if (!t || !id) return false;
+    setError(undefined);
+    // One PTY has one size, set by the last window to type.
+    t.takeSize();
+    try {
+      for (const data of parts) await app.transport.call("term.input", { id, data });
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    }
+  };
+
+  const online = conn.status === "connected";
+  const send = async () => {
+    if (!text || !online) return;
+    const [body, enter] = sayData(text, held.current?.term.modes.bracketedPasteMode ?? false);
+    if (await write(body, enter)) setText("");
+  };
+
+  return (
+    <div class="phone-term">
+      {error && <Placeholder>{error}</Placeholder>}
+      {p.session.state === "exited" && !app.watchOnly && (
+        <div class="phone-term-ended">
+          <span>This session has exited.</span>
+          <Button onClick={() => restart(app, p.session)}>Resume</Button>
+        </div>
+      )}
+      {id ? <div class="phone-term-box" data-terminal={id} ref={box} /> : <Placeholder>There is no terminal.</Placeholder>}
+      {!app.watchOnly && (
+        <>
+          <div class="phone-keys" role="group" aria-label="Keys">
+            {keys.map((k) => (
+              <button
+                key={k.name}
+                type="button"
+                aria-label={k.name}
+                disabled={!online}
+                // The on-screen keyboard stays as it was.
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => void write(keyData(k.data, held.current?.term.modes.applicationCursorKeysMode ?? false))}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+          <form class="phone-say" onSubmit={(e) => (e.preventDefault(), void send())}>
+            <input
+              class="input"
+              type="text"
+              aria-label="Type to Claude"
+              placeholder="Type to Claude"
+              enterkeyhint="send"
+              value={text}
+              onInput={(e) => setText(e.currentTarget.value)}
+            />
+            <button type="submit" class="btn btn-primary" disabled={!text || !online}>
+              Send
+            </button>
+          </form>
+        </>
+      )}
+      <div class="phone-term-tools">
+        <Button
+          variant="link"
+          onClick={() => {
+            const next = nextSize(size);
+            setSize(next);
+            localStorage.setItem(sizeKey, String(next));
+            held.current?.setFontSize(next);
+          }}
+        >
+          Text size
+        </Button>
+        {!app.watchOnly && (
+          <>
+            <Button variant="link" onClick={() => picker.current?.click()}>
+              Attach photo
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              hidden
+              accept={imageTypes.join(",")}
+              onChange={(e) => {
+                const file = e.currentTarget.files?.[0];
+                e.currentTarget.value = "";
+                if (file) void attachToSession(app, p.session, file);
+              }}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

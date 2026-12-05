@@ -17,6 +17,10 @@ export interface Held {
   /** Shows the terminal in a container and returns what takes it out again. */
   mount(container: HTMLElement): () => void;
   find(query: string, back: boolean): void;
+  /** Changes the text size and sizes the PTY to what then fits. */
+  setFontSize(px: number): void;
+  /** Sizes the PTY to this window, as typing in it does. */
+  takeSize(): void;
   onMatches(listener: (index: number, count: number) => void): () => void;
   onError(listener: (message: string | undefined) => void): () => void;
 }
@@ -151,6 +155,16 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         clearTimeout(timer);
         element.remove();
       };
+    },
+    setFontSize(px) {
+      if (term.options.fontSize === px) return;
+      term.options.fontSize = px;
+      fitNow();
+      if (element.isConnected) sendSize();
+    },
+    takeSize() {
+      fitNow();
+      sendSize();
     },
     find(query, back) {
       if (back) search.findPrevious(query, { decorations });

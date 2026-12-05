@@ -3,12 +3,17 @@
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import "./phone.css";
+import "@xterm/xterm/css/xterm.css";
+import "../sessions/sessions.css";
+import "../term/term.css";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { More } from "./More.tsx";
+import { Roster } from "../sessions/Roster.tsx";
+import { PhoneTerminal } from "../term/PhoneTerminal.tsx";
 import { createNav, tabNames, tabs, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 
@@ -19,7 +24,7 @@ export interface PhoneProps {
 
 export function PhoneShell({ onFullIde }: PhoneProps) {
   const app = useApp();
-  const { conn, everConnected } = useAppState();
+  const { conn, everConnected, sessions, toast } = useAppState();
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 
@@ -35,6 +40,24 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
       removeEventListener("beforeunload", onLeave);
     };
   }, []);
+
+  const open = screen?.kind === "session" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
+  // A session's project is the one Review and Files then show.
+  const openSession = (sessionId: string) => {
+    const s = app.state.sessions?.find((x) => x.id === sessionId);
+    if (!s) return;
+    const show = () => nav.set({ tab: "sessions", screen: { kind: "session", sessionId } });
+    if (app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
+    else show();
+  };
+  // One that ended leaves the list, and its screen goes with it.
+  useEffect(() => {
+    if (screen?.kind === "session" && sessions && !open) nav.set({ screen: undefined });
+  }, [screen, sessions, open]);
+  // No notice about the session being looked at.
+  useEffect(() => {
+    if (open && toast?.sessionId === open.id) app.store.set({ toast: undefined });
+  }, [toast, open?.id]);
 
   // A retry in flight keeps the offline screen up.
   const lost = useRef(false);
@@ -60,15 +83,17 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   let body: ComponentChildren;
   if (lost.current) body = <Unreachable />;
   else if (!everConnected) body = <Connecting />;
+  else if (open) body = <PhoneTerminal key={open.id} session={open} />;
+  else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "more") body = <More onFullIde={onFullIde} />;
   else body = <div class="phone-page muted">{tabNames[tab]}</div>;
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (screen ? "" : tabNames[tab]) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? tabNames[tab]) : app.machine} offline={lost.current}>
       <ViewOnly />
       {body}
       <Dialogs />
-      <Toast />
+      <Toast onOpen={openSession} />
     </Frame>
   );
 }
