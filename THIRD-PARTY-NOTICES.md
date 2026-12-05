@@ -5,8 +5,8 @@ Each licence requires its notice to travel with the software.
 
 ## Go
 
-The Go runtime and standard library, `golang.org/x/sys` and
-`golang.org/x/crypto`:
+The Go runtime and standard library, `golang.org/x/sys`, `golang.org/x/crypto`
+and `rsc.io/qr`:
 
 ```
 Copyright 2009 The Go Authors.

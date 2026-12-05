@@ -47,6 +47,7 @@ var isTerminal = func(r io.Reader) bool {
 type remoteCmd struct {
 	in       *bufio.Reader
 	terminal bool
+	qr       bool // the output is a screen
 	out      io.Writer
 	do       func(ctx context.Context, op string, q trust.Request) (trust.Reply, error)
 }
@@ -109,7 +110,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return fail(err)
 	}
 	defer release()
-	c := &remoteCmd{in: bufio.NewReader(stdin), terminal: terminal, out: stdout, do: do}
+	c := &remoteCmd{in: bufio.NewReader(stdin), terminal: terminal, qr: showsQR(stdout), out: stdout, do: do}
 	switch op {
 	case "enable":
 		var r trust.Reply
@@ -221,6 +222,12 @@ func (c *remoteCmd) pair(ctx context.Context) error {
 	r, err := c.do(ctx, "pair", trust.Request{PID: os.Getpid()})
 	if err != nil {
 		return err
+	}
+	if c.qr {
+		// The link alone still works if it will not fit in a code.
+		if code, err := drawQR(r.Link.URL); err == nil {
+			fmt.Fprint(c.out, code)
+		}
 	}
 	fmt.Fprintf(c.out, "Open on your phone or laptop. Works once, 10 minutes.\n\n%s\n\nThen run: flockdeck remote verify\n", r.Link.URL)
 	return nil
