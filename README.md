@@ -27,6 +27,9 @@ go build ./ide/cmd/flockdeck
 
 `serve` listens on a loopback address and prints it.
 
+To run it on a Linux machine with no screen (unproven), see
+[ide/docs/headless.md](ide/docs/headless.md).
+
 ## Layout
 
 | Path | What is there |
