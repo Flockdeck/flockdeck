@@ -130,7 +130,7 @@ func TestAgainstTheRelay(t *testing.T) {
 	t.Cleanup(r.Close)
 	ctx := context.Background()
 	base := "http://" + public
-	if err := r.Enable(ctx, base); err != nil {
+	if _, err := r.Enable(ctx, EnableOptions{Relay: base}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "connected", func() bool { return r.Status().Connected })

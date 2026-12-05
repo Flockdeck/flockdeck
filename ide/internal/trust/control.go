@@ -22,21 +22,53 @@ type RemoteStatus struct {
 	Relay        string `json:"relay,omitempty"`
 	ClientOrigin string `json:"clientOrigin,omitempty"`
 	Error        string `json:"error,omitempty"`
+	// Account and Note are filled for the commands that print them.
+	Account string `json:"account,omitempty"`
+	Note    string `json:"note,omitempty"`
+}
+
+// EnableOptions is what "remote enable" may be given. An empty field keeps
+// what was there.
+type EnableOptions struct {
+	Relay, ClientOrigin string
+	// Join and Invite are used only to register, and are never kept.
+	Join, Invite string
 }
 
 // Remote turns remote access on and off. The tunnel implements it.
 type Remote interface {
 	// Enable makes the host identity if there is none and starts dialling. A
-	// second call changes nothing.
-	Enable(ctx context.Context, relayURL string) error
+	// second call with nothing new changes nothing. The note says when a join
+	// code or invite was not needed.
+	Enable(ctx context.Context, o EnableOptions) (note string, err error)
 	// Disable stops dialling and closes every tunnel.
 	Disable(ctx context.Context) error
 	Status() RemoteStatus
 }
 
+// Accounts is a Remote that can say whose account the machine is on.
+type Accounts interface {
+	Account(ctx context.Context) (string, error)
+}
+
+func (c *Control) status(ctx context.Context, account bool) *RemoteStatus {
+	st := RemoteStatus{}
+	if c.Remote != nil {
+		st = c.Remote.Status()
+	}
+	// A relay that cannot say leaves the line out.
+	if a, ok := c.Remote.(Accounts); ok && account && st.Enabled {
+		st.Account, _ = a.Account(ctx)
+	}
+	return &st
+}
+
 // Request is what a remote command sends; each uses the fields it needs.
 type Request struct {
 	Relay       string     `json:"relay,omitempty"`
+	Origin      string     `json:"clientOrigin,omitempty"`
+	Join        string     `json:"join,omitempty"`
+	Invite      string     `json:"invite,omitempty"`
 	PID         int        `json:"pid,omitempty"` // of the command, for pair
 	Fingerprint string     `json:"fingerprint,omitempty"`
 	Yes         bool       `json:"yes,omitempty"`
@@ -86,22 +118,19 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 	s := c.Store
 	switch op {
 	case "status":
-		st := RemoteStatus{}
-		if c.Remote != nil {
-			st = c.Remote.Status()
-		}
-		r.Status = &st
+		r.Status = c.status(ctx, true)
 		return r, s.Err()
 	case "enable":
 		if c.Remote == nil {
 			return r, ErrNoHost
 		}
-		if err := c.Remote.Enable(ctx, q.Relay); err != nil {
+		note, err := c.Remote.Enable(ctx, EnableOptions{Relay: q.Relay, ClientOrigin: q.Origin, Join: q.Join, Invite: q.Invite})
+		if err != nil {
 			return r, err
 		}
 		s.audit.Write(Entry{DeviceID: Shell, Action: ActionEnable, Outcome: OutcomeOK})
-		st := c.Remote.Status()
-		r.Status = &st
+		r.Status = c.status(ctx, true)
+		r.Status.Note = note
 		return r, nil
 	case "disable":
 		if c.Remote == nil {

@@ -18,7 +18,7 @@ A verified device with the Owner role is the owner. It may pair, verify and rais
 
 The device is the TLS client and the host is the TLS server. TLS runs end to end between them. The relay holds no channel keys.
 
-The client origin and the WebAuthn relying party id are built into the host and client, or set in the host's configuration by someone who runs their own client hosting. They are never taken from the relay: not from registration, a control message, a response or anything on the tunnel. A custom relay (`remote enable --relay`) used with the hosted client is not supported in version 1, because that client's content security policy names one relay (8.7) and the pairing link names none.
+The client origin and the WebAuthn relying party id are built into the host and client, or set in the host's configuration by someone who runs their own client hosting (`remote enable --client-origin`, which refuses to run inside Claude Code). They are never taken from the relay: not from registration, a control message, a response or anything on the tunnel. A custom relay (`remote enable --relay`) used with the hosted client is not supported in version 1, because that client's content security policy names one relay (8.7) and the pairing link names none.
 
 The host listens on no network port for this. Remote is off until `flockdeck remote enable`.
 

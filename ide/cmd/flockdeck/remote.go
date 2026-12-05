@@ -24,7 +24,10 @@ import (
 
 const remoteUsage = `usage: flockdeck remote <command>
 
-  enable [--relay URL]          turn remote access on
+  enable [--relay URL] [--client-origin URL]
+                                turn remote access on; a join code or invite
+                                is read from FLOCKDECK_REMOTE_JOIN or
+                                FLOCKDECK_REMOTE_INVITE
   disable                       turn it off; paired devices are kept
   status
   pair                          show a link that pairs one device
@@ -63,11 +66,12 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	op, rest := args[0], args[1:]
 	set := flag.NewFlagSet("remote "+op, flag.ContinueOnError)
 	set.SetOutput(stderr)
-	var relay *string
+	var relay, origin *string
 	var seen *bool
 	switch op {
 	case "enable":
 		relay = set.String("relay", "", "relay URL, for your own hosting")
+		origin = set.String("client-origin", "", "where the browser client is hosted, for your own hosting")
 	case "notices":
 		seen = set.Bool("seen", false, "acknowledge them")
 	case "disable", "status", "pair", "verify", "role", "revoke", "list":
@@ -90,7 +94,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 
 	// Speed bumps against accidents, not a boundary (section 6.5).
-	if op == "pair" || op == "verify" || op == "role" || (op == "notices" && *seen) {
+	if op == "pair" || op == "verify" || op == "role" || (op == "notices" && *seen) || (op == "enable" && *origin != "") {
 		for _, name := range claudeMarkers {
 			if os.Getenv(name) != "" {
 				return fail(fmt.Errorf("remote %s does not run inside Claude Code (%s is set)", op, name))
@@ -114,7 +118,8 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	switch op {
 	case "enable":
 		var r trust.Reply
-		if r, err = c.do(ctx, op, trust.Request{Relay: *relay}); err == nil {
+		if r, err = c.do(ctx, op, trust.Request{Relay: *relay, Origin: *origin,
+			Join: os.Getenv("FLOCKDECK_REMOTE_JOIN"), Invite: os.Getenv("FLOCKDECK_REMOTE_INVITE")}); err == nil {
 			c.status(r.Status)
 		}
 	case "disable":
@@ -213,6 +218,12 @@ func (c *remoteCmd) status(st *trust.RemoteStatus) {
 		connected = "connected"
 	}
 	fmt.Fprintf(c.out, "Remote access is on, %s to %s\n", connected, st.Relay)
+	if st.Account != "" {
+		fmt.Fprintf(c.out, "account: %s\n", st.Account)
+	}
+	if st.Note != "" {
+		fmt.Fprintln(c.out, st.Note)
+	}
 	if st.Error != "" {
 		fmt.Fprintln(c.out, st.Error)
 	}

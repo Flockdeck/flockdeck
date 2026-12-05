@@ -85,7 +85,17 @@ flockdeck remote enable
 flockdeck remote status
 ```
 
-`status` should say `connected`. It can take a moment after `enable`.
+`status` should say `connected`. It can take a moment after `enable`. Both
+commands print the account line, with the relay's masked email address.
+
+A relay that wants a join code or an invite reads it from the command's
+environment: `FLOCKDECK_REMOTE_JOIN` (a code from a machine already on your
+account) or `FLOCKDECK_REMOTE_INVITE`. It is used to register and not kept.
+Set it for the one command, so that it stays out of the service's environment:
+
+```sh
+FLOCKDECK_REMOTE_JOIN=... flockdeck remote enable
+```
 
 The `flockdeck remote` commands find the host through
 `~/.config/flockdeck-ide`, or `$XDG_CONFIG_HOME/flockdeck-ide`. If your shell
@@ -143,10 +153,15 @@ flockdeck remote enable --relay https://relay.example
 ```
 
 The relay address must be https, except on loopback. Pairing links point at
-`https://app.flockdeck.ai` unless `clientOrigin` is set. To change it, stop the
-host, add `"clientOrigin":"https://app.relay.example"` to `remote.json` in the
-state directory, and start the host again. `make web-remote
-RELAY=wss://relay.example` builds the client to host there.
+`https://app.flockdeck.ai` unless you say where your client is:
+
+```sh
+flockdeck remote enable --client-origin https://app.relay.example
+```
+
+Passkeys belong to that origin, so devices paired under another one have to pair
+again. `make web-remote RELAY=wss://relay.example` builds the client to host
+there.
 
 ## What the relay can see
 

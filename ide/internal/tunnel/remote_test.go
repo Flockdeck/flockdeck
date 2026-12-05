@@ -27,12 +27,12 @@ func TestEnableAndDisable(t *testing.T) {
 	if err := r.OpenRendezvous(ctx, hashOf("x"), time.Minute); !errors.Is(err, ErrDisabled) {
 		t.Fatal(err)
 	}
-	if err := r.Enable(ctx, "http://relay.example"); err == nil {
+	if _, err := r.Enable(ctx, EnableOptions{Relay: "http://relay.example"}); err == nil {
 		t.Fatal("enabled over plain http")
 	}
 
 	for range 2 {
-		if err := r.Enable(ctx, f.relay.srv.URL); err != nil {
+		if _, err := r.Enable(ctx, EnableOptions{Relay: f.relay.srv.URL}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,7 +83,7 @@ func TestStartWithDamagedKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewRemote(cfg, "build-01")
-	if err := r.Enable(context.Background(), f.relay.srv.URL); err == nil {
+	if _, err := r.Enable(context.Background(), EnableOptions{Relay: f.relay.srv.URL}); err == nil {
 		t.Fatal("enabled with damaged keys")
 	}
 	if b, _ := os.ReadFile(seed); string(b) != "damaged" {
@@ -98,7 +98,7 @@ func TestRegistrationRefused(t *testing.T) {
 	f := newFixture(t, nil)
 	f.relay.noRegister = "needs an invite\x1b[2J"
 	r := NewRemote(f.cfg, "build-01")
-	err := r.Enable(context.Background(), f.relay.srv.URL)
+	_, err := r.Enable(context.Background(), EnableOptions{Relay: f.relay.srv.URL})
 	if err == nil || !strings.Contains(err.Error(), "needs an invite") || strings.Contains(err.Error(), "\x1b") {
 		t.Fatalf("%q", err)
 	}
