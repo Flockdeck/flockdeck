@@ -23,6 +23,7 @@ import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
+import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 
 function useShortcuts() {
@@ -113,6 +114,7 @@ function Toolbar() {
         <span class="muted">{isMac() ? "Cmd P" : "Ctrl P"}</span>
       </button>
       <span class="grow" />
+      <UsageButton />
       <RemoteChip />
       {project && (
         <Button

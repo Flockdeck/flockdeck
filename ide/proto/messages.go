@@ -443,3 +443,33 @@ type DeviceKeys struct {
 	MLDSA   string `json:"mldsa"`
 	Ed25519 string `json:"ed25519"`
 }
+
+// UsageWindow is how much of one of the sign-in's limits is used. Name is
+// Claude Code's: "five_hour" or "seven_day". ResetsAt is Unix seconds, 0 when
+// not said.
+type UsageWindow struct {
+	Name     string `json:"name"`
+	Percent  int    `json:"percent"`
+	ResetsAt int64  `json:"resetsAt,omitempty"`
+}
+
+// SessionUsage is what one session's status line last reported. CostUSD is
+// Claude Code's own estimate.
+type SessionUsage struct {
+	ID             string  `json:"id"`
+	ContextPercent *int    `json:"contextPercent,omitempty"`
+	CostUSD        float64 `json:"costUsd,omitempty"`
+}
+
+// Usage answers usage.get and travels with usage.changed. Windows is empty for
+// an API key sign-in, which has no limits.
+type Usage struct {
+	StatusLine bool           `json:"statusLine"`
+	Windows    []UsageWindow  `json:"windows"`
+	Sessions   []SessionUsage `json:"sessions"`
+}
+
+// UsageSetParams turns reading the status line on or off.
+type UsageSetParams struct {
+	On bool `json:"on"`
+}

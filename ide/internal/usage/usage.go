@@ -1,0 +1,202 @@
+// Package usage keeps what the status line of each session has reported: how
+// close the sign-in is to its limits, what each session has cost and how full
+// its context is. Nothing is read until the user turns it on, and nothing here
+// is fetched from anywhere.
+package usage
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"math"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/spend"
+	"github.com/jmwri/flockdeck/internal/store"
+)
+
+// One sign-in per host: the limits are its own.
+const account = "claude"
+
+// windows are the limits Claude Code reports, in the order they are listed.
+var windows = []string{"five_hour", "seven_day"}
+
+// Book holds the reports in memory and the switch on disk.
+type Book struct {
+	path      string
+	broadcast func(string, any)
+	now       func() time.Time
+
+	mu      sync.Mutex
+	enabled bool
+	spend   *spend.Book
+	context map[string]int // percent, by session
+	order   []string       // sessions that have reported
+	last    proto.Usage    // as last broadcast
+}
+
+// Open reads the switch from dir. It is off unless the user turned it on.
+func Open(dir string, broadcast func(string, any)) (*Book, error) {
+	if broadcast == nil {
+		broadcast = func(string, any) {}
+	}
+	b := &Book{path: filepath.Join(dir, "usage.json"), broadcast: broadcast, now: time.Now,
+		spend: spend.NewBook(), context: map[string]int{}}
+	data, err := os.ReadFile(b.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return b, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var saved struct {
+		StatusLine bool `json:"statusLine"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return nil, errors.New("usage.json is damaged: " + err.Error())
+	}
+	b.enabled = saved.StatusLine
+	return b, nil
+}
+
+// Enabled says whether new launches report through the status line.
+func (b *Book) Enabled() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.enabled
+}
+
+// SetStatusLine turns reading on or off. Off also forgets what was read.
+func (b *Book) SetStatusLine(on bool) (proto.Usage, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	data, err := json.Marshal(map[string]bool{"statusLine": on})
+	if err == nil {
+		err = store.WriteAtomic(b.path, data)
+	}
+	if err != nil {
+		return proto.Usage{}, err
+	}
+	b.enabled = on
+	if !on {
+		b.spend, b.context, b.order = spend.NewBook(), map[string]int{}, nil
+	}
+	b.publish()
+	return b.last, nil
+}
+
+// payload is what is read of what Claude Code gives a status line.
+type payload struct {
+	Conversation string `json:"session_id"`
+	Cost         struct {
+		USD *float64 `json:"total_cost_usd"`
+	} `json:"cost"`
+	Context struct {
+		Used  *float64 `json:"used_percentage"`
+		Input int64    `json:"total_input_tokens"`
+		Out   int64    `json:"total_output_tokens"`
+	} `json:"context_window"`
+	Limits map[string]struct {
+		Used     *float64 `json:"used_percentage"`
+		ResetsAt float64  `json:"resets_at"` // Unix seconds
+	} `json:"rate_limits"`
+}
+
+// Report records one status line payload of a session.
+func (b *Book) Report(sessionID string, raw []byte) error {
+	var p payload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.enabled {
+		// A session launched before the switch was turned off.
+		return nil
+	}
+	r := spend.Report{Pane: sessionID, Conversation: p.Conversation, Account: account, Cumulative: true,
+		Tokens: spend.Tokens{In: max(p.Context.Input, 0), Out: max(p.Context.Out, 0)}}
+	if usd := p.Cost.USD; usd != nil && *usd > 0 && *usd <= spend.MaxSessionCost {
+		r.Cost = spend.Cost{USD: *usd, Known: true, Source: "agent"}
+	}
+	for _, name := range windows {
+		if w, ok := p.Limits[name]; ok && w.Used != nil {
+			window := spend.Window{Account: account, Name: name, Used: *w.Used, Percent: true}
+			if w.ResetsAt > 0 {
+				window.ResetsAt = time.Unix(int64(w.ResetsAt), 0)
+			}
+			r.Windows = append(r.Windows, window)
+		}
+	}
+	b.spend.Add(r, b.now())
+	if used := p.Context.Used; used != nil {
+		b.context[sessionID] = int(math.Round(max(0, min(100, *used))))
+	} else {
+		delete(b.context, sessionID)
+	}
+	if !slices.Contains(b.order, sessionID) {
+		b.order = append(b.order, sessionID)
+	}
+	b.publish()
+	return nil
+}
+
+// view is what there is to show. The caller holds b.mu.
+func (b *Book) view() proto.Usage {
+	u := proto.Usage{StatusLine: b.enabled, Windows: []proto.UsageWindow{}, Sessions: []proto.SessionUsage{}}
+	seen := map[string]bool{}
+	for _, id := range b.order {
+		s := proto.SessionUsage{ID: id}
+		if pct, ok := b.context[id]; ok {
+			s.ContextPercent = &pct
+		}
+		if v := b.spend.Pane(id, b.now()); v != nil {
+			s.CostUSD = v.USD
+			for _, w := range v.Windows {
+				if !seen[w.Name] {
+					seen[w.Name] = true
+					u.Windows = append(u.Windows, proto.UsageWindow{Name: w.Name, Percent: int(w.Pct), ResetsAt: w.ResetsAt})
+				}
+			}
+		}
+		u.Sessions = append(u.Sessions, s)
+	}
+	slices.SortFunc(u.Windows, func(x, y proto.UsageWindow) int {
+		return slices.Index(windows, x.Name) - slices.Index(windows, y.Name)
+	})
+	return u
+}
+
+// publish tells clients when what they show has changed. The caller holds b.mu,
+// so the events go out in order; broadcast must not block.
+func (b *Book) publish() {
+	if u := b.view(); !reflect.DeepEqual(u, b.last) {
+		b.last = u
+		b.broadcast("usage.changed", u)
+	}
+}
+
+// Get is what there is to show now. A window that has reset is gone from it.
+func (b *Book) Get() proto.Usage {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.view()
+}
+
+// Register adds the usage methods to srv.
+func Register(srv *api.Server, b *Book) {
+	srv.Handle("usage.get", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Usage, error) {
+		return b.Get(), nil
+	}))
+	srv.Handle("usage.setStatusLine", api.Func(func(_ context.Context, _ *api.Conn, p proto.UsageSetParams) (proto.Usage, error) {
+		return b.SetStatusLine(p.On)
+	}))
+}

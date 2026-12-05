@@ -120,7 +120,7 @@ func (g *generator) typ(t reflect.Type) (string, error) {
 		return "string", nil
 	case reflect.Bool:
 		return "boolean", nil
-	case reflect.Int, reflect.Int64, reflect.Uint32, reflect.Uint64:
+	case reflect.Int, reflect.Int64, reflect.Uint32, reflect.Uint64, reflect.Float64:
 		return "number", nil
 	case reflect.Interface:
 		return "unknown", nil

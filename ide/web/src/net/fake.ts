@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal, type Usage,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -42,6 +42,7 @@ export class FakeHost {
   /** Files by project id and then path. A path ending in / is an empty folder. */
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
+  usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
@@ -395,6 +396,11 @@ export class FakeHost {
         after.push(() => this.emit("request.changed", { ...r }));
         return { ...r };
       }
+      case "usage.get":
+        return this.usage;
+      case "usage.setStatusLine":
+        this.usage = { statusLine: p.on, windows: [], sessions: [] };
+        return this.usage;
       case "sessions.list":
         return { sessions: this.sessions };
       case "sessions.start": {

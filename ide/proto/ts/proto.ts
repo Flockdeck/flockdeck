@@ -431,6 +431,12 @@ export interface SessionStatsList {
   stats: SessionStats[];
 }
 
+export interface SessionUsage {
+  id: string;
+  contextPercent?: number;
+  costUsd?: number;
+}
+
 export interface SetRoleParams {
   id: string;
   role: Role;
@@ -487,6 +493,22 @@ export interface Terminal {
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
+}
+
+export interface Usage {
+  statusLine: boolean;
+  windows: UsageWindow[];
+  sessions: SessionUsage[];
+}
+
+export interface UsageSetParams {
+  on: boolean;
+}
+
+export interface UsageWindow {
+  name: string;
+  percent: number;
+  resetsAt?: number;
 }
 
 export interface VerifyParams {
@@ -561,8 +583,8 @@ export interface Methods {
   "team.roles.save": { params: unknown; result: unknown };
   "team.roles.delete": { params: unknown; result: unknown };
   "team.approveSpawn": { params: unknown; result: unknown };
-  "usage.get": { params: unknown; result: unknown };
-  "usage.setStatusLine": { params: unknown; result: unknown };
+  "usage.get": { params: Empty; result: Usage };
+  "usage.setStatusLine": { params: UsageSetParams; result: Usage };
   "devices.list": { params: Empty; result: DeviceList };
   "devices.rename": { params: RenameParams; result: Empty };
   "devices.setRole": { params: SetRoleParams; result: Empty };
@@ -594,7 +616,7 @@ export interface Events {
   "vcs.changed": CheckoutParams;
   "check.changed": CheckRun;
   "team.changed": unknown;
-  "usage.changed": unknown;
+  "usage.changed": Usage;
   "device.changed": Device;
   "settings.changed": unknown;
   "host.notice": HostNotice;

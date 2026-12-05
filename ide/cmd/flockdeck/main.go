@@ -21,6 +21,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
+	meter "github.com/jmwri/flockdeck/ide/internal/usage"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/internal/webui"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -55,6 +56,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	switch args[0] {
 	case "serve":
 		return serve(ctx, args[1:], stdout, stderr)
+	case "statusline":
+		return claude.RunStatusLine(ctx, args[1:], stdin, stdout, stderr)
 	case "hook":
 		// A hook that cannot reach the host exits 0 and says nothing, so
 		// Claude is never blocked. Only a device's answer is printed.
@@ -131,10 +134,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
+	book, err := meter.Open(dir, host.Broadcast)
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	meter.Register(host, book)
 	sessions, err := claude.New(claude.Options{
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
-		Broadcast: host.Broadcast, Log: logger,
+		Broadcast: host.Broadcast, Log: logger, Status: book,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)
@@ -143,6 +152,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	claude.Register(host, sessions)
 	mux := http.NewServeMux()
 	mux.Handle(claude.HookPath, sessions)
+	mux.HandleFunc(claude.StatusLinePath, sessions.StatusLine)
 	mux.Handle(proto.WSPath, host)
 	mux.Handle("/", webui.Handler())
 	defer serveRemote(ctx, dir, devices, host, mux, terms, logger)()

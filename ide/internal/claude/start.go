@@ -45,7 +45,7 @@ func (m *Manager) removeSettings(id string) { _ = os.Remove(m.settingsPath(id)) 
 // writeSettings writes the file passed with --settings. Its hooks hold no
 // secret: a command line can be read by other users, so the token is in the
 // environment.
-func (m *Manager) writeSettings(id string, cards bool) error {
+func (m *Manager) writeSettings(id, dir string, cards bool) error {
 	type hook struct {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
@@ -67,11 +67,15 @@ func (m *Manager) writeSettings(id string, cards bool) error {
 		}
 		hooks[event] = []matcher{{Hooks: []hook{h}}}
 	}
-	b, err := json.MarshalIndent(map[string]any{
+	settings := map[string]any{
 		"hooks": hooks,
 		// A speed bump against Claude giving a device access to this machine.
 		"permissions": map[string]any{"deny": []string{"Bash(flockdeck remote *)", "PowerShell(flockdeck remote *)"}},
-	}, "", "  ")
+	}
+	if m.o.Status != nil && m.o.Status.Enabled() {
+		settings["statusLine"] = m.statusLineSetting(id, dir)
+	}
+	b, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -267,7 +271,7 @@ func environment(base []string, goos string, extra ...string) []string {
 // hook of the new process is read before s says which launch it is.
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	cards := m.offersCards()
-	if err := m.writeSettings(s.ID, cards); err != nil {
+	if err := m.writeSettings(s.ID, s.Checkout, cards); err != nil {
 		return err
 	}
 	launchID := randomHex(8)

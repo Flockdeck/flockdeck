@@ -73,6 +73,8 @@ type Options struct {
 	Log       *log.Logger
 	// Program is the claude to run; empty means the one on PATH.
 	Program string
+	// Status takes the figures of sessions' status lines. It may be nil.
+	Status StatusSink
 }
 
 type session struct {

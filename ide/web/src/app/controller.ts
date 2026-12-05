@@ -1,6 +1,6 @@
 // The state of the window and everything that changes it. Components read the
 // store and call these methods; none of them talks to the socket for state.
-import type { Change, PendingRequest, Project, Session, StatusResult, Terminal } from "../../../proto/ts/proto.ts";
+import type { Change, PendingRequest, Project, Session, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import { HostError, type ConnectionState, type Transport } from "../net/transport.ts";
@@ -58,6 +58,8 @@ export interface State {
   answers: Record<string, Answered>;
   notify: NotifySettings;
   cursor: Cursor | undefined;
+  /** Undefined from a host without usage. */
+  usage: Usage | undefined;
   /** Rises when folders may have changed on disk. */
   treeTick: number;
   pushRejected: string | undefined;
@@ -110,11 +112,12 @@ export class Controller {
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
       dockTerms: [], dockActive: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
-      cursor: undefined, treeTick: 0, gitBusy: undefined, ...noCommit(),
+      cursor: undefined, usage: undefined, treeTick: 0, gitBusy: undefined, ...noCommit(),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("session.changed", (s) => this.#session(s)),
+      transport.on("usage.changed", (usage) => this.store.set({ usage })),
       transport.on("request.opened", (r) => this.#request(r)),
       transport.on("request.changed", (r) => this.#request(r)),
       transport.on("session.exited", (e) => void this.#exited(e.id)),
@@ -185,6 +188,10 @@ export class Controller {
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
       await this.loadSessions();
+      await this.transport.call("usage.get", {}).then(
+        (usage) => this.store.set({ usage }),
+        () => this.store.set({ usage: undefined }),
+      );
       // A host without cards has none to list.
       await this.transport.call("requests.list", {}).then(
         (r) => this.store.set({ requests: r.requests ?? [] }),
@@ -195,6 +202,10 @@ export class Controller {
       this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
       for (const key of Object.keys(this.buffers.store.get().all)) void this.buffers.changedOnDisk(key);
     });
+  }
+
+  async setStatusLine(on: boolean): Promise<void> {
+    await this.attempt(async () => this.store.set({ usage: await this.transport.call("usage.setStatusLine", { on }) }));
   }
 
   async loadSessions(): Promise<void> {

@@ -83,8 +83,8 @@ var Methods = []Method{
 	owner("team.roles.delete", nil, nil),
 	owner("team.approveSpawn", nil, nil),
 
-	watch("usage.get", nil, nil),
-	owner("usage.setStatusLine", nil, nil),
+	watch("usage.get", Empty{}, Usage{}),
+	owner("usage.setStatusLine", UsageSetParams{}, Usage{}),
 
 	watch("devices.list", Empty{}, DeviceList{}),
 	owner("devices.rename", RenameParams{}, Empty{}),
@@ -128,7 +128,7 @@ var Events = []Event{
 	{"vcs.changed", CheckoutParams{}},
 	{"check.changed", CheckRun{}},
 	{"team.changed", nil},
-	{"usage.changed", nil},
+	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
 	{"settings.changed", nil},
 	{"host.notice", HostNotice{}},
