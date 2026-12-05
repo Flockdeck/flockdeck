@@ -127,3 +127,6 @@ export function restartText(s: UpdateStatus): string {
 
 export const quitText = (open: number): string =>
   open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
+
+/** Where the relay's own account and billing pages are. */
+export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);

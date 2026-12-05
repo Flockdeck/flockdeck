@@ -18,7 +18,7 @@ type RemoteState struct {
 	Enabled      bool   `json:"enabled"`
 	Connected    bool   `json:"connected"`
 	Relay        string `json:"relay"`
-	ClientOrigin string `json:"clientOrigin"` // the relay's web pages
+	ClientOrigin string `json:"clientOrigin"` // where the browser client is served
 	Error        string `json:"error,omitempty"`
 	// Local means this connection is on the computer itself, so it may turn
 	// remote access on and change the relay.

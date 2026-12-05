@@ -4,7 +4,7 @@ import { Controller } from "../src/app/controller.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { accountRows, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, versionLine } from "../src/settings/model.ts";
+import { accountPage, accountRows, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -81,4 +81,9 @@ test("the update screen says what a restart would lose", () => {
   assert.equal(restartText(s), "1 session is working. Its current turn will be lost. All conversations can be resumed afterwards.");
   assert.equal(restartText({ ...s, working: 0, open: 0 }), "No session is open.");
   assert.match(quitText(3), /^3 sessions are running/);
+});
+
+test("account and billing pages are the relay's, not the browser client's", () => {
+  assert.equal(accountPage({ relay: "https://remote.example", clientOrigin: "https://app.example" } as never), "https://remote.example/");
+  assert.equal(accountPage({ relay: "", clientOrigin: "" } as never), undefined);
 });

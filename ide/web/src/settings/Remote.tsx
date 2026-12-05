@@ -5,7 +5,7 @@ import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Input, Placeholder, Select, Switch } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { Devices } from "../devices/Devices.tsx";
-import { accountRows } from "./model.ts";
+import { accountPage, accountRows } from "./model.ts";
 
 export function Remote() {
   const app = useApp();
@@ -106,18 +106,19 @@ export function Remote() {
               </>
             ))}
           </dl>
-          <p class="settings-actions">
-            <a href={state.clientOrigin} target="_blank" rel="noreferrer">
-              {account.email ? "Manage account" : "Sign in"}
-            </a>
-            <a href={state.clientOrigin} target="_blank" rel="noreferrer">
-              Billing
-            </a>
-            <a href={state.clientOrigin} target="_blank" rel="noreferrer">
-              Join another computer
-            </a>
+          {accountPage(state) && (
+            <p class="settings-actions">
+              <a href={accountPage(state)} target="_blank" rel="noreferrer">
+                {account.email ? "Manage account" : "Sign in"}
+              </a>
+              <a href={accountPage(state)} target="_blank" rel="noreferrer">
+                Billing
+              </a>
+            </p>
+          )}
+          <p class="muted">
+            Account, billing, sign-on and join codes for your other computers are the relay's pages. They open in a new tab and need a browser that is paired with the relay.
           </p>
-          <p class="muted">Account, billing, sign-on and join code pages open in a new tab. They belong to the relay.</p>
           {account.emailPairing && (
             <Select
               label="Pair by email"
