@@ -355,3 +355,32 @@ const (
 	NoticeDiskFull    NoticeKind = "diskFull"
 	NoticeUpdateReady NoticeKind = "updateReady"
 )
+
+// DeviceList is the result of devices.list. Self is the caller's device id, or
+// "shell" on this computer.
+type DeviceList struct {
+	Devices []Device       `json:"devices"`
+	Self    string         `json:"self"`
+	Notices []DeviceNotice `json:"notices"`
+}
+
+// RevokeResult is what devices.revoke did. Others were added, verified or
+// raised since the revoked device was first seen and are still listed.
+type RevokeResult struct {
+	Removed  []Device `json:"removed"`
+	Others   []Device `json:"others,omitempty"`
+	Warning  string   `json:"warning"`
+	NotSaved bool     `json:"notSaved,omitempty"` // they would return at a restart
+}
+
+// AuditParams picks audit entries. Empty fields match anything.
+type AuditParams struct {
+	Action   string `json:"action,omitempty"`
+	DeviceID string `json:"deviceId,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+}
+
+// AuditList is the newest matching entries, newest first.
+type AuditList struct {
+	Entries []AuditEntry `json:"entries"`
+}

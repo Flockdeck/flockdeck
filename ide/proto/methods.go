@@ -86,12 +86,13 @@ var Methods = []Method{
 	watch("usage.get", nil, nil),
 	owner("usage.setStatusLine", nil, nil),
 
-	watch("devices.list", nil, nil),
-	owner("devices.rename", nil, nil),
+	watch("devices.list", Empty{}, DeviceList{}),
+	owner("devices.rename", RenameParams{}, Empty{}),
 	owner("devices.setRole", nil, nil),
-	owner("devices.revoke", nil, nil),
+	owner("devices.revoke", IDParams{}, RevokeResult{}),
 	owner("devices.startPairing", nil, nil),
-	owner("devices.audit", nil, nil),
+	owner("devices.audit", AuditParams{}, AuditList{}),
+	owner("devices.auditDownload", Empty{}, StreamResult{}),
 
 	owner("settings.get", nil, nil),
 	owner("settings.set", nil, nil),

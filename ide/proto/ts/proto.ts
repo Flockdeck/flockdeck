@@ -55,6 +55,17 @@ export interface AuditEntry {
   action: string;
   target: string;
   outcome: string;
+  count?: number;
+}
+
+export interface AuditList {
+  entries: AuditEntry[];
+}
+
+export interface AuditParams {
+  action?: string;
+  deviceId?: string;
+  limit?: number;
 }
 
 export interface BranchList {
@@ -114,6 +125,27 @@ export interface Device {
   verifiedAt?: string;
   addedBy: string;
   lastSeen?: string;
+  pending?: boolean;
+  addedAt: string;
+  expiresAt?: string;
+  verifiedBy?: string;
+  connected?: boolean;
+  safetyCode: string[];
+}
+
+export interface DeviceList {
+  devices: Device[];
+  self: string;
+  notices: DeviceNotice[];
+}
+
+export interface DeviceNotice {
+  id: string;
+  kind: string;
+  deviceId: string;
+  device: string;
+  by: string;
+  at: string;
 }
 
 export interface DiffParams extends PathParams {
@@ -269,6 +301,13 @@ export interface Result {
   files: string[];
   finishedAt: string;
   readByParent: boolean;
+}
+
+export interface RevokeResult {
+  removed: Device[];
+  others?: Device[];
+  warning: string;
+  notSaved?: boolean;
 }
 
 export interface SearchHit {
@@ -464,12 +503,13 @@ export interface Methods {
   "team.approveSpawn": { params: unknown; result: unknown };
   "usage.get": { params: unknown; result: unknown };
   "usage.setStatusLine": { params: unknown; result: unknown };
-  "devices.list": { params: unknown; result: unknown };
-  "devices.rename": { params: unknown; result: unknown };
+  "devices.list": { params: Empty; result: DeviceList };
+  "devices.rename": { params: RenameParams; result: Empty };
   "devices.setRole": { params: unknown; result: unknown };
-  "devices.revoke": { params: unknown; result: unknown };
+  "devices.revoke": { params: IDParams; result: RevokeResult };
   "devices.startPairing": { params: unknown; result: unknown };
-  "devices.audit": { params: unknown; result: unknown };
+  "devices.audit": { params: AuditParams; result: AuditList };
+  "devices.auditDownload": { params: Empty; result: StreamResult };
   "settings.get": { params: unknown; result: unknown };
   "settings.set": { params: unknown; result: unknown };
   "keys.list": { params: unknown; result: unknown };
@@ -566,6 +606,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "devices.revoke": "owner",
   "devices.startPairing": "owner",
   "devices.audit": "owner",
+  "devices.auditDownload": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
   "keys.list": "owner",
