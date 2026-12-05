@@ -48,6 +48,7 @@ type relay struct {
 	refuse     int // status for control dials, 0 to accept
 	registered int
 	noRegister string // why registering is refused, "" to accept
+	asked      string // the last registration's body
 }
 
 func newRelay(t *testing.T) *relay {
@@ -98,9 +99,11 @@ func newRelay(t *testing.T) *relay {
 		r.rendezvous = ""
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	mux.HandleFunc("POST /api/v1/hosts", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /api/v1/hosts", func(w http.ResponseWriter, req *http.Request) {
+		body, _ := io.ReadAll(req.Body)
 		r.mu.Lock()
 		defer r.mu.Unlock()
+		r.asked = string(body)
 		if r.noRegister != "" {
 			w.WriteHeader(http.StatusForbidden)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": r.noRegister})
@@ -109,6 +112,9 @@ func newRelay(t *testing.T) *relay {
 		r.registered++
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]string{"token": credential})
+	})
+	mux.HandleFunc("GET /api/v1/host/account", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"email":"d***@example.com"}`)
 	})
 	r.srv = httptest.NewServer(mux)
 	t.Cleanup(r.srv.Close)

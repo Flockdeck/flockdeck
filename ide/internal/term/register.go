@@ -4,27 +4,45 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
+// noProject marks the shells opened with no project. Project ids never hold it.
+const noProject = "~"
+
 // Register serves the term methods from m. resolve gives the folder of a
 // project's checkout, and refuses one that is not the project's.
 func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (string, error)) {
 	srv.Handle("term.open", api.Func(func(_ context.Context, _ *api.Conn, p proto.TermOpenParams) (proto.Terminal, error) {
-		dir, err := resolve(p.CheckoutParams)
+		// With no project named, a shell in the user's home folder: signing
+		// in to Claude has to work before any project is open.
+		var dir string
+		var err error
+		project := p.ProjectID
+		if project == "" && p.Checkout == "" {
+			project = noProject
+			dir, err = os.UserHomeDir()
+		} else {
+			dir, err = resolve(p.CheckoutParams)
+		}
 		if err != nil {
 			return proto.Terminal{}, err
 		}
-		t, err := m.Start(Spec{Dir: dir, Cols: p.Cols, Rows: p.Rows, Project: p.ProjectID})
+		t, err := m.Start(Spec{Dir: dir, Cols: p.Cols, Rows: p.Rows, Project: project})
 		if err != nil {
 			return proto.Terminal{}, err
 		}
 		return t.Info(), nil
 	}))
 	srv.Handle("term.list", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.TermList, error) {
-		return proto.TermList{Terminals: m.Shells(p.ProjectID)}, nil
+		project := p.ProjectID
+		if project == "" {
+			project = noProject
+		}
+		return proto.TermList{Terminals: m.Shells(project)}, nil
 	}))
 	srv.Handle("term.attach", api.Func(func(ctx context.Context, c *api.Conn, p proto.IDParams) (proto.TermAttachResult, error) {
 		var res proto.TermAttachResult

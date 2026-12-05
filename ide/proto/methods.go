@@ -107,6 +107,12 @@ var Methods = []Method{
 	owner("devices.audit", AuditParams{}, AuditList{}),
 	owner("devices.auditDownload", Empty{}, StreamResult{}),
 
+	watch("push.status", Empty{}, PushStatus{}),
+	watch("push.subscribe", PushSubscribeParams{}, Empty{}),
+	watch("push.unsubscribe", Empty{}, Empty{}),
+	watch("push.set", PushSetParams{}, Empty{}),
+	watch("push.test", IDParams{}, Empty{}),
+
 	owner("settings.get", nil, nil),
 	owner("settings.set", nil, nil),
 	owner("keys.list", nil, nil),

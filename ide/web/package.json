@@ -8,7 +8,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node scripts/test.mjs",
     "build": "vite build && node scripts/keep.mjs",
-    "build:remote": "node scripts/remote.mjs"
+    "build:remote": "node scripts/remote.mjs",
+    "hash:remote": "node scripts/hash.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

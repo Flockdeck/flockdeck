@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,61 +101,102 @@ func (r *Remote) Start(ctx context.Context) error {
 	return r.run(set)
 }
 
+// EnableOptions is what "remote enable" may be given.
+type EnableOptions struct {
+	Relay, ClientOrigin string
+	Join, Invite        string
+}
+
+// checkOrigin is the origin of the browser client: https, or http on this
+// computer, and nothing after the host. Pairing links point at it and passkeys
+// belong to it, so only the person at the machine sets it.
+func checkOrigin(s string) (string, error) {
+	s = strings.TrimSuffix(s, "/")
+	u, err := url.Parse(s)
+	local := err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
+	if err != nil || u.Host == "" || !(u.Scheme == "https" || u.Scheme == "http" && local) ||
+		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || s != strings.ToLower(s) {
+		return "", errors.New("tunnel: the client origin is https:// and a host in lower case, and nothing else")
+	}
+	return s, nil
+}
+
 // Enable switches remote access on: it makes the host's identity if there is
 // none, registers with the relay if it has no credential for it, and starts
 // dialling. An empty relayURL means the one used before, or the default.
-// Enabling what is already running does nothing.
-func (r *Remote) Enable(ctx context.Context, relayURL string) error {
+// Enabling what is already running does nothing, except to save a new client
+// origin.
+func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ error) {
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.mu.Lock()
 	set, host, loadErr := r.set, r.host, r.loadErr
 	r.mu.Unlock()
 	if loadErr != nil {
-		return fmt.Errorf("tunnel: %s: %w", remoteFile, loadErr)
+		return "", fmt.Errorf("tunnel: %s: %w", remoteFile, loadErr)
 	}
-	relayURL = strings.TrimSuffix(relayURL, "/")
+	relayURL := strings.TrimSuffix(o.Relay, "/")
 	if relayURL == "" {
 		relayURL = set.Relay
 	}
 	if relayURL == "" {
 		relayURL = DefaultRelay
 	}
+	origin := set.ClientOrigin
+	if o.ClientOrigin != "" {
+		var err error
+		if origin, err = checkOrigin(o.ClientOrigin); err != nil {
+			return "", err
+		}
+	}
+	const unused = "This machine is already registered with the relay, so the join code or invite was not used."
+	given := o.Join != "" || o.Invite != ""
 	var refused bool
 	if host != nil {
 		_, last := host.Status()
 		refused = errors.Is(last, ErrCredential)
 		if relayURL == set.Relay && !refused {
-			return nil
+			if given {
+				note = unused
+			}
+			if origin != set.ClientOrigin {
+				set.ClientOrigin = origin
+				if err := r.save(set); err != nil {
+					return "", err
+				}
+			}
+			return note, nil
 		}
 	}
 	if _, err := secure.EnsureHostIdentity(r.cfg.StateDir); err != nil {
-		return err
+		return "", err
 	}
 	if relayURL != set.Relay || refused {
 		set.Credential = ""
 	}
-	set.Relay = relayURL
+	set.Relay, set.ClientOrigin = relayURL, origin
 	// Checks the URL before anything is sent to it.
 	check := r.config(set)
 	if check.Credential == "" {
 		check.Credential = "none yet"
 	}
 	if _, err := New(check); err != nil {
-		return err
+		return "", err
 	}
 	if set.Credential == "" {
 		var err error
-		if set.Credential, err = register(ctx, relayURL, r.name); err != nil {
-			return err
+		if set.Credential, err = register(ctx, relayURL, r.name, o.Join, o.Invite); err != nil {
+			return "", err
 		}
+	} else if given {
+		note = unused
 	}
 	set.Enabled = true
 	if err := r.save(set); err != nil {
-		return err
+		return "", err
 	}
 	r.halt()
-	return r.run(set)
+	return note, r.run(set)
 }
 
 // Disable closes every remote connection and removes the routes at the relay.
@@ -283,12 +325,20 @@ func (r *Remote) save(set settings) error {
 	return nil
 }
 
-// register gets a host credential from the relay. A relay that wants an invite,
-// a join code or a verified email refuses, and says so.
-func register(ctx context.Context, relayURL, name string) (string, error) {
+// register gets a host credential from the relay. A join code puts the machine
+// on the account that made it; an invite is for a relay that makes accounts by
+// invite. A relay that wants one, or a verified email, refuses and says so.
+func register(ctx context.Context, relayURL, name, join, invite string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	body, err := json.Marshal(map[string]string{"name": name})
+	fields := map[string]string{"name": name}
+	if join != "" {
+		fields["join"] = join
+	}
+	if invite != "" {
+		fields["invite"] = invite
+	}
+	body, err := json.Marshal(fields)
 	if err != nil {
 		return "", err
 	}
@@ -316,6 +366,45 @@ func register(ctx context.Context, relayURL, name string) (string, error) {
 	}
 	return answer.Token, nil
 }
+
+// Account says whose account this machine is on, for a person to read: the
+// relay's masked email address, or that there is none.
+func (r *Remote) Account(ctx context.Context) (string, error) {
+	r.mu.Lock()
+	set := r.set
+	r.mu.Unlock()
+	if !set.Enabled || set.Credential == "" {
+		return "", ErrDisabled
+	}
+	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, set.Relay+"/api/v1/host/account", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+set.Credential)
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var answer struct {
+		Email string `json:"email"`
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("tunnel: the relay did not say which account (%d)", resp.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&answer); err != nil {
+		return "", err
+	}
+	if answer.Email == "" {
+		return "no email address", nil
+	}
+	return printable(answer.Email), nil
+}
+
+const accountTimeout = 5 * time.Second
 
 // printable makes the relay's text safe for a terminal.
 func printable(s string) string {

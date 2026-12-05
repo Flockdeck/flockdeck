@@ -136,6 +136,11 @@ export function NewSession(p: { checkout?: string | undefined }) {
               How to install and sign in
             </a>
           )}
+          {failure.code === "claude" && (
+            <Button small variant="link" onClick={() => void app.signIn()}>
+              Sign in from here
+            </Button>
+          )}
         </Banner>
       )}
       {git && !p.checkout && (

@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
@@ -24,7 +25,7 @@ var newRemote func(ctx context.Context, dir string, store *trust.Store, srv *api
 // serveRemote adds the device list to the running host: the devices methods and
 // the endpoint of the remote commands. The caller runs the returned function
 // before it closes the store.
-func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, mux *http.ServeMux, terms *term.Manager, logger *log.Logger) (stop func()) {
+func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, mux *http.ServeMux, terms *term.Manager, pushes *push.Service, logger *log.Logger) (stop func()) {
 	stop = func() {}
 	store.OnChange(func() { srv.Broadcast("device.changed", proto.Device{SafetyCode: []string{}}) })
 	identity := func() (*secure.Identity, error) { return secure.LoadHostIdentity(dir) }
@@ -44,6 +45,9 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 	}
 	if newRemote != nil {
 		control.Remote, stop = newRemote(ctx, dir, store, srv, logger)
+		if r, ok := control.Remote.(push.Relay); ok {
+			pushes.SetRelay(r)
+		}
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{
 		Host: func() secure.PublicKeys {

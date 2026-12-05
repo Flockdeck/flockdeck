@@ -162,6 +162,9 @@ export function Dialogs() {
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
   return (
     <Dialog title="Keys" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
+      <Button variant="link" onClick={() => (close(), void app.signIn())}>
+        Sign in to Claude
+      </Button>
       <dl class="facts">
         {shortcuts.map(([k, v]) => (
           <>

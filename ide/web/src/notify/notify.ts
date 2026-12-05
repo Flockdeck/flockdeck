@@ -54,8 +54,8 @@ export function browserNotifier(api: typeof Notification | undefined = globalThi
         };
         return true;
       } catch {
-        // Some phone browsers only notify through a service worker, which
-        // this client does not register.
+        // Some phone browsers only notify through a service worker: push to
+        // devices (push.ts) is how those are told.
         return false;
       }
     },

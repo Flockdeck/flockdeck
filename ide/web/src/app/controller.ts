@@ -51,6 +51,8 @@ export interface State {
   dockView: "terminal" | "usages" | "problems";
   dockHeight: number;
   dockTerms: Terminal[];
+  /** The terminal of the Sign in to Claude tab. */
+  signinTerm: string | undefined;
   dockActive: string | undefined;
   command: { chip: string; find?: boolean } | undefined;
   dialog: DialogSpec | undefined;
@@ -85,6 +87,9 @@ export const memoryStorage = (): Storage => {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
 };
 
+/** The CLI does the signing in; Flockdeck never sees the password. */
+export const signInCommand = "claude auth login";
+
 const layoutKey = (id: string) => "flockdeck.layout." + id;
 
 export class Controller {
@@ -113,7 +118,7 @@ export class Controller {
       tool: width === "narrow" || width === "phone" ? undefined : "files",
       toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
-      dockView: "terminal", dockTerms: [], dockActive: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, treeTick: 0, gitBusy: undefined, ...noCommit(),
     });
@@ -266,9 +271,10 @@ export class Controller {
 
   // The shells live in the host, so a reloaded page finds them again.
   async #loadShells(projectId: string): Promise<void> {
+    // "" is the shells opened with no project.
     await this.attempt(async () => {
       const { terminals } = await this.transport.call("term.list", { projectId });
-      if (this.state.projectId !== projectId) return;
+      if ((this.state.projectId ?? "") !== projectId) return;
       this.store.set((s) => ({
         dockTerms: terminals,
         dockActive: terminals.some((t) => t.id === s.dockActive) ? s.dockActive : terminals.at(-1)?.id,
@@ -278,8 +284,8 @@ export class Controller {
 
   async #watchProject(): Promise<void> {
     const { projectId, checkout } = this.state;
+    await this.#loadShells(projectId ?? "");
     if (!projectId) return;
-    await this.#loadShells(projectId);
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) await this.transport.call("files.watch", { projectId, checkout }).catch(() => {});
     await this.refreshStatus();
@@ -433,6 +439,18 @@ export class Controller {
     if (this.state.width === "narrow") this.store.set({ tool: undefined });
   }
 
+  /** The h-signin screen: the CLI's own sign-in in a terminal, and the steps. */
+  async signIn(): Promise<void> {
+    this.open({ kind: "signinHelp" });
+    this.open({ kind: "signin" });
+    if (this.state.signinTerm || this.readOnly) return;
+    await this.attempt(async () => {
+      const t = await this.transport.call("term.open", { projectId: "", checkout: "", cols: 80, rows: 24 });
+      this.store.set({ signinTerm: t.id });
+      await this.transport.call("term.input", { id: t.id, data: signInCommand + "\r" });
+    });
+  }
+
   openFile(path: string, line?: number): void {
     this.open({ kind: "file", path, checkout: this.state.checkout, line });
   }
@@ -471,6 +489,11 @@ export class Controller {
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
     const shut = () => {
       if (tab.kind === "file") this.buffers.forget(fileKey(this.fileRef(tab)));
+      const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
+      if (signinTerm) {
+        this.store.set({ signinTerm: undefined });
+        void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
+      }
       this.setLayout(closeTab(this.state.layout, id));
     };
     if (tab.kind === "file") {
@@ -610,10 +633,10 @@ export class Controller {
   }
 
   async openShell(): Promise<void> {
-    const { projectId, checkout } = this.state;
-    if (!projectId || this.readOnly) return;
+    if (this.readOnly) return;
+    const { projectId = "", checkout } = this.state;
     await this.attempt(async () => {
-      const t = await this.transport.call("term.open", { projectId, checkout, cols: 80, rows: 8 });
+      const t = await this.transport.call("term.open", { projectId, checkout: projectId ? checkout : "", cols: 80, rows: 8 });
       this.store.set((s) => ({ dockTerms: [...s.dockTerms, t], dockActive: t.id }));
     });
   }

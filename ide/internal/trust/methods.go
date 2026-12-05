@@ -39,6 +39,9 @@ func caller(ctx context.Context) (string, error) {
 	return id, nil
 }
 
+// Caller is the device of a connection, or Shell for one on this computer.
+func Caller(ctx context.Context) (string, error) { return caller(ctx) }
+
 func apiError(err error) error {
 	switch {
 	case errors.Is(err, ErrNoDevice):

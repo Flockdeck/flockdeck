@@ -834,3 +834,4 @@ button.status-item.is-offscreen {
 .lsp-row:hover {
   background: var(--hov);
 }
+.signin-help { padding: 16px 20px; max-width: 48em; overflow: auto; }
