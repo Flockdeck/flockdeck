@@ -146,7 +146,10 @@ type signing struct {
 // wrote back through the updater's own checks before leaving it, so that
 // nothing it writes is something every installed copy would refuse.
 func runSign(s signing) error {
-	if !selfupdate.Parseable(s.version) {
+	// The IDE's tags are ide-vX.Y.Z. Its releases are read from GitHub alone,
+	// by checksums.txt and its signature, and are never on the download site.
+	plain, ide := strings.CutPrefix(s.version, "ide-")
+	if !selfupdate.Parseable(plain) {
 		return fmt.Errorf("-sign needs -version with the release's tag, such as v1.4.0, not %q", s.version)
 	}
 	if strings.TrimSpace(s.key) == "" {
@@ -183,6 +186,14 @@ func runSign(s signing) error {
 		return err
 	}
 	sumsSig := selfupdate.Sign(key, sums)
+	if ide {
+		// No manifest and no latest.json: those are the old update path.
+		if err := os.WriteFile(filepath.Join(s.out, "checksums.txt.sig"), sumsSig, 0o644); err != nil {
+			return err
+		}
+		fmt.Printf("signed %s: checksums.txt.sig is in %s\n", s.version, s.out)
+		return nil
+	}
 	files = append(files,
 		manifestFile(s, "checksums.txt", sums),
 		manifestFile(s, "checksums.txt.sig", sumsSig))

@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LSPSymbol, SearchHit } from "../../../proto/ts/proto.ts";
 import { Placeholder, Segmented } from "../controls/index.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppState } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
+import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { terminal } from "../term/terminals.ts";
@@ -20,16 +22,18 @@ interface Row {
 function actions(app: Controller): Row[] {
   const out: Row[] = [];
   const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });
+  const keys = (id: Shortcut) => comboLabel(bindingOf(id, app.state.settings.shortcuts), isMac());
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
   add("All projects", () => app.open({ kind: "projects" }));
-  add("Files", () => app.showTool("files", false), "Alt+1");
-  add("Sessions", () => app.showTool("sessions", false), "Alt+2");
-  add("Changes", () => app.showTool("changes", false), "Alt+3");
+  add("Files", () => app.showTool("files", false), keys("files"));
+  add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
+  add("Changes", () => app.showTool("changes", false), keys("changes"));
   add("Needs you", () => app.showTool("needs", false));
-  add("Show or hide terminal dock", () => void app.toggleDock(), "Alt+0");
-  add("Next waiting session", () => app.nextWaiting(1), "Alt+J");
-  add("Previous waiting session", () => app.nextWaiting(-1), "Alt+K");
+  add("Show or hide terminal dock", () => void app.toggleDock(), keys("dock"));
+  add("Next waiting session", () => app.nextWaiting(1), keys("waitingNext"));
+  add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
+  for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   const id = app.activeTabId();
   if (id) add("Split right", () => app.setLayout(splitRight(app.state.layout, id)));
   const tab = app.activeTab();

@@ -354,6 +354,10 @@ button.status-item.is-bad {
   color: var(--bad);
 }
 
+.search-field .muted {
+  flex: none;
+  white-space: nowrap;
+}
 .page {
   display: flex;
   flex: 1;

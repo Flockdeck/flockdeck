@@ -1,0 +1,129 @@
+// Settings as plain values: the defaults the window draws with before the host
+// has answered, and the shortcuts of section 4b with what may replace them.
+import type { RemoteState, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+
+export const defaults: Settings = {
+  accent: "#5b83ff",
+  shortcuts: {},
+  updateCheck: true,
+  terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
+};
+
+export const accents = [
+  { value: "#5b83ff", name: "Blue" },
+  { value: "#a58bff", name: "Violet" },
+  { value: "#3cc3b0", name: "Teal" },
+];
+
+export type Shortcut =
+  | "commandBox" | "files" | "sessions" | "changes" | "worktrees" | "team"
+  | "dock" | "waitingNext" | "waitingPrev" | "save";
+
+export type Bindings = Partial<Record<Shortcut, string>>;
+
+/** terminal: the action also works while a terminal has the focus. */
+export const shortcutList: { id: Shortcut; label: string; keys: string; terminal: boolean }[] = [
+  { id: "commandBox", label: "Go to file", keys: "Mod+KeyP", terminal: false },
+  { id: "files", label: "Files", keys: "Alt+Digit1", terminal: true },
+  { id: "sessions", label: "Sessions", keys: "Alt+Digit2", terminal: true },
+  { id: "changes", label: "Changes", keys: "Alt+Digit3", terminal: true },
+  { id: "worktrees", label: "Worktrees", keys: "Alt+Digit4", terminal: true },
+  { id: "team", label: "Team", keys: "Alt+Digit5", terminal: true },
+  { id: "dock", label: "Show or hide terminal", keys: "Alt+Digit0", terminal: true },
+  { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", terminal: true },
+  { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", terminal: true },
+  { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
+];
+
+export const bindingOf = (id: Shortcut, changed: Bindings): string =>
+  changed[id] ?? shortcutList.find((s) => s.id === id)!.keys;
+
+export interface Pressed {
+  code: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}
+
+/**
+ * The combo a key press is, by its code so that macOS Option does not turn a
+ * letter into a symbol. Undefined for a press that cannot be a shortcut.
+ */
+export function comboOf(e: Pressed, mac: boolean): string | undefined {
+  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2]))$/.test(e.code)) return undefined;
+  const mod = mac ? e.metaKey : e.ctrlKey;
+  const other = mac ? e.ctrlKey : e.metaKey;
+  if (other || mod === e.altKey) return undefined;
+  return (mod ? "Mod+" : "Alt+") + (e.shiftKey ? "Shift+" : "") + e.code;
+}
+
+export function comboLabel(combo: string, mac: boolean): string {
+  const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : p.replace(/^(Key|Digit)/, "")));
+  // Ctrl and Cmd read with a space, as the toolbar writes them.
+  return parts.join(parts[0] === "Alt" || parts.length > 2 ? "+" : " ");
+}
+
+const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDHJ]|Digit\d)$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+// What readline, shells and the CLI use.
+const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
+
+/** Why this combo cannot be that action's, if it cannot. */
+export function refused(id: Shortcut, combo: string): string | undefined {
+  if (browser.test(combo)) return "The browser uses that one.";
+  if (shell.test(combo)) return "Terminals use that one.";
+  const action = shortcutList.find((s) => s.id === id)!;
+  if (action.terminal && !combo.startsWith("Alt+")) return "This one works from a terminal, so it needs Alt.";
+  if (combo === "Mod+KeyS" && id !== "save") return "Save uses that one.";
+  return undefined;
+}
+
+/** The other action this combo already belongs to. */
+export const clash = (id: Shortcut, combo: string, changed: Bindings) =>
+  shortcutList.find((s) => s.id !== id && bindingOf(s.id, changed) === combo);
+
+/**
+ * The changed bindings after giving an action a combo. An action that had it
+ * takes the one this action had.
+ */
+export function rebind(changed: Bindings, id: Shortcut, combo: string): Record<string, string> {
+  const next: Record<string, string> = { ...(changed as Record<string, string>) };
+  const other = clash(id, combo, changed);
+  const had = bindingOf(id, changed);
+  next[id] = combo;
+  if (other) next[other.id] = had;
+  for (const s of shortcutList) if (next[s.id] === s.keys) delete next[s.id];
+  return next;
+}
+
+/** The rows of the account, so that tests can read them without a page. */
+export function accountRows(s: RemoteState): [string, string][] {
+  const a = s.account;
+  if (!a) return [];
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  return [
+    ["Account", a.email || "Not signed in"],
+    ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
+    ["Linked", `${count(a.desktops, "computer")}, ${count(a.devices, "browser")}`],
+    ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
+  ];
+}
+
+const plain = (v: string) => v.replace(/^ide-v/, "");
+const sessions = (n: number) => (n === 1 ? "1 session is" : `${n} sessions are`);
+
+export function versionLine(s: UpdateStatus): string {
+  const current = plain(s.current);
+  if (s.staged && s.staged !== s.current) return `${current}, ${plain(s.staged)} goes in at the next restart`;
+  if (s.available && s.latest) return `${current}, ${plain(s.latest)} available`;
+  if (!s.checkedAt) return current;
+  return s.latest ? `${current}, latest` : `${current}, no releases yet`;
+}
+
+export function restartText(s: UpdateStatus): string {
+  const lost = s.working > 0 ? `${sessions(s.working)} working. ${s.working === 1 ? "Its current turn" : "Their current turns"} will be lost. ` : "";
+  return s.open > 0 ? `${lost}All conversations can be resumed afterwards.` : "No session is open.";
+}
+
+export const quitText = (open: number): string =>
+  open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;

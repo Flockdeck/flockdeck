@@ -117,8 +117,7 @@ export function ClaudeSettings() {
     });
 
   return (
-    <div class="page">
-      <h2 class="page-title">Claude and API keys</h2>
+    <div class="settings-stack">
       {project && (
         <>
           <b>Defaults per project</b>

@@ -115,19 +115,26 @@ var Methods = []Method{
 	watch("push.set", PushSetParams{}, Empty{}),
 	watch("push.test", IDParams{}, Empty{}),
 
-	owner("settings.get", nil, nil),
-	owner("settings.set", nil, nil),
+	owner("remote.get", Empty{}, RemoteState{}),
+	owner("remote.set", RemoteSetParams{}, RemoteState{}),
+	owner("remote.emailPairing", EmailPairingParams{}, RemoteState{}),
+
+	owner("settings.get", Empty{}, Settings{}),
+	owner("settings.set", SettingsPatch{}, Settings{}),
 	owner("settings.setModel", ModelParams{}, Project{}),
 	owner("keys.list", Empty{}, KeyList{}),
 	owner("keys.set", KeySetParams{}, KeyList{}),
 	owner("keys.remove", KeyParams{}, KeyList{}),
 	owner("claude.status", Empty{}, ClaudeStatus{}),
 
-	owner("host.status", nil, nil),
-	owner("host.checkUpdate", nil, nil),
-	owner("host.install", nil, nil),
-	owner("host.restart", nil, nil),
-	owner("host.logs", nil, nil),
+	owner("host.status", Empty{}, HostStatus{}),
+	owner("host.updateStatus", Empty{}, UpdateStatus{}),
+	owner("host.checkUpdate", Empty{}, UpdateStatus{}),
+	owner("host.install", InstallParams{}, UpdateStatus{}),
+	owner("host.restart", RestartParams{}, UpdateStatus{}),
+	owner("host.quit", Empty{}, Empty{}),
+	owner("host.logs", Empty{}, LogTail{}),
+	owner("host.logsDownload", Empty{}, StreamResult{}),
 }
 
 // Event describes one notification. Data is nil when its type is not defined
@@ -152,8 +159,9 @@ var Events = []Event{
 	{"team.changed", TeamState{}},
 	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
-	{"settings.changed", nil},
+	{"settings.changed", Settings{}},
 	{"host.notice", HostNotice{}},
+	{"host.update", UpdateStatus{}},
 }
 
 // Types are carried by no method or event, and clients still need them.

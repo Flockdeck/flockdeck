@@ -1,9 +1,10 @@
 // A host held in memory that speaks the real framing, so the client under test
 // is the whole client. Used by the tests, and by the dev server with ?fake
 // until the host's services exist. It is not part of the production build.
+import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -32,6 +33,12 @@ interface Link {
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 
 export class FakeHost {
+  settings: Settings = defaults;
+  remote: RemoteState = {
+    enabled: true, connected: true, relay: "https://remote.flockdeck.ai", clientOrigin: "https://app.flockdeck.ai", local: true,
+    account: { email: "j***@example.com", plan: "Pro", subscribed: true, desktops: 1, devices: 2, signIn: "Example sign-in", emailPairing: "off" },
+  };
+  log: string[] = [];
   role: Role = "owner";
   machine = "build-01";
   features: string[] = [];
@@ -428,6 +435,28 @@ export class FakeHost {
         return {};
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
+      case "remote.get":
+        return this.remote;
+      case "remote.set":
+        return (this.remote = { ...this.remote, enabled: p.enabled, connected: p.enabled, relay: p.relay || this.remote.relay });
+      case "remote.emailPairing":
+        return (this.remote = { ...this.remote, account: { ...this.remote.account!, emailPairing: p.mode } });
+      case "host.updateStatus":
+      case "host.checkUpdate":
+      case "host.restart":
+      case "host.install":
+        return { current: "ide-v0.10.2", versions: ["ide-v0.11.0", "ide-v0.10.2"], latest: "ide-v0.11.0", available: true, phase: "idle", working: 1, open: 3, local: true };
+      case "host.status":
+        return { version: "fake", os: "linux", arch: "amd64" };
+      case "host.logs":
+        return { lines: this.log };
+      case "settings.get":
+        return this.settings;
+      case "settings.set": {
+        const now = (this.settings = { ...this.settings, ...p } as Settings);
+        after.push(() => this.emit("settings.changed", now));
+        return now;
+      }
       case "requests.list":
         return { requests: this.requests };
       case "requests.answer": {

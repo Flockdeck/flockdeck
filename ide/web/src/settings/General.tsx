@@ -1,0 +1,152 @@
+// set-general and x-shortcut. Every change saves at once.
+import { useEffect, useState } from "preact/hooks";
+import type { TerminalSettings } from "../../../proto/ts/proto.ts";
+import { Button, Dialog, Select, Switch } from "../controls/index.ts";
+import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { accents, bindingOf, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
+
+function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
+  const app = useApp();
+  const { settings } = useAppState();
+  const [combo, setCombo] = useState<string>();
+  const action = shortcutList.find((s) => s.id === id)!;
+  useEffect(() => {
+    app.store.set({ recording: true });
+    const onKey = (e: KeyboardEvent) => {
+      // Esc cancels and Tab moves, so neither can be recorded.
+      const pressed = comboOf(e, isMac());
+      if (!pressed) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setCombo(pressed);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      app.store.set({ recording: false });
+    };
+  }, []);
+  const why = combo ? refused(id, combo) : undefined;
+  const other = combo && !why ? clash(id, combo, settings.shortcuts) : undefined;
+  const save = () => {
+    void app.saveSettings({ shortcuts: rebind(settings.shortcuts, id, combo!) });
+    onClose();
+  };
+  return (
+    <Dialog
+      title={`Shortcut for ${action.label}`}
+      onCancel={onClose}
+      actions={
+        <>
+          <Button variant="primary" disabledReason={!combo || why ? "Press a shortcut first" : undefined} onClick={save}>
+            Save
+          </Button>
+          <Button onClick={onClose}>Cancel</Button>
+        </>
+      }
+    >
+      <p>Press the keys. Esc cancels.</p>
+      <p role="status">
+        <b>{combo ? comboLabel(combo, isMac()) : "Nothing yet"}</b>
+      </p>
+      {why && <p class="field-error">{why}</p>}
+      {other && <p>Used by {other.label}. Save moves it.</p>}
+    </Dialog>
+  );
+}
+
+const options = (values: (string | number)[], label: (v: string | number) => string = String) =>
+  values.map((v) => ({ value: String(v), label: label(v) }));
+
+const cursors = ["block", "bar", "underline"].flatMap((c) => {
+  const name = c[0]!.toUpperCase() + c.slice(1);
+  return [
+    { value: `${c}:true`, label: `${name}, blinking` },
+    { value: `${c}:false`, label: `${name}, steady` },
+  ];
+});
+
+export function General() {
+  const app = useApp();
+  const { settings } = useAppState();
+  const [recording, setRecording] = useState<Shortcut>();
+  const t = settings.terminal;
+  const readOnly = app.readOnly;
+  const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
+  return (
+    <>
+      {readOnly && <p class="muted">This device can only watch.</p>}
+      <h3>Appearance</h3>
+      <Select label="Theme" value="dark" disabled options={[{ value: "dark", label: "Dark" }]} />
+      <div class="field">
+        <span class="field-label">Accent</span>
+        <div class="swatches" role="group" aria-label="Accent">
+          {accents.map((a) => (
+            <button
+              key={a.value}
+              type="button"
+              class="swatch"
+              style={{ "--swatch": a.value }}
+              aria-label={a.name}
+              title={a.name}
+              aria-pressed={settings.accent === a.value}
+              disabled={readOnly}
+              onClick={() => void app.saveSettings({ accent: a.value })}
+            />
+          ))}
+        </div>
+      </div>
+
+      <h3>Keys</h3>
+      <Select label="Keymap" value="jetbrains" disabled options={[{ value: "jetbrains", label: "JetBrains style" }]} />
+      <dl class="settings-keys">
+        {shortcutList.map((s) => (
+            <div key={s.id}>
+              <dt>{s.label}</dt>
+              <dd>
+                <kbd>{comboLabel(bindingOf(s.id, settings.shortcuts), isMac())}</kbd>
+                <Button small disabledReason={readOnly ? "Not available while read only" : undefined} onClick={() => setRecording(s.id)}>
+                  Change<span class="sr"> {s.label}</span>
+                </Button>
+              </dd>
+            </div>
+          ))}
+      </dl>
+      {Object.keys(settings.shortcuts).length > 0 && !readOnly && (
+        <Button variant="link" onClick={() => void app.saveSettings({ shortcuts: {} })}>
+          Restore default keys
+        </Button>
+      )}
+
+      <h3>Terminal</h3>
+      <Select label="Font" value="mono" disabled options={[{ value: "mono", label: "Red Hat Mono" }]} />
+      <Select
+        label="Font size"
+        value={String(t.fontSize)}
+        disabled={readOnly}
+        options={options([11, 12, 12.5, 13, 14, 15, 16, 17, 18])}
+        onInput={(v) => terminal({ fontSize: Number(v) })}
+      />
+      <Select
+        label="Scrollback"
+        value={String(t.scrollback)}
+        disabled={readOnly}
+        options={options([1000, 5000, 10000, 50000, 100000], (v) => `${v.toLocaleString()} lines`)}
+        onInput={(v) => terminal({ scrollback: Number(v) })}
+      />
+      <p class="muted">Reconnecting replays at most 512 KiB per session.</p>
+      <Select
+        label="Cursor"
+        value={`${t.cursor}:${t.cursorBlink}`}
+        disabled={readOnly}
+        options={cursors}
+        onInput={(v) => {
+          const [cursor, blink] = v.split(":");
+          terminal({ cursor: cursor!, cursorBlink: blink === "true" });
+        }}
+      />
+      <Switch label="Screen reader mode" checked={t.screenReader} disabled={readOnly} onChange={(screenReader) => terminal({ screenReader })} />
+      {recording && <Record id={recording} onClose={() => setRecording(undefined)} />}
+    </>
+  );
+}

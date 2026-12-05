@@ -5,7 +5,7 @@ BINARY  := flockdeck$(if $(filter windows,$(shell go env GOOS)),.exe,)
 
 export CGO_ENABLED = 0
 
-.PHONY: all web web-remote build generate test vet fmt clean
+.PHONY: all web web-remote build app generate test vet fmt clean
 
 all: test build
 
@@ -19,6 +19,11 @@ web-remote:
 
 build: web
 	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(BINARY) ./ide/cmd/flockdeck
+
+# The desktop window is its own module: it needs a webview toolkit, and the
+# host does not. Linux and macOS need cgo for it.
+app:
+	cd ide/cmd/flockdeck-app && CGO_ENABLED=$(if $(filter windows,$(shell go env GOOS)),0,1) go build -trimpath 		-ldflags "-s -w -X main.version=$(VERSION)$(if $(filter windows,$(shell go env GOOS)), -H=windowsgui)" 		-o ../../../flockdeck-app$(if $(filter windows,$(shell go env GOOS)),.exe,) .
 
 generate:
 	go generate ./ide/proto

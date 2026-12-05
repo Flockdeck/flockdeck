@@ -88,6 +88,40 @@ func (p *Projects) save(list []proto.Project) error {
 	return nil
 }
 
+// Value reads another key of config.json into v, which is left as it is when
+// there is none.
+func (p *Projects) Value(key string, v any) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	raw, ok := p.all[key]
+	if !ok {
+		return nil
+	}
+	return json.Unmarshal(raw, v)
+}
+
+// SetValue writes another key of config.json. The projects' own keys are not
+// set this way.
+func (p *Projects) SetValue(key string, v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	before, had := p.all[key]
+	p.all[key] = raw
+	if err := p.save(p.list); err != nil {
+		if had {
+			p.all[key] = before
+		} else {
+			delete(p.all, key)
+		}
+		return err
+	}
+	return nil
+}
+
 // List returns the projects in the order they were first opened.
 func (p *Projects) List() []proto.Project {
 	p.mu.Lock()

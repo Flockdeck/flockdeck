@@ -9,9 +9,10 @@ export type Tab =
   | { kind: "signin" }
   | { kind: "signinHelp" }
   | { kind: "trees" }
-  | { kind: "claude" }
   | { kind: "team" }
   | { kind: "review"; checkout: string }
+  | { kind: "settings" }
+  | { kind: "log" }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string }
   | { kind: "conflict"; path: string; checkout: string };

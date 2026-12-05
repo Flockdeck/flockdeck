@@ -1,5 +1,6 @@
-// The shortcuts of section 4b. A focused terminal gets every key except Alt+0
-// to Alt+5, Alt+J and Alt+K.
+// The shortcuts of section 4b, as changed in the settings. A focused terminal
+// gets every key except the Alt shortcuts for tools, dock and waiting sessions.
+import { bindingOf, comboOf, shortcutList, type Bindings } from "../settings/model.ts";
 
 export type Action =
   | { type: "commandBox" }
@@ -22,27 +23,28 @@ export interface Key {
 
 export type Focus = "terminal" | "editor" | "other";
 
-const tools = ["files", "sessions", "changes", "worktrees", "team"] as const;
-
 /** What a key press means, or undefined to leave it where it is. */
-export function actionFor(e: Key, focus: Focus, mac: boolean): Action | undefined {
-  // Match on the key code, so macOS Option does not type a symbol instead.
-  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-    if (e.code === "Digit0") return { type: "dock" };
-    const digit = /^Digit([1-5])$/.exec(e.code);
-    if (digit) return { type: "tool", tool: tools[Number(digit[1]) - 1]! };
-    if (e.code === "KeyJ") return { type: "waiting", step: 1 };
-    if (e.code === "KeyK") return { type: "waiting", step: -1 };
-    return undefined;
+export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}): Action | undefined {
+  const combo = comboOf(e, mac);
+  const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed) === combo);
+  if (hit) {
+    if (focus === "terminal" && !hit.terminal) return undefined;
+    switch (hit.id) {
+      case "commandBox":
+        return { type: "commandBox" };
+      case "save":
+        return focus === "editor" ? { type: "save" } : undefined;
+      case "dock":
+        return { type: "dock" };
+      case "waitingNext":
+        return { type: "waiting", step: 1 };
+      case "waitingPrev":
+        return { type: "waiting", step: -1 };
+      default:
+        return { type: "tool", tool: hit.id };
+    }
   }
-  if (focus === "terminal") return undefined;
-  const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-  if (mod && !e.altKey && !e.shiftKey) {
-    if (e.code === "KeyP") return { type: "commandBox" };
-    if (e.code === "KeyS" && focus === "editor") return { type: "save" };
-    return undefined;
-  }
-  if (e.ctrlKey || e.metaKey || e.altKey) return undefined;
+  if (focus === "terminal" || e.altKey || e.ctrlKey || e.metaKey) return undefined;
   if (e.key === "F1") return { type: "help" };
   if (e.key === "Escape") return { type: "escape" };
   return undefined;

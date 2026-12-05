@@ -96,11 +96,9 @@ type Host struct {
 	work      sync.WaitGroup
 }
 
-// New loads the host's identity. Keys that are missing or cannot be read are an
-// error: nothing here makes or replaces them (secure.EnsureHostIdentity does,
-// on "remote enable").
-func New(cfg Config) (*Host, error) {
-	u, err := url.Parse(cfg.RelayURL)
+// apiBase checks a relay URL and returns where its API is.
+func apiBase(relay string) (*url.URL, error) {
+	u, err := url.Parse(relay)
 	if err != nil {
 		return nil, fmt.Errorf("tunnel: relay URL: %w", err)
 	}
@@ -109,6 +107,17 @@ func New(cfg Config) (*Host, error) {
 	}
 	if u.Scheme != "https" && !(u.Scheme == "http" && api.LoopbackHost(hostPort(u))) {
 		return nil, errors.New("tunnel: the relay URL must be https://")
+	}
+	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: basePath}, nil
+}
+
+// New loads the host's identity. Keys that are missing or cannot be read are an
+// error: nothing here makes or replaces them (secure.EnsureHostIdentity does,
+// on "remote enable").
+func New(cfg Config) (*Host, error) {
+	base, err := apiBase(cfg.RelayURL)
+	if err != nil {
+		return nil, err
 	}
 	if cfg.Credential == "" || cfg.Devices == nil || cfg.Routes == nil || cfg.API == nil {
 		return nil, errors.New("tunnel: Credential, Devices, Routes and API are required")
@@ -126,7 +135,7 @@ func New(cfg Config) (*Host, error) {
 	}
 	return &Host{
 		cfg:  cfg,
-		base: &url.URL{Scheme: u.Scheme, Host: u.Host, Path: basePath},
+		base: base,
 		// A redirect would take the credential somewhere that was not chosen.
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		secure: &secure.Host{Identity: id, Devices: cfg.Devices, Pairing: pairing, Timing: cfg.Timing},

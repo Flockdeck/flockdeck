@@ -4,7 +4,9 @@
 import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
-import type { Terminal } from "../../../proto/ts/proto.ts";
+import { actionFor } from "../app/shortcuts.ts";
+import { isMac } from "../app/ctx.ts";
+import type { Settings, Terminal } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
@@ -36,6 +38,16 @@ const decorations: ISearchOptions["decorations"] = {
   activeMatchColorOverviewRuler: "#ffffff",
 };
 
+function options({ terminal: t }: Settings) {
+  return {
+    fontSize: t.fontSize,
+    scrollback: t.scrollback,
+    cursorStyle: t.cursor as "block" | "bar" | "underline",
+    cursorBlink: t.cursorBlink && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    screenReaderMode: t.screenReader,
+  };
+}
+
 function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number): Inner {
   const css = getComputedStyle(document.documentElement);
   const token = (name: string) => css.getPropertyValue(name).trim();
@@ -43,10 +55,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   element.className = "xterm-host";
   const term = new Xterm({
     fontFamily: token("--mono"),
-    fontSize: 12.5,
     lineHeight,
-    cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches,
-    scrollback: 10000,
+    ...options(app.state.settings),
     allowProposedApi: true, // the search addon's match decorations
     theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
   });
@@ -71,7 +81,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
 
   // Application keys go to the page's handler, everything else to the CLI.
   term.attachCustomKeyEventHandler((e) => {
-    if (e.altKey && /^(Digit[0-5]|KeyJ|KeyK)$/.test(e.code)) return false;
+    if (e.altKey && actionFor(e, "terminal", isMac(), app.state.settings.shortcuts)) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
     return true;
@@ -90,6 +100,22 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     fitNow();
     sendSize();
     void app.transport.call("term.input", { id, data }).catch((e: Error) => fail(e.message));
+  });
+
+  let settings = app.state.settings;
+  const unsubscribe = app.store.subscribe(() => {
+    const next = app.state.settings;
+    if (next === settings) return;
+    const sameSize = next.terminal.fontSize === settings.terminal.fontSize;
+    settings = next;
+    const { fontSize, ...rest } = options(next);
+    Object.assign(term.options, rest);
+    // The phone picks its own text size.
+    if (!sameSize && app.state.width !== "phone") {
+      term.options.fontSize = fontSize;
+      fitNow();
+      if (element.isConnected) sendSize();
+    }
   });
 
   const fitNow = () => {
@@ -181,6 +207,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     },
     dispose() {
       disposed = true;
+      unsubscribe();
       clearTimeout(timer);
       stream?.cancel();
       element.remove();

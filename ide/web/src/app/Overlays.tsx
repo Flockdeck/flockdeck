@@ -1,9 +1,10 @@
 // Dialogs, the notification and the disconnected dialog (s-disconnected).
+import { bindingOf, comboLabel, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input } from "../controls/index.ts";
 import { copy } from "./bits.tsx";
-import { useApp, useAppState } from "./ctx.ts";
+import { isMac, useApp, useAppState } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
@@ -143,18 +144,15 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
   );
 }
 
-const shortcuts: [string, string][] = [
-  ["Ctrl P, or Shift twice", "Files, sessions and actions"],
-  ["Alt+1, Alt+2, Alt+3", "Files, Sessions, Changes"],
-  ["Alt+0", "Terminal dock"],
-  ["Alt+J, Alt+K", "Next and previous waiting session"],
-  ["Ctrl+S", "Save, in the editor"],
-  ["Ctrl+Enter", "Commit, in the message; start, in New session"],
+const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
+  ["Shift twice", "Files, sessions and actions"],
+  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed), mac), x.label]),
+  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit, in the message; start, in New session"],
 ];
 
 export function Dialogs() {
   const app = useApp();
-  const { dialog: d } = useAppState();
+  const { dialog: d, settings } = useAppState();
   if (!d) return null;
   const close = () => app.store.set({ dialog: undefined });
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
@@ -165,8 +163,11 @@ export function Dialogs() {
       <Button variant="link" onClick={() => (close(), void app.signIn())}>
         Sign in to Claude
       </Button>
+      <Button variant="link" onClick={() => (close(), app.openSettings("help"))}>
+        Help and logs
+      </Button>
       <dl class="facts">
-        {shortcuts.map(([k, v]) => (
+        {shortcuts(settings.shortcuts, isMac()).map(([k, v]) => (
           <>
             <dt>{k}</dt>
             <dd>{v}</dd>

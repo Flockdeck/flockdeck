@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
@@ -47,6 +48,9 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 		control.Remote, stop = newRemote(ctx, dir, store, srv, logger)
 		if r, ok := control.Remote.(push.Relay); ok {
 			pushes.SetRelay(r)
+		}
+		if t, ok := control.Remote.(account.Tunnel); ok {
+			account.Register(srv, account.Options{Tunnel: t, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger})
 		}
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{

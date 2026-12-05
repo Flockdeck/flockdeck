@@ -15,7 +15,10 @@ import (
 // exempt names the functions that start a process without NoWindow, each with
 // the reason it is right to. The key is the file, relative to the module root,
 // and the function's name.
-var exempt = map[string]string{}
+var exempt = map[string]string{
+	"ide/build/pack/main.go:build":                    "a release tool run from a terminal, never shipped",
+	"ide/cmd/flockdeck/restart_windows.go:startAgain": "the restarted host keeps the console it has, so that Ctrl+C still reaches it",
+}
 
 // Every console program Flockdeck starts in the background opens a terminal
 // window on Windows unless it is told not to, and forgetting leaves no trace

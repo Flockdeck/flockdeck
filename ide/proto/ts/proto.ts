@@ -229,6 +229,10 @@ export interface EarlierList {
   conversations: EarlierConversation[];
 }
 
+export interface EmailPairingParams {
+  mode: string;
+}
+
 export interface Empty {
 }
 
@@ -301,8 +305,19 @@ export interface HostNotice {
   message: string;
 }
 
+export interface HostStatus {
+  version: string;
+  os: string;
+  arch: string;
+}
+
 export interface IDParams {
   id: string;
+}
+
+export interface InstallParams {
+  version?: string;
+  whenIdle?: boolean;
 }
 
 export interface Key {
@@ -430,6 +445,10 @@ export interface LSPSyncResult {
 export interface LSPTextEdit {
   range: LSPRange;
   newText: string;
+}
+
+export interface LogTail {
+  lines: string[];
 }
 
 export interface MergeParams extends CheckoutParams {
@@ -571,6 +590,32 @@ export interface ReadResult {
   size: number;
 }
 
+export interface RelayAccount {
+  email?: string;
+  plan?: string;
+  subscribed: boolean;
+  desktops: number;
+  devices: number;
+  signIn?: string;
+  emailPairing?: string;
+}
+
+export interface RemoteSetParams {
+  enabled: boolean;
+  relay?: string;
+}
+
+export interface RemoteState {
+  enabled: boolean;
+  connected: boolean;
+  relay: string;
+  clientOrigin: string;
+  error?: string;
+  local: boolean;
+  account?: RelayAccount;
+  accountError?: string;
+}
+
 export interface RenameParams {
   id: string;
   name: string;
@@ -602,6 +647,11 @@ export interface Response {
   id: number;
   result?: unknown;
   error?: Error;
+}
+
+export interface RestartParams {
+  whenIdle?: boolean;
+  cancel?: boolean;
 }
 
 export interface Result {
@@ -719,6 +769,20 @@ export interface SetRoleParams {
   grant?: GrantProof;
 }
 
+export interface Settings {
+  accent: string;
+  shortcuts: Record<string, string>;
+  terminal: TerminalSettings;
+  updateCheck: boolean;
+}
+
+export interface SettingsPatch {
+  accent?: string;
+  shortcuts?: Record<string, string>;
+  terminal?: TerminalSettings;
+  updateCheck?: boolean;
+}
+
 export interface SpawnAskParams {
   projectId: string;
   ask: boolean;
@@ -788,9 +852,31 @@ export interface Terminal {
   rows: number;
 }
 
+export interface TerminalSettings {
+  fontSize: number;
+  scrollback: number;
+  cursor: string;
+  cursorBlink: boolean;
+  screenReader: boolean;
+}
+
 export interface TreeResult {
   entries: Entry[];
   truncated: boolean;
+}
+
+export interface UpdateStatus {
+  current: string;
+  versions: string[];
+  latest?: string;
+  available: boolean;
+  checkedAt?: string;
+  phase: string;
+  staged?: string;
+  error?: string;
+  working: number;
+  open: number;
+  local: boolean;
 }
 
 export interface Usage {
@@ -934,18 +1020,24 @@ export interface Methods {
   "push.unsubscribe": { params: Empty; result: Empty };
   "push.set": { params: PushSetParams; result: Empty };
   "push.test": { params: IDParams; result: Empty };
-  "settings.get": { params: unknown; result: unknown };
-  "settings.set": { params: unknown; result: unknown };
+  "remote.get": { params: Empty; result: RemoteState };
+  "remote.set": { params: RemoteSetParams; result: RemoteState };
+  "remote.emailPairing": { params: EmailPairingParams; result: RemoteState };
+  "settings.get": { params: Empty; result: Settings };
+  "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
   "keys.list": { params: Empty; result: KeyList };
   "keys.set": { params: KeySetParams; result: KeyList };
   "keys.remove": { params: KeyParams; result: KeyList };
   "claude.status": { params: Empty; result: ClaudeStatus };
-  "host.status": { params: unknown; result: unknown };
-  "host.checkUpdate": { params: unknown; result: unknown };
-  "host.install": { params: unknown; result: unknown };
-  "host.restart": { params: unknown; result: unknown };
-  "host.logs": { params: unknown; result: unknown };
+  "host.status": { params: Empty; result: HostStatus };
+  "host.updateStatus": { params: Empty; result: UpdateStatus };
+  "host.checkUpdate": { params: Empty; result: UpdateStatus };
+  "host.install": { params: InstallParams; result: UpdateStatus };
+  "host.restart": { params: RestartParams; result: UpdateStatus };
+  "host.quit": { params: Empty; result: Empty };
+  "host.logs": { params: Empty; result: LogTail };
+  "host.logsDownload": { params: Empty; result: StreamResult };
 }
 
 export interface Events {
@@ -961,8 +1053,9 @@ export interface Events {
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
-  "settings.changed": unknown;
+  "settings.changed": Settings;
   "host.notice": HostNotice;
+  "host.update": UpdateStatus;
 }
 
 export const methodRoles: Record<keyof Methods, Role> = {
@@ -1054,6 +1147,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "push.unsubscribe": "watch",
   "push.set": "watch",
   "push.test": "watch",
+  "remote.get": "owner",
+  "remote.set": "owner",
+  "remote.emailPairing": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
   "settings.setModel": "owner",
@@ -1062,8 +1158,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "keys.remove": "owner",
   "claude.status": "owner",
   "host.status": "owner",
+  "host.updateStatus": "owner",
   "host.checkUpdate": "owner",
   "host.install": "owner",
   "host.restart": "owner",
+  "host.quit": "owner",
   "host.logs": "owner",
+  "host.logsDownload": "owner",
 };
