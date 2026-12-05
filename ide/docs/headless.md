@@ -146,6 +146,40 @@ the service overrides a subscription sign-in. Claude also asks you to trust each
 new folder, in the same terminal. Flockdeck never asks for your Claude
 password.
 
+## In a container
+
+`ide/deploy/Dockerfile` builds a host image and `ide/deploy/helm/flockdeck-ide-host`
+installs it. Neither has been built or run yet. The image opens no port, so turn
+remote access on and pair from a shell in the container:
+
+```sh
+docker build -f ide/deploy/Dockerfile -t flockdeck-ide-host .
+docker run -d --name flockdeck -v flockdeck-home:/home/flockdeck flockdeck-ide-host
+docker exec -it flockdeck bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
+docker exec -it flockdeck claude auth login
+docker exec -it flockdeck flockdeck remote enable
+docker exec -it flockdeck flockdeck remote pair
+docker exec -it flockdeck flockdeck remote verify
+```
+
+With the chart, use `kubectl exec -it deploy/<release>-ide-host --` in place of
+`docker exec -it flockdeck`. The home volume holds the state, the keys, Claude
+and your projects. A restart ends the running sessions.
+
+## Published hashes of the browser client
+
+Whoever hosts the client can change it, so publish what it should be:
+
+```sh
+cd ide/web
+FLOCKDECK_RELAY=wss://relay.example npm run build:remote
+npm run -s hash:remote > hashes.txt
+npm run -s hash:remote -- hashes.txt   # after a second build: does it match?
+```
+
+Two builds on one Windows machine matched. A match between two machines or
+operating systems is untested.
+
 ## Your own relay
 
 ```sh
