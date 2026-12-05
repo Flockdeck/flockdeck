@@ -26,6 +26,33 @@
   background: none;
   text-align: left;
 }
+.phone-change-name b {
+  color: var(--chg);
+}
+.phone-change-name span {
+  font-size: 12px;
+}
+.phone-change-name .is-shared {
+  color: var(--y);
+}
+.phone-review .phone-git > * {
+  flex: none;
+  min-width: 59px;
+}
+.phone-review .phone-heading {
+  padding-inline: 0;
+}
+.phone-summary {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 55px;
+  border-bottom: 1px solid var(--ln);
+  overflow-wrap: anywhere;
+}
+.phone-summary .muted {
+  font-size: 12px;
+}
 .phone-change-name {
   display: flex;
   flex-direction: column;

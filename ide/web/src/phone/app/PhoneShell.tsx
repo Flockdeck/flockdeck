@@ -14,6 +14,8 @@ import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
+import { Logo } from "../../controls/Icon.tsx";
+import { checkoutName } from "../../sessions/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { More } from "../more/More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
@@ -34,7 +36,7 @@ export interface PhoneProps {
 
 export function PhoneShell({ onFullIde }: PhoneProps) {
   const app = useApp();
-  const { conn, everConnected, sessions, toast, projectId, requests } = useAppState();
+  const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppState();
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 
@@ -128,15 +130,37 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
         <PhoneTerminal key={open.id} session={open} />
       </>
     );
-  else if (file) body = <File key={file.path} path={file.path} line={file.line} />;
+  // p-files keeps the search field above the file; typing in it searches.
+  else if (file)
+    body = (
+      <>
+        <div class="phone-file-search">
+          <input
+            class="input"
+            type="search"
+            aria-label="Search files and text"
+            placeholder="Search files and text"
+            onInput={(e) => (setQuery(e.currentTarget.value), nav.set({ screen: undefined }))}
+          />
+        </div>
+        <File key={file.path} path={file.path} line={file.line} />
+      </>
+    );
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;
   else if (tab === "files") body = <Search query={query} onQuery={setQuery} onOpen={openFile} />;
   else body = <More onFullIde={onFullIde} />;
 
+  // Sessions is headed by the machine, Review by the folder it shows.
+  function rootTitle(): string {
+    if (tab === "sessions") return app.machine;
+    if (tab === "review" && typeof status === "object") return checkoutName({ checkout: status.checkout.path }) || (app.project?.name ?? tabNames[tab]);
+    return tabNames[tab];
+  }
+
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? file?.path.split("/").pop() ?? tabNames[tab]) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? file?.path.split("/").pop() ?? rootTitle()) : app.machine} offline={lost.current}>
       <ViewOnly />
       {body}
       <Dialogs />
@@ -148,16 +172,15 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
 
 /** The status line, the title, the screen and the tab bar. */
 export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; children: ComponentChildren }) {
-  const app = useApp();
   const remote = useContext(RemoteContext);
   const { tab, screen } = useStore(p.nav);
   return (
     <div class="phone">
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
         <span>{p.offline ? "offline" : remote ? "sealed" : "this network"}</span>
-        <span>{app.machine}</span>
       </div>
       <header class="phone-head">
+        {!screen && <Logo />}
         {screen && (
           <button type="button" class="phone-back" onClick={() => p.nav.set({ screen: undefined })}>
             ‹ Back

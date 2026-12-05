@@ -27,3 +27,7 @@ export function sayData(text: string, bracketedPaste: boolean): [string, string]
 
 export const textSizes = [12, 14, 16, 18];
 export const nextSize = (now: number): number => textSizes[(textSizes.indexOf(now) + 1) % textSizes.length]!;
+
+/** Claude's two long choices, shortened to fit a button (p-keys). */
+export const shortChoice = (label: string): string =>
+  label.replace(/Yes, allow all edits during this session.*$/, "Yes, all edits this session").replace(/No, and tell Claude what to do differently.*$/, "No (esc)");

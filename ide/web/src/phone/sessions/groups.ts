@@ -1,6 +1,6 @@
 // p-list: the roster, ordered needs you, working, idle.
-import type { Session } from "../../../../proto/ts/proto.ts";
-import { needsLine, stateLine } from "../../sessions/model.ts";
+import type { PendingRequest, Session, Usage } from "../../../../proto/ts/proto.ts";
+import { stateLine } from "../../sessions/model.ts";
 
 export interface Group {
   title: "Needs you" | "Working" | "Idle";
@@ -20,4 +20,32 @@ export function roster(sessions: Session[], projectId?: string): Group[] {
     .filter((g) => g.sessions.length > 0);
 }
 
-export const reason = (s: Session): string => (s.state === "waiting" ? needsLine(s) : stateLine(s));
+const verbs: Record<string, string> = { Edit: "edit", Write: "write", Read: "read", MultiEdit: "edit" };
+
+/** A row's second line. Idle rows say which project, the others what they are doing. */
+export function reason(s: Session, project: string, requests: readonly PendingRequest[] = []): string {
+  if (s.state === "waiting") {
+    if (s.waitingFor === "question") return "asked a question";
+    if (s.waitingFor === "plan") return "plan ready";
+    if (s.waitingFor !== "permission" || !s.tool) return "waiting";
+    const asked = requests.find((r) => r.sessionId === s.id && r.outcome === "open" && r.toolName === s.tool);
+    const path = (asked?.toolInput as { file_path?: unknown } | undefined)?.file_path;
+    const verb = verbs[s.tool];
+    return verb && typeof path === "string" ? `wants to ${verb} ${path.split(/[\\/]/).pop()}` : `wants to use ${s.tool}`;
+  }
+  if (s.state === "working") {
+    const tool = s.tool ?? "working";
+    return s.background > 0 ? `${tool}, ${s.background} in background` : tool;
+  }
+  if (s.state === "idle") return project;
+  return stateLine(s);
+}
+
+/** p-list's last line, or empty when the host has reported nothing. */
+export function usageLine(u: Usage | undefined): string {
+  const week = u?.windows.find((w) => w.name === "seven_day");
+  const five = u?.windows.find((w) => w.name === "five_hour");
+  const limit = week ? `Weekly limit ${week.percent}%.` : five ? `5 hour limit ${five.percent}%.` : "";
+  const cost = u?.sessions.reduce((sum, s) => sum + (s.costUsd ?? 0), 0) ?? 0;
+  return [limit, cost > 0 ? `Session cost ~$${cost.toFixed(2)}.` : ""].filter(Boolean).join(" ");
+}

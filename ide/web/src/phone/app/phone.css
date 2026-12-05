@@ -11,10 +11,8 @@
 }
 .phone-status {
   display: flex;
-  justify-content: space-between;
-  gap: var(--s-8);
-  padding: var(--s-4) var(--s-12);
-  background: var(--pn);
+  justify-content: flex-end;
+  padding: var(--s-6) var(--s-24, 24px);
   color: var(--mu);
   font-size: 12px;
 }
@@ -26,8 +24,7 @@
   align-items: center;
   gap: var(--s-8);
   min-height: var(--target-phone);
-  padding: 0 var(--s-12);
-  background: var(--pn);
+  padding: 0 var(--s-14, 14px);
   border-bottom: 1px solid var(--ln);
 }
 .phone-head h1 {
@@ -75,8 +72,9 @@
 .phone-tabs button {
   flex: 1;
   min-height: 54px;
+  margin: 0 var(--s-4);
   border: 0;
-  border-top: 3px solid transparent;
+  border-top: 2px solid transparent;
   background: none;
   color: var(--mu);
   font-size: 12px;
@@ -111,4 +109,48 @@
   width: 100%;
   margin: 0;
   border-radius: var(--r-pop) var(--r-pop) 0 0;
+}
+/* Field labels are body text on a phone, not the desktop's small headings. */
+.phone .field-label {
+  color: var(--mu);
+  font-size: 14px;
+  font-weight: 400;
+}
+/* A link beside its explanation, still 44 px to the finger. */
+.phone-link-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-8);
+}
+.phone-link-line > .btn {
+  min-width: var(--target-phone);
+}
+.phone-link-line p {
+  margin: 0;
+}
+.phone-section {
+  margin: 0;
+  padding: var(--s-12) var(--s-12) var(--s-4);
+  color: var(--mu);
+  font-size: 12px;
+}
+.phone .phone-lost {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 28px;
+  background: var(--ed);
+  text-align: center;
+}
+/* A confirmation sheet's buttons are the width of the sheet (x-p-revoke). */
+.phone .dialog-actions {
+  flex-direction: column;
+}
+.phone .dialog-actions .btn-danger {
+  background: var(--on-primary-bg);
+  color: var(--on-primary-bad);
+}
+.phone textarea[aria-label="Commit message"] {
+  resize: none;
 }

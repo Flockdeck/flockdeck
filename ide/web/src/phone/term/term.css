@@ -51,9 +51,16 @@
 }
 .phone-term-tools {
   display: flex;
-  justify-content: space-between;
+  gap: var(--s-8);
   padding: 0 var(--s-12);
 }
 .phone-term-tools .btn {
   min-width: var(--target-phone);
+}
+.phone-term-expired {
+  margin: 0;
+  padding: var(--s-6) var(--s-12);
+  border-bottom: 1px solid var(--ln);
+  color: var(--mu);
+  font-size: 12px;
 }

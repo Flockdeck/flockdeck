@@ -39,3 +39,10 @@
   gap: var(--s-12);
   padding: var(--s-8) var(--s-12);
 }
+.phone-file-search {
+  display: flex;
+  padding: var(--s-6) var(--s-12);
+}
+.phone-file-search .input {
+  flex: 1;
+}

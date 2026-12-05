@@ -1,7 +1,7 @@
 // p-review and x-p-review-states: diff, commit, push, pull, and the merge of a
 // working tree's branch.
 import { useEffect, useState } from "preact/hooks";
-import type { Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
+import type { ChecksState, Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
@@ -9,6 +9,9 @@ import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
+import { checkoutName } from "../../sessions/model.ts";
+import { stateText } from "../../trees/model.ts";
+import { checksLine } from "./checksLine.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
@@ -37,17 +40,37 @@ function Merges() {
   const app = useApp();
   const { projectId, conn } = useAppState();
   const [trees, setTrees] = useState<Worktree[]>([]);
+  const [checks, setChecks] = useState<ChecksState>();
   useEffect(() => {
     if (conn.status !== "connected" || app.watchOnly) return;
+    const read = () =>
+      void app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).then(setChecks, () => setChecks(undefined));
+    read();
     app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
       (r) => setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
       () => setTrees([]),
     );
+    return app.transport.on("check.changed", (r) => r.projectId === projectId && read());
   }, [conn.status]);
+  const line = checksLine(checks);
   return (
     <>
+      {(line || trees.length > 0) && <h2 class="phone-heading">Checks and merge</h2>}
+      {line && (
+        <div class="phone-summary">
+          <b>{line.title}</b>
+          {line.note && <span class="muted">{line.note}</span>}
+        </div>
+      )}
       {trees.map((w) => (
         <MergeCard key={w.path} checkout={w.path} />
+      ))}
+      {trees.length > 0 && <h2 class="phone-heading">Worktrees</h2>}
+      {trees.map((w) => (
+        <div key={w.path} class="phone-summary">
+          <b>{checkoutName({ checkout: w.path })}</b>
+          <span class="muted">{stateText(w)}</span>
+        </div>
       ))}
     </>
   );
@@ -117,9 +140,8 @@ function Changes(p: { onOpen: (path: string) => void }) {
               <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
                 <span class="phone-change-name">
                   <b>{c.path.split("/").pop()}</b>
-                  {note && <span class={c.conflict ? "is-bad" : "muted"}>{note}</span>}
+                  <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : lines && counts(lines))}</span>
                 </span>
-                <span class="muted">{diff?.binary ? "binary" : lines && counts(lines)}</span>
               </button>
             </div>
             {open && (
@@ -164,7 +186,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
           {s.changes.length > 0 && (
             <textarea
               class="input"
-              rows={3}
+              rows={1}
               aria-label="Commit message"
               placeholder="Commit message"
               value={commitMessage}
@@ -172,7 +194,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
             />
           )}
           {app.buffers.dirty().length > 0 && <p class="muted">Unsaved edits are not committed.</p>}
-          <div class="phone-actions">
+          <div class="phone-actions phone-git">
             <Button
               variant="primary"
               busyLabel={busy("commit", "Committing...")}

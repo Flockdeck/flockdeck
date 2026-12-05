@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { reason, usageLine } from "../src/phone/sessions/groups.ts";
+import { shortChoice } from "../src/phone/term/keys.ts";
 import assert from "node:assert/strict";
 import { createNav, tabs } from "../src/phone/app/nav.ts";
 import type { Session } from "../../proto/ts/proto.ts";
@@ -70,4 +72,21 @@ test("the phone commits what is checked and keeps a rejected push", async () => 
   assert.match(app.state.pushRejected!, /fetch first/);
   app.dispose();
   app.transport.close();
+});
+
+test("a row's second line says what the spec says (p-list)", () => {
+  const s = (over: object) => ({ id: "a", state: "waiting", background: 0, stateSince: "", ...over }) as unknown as Parameters<typeof reason>[0];
+  const asked = [{ id: "r", sessionId: "a", outcome: "open", toolName: "Edit", toolInput: { file_path: "/home/me/x/submit.ts" } }] as unknown as Parameters<typeof reason>[2];
+  assert.equal(reason(s({ waitingFor: "permission", tool: "Edit" }), "orchard", asked), "wants to edit submit.ts");
+  assert.equal(reason(s({ waitingFor: "plan" }), "orchard"), "plan ready");
+  assert.equal(reason(s({ state: "working", tool: "Bash", background: 2 }), "orchard"), "Bash, 2 in background");
+  assert.equal(reason(s({ state: "idle" }), "orchard"), "orchard");
+  assert.equal(usageLine({ statusLine: true, windows: [{ name: "seven_day", percent: 61 }], sessions: [{ id: "a", costUsd: 3.05 }] }), "Weekly limit 61%. Session cost ~$3.05.");
+  assert.equal(usageLine(undefined), "");
+});
+
+test("Claude's long choices are shortened for the buttons (p-keys)", () => {
+  assert.equal(shortChoice("2. Yes, allow all edits during this session (shift+tab)"), "2. Yes, all edits this session");
+  assert.equal(shortChoice("3. No, and tell Claude what to do differently (esc)"), "3. No (esc)");
+  assert.equal(shortChoice("1. Yes"), "1. Yes");
 });

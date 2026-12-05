@@ -12,14 +12,37 @@
   border-color: var(--y);
 }
 .req-title {
+  margin: 0;
+  font-weight: 700;
   overflow-wrap: anywhere;
+}
+.cards .req p {
+  margin: 0;
+}
+.req-kicker {
+  color: var(--mu);
+  font-size: 12px;
+}
+.req-open .req-kicker {
+  color: var(--y);
+}
+.req-hint {
+  font-size: 12px;
+  line-height: 18px;
 }
 /* Long lines wrap and the box is as tall as its text: Allow is below all of it. */
 .req-body {
   margin: 0;
+  padding: var(--s-6) var(--s-8);
+  background: var(--ed);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: 12px/18px "Red Hat Mono", monospace;
+}
+.req-body.req-prose {
+  padding: 0;
+  background: none;
+  font: inherit;
 }
 /* The card's own words, not the command's. */
 .req-blank {
@@ -35,10 +58,15 @@
   color: var(--bad);
 }
 .req-actions {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: flex;
+  flex-direction: column;
   gap: var(--s-8);
+}
+.req-actions-row {
+  flex-direction: row;
+}
+.req-actions-row .btn {
+  min-width: 61px;
 }
 .req-choices {
   display: flex;

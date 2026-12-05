@@ -1,6 +1,6 @@
-// p-new and x-p-resume. Role is milestone 4 and is not shown.
+// p-new and x-p-resume.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { EarlierConversation } from "../../../../proto/ts/proto.ts";
+import type { AgentRole, EarlierConversation } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea } from "../../controls/index.ts";
 import { HostError } from "../../net/transport.ts";
@@ -55,6 +55,8 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [uploading, setUploading] = useState(0);
   const [imageError, setImageError] = useState<string>();
   const [model, setModel] = useState("");
+  const [role, setRole] = useState("");
+  const [roles, setRoles] = useState<AgentRole[]>([]);
   const [worktree, setWorktree] = useState(true);
   const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
@@ -70,6 +72,13 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       () => setBranches([]),
     );
   }, [projectId, git]);
+
+  useEffect(() => {
+    app.transport.call("team.roles.list", {}).then(
+      (r) => setRoles(r.roles),
+      () => setRoles([]),
+    );
+  }, []);
 
   const newBranch = git && worktree;
   const branch = typed ?? suggestBranch(prompt);
@@ -101,6 +110,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         checkout: "",
         prompt: prompt || undefined,
         model: model || undefined,
+        roleId: role || undefined,
         newBranch: newBranch ? branch : undefined,
         images: images.length ? images.map((i) => i.path) : undefined,
         // The terminal screen sets the real size.
@@ -150,6 +160,9 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       {uploading > 0 && <p class="muted" role="status">Uploading...</p>}
       {imageError && <span class="field-error">{imageError}</span>}
       <Select label="Model" value={model} options={models} onInput={setModel} />
+      {roles.length > 0 && (
+        <Select label="Role" value={role} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
+      )}
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Button variant="primary" busyLabel={starting ? "Starting..." : undefined} disabledReason={blocked} onClick={() => void start()}>

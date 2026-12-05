@@ -1,18 +1,21 @@
-// p-more: the devices, the notification settings and the way out. Update and
-// restart come with milestone 5.
+// p-more: the devices, the notification settings, the update and the way out.
 import { useContext, useState } from "preact/hooks";
 import type { Device } from "../../../../proto/ts/proto.ts";
 import { useApp } from "../../app/ctx.ts";
 import { Banner, Button, Dialog, Placeholder } from "../../controls/index.ts";
 import "../../devices/devices.css";
-import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, when, type Asked } from "../../devices/Devices.tsx";
+import { AfterRevoke, DeviceActions, DeviceDialog, useDevices, type Asked } from "../../devices/Devices.tsx";
 import { deviceName } from "../../devices/model.ts";
 import { RemoteContext, Sealed } from "../../devices/Remote.tsx";
 import { NotificationSettings } from "../../notify/Notifications.tsx";
+import { StateDot } from "../../app/bits.tsx";
+import { UpdateRow } from "./UpdateRow.tsx";
 import "./more.css";
 
+const seen = (at: string | undefined) => (at ? new Date(at).toLocaleDateString([], { day: "numeric", month: "short" }) : "never");
+
 const describe = (d: Device, self: string | undefined) =>
-  [d.id === self ? "this device" : "", d.pending ? "not verified" : d.role, d.pending ? "" : d.connected ? "now" : when(d.lastSeen)]
+  [d.id === self ? "this device" : "", d.pending ? "not verified" : d.role, d.pending ? "" : d.connected ? "now" : seen(d.lastSeen)]
     .filter(Boolean)
     .join(", ");
 
@@ -27,35 +30,58 @@ export function More(p: { onFullIde: () => void }) {
   const ask = (a: Asked) => (setPicked(undefined), setAsked(a));
 
   return (
-    <div class="phone-page">
-      <h2>Devices</h2>
+    <div class="more">
+      <h2 class="phone-section">Devices</h2>
       {error && <Banner tone="error" title={error} />}
       <AfterRevoke devs={devs} onRevoke={(d) => ask({ kind: "revoke", device: d })} />
       {!list && !error && <Placeholder>Loading...</Placeholder>}
       {list && devices.length === 0 && <Placeholder>No paired devices</Placeholder>}
       <div>
         {devices.map((d) => (
-          <button key={d.id} type="button" class="phone-row" onClick={() => setPicked(d.id)}>
-            <span class="phone-row-text">
-              <b>{deviceName(d)}</b>
-              <span class="muted">{describe(d, list?.self)}</span>
-            </span>
-            <span aria-hidden="true">›</span>
-          </button>
+          <div key={d.id}>
+            <button type="button" class="phone-row" onClick={() => setPicked(d.id)}>
+              <StateDot state={d.pending ? "waiting" : d.connected ? "finished" : "idle"} />
+              <span class="phone-row-text">
+                <b>{deviceName(d)}</b>
+                <span class="muted">{describe(d, list?.self)}</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+            {d.pending && owner && (
+              <div class="more-pad">
+                <Button variant="danger" onClick={() => ask({ kind: "revoke", device: d })}>
+                  Revoke
+                </Button>
+              </div>
+            )}
+          </div>
         ))}
       </div>
-      {owner && <Button onClick={() => setAsked({ kind: "link" })}>Pair a device</Button>}
+      {owner && (
+        <div class="more-pad">
+          <Button onClick={() => setAsked({ kind: "link" })}>Pair a device</Button>
+        </div>
+      )}
 
-      <h2>Settings</h2>
+      <h2 class="phone-section">Settings</h2>
       <div class="more-settings">
         <NotificationSettings />
       </div>
 
-      <h2>{app.machine}</h2>
-      <Button onClick={p.onFullIde}>Open the full IDE</Button>
-      <p class="muted">It is not designed for narrow screens.</p>
-      {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
-      <Sealed />
+      <h2 class="phone-section">{app.machine}</h2>
+      {owner && <UpdateRow />}
+      <button type="button" class="phone-row" onClick={p.onFullIde}>
+        <StateDot state="idle" />
+        <span class="phone-row-text">
+          <b>Open the full IDE</b>
+          <span class="muted">not designed for narrow screens</span>
+        </span>
+        <span aria-hidden="true">›</span>
+      </button>
+      <div class="more-pad">
+        {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
+        <Sealed />
+      </div>
 
       {device && (
         <Dialog key="device" title={deviceName(device)} onCancel={() => setPicked(undefined)} actions={<Button onClick={() => setPicked(undefined)}>Close</Button>}>
