@@ -9,6 +9,7 @@ import { HostError } from "../src/net/transport.ts";
 import { tokenIn } from "../src/net/socket.ts";
 import { revertText } from "../src/changes/diff.ts";
 import { replayGate } from "../src/term/replay.ts";
+import { remeasureWhenLoaded } from "../src/term/fonts.ts";
 
 const settle = (ms = 20) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -182,4 +183,27 @@ test("reverting says what is lost, and keeps what is not committed", () => {
   assert.match(added.text, /kept/);
   assert.match(revertText({ path: "n", index: "R", worktree: ".", from: "o", conflict: false }).text, /o is restored/);
   assert.equal(revertText({ path: "n", index: "?", worktree: "?", conflict: false }).action, "Delete");
+});
+
+test("a terminal is measured again once its font has loaded", async () => {
+  const set: string[] = [];
+  let family = '"Red Hat Mono", Consolas, monospace';
+  const options = {
+    fontSize: 12.5,
+    get fontFamily() {
+      return family;
+    },
+    set fontFamily(v: string) {
+      set.push((family = v));
+    },
+  };
+  let loaded = () => {};
+  const asked: string[] = [];
+  const done = remeasureWhenLoaded({ load: (f) => (asked.push(f), new Promise<void>((r) => (loaded = r))) }, options);
+  assert.deepEqual(asked, ['12.5px "Red Hat Mono", Consolas, monospace']);
+  assert.deepEqual(set, []);
+  loaded();
+  await done;
+  // xterm ignores an option set to what it already is.
+  assert.deepEqual(set, ["monospace", '"Red Hat Mono", Consolas, monospace']);
 });

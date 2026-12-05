@@ -7,6 +7,7 @@ import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import type { Terminal } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import type { HostStream } from "../net/transport.ts";
+import { remeasureWhenLoaded } from "./fonts.ts";
 import { replayGate } from "./replay.ts";
 
 export interface Held {
@@ -97,6 +98,9 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       const t: Terminal = r.terminal;
       size = { cols: t.cols, rows: t.rows };
       stream = app.transport.stream(r.stream);
+      // The box may have been measured while there was no size to compare.
+      fitNow();
+      sendSize();
       const gate = (replay = replayGate(r.replay));
       stream.onData(
         (chunk) =>
@@ -133,6 +137,14 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       });
       observer.observe(container);
       fitNow();
+      void remeasureWhenLoaded(document.fonts, term.options).then(
+        () => {
+          if (disposed || !element.isConnected) return;
+          fitNow();
+          sendSize();
+        },
+        () => {}, // the fallback font stays, and its measure is right
+      );
       fail(error);
       return () => {
         observer.disconnect();
