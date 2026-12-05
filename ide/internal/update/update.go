@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -23,6 +24,17 @@ const (
 )
 
 const maxVersions = 10
+
+// fromFile names the version that staged what is staged.
+const fromFile = "staged-from"
+
+// The window ships beside the host and is updated with it.
+func init() {
+	selfupdate.Companion = "flockdeck-app"
+	if runtime.GOOS == "windows" {
+		selfupdate.Companion += ".exe"
+	}
+}
 
 // replyFirst is how long the reply to a restart has to leave.
 var replyFirst = 300 * time.Millisecond
@@ -78,7 +90,13 @@ func New(o Options) *Updater {
 	}
 	u := &Updater{o: o, state: State{Phase: PhaseIdle}}
 	if p, ok := selfupdate.Load(o.Dir); ok {
-		u.state.Staged = p.Version
+		// Staged by another version than this one: something else has changed
+		// the program since, and applying it could move backwards.
+		if from, err := os.ReadFile(filepath.Join(o.Dir, fromFile)); err == nil && string(from) == o.Current {
+			u.state.Staged = p.Version
+		} else {
+			selfupdate.Discard(o.Dir)
+		}
 	}
 	return u
 }
@@ -198,6 +216,10 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 		return errors.New("there is no release of that version")
 	}
 	if _, err := selfupdate.StageChosen(ctx, rel, u.o.Dir); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(u.o.Dir, fromFile), []byte(u.o.Current), 0o600); err != nil {
+		selfupdate.Discard(u.o.Dir)
 		return err
 	}
 	u.set(func(s *State) { s.Staged = rel.Version })

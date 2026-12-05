@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,6 +33,8 @@ func program() string {
 	return "flockdeck"
 }
 
+func window() string { return strings.Replace(program(), "flockdeck", "flockdeck-app", 1) }
+
 func archive(t *testing.T, content string) (name string, data []byte) {
 	t.Helper()
 	var b bytes.Buffer
@@ -39,17 +42,21 @@ func archive(t *testing.T, content string) (name string, data []byte) {
 	if runtime.GOOS == "windows" {
 		ext = ".zip"
 		z := zip.NewWriter(&b)
-		w, err := z.Create(program())
-		if err != nil {
-			t.Fatal(err)
+		for name, body := range map[string]string{program(): content, window(): "new window"} {
+			w, err := z.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.Write([]byte(body))
 		}
-		w.Write([]byte(content))
 		z.Close()
 	} else {
 		g := gzip.NewWriter(&b)
 		w := tar.NewWriter(g)
-		w.WriteHeader(&tar.Header{Name: program(), Mode: 0o755, Size: int64(len(content)), Typeflag: tar.TypeReg})
-		w.Write([]byte(content))
+		for name, body := range map[string]string{program(): content, window(): "new window"} {
+			w.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg})
+			w.Write([]byte(body))
+		}
 		w.Close()
 		g.Close()
 	}
@@ -177,5 +184,41 @@ func TestInstallWaitsForIdleThenRestartsAndApplies(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "new program" {
 		t.Errorf("program %q", b)
+	}
+}
+
+func TestApplyReplacesTheWindowBesideTheHost(t *testing.T) {
+	u, exe, _, restarts := setup(t, true)
+	app := filepath.Join(filepath.Dir(exe), window())
+	if err := os.WriteFile(app, []byte("old window"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Install(context.Background(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, func() bool { return restarts.Load() == 1 })
+	if err := u.Apply(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(app); string(b) != "new window" {
+		t.Errorf("window %q", b)
+	}
+}
+
+// A staged update that something else has overtaken must not put an older
+// program back at a later restart.
+func TestAStagedUpdateOfAnotherVersionIsDropped(t *testing.T) {
+	u, _, _, restarts := setup(t, true)
+	if err := u.Install(context.Background(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, func() bool { return restarts.Load() == 1 })
+	o := u.o
+	if s := New(o).State(); s.Staged == "" {
+		t.Fatal("dropped by the version that staged it")
+	}
+	o.Current = "ide-v1.2.0"
+	if s := New(o).State(); s.Staged != "" {
+		t.Fatal("kept", s.Staged)
 	}
 }
