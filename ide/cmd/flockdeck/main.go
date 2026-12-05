@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/checks"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
@@ -134,6 +135,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer terms.CloseAll()
 	term.Register(host, terms, projects.Checkout)
 	vcs.Register(host, projects.Checkout)
+	runner, err := checks.Open(dir, host.Broadcast, logger)
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	defer runner.Close()
+	checks.Register(host, runner, projects.Checkout, devices.Record)
 	self, err := os.Executable()
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)

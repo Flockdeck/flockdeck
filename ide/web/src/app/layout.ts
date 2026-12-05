@@ -8,6 +8,7 @@ export type Tab =
   | { kind: "projects" }
   | { kind: "trees" }
   | { kind: "claude" }
+  | { kind: "review"; checkout: string }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string };
 
@@ -33,6 +34,8 @@ export function tabId(t: Tab): string {
     case "diff":
     case "compare":
       return `${t.kind}:${t.checkout}:${t.path}`;
+    case "review":
+      return `${t.kind}:${t.checkout}`;
     case "session":
     case "sessionInfo":
       return `${t.kind}:${t.sessionId}`;

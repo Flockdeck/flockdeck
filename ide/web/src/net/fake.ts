@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -46,6 +46,7 @@ export class FakeHost {
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   keys: Key[] = [];
+  checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
@@ -401,6 +402,21 @@ export class FakeHost {
       }
       case "claude.status":
         return { installed: true, version: "2.1.300", signedIn: true };
+      case "checks.get":
+        return this.checks;
+      case "checks.allow":
+        if (p.hash !== this.checks.hash) throw new HostError("conflict", "the checks file changed since it was shown");
+        this.checks = { ...this.checks, allowed: true };
+        return {};
+      case "checks.run":
+        this.checks = {
+          ...this.checks,
+          runs: this.checks.checks.map((c) => ({ projectId: p.projectId, commit: this.checks.commit, name: c.name, command: c.command, exit: 0, startedAt: "", logFile: c.name })),
+        };
+        after.push(() => this.checks.runs.forEach((r) => this.emit("check.changed", r)));
+        return {};
+      case "checks.output":
+        return { text: "ok\n", truncated: false };
       case "team.tree":
         return this.team;
       case "team.approveSpawn":

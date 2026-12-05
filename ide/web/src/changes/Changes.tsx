@@ -1,5 +1,5 @@
 // d-changes: the changed files, commit, push, pull and fetch, and the side by
-// side diff. Review is not built yet and is not shown.
+// side diff. Review opens in a tab of its own.
 import { useEffect, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
@@ -186,6 +186,9 @@ export function ChangesTool() {
           <span class="muted grow">
             {branch} {position}
           </span>
+          <Button small onClick={() => app.open({ kind: "review", checkout })}>
+            Review
+          </Button>
           <Button small disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
             Fetch
           </Button>

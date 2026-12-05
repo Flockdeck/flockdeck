@@ -24,6 +24,7 @@ import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
+import { Review } from "../review/Review.tsx";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { ClaudeSettings } from "../settings/claude/ClaudeSettings.tsx";
 import { shared } from "../trees/model.ts";
@@ -230,6 +231,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Worktrees" };
     case "claude":
       return { title: "Settings" };
+    case "review":
+      return { title: "Review" };
   }
 }
 
@@ -290,6 +293,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <Trees />;
     case "claude":
       return <ClaudeSettings />;
+    case "review":
+      return <Review key={tabId(tab)} checkout={tab.checkout} />;
   }
 }
 

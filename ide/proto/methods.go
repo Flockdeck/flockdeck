@@ -71,10 +71,10 @@ var Methods = []Method{
 	owner("vcs.conflicts", nil, nil),
 	owner("vcs.resolve", nil, nil),
 
-	watch("checks.get", nil, nil),
-	owner("checks.allow", nil, nil),
-	owner("checks.run", nil, nil),
-	watch("checks.output", nil, nil),
+	watch("checks.get", CheckoutParams{}, ChecksState{}),
+	owner("checks.allow", CheckAllowParams{}, Empty{}),
+	owner("checks.run", CheckoutParams{}, Empty{}),
+	watch("checks.output", CheckOutputParams{}, CheckOutput{}),
 
 	watch("team.tree", Empty{}, TeamState{}),
 	owner("team.results", IDParams{}, ResultList{}),

@@ -158,6 +158,7 @@ type CheckRun struct {
 	Exit      int    `json:"exit"`
 	StartedAt string `json:"startedAt"`
 	LogFile   string `json:"logFile"`
+	Running   bool   `json:"running,omitempty"` // Exit means nothing yet
 }
 
 // Device is a paired device as clients see it. Its keys stay in the host.

@@ -45,7 +45,7 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
         </>
       }
     >
-      <div>{d.text}</div>
+      <div class="confirm-text">{d.text}</div>
       {error && (
         <div class="field-error" role="alert">
           {error}

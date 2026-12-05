@@ -1,0 +1,182 @@
+package checks
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func commit(t *testing.T, dir, message string) {
+	t.Helper()
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-q", "-m", message)
+}
+
+const two = `{"checks":[{"name":"says","command":"echo hello world"},{"name":"fails","command":"exit 3"}]}`
+
+func repo(t *testing.T, file string) string {
+	t.Helper()
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	write(t, dir, File, file)
+	commit(t, dir, "one")
+	return dir
+}
+
+// finished waits until no run of the checkout is going.
+func finished(t *testing.T, r *Runner, dir string) proto.ChecksState {
+	t.Helper()
+	for range 600 {
+		r.mu.Lock()
+		busy := r.busy[dir]
+		r.mu.Unlock()
+		if !busy {
+			s, err := r.Get(context.Background(), "p", dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("checks did not finish")
+	return proto.ChecksState{}
+}
+
+func TestNothingRunsUntilTheFileIsAllowed(t *testing.T) {
+	ctx := context.Background()
+	state := t.TempDir()
+	r, err := Open(state, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	dir := repo(t, two)
+	s, err := r.Get(ctx, "p", dir)
+	if err != nil || !s.Present || s.Allowed || len(s.Checks) != 2 {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if err := r.Run(ctx, "p", dir); err == nil {
+		t.Fatal("ran before being allowed")
+	}
+	if err := r.Allow("p", dir, "other"); err == nil {
+		t.Fatal("allowed a file that was not shown")
+	}
+	if err := r.Allow("p", dir, s.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Run(ctx, "p", dir); err != nil {
+		t.Fatal(err)
+	}
+	s = finished(t, r, dir)
+	if len(s.Runs) != 2 || s.Runs[0].Exit != 0 || s.Runs[1].Exit != 3 || s.Runs[0].Running {
+		t.Fatalf("%+v", s.Runs)
+	}
+	out, err := r.Output("p", s.Runs[0].LogFile)
+	if err != nil || !strings.Contains(out.Text, "hello world") {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if _, err := r.Output("other", s.Runs[0].LogFile); err == nil {
+		t.Fatal("another project read the output")
+	}
+
+	// The allowance and the results outlive the host.
+	again, err := Open(state, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := again.Get(ctx, "p", dir); !got.Allowed || len(got.Runs) != 2 {
+		t.Fatalf("%+v", got)
+	}
+
+	// A new commit: the old results are not of it.
+	write(t, dir, "a.txt", "a")
+	commit(t, dir, "two")
+	if s, _ = r.Get(ctx, "p", dir); !s.Allowed || len(s.Runs) != 0 {
+		t.Fatalf("old results count: %+v", s)
+	}
+	// A changed file asks again.
+	write(t, dir, File, `{"checks":[{"name":"says","command":"echo other"}]}`)
+	commit(t, dir, "three")
+	if s, _ = r.Get(ctx, "p", dir); s.Allowed {
+		t.Fatal("a changed file kept its allowance")
+	}
+	if err := r.Run(ctx, "p", dir); err == nil {
+		t.Fatal("ran a changed file")
+	}
+}
+
+func TestResultsNeedACleanCheckout(t *testing.T) {
+	ctx := context.Background()
+	r, err := Open(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	// The check itself changes a tracked file.
+	dir := repo(t, `{"checks":[{"name":"edits","command":"echo changed> a.txt"}]}`)
+	write(t, dir, "a.txt", "a")
+	commit(t, dir, "two")
+	s, _ := r.Get(ctx, "p", dir)
+	if err := r.Allow("p", dir, s.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Run(ctx, "p", dir); err != nil {
+		t.Fatal(err)
+	}
+	s = finished(t, r, dir)
+	if !s.Dirty || len(s.Runs) != 1 || s.Runs[0].Exit == 0 {
+		t.Fatalf("a pass over a changed checkout counted: %+v", s)
+	}
+	if err := r.Run(ctx, "p", dir); err == nil {
+		t.Fatal("ran on a dirty checkout")
+	}
+}
+
+func TestHiddenCharactersAreRefused(t *testing.T) {
+	r, err := Open(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{
+		`{"checks":[{"name":"a","command":"echo\nrm"}]}`,
+		`{"checks":[{"name":"a","command":"echo ‮x"}]}`,
+		`{"checks":[{"name":"a","command":"x"},{"name":"a","command":"y"}]}`,
+		`not json`,
+	} {
+		s, err := r.Get(context.Background(), "p", repo(t, file))
+		if err != nil || s.Problem == "" || len(s.Checks) != 0 {
+			t.Errorf("%q gave %+v %v", file, s, err)
+		}
+	}
+}

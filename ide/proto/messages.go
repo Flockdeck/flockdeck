@@ -605,3 +605,41 @@ type SpawnAskParams struct {
 	ProjectID string `json:"projectId"`
 	Ask       bool   `json:"ask"`
 }
+
+// CheckDef is one command a project's checks file lists.
+type CheckDef struct {
+	Name    string `json:"name"`
+	Command string `json:"command"`
+}
+
+// ChecksState answers checks.get. Runs holds the latest run of each check on
+// Commit, and nothing of any other commit. Hash names the file's content, and
+// checks.allow takes it back.
+type ChecksState struct {
+	Present bool       `json:"present"`
+	Problem string     `json:"problem,omitempty"` // why the file cannot be used
+	Hash    string     `json:"hash,omitempty"`
+	Allowed bool       `json:"allowed"`
+	Commit  string     `json:"commit"`
+	Dirty   bool       `json:"dirty"`
+	Checks  []CheckDef `json:"checks"`
+	Runs    []CheckRun `json:"runs"`
+}
+
+// CheckAllowParams lets the checks file with this hash run.
+type CheckAllowParams struct {
+	CheckoutParams
+	Hash string `json:"hash"`
+}
+
+// CheckOutputParams names the log of a run.
+type CheckOutputParams struct {
+	ProjectID string `json:"projectId"`
+	LogFile   string `json:"logFile"`
+}
+
+// CheckOutput is the end of a run's log.
+type CheckOutput struct {
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
+}

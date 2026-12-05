@@ -397,3 +397,7 @@
   max-height: 40vh;
   overflow: auto;
 }
+
+.confirm-text {
+  white-space: pre-line;
+}

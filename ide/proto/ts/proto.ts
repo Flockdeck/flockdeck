@@ -87,6 +87,25 @@ export interface Change {
   conflict: boolean;
 }
 
+export interface CheckAllowParams extends CheckoutParams {
+  hash: string;
+}
+
+export interface CheckDef {
+  name: string;
+  command: string;
+}
+
+export interface CheckOutput {
+  text: string;
+  truncated: boolean;
+}
+
+export interface CheckOutputParams {
+  projectId: string;
+  logFile: string;
+}
+
 export interface CheckRun {
   projectId: string;
   commit: string;
@@ -95,6 +114,7 @@ export interface CheckRun {
   exit: number;
   startedAt: string;
   logFile: string;
+  running?: boolean;
 }
 
 export interface Checkout {
@@ -109,6 +129,17 @@ export interface Checkout {
 export interface CheckoutParams {
   projectId: string;
   checkout?: string;
+}
+
+export interface ChecksState {
+  present: boolean;
+  problem?: string;
+  hash?: string;
+  allowed: boolean;
+  commit: string;
+  dirty: boolean;
+  checks: CheckDef[];
+  runs: CheckRun[];
 }
 
 export interface ClaudeStatus {
@@ -683,10 +714,10 @@ export interface Methods {
   "vcs.merge": { params: unknown; result: unknown };
   "vcs.conflicts": { params: unknown; result: unknown };
   "vcs.resolve": { params: unknown; result: unknown };
-  "checks.get": { params: unknown; result: unknown };
-  "checks.allow": { params: unknown; result: unknown };
-  "checks.run": { params: unknown; result: unknown };
-  "checks.output": { params: unknown; result: unknown };
+  "checks.get": { params: CheckoutParams; result: ChecksState };
+  "checks.allow": { params: CheckAllowParams; result: Empty };
+  "checks.run": { params: CheckoutParams; result: Empty };
+  "checks.output": { params: CheckOutputParams; result: CheckOutput };
   "team.tree": { params: Empty; result: TeamState };
   "team.results": { params: IDParams; result: ResultList };
   "team.roles.list": { params: unknown; result: unknown };
