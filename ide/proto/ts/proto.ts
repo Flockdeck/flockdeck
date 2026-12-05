@@ -157,6 +157,16 @@ export interface CommitResult {
   commit: string;
 }
 
+export interface ConflictFile {
+  path: string;
+  ours: boolean;
+  theirs: boolean;
+}
+
+export interface ConflictList {
+  files: ConflictFile[];
+}
+
 export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
@@ -419,6 +429,11 @@ export interface RequestAnswerParams {
 
 export interface RequestList {
   requests: PendingRequest[];
+}
+
+export interface ResolveParams extends CheckoutParams {
+  path: string;
+  take?: string;
 }
 
 export interface Response {
@@ -712,8 +727,8 @@ export interface Methods {
   "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
   "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
   "vcs.merge": { params: unknown; result: unknown };
-  "vcs.conflicts": { params: unknown; result: unknown };
-  "vcs.resolve": { params: unknown; result: unknown };
+  "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
+  "vcs.resolve": { params: ResolveParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
   "checks.allow": { params: CheckAllowParams; result: Empty };
   "checks.run": { params: CheckoutParams; result: Empty };

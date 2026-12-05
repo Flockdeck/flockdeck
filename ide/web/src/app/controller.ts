@@ -474,10 +474,10 @@ export class Controller {
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
     const shut = () => {
-      if (tab.kind === "file") this.buffers.forget(fileKey(this.fileRef(tab)));
+      if (tab.kind === "file" || tab.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(tab)));
       this.setLayout(closeTab(this.state.layout, id));
     };
-    if (tab.kind === "file") {
+    if (tab.kind === "file" || tab.kind === "conflict") {
       const key = fileKey(this.fileRef(tab));
       const b = this.buffers.get(key);
       if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [key], then: shut } });

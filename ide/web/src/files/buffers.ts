@@ -111,6 +111,12 @@ export class Buffers {
     });
   }
 
+  /** Puts text made outside the editor into it. */
+  replace(key: string, text: string): void {
+    const b = this.get(key);
+    if (b?.status === "ready") this.#patch(key, { text, revision: b.revision + 1 });
+  }
+
   /** Saves, unless the disk has moved. Returns whether the text is on disk. */
   async save(key: string): Promise<boolean> {
     const b = this.get(key);

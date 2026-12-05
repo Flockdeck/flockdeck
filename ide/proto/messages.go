@@ -643,3 +643,24 @@ type CheckOutput struct {
 	Text      string `json:"text"`
 	Truncated bool   `json:"truncated"`
 }
+
+// ConflictFile is a file with an unresolved merge. Ours or Theirs is false when
+// that side deleted it.
+type ConflictFile struct {
+	Path   string `json:"path"`
+	Ours   bool   `json:"ours"`
+	Theirs bool   `json:"theirs"`
+}
+
+// ConflictList answers vcs.conflicts.
+type ConflictList struct {
+	Files []ConflictFile `json:"files"`
+}
+
+// ResolveParams marks a path resolved. Take is empty to stage the file as it
+// is, "ours", "theirs" or "delete".
+type ResolveParams struct {
+	CheckoutParams
+	Path string `json:"path"`
+	Take string `json:"take,omitempty"`
+}

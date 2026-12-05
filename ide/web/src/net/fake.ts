@@ -502,6 +502,11 @@ export class FakeHost {
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;
         return { output: "" };
+      case "vcs.conflicts":
+        return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };
+      case "vcs.resolve":
+        this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).map((c) => (c.path === p.path ? { ...c, conflict: false, index: "M", worktree: "." } : c)));
+        return {};
       case "vcs.branches":
         if (this.notGit) throw new HostError("git", "fatal: not a git repository");
         return { current: this.branch, branches: this.branches };

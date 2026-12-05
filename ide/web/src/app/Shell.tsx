@@ -24,6 +24,7 @@ import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
+import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { Review } from "../review/Review.tsx";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { ClaudeSettings } from "../settings/claude/ClaudeSettings.tsx";
@@ -229,6 +230,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Projects" };
     case "trees":
       return { title: "Worktrees" };
+    case "conflict":
+      return { title: baseOf(tab.path) + " conflict", conflict: true };
     case "claude":
       return { title: "Settings" };
     case "review":
@@ -281,6 +284,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <DiffTab key={tabId(tab)} tab={tab} />;
     case "compare":
       return <CompareTab tab={tab} />;
+    case "conflict":
+      return <ConflictTab key={tabId(tab)} tab={tab} />;
     case "session":
       return <SessionTab key={tab.sessionId} sessionId={tab.sessionId} />;
     case "sessionInfo":

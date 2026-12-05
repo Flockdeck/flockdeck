@@ -132,7 +132,7 @@ export function ChangesTool() {
                 class="change-path"
                 title={c.path}
                 aria-label={`Show diff of ${c.path}`}
-                onClick={() => app.open({ kind: "diff", path: c.path, checkout })}
+                onClick={() => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout })}
               >
                 {c.path.split("/").pop()}
               </button>
