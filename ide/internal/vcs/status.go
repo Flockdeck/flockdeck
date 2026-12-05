@@ -49,6 +49,7 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 		}
 	}
 	res.Checkout.Dirty = len(res.Changes) > 0
+	res.Merging = merging(ctx, dir)
 	return res, nil
 }
 

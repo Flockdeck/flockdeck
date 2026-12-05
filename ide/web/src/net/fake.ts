@@ -588,6 +588,8 @@ export class FakeHost {
         if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
         return { commit: "9b01e44" };
+      case "vcs.mergeAbort":
+        return {};
       case "vcs.conflicts":
         return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };
       case "vcs.resolve":

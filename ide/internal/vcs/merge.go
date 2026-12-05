@@ -10,6 +10,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/radar"
 )
 
 const maxMergeDiff = 256 << 10
@@ -90,7 +91,46 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Blocked = s.Into + " has uncommitted changes."
 		}
 	}
+	if s.Commits > 0 {
+		s.Conflicts = predicted(ctx, into, s.IntoCommit, s.Commit)
+	}
 	return s, nil
+}
+
+// predicted are the files git would leave conflicted if theirs were merged into
+// ours, found without touching a working tree. It is only a warning, so any
+// failure says nothing.
+func predicted(ctx context.Context, dir, ours, theirs string) []string {
+	common, err := gitx.CommonDir(dir)
+	if err != nil {
+		return nil
+	}
+	scratch, err := gitx.NewScratch(common)
+	if err != nil {
+		return nil
+	}
+	defer scratch.Close()
+	paths, clean, err := radar.Predict(ctx, dir, scratch, ours, theirs)
+	if err != nil || clean {
+		return nil
+	}
+	return paths
+}
+
+func merging(ctx context.Context, dir string) bool {
+	_, err := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", "MERGE_HEAD")
+	return err == nil
+}
+
+// AbortMerge puts the checkout back as it was before the merge under way.
+func AbortMerge(ctx context.Context, dir string) error {
+	if _, err := repo(ctx, dir); err != nil {
+		return err
+	}
+	if !merging(ctx, dir) {
+		return coded(proto.CodeConflict, "no merge is under way")
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", "merge", "--abort"))
 }
 
 // Merge merges commit into into's branch, if both are still where the caller

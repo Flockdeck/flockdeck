@@ -144,6 +144,16 @@ export function Trees() {
                     </Button>
                   )}
                   {!w.main && !w.prunable && (
+                    <>
+                      <Button small onClick={() => (app.setCheckout(w.path), app.open({ kind: "review", checkout: w.path }))}>
+                        Review
+                      </Button>
+                      <Button small onClick={() => (app.setCheckout(w.path), app.showTool("changes"))}>
+                        Changes
+                      </Button>
+                    </>
+                  )}
+                  {!w.main && !w.prunable && (
                     <Button small variant="danger" disabledReason={why ?? (w.kept ? `Kept: ${w.kept}` : undefined)} onClick={() => remove(w)}>
                       Remove
                     </Button>

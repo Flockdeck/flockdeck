@@ -29,6 +29,7 @@ import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab } from "../team/TeamTab.tsx";
 import { Review } from "../review/Review.tsx";
+import { reviewTitle } from "../review/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { shared } from "../trees/model.ts";
 import { UsageButton } from "../usage/Usage.tsx";
@@ -258,7 +259,7 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "team":
       return { title: "Team" };
     case "review":
-      return { title: "Review" };
+      return { title: reviewTitle(tab.checkout) };
     case "settings":
       return { title: "Settings" };
     case "log":

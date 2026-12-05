@@ -98,12 +98,26 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if strings.TrimSpace(message) == "" {
 		return res, coded(proto.CodeInvalid, "the commit message is empty")
 	}
-	st, changes, err := selected(ctx, dir, paths)
+	var st proto.StatusResult
+	var changes []proto.Change
+	var err error
+	if len(paths) == 0 && merging(ctx, dir) {
+		// A merge resolved to our side changes no file, and is committed all
+		// the same. What is staged is refused below.
+		st, err = Status(ctx, "", dir)
+	} else {
+		st, changes, err = selected(ctx, dir, paths)
+	}
 	if err != nil {
 		return res, err
 	}
 	if expectedHead != "" && expectedHead != st.Head {
 		return res, coded(proto.CodeConflict, "the branch has a new commit since the changes were listed")
+	}
+	for _, c := range st.Changes {
+		if len(paths) == 0 && c.Conflict {
+			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
+		}
 	}
 	for _, c := range changes {
 		if c.Conflict {
@@ -121,7 +135,7 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	defer os.Remove(file)
 	all := func(proto.Change, string) bool { return true }
-	if _, merr := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", "MERGE_HEAD"); merr == nil {
+	if merging(ctx, dir) {
 		// git commits a merge whole: it refuses a list of paths. So nothing
 		// staged may be left out of the list.
 		for _, c := range st.Changes {

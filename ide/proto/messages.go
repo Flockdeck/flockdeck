@@ -276,6 +276,7 @@ type StatusResult struct {
 	Checkout Checkout `json:"checkout"`
 	Head     string   `json:"head"` // commit id, empty before the first commit
 	Changes  []Change `json:"changes"`
+	Merging  bool     `json:"merging,omitempty"` // a merge is under way
 }
 
 // DiffParams asks for the diff of one path: HEAD to the working tree, or with
@@ -687,6 +688,8 @@ type MergeState struct {
 	Blocked    string `json:"blocked,omitempty"`
 	Diff       string `json:"diff"`
 	DiffCut    bool   `json:"diffCut,omitempty"`
+	// Conflicts are the files git cannot merge, found before merging.
+	Conflicts []string `json:"conflicts,omitempty"`
 }
 
 // MergeParams merges the commit the user was shown into the one shown.

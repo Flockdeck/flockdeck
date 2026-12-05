@@ -475,6 +475,7 @@ export interface MergeState {
   blocked?: string;
   diff: string;
   diffCut?: boolean;
+  conflicts?: string[];
 }
 
 export interface ModelParams {
@@ -810,6 +811,7 @@ export interface StatusResult {
   checkout: Checkout;
   head: string;
   changes: Change[];
+  merging?: boolean;
 }
 
 export interface StreamResult {
@@ -985,6 +987,7 @@ export interface Methods {
   "vcs.merge": { params: MergeParams; result: MergeResult };
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
+  "vcs.mergeAbort": { params: CheckoutParams; result: Empty };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -1112,6 +1115,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.merge": "owner",
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
+  "vcs.mergeAbort": "owner",
   "lsp.status": "watch",
   "lsp.sync": "owner",
   "lsp.close": "owner",

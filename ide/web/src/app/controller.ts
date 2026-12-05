@@ -425,7 +425,9 @@ export class Controller {
   /** Commits these changes with the message being written. */
   async commit(checked: Change[]): Promise<void> {
     const { projectId, checkout, commitMessage: message, status, gitBusy } = this.state;
-    if (!projectId || typeof status !== "object" || this.readOnly || gitBusy || !message.trim() || checked.length === 0) return;
+    if (!projectId || typeof status !== "object" || this.readOnly || gitBusy || !message.trim()) return;
+    // A merge resolved to our side changes nothing and is still committed.
+    if (checked.length === 0 && !(status.merging && status.changes.length === 0)) return;
     const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
     this.store.set({ gitBusy: "commit", gitError: undefined });
     try {

@@ -111,6 +111,34 @@ export function ChangesTool() {
             </Button>
           </Card>
         )}
+        {status.merging && (
+          <Card tone="waiting">
+            <b>Merge under way</b>
+            <span>Resolve any conflicts and commit, or abort to put {branch} back as it was.</span>
+            <Button
+              small
+              disabledReason={why}
+              onClick={() =>
+                app.store.set({
+                  dialog: {
+                    kind: "confirm",
+                    title: "Abort the merge?",
+                    text: `Puts ${branch} back as it was. Resolutions made so far are lost.`,
+                    action: "Abort merge",
+                    busy: "Aborting...",
+                    danger: true,
+                    run: async () => {
+                      await app.transport.call("vcs.mergeAbort", base);
+                      await app.refreshStatus();
+                    },
+                  },
+                })
+              }
+            >
+              Abort merge
+            </Button>
+          </Card>
+        )}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
         {changes.map((c) => (
           <div class="change" key={c.path}>
@@ -176,7 +204,7 @@ export function ChangesTool() {
           <Button
             variant="primary"
             busyLabel={busy === "commit" ? "Committing..." : undefined}
-            disabledReason={why ?? (checked.length === 0 ? "No file is checked" : !message.trim() ? "Write a commit message" : undefined)}
+            disabledReason={why ?? (checked.length === 0 && !(status.merging && changes.length === 0) ? "No file is checked" : !message.trim() ? "Write a commit message" : undefined)}
             onClick={() => void commit()}
           >
             {`Commit ${checked.length}`}

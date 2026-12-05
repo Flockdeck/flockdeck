@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { MergeState } from "../../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
+import { conflictWarning, selfMerge } from "../model.ts";
 import "../review.css";
 
 const short = (commit: string) => commit.slice(0, 7);
@@ -33,6 +34,8 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
   // Merging is the Owner's.
   if (app.watchOnly) return null;
   if (!merge) return error ? <div class="field-error">{error}</div> : <Placeholder>Loading...</Placeholder>;
+  if (selfMerge(merge)) return null;
+  const warning = conflictWarning(merge);
 
   const confirm = () => {
     const shown = merge;
@@ -45,6 +48,7 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
           `Checks: ${shown.passed ? `${shown.passed} passed on this commit` : "none for this project"}`,
           `Into: ${shown.into} at ${short(shown.intoCommit)}`,
           `Confirming from: this device, on ${app.machine}`,
+          ...(conflictWarning(shown) ? [`${conflictWarning(shown)}. The conflicts are left in the project folder to resolve.`] : []),
         ].join("\n"),
         action: "Merge",
         busy: "Merging...",
@@ -81,6 +85,11 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
           Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
         </span>
         {merge.blocked && <span>Blocked: {merge.blocked}</span>}
+        {warning && (
+          <span class="field-error" role="alert">
+            {warning}
+          </span>
+        )}
         {done && <span role="status">{done}</span>}
         {error && (
           <span class="field-error" role="alert">

@@ -121,6 +121,52 @@ func Overlaps(ctx context.Context, root string, trees []proto.Worktree) []proto.
 			out = append(out, o)
 		}
 	}
+	return mainConflicts(ctx, root, scratch, trees, out)
+}
+
+// mainConflicts adds, for each branch not yet merged, the files it cannot be
+// merged into the project folder's commit over. The comparison above sees only
+// what differs from that commit.
+func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, trees []proto.Worktree, out []proto.Overlap) []proto.Overlap {
+	at := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Main })
+	if at < 0 {
+		return out
+	}
+	main := trees[at].Path
+	base, err := gitx.ReadOnly(ctx, main, "rev-parse", "HEAD")
+	if err != nil {
+		return out
+	}
+	compared := 0
+	for _, t := range trees {
+		if t.Main || t.Prunable || t.Merged || compared == maxCompared {
+			continue
+		}
+		head, err := gitx.ReadOnly(ctx, t.Path, "rev-parse", "HEAD")
+		if err != nil {
+			continue
+		}
+		compared++
+		files, clean, err := radar.Predict(ctx, root, scratch, strings.TrimSpace(base), strings.TrimSpace(head))
+		if err != nil || clean || len(files) == 0 {
+			continue
+		}
+		i := slices.IndexFunc(out, func(o proto.Overlap) bool {
+			return o.A == t.Path && o.B == main || o.A == main && o.B == t.Path
+		})
+		if i < 0 {
+			out = append(out, proto.Overlap{A: t.Path, B: main, Files: files, Conflicts: files})
+			continue
+		}
+		for _, f := range files {
+			if !slices.Contains(out[i].Conflicts, f) {
+				out[i].Conflicts = append(out[i].Conflicts, f)
+			}
+			if !slices.Contains(out[i].Files, f) {
+				out[i].Files = append(out[i].Files, f)
+			}
+		}
+	}
 	return out
 }
 

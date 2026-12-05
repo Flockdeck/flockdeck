@@ -71,6 +71,7 @@ var Methods = []Method{
 	owner("vcs.merge", MergeParams{}, MergeResult{}),
 	owner("vcs.conflicts", CheckoutParams{}, ConflictList{}),
 	owner("vcs.resolve", ResolveParams{}, Empty{}),
+	owner("vcs.mergeAbort", CheckoutParams{}, Empty{}),
 
 	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
 	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),

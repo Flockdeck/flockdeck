@@ -90,6 +90,10 @@ func Register(srv *api.Server, resolve resolver) {
 		func(ctx context.Context, dir string, p proto.ResolveParams) (proto.Empty, error) {
 			return proto.Empty{}, Resolve(ctx, dir, p.Path, p.Take)
 		})
+	handle(srv, resolve, "vcs.mergeAbort", true, same,
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {
+			return proto.Empty{}, AbortMerge(ctx, dir)
+		})
 	handle(srv, resolve, "vcs.branches", false,
 		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
 		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
