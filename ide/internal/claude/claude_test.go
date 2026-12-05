@@ -236,6 +236,11 @@ func TestSettingsAndCommandLine(t *testing.T) {
 	if err := json.Unmarshal(b, &settings); err != nil {
 		t.Fatal(err)
 	}
+	for _, rule := range []string{`"Bash(flockdeck remote *)"`, `"PowerShell(flockdeck remote *)"`} {
+		if !strings.Contains(string(b), rule) {
+			t.Error("no deny rule", rule)
+		}
+	}
 	if len(settings.Hooks) != len(hookEvents) || settings.Hooks["Stop"][0].Hooks[0].Command != "/opt/flockdeck" {
 		t.Errorf("settings %s", b)
 	}

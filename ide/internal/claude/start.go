@@ -62,7 +62,11 @@ func (m *Manager) writeSettings(id string) error {
 			Args: []string{"hook", "--endpoint", m.o.Endpoint, "--session", id},
 		}}}}
 	}
-	b, err := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
+	b, err := json.MarshalIndent(map[string]any{
+		"hooks": hooks,
+		// A speed bump against Claude giving a device access to this machine.
+		"permissions": map[string]any{"deny": []string{"Bash(flockdeck remote *)", "PowerShell(flockdeck remote *)"}},
+	}, "", "  ")
 	if err != nil {
 		return err
 	}
