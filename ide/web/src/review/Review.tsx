@@ -1,48 +1,44 @@
-// Review of a checkout's branch: its checks and the merge gate (d-review,
-// x-checks-trust).
-import { useEffect, useState } from "preact/hooks";
-import type { CheckOutput, ChecksState } from "../../../proto/ts/proto.ts";
+// d-review: the Review tool window (checks and the merge card), the branch's
+// diff and the "Merge confirm" tab. Also x-checks-trust.
+import { useState } from "preact/hooks";
+import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
+import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
-import { runOf, status } from "./model.ts";
+import { branchFiles, checkCounts, runOf, selfMerge, status } from "./model.ts";
+import { useChecks, useMerge } from "./use.ts";
 import "./review.css";
 
-export function Review({ checkout }: { checkout: string }) {
+export function ReviewTool() {
   const app = useApp();
-  const { projectId, conn, status: git } = useAppState();
-  const [checks, setChecks] = useState<ChecksState>();
+  const { reviewCheckout: checkout, projectId } = useAppState();
+  return (
+    <>
+      <ToolHeader title="Review" />
+      <div class="tool-body">{app.project && <Checks key={projectId + checkout} checkout={checkout} />}</div>
+    </>
+  );
+}
+
+function Checks({ checkout }: { checkout: string }) {
+  const app = useApp();
+  const { projectId } = useAppState();
+  const { value: checks, error, setError, again } = useChecks(checkout);
   const [shown, setShown] = useState<{ name: string; output: CheckOutput }>();
-  const [error, setError] = useState<string>();
   const why = app.readOnly ? "Not available while read only" : undefined;
   const at = { projectId: projectId!, checkout };
 
-  const read = async () => {
-    try {
-      setChecks(await app.transport.call("checks.get", at));
-      setError(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  useEffect(() => {
-    if (conn.status !== "connected") return;
-    void read();
-    return app.transport.on("check.changed", (r) => r.projectId === projectId && void read());
-    // git status is read again after a commit, which makes earlier results old.
-  }, [projectId, conn.status, git]);
-
-  if (!checks) return error ? <div class="page field-error">{error}</div> : <Loading text="Loading checks..." />;
+  if (!checks) return error ? <div class="review-pad field-error">{error}</div> : <Loading text="Loading checks..." />;
 
   const run = async () => {
     setError(undefined);
     try {
       await app.transport.call("checks.run", at);
+      await again();
     } catch (e) {
       setError((e as Error).message);
     }
-    await read();
   };
 
   const allow = () =>
@@ -70,21 +66,19 @@ export function Review({ checkout }: { checkout: string }) {
 
   const running = checks.runs.some((r) => r.running);
   return (
-    <div class="review">
-      <div class="page review-checks">
-      <h2 class="page-title">Checks</h2>
-      <span class="muted">On commit {checks.commit.slice(0, 7)}</span>
+    <div class="review-pad">
+      <h3 class="review-heading">Checks</h3>
       {checks.problem && <div class="field-error">{checks.problem}</div>}
       {!checks.problem && checks.checks.length === 0 && <Placeholder>No checks for this project</Placeholder>}
       {checks.checks.map((c) => {
         const r = runOf(checks, c.name);
         const s = status(r);
         return (
-          <div class="check-row" key={c.name}>
+          <div class="check-row" key={c.name} title={c.command}>
             <span class={`check-dot is-${s.replace(" ", "-")}`} aria-hidden="true" />
             <span class="grow">
-              <b>{c.name}</b>, {s}
-              <div class="muted check-command">{c.command}</div>
+              {c.name}
+              {s === "passed" ? <span class="sr">, passed</span> : `, ${s}`}
             </span>
             {r && !r.running && (
               <Button small variant="link" onClick={() => void open(c.name, r.logFile)}>
@@ -97,14 +91,16 @@ export function Review({ checkout }: { checkout: string }) {
       {checks.checks.length > 0 && (
         <div class="actions">
           <Button
+            small
             disabledReason={why ?? (running ? "Running" : checks.dirty ? "Commit the changes first: a result counts for a commit" : undefined)}
             onClick={() => (checks.allowed ? void run() : allow())}
           >
             Run checks
           </Button>
-          {checks.dirty && <span class="muted">There are uncommitted changes.</span>}
+          <span class="muted">on {checks.commit.slice(0, 7)}</span>
         </div>
       )}
+      {checks.dirty && <span class="muted">There are uncommitted changes.</span>}
       {error && (
         <div class="field-error" role="alert">
           {error}
@@ -117,10 +113,83 @@ export function Review({ checkout }: { checkout: string }) {
           <pre class="output">{shown.output.text || "No output."}</pre>
         </>
       )}
+      <MergeCard checkout={checkout} />
+    </div>
+  );
+}
+
+/** The branch against what it merges into. */
+export function BranchDiff({ checkout }: { checkout: string }) {
+  const app = useApp();
+  const { tool } = useAppState();
+  const { value: merge, error } = useMerge(checkout);
+  if (app.watchOnly) return <Placeholder>This device can only watch</Placeholder>;
+  if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
+  const files = branchFiles(merge.diff ?? "");
+  return (
+    <div class="diff">
+      {tool !== "review" && (
+        <div class="crumbs">
+          <span class="grow" />
+          <Button small variant="link" onClick={() => app.showReview(checkout)}>
+            Show checks
+          </Button>
+        </div>
+      )}
+      <div class="diff-rows">
+        {selfMerge(merge) ? (
+          <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>
+        ) : (
+          files.length === 0 && !merge.diffCut && <Placeholder>No differences from {merge.into}</Placeholder>
+        )}
+        {!selfMerge(merge) &&
+          files.map((f) => (
+            <section key={f.path}>
+              {f.path && <div class="diff-hunk">{f.path}</div>}
+              {f.lines.map((l, i) =>
+                l ? (
+                  <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`} key={i}>
+                    <span class="diff-num">{l.line}</span>
+                    <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>
+                    <span class="diff-text">{l.text}</span>
+                  </div>
+                ) : (
+                  <div class="branch-gap" key={i} />
+                ),
+              )}
+            </section>
+          ))}
+        {merge.diffCut && <Placeholder>The diff is too large to show.</Placeholder>}
       </div>
-      <div class="page review-merge">
-        <MergeCard checkout={checkout} withDiff />
-      </div>
+    </div>
+  );
+}
+
+export function MergeTab({ checkout }: { checkout: string }) {
+  const app = useApp();
+  const { value: merge, error } = useMerge(checkout);
+  const { value: checks } = useChecks(checkout);
+  if (app.watchOnly) return <Placeholder>Only an Owner device can merge</Placeholder>;
+  if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
+  if (selfMerge(merge)) return <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>;
+  return (
+    <div class="page">
+      <h2 class="page-title">
+        Merge {merge.branch || "HEAD"} into {merge.into || "HEAD"}
+      </h2>
+      <dl class="merge-facts">
+        <dt>Commits</dt>
+        <dd>{merge.commits}</dd>
+        <dt>Files</dt>
+        <dd>
+          {merge.files}, +{merge.added} −{merge.removed}
+        </dd>
+        <dt>Checks</dt>
+        <dd>{checks ? checkCounts(checks) : "..."}</dd>
+        <dt>Confirmed by</dt>
+        <dd>you, at {import.meta.env?.VITE_RELAY ? "this device" : "this computer"}</dd>
+      </dl>
+      <p class="muted">You are asked again at the moment of merging, with the exact commit shown.</p>
     </div>
   );
 }

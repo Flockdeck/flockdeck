@@ -209,7 +209,7 @@ export function ChangesTool() {
           >
             {`Commit ${checked.length}`}
           </Button>
-          <Button onClick={() => app.open({ kind: "review", checkout })}>Review</Button>
+          <Button onClick={() => app.showReview(checkout)}>Review</Button>
         </div>
       </div>
       <div class="tool-foot changes-git">

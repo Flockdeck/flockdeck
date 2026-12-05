@@ -8,6 +8,7 @@ import { tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/CodeEditor.tsx";
 import { Compare } from "../editor/Compare.tsx";
+import { changedLines } from "../editor/changed.ts";
 import type { Intelligence } from "../editor/lsp/extension.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
@@ -117,11 +118,31 @@ export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
   };
 }
 
+function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {
+  const app = useApp();
+  const { projectId, status, conn } = useAppState();
+  const [lines, setLines] = useState<number[]>([]);
+  useEffect(() => {
+    if (conn.status !== "connected") return;
+    let current = true;
+    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false }).then(
+      (r) => current && setLines(r.binary ? [] : changedLines(r.diff)),
+      // Not a git folder: nothing is marked.
+      () => current && setLines([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [tab.path, tab.checkout, status, conn.status, revision]);
+  return lines;
+}
+
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const [symbol, setSymbol] = useState("");
+  const changed = useChangedLines(tab, buffer?.revision);
   const reload = () => {
     app.buffers.forget(key);
     void app.buffers.open(app.fileRef(tab));
@@ -167,6 +188,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           line={tab.line}
           col={tab.col}
           diagnostics={problems}
+          changed={changed}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
           onSymbol={setSymbol}
           onChange={(text) => app.buffers.edit(key, text)}

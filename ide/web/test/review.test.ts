@@ -1,7 +1,8 @@
+import { changedLines } from "../src/editor/changed.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRun } from "../../proto/ts/proto.ts";
-import { status } from "../src/review/model.ts";
+import { branchFiles, checkCounts, status } from "../src/review/model.ts";
 
 const run = (patch: Partial<CheckRun> = {}): CheckRun => ({ projectId: "p", commit: "c", name: "a", command: "x", exit: 0, startedAt: "", logFile: "a", ...patch });
 
@@ -10,4 +11,20 @@ test("what became of a check", () => {
   assert.equal(status(run({ running: true })), "running");
   assert.equal(status(run()), "passed");
   assert.equal(status(run({ exit: -1 })), "failed");
+});
+
+test("a branch diff reads file by file with new line numbers", () => {
+  const files = branchFiles("diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -2,2 +2,2 @@\n a\n-b\n+c\n@@ -9 +9 @@\n+d\ndiff --git a/y b/y\n@@ -1 +1 @@\n-z\n");
+  assert.deepEqual(files.map((f) => f.path), ["x.ts", "y"]);
+  assert.deepEqual(files[0]!.lines.map((l) => l && `${l.line}${l.sign}${l.text}`), ["2 a", "3-b", "3+c", null, "9+d"]);
+  assert.deepEqual(files[1]!.lines.map((l) => l && `${l.line}${l.sign}${l.text}`), ["1-z"]);
+});
+
+test("checks are counted by what became of them", () => {
+  const s = { present: true, allowed: true, commit: "c", dirty: false, checks: [{ name: "a", command: "x" }, { name: "b", command: "y" }], runs: [run(), run({ name: "b", running: true })] };
+  assert.equal(checkCounts(s), "1 passed, 1 running");
+});
+
+test("the lines a diff added are the ones marked", () => {
+  assert.deepEqual(changedLines("@@ -1,3 +1,4 @@\n a\n-b\n+B\n+c\n d\n"), [2, 3]);
 });

@@ -14,7 +14,7 @@ import {
   widthClass, type Layout, type Tab, type Width,
 } from "./layout.ts";
 
-export type Tool = "files" | "sessions" | "needs" | "changes" | "team";
+export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
 
 export interface Toast {
   title: string;
@@ -46,6 +46,8 @@ export interface State {
   layout: Layout;
   width: Width;
   tool: Tool | undefined;
+  /** The checkout the Review tool window is about. */
+  reviewCheckout: string;
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
@@ -125,7 +127,7 @@ export class Controller {
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "",
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       tool: width === "narrow" || width === "phone" ? undefined : "files",
-      toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
+      reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
       dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
@@ -652,6 +654,20 @@ export class Controller {
   showTeam(): void {
     this.showTool("team", false);
     this.open({ kind: "team" });
+  }
+
+  /** d-review: checks in the tool window, the branch's diff, and the merge beside it. */
+  showReview(checkout: string): void {
+    this.store.set({ reviewCheckout: checkout });
+    const merge: Tab = { kind: "merge", checkout };
+    if (!find(this.state.layout, tabId(merge))) {
+      this.open(merge);
+      this.open({ kind: "review", checkout });
+      // Beside the diff, where there is room for another group.
+      if (this.state.layout.groups.length < groupsAllowed(this.state.width)) this.split(tabId(merge));
+    }
+    this.open({ kind: "review", checkout });
+    this.showTool("review", false);
   }
 
   showTool(tool: Tool, toggle = true): void {

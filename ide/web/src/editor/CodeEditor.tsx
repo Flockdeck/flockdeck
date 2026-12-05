@@ -18,6 +18,7 @@ import { python } from "@codemirror/lang-python";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
 import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { indentOf } from "./indent.ts";
+import { changedField, setChanged } from "./changed.ts";
 
 export function language(path: string): Extension {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -43,6 +44,8 @@ const highlight = HighlightStyle.define([
 
 const theme = EditorView.theme(
   {
+    // Before the active line, which draws over it.
+    ".cm-changed": { backgroundColor: "var(--add)", boxShadow: "inset 3px 0 0 var(--bl)" },
     "&": { height: "100%", backgroundColor: "var(--ed)", color: "var(--code)", fontSize: "var(--fs-code)" },
     ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "var(--lh-code)" },
     ".cm-gutters": { backgroundColor: "var(--ed)", color: "var(--mu)", border: "none" },
@@ -75,6 +78,8 @@ export interface CodeEditorProps {
   col?: number | undefined;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
+  /** Lines that differ from the last commit. */
+  changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
   /** The function or type the cursor is in. */
   onSymbol?: (name: string) => void;
@@ -93,6 +98,7 @@ function create(box: Box): EditorState {
       // Keep the file's line endings.
       EditorState.lineSeparator.of(p.text.includes("\r\n") ? "\r\n" : "\n"),
       lineNumbers(),
+      changedField,
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
@@ -153,6 +159,10 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     view.current!.dispatch({ effects: setDiagnostics.of(props.diagnostics ?? []) });
   }, [props.id, props.diagnostics, props.revision]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: setChanged.of(props.changed ?? []) });
+  }, [props.id, props.changed, props.revision]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });

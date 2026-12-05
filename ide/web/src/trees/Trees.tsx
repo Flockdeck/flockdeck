@@ -151,7 +151,7 @@ export function Trees() {
                   )}
                   {!w.main && !w.prunable && (
                     <>
-                      <Button small onClick={() => (app.setCheckout(w.path), app.open({ kind: "review", checkout: w.path }))}>
+                      <Button small onClick={() => (app.setCheckout(w.path), app.showReview(w.path))}>
                         Review
                       </Button>
                       <Button small onClick={() => (app.setCheckout(w.path), app.showTool("changes"))}>

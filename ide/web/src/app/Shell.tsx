@@ -28,7 +28,7 @@ import { waiting } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
-import { Review } from "../review/Review.tsx";
+import { BranchDiff, MergeTab, ReviewTool } from "../review/Review.tsx";
 import { reviewTitle } from "../review/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { shared } from "../trees/model.ts";
@@ -171,7 +171,7 @@ function Stripe() {
         active={tool === "sessions" || tool === "needs"}
         onClick={() => app.showTool("sessions")}
       />
-      <StripeButton icon="changes" name="Changes" shortcut={keys("changes")} active={tool === "changes"} onClick={() => app.showTool("changes")} />
+      <StripeButton icon="changes" name="Changes" shortcut={keys("changes")} active={tool === "changes" || tool === "review"} onClick={() => app.showTool("changes")} />
       <StripeButton icon="trees" name="Worktrees" shortcut={keys("worktrees")} active={front === "trees"} onClick={() => app.open({ kind: "trees" })} />
       <StripeButton icon="team" name="Team" shortcut={keys("team")} active={front === "team" || tool === "team"} onClick={() => app.showTeam()} />
       <span class="grow" />
@@ -202,7 +202,7 @@ function ToolWindow() {
     };
   }, [narrow, tool]);
   if (!tool) return null;
-  const auto = width === "medium" ? 220 : tool === "changes" ? 300 : tool === "sessions" ? 320 : 262;
+  const auto = width === "medium" ? 220 : tool === "changes" || tool === "review" ? 300 : tool === "sessions" ? 320 : 262;
   const px = toolWidth ?? auto;
   return (
     <>
@@ -211,6 +211,7 @@ function ToolWindow() {
         {tool === "sessions" && <SessionsTool />}
         {tool === "needs" && <NeedsYou />}
         {tool === "changes" && <ChangesTool />}
+        {tool === "review" && <ReviewTool />}
         {tool === "team" && <TeamTool />}
       </aside>
       {!narrow && (
@@ -260,6 +261,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "Team graph" };
     case "review":
       return { title: reviewTitle(tab.checkout) };
+    case "merge":
+      return { title: "Merge confirm" };
     case "settings":
       return { title: "Settings" };
     case "log":
@@ -331,7 +334,9 @@ function TabBody({ tab }: { tab: Tab }) {
     case "team":
       return <TeamTab />;
     case "review":
-      return <Review key={tabId(tab)} checkout={tab.checkout} />;
+      return <BranchDiff key={tabId(tab)} checkout={tab.checkout} />;
+    case "merge":
+      return <MergeTab key={tabId(tab)} checkout={tab.checkout} />;
     case "settings":
       return <SettingsTab />;
     case "log":

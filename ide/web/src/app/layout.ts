@@ -11,6 +11,7 @@ export type Tab =
   | { kind: "trees" }
   | { kind: "team" }
   | { kind: "review"; checkout: string }
+  | { kind: "merge"; checkout: string }
   | { kind: "settings" }
   | { kind: "log" }
   | { kind: "diff"; path: string; checkout: string }
@@ -41,6 +42,7 @@ export function tabId(t: Tab): string {
     case "conflict":
       return `${t.kind}:${t.checkout}:${t.path}`;
     case "review":
+    case "merge":
       return `${t.kind}:${t.checkout}`;
     case "session":
     case "sessionInfo":

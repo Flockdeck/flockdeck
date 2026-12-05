@@ -1,35 +1,20 @@
 // The merge card and its confirmation (d-review, x-merge, p-review). The host
 // says whether the branch may be merged, and merges only the commits shown.
-import { useEffect, useState } from "preact/hooks";
-import type { MergeState } from "../../../../proto/ts/proto.ts";
+import { useState } from "preact/hooks";
 import { Button, Card, Placeholder } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { conflictWarning, selfMerge } from "../model.ts";
+import { useMerge } from "../use.ts";
 import "../review.css";
 
 const short = (commit: string) => commit.slice(0, 7);
 
-export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?: boolean }) {
+export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { projectId, conn, status } = useAppState();
-  const [merge, setMerge] = useState<MergeState>();
-  const [error, setError] = useState<string>();
+  const { projectId } = useAppState();
+  const { value: merge, error, setError, again: read } = useMerge(checkout);
   const [done, setDone] = useState<string>();
   const at = { projectId: projectId!, checkout };
-
-  const read = async () => {
-    try {
-      setMerge(await app.transport.call("vcs.mergePreview", at));
-      setError(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly) return;
-    void read();
-    return app.transport.on("check.changed", (r) => r.projectId === projectId && void read());
-  }, [projectId, checkout, conn.status, status]);
 
   // Merging is the Owner's.
   if (app.watchOnly) return null;
@@ -82,12 +67,13 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
     <>
       <Card>
         <div class="merge-card">
-        <b>
-          Merge {merge.branch || "HEAD"} into {merge.into || "HEAD"}
-        </b>
-        <span class="muted">
-          Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
-        </span>
+        <b>Merge into {merge.into || "HEAD"}</b>
+        {/* The desk has these in the Merge confirm tab. */}
+        {app.state.width === "phone" && (
+          <span class="muted">
+            Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
+          </span>
+        )}
         {merge.blocked && <span>Blocked: {merge.blocked}</span>}
         {warning && (
           <span class="field-error" role="alert">
@@ -105,11 +91,9 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
             Approve merge
           </Button>
         </div>
-        <span class="muted">You are asked again at the moment of merging, with the exact commit shown.</span>
+        {app.state.width === "phone" && <span class="muted">You are asked again at the moment of merging, with the exact commit shown.</span>}
         </div>
       </Card>
-      {withDiff && merge.diff && <pre class="review-diff">{merge.diff}</pre>}
-      {withDiff && merge.diffCut && <span class="muted">The diff is too large to show.</span>}
     </>
   );
 }

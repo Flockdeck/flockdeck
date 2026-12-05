@@ -31,13 +31,6 @@
   border-color: var(--bl);
 }
 
-.review-diff {
-  margin: 0;
-  overflow: auto;
-  font-family: var(--mono);
-  font-size: var(--fs-code);
-}
-
 .merge-card {
   display: flex;
   flex-direction: column;
@@ -45,20 +38,52 @@
   gap: 6px;
 }
 
-.review {
+.review-pad {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  min-height: 0;
-  overflow: auto;
+  flex-direction: column;
+  gap: var(--s-8);
+  padding: var(--s-8) 10px;
 }
 
-.review-checks {
-  flex: 0 1 340px;
-  border-right: 1px solid var(--ln);
-  background: var(--bg);
+.review-heading {
+  margin: 0;
+  color: var(--mu);
+  font-size: var(--fs-2);
 }
 
-.review-merge {
-  flex: 1 1 420px;
+.branch-line {
+  display: grid;
+  grid-template-columns: 48px 14px minmax(0, 1fr);
+  border-left: 3px solid transparent;
+}
+
+.branch-line.is-added {
+  border-left-color: var(--bl);
+}
+
+.branch-line .diff-text {
+  white-space: pre-wrap;
+}
+
+.branch-gap {
+  height: 1px;
+  margin: var(--s-8) 0;
+  background: var(--ln);
+}
+
+.merge-facts {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  margin: 0;
+}
+
+.merge-facts dt,
+.merge-facts dd {
+  margin: 0;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--ln);
+}
+
+.merge-facts dt {
+  color: var(--mu);
 }
