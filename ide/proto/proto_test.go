@@ -94,7 +94,7 @@ func TestMethodTable(t *testing.T) {
 	watch := map[string]bool{
 		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.search": true, "files.names": true,
 		"term.attach": true, "term.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
-		"checks.get": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
+		"checks.get": true, "lsp.status": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
 	}
 	seen := map[string]bool{}
 	for _, m := range proto.Methods {

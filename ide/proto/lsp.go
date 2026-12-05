@@ -1,0 +1,164 @@
+package proto
+
+// Code intelligence from the language servers the host runs. Lines and
+// characters count from 0, and characters are UTF-16 code units, as both
+// language servers and the editor count them. Paths are relative to the
+// checkout.
+
+// MaxLSPText is the largest file whose contents are sent to a language server.
+const MaxLSPText = 384 << 10
+
+// LSPState is what one language server of a checkout is doing.
+type LSPState string
+
+// Language server states. "stopped" is a server that idled out and starts
+// again when it is next needed; "failed" stays until it is restarted.
+const (
+	LSPMissing  LSPState = "missing"
+	LSPStarting LSPState = "starting"
+	LSPRunning  LSPState = "running"
+	LSPStopped  LSPState = "stopped"
+	LSPFailed   LSPState = "failed"
+)
+
+// LSPServer is one language's server for a checkout.
+type LSPServer struct {
+	CheckoutParams
+	Language string   `json:"language"` // "go" or "typescript"
+	State    LSPState `json:"state"`
+	Server   string   `json:"server"`            // the program's name
+	Message  string   `json:"message,omitempty"` // why it is missing or failed
+}
+
+// LSPPosition is a place in a file.
+type LSPPosition struct {
+	Line      int `json:"line"`
+	Character int `json:"character"`
+}
+
+// LSPRange is a stretch of a file.
+type LSPRange struct {
+	Start LSPPosition `json:"start"`
+	End   LSPPosition `json:"end"`
+}
+
+// LSPDiagnostic is one problem. Severity is 1 error, 2 warning, 3
+// information, 4 hint.
+type LSPDiagnostic struct {
+	Range    LSPRange `json:"range"`
+	Severity int      `json:"severity"`
+	Message  string   `json:"message"`
+	Source   string   `json:"source,omitempty"`
+}
+
+// LSPFileDiagnostics are all of one file's problems; none clears them.
+type LSPFileDiagnostics struct {
+	CheckoutParams
+	Language    string          `json:"language"`
+	Path        string          `json:"path"`
+	Diagnostics []LSPDiagnostic `json:"diagnostics"`
+}
+
+// LSPStatusResult is the checkout's servers and the problems they last
+// reported. It starts nothing.
+type LSPStatusResult struct {
+	Servers []LSPServer          `json:"servers"`
+	Files   []LSPFileDiagnostics `json:"files"`
+}
+
+// LSPSyncParams gives the host the editor's text of an open file, at most
+// MaxLSPText bytes. It opens the file or replaces its text, and starts the
+// language's server.
+type LSPSyncParams struct {
+	PathParams
+	Text string `json:"text"`
+}
+
+// LSPSyncResult is the server that has the file, or an empty Language for a
+// file no server reads.
+type LSPSyncResult struct {
+	Server LSPServer `json:"server"`
+}
+
+// LSPPositionParams asks about a place in a file that was synced.
+type LSPPositionParams struct {
+	PathParams
+	LSPPosition
+}
+
+// LSPHover is what is known about a place. Text is empty for nothing.
+type LSPHover struct {
+	Text  string    `json:"text"`
+	Range *LSPRange `json:"range,omitempty"`
+}
+
+// LSPLocation is a place a server pointed at. External means it is outside the
+// checkout: Path is then absolute and the file cannot be opened here.
+type LSPLocation struct {
+	Path     string   `json:"path"`
+	External bool     `json:"external"`
+	Range    LSPRange `json:"range"`
+	Preview  string   `json:"preview"` // the line, empty when External
+}
+
+// LSPLocations is the answer to definition and references.
+type LSPLocations struct {
+	Locations []LSPLocation `json:"locations"`
+	Truncated bool          `json:"truncated"`
+}
+
+// LSPRangeParams asks about a stretch of a synced file.
+type LSPRangeParams struct {
+	PathParams
+	Range LSPRange `json:"range"`
+}
+
+// LSPTextEdit replaces a range with NewText.
+type LSPTextEdit struct {
+	Range   LSPRange `json:"range"`
+	NewText string   `json:"newText"`
+}
+
+// LSPFileEdit is the edits to one file. The client applies them to its buffer;
+// the host writes nothing.
+type LSPFileEdit struct {
+	Path  string        `json:"path"`
+	Edits []LSPTextEdit `json:"edits"`
+}
+
+// LSPAction is one quick fix.
+type LSPAction struct {
+	Title string        `json:"title"`
+	Files []LSPFileEdit `json:"files"`
+}
+
+// LSPActions are the quick fixes for a range.
+type LSPActions struct {
+	Actions []LSPAction `json:"actions"`
+}
+
+// LSPSymbolsParams searches the checkout's symbols.
+type LSPSymbolsParams struct {
+	CheckoutParams
+	Query string `json:"query"`
+}
+
+// LSPSymbol is one named thing in the code.
+type LSPSymbol struct {
+	Name      string      `json:"name"`
+	Kind      string      `json:"kind"`
+	Container string      `json:"container,omitempty"`
+	Location  LSPLocation `json:"location"`
+}
+
+// LSPSymbols is the answer to a symbol search.
+type LSPSymbols struct {
+	Symbols   []LSPSymbol `json:"symbols"`
+	Truncated bool        `json:"truncated"`
+}
+
+// LSPRestartParams restarts a language's server, also one that failed.
+type LSPRestartParams struct {
+	CheckoutParams
+	Language string `json:"language"`
+}

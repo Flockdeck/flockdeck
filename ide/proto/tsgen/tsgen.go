@@ -30,7 +30,7 @@ func Generate() ([]byte, error) {
 		{"FrameReset", int(proto.FrameReset)},
 		{"HeaderSize", proto.HeaderSize}, {"MaxData", proto.MaxData},
 		{"MaxControl", proto.MaxControl}, {"StreamWindow", proto.StreamWindow},
-		{"MaxFileSize", proto.MaxFileSize}, {"MaxImageSize", proto.MaxImageSize},
+		{"MaxFileSize", proto.MaxFileSize}, {"MaxLSPText", proto.MaxLSPText}, {"MaxImageSize", proto.MaxImageSize},
 		{"MaxSearchResults", proto.MaxSearchResults}, {"TermReplaySize", proto.TermReplaySize},
 	}
 	for _, c := range consts {

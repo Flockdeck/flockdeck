@@ -1,0 +1,116 @@
+package lsp
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// language is one language server the host knows how to run.
+type language struct {
+	name    string
+	command string
+	args    []string
+	install string            // how to get it, said when it is missing
+	ids     map[string]string // file extension to LSP language id
+	markers []string          // files at the root that mean the language is used
+}
+
+var languages = []*language{
+	{
+		name: "go", command: "gopls",
+		install: "go install golang.org/x/tools/gopls@latest",
+		ids:     map[string]string{".go": "go"},
+		markers: []string{"go.mod", "go.work"},
+	},
+	{
+		name: "typescript", command: "typescript-language-server", args: []string{"--stdio"},
+		install: "npm install -g typescript-language-server typescript@5",
+		ids: map[string]string{
+			".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "typescriptreact",
+			".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascriptreact",
+		},
+		markers: []string{"tsconfig.json", "jsconfig.json", "package.json"},
+	},
+}
+
+func languageOf(path string) *language {
+	ext := strings.ToLower(filepath.Ext(path))
+	for _, l := range languages {
+		if _, ok := l.ids[ext]; ok {
+			return l
+		}
+	}
+	return nil
+}
+
+func languageNamed(name string) *language {
+	for _, l := range languages {
+		if l.name == name {
+			return l
+		}
+	}
+	return nil
+}
+
+func (l *language) id(path string) string { return l.ids[strings.ToLower(filepath.Ext(path))] }
+
+// find returns the server's program: from PATH, and for gopls also from Go's
+// own bin folder, which is often not on PATH. A program inside the checkout is
+// refused, so that opening a file never runs one the repository brought.
+func find(l *language, checkout string) (string, bool) {
+	candidates := []string{}
+	if p, err := exec.LookPath(l.command); err == nil {
+		candidates = append(candidates, p)
+	}
+	if l.name == "go" {
+		dirs := []string{os.Getenv("GOBIN")}
+		for _, p := range filepath.SplitList(os.Getenv("GOPATH")) {
+			dirs = append(dirs, filepath.Join(p, "bin"))
+		}
+		if home, err := os.UserHomeDir(); err == nil {
+			dirs = append(dirs, filepath.Join(home, "go", "bin"))
+		}
+		for _, d := range dirs {
+			if !filepath.IsAbs(d) {
+				continue
+			}
+			if p, err := exec.LookPath(filepath.Join(d, l.command)); err == nil {
+				candidates = append(candidates, p)
+			}
+		}
+	}
+	for _, p := range candidates {
+		if filepath.IsAbs(p) && !inside(checkout, p) {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+func inside(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+// tsserver is the TypeScript that was installed beside the language server.
+// Without it the server takes the project's own node_modules, which runs code
+// the repository brought.
+func tsserver(program string) string {
+	dir := filepath.Dir(program)
+	if real, err := filepath.EvalSymlinks(program); err == nil {
+		program = real
+	}
+	for _, p := range []string{
+		filepath.Join(dir, "node_modules", "typescript", "lib"),              // npm -g on Windows
+		filepath.Join(dir, "..", "lib", "node_modules", "typescript", "lib"), // npm -g elsewhere
+		filepath.Join(dir, "..", "typescript", "lib"),                        // node_modules/.bin
+		filepath.Join(filepath.Dir(program), "..", "..", "typescript", "lib"),
+	} {
+		if _, err := os.Stat(filepath.Join(p, "tsserver.js")); err == nil {
+			return filepath.Clean(p)
+		}
+	}
+	return ""
+}

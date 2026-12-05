@@ -1,0 +1,208 @@
+package lsp
+
+import (
+	"encoding/json"
+	"path/filepath"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// The parts of the Language Server Protocol that are used.
+
+const (
+	maxDiagnostics = 200
+	maxDiagMessage = 1000
+)
+
+type rawDiagnostic struct {
+	Range    proto.LSPRange  `json:"range"`
+	Severity int             `json:"severity,omitempty"`
+	Code     json.RawMessage `json:"code,omitempty"`
+	Source   string          `json:"source,omitempty"`
+	Message  string          `json:"message"`
+	Data     json.RawMessage `json:"data,omitempty"`
+}
+
+type location struct {
+	URI   string         `json:"uri"`
+	Range proto.LSPRange `json:"range"`
+	// A LocationLink instead.
+	TargetURI   string         `json:"targetUri"`
+	TargetRange proto.LSPRange `json:"targetSelectionRange"`
+}
+
+type workspaceEdit struct {
+	Changes         map[string][]proto.LSPTextEdit `json:"changes"`
+	DocumentChanges []struct {
+		Kind         string `json:"kind"` // a file operation when set
+		TextDocument struct {
+			URI string `json:"uri"`
+		} `json:"textDocument"`
+		Edits []proto.LSPTextEdit `json:"edits"`
+	} `json:"documentChanges"`
+}
+
+func (s *server) uri(path string) string {
+	return toURI(filepath.Join(s.dir, filepath.FromSlash(path)))
+}
+
+func (s *server) folders() []any {
+	return []any{map[string]any{"uri": toURI(s.dir), "name": filepath.Base(s.dir)}}
+}
+
+func initParams(s *server, program string) any {
+	options := map[string]any{}
+	if s.lang.name == "typescript" {
+		options["disableAutomaticTypingAcquisition"] = true
+		if lib := tsserver(program); lib != "" {
+			options["tsserver"] = map[string]any{"path": lib}
+		}
+	}
+	return map[string]any{
+		"processId":             nil,
+		"rootUri":               toURI(s.dir),
+		"workspaceFolders":      s.folders(),
+		"initializationOptions": options,
+		"capabilities": map[string]any{
+			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
+			"textDocument": map[string]any{
+				"synchronization":    map[string]any{},
+				"publishDiagnostics": map[string]any{},
+				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
+				"definition":         map[string]any{},
+				"references":         map[string]any{},
+				"codeAction": map[string]any{
+					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}},
+					"resolveSupport":           map[string]any{"properties": []string{"edit"}},
+					"dataSupport":              true,
+				},
+			},
+			"workspace": map[string]any{
+				"configuration":         true,
+				"workspaceFolders":      true,
+				"didChangeWatchedFiles": map[string]any{"dynamicRegistration": true},
+				"workspaceEdit":         map[string]any{"documentChanges": true},
+				"symbol":                map[string]any{},
+			},
+		},
+	}
+}
+
+// onCall answers a server. It is never let change a file.
+func (s *server) onCall(method string, params json.RawMessage) (any, *rpcError) {
+	switch method {
+	case "workspace/configuration":
+		var p struct {
+			Items []any `json:"items"`
+		}
+		_ = json.Unmarshal(params, &p)
+		return make([]any, min(len(p.Items), 100)), nil
+	case "workspace/workspaceFolders":
+		return s.folders(), nil
+	case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":
+		return nil, nil
+	case "workspace/applyEdit":
+		return map[string]any{"applied": false}, nil
+	}
+	return nil, &rpcError{Code: -32601, Message: "not supported"}
+}
+
+func (m *Manager) onNotify(s *server, gen int, method string, params json.RawMessage) {
+	if method != "textDocument/publishDiagnostics" {
+		return
+	}
+	var p struct {
+		URI         string          `json:"uri"`
+		Diagnostics []rawDiagnostic `json:"diagnostics"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	path, ok := relative(s.dir, p.URI)
+	if !ok {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.gen != gen {
+		return
+	}
+	list := p.Diagnostics[:min(len(p.Diagnostics), maxDiagnostics)]
+	if len(list) == 0 {
+		if _, had := s.diags[path]; !had {
+			return
+		}
+		delete(s.diags, path)
+	} else {
+		s.diags[path] = list
+	}
+	m.opts.Broadcast("lsp.diagnostics", s.fileDiagnostics(path, list))
+}
+
+func (s *server) fileDiagnostics(path string, list []rawDiagnostic) proto.LSPFileDiagnostics {
+	out := proto.LSPFileDiagnostics{CheckoutParams: s.params, Language: s.lang.name, Path: path, Diagnostics: []proto.LSPDiagnostic{}}
+	for _, d := range list {
+		severity := d.Severity
+		if severity < 1 || severity > 4 {
+			severity = 1
+		}
+		out.Diagnostics = append(out.Diagnostics, proto.LSPDiagnostic{
+			Range: d.Range, Severity: severity, Message: cut(d.Message, maxDiagMessage), Source: cut(d.Source, 60),
+		})
+	}
+	return out
+}
+
+func cut(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && s[n]&0xC0 == 0x80 {
+		n--
+	}
+	return s[:n] + "..."
+}
+
+func (s *server) didOpen(path string, d *doc) {
+	s.run.rpc.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+		"uri": s.uri(path), "languageId": s.lang.id(path), "version": d.version, "text": d.text,
+	}})
+}
+
+// hoverText is the three shapes a hover's contents take, as markdown.
+func hoverText(raw json.RawMessage) string {
+	var str string
+	if json.Unmarshal(raw, &str) == nil {
+		return str
+	}
+	var one struct {
+		Language string `json:"language"`
+		Value    string `json:"value"`
+	}
+	if json.Unmarshal(raw, &one) == nil {
+		if one.Language != "" {
+			return "```" + one.Language + "\n" + one.Value + "\n```"
+		}
+		return one.Value
+	}
+	var many []json.RawMessage
+	if json.Unmarshal(raw, &many) != nil {
+		return ""
+	}
+	out := ""
+	for _, m := range many {
+		if t := hoverText(m); t != "" {
+			if out != "" {
+				out += "\n\n"
+			}
+			out += t
+		}
+	}
+	return out
+}
+
+var symbolKinds = []string{
+	"", "file", "module", "namespace", "package", "class", "method", "property", "field", "constructor",
+	"enum", "interface", "function", "variable", "constant", "string", "number", "boolean", "array",
+	"object", "key", "null", "enum member", "struct", "event", "operator", "type parameter",
+}

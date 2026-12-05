@@ -12,6 +12,7 @@ export const MaxData = 65536;
 export const MaxControl = 1048576;
 export const StreamWindow = 262144;
 export const MaxFileSize = 5242880;
+export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
 export const TermReplaySize = 524288;
@@ -28,6 +29,7 @@ export type WaitKind = "permission" | "question" | "plan";
 export type Outcome = "open" | "sent" | "confirmed" | "deniedSent" | "answeredAtDesk" | "expired" | "unused" | "unknown";
 export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
+export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "diskFull" | "updateReady";
 
 export interface AgentRole {
@@ -240,6 +242,112 @@ export interface HostNotice {
 
 export interface IDParams {
   id: string;
+}
+
+export interface LSPAction {
+  title: string;
+  files: LSPFileEdit[];
+}
+
+export interface LSPActions {
+  actions: LSPAction[];
+}
+
+export interface LSPDiagnostic {
+  range: LSPRange;
+  severity: number;
+  message: string;
+  source?: string;
+}
+
+export interface LSPFileDiagnostics extends CheckoutParams {
+  language: string;
+  path: string;
+  diagnostics: LSPDiagnostic[];
+}
+
+export interface LSPFileEdit {
+  path: string;
+  edits: LSPTextEdit[];
+}
+
+export interface LSPHover {
+  text: string;
+  range?: LSPRange;
+}
+
+export interface LSPLocation {
+  path: string;
+  external: boolean;
+  range: LSPRange;
+  preview: string;
+}
+
+export interface LSPLocations {
+  locations: LSPLocation[];
+  truncated: boolean;
+}
+
+export interface LSPPosition {
+  line: number;
+  character: number;
+}
+
+export interface LSPPositionParams extends PathParams, LSPPosition {
+}
+
+export interface LSPRange {
+  start: LSPPosition;
+  end: LSPPosition;
+}
+
+export interface LSPRangeParams extends PathParams {
+  range: LSPRange;
+}
+
+export interface LSPRestartParams extends CheckoutParams {
+  language: string;
+}
+
+export interface LSPServer extends CheckoutParams {
+  language: string;
+  state: LSPState;
+  server: string;
+  message?: string;
+}
+
+export interface LSPStatusResult {
+  servers: LSPServer[];
+  files: LSPFileDiagnostics[];
+}
+
+export interface LSPSymbol {
+  name: string;
+  kind: string;
+  container?: string;
+  location: LSPLocation;
+}
+
+export interface LSPSymbols {
+  symbols: LSPSymbol[];
+  truncated: boolean;
+}
+
+export interface LSPSymbolsParams extends CheckoutParams {
+  query: string;
+}
+
+export interface LSPSyncParams extends PathParams {
+  text: string;
+}
+
+export interface LSPSyncResult {
+  server: LSPServer;
+}
+
+export interface LSPTextEdit {
+  range: LSPRange;
+  newText: string;
 }
 
 export interface MoveParams extends PathParams {
@@ -551,6 +659,15 @@ export interface Methods {
   "vcs.merge": { params: unknown; result: unknown };
   "vcs.conflicts": { params: unknown; result: unknown };
   "vcs.resolve": { params: unknown; result: unknown };
+  "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
+  "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
+  "lsp.close": { params: PathParams; result: Empty };
+  "lsp.hover": { params: LSPPositionParams; result: LSPHover };
+  "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.references": { params: LSPPositionParams; result: LSPLocations };
+  "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
+  "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
+  "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: unknown; result: unknown };
   "checks.allow": { params: unknown; result: unknown };
   "checks.run": { params: unknown; result: unknown };
@@ -592,6 +709,8 @@ export interface Events {
   "request.changed": PendingRequest;
   "files.changed": FilesChanged;
   "vcs.changed": CheckoutParams;
+  "lsp.status": LSPServer;
+  "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
   "team.changed": unknown;
   "usage.changed": unknown;
@@ -651,6 +770,15 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.merge": "owner",
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
+  "lsp.status": "watch",
+  "lsp.sync": "owner",
+  "lsp.close": "owner",
+  "lsp.hover": "owner",
+  "lsp.definition": "owner",
+  "lsp.references": "owner",
+  "lsp.codeActions": "owner",
+  "lsp.symbols": "owner",
+  "lsp.restart": "owner",
   "checks.get": "watch",
   "checks.allow": "owner",
   "checks.run": "owner",

@@ -18,6 +18,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
@@ -126,6 +127,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	defer terms.CloseAll()
 	term.Register(host, terms, projects.Checkout)
 	vcs.Register(host, projects.Checkout)
+	servers := lsp.New(lsp.Options{Resolve: projects.Checkout, Broadcast: host.Broadcast, Log: logger})
+	defer servers.Close()
+	lsp.Register(host, servers)
 	self, err := os.Executable()
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)

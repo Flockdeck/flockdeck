@@ -1,0 +1,333 @@
+package lsp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) {
+	code := testiso.Main(m)
+	if fakeDir != "" {
+		os.RemoveAll(fakeDir)
+	}
+	os.Exit(code)
+}
+
+var fakeDir string
+
+// fake builds the fake server once.
+var fake = sync.OnceValue(func() string {
+	dir, err := os.MkdirTemp("", "fakels")
+	if err != nil {
+		panic(err)
+	}
+	fakeDir = dir
+	exe := filepath.Join(dir, "fakels")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	if out, err := exec.Command("go", "build", "-o", exe, "./testdata/fakels").CombinedOutput(); err != nil {
+		panic(string(out))
+	}
+	return exe
+})
+
+// client is a connection that says hello, asks once and then waits.
+type client struct {
+	send chan []byte
+	done chan struct{}
+	end  func()
+}
+
+func (c *client) Read(ctx context.Context) ([]byte, error) {
+	select {
+	case b := <-c.send:
+		return b, nil
+	case <-c.done:
+	case <-ctx.Done():
+	}
+	return nil, io.EOF
+}
+func (c *client) Write(context.Context, []byte) error { return nil }
+func (c *client) Close() error                        { c.end(); return nil }
+
+func newConn(t *testing.T) (*api.Conn, func()) {
+	t.Helper()
+	srv := api.New(api.Options{})
+	got := make(chan *api.Conn, 1)
+	srv.Handle("projects.list", func(_ context.Context, c *api.Conn, _ json.RawMessage) (any, error) {
+		got <- c
+		return proto.Empty{}, nil
+	})
+	c := &client{send: make(chan []byte, 2), done: make(chan struct{})}
+	c.end = sync.OnceFunc(func() { close(c.done) })
+	for _, body := range []string{
+		fmt.Sprintf(`{"id":1,"method":"hello","params":{"major":%d}}`, proto.Major),
+		`{"id":2,"method":"projects.list"}`,
+	} {
+		b, err := proto.Frame{Type: proto.FrameControl, Payload: []byte(body)}.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.send <- b
+	}
+	go func() { _ = srv.ServeConn(context.Background(), c, proto.RoleOwner) }()
+	t.Cleanup(c.end)
+	select {
+	case conn := <-got:
+		return conn, c.end
+	case <-time.After(5 * time.Second):
+		t.Fatal("no connection")
+		return nil, nil
+	}
+}
+
+type rig struct {
+	t      *testing.T
+	m      *Manager
+	dir    string
+	starts atomic.Int32
+	conn   *api.Conn
+
+	mu     sync.Mutex
+	events []any
+}
+
+func newRig(t *testing.T, opts Options) *rig {
+	t.Helper()
+	r := &rig{t: t, dir: t.TempDir()}
+	r.write("main.go", "one\ntwo\n")
+	r.write("other.go", "func Thing() {}\n")
+	r.write("go.mod", "module x\n")
+	opts.Resolve = func(p proto.CheckoutParams) (string, error) {
+		if p.ProjectID != "p" {
+			return "", api.Errorf(proto.CodeNotFound, "no such project")
+		}
+		return r.dir, nil
+	}
+	opts.Broadcast = func(_ string, data any) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.events = append(r.events, data)
+	}
+	if opts.Program == nil {
+		opts.Program = func(string, string) (string, []string, bool) {
+			r.starts.Add(1)
+			return fake(), nil, true
+		}
+	}
+	r.m = New(opts)
+	t.Cleanup(r.m.Close)
+	r.conn, _ = newConn(t)
+	return r
+}
+
+func (r *rig) write(name, text string) {
+	r.t.Helper()
+	if err := os.WriteFile(filepath.Join(r.dir, name), []byte(text), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func in(p string) proto.PathParams {
+	return proto.PathParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Path: p}
+}
+
+func at(p string) proto.LSPPositionParams { return proto.LSPPositionParams{PathParams: in(p)} }
+
+func (r *rig) sync(p, text string) proto.LSPServer {
+	r.t.Helper()
+	res, err := r.m.Sync(r.conn, proto.LSPSyncParams{PathParams: in(p), Text: text})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return res.Server
+}
+
+func (r *rig) hover(p string) string {
+	r.t.Helper()
+	h, err := r.m.Hover(context.Background(), at(p))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return h.Text
+}
+
+func (r *rig) state() proto.LSPState {
+	s, err := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+	if err != nil || len(s.Servers) == 0 {
+		return ""
+	}
+	return s.Servers[0].State
+}
+
+func until(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("timed out waiting for " + what)
+		}
+	}
+}
+
+func TestAnswersFromTheServer(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "oops\ntwo")
+	if got := r.hover("main.go"); !strings.Contains(got, "open=1 text=oops\ntwo") {
+		t.Fatalf("hover: %q", got)
+	}
+	until(t, "diagnostics", func() bool {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		return len(s.Files) == 1 && s.Files[0].Path == "main.go" && s.Files[0].Diagnostics[0].Message == "oops"
+	})
+
+	def, err := r.m.locations(ctx, at("main.go"), "textDocument/definition")
+	if err != nil || len(def.Locations) != 2 {
+		t.Fatal(def, err)
+	}
+	if l := def.Locations[0]; l.Path != "main.go" || l.External || l.Preview != "two" {
+		t.Fatalf("definition: %+v", l)
+	}
+	if l := def.Locations[1]; !l.External || l.Preview != "" {
+		t.Fatalf("outside: %+v", l)
+	}
+	refs, err := r.m.locations(ctx, at("main.go"), "textDocument/references")
+	if err != nil || len(refs.Locations) != 1 || refs.Locations[0].Preview != "func Thing() {}" {
+		t.Fatal(refs, err)
+	}
+	actions, err := r.m.CodeActions(ctx, proto.LSPRangeParams{PathParams: in("main.go")})
+	if err != nil || len(actions.Actions) != 2 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" {
+		t.Fatalf("actions: %+v %v", actions, err)
+	}
+	syms, err := r.m.Symbols(ctx, proto.LSPSymbolsParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Query: "Th"})
+	if err != nil || len(syms.Symbols) != 1 || syms.Symbols[0].Kind != "function" || syms.Symbols[0].Location.Path != "other.go" {
+		t.Fatal(syms, err)
+	}
+
+	r.sync("main.go", "better")
+	until(t, "diagnostics to clear", func() bool {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		return len(s.Files) == 0
+	})
+}
+
+func TestTellsTheServerWhatChangedOnDisk(t *testing.T) {
+	r := newRig(t, Options{Tick: 20 * time.Millisecond})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	time.Sleep(200 * time.Millisecond) // the first look
+	r.write("added.go", "y")
+	r.write("notes.txt", "not code")
+	if err := os.Remove(filepath.Join(r.dir, "other.go")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the changes", func() bool {
+		h := r.hover("main.go")
+		return strings.Contains(h, "1 added.go") && strings.Contains(h, "3 other.go") && !strings.Contains(h, "notes")
+	})
+}
+
+func TestACrashRestartsTwiceThenStops(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "crash")
+	until(t, "failure", func() bool { return r.state() == proto.LSPFailed })
+	if n := r.starts.Load(); n != 3 {
+		t.Fatalf("started %d times, want 3", n)
+	}
+	// A failed server is not started by further use, only by a restart.
+	_, err := r.m.Hover(context.Background(), at("main.go"))
+	if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeUnavailable || r.starts.Load() != 3 {
+		t.Fatal(err)
+	}
+	r.sync("main.go", "fine")
+	if err := r.m.Restart(proto.LSPRestartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Language: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.hover("main.go"); !strings.Contains(got, "text=fine") {
+		t.Fatal(got)
+	}
+}
+
+func TestStopsWhenIdleAndStartsAgain(t *testing.T) {
+	if got := New(Options{}); got.opts.IdleAfter != 10*time.Minute {
+		t.Fatal("idle time", got.opts.IdleAfter)
+	} else {
+		got.Close()
+	}
+	r := newRig(t, Options{IdleAfter: 300 * time.Millisecond, Tick: 20 * time.Millisecond})
+	r.sync("main.go", "kept")
+	r.hover("main.go")
+	until(t, "the idle stop", func() bool { return r.state() == proto.LSPStopped })
+	if got := r.hover("main.go"); !strings.Contains(got, "open=1 text=kept") {
+		t.Fatal(got)
+	}
+}
+
+func TestStopsOverTheMemoryCap(t *testing.T) {
+	r := newRig(t, Options{Tick: 20 * time.Millisecond, MaxMemory: 100, Memory: func(int) uint64 { return 101 }})
+	r.sync("main.go", "x")
+	until(t, "the stop", func() bool { return r.state() == proto.LSPFailed })
+}
+
+func TestAMissingServerIsReported(t *testing.T) {
+	r := newRig(t, Options{Program: func(string, string) (string, []string, bool) { return "", nil, false }})
+	s := r.sync("main.go", "x")
+	if s.State != proto.LSPMissing || !strings.Contains(s.Message, "go install golang.org/x/tools/gopls@latest") {
+		t.Fatalf("%+v", s)
+	}
+	_, err := r.m.Hover(context.Background(), at("main.go"))
+	if e, ok := err.(*proto.Error); !ok || e.Code != proto.CodeUnavailable {
+		t.Fatal(err)
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	r := newRig(t, Options{})
+	if s := r.sync("notes.txt", "x"); s.Language != "" {
+		t.Fatal("a text file has no server", s)
+	}
+	for _, p := range []string{"../main.go", "missing.go", ".git/x.go"} {
+		if _, err := r.m.Sync(r.conn, proto.LSPSyncParams{PathParams: in(p)}); err == nil {
+			t.Error("synced", p)
+		}
+	}
+	if _, err := r.m.Sync(r.conn, proto.LSPSyncParams{PathParams: in("main.go"), Text: strings.Repeat("a", proto.MaxLSPText+1)}); err == nil {
+		t.Error("took a file over the limit")
+	}
+	if r.starts.Load() != 0 {
+		t.Error("a refused call started a server")
+	}
+	if p, ok := find(&language{name: "x", command: "main.go"}, r.dir); ok {
+		t.Error("ran", p)
+	}
+}
+
+func TestADocumentClosesWithItsLastConnection(t *testing.T) {
+	r := newRig(t, Options{})
+	other, closeOther := newConn(t)
+	r.sync("main.go", "x")
+	if _, err := r.m.Sync(other, proto.LSPSyncParams{PathParams: in("other.go"), Text: "y"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.hover("main.go"); !strings.Contains(got, "open=2") {
+		t.Fatal(got)
+	}
+	closeOther()
+	until(t, "the close", func() bool { return strings.Contains(r.hover("main.go"), "open=1") })
+}

@@ -71,6 +71,16 @@ var Methods = []Method{
 	owner("vcs.conflicts", nil, nil),
 	owner("vcs.resolve", nil, nil),
 
+	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
+	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),
+	owner("lsp.close", PathParams{}, Empty{}),
+	owner("lsp.hover", LSPPositionParams{}, LSPHover{}),
+	owner("lsp.definition", LSPPositionParams{}, LSPLocations{}),
+	owner("lsp.references", LSPPositionParams{}, LSPLocations{}),
+	owner("lsp.codeActions", LSPRangeParams{}, LSPActions{}),
+	owner("lsp.symbols", LSPSymbolsParams{}, LSPSymbols{}),
+	owner("lsp.restart", LSPRestartParams{}, Empty{}),
+
 	watch("checks.get", nil, nil),
 	owner("checks.allow", nil, nil),
 	owner("checks.run", nil, nil),
@@ -126,6 +136,8 @@ var Events = []Event{
 	{"request.changed", PendingRequest{}},
 	{"files.changed", FilesChanged{}},
 	{"vcs.changed", CheckoutParams{}},
+	{"lsp.status", LSPServer{}},
+	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
 	{"team.changed", nil},
 	{"usage.changed", nil},
@@ -146,5 +158,6 @@ var Enums = []any{
 	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeUnused, OutcomeUnknown},
 	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
 	[]EntryKind{KindFile, KindDir, KindSymlink},
+	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeDiskFull, NoticeUpdateReady},
 }
