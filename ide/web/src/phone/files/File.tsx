@@ -33,7 +33,7 @@ export function File(p: { path: string; line?: number | undefined }) {
       {buffer.disk && <Changed tabKey={key} buffer={buffer} tab={tab} comparing={compare} onCompare={() => setComparing(true)} />}
       {buffer.saveError && <Banner tone="error" title="Not saved">{buffer.saveError}</Banner>}
       {compare ? (
-        <Compare path={p.path} left={buffer.disk!.text ?? ""} right={buffer.text} />
+        <Compare wrap path={p.path} left={buffer.disk!.text ?? ""} right={buffer.text} />
       ) : (
         <CodeEditor
           key={key}

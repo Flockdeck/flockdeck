@@ -39,10 +39,3 @@
   gap: var(--s-12);
   padding: var(--s-8) var(--s-12);
 }
-/* Side by side at 390 px only reads if long lines wrap. */
-.phone-file .editor-compare .cm-content,
-.phone-file .editor-compare .cm-line {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  min-width: 0;
-}

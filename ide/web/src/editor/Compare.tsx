@@ -5,13 +5,14 @@ import { EditorView, lineNumbers } from "@codemirror/view";
 import { MergeView } from "@codemirror/merge";
 import { language, look } from "./CodeEditor.tsx";
 
-export function Compare(p: { path: string; left: string; right: string }) {
+export function Compare(p: { path: string; left: string; right: string; wrap?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const side = (doc: string, name: string) => ({
       doc,
       extensions: [
         lineNumbers(),
+        p.wrap ? EditorView.lineWrapping : [],
         language(p.path),
         look,
         EditorState.readOnly.of(true),
