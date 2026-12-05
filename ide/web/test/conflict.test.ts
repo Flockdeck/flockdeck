@@ -17,3 +17,13 @@ test("conflict blocks are read and replaced one at a time", () => {
   assert.equal(hasMarkers("Title\n=======\n"), false);
   assert.equal(hunks("<<<<<<< x\nunfinished\n").length, 0);
 });
+
+test("a heading underline inside a side is not taken as the separator", () => {
+  const md = "<<<<<<< HEAD\nTitle\n=======\nmine\n=======\ntheirs\n>>>>>>> other\n";
+  const h = hunks(md)[0]!;
+  assert.equal(h.ambiguous, true);
+  assert.equal(keep(md, h, "ours"), md);
+  const diff3 = "<<<<<<< HEAD\nTitle\n=======\nmine\n||||||| base\nold\n=======\ntheirs\n>>>>>>> other\n";
+  const d = hunks(diff3)[0]!;
+  assert.deepEqual([d.ambiguous, d.ours, d.theirs], [false, "Title\n=======\nmine\n", "theirs\n"]);
+});

@@ -55,6 +55,19 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     setSaving(false);
   };
 
+  const remove = () =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Delete ${tab.path}?`,
+        text: "Resolves the conflict by removing the file from the merge, changes from both sides included.",
+        action: "Delete the file",
+        busy: "Deleting...",
+        danger: true,
+        run: () => done("delete"),
+      },
+    });
+
   const failed = error && (
     <Banner tone="error" title="Not resolved">
       {error}
@@ -67,8 +80,9 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const found = text === undefined ? [] : hunks(text);
   const n = Math.min(at, Math.max(0, found.length - 1));
   const hunk = found[n];
-  const whole = !file.ours || !file.theirs || buffer?.status === "binary";
+  const whole = !file.ours || !file.theirs || buffer?.status === "binary" || buffer?.status === "tooLarge";
   const busy = saving ? "Saving..." : undefined;
+  const unsure = hunk?.ambiguous ? "A line of ======= makes the sides unclear: edit the result by hand" : undefined;
 
   if (whole) {
     return (
@@ -77,7 +91,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
         <div class="centre">
           <b>{tab.path}</b>
           <span>
-            {!file.ours ? "You deleted this file and theirs changed it." : !file.theirs ? "Theirs deleted this file and you changed it." : "Both sides changed a file that is not text."}
+            {!file.ours ? "You deleted this file and theirs changed it." : !file.theirs ? "Theirs deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
           </span>
           <div class="actions">
             {file.ours && (
@@ -90,7 +104,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
                 Keep theirs
               </Button>
             )}
-            <Button variant="danger" disabledReason={why ?? busy} onClick={() => void done("delete")}>
+            <Button variant="danger" disabledReason={why ?? busy} onClick={remove}>
               Delete the file
             </Button>
           </div>
@@ -129,18 +143,18 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
                 <span class="grow">
                   {(side === "ours" ? hunk.oursName : hunk.theirsName) || side} ({side === "ours" ? "yours" : "theirs"})
                 </span>
-                <Button small disabledReason={why} onClick={() => take(side)}>
+                <Button small disabledReason={why ?? unsure} onClick={() => take(side)}>
                   Keep
                 </Button>
               </div>
-              <pre>{side === "ours" ? hunk.ours : hunk.theirs}</pre>
+              <pre>{hunk.ambiguous ? "Not shown: see the result below." : side === "ours" ? hunk.ours : hunk.theirs}</pre>
             </div>
           ))}
         </div>
       )}
       <div class="conflict-bar">
         <span class="grow">Result, editable</span>
-        <Button small disabledReason={why ?? (!hunk ? "No block is left" : undefined)} onClick={() => take("both")}>
+        <Button small disabledReason={why ?? (!hunk ? "No block is left" : unsure)} onClick={() => take("both")}>
           Keep both
         </Button>
         <Button

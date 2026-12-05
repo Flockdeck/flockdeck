@@ -11,6 +11,8 @@ export interface Hunk {
   theirsName: string;
   /** The line the block starts on, from 1. */
   line: number;
+  /** The sides cannot be told apart, so neither can be kept by button. */
+  ambiguous: boolean;
 }
 
 const marker = (line: string, m: string) => line.startsWith(m) && /^(\s|$)/.test(line.slice(m.length));
@@ -18,24 +20,32 @@ const marker = (line: string, m: string) => line.startsWith(m) && /^(\s|$)/.test
 /** The complete blocks of a text. A block missing its end is not one. */
 export function hunks(text: string): Hunk[] {
   const out: Hunk[] = [];
-  let at = 0;
-  let part: "none" | "ours" | "base" | "theirs" = "none";
-  let h: Hunk | undefined;
   const lines = text.split(/(?<=\n)/);
+  let at = 0;
+  const offsets = lines.map((l) => (at += l.length) - l.length);
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (marker(line, "<<<<<<<")) {
-      h = { start: at, end: at, ours: "", theirs: "", oursName: line.slice(7).trim(), theirsName: "", line: i + 1 };
-      part = "ours";
-    } else if (h && part === "ours" && marker(line, "|||||||")) part = "base";
-    else if (h && (part === "ours" || part === "base") && line.trimEnd() === "=======") part = "theirs";
-    else if (h && part === "theirs" && marker(line, ">>>>>>>")) {
-      out.push({ ...h, end: at + line.length, theirsName: line.slice(7).trim() });
-      h = undefined;
-      part = "none";
-    } else if (h && part === "ours") h.ours += line;
-    else if (h && part === "theirs") h.theirs += line;
-    at += line.length;
+    if (!marker(lines[i]!, "<<<<<<<")) continue;
+    let end = i + 1;
+    while (end < lines.length && !marker(lines[end]!, ">>>>>>>") && !marker(lines[end]!, "<<<<<<<")) end++;
+    if (end >= lines.length || !marker(lines[end]!, ">>>>>>>")) continue;
+    const body = lines.slice(i + 1, end);
+    const base = body.findIndex((l) => marker(l, "|||||||"));
+    // "=======" is also a Markdown heading underline. With two candidates there
+    // is no telling which is git's.
+    const seps = body.flatMap((l, n) => (n > base && l.trimEnd() === "=======" ? [n] : []));
+    const sep = seps[0];
+    if (sep === undefined) continue;
+    out.push({
+      start: offsets[i]!,
+      end: offsets[end]! + lines[end]!.length,
+      ours: body.slice(0, base >= 0 ? base : sep).join(""),
+      theirs: body.slice(sep + 1).join(""),
+      oursName: lines[i]!.slice(7).trim(),
+      theirsName: lines[end]!.slice(7).trim(),
+      line: i + 1,
+      ambiguous: seps.length > 1,
+    });
+    i = end;
   }
   return out;
 }
@@ -44,6 +54,7 @@ export function hunks(text: string): Hunk[] {
 export const hasMarkers = (text: string): boolean => text.split("\n").some((l) => marker(l, "<<<<<<<") || marker(l, "|||||||") || marker(l, ">>>>>>>"));
 
 export function keep(text: string, h: Hunk, side: "ours" | "theirs" | "both"): string {
+  if (h.ambiguous) return text;
   const kept = side === "ours" ? h.ours : side === "theirs" ? h.theirs : h.ours + h.theirs;
   return text.slice(0, h.start) + kept + text.slice(h.end);
 }
