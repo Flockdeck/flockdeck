@@ -180,3 +180,51 @@ func TestHiddenCharactersAreRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestTheMergeGate(t *testing.T) {
+	ctx := context.Background()
+	r, err := Open(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	main := repo(t, `{"checks":[{"name":"passes","command":"exit 0"}]}`)
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "a.txt", "a")
+	commit(t, side, "two")
+	s, err := r.preview(ctx, "p", side, main)
+	if err != nil || s.Blocked == "" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if _, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err == nil {
+		t.Fatal("merged with nothing run")
+	}
+	got, _ := r.Get(ctx, "p", side)
+	if err := r.Allow("p", side, got.Hash); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Run(ctx, "p", side); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, r, side)
+	if s, _ = r.preview(ctx, "p", side, main); s.Blocked != "" || s.Passed != 1 {
+		t.Fatalf("%+v", s)
+	}
+	// A branch that drops the file does not get through.
+	git(t, side, "rm", "-q", File)
+	git(t, side, "commit", "-q", "-m", "drop")
+	if s, _ = r.preview(ctx, "p", side, main); !strings.Contains(s.Blocked, "removes") {
+		t.Fatalf("%+v", s)
+	}
+	// Back to the checked commit: it merges.
+	git(t, side, "reset", "-q", "--hard", "HEAD~1")
+	s, _ = r.preview(ctx, "p", side, main)
+	cmd := exec.Command("git", "config", "user.name", "t")
+	cmd.Dir = main
+	_ = cmd.Run()
+	git(t, main, "config", "user.email", "t@example.com")
+	if res, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err != nil || res.Commit == "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}

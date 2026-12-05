@@ -1,9 +1,11 @@
-// Checks of a checkout's commit (d-review, x-checks-trust).
+// Review of a checkout's branch: its checks and the merge gate (d-review,
+// x-checks-trust).
 import { useEffect, useState } from "preact/hooks";
 import type { CheckOutput, ChecksState } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
+import { MergeCard } from "./merge/MergeCard.tsx";
 import { runOf, status } from "./model.ts";
 import "./review.css";
 
@@ -114,6 +116,7 @@ export function Review({ checkout }: { checkout: string }) {
           <pre class="output">{shown.output.text || "No output."}</pre>
         </>
       )}
+      <MergeCard checkout={checkout} withDiff />
     </div>
   );
 }

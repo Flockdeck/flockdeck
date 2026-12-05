@@ -30,3 +30,10 @@
 .check-dot.is-running {
   border-color: var(--bl);
 }
+
+.review-diff {
+  margin: 0;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}

@@ -669,3 +669,34 @@ type ResolveParams struct {
 type RoleList struct {
 	Roles []AgentRole `json:"roles"`
 }
+
+// MergeState answers vcs.mergePreview: what merging a checkout's branch into
+// the project's own checkout would take, and why it may not yet be done.
+type MergeState struct {
+	Branch     string `json:"branch"`
+	Commit     string `json:"commit"`
+	Subject    string `json:"subject"`
+	Into       string `json:"into"`
+	IntoCommit string `json:"intoCommit"`
+	Commits    int    `json:"commits"`
+	Files      int    `json:"files"`
+	Added      int    `json:"added"`
+	Removed    int    `json:"removed"`
+	Passed     int    `json:"passed"` // checks passed on Commit
+	Blocked    string `json:"blocked,omitempty"`
+	Diff       string `json:"diff"`
+	DiffCut    bool   `json:"diffCut,omitempty"`
+}
+
+// MergeParams merges the commit the user was shown into the one shown.
+type MergeParams struct {
+	CheckoutParams
+	Commit     string `json:"commit"`
+	IntoCommit string `json:"intoCommit"`
+}
+
+// MergeResult is the merge commit, or the files left to resolve.
+type MergeResult struct {
+	Commit    string         `json:"commit,omitempty"`
+	Conflicts []ConflictFile `json:"conflicts,omitempty"`
+}

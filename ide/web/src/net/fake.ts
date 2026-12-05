@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -48,6 +48,7 @@ export class FakeHost {
   keys: Key[] = [];
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
   roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
+  merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "" };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
@@ -516,6 +517,12 @@ export class FakeHost {
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;
         return { output: "" };
+      case "vcs.mergePreview":
+        return this.merge;
+      case "vcs.merge":
+        if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
+        if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
+        return { commit: "9b01e44" };
       case "vcs.conflicts":
         return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };
       case "vcs.resolve":

@@ -142,6 +142,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	defer runner.Close()
 	checks.Register(host, runner, projects.Checkout, devices.Record)
+	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record)
 	self, err := os.Executable()
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)

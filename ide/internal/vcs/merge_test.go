@@ -1,0 +1,66 @@
+package vcs
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+// branched returns a repository and a second worktree on branch "side" with one
+// commit.
+func branched(t *testing.T) (main, side string) {
+	t.Helper()
+	main, _ = repos(t)
+	side = filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "a.txt", "side\n")
+	git(t, side, "commit", "-q", "-a", "-m", "from the side")
+	return main, side
+}
+
+func TestMergeTakesOnlyTheCommitsShown(t *testing.T) {
+	main, side := branched(t)
+	s, err := MergePreview(ctx, side, main)
+	if err != nil || s.Blocked != "" || s.Commits != 1 || s.Files != 1 || s.Into != "main" || s.Branch != "side" || s.Subject != "from the side" || s.Diff == "" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	write(t, side, "a.txt", "moved\n")
+	git(t, side, "commit", "-q", "-a", "-m", "more")
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err == nil {
+		t.Fatal("merged after the branch moved")
+	}
+	s, _ = MergePreview(ctx, side, main)
+	write(t, main, "new.txt", "n\n")
+	git(t, main, "add", "new.txt")
+	if got, _ := MergePreview(ctx, side, main); got.Blocked == "" {
+		t.Fatal("not blocked by changes in main")
+	}
+	git(t, main, "commit", "-q", "-m", "main moved")
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err == nil {
+		t.Fatal("merged after main moved")
+	}
+	s, _ = MergePreview(ctx, side, main)
+	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit)
+	if err != nil || res.Commit == "" || len(res.Conflicts) != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got := git(t, main, "show", "HEAD:a.txt"); got != "moved" {
+		t.Fatalf("merged %q", got)
+	}
+	if s, _ = MergePreview(ctx, side, main); s.Blocked == "" {
+		t.Fatal("nothing to merge is not blocked")
+	}
+}
+
+func TestMergeLeavesAConflictToResolve(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit)
+	if err != nil || len(res.Conflicts) != 1 || res.Conflicts[0].Path != "a.txt" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}

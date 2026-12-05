@@ -324,6 +324,32 @@ export interface KeySetParams {
   value: string;
 }
 
+export interface MergeParams extends CheckoutParams {
+  commit: string;
+  intoCommit: string;
+}
+
+export interface MergeResult {
+  commit?: string;
+  conflicts?: ConflictFile[];
+}
+
+export interface MergeState {
+  branch: string;
+  commit: string;
+  subject: string;
+  into: string;
+  intoCommit: string;
+  commits: number;
+  files: number;
+  added: number;
+  removed: number;
+  passed: number;
+  blocked?: string;
+  diff: string;
+  diffCut?: boolean;
+}
+
 export interface ModelParams {
   projectId: string;
   model: string;
@@ -730,7 +756,8 @@ export interface Methods {
   "vcs.worktrees.create": { params: WorktreeCreateParams; result: Worktree };
   "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
   "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
-  "vcs.merge": { params: unknown; result: unknown };
+  "vcs.mergePreview": { params: CheckoutParams; result: MergeState };
+  "vcs.merge": { params: MergeParams; result: MergeResult };
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
@@ -833,6 +860,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.worktrees.create": "owner",
   "vcs.worktrees.remove": "owner",
   "vcs.worktrees.prune": "owner",
+  "vcs.mergePreview": "owner",
   "vcs.merge": "owner",
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
