@@ -472,7 +472,7 @@ The client is static files on its own hosting, with its own credentials and depl
 ```
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
   connect-src 'self' wss://<relay host>;
-  worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:;
+  worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:;
   frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 Referrer-Policy: no-referrer
 X-Content-Type-Options: nosniff
@@ -482,7 +482,7 @@ Cache-Control: no-cache
 
 In 1b the client registers no service worker, and nothing is used from cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
 
-Open question for milestone 2: push notifications need a service worker. A push-only one, with no fetch handler and no cache, is the candidate, and it has to be judged against delivered code, since a hostile worker stays registered after the page closes. Revoking a device deletes its push subscription (6.3). Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. Whether the editor and terminal libraries work under this `style-src` is untested (task R6).
+Open question for milestone 2: push notifications need a service worker. A push-only one, with no fetch handler and no cache, is the candidate, and it has to be judged against delivered code, since a hostile worker stays registered after the page closes. Revoking a device deletes its push subscription (6.3). Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` allows inline styles because the editor and terminal libraries set them at run time.
 
 ## 9. Tests this requires
 
