@@ -742,3 +742,8 @@ button.status-item.is-offscreen {
   color: var(--on-y);
   font-weight: 700;
 }
+
+/* The branch has its own line above the buttons. */
+.changes-git > .grow {
+  flex-basis: 100%;
+}

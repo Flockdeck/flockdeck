@@ -182,7 +182,7 @@ export function ChangesTool() {
             {`Commit ${checked.length}`}
           </Button>
         </div>
-        <div class="actions">
+        <div class="actions changes-git">
           <span class="muted grow">
             {branch} {position}
           </span>

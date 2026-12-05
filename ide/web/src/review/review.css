@@ -37,3 +37,10 @@
   font-family: var(--mono);
   font-size: var(--fs-code);
 }
+
+.merge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}

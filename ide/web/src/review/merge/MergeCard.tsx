@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { MergeState } from "../../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
+import "../review.css";
 
 const short = (commit: string) => commit.slice(0, 7);
 
@@ -72,6 +73,7 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
   return (
     <>
       <Card>
+        <div class="merge-card">
         <b>
           Merge {merge.branch || "HEAD"} into {merge.into || "HEAD"}
         </b>
@@ -91,6 +93,7 @@ export function MergeCard({ checkout, withDiff }: { checkout: string; withDiff?:
           </Button>
         </div>
         <span class="muted">You are asked again at the moment of merging, with the exact commit shown.</span>
+        </div>
       </Card>
       {withDiff && merge.diff && <pre class="review-diff">{merge.diff}</pre>}
       {withDiff && merge.diffCut && <span class="muted">The diff is too large to show.</span>}

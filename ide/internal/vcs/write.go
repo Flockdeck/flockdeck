@@ -121,7 +121,12 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	defer os.Remove(file)
 	all := func(proto.Change, string) bool { return true }
-	err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)
+	if _, merr := gitx.ReadOnly(ctx, dir, "rev-parse", "-q", "--verify", "MERGE_HEAD"); merr == nil {
+		// git commits a merge whole: it refuses a list of paths.
+		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
+	} else {
+		err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)
+	}
 	if err != nil {
 		return res, gitFailed(err)
 	}

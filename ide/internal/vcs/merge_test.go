@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -62,5 +63,28 @@ func TestMergeLeavesAConflictToResolve(t *testing.T) {
 	res, err := Merge(ctx, side, main, s.Commit, s.IntoCommit)
 	if err != nil || len(res.Conflicts) != 1 || res.Conflicts[0].Path != "a.txt" {
 		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestAResolvedMergeCanBeCommitted(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, err := MergePreview(ctx, side, main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+		t.Fatal(err)
+	}
+	write(t, main, "a.txt", "both\n")
+	if err := Resolve(ctx, main, "a.txt", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Commit(ctx, main, []string{"a.txt"}, "merge side", ""); err != nil {
+		t.Fatal(err)
+	}
+	if parents := strings.Fields(git(t, main, "log", "-1", "--format=%P")); len(parents) != 2 {
+		t.Fatalf("parents: %v", parents)
 	}
 }
