@@ -11,6 +11,7 @@ import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
+import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
@@ -139,6 +140,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
       <ViewOnly />
       {body}
       <Dialogs />
+      <SpawnAsk />
       <Toast onOpen={openSession} />
     </Frame>
   );

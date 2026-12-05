@@ -75,8 +75,18 @@ type Options struct {
 	Program string
 	// Keys gives the API key variables of a project's sessions. It may be nil.
 	Keys func(projectID string) []string
+	// Team gives roles and is told of sessions. It may be nil.
+	Team Team
 	// Status takes the figures of sessions' status lines. It may be nil.
 	Status StatusSink
+}
+
+// Team is what sessions need of roles and helpers.
+type Team interface {
+	Role(id string) (proto.AgentRole, bool)
+	// Event is called with the manager locked and must not call back into it.
+	Event(s proto.Session, final string)
+	Handover(sessionID string) string
 }
 
 type session struct {
@@ -86,10 +96,11 @@ type session struct {
 	// of the last Stop, which covers what the events do not.
 	agents  map[string]bool
 	shells  int
-	stopped bool // the last turn event was a stop
-	named   bool // the name was chosen or taken from a prompt
-	busy    bool // being restarted or ended
-	cards   bool // this launch holds permission requests for devices
+	stopped bool   // the last turn event was a stop
+	named   bool   // the name was chosen or taken from a prompt
+	busy    bool   // being restarted or ended
+	cards   bool   // this launch holds permission requests for devices
+	final   string // the answer the last stop reported
 }
 
 // Manager holds the sessions.
@@ -219,6 +230,28 @@ func (m *Manager) find(id string) (*session, error) {
 	return nil, api.Errorf(proto.CodeNotFound, "that session is gone")
 }
 
+// tell passes a session's state to the team. The caller holds m.mu.
+func (m *Manager) tell(s *session) {
+	if m.o.Team != nil {
+		m.o.Team.Event(s.view(), s.final)
+	}
+}
+
+// Token is what a session's processes present to the host's loopback
+// endpoints.
+func (m *Manager) Token() string { return m.hookToken }
+
+// Caller is the running session a launch belongs to.
+func (m *Manager) Caller(sessionID, launchID string) (proto.Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(sessionID)
+	if err != nil || launchID == "" || s.LaunchID != launchID || s.State == proto.StateExited {
+		return proto.Session{}, api.Errorf(proto.CodeForbidden, "no such session")
+	}
+	return s.view(), nil
+}
+
 // List returns the sessions in the order they were started.
 func (m *Manager) List() []proto.Session {
 	m.mu.Lock()
@@ -319,6 +352,7 @@ func (m *Manager) watch(s *session, t Terminal) {
 	s.setState(proto.StateExited)
 	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
 	s.agents, s.shells = nil, 0
+	m.tell(s)
 	m.changed(s)
 	m.o.Broadcast("session.exited", proto.SessionExited{ID: s.ID, ExitCode: code})
 }

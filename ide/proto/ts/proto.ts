@@ -38,6 +38,11 @@ export interface AgentRole {
   briefing: string;
 }
 
+export interface ApproveSpawnParams {
+  id: string;
+  allow: boolean;
+}
+
 export interface AttachImageParams {
   projectId: string;
   sessionId?: string;
@@ -239,6 +244,15 @@ export interface HelloResult {
   features: string[];
 }
 
+export interface Helper {
+  sessionId: string;
+  parentId: string;
+  name: string;
+  state: SessionState;
+  finished: boolean;
+  readByParent: boolean;
+}
+
 export interface HostNotice {
   kind: NoticeKind;
   message: string;
@@ -325,6 +339,7 @@ export interface Project {
   root: string;
   openedAt: string;
   model?: string;
+  spawnUnasked?: boolean;
 }
 
 export interface ProjectList {
@@ -389,6 +404,10 @@ export interface Result {
   files: string[];
   finishedAt: string;
   readByParent: boolean;
+}
+
+export interface ResultList {
+  results: Result[];
 }
 
 export interface RevokeResult {
@@ -459,6 +478,7 @@ export interface SessionStartParams extends CheckoutParams {
   model?: string;
   permissionMode?: string;
   newBranch?: string;
+  roleId?: string;
   images?: string[];
   cols: number;
   rows: number;
@@ -487,6 +507,22 @@ export interface SetRoleParams {
   grant?: GrantProof;
 }
 
+export interface SpawnAskParams {
+  projectId: string;
+  ask: boolean;
+}
+
+export interface SpawnRequest {
+  id: string;
+  parentId: string;
+  parent: string;
+  projectId: string;
+  task: string;
+  worktree?: string;
+  model?: string;
+  role: string;
+}
+
 export interface StartPairingParams {
   grant?: GrantProof;
 }
@@ -499,6 +535,11 @@ export interface StatusResult {
 
 export interface StreamResult {
   stream: number;
+}
+
+export interface TeamState {
+  helpers: Helper[];
+  pending: SpawnRequest[];
 }
 
 export interface TermAttachResult {
@@ -646,12 +687,13 @@ export interface Methods {
   "checks.allow": { params: unknown; result: unknown };
   "checks.run": { params: unknown; result: unknown };
   "checks.output": { params: unknown; result: unknown };
-  "team.tree": { params: unknown; result: unknown };
-  "team.results": { params: unknown; result: unknown };
+  "team.tree": { params: Empty; result: TeamState };
+  "team.results": { params: IDParams; result: ResultList };
   "team.roles.list": { params: unknown; result: unknown };
   "team.roles.save": { params: unknown; result: unknown };
   "team.roles.delete": { params: unknown; result: unknown };
-  "team.approveSpawn": { params: unknown; result: unknown };
+  "team.approveSpawn": { params: ApproveSpawnParams; result: Empty };
+  "team.setSpawnAsk": { params: SpawnAskParams; result: Project };
   "usage.get": { params: Empty; result: Usage };
   "usage.setStatusLine": { params: UsageSetParams; result: Usage };
   "devices.list": { params: Empty; result: DeviceList };
@@ -686,7 +728,7 @@ export interface Events {
   "files.changed": FilesChanged;
   "vcs.changed": CheckoutParams;
   "check.changed": CheckRun;
-  "team.changed": unknown;
+  "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
   "settings.changed": unknown;
@@ -754,6 +796,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "team.roles.save": "owner",
   "team.roles.delete": "owner",
   "team.approveSpawn": "owner",
+  "team.setSpawnAsk": "owner",
   "usage.get": "watch",
   "usage.setStatusLine": "owner",
   "devices.list": "watch",

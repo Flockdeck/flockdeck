@@ -24,6 +24,7 @@ import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
+import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { ClaudeSettings } from "../settings/claude/ClaudeSettings.tsx";
 import { shared } from "../trees/model.ts";
 import { UsageButton } from "../usage/Usage.tsx";
@@ -522,6 +523,7 @@ export function Shell() {
       </div>
       <StatusBar />
       {command && <CommandBox />}
+      <SpawnAsk />
       <Dialogs />
       <Disconnected />
       <Toast />

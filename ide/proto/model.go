@@ -8,6 +8,8 @@ type Project struct {
 	OpenedAt string `json:"openedAt"`
 	// Model is what this project's sessions start with when none is chosen.
 	Model string `json:"model,omitempty"`
+	// SpawnUnasked lets this project's sessions start helpers without asking.
+	SpawnUnasked bool `json:"spawnUnasked,omitempty"`
 }
 
 // Checkout is a working tree of a project. It is read from git, never stored.

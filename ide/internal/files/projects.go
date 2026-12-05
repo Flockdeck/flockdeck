@@ -192,6 +192,19 @@ func (p *Projects) SetModel(id, model string) (proto.Project, error) {
 	return list[i], p.save(list)
 }
 
+// SetSpawnAsk keeps whether a project's spawns ask the user.
+func (p *Projects) SetSpawnAsk(id string, ask bool) (proto.Project, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	i, err := p.index(id)
+	if err != nil {
+		return proto.Project{}, err
+	}
+	list := slices.Clone(p.list)
+	list[i].SpawnUnasked = !ask
+	return list[i], p.save(list)
+}
+
 // setClosed changes what the next save writes under "closedProjects".
 func (p *Projects) setClosed(closed []proto.Project) error {
 	raw, err := json.Marshal(closed)

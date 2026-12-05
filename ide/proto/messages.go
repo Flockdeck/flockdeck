@@ -199,6 +199,7 @@ type SessionStartParams struct {
 	Model          string   `json:"model,omitempty"`
 	PermissionMode string   `json:"permissionMode,omitempty"`
 	NewBranch      string   `json:"newBranch,omitempty"`
+	RoleID         string   `json:"roleId,omitempty"`
 	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
 	Cols           int      `json:"cols"`
 	Rows           int      `json:"rows"`
@@ -556,4 +557,51 @@ type ClaudeStatus struct {
 type ModelParams struct {
 	ProjectID string `json:"projectId"`
 	Model     string `json:"model"`
+}
+
+// Helper is a session another one started. Finished means it has an answer
+// stored; ReadByParent that its parent has been given it.
+type Helper struct {
+	SessionID    string       `json:"sessionId"`
+	ParentID     string       `json:"parentId"`
+	Name         string       `json:"name"`
+	State        SessionState `json:"state"`
+	Finished     bool         `json:"finished"`
+	ReadByParent bool         `json:"readByParent"`
+}
+
+// SpawnRequest is a helper a session wants to start and the user has not
+// answered about.
+type SpawnRequest struct {
+	ID        string `json:"id"`
+	ParentID  string `json:"parentId"`
+	Parent    string `json:"parent"` // its name
+	ProjectID string `json:"projectId"`
+	Task      string `json:"task"`
+	Worktree  string `json:"worktree,omitempty"` // new branch
+	Model     string `json:"model,omitempty"`
+	Role      string `json:"role"`
+}
+
+// TeamState answers team.tree and travels with team.changed.
+type TeamState struct {
+	Helpers []Helper       `json:"helpers"`
+	Pending []SpawnRequest `json:"pending"`
+}
+
+// ResultList answers team.results.
+type ResultList struct {
+	Results []Result `json:"results"`
+}
+
+// ApproveSpawnParams answers a SpawnRequest.
+type ApproveSpawnParams struct {
+	ID    string `json:"id"`
+	Allow bool   `json:"allow"`
+}
+
+// SpawnAskParams sets whether a project's spawns ask the user.
+type SpawnAskParams struct {
+	ProjectID string `json:"projectId"`
+	Ask       bool   `json:"ask"`
 }

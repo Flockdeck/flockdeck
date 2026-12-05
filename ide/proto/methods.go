@@ -76,12 +76,13 @@ var Methods = []Method{
 	owner("checks.run", nil, nil),
 	watch("checks.output", nil, nil),
 
-	watch("team.tree", nil, nil),
-	owner("team.results", nil, nil),
+	watch("team.tree", Empty{}, TeamState{}),
+	owner("team.results", IDParams{}, ResultList{}),
 	owner("team.roles.list", nil, nil),
 	owner("team.roles.save", nil, nil),
 	owner("team.roles.delete", nil, nil),
-	owner("team.approveSpawn", nil, nil),
+	owner("team.approveSpawn", ApproveSpawnParams{}, Empty{}),
+	owner("team.setSpawnAsk", SpawnAskParams{}, Project{}),
 
 	watch("usage.get", Empty{}, Usage{}),
 	owner("usage.setStatusLine", UsageSetParams{}, Usage{}),
@@ -129,7 +130,7 @@ var Events = []Event{
 	{"files.changed", FilesChanged{}},
 	{"vcs.changed", CheckoutParams{}},
 	{"check.changed", CheckRun{}},
-	{"team.changed", nil},
+	{"team.changed", TeamState{}},
 	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
 	{"settings.changed", nil},
@@ -137,7 +138,7 @@ var Events = []Event{
 }
 
 // Types are carried by no method or event, and clients still need them.
-var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, Result{}, AgentRole{}, AuditEntry{}}
+var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AgentRole{}, AuditEntry{}}
 
 // Enums lists the values of each string type, for the generated TypeScript.
 var Enums = []any{

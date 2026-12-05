@@ -1,7 +1,7 @@
 // Claude and API keys (set-claude, x-add-key, x-del-key).
 import { useEffect, useId, useState } from "preact/hooks";
-import type { ClaudeStatus, Key } from "../../../../proto/ts/proto.ts";
-import { Button, Dialog, Input, Placeholder, Select } from "../../controls/index.ts";
+import type { ClaudeStatus, Key, Project } from "../../../../proto/ts/proto.ts";
+import { Button, Dialog, Input, Placeholder, Select, Switch } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { models } from "../../sessions/new/NewSession.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
@@ -82,10 +82,12 @@ export function ClaudeSettings() {
 
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
 
+  const replace = (changed: Project) => app.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));
+
   const setModel = async (model: string) => {
     try {
       const changed = await app.transport.call("settings.setModel", { projectId: projectId!, model });
-      app.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));
+      replace(changed);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -126,6 +128,12 @@ export function ClaudeSettings() {
             options={models.some((m) => m.value === (project.model ?? "")) ? models : [...models, { value: project.model!, label: project.model! }]}
             onInput={(m) => void setModel(m)}
             disabled={app.readOnly}
+          />
+          <Switch
+            label="Ask before a session starts a helper"
+            checked={!project.spawnUnasked}
+            disabled={app.readOnly}
+            onChange={(ask) => void app.attempt(async () => replace(await app.transport.call("team.setSpawnAsk", { projectId: project.id, ask })))}
           />
         </>
       )}

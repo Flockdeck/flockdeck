@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type Role, type Session, type Terminal, type Usage, type Worktree,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type Role, type TeamState, type Session, type Terminal, type Usage, type Worktree,
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -46,6 +46,7 @@ export class FakeHost {
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   keys: Key[] = [];
+  team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
   #shells = new Map<string, string>(); // shell id -> project id
@@ -400,6 +401,17 @@ export class FakeHost {
       }
       case "claude.status":
         return { installed: true, version: "2.1.300", signedIn: true };
+      case "team.tree":
+        return this.team;
+      case "team.approveSpawn":
+        this.team = { ...this.team, pending: this.team.pending.filter((a) => a.id !== p.id) };
+        after.push(() => this.emit("team.changed", this.team));
+        return {};
+      case "team.setSpawnAsk": {
+        const x = this.projects.find((q) => q.id === p.projectId)!;
+        x.spawnUnasked = !p.ask;
+        return { ...x };
+      }
       case "keys.list":
         return { keys: this.keys };
       case "keys.set":

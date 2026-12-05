@@ -19,6 +19,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
+	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
@@ -35,6 +36,7 @@ const usage = `usage: flockdeck <command>
 
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
+  mcp                          serve a session the tools to start helpers
   remote <enable|disable|status|pair|verify|role|revoke|list|notices>
   version
 `
@@ -59,6 +61,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return serve(ctx, args[1:], stdout, stderr)
 	case "statusline":
 		return claude.RunStatusLine(ctx, args[1:], stdin, stdout, stderr)
+	case "mcp":
+		return spawn.RunMCP(ctx, args[1:], stdin, stdout, stderr)
 	case "hook":
 		// A hook that cannot reach the host exits 0 and says nothing, so
 		// Claude is never blocked. Only a device's answer is printed.
@@ -147,7 +151,18 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	keys.Register(host, apiKeys, func(id string) error { _, err := projects.Get(id); return err }, devices.Record)
+	roles, err := spawn.OpenRoles(dir)
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
+	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger})
+	if err != nil {
+		fmt.Fprintln(stderr, "flockdeck:", err)
+		return 1
+	}
 	sessions, err := claude.New(claude.Options{
+		Team:     team,
 		Keys:     apiKeys.Env,
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
@@ -158,9 +173,15 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	claude.Register(host, sessions)
+	team.Bind(sessions)
+	spawn.Register(host, team)
+	host.Handle("team.setSpawnAsk", api.Func(func(_ context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
+		return projects.SetSpawnAsk(p.ProjectID, p.Ask)
+	}))
 	vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn)
 	mux := http.NewServeMux()
 	mux.Handle(claude.HookPath, sessions)
+	mux.Handle(spawn.Path, team.Handler(sessions.Token()))
 	mux.HandleFunc(claude.StatusLinePath, sessions.StatusLine)
 	mux.Handle(proto.WSPath, host)
 	mux.Handle("/", webui.Handler())

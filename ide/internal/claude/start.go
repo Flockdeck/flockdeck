@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -40,12 +41,39 @@ func (m *Manager) settingsPath(id string) string {
 	return filepath.Join(m.o.StateDir, "sessions", id+".settings.json")
 }
 
-func (m *Manager) removeSettings(id string) { _ = os.Remove(m.settingsPath(id)) }
+func (m *Manager) mcpPath(id string) string {
+	return filepath.Join(m.o.StateDir, "sessions", id+".mcp.json")
+}
+
+func (m *Manager) removeSettings(id string) {
+	_ = os.Remove(m.settingsPath(id))
+	_ = os.Remove(m.mcpPath(id))
+}
+
+func (m *Manager) role(id string) (proto.AgentRole, bool) {
+	if id == "" || m.o.Team == nil {
+		return proto.AgentRole{}, false
+	}
+	return m.o.Team.Role(id)
+}
+
+// writeMCP writes the --mcp-config of a session that may start helpers. The
+// tools use the token in the session's environment.
+func (m *Manager) writeMCP(id string) error {
+	b, err := json.Marshal(map[string]any{"mcpServers": map[string]any{"flockdeck": map[string]any{
+		"type": "stdio", "command": m.o.Self,
+		"args": []string{"mcp", "--endpoint", strings.TrimSuffix(m.o.Endpoint, HookPath) + spawn.Path, "--session", id},
+	}}})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(m.mcpPath(id), b, 0o600)
+}
 
 // writeSettings writes the file passed with --settings. Its hooks hold no
 // secret: a command line can be read by other users, so the token is in the
 // environment.
-func (m *Manager) writeSettings(id, dir string, cards bool) error {
+func (m *Manager) writeSettings(id, dir string, cards, spawns bool) error {
 	type hook struct {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
@@ -67,11 +95,13 @@ func (m *Manager) writeSettings(id, dir string, cards bool) error {
 		}
 		hooks[event] = []matcher{{Hooks: []hook{h}}}
 	}
-	settings := map[string]any{
-		"hooks": hooks,
-		// A speed bump against Claude giving a device access to this machine.
-		"permissions": map[string]any{"deny": []string{"Bash(flockdeck remote *)", "PowerShell(flockdeck remote *)"}},
+	// A speed bump against Claude giving a device access to this machine.
+	permissions := map[string]any{"deny": []string{"Bash(flockdeck remote *)", "PowerShell(flockdeck remote *)"}}
+	if spawns {
+		// The host asks the user itself before it starts a helper.
+		permissions["allow"] = []string{"mcp__flockdeck__spawn", "mcp__flockdeck__wait", "mcp__flockdeck__result"}
 	}
+	settings := map[string]any{"hooks": hooks, "permissions": permissions}
 	if m.o.Status != nil && m.o.Status.Enabled() {
 		settings["statusLine"] = m.statusLineSetting(id, dir)
 	}
@@ -94,6 +124,7 @@ type launch struct {
 	mode   string
 	prompt string
 	images []string
+	role   string
 }
 
 // args is the only builder of claude's arguments, so the preview shows what is
@@ -115,6 +146,14 @@ func (m *Manager) args(l launch) []string {
 	}
 	if l.mode != "" {
 		args = append(args, "--permission-mode", l.mode)
+	}
+	if role, ok := m.role(l.role); ok {
+		if role.Briefing != "" {
+			args = append(args, "--append-system-prompt", role.Briefing)
+		}
+		if role.MaySpawn {
+			args = append(args, "--mcp-config", m.mcpPath(l.id))
+		}
 	}
 	prompt := strings.TrimSpace(strings.Join(append([]string{l.prompt}, l.images...), "\n"))
 	if prompt != "" {
@@ -165,7 +204,7 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 		return proto.SessionPreview{}, err
 	}
 	words := []string{"claude"}
-	for _, a := range m.args(launch{id: "<new>", model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
+	for _, a := range m.args(launch{id: "<new>", role: p.RoleID, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
 		if runtime.GOOS == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
 			words = append(words, a) // quoting would double every backslash
 			continue
@@ -302,8 +341,15 @@ func (m *Manager) CheckModel(model string) error {
 // hook of the new process is read before s says which launch it is.
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	cards := m.offersCards()
-	if err := m.writeSettings(s.ID, s.Checkout, cards); err != nil {
+	role, _ := m.role(s.RoleID)
+	l.role = s.RoleID
+	if err := m.writeSettings(s.ID, s.Checkout, cards, role.MaySpawn); err != nil {
 		return err
+	}
+	if role.MaySpawn {
+		if err := m.writeMCP(s.ID); err != nil {
+			return err
+		}
 	}
 	launchID := randomHex(8)
 	env := environment(os.Environ(), runtime.GOOS, envToken+"="+m.hookToken, envLaunch+"="+launchID)
@@ -333,7 +379,23 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 // Start starts a new session. With NewBranch it first makes a worktree for it,
 // which is kept if claude then fails to start.
 func (m *Manager) Start(ctx context.Context, p proto.SessionStartParams) (proto.Session, error) {
+	return m.start(ctx, p, "")
+}
+
+// StartHelper starts a session another one asked for.
+func (m *Manager) StartHelper(ctx context.Context, p proto.SessionStartParams, parentID string) (proto.Session, error) {
+	return m.start(ctx, p, parentID)
+}
+
+func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentID string) (proto.Session, error) {
 	var none proto.Session
+	role, known := m.role(p.RoleID)
+	if p.RoleID != "" && !known {
+		return none, api.Errorf(proto.CodeInvalid, "there is no such role")
+	}
+	if p.Model == "" {
+		p.Model = role.Model
+	}
 	p = m.withModel(p)
 	if err := m.check(p); err != nil {
 		return none, err
@@ -355,7 +417,11 @@ func (m *Manager) Start(ctx context.Context, p proto.SessionStartParams) (proto.
 	s := &session{Session: proto.Session{
 		ID: id, ConversationID: id, ProjectID: p.ProjectID, Checkout: dir,
 		Model: p.Model, PermissionMode: p.PermissionMode, StartedBy: "user", FilesTouched: []string{},
+		RoleID: p.RoleID, ParentID: parentID,
 	}}
+	if parentID != "" {
+		s.StartedBy = "session"
+	}
 	for _, name := range []string{p.Name, shorten(p.Prompt), p.NewBranch} {
 		if name != "" {
 			s.Name, s.named = name, true
