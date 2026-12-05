@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -37,6 +39,15 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 		return res, gitFailed(err)
 	}
 	parseStatus(out, prefix, &res)
+	// Everything that names a path, diff, stage, revert and commit included,
+	// starts from this list.
+	hidden := files.Shielded(dir)
+	res.Changes = slices.DeleteFunc(res.Changes, func(c proto.Change) bool { return hidden(c.Path) })
+	for i := range res.Changes {
+		if from := res.Changes[i].From; from != "" && hidden(from) {
+			res.Changes[i].From = ""
+		}
+	}
 	res.Checkout.Dirty = len(res.Changes) > 0
 	return res, nil
 }

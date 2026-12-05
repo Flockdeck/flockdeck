@@ -115,6 +115,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	devices := trust.Open(trust.Options{Dir: dir, Machine: machine, Log: logger})
 	defer devices.Close()
 	host := api.New(api.Options{Version: version, Machine: machine, Log: logger, OnForbidden: devices.Forbidden})
+	files.Protect(dir)
 	projects, err := files.OpenProjects(dir)
 	if err != nil {
 		fmt.Fprintln(stderr, "flockdeck:", err)

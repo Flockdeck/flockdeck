@@ -153,6 +153,10 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 	if err != nil {
 		return res, err
 	}
+	if err := refuse(dir, c); err != nil {
+		return res, err
+	}
+	hidden := newShield(dir)
 	err = within(dir, func(root *os.Root) error {
 		f, err := root.Open(c)
 		if err != nil {
@@ -180,7 +184,7 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 		})
 		size := 0
 		for _, d := range all {
-			if d.Name() == ".git" {
+			if d.Name() == ".git" || hidden.hides(filepath.Join(c, d.Name())) {
 				continue
 			}
 			size += len(d.Name()) + 48
@@ -239,6 +243,9 @@ func Read(dir, p string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	if err := refuse(dir, c); err != nil {
+		return nil, "", err
+	}
 	var b []byte
 	err = within(dir, func(root *os.Root) error {
 		b, err = readRegular(root, c)
@@ -286,6 +293,9 @@ func Write(dir, p, expected string, data []byte) error {
 	}
 	if len(data) > proto.MaxFileSize {
 		return api.Errorf(proto.CodeTooLarge, "the file is over %d MB", proto.MaxFileSize>>20)
+	}
+	if err := refuse(dir, c); err != nil {
+		return err
 	}
 	writes.Lock()
 	defer writes.Unlock()
@@ -368,6 +378,9 @@ func Create(dir, p string, kind proto.EntryKind) error {
 	if err != nil {
 		return err
 	}
+	if err := refuse(dir, c); err != nil {
+		return err
+	}
 	switch kind {
 	case proto.KindDir:
 		return within(dir, func(root *os.Root) error {
@@ -401,6 +414,12 @@ func Rename(dir, from, to string) error {
 	if err != nil {
 		return err
 	}
+	if err := refuse(dir, a, b); err != nil {
+		return err
+	}
+	if holds(filepath.Join(dir, a)) {
+		return errProtected
+	}
 	writes.Lock()
 	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {
@@ -432,6 +451,12 @@ func Delete(dir, p string) error {
 	c, err := cleanChange(p)
 	if err != nil {
 		return err
+	}
+	if err := refuse(dir, c); err != nil {
+		return err
+	}
+	if holds(filepath.Join(dir, c)) {
+		return errProtected
 	}
 	return within(dir, func(root *os.Root) error {
 		if err := guardGit(root, c, false); err != nil {

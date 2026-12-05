@@ -129,6 +129,9 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 	case !fi.IsDir():
 		return proto.Project{}, api.Errorf(proto.CodeInvalid, "that path is a file, not a folder")
 	}
+	if Protected(root) {
+		return proto.Project{}, errProtected
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, x := range p.list {

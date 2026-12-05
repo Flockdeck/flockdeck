@@ -105,9 +105,15 @@ func snapshot(dir, folder string) (map[string]stamp, bool) {
 	if err != nil {
 		return nil, false
 	}
+	at := filepath.Join(dir, filepath.FromSlash(folder))
+	if Protected(at) {
+		return nil, false
+	}
 	out := make(map[string]stamp, len(all))
 	for _, d := range all {
-		if d.Name() == ".git" {
+		// Only a folder or a link can be, or lead into, the state directory.
+		leads := d.Type()&(fs.ModeDir|fs.ModeSymlink|fs.ModeIrregular) != 0
+		if d.Name() == ".git" || (leads && Protected(filepath.Join(at, d.Name()))) {
 			continue
 		}
 		fi, err := d.Info()

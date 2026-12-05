@@ -81,6 +81,10 @@ func listFiles(ctx context.Context, dir string) (paths []string, truncated bool,
 // Names lists the files of a checkout for the command box.
 func Names(ctx context.Context, dir string) (proto.NamesResult, error) {
 	res := proto.NamesResult{Paths: []string{}}
+	if err := refuse(dir, "."); err != nil {
+		return res, err
+	}
+	hidden := newShield(dir)
 	all, truncated, err := listFiles(ctx, dir)
 	if err != nil {
 		return res, fsError(err)
@@ -88,6 +92,9 @@ func Names(ctx context.Context, dir string) (proto.NamesResult, error) {
 	res.Truncated = truncated
 	size := 0
 	for _, p := range all {
+		if hidden.hides(p) {
+			continue
+		}
 		if size += len(p) + 8; size > maxNameBytes {
 			res.Truncated = true
 			break
@@ -112,6 +119,10 @@ func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Wri
 	if err != nil {
 		return api.Errorf(proto.CodeInvalid, "that text cannot be searched for")
 	}
+	if err := refuse(dir, "."); err != nil {
+		return err
+	}
+	hidden := newShield(dir)
 	paths, _, err := listFiles(ctx, dir)
 	if err != nil {
 		return fsError(err)
@@ -127,6 +138,9 @@ func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Wri
 	for _, p := range paths {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if hidden.hides(p) {
+			continue
 		}
 		local := filepath.FromSlash(p)
 		if fi, err := root.Lstat(local); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
