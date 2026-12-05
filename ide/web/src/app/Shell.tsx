@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
+import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
@@ -145,7 +146,7 @@ function Stripe() {
       />
       <StripeButton icon="changes" name="Changes" shortcut="Alt+3" active={tool === "changes"} onClick={() => app.showTool("changes")} />
       <span class="grow" />
-      <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen && projectId !== undefined} onClick={() => void app.toggleDock()} />
+      <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen} onClick={() => void app.toggleDock()} />
     </nav>
   );
 }
@@ -216,6 +217,10 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: "New session" };
     case "projects":
       return { title: "Projects" };
+    case "signin":
+      return { title: "Sign in to Claude" };
+    case "signinHelp":
+      return { title: "Help" };
   }
 }
 
@@ -272,6 +277,10 @@ function TabBody({ tab }: { tab: Tab }) {
       return <NewSession checkout={tab.checkout} />;
     case "projects":
       return <ProjectsTab />;
+    case "signin":
+      return <SignInTerminal />;
+    case "signinHelp":
+      return <SignInHelp />;
   }
 }
 
@@ -461,6 +470,8 @@ export function Shell() {
 
   const none = projects?.length === 0;
   const projectsOpen = activeTab(layout.groups[layout.focused]!)?.kind === "projects";
+  // Signing in comes before there is a project to open.
+  const signingIn = layout.groups.some((g) => g.tabs.some((t) => t.kind === "signin" || t.kind === "signinHelp"));
   return (
     <div class="shell">
       <Toolbar />
@@ -475,7 +486,7 @@ export function Shell() {
               <main class="groups">
                 <Placeholder>Loading...</Placeholder>
               </main>
-            ) : none && !projectsOpen ? (
+            ) : none && !projectsOpen && !signingIn ? (
               <main class="groups">
                 <FirstOpen />
               </main>
@@ -483,7 +494,7 @@ export function Shell() {
               <EditorArea key={projectId} />
             )}
           </div>
-          {dockOpen && !none && (
+          {dockOpen && (
             <>
               <Splitter
                 axis="y"

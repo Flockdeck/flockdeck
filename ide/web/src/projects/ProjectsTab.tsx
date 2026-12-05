@@ -74,11 +74,15 @@ export function ProjectsTab() {
 }
 
 export function FirstOpen() {
+  const app = useApp();
   return (
     <div class="centre">
       <h1>Open a project</h1>
       <p class="muted">Choose a folder.</p>
       <OpenFolder label="Folder path" />
+      <Button variant="link" onClick={() => void app.signIn()}>
+        Sign in to Claude
+      </Button>
       <a class="link" href="https://app.flockdeck.ai" target="_blank" rel="noreferrer">
         Connect to another machine
       </a>

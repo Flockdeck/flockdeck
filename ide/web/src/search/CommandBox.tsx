@@ -21,6 +21,7 @@ function actions(app: Controller): Row[] {
   const out: Row[] = [];
   const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });
   add("New session", () => app.open({ kind: "newSession" }));
+  add("Sign in to Claude", () => void app.signIn());
   add("All projects", () => app.open({ kind: "projects" }));
   add("Files", () => app.showTool("files", false), "Alt+1");
   add("Sessions", () => app.showTool("sessions", false), "Alt+2");

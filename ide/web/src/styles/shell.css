@@ -742,3 +742,5 @@ button.status-item.is-offscreen {
   color: var(--on-y);
   font-weight: 700;
 }
+
+.signin-help { padding: 16px 20px; max-width: 48em; overflow: auto; }

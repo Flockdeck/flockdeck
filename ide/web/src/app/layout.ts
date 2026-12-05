@@ -6,6 +6,8 @@ export type Tab =
   | { kind: "sessionInfo"; sessionId: string }
   | { kind: "newSession"; checkout?: string }
   | { kind: "projects" }
+  | { kind: "signin" }
+  | { kind: "signinHelp" }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string };
 
@@ -56,7 +58,8 @@ export function focusTab(l: Layout, group: number, index: number): Layout {
 }
 
 // Sessions keep to one side and files to the other, when there is room.
-const side = (t: Tab): "session" | "file" => (t.kind === "session" || t.kind === "sessionInfo" || t.kind === "newSession" ? "session" : "file");
+const side = (t: Tab): "session" | "file" =>
+  t.kind === "session" || t.kind === "sessionInfo" || t.kind === "newSession" || t.kind === "signin" ? "session" : "file";
 
 /** Opens a tab, or focuses it where it already is. */
 export function openTab(l: Layout, tab: Tab, allowed = maxGroups): Layout {
