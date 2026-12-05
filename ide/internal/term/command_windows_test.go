@@ -46,3 +46,30 @@ func TestNPMShimRunsNodeOnItsScript(t *testing.T) {
 		t.Errorf("npmScript = %q, %q, %v", node, got, ok)
 	}
 }
+
+// A batch file runs in a checkout, whose own programs it must not find.
+func TestABatchFileDoesNotRunTheFoldersProgram(t *testing.T) {
+	t.Setenv("NoDefaultCurrentDirectoryInExePath", "")
+	os.Unsetenv("NoDefaultCurrentDirectoryInExePath") // as the user's environment is
+	bin, dir := t.TempDir(), t.TempDir()
+	bat := filepath.Join(bin, "x.cmd")
+	ran := filepath.Join(bin, "ran")
+	for path, text := range map[string]string{
+		bat:                                 "@echo off\r\ncall probetool\r\nexit /b 0\r\n",
+		filepath.Join(dir, "probetool.cmd"): "@echo ran>\"" + ran + "\"\r\n",
+	} {
+		if err := os.WriteFile(path, []byte(text), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := NewManager()
+	defer m.CloseAll()
+	tm, err := m.Start(Spec{Dir: dir, Argv: []string{bat}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitDone(t, tm)
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("the folder's probetool.cmd ran")
+	}
+}

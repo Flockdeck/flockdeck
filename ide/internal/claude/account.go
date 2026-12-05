@@ -12,6 +12,10 @@ import (
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
+// NoCwdSearch in a child's environment keeps Windows' cmd.exe from running a
+// program found in the working folder: an npm shim's bare `node`, say.
+const NoCwdSearch = "NoDefaultCurrentDirectoryInExePath=1"
+
 // Account says which claude is installed and whether it is signed in. It is
 // asked with the host's own environment, so no project's API key counts as a
 // sign-in.
@@ -30,7 +34,7 @@ func (m *Manager) Account(ctx context.Context) proto.ClaudeStatus {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, exe, args...)
-		cmd.Env = environment(os.Environ(), m.goos)
+		cmd.Env = environment(os.Environ(), m.goos, NoCwdSearch)
 		sysproc.NoWindow(cmd)
 		cmd.WaitDelay = time.Second
 		// A signed out claude exits with an error and still answers.

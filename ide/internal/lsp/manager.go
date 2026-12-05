@@ -186,6 +186,9 @@ func (m *Manager) set(s *server, state proto.LSPState, message string) {
 }
 
 func (s *server) missing() string {
+	if s.lang.name == "typescript" {
+		return s.lang.command + " or its TypeScript is not installed. Install them with: " + s.lang.install
+	}
 	return s.lang.command + " is not installed. Install it with: " + s.lang.install
 }
 
@@ -242,6 +245,9 @@ func (m *Manager) begin(s *server, program string, args []string) {
 	}
 	cmd := exec.Command(program, args...)
 	cmd.Dir = s.dir
+	// An npm shim runs a bare `node`, which cmd.exe would otherwise take from
+	// the checkout.
+	cmd.Env = append(os.Environ(), claude.NoCwdSearch)
 	sysproc.NoWindow(cmd)
 	// Pipes of our own: a process the server started may hold its output open
 	// after it has exited.

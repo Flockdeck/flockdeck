@@ -136,6 +136,12 @@ func start(id string, spec Spec) (*Term, error) {
 	}
 	// So that `flockdeck remote pair` can tell it is in an IDE terminal.
 	cmd.Env = append(slices.Clip(cmd.Env), Marker+"=1")
+	// A batch file that cmd.exe runs (claude.cmd, say) must not find its bare
+	// program names in the folder, which is a checkout. Not for a shell the
+	// user types into.
+	if ext := filepath.Ext(exe); (strings.EqualFold(ext, ".cmd") || strings.EqualFold(ext, ".bat")) && !strings.EqualFold(filepath.Base(cmd.Path), "node.exe") {
+		cmd.Env = append(cmd.Env, "NoDefaultCurrentDirectoryInExePath=1")
+	}
 	if err := cmd.Start(); err != nil {
 		p.Close()
 		return nil, fmt.Errorf("term: start %s: %w", argv[0], err)

@@ -238,6 +238,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "--version")
+	cmd.Env = append(os.Environ(), NoCwdSearch)
 	sysproc.NoWindow(cmd)
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
