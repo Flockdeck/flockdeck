@@ -85,6 +85,8 @@ func (f *fake) Disable(context.Context) error {
 	close(f.disabled)
 	return nil
 }
+func (f *fake) Retry() {}
+
 func (f *fake) Details(context.Context) (tunnel.AccountInfo, error) {
 	return tunnel.AccountInfo{}, tunnel.ErrNotRegistered
 }

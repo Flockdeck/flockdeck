@@ -20,6 +20,7 @@ type Tunnel interface {
 	trust.Remote
 	Details(ctx context.Context) (tunnel.AccountInfo, error)
 	SetEmailPairing(ctx context.Context, mode string) error
+	Retry()
 }
 
 // Options are what the methods need of the host.
@@ -73,6 +74,10 @@ type methods struct {
 func Register(srv *api.Server, o Options) {
 	m := handlers(o)
 	srv.Handle("remote.get", api.Func(m.get))
+	srv.Handle("remote.retry", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
+		o.Tunnel.Retry()
+		return proto.Empty{}, nil
+	}))
 	srv.Handle("remote.set", api.Func(m.set))
 	srv.Handle("remote.emailPairing", api.Func(m.emailPairing))
 }

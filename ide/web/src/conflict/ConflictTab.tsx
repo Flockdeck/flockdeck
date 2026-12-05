@@ -122,7 +122,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     <div class="file-tab">
       <Banner tone="error" title="Merge conflict">
         <span>
-          {tab.path} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}, line ${hunk.line}.` : " No markers are left."}
+          {tab.path.split("/").pop()} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}.` : " No markers are left."}
         </span>
         {found.length > 1 && (
           <>
@@ -141,20 +141,34 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
           {(["ours", "theirs"] as const).map((side) => (
             <div class="conflict-side" key={side}>
               <div class="conflict-bar">
-                <span class="grow">
+                <span>
                   {(side === "ours" ? hunk.oursName : hunk.theirsName) || side} ({side === "ours" ? "yours" : "theirs"})
                 </span>
                 <Button small disabledReason={why ?? unsure} onClick={() => take(side)}>
                   Keep
                 </Button>
               </div>
-              <pre>{hunk.ambiguous ? "Not shown: see the result below." : side === "ours" ? hunk.ours : hunk.theirs}</pre>
+              {hunk.ambiguous ? (
+                <pre>Not shown: see the result below.</pre>
+              ) : (
+                <pre class="conflict-lines">
+                  {(side === "ours" ? hunk.ours : hunk.theirs)
+                    .replace(/\r?\n$/, "")
+                    .split("\n")
+                    .map((l, i) => (
+                      <div key={i}>
+                        <span class="diff-num">{hunk.line + i}</span>
+                        {l}
+                      </div>
+                    ))}
+                </pre>
+              )}
             </div>
           ))}
         </div>
       )}
       <div class="conflict-bar">
-        <span class="grow">Result, editable</span>
+        <span>Result, editable</span>
         <Button small disabledReason={why ?? (!hunk ? "No block is left" : unsure)} onClick={() => take("both")}>
           Keep both
         </Button>

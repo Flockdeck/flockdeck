@@ -243,6 +243,13 @@ func (r *Remote) Status() RemoteStatus {
 	return s
 }
 
+// Retry is Host.Retry; with remote access off there is nothing to retry.
+func (r *Remote) Retry() {
+	if h := r.running(); h != nil {
+		h.Retry()
+	}
+}
+
 func (r *Remote) running() *Host {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -86,6 +86,7 @@ type Host struct {
 	wait func(ctx context.Context, d time.Duration) bool
 
 	dirty  chan struct{} // the route set needs sending
+	retry  chan struct{} // dial the relay again without waiting out the backoff
 	routes sync.Mutex    // one route set on the wire at a time
 
 	mu        sync.Mutex
@@ -150,6 +151,7 @@ func New(cfg Config) (*Host, error) {
 			}
 		},
 		dirty:    make(chan struct{}, 1),
+		retry:    make(chan struct{}, 1),
 		dialling: map[string]context.CancelFunc{},
 	}, nil
 }
@@ -201,10 +203,40 @@ func (h *Host) Run(ctx context.Context) error {
 		}
 		h.cfg.Log.Printf("tunnel: the relay connection ended: %v", err)
 		backoff.Ended(up)
-		if !h.wait(ctx, max(backoff.Delay(), retryAfter)) {
+		if !h.pause(ctx, max(backoff.Delay(), retryAfter)) {
 			return nil
 		}
 	}
+}
+
+// Retry ends the wait before the next dial. While connected it does nothing.
+func (h *Host) Retry() {
+	if up, _ := h.Status(); up {
+		return
+	}
+	select {
+	case h.retry <- struct{}{}:
+	default:
+	}
+}
+
+// pause is wait, cut short by Retry. It is false once ctx has ended.
+func (h *Host) pause(ctx context.Context, d time.Duration) bool {
+	wctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		select {
+		case <-h.retry:
+			cancel()
+		case <-wctx.Done():
+		}
+	}()
+	waited := h.wait(wctx, d)
+	cut := !waited && ctx.Err() == nil
+	cancel()
+	<-done
+	return waited || cut
 }
 
 // control holds one control connection (section 8.2) and returns how long it

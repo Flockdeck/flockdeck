@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/account"
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -51,6 +52,7 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 		}
 		if t, ok := control.Remote.(account.Tunnel); ok {
 			account.Register(srv, account.Options{Tunnel: t, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger})
+			go watchRelay(ctx, t.Status, srv.Broadcast, relayCheck)
 		}
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{
@@ -78,6 +80,33 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 		}
 	}
 	return stop
+}
+
+const relayCheck = 5 * time.Second
+
+// watchRelay tells open windows while the relay cannot be reached (s-offline).
+// It says so again on each check, so a window opened later hears it too, and
+// sends an empty message once when it is over.
+func watchRelay(ctx context.Context, status func() trust.RemoteStatus, send func(string, any), every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	offline := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		s := status()
+		was := offline
+		offline = s.Enabled && !s.Connected && s.Error != ""
+		switch {
+		case offline:
+			send("host.notice", proto.HostNotice{Kind: proto.NoticeOffline, Message: s.Error})
+		case was:
+			send("host.notice", proto.HostNotice{Kind: proto.NoticeOffline})
+		}
+	}
 }
 
 // descends reports whether pid is one of roots or a descendant of one.

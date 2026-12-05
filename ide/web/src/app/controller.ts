@@ -82,6 +82,8 @@ export interface State {
   unchecked: ReadonlySet<string>;
   gitBusy: GitAction | "commit" | undefined;
   gitError: string | undefined;
+  /** The host cannot reach the relay (s-offline). */
+  relayOffline: boolean;
 }
 
 export type GitAction = "fetch" | "pull" | "push";
@@ -131,11 +133,14 @@ export class Controller {
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
       dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
-      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, ...noCommit(),
+      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayOffline: false, ...noCommit(),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
-      transport.on("host.notice", (n) => n.kind === "updateReady" && this.store.set({ toast: { title: "Flockdeck", text: n.message } })),
+      transport.on("host.notice", (n) => {
+        if (n.kind === "offline") this.store.set({ relayOffline: n.message !== "" });
+        else if (n.kind === "updateReady") this.store.set({ toast: { title: "Flockdeck", text: n.message } });
+      }),
       transport.on("settings.changed", (s) => this.#settings(s)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
@@ -198,7 +203,8 @@ export class Controller {
     this.store.set({ conn });
     if (conn.status !== "connected") return;
     this.#machine = conn.hello.machine;
-    this.store.set({ everConnected: true });
+    // The host says again if it is still offline.
+    this.store.set({ everConnected: true, relayOffline: false });
     // Events are not replayed, so everything is read again.
     void this.reload();
   }

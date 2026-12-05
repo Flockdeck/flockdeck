@@ -1,6 +1,6 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
-import { useEffect, useRef } from "preact/hooks";
-import { Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
@@ -444,15 +444,49 @@ function MergedTab({ tab, selected }: { tab: Tab; selected: boolean }) {
   return <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />;
 }
 
+/** s-offline: the host cannot reach the relay. Everything on it still works. */
+function Offline() {
+  const app = useApp();
+  const { relayOffline } = useAppState();
+  const [busy, setBusy] = useState(false);
+  if (!relayOffline) return null;
+  const retry = async () => {
+    setBusy(true);
+    await app.attempt(() => app.transport.call("remote.retry", {}));
+    // The host says nothing about the attempt unless it works.
+    setTimeout(() => setBusy(false), 3000);
+  };
+  return (
+    <Banner tone="warning" title={`No internet on ${app.machine}`}>
+      <span class="grow">Files, editor, terminals and local git work. Claude turns fail and other devices cannot connect. Retrying the relay.</span>
+      {!app.watchOnly && (
+        <Button small busyLabel={busy ? "Retrying..." : undefined} onClick={() => void retry()}>
+          Retry now
+        </Button>
+      )}
+    </Banner>
+  );
+}
+
 function StatusBar() {
   const app = useApp();
-  const { conn, sessions = [], status, cursor, width, projectId } = useAppState();
+  const { conn, sessions = [], status, cursor, width, projectId, relayOffline } = useAppState();
   if (conn.status !== "connected") {
     const seen = conn.status === "disconnected" ? conn.lastSeen : undefined;
     return (
       <footer class="statusbar">
         <span class="is-bad">Disconnected</span>
         {seen && <span>last seen {seen.toLocaleTimeString()}</span>}
+      </footer>
+    );
+  }
+  if (relayOffline) {
+    return (
+      <footer class="statusbar">
+        <span class="is-bad">Relay offline</span>
+        <span>
+          {sessions.length} session{sessions.length === 1 ? "" : "s"}, {sessions.filter((s) => s.state === "working").length} working
+        </span>
       </footer>
     );
   }
@@ -547,6 +581,7 @@ export function Shell() {
       <Toolbar />
       <Sealed />
       <ViewOnly />
+      <Offline />
       <div class="middle">
         <Stripe />
         <div class="work">

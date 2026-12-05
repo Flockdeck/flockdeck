@@ -2,6 +2,8 @@
 import { useState } from "preact/hooks";
 import { Button, Input } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import type { Session } from "../../../proto/ts/proto.ts";
+import { waiting } from "../sessions/model.ts";
 
 export function OpenFolder(p: { label: string }) {
   const app = useApp();
@@ -22,6 +24,20 @@ export function OpenFolder(p: { label: string }) {
         {busy ? "Opening..." : "Open"}
       </button>
     </form>
+  );
+}
+
+function SessionCount({ sessions }: { sessions: Session[] }) {
+  const n = waiting(sessions).length;
+  return (
+    <>
+      {sessions.length}
+      {n > 0 && (
+        <>
+          , <span class="is-waiting">{n} waiting</span>
+        </>
+      )}
+    </>
   );
 }
 
@@ -56,7 +72,9 @@ export function ProjectsTab() {
               <td>
                 <code>{x.root}</code>
               </td>
-              <td>{sessions.filter((s) => s.projectId === x.id && s.state !== "exited").length}</td>
+              <td>
+                <SessionCount sessions={sessions.filter((s) => s.projectId === x.id && s.state !== "exited")} />
+              </td>
               <td class="table-actions">
                 <Button small disabledReason={why} onClick={() => rename(x.id, x.name)}>
                   Rename

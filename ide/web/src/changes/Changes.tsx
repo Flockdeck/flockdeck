@@ -98,7 +98,8 @@ export function ChangesTool() {
         {pushRejected && (
           <Card tone="error">
             <b role="alert">Push rejected</b>
-            <pre class="output">{pushRejected}</pre>
+            {/fetch first|non-fast-forward/.test(pushRejected) && <span>The remote has commits you do not have.</span>}
+            <pre class="output">{pushRejected.replace(/^git push failed\n/, "")}</pre>
             <Button
               small
               disabledReason={why}

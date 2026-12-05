@@ -1029,6 +1029,7 @@ export interface Methods {
   "push.test": { params: IDParams; result: Empty };
   "remote.get": { params: Empty; result: RemoteState };
   "remote.set": { params: RemoteSetParams; result: RemoteState };
+  "remote.retry": { params: Empty; result: Empty };
   "remote.emailPairing": { params: EmailPairingParams; result: RemoteState };
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
@@ -1157,6 +1158,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "push.test": "watch",
   "remote.get": "owner",
   "remote.set": "owner",
+  "remote.retry": "owner",
   "remote.emailPairing": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
