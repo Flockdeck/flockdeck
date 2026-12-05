@@ -3,7 +3,7 @@
 // until the host's services exist. It is not part of the production build.
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal,
+  type Change, type Device, type Entry, type Events, type PendingRequest, type Project, type Role, type Session, type Terminal, type LSPServer
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -65,6 +65,10 @@ export class FakeHost {
   #streams = new Map<number, { link: Link; up?: Up; term?: string }>();
   #nextStream = 1;
   #nextId = 1;
+
+  /** What the language server was last given, by path. */
+  synced = new Map<string, string>();
+  lspState: LSPServer["state"] = "running";
 
   addProject(name: string, root: string, files: Record<string, string> = {}): Project {
     const p = { id: "p" + this.#nextId++, name, root, openedAt: new Date().toISOString() };
@@ -329,6 +333,37 @@ export class FakeHost {
       case "files.names":
         return { paths: [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/")).sort(), truncated: false };
       case "files.watch":
+        return {};
+      // A server that finds "oops" wrong and fixes it to "ok".
+      case "lsp.status":
+        return { servers: [], files: [] };
+      case "lsp.sync": {
+        this.synced.set(p.path, p.text);
+        const language = p.path.endsWith(".go") ? "go" : "typescript";
+        const server = { projectId: p.projectId, checkout: p.checkout, language, state: this.lspState, server: "fake" };
+        const diagnostics = p.text.split("\n").flatMap((line: string, i: number) =>
+          line.includes("oops")
+            ? [{ range: { start: { line: i, character: line.indexOf("oops") }, end: { line: i, character: line.indexOf("oops") + 4 } }, severity: 1, message: "oops is not defined" }]
+            : [],
+        );
+        after.push(() => this.emit("lsp.diagnostics", { projectId: p.projectId, checkout: p.checkout, language, path: p.path, diagnostics }));
+        return { server };
+      }
+      case "lsp.close":
+        this.synced.delete(p.path);
+        return {};
+      case "lsp.hover":
+        return { text: "const oops: never" };
+      case "lsp.definition":
+      case "lsp.references":
+        return { locations: [{ path: p.path, external: false, range: { start: { line: 1, character: 2 }, end: { line: 1, character: 4 } }, preview: "the line" }], truncated: false };
+      case "lsp.codeActions": {
+        const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
+        return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
+      }
+      case "lsp.symbols":
+        return { symbols: [], truncated: false };
+      case "lsp.restart":
         return {};
       case "files.search": {
         const hits: string[] = [];

@@ -2,7 +2,7 @@
 import { MaxSearchResults, type SearchHit } from "../../../proto/ts/proto.ts";
 import type { HostStream, Transport } from "../net/transport.ts";
 
-export const chips = ["Everything", "Files", "Sessions", "Actions", "Text in files"] as const;
+export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "Text in files"] as const;
 export type Chip = (typeof chips)[number];
 
 /** Lower is better; undefined does not match. Letters must appear in order. */

@@ -742,3 +742,95 @@ button.status-item.is-offscreen {
   color: var(--on-y);
   font-weight: 700;
 }
+
+/* Code intelligence */
+.lsp-error {
+  text-decoration: underline wavy var(--bad);
+}
+.lsp-warning {
+  text-decoration: underline wavy var(--mu);
+}
+.lsp-line {
+  padding: 0 var(--s-8);
+  border-left: 3px solid var(--mu);
+  color: var(--mu);
+  font-family: var(--display, inherit);
+  font-size: var(--fs-2);
+  white-space: pre-wrap;
+}
+.lsp-line.is-error {
+  border-left-color: var(--bad);
+  background: var(--del);
+  color: var(--bad);
+}
+.cm-tooltip .lsp-card,
+.cm-tooltip .lsp-fixes,
+.cm-tooltip.lsp-fixes {
+  max-width: 520px;
+  background: var(--pn);
+  color: var(--tx);
+}
+.cm-tooltip.cm-tooltip-hover,
+.cm-tooltip.lsp-fixes {
+  border: 1px solid var(--pop);
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-pop);
+  background: var(--pn);
+}
+.lsp-card {
+  padding: var(--s-8) var(--s-10);
+  font-size: var(--fs-2);
+}
+.lsp-card pre {
+  max-height: 200px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+}
+.lsp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-12);
+}
+.lsp-links .link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  white-space: pre;
+  cursor: pointer;
+}
+.lsp-fixes {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--s-4) var(--s-4);
+}
+.lsp-results {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s-6) var(--s-12);
+  font-size: var(--fs-2);
+}
+.lsp-row {
+  display: flex;
+  gap: var(--s-12);
+  width: 100%;
+  min-height: var(--target);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+.lsp-row:hover {
+  background: var(--hov);
+}

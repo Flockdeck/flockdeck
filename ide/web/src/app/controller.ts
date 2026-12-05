@@ -5,6 +5,7 @@ import { browserNotifier, readSettings, writeSettings, type Notifier, type Notif
 import type { Answered } from "../phone/cards/model.ts";
 import { HostError, type ConnectionState, type Transport } from "../net/transport.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
+import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting } from "../sessions/model.ts";
 import { createStore, type Store } from "./store.ts";
 import {
@@ -46,6 +47,8 @@ export interface State {
   tool: Tool | undefined;
   toolWidth: number | undefined;
   dockOpen: boolean;
+  /** What the dock shows. */
+  dockView: "terminal" | "usages" | "problems";
   dockHeight: number;
   dockTerms: Terminal[];
   dockActive: string | undefined;
@@ -87,6 +90,7 @@ const layoutKey = (id: string) => "flockdeck.layout." + id;
 export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
+  readonly lsp: Lsp;
   readonly transport: Transport;
   /** The browser's notifications. Tests put their own here. */
   notifier: Notifier = browserNotifier();
@@ -100,6 +104,7 @@ export class Controller {
     this.transport = transport;
     this.#storage = storage;
     this.buffers = new Buffers(transport);
+    this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
     const sizes = this.#json<{ toolWidth?: number; dockHeight?: number; dockOpen?: boolean }>("flockdeck.sizes") ?? {};
     this.store = createStore<State>({
@@ -108,7 +113,7 @@ export class Controller {
       tool: width === "narrow" || width === "phone" ? undefined : "files",
       toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
-      dockTerms: [], dockActive: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "terminal", dockTerms: [], dockActive: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, treeTick: 0, gitBusy: undefined, ...noCommit(),
     });
@@ -134,6 +139,7 @@ export class Controller {
 
   dispose(): void {
     clearTimeout(this.#statusTimer);
+    this.lsp.dispose();
     this.#offs.forEach((off) => off());
   }
 
@@ -274,6 +280,7 @@ export class Controller {
     const { projectId, checkout } = this.state;
     if (!projectId) return;
     await this.#loadShells(projectId);
+    await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) await this.transport.call("files.watch", { projectId, checkout }).catch(() => {});
     await this.refreshStatus();
   }
@@ -589,8 +596,15 @@ export class Controller {
     this.#storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
   }
 
+  showResults(view: "usages" | "problems"): void {
+    this.store.set({ dockView: view });
+    this.setSizes({ dockOpen: true });
+  }
+
+  /** Shows or hides the terminal; from the results it goes back to it. */
   async toggleDock(): Promise<void> {
-    const open = !this.state.dockOpen;
+    const open = !this.state.dockOpen || this.state.dockView !== "terminal";
+    this.store.set({ dockView: "terminal" });
     this.setSizes({ dockOpen: open });
     if (open && this.state.dockTerms.length === 0) await this.openShell();
   }

@@ -65,9 +65,11 @@ export function Tab(p: {
           </>
         )}
       </button>
-      <button type="button" aria-label={"Close " + p.title} onClick={p.onClose}>
-        ×
-      </button>
+      {p.onClose && (
+        <button type="button" aria-label={"Close " + p.title} onClick={p.onClose}>
+          ×
+        </button>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 // d-search: files, sessions, actions, text in files (G1) and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { SearchHit } from "../../../proto/ts/proto.ts";
+import type { LSPSymbol, SearchHit } from "../../../proto/ts/proto.ts";
 import { Placeholder, Segmented } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
@@ -11,7 +11,7 @@ import { terminal } from "../term/terminals.ts";
 import { chips, lineQuery, rank, textSearch, type Chip, type SearchState } from "./search.ts";
 
 interface Row {
-  kind: "File" | "Session" | "Action" | "Text" | "Line";
+  kind: "File" | "Symbol" | "Session" | "Action" | "Text" | "Line";
   label: string;
   detail: string;
   run: () => void;
@@ -97,6 +97,8 @@ export function CommandBox() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState<SearchState>("done");
   const field = useRef<HTMLInputElement>(null);
+  const [symbols, setSymbols] = useState<LSPSymbol[]>([]);
+  const [symbolNote, setSymbolNote] = useState<string>();
   const box = useRef<HTMLDivElement>(null);
   const opener = useMemo(() => document.activeElement as HTMLElement | null, []);
   const close = () => app.store.set({ command: undefined });
@@ -135,11 +137,45 @@ export function CommandBox() {
     };
   }, [text, query, caseSensitive, projectId, checkout]);
 
+  // Symbols are asked for only under their own filter: it can start a server.
+  useEffect(() => {
+    setSymbols([]);
+    setSymbolNote(undefined);
+    if (chip !== "Symbols" || !projectId || !query.trim()) return;
+    let stale = false;
+    setSymbolNote("Searching...");
+    const t = setTimeout(() => {
+      app.lsp.symbols(projectId, checkout, query).then(
+        (r) => {
+          if (stale) return;
+          setSymbols(r.symbols);
+          setSymbolNote(r.symbols.length === 0 ? "No matches" : r.truncated ? "More results. Narrow the search." : undefined);
+        },
+        (e: Error) => !stale && setSymbolNote(e.message),
+      );
+    }, 200);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [chip, query, projectId, checkout]);
+
   const rows = (): Row[] => {
     const go = lineQuery(query);
     const tab = app.activeTab();
     if (go !== undefined && tab?.kind === "file") {
       return [{ kind: "Line", label: `Go to line ${go}`, detail: tab.path, run: () => app.open({ ...tab, line: go }) }];
+    }
+    if (chip === "Symbols") {
+      return symbols.map((s) => {
+        const { path, range } = s.location;
+        return {
+          kind: "Symbol",
+          label: s.container ? `${s.container}.${s.name}` : s.name,
+          detail: `${path}:${range.start.line + 1}`,
+          run: () => app.open({ kind: "file", path, checkout, line: range.start.line + 1, col: range.start.character + 1 }),
+        };
+      });
     }
     if (text) {
       return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${h.path}:${h.line}`, run: () => app.openFile(h.path, h.line) }));
@@ -184,6 +220,7 @@ export function CommandBox() {
 
   let note: string | undefined;
   if (conn.status !== "connected") note = "Not connected";
+  else if (chip === "Symbols") note = symbolNote;
   else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
   else if (text && searching === "running") note = "Searching...";
   else if (text && hits.length >= 500) note = "More than 500 results. Narrow the search.";
@@ -199,8 +236,8 @@ export function CommandBox() {
           aria-expanded="true"
           aria-controls="command-results"
           aria-activedescendant={list.length ? "command-" + selected : undefined}
-          aria-label="Go to file, session or action"
-          placeholder="Go to file, session or action"
+          aria-label="Go to file, symbol, session or action"
+          placeholder="Go to file, symbol, session or action"
           value={query}
           onInput={(e) => {
             setQuery(e.currentTarget.value);

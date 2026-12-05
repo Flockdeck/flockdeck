@@ -1,6 +1,6 @@
 // The editor tab of a file (d-editor, s-error, x-file-errors) and its compare
 // view (x-compare).
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
@@ -8,7 +8,10 @@ import { tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/CodeEditor.tsx";
 import { Compare } from "../editor/Compare.tsx";
-import { fileKey, type Buffer } from "./buffers.ts";
+import type { Intelligence } from "../editor/lsp/extension.ts";
+import { hasServer } from "../editor/lsp/model.ts";
+import type { Controller } from "../app/controller.ts";
+import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -60,14 +63,65 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   );
 }
 
-function Crumbs(p: { path: string }) {
+function Crumbs(p: { path: string; symbol?: string }) {
   const app = useApp();
-  return <div class="crumbs">{[app.project?.name, ...p.path.split("/")].join(" / ")}</div>;
+  return (
+    <div class="crumbs">
+      {[app.project?.name, ...p.path.split("/")].join(" / ")}
+      {p.symbol ? ` › ${p.symbol}` : ""}
+    </div>
+  );
+}
+
+/** What the editor of one file asks the language server, and what happens then. */
+export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
+  const say = (text: string) => app.store.set({ toast: { title: "Flockdeck", text } });
+  return {
+    async hover(at) {
+      // A server that is absent or still starting has no hover, and says nothing.
+      try {
+        const h = await app.lsp.hover(ref, at);
+        return h.text ? { text: h.text } : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    definition(at) {
+      void app.attempt(async () => {
+        const [to] = (await app.lsp.definition(ref, at)).locations;
+        if (!to) return say("No definition found");
+        if (to.external) return say(`The definition is outside the project: ${to.path}`);
+        app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
+      });
+    },
+    usages(at, word) {
+      void app.attempt(async () => {
+        await app.lsp.usages(ref, at, word);
+        app.showResults("usages");
+      });
+    },
+    symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async actions(from, to) {
+      let list: Awaited<ReturnType<Intelligence["actions"]>> = [];
+      await app.attempt(async () => void (list = await app.lsp.actions(ref, from, to)));
+      return list;
+    },
+    apply(action) {
+      void app.attempt(async () => {
+        const changed = await app.lsp.apply(ref, action);
+        // Every changed file is on screen, so no unsaved text is out of sight.
+        for (const path of changed) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
+        if (changed.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
+      });
+    },
+  };
 }
 
 export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
   const { key, buffer } = useBuffer(tab);
+  const problems = useStore(app.lsp.store).problems[key]?.list;
+  const [symbol, setSymbol] = useState("");
   const reload = () => {
     app.buffers.forget(key);
     void app.buffers.open(app.fileRef(tab));
@@ -111,6 +165,10 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           revision={buffer.revision}
           readOnly={app.readOnly}
           line={tab.line}
+          col={tab.col}
+          diagnostics={problems}
+          intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
+          onSymbol={setSymbol}
           onChange={(text) => app.buffers.edit(key, text)}
           onCursor={(line, col) => {
             if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col } });
@@ -121,7 +179,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   }
   return (
     <div class="file-tab" data-editor={key}>
-      <Crumbs path={tab.path} />
+      <Crumbs path={tab.path} symbol={symbol} />
       {body}
     </div>
   );

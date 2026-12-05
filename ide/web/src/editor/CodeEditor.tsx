@@ -15,6 +15,8 @@ import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
+import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
+import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { indentOf } from "./indent.ts";
 
 export function language(path: string): Extension {
@@ -70,6 +72,12 @@ export interface CodeEditorProps {
   revision: number;
   readOnly: boolean;
   line?: number | undefined;
+  col?: number | undefined;
+  /** Errors and answers from a language server, for a file one reads. */
+  diagnostics?: LSPDiagnostic[] | undefined;
+  intelligence?: Intelligence | undefined;
+  /** The function or type the cursor is in. */
+  onSymbol?: (name: string) => void;
   onChange: (text: string) => void;
   onCursor: (line: number, col: number) => void;
 }
@@ -96,6 +104,7 @@ function create(box: Box): EditorState {
       EditorState.tabSize.of(4),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       language(p.path),
+      intelligence(() => box.current.intelligence),
       look,
       EditorView.contentAttributes.of({ "aria-label": p.path }),
       writable.of(locked(p.readOnly)),
@@ -105,6 +114,7 @@ function create(box: Box): EditorState {
           const head = u.state.selection.main.head;
           const line = u.state.doc.lineAt(head);
           box.current.onCursor(line.number, head - line.from + 1);
+          box.current.onSymbol?.(symbolAt(u.state, head));
         }
       }),
     ],
@@ -141,6 +151,10 @@ export function CodeEditor(props: CodeEditorProps) {
   }, [props.revision]);
 
   useEffect(() => {
+    view.current!.dispatch({ effects: setDiagnostics.of(props.diagnostics ?? []) });
+  }, [props.id, props.diagnostics, props.revision]);
+
+  useEffect(() => {
     view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
   }, [props.readOnly]);
 
@@ -148,9 +162,10 @@ export function CodeEditor(props: CodeEditorProps) {
     const v = view.current!;
     if (!props.line) return;
     const line = v.state.doc.line(Math.min(Math.max(1, props.line), v.state.doc.lines));
-    v.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
+    const at = Math.min(line.from + Math.max(0, (props.col ?? 1) - 1), line.to);
+    v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
     v.focus();
-  }, [props.id, props.line]);
+  }, [props.id, props.line, props.col]);
 
   return <div class="editor" ref={host} />;
 }

@@ -103,6 +103,12 @@ export class Buffers {
     if (this.get(key)?.status === "ready") this.#patch(key, { text });
   }
 
+  /** Replaces the text from outside the editor, leaving it unsaved. */
+  replace(key: string, text: string): void {
+    const b = this.get(key);
+    if (b?.status === "ready") this.#patch(key, { text, revision: b.revision + 1 });
+  }
+
   forget(key: string): void {
     this.store.set((s) => {
       const all = { ...s.all };

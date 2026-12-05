@@ -12,6 +12,7 @@ import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { FileTree } from "../files/Tree.tsx";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
+import { LanguageStatus, ResultsDock } from "../editor/lsp/Results.tsx";
 import { forgetEditor } from "../editor/CodeEditor.tsx";
 import { FirstOpen, ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
@@ -109,7 +110,7 @@ function Toolbar() {
       )}
       <span class="grow" />
       <button type="button" class="search-field" onClick={() => app.store.set({ command: { chip: "Everything" } })}>
-        <span class="ellipsis">Go to file, session or action</span>
+        <span class="ellipsis">Go to file, symbol, session or action</span>
         <span class="muted">{isMac() ? "Cmd P" : "Ctrl P"}</span>
       </button>
       <span class="grow" />
@@ -130,7 +131,7 @@ function Toolbar() {
 
 function Stripe() {
   const app = useApp();
-  const { tool, sessions = [], dockOpen, projectId } = useAppState();
+  const { tool, sessions = [], dockOpen, dockView, projectId } = useAppState();
   const count = projectId ? waiting(sessions).length : 0;
   return (
     <nav class="stripe-bar" aria-label="Tool windows">
@@ -145,7 +146,7 @@ function Stripe() {
       />
       <StripeButton icon="changes" name="Changes" shortcut="Alt+3" active={tool === "changes"} onClick={() => app.showTool("changes")} />
       <span class="grow" />
-      <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen && projectId !== undefined} onClick={() => void app.toggleDock()} />
+      <StripeButton icon="terminal" name="Terminal" shortcut="Alt+0" active={dockOpen && dockView === "terminal" && projectId !== undefined} onClick={() => void app.toggleDock()} />
     </nav>
   );
 }
@@ -413,6 +414,7 @@ function StatusBar() {
       {!small && working > 0 && <span>{working} working</span>}
       <span class="grow" />
       {app.watchOnly && <span>Watch only</span>}
+      <LanguageStatus />
       <NotificationsButton />
       <DevicesButton />
       {wide && app.activeTab()?.kind === "file" && cursor && (
@@ -428,7 +430,7 @@ function StatusBar() {
 
 export function Shell() {
   const app = useApp();
-  const { conn, everConnected, projects, command, dockOpen, dockHeight, projectId, layout } = useAppState();
+  const { conn, everConnected, projects, command, dockOpen, dockView, dockHeight, projectId, layout } = useAppState();
   useShortcuts();
 
   // A window that was connected stays, with its unsaved text, under a dialog.
@@ -491,7 +493,7 @@ export function Shell() {
                 onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
               />
               <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
-                <Dock />
+                {dockView === "terminal" ? <Dock /> : <ResultsDock />}
               </div>
             </>
           )}

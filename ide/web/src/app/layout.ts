@@ -1,7 +1,7 @@
 // Editor groups and their tabs, as plain values. At most three groups.
 
 export type Tab =
-  | { kind: "file"; path: string; checkout: string; line?: number }
+  | { kind: "file"; path: string; checkout: string; line?: number; col?: number }
   | { kind: "session"; sessionId: string }
   | { kind: "sessionInfo"; sessionId: string }
   | { kind: "newSession"; checkout?: string }
