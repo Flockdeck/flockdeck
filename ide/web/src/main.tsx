@@ -23,7 +23,12 @@ async function connection(): Promise<Connect> {
   return webSocketConnect();
 }
 
-void connection().then((connect) => {
+// The remote build is made with the relay's address, and is a different client
+// from the one a host serves.
+const relay: string | undefined = import.meta.env.VITE_RELAY;
+if (relay) {
+  void import("./pair/start.tsx").then((m) => m.startRemote(relay, document.getElementById("app")!));
+} else void connection().then((connect) => {
   const app = new Controller(createClient(connect), localStorage, innerWidth);
   // A new address typed into this tab changes only the fragment: no reload.
   addEventListener("hashchange", () => {

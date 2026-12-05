@@ -12,9 +12,10 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   const [error, setError] = useState<string>();
   // A new connection needs a new attach; while away the old text stays.
   const epoch = useRef(0);
-  const was = useRef(conn.status);
-  if (conn.status === "connected" && was.current !== "connected") epoch.current++;
-  was.current = conn.status;
+  const was = useRef(conn);
+  // A replaced connection is a new one too, with no gap in between.
+  if (conn.status === "connected" && was.current !== conn) epoch.current++;
+  was.current = conn;
 
   useEffect(() => {
     if (!everConnected) return;

@@ -1,0 +1,53 @@
+.safety-code {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  gap: 4px 14px;
+  font: 700 22px/30px "Red Hat Mono", monospace;
+}
+@media (max-width: 600px) {
+  .safety-code {
+    grid-template-columns: repeat(2, max-content);
+  }
+}
+.dialog:has(.devices) {
+  width: min(900px, calc(100vw - 24px));
+}
+.devices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  max-height: 70vh;
+}
+.devices table {
+  border-collapse: collapse;
+}
+.devices th,
+.devices td {
+  text-align: left;
+  padding: 4px 8px;
+}
+.devices-actions {
+  display: flex;
+  gap: 6px;
+}
+.remote-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.remote-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.remote-over {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: auto;
+  background: var(--ed);
+}
