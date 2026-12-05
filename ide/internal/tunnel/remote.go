@@ -46,6 +46,7 @@ type settings struct {
 type RemoteStatus struct {
 	Enabled, Connected         bool
 	Relay, ClientOrigin, Error string
+	Refused                    bool // the relay no longer accepts the credential
 }
 
 // Remote is remote access as the running host switches it on and off, and the
@@ -200,7 +201,8 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 }
 
 // Disable closes every remote connection and removes the routes at the relay.
-// The device list and the credential are kept.
+// The device list is kept, and so is the credential unless the relay refused
+// it: enabling again then registers afresh.
 func (r *Remote) Disable(ctx context.Context) error {
 	r.op.Lock()
 	defer r.op.Unlock()
@@ -210,8 +212,10 @@ func (r *Remote) Disable(ctx context.Context) error {
 	set.Enabled = false
 	host := r.halt()
 	if host != nil {
-		// What the relay still holds opens tunnels that nothing answers.
-		if err := host.RemoveRoutes(ctx); err != nil {
+		if _, last := host.Status(); errors.Is(last, ErrCredential) {
+			set.Credential = ""
+		} else if err := host.RemoveRoutes(ctx); err != nil {
+			// What the relay still holds opens tunnels that nothing answers.
 			host.cfg.Log.Printf("tunnel: the relay still has the routes: %v", err)
 		}
 	}
@@ -239,6 +243,7 @@ func (r *Remote) Status() RemoteStatus {
 	}
 	if err != nil {
 		s.Error = err.Error()
+		s.Refused = errors.Is(err, ErrCredential)
 	}
 	return s
 }

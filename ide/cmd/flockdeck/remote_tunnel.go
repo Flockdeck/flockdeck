@@ -17,7 +17,7 @@ type theTunnel struct{ *tunnel.Remote }
 
 func (t theTunnel) Status() trust.RemoteStatus {
 	s := t.Remote.Status()
-	return trust.RemoteStatus{Enabled: s.Enabled, Connected: s.Connected, Relay: s.Relay, ClientOrigin: s.ClientOrigin, Error: s.Error}
+	return trust.RemoteStatus{Enabled: s.Enabled, Connected: s.Connected, Relay: s.Relay, ClientOrigin: s.ClientOrigin, Error: s.Error, Refused: s.Refused}
 }
 
 func (t theTunnel) Enable(ctx context.Context, o trust.EnableOptions) (string, error) {

@@ -30,6 +30,8 @@ const (
 	dialTimeout    = 10 * time.Second
 	requestTimeout = 15 * time.Second
 	pingEvery      = 30 * time.Second
+	// retryEvery is how often Retry may end a wait.
+	retryEvery     = 10 * time.Second
 	maxControlText = 4 << 10
 )
 
@@ -82,8 +84,9 @@ type Host struct {
 	base   *url.URL
 	client *http.Client
 	secure *secure.Host
-	// wait is replaced by tests.
+	// wait and now are replaced by tests.
 	wait func(ctx context.Context, d time.Duration) bool
+	now  func() time.Time
 
 	dirty  chan struct{} // the route set needs sending
 	retry  chan struct{} // dial the relay again without waiting out the backoff
@@ -94,6 +97,8 @@ type Host struct {
 	lastErr   error
 	dialling  map[string]context.CancelFunc
 	tunnels   int
+	waiting   bool      // a wait that Retry may end
+	retried   time.Time // when Retry last ended one
 	work      sync.WaitGroup
 }
 
@@ -150,6 +155,7 @@ func New(cfg Config) (*Host, error) {
 				return false
 			}
 		},
+		now:      time.Now,
 		dirty:    make(chan struct{}, 1),
 		retry:    make(chan struct{}, 1),
 		dialling: map[string]context.CancelFunc{},
@@ -203,25 +209,36 @@ func (h *Host) Run(ctx context.Context) error {
 		}
 		h.cfg.Log.Printf("tunnel: the relay connection ended: %v", err)
 		backoff.Ended(up)
-		if !h.pause(ctx, max(backoff.Delay(), retryAfter)) {
+		if !h.pause(ctx, max(backoff.Delay(), retryAfter), retryAfter) {
 			return nil
 		}
 	}
 }
 
-// Retry ends the wait before the next dial. While connected it does nothing.
+// Retry ends the wait before the next dial, at most once in retryEvery. It
+// does nothing during a dial, while connected, or while the relay's Retry-After
+// has not passed.
 func (h *Host) Retry() {
-	if up, _ := h.Status(); up {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.waiting || h.now().Sub(h.retried) < retryEvery {
 		return
 	}
-	select {
-	case h.retry <- struct{}{}:
-	default:
-	}
+	h.waiting, h.retried = false, h.now()
+	h.retry <- struct{}{}
 }
 
-// pause is wait, cut short by Retry. It is false once ctx has ended.
-func (h *Host) pause(ctx context.Context, d time.Duration) bool {
+// pause waits d, of which the first floor is what the relay asked for and
+// Retry cannot cut. It is false once ctx has ended.
+func (h *Host) pause(ctx context.Context, d, floor time.Duration) bool {
+	if floor > 0 {
+		if !h.wait(ctx, floor) {
+			return false
+		}
+		if d -= floor; d <= 0 {
+			return true
+		}
+	}
 	wctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -232,11 +249,24 @@ func (h *Host) pause(ctx context.Context, d time.Duration) bool {
 		case <-wctx.Done():
 		}
 	}()
+	h.setWaiting(true)
 	waited := h.wait(wctx, d)
+	h.setWaiting(false)
 	cut := !waited && ctx.Err() == nil
 	cancel()
 	<-done
+	// One that came as the wait ran out must not cut the next.
+	select {
+	case <-h.retry:
+	default:
+	}
 	return waited || cut
+}
+
+func (h *Host) setWaiting(w bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.waiting = w
 }
 
 // control holds one control connection (section 8.2) and returns how long it

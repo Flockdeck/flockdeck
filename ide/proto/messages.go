@@ -349,6 +349,12 @@ type HostNotice struct {
 	Message string     `json:"message"`
 }
 
+// The message of an offline notice. An empty one says it is over.
+const (
+	RelayUnreachable = "unreachable"
+	RelayRefused     = "refused"
+)
+
 // NoticeKind is what a host notice is about.
 type NoticeKind string
 

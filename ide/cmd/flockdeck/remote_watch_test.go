@@ -14,7 +14,8 @@ func TestWatchRelaySaysWhenItGoesAndComesBack(t *testing.T) {
 	defer cancel()
 	states := []trust.RemoteStatus{
 		{Enabled: true, Connected: true},
-		{Enabled: true, Error: "no route"},
+		{Enabled: true, Error: "dial tcp 10.0.0.1:443: no route"},
+		{Enabled: true, Error: "refused", Refused: true},
 		{Enabled: true, Connected: true},
 	}
 	i := 0
@@ -25,7 +26,7 @@ func TestWatchRelaySaysWhenItGoesAndComesBack(t *testing.T) {
 	}
 	sent := make(chan proto.HostNotice, 8)
 	go watchRelay(ctx, status, func(_ string, data any) { sent <- data.(proto.HostNotice) }, time.Millisecond)
-	for _, want := range []string{"no route", ""} {
+	for _, want := range []string{proto.RelayUnreachable, proto.RelayRefused, ""} {
 		select {
 		case n := <-sent:
 			if n.Kind != proto.NoticeOffline || n.Message != want {

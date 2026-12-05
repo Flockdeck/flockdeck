@@ -84,8 +84,8 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 
 const relayCheck = 5 * time.Second
 
-// watchRelay tells open windows while the relay cannot be reached (s-offline).
-// It says so again on each check, so a window opened later hears it too, and
+// watchRelay tells open windows while the relay cannot be reached or has
+// refused this machine (s-offline). It never sends the error's text. It says so again on each check, so a window opened later hears it too, and
 // sends an empty message once when it is over.
 func watchRelay(ctx context.Context, status func() trust.RemoteStatus, send func(string, any), every time.Duration) {
 	t := time.NewTicker(every)
@@ -102,7 +102,11 @@ func watchRelay(ctx context.Context, status func() trust.RemoteStatus, send func
 		offline = s.Enabled && !s.Connected && s.Error != ""
 		switch {
 		case offline:
-			send("host.notice", proto.HostNotice{Kind: proto.NoticeOffline, Message: s.Error})
+			why := proto.RelayUnreachable
+			if s.Refused {
+				why = proto.RelayRefused
+			}
+			send("host.notice", proto.HostNotice{Kind: proto.NoticeOffline, Message: why})
 		case was:
 			send("host.notice", proto.HostNotice{Kind: proto.NoticeOffline})
 		}

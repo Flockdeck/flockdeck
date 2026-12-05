@@ -448,12 +448,19 @@ function MergedTab({ tab, selected }: { tab: Tab; selected: boolean }) {
   return <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />;
 }
 
-/** s-offline: the host cannot reach the relay. Everything on it still works. */
+/** s-offline: the host is not on the relay. Everything on it still works. */
 function Offline() {
   const app = useApp();
-  const { relayOffline } = useAppState();
+  const { relayDown } = useAppState();
   const [busy, setBusy] = useState(false);
-  if (!relayOffline) return null;
+  if (!relayDown) return null;
+  if (relayDown === "refused") {
+    return (
+      <Banner tone="warning" title={`The relay refused ${app.machine}`}>
+        <span class="grow">Other devices cannot connect. Turn remote access off and on again in Settings, Remote, at that machine.</span>
+      </Banner>
+    );
+  }
   const retry = async () => {
     setBusy(true);
     await app.attempt(() => app.transport.call("remote.retry", {}));
@@ -461,8 +468,8 @@ function Offline() {
     setTimeout(() => setBusy(false), 3000);
   };
   return (
-    <Banner tone="warning" title={`No internet on ${app.machine}`}>
-      <span class="grow">Files, editor, terminals and local git work. Claude turns fail and other devices cannot connect. Retrying the relay.</span>
+    <Banner tone="warning" title={`${app.machine} cannot reach the relay`}>
+      <span class="grow">Files, editor, terminals and local git work here. Other devices cannot connect. Retrying.</span>
       {!app.watchOnly && (
         <Button small busyLabel={busy ? "Retrying..." : undefined} onClick={() => void retry()}>
           Retry now
@@ -474,23 +481,13 @@ function Offline() {
 
 function StatusBar() {
   const app = useApp();
-  const { conn, sessions = [], status, cursor, width, projectId, relayOffline } = useAppState();
+  const { conn, sessions = [], status, cursor, width, projectId, relayDown } = useAppState();
   if (conn.status !== "connected") {
     const seen = conn.status === "disconnected" ? conn.lastSeen : undefined;
     return (
       <footer class="statusbar">
         <span class="is-bad">Disconnected</span>
         {seen && <span>last seen {seen.toLocaleTimeString()}</span>}
-      </footer>
-    );
-  }
-  if (relayOffline) {
-    return (
-      <footer class="statusbar">
-        <span class="is-bad">Relay offline</span>
-        <span>
-          {sessions.length} session{sessions.length === 1 ? "" : "s"}, {sessions.filter((s) => s.state === "working").length} working
-        </span>
       </footer>
     );
   }
@@ -504,6 +501,7 @@ function StatusBar() {
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
     <footer class="statusbar">
+      {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}
       {offscreen && width !== "medium" && !small && (
         <button type="button" class="status-item is-offscreen ellipsis" onClick={() => app.openSession(offscreen.id)}>
           Claude is waiting off screen: {offscreen.name}

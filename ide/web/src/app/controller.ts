@@ -82,8 +82,8 @@ export interface State {
   unchecked: ReadonlySet<string>;
   gitBusy: GitAction | "commit" | undefined;
   gitError: string | undefined;
-  /** The host cannot reach the relay (s-offline). */
-  relayOffline: boolean;
+  /** Why the host is not on the relay (s-offline); undefined while it is. */
+  relayDown: "unreachable" | "refused" | undefined;
 }
 
 export type GitAction = "fetch" | "pull" | "push";
@@ -133,12 +133,12 @@ export class Controller {
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
       dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
-      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayOffline: false, ...noCommit(),
+      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, ...noCommit(),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("host.notice", (n) => {
-        if (n.kind === "offline") this.store.set({ relayOffline: n.message !== "" });
+        if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.store.set({ toast: { title: "Flockdeck", text: n.message } });
       }),
       transport.on("settings.changed", (s) => this.#settings(s)),
@@ -204,7 +204,7 @@ export class Controller {
     if (conn.status !== "connected") return;
     this.#machine = conn.hello.machine;
     // The host says again if it is still offline.
-    this.store.set({ everConnected: true, relayOffline: false });
+    this.store.set({ everConnected: true, relayDown: undefined });
     // Events are not replayed, so everything is read again.
     void this.reload();
   }

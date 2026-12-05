@@ -22,6 +22,7 @@ type RemoteStatus struct {
 	Relay        string `json:"relay,omitempty"`
 	ClientOrigin string `json:"clientOrigin,omitempty"`
 	Error        string `json:"error,omitempty"`
+	Refused      bool   `json:"refused,omitempty"`
 	// Account and Note are filled for the commands that print them.
 	Account string `json:"account,omitempty"`
 	Note    string `json:"note,omitempty"`
