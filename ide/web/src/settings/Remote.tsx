@@ -56,7 +56,7 @@ export function Remote() {
       />
       <p class="muted">
         {!state.enabled
-          ? `Off: no device can reach ${app.machine} until someone turns it on there.`
+          ? `Off: no device can reach ${app.machine} ${state.local ? "from outside" : "until someone turns it on there"}.`
           : state.connected
             ? "Connected to the relay."
             : `Not connected to the relay${state.error ? `: ${state.error}` : "."}`}

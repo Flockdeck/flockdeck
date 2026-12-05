@@ -482,7 +482,9 @@ export function Shell() {
   }
 
   const none = projects?.length === 0;
-  const projectsOpen = activeTab(layout.groups[layout.focused]!)?.kind === "projects";
+  // These tabs are of the host, so they open before any project does.
+  const front = activeTab(layout.groups[layout.focused]!)?.kind;
+  const hostTab = front === "projects" || front === "settings" || front === "log";
   return (
     <div class="shell">
       <Toolbar />
@@ -497,7 +499,7 @@ export function Shell() {
               <main class="groups">
                 <Placeholder>Loading...</Placeholder>
               </main>
-            ) : none && !projectsOpen ? (
+            ) : none && !hostTab ? (
               <main class="groups">
                 <FirstOpen />
               </main>
