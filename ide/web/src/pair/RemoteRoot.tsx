@@ -205,7 +205,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
         <p>Check this matches {state.machine}.</p>,
         <SafetyCode code={state.code} />,
         <div class="remote-actions">
-          <Button onClick={() => void p.pairing.matches()}>It matches</Button>
+          <Button variant="primary" onClick={() => void p.pairing.matches()}>It matches</Button>
           <Button variant="danger" onClick={() => void p.pairing.doesNotMatch()}>It does not match</Button>
         </div>,
         <HomeScreenHint />,

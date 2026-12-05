@@ -94,3 +94,10 @@
     justify-content: center;
   }
 }
+
+/* x-p-pair: on a phone the choices are stacked, each the full width. */
+@media (max-width: 699px) {
+  .remote-page .remote-actions {
+    flex-direction: column;
+  }
+}
