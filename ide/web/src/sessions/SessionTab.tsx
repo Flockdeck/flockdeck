@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Session } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
-import { Loading, StateDot, useMenu } from "../app/bits.tsx";
+import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sessionMenu } from "./actions.ts";
-import { checkoutName, dot, imageTypes, processLine, stateLine } from "./model.ts";
+import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
 import { headLine } from "../usage/model.ts";
 
@@ -32,14 +32,10 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       <div class="session-head">
         <div class="session-line">
           <b class="ellipsis">{s.name}</b>
-          <StateDot state={dot(s)} />
-          <span class={s.state === "waiting" ? "is-waiting" : "muted"}>{stateLine(s)}</span>
+          <span class={"session-state " + (s.state === "waiting" ? "is-waiting" : "muted")}>{stateLine(s)}</span>
           <span class="grow" />
-          {usage && <span class="muted">{usage}</span>}
-          <Button small variant="link" onClick={() => app.open({ kind: "sessionInfo", sessionId })}>
-            Session info
-          </Button>
-          <button type="button" class="btn btn-small" aria-haspopup="menu" onClick={(e) => menu.open(e, sessionMenu(app, s))}>
+          {usage && <span class="muted session-usage">{usage}</span>}
+          <button type="button" class="btn btn-link btn-small" aria-haspopup="menu" onClick={(e) => menu.open(e, sessionMenu(app, s))}>
             Session menu
           </button>
         </div>
@@ -53,6 +49,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <span class="grow" />
           <Button
             small
+            variant="link"
             disabledReason={app.readOnly ? "Not available while read only" : s.state === "exited" ? "The session has exited" : undefined}
             onClick={() => picker.current?.click()}
           >
@@ -124,7 +121,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   return (
     <div class="page">
       <h2 class="page-title">{s.name}</h2>
-      <dl class="facts">
+      <dl class="facts facts-ruled">
         {rows.map(([k, v]) => (
           <>
             <dt>{k}</dt>
@@ -147,7 +144,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
         Closing a tab keeps the process. Ending stops it; --resume brings the conversation back, not a running turn. Esc and answers typed in the
         terminal send no hook, so status can lag.
       </p>
-      <h3 class="group-head">Earlier conversations</h3>
+      <h3 class="page-title">Earlier conversations</h3>
       {earlier.length === 0 ? (
         <Placeholder>No earlier conversations.</Placeholder>
       ) : (

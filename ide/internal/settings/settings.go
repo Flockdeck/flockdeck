@@ -39,7 +39,7 @@ func Defaults() proto.Settings {
 	}
 }
 
-var accents = []string{"#5b83ff", "#a58bff", "#3cc3b0"}
+var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
 var actions = []string{"commandBox", "files", "sessions", "changes", "worktrees", "team", "dock", "waitingNext", "waitingPrev", "save"}
 

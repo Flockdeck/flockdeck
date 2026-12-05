@@ -70,7 +70,8 @@ export function Review({ checkout }: { checkout: string }) {
 
   const running = checks.runs.some((r) => r.running);
   return (
-    <div class="page review">
+    <div class="review">
+      <div class="page review-checks">
       <h2 class="page-title">Checks</h2>
       <span class="muted">On commit {checks.commit.slice(0, 7)}</span>
       {checks.problem && <div class="field-error">{checks.problem}</div>}
@@ -116,7 +117,10 @@ export function Review({ checkout }: { checkout: string }) {
           <pre class="output">{shown.output.text || "No output."}</pre>
         </>
       )}
-      <MergeCard checkout={checkout} withDiff />
+      </div>
+      <div class="page review-merge">
+        <MergeCard checkout={checkout} withDiff />
+      </div>
     </div>
   );
 }

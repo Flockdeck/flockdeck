@@ -48,7 +48,7 @@ export function Remote() {
     run(() => app.transport.call("remote.set", { enabled, relay: to, ...(enabled ? { join: join.trim() || undefined, invite: invite.trim() || undefined } : {}) }));
   const account = state.account;
   return (
-    <>
+    <div class="settings-rows">
       {failed && <Banner tone="error" title={failed} />}
       <h3>Remote</h3>
       <Switch
@@ -173,6 +173,6 @@ export function Remote() {
         </Dialog>
       )}
       {pairing && <Devices onClose={() => setPairing(false)} />}
-    </>
+    </div>
   );
 }

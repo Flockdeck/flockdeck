@@ -4,7 +4,7 @@
   background: var(--bg); border-right: 1px solid var(--ln); padding: var(--s-8) 0;
 }
 .settings-nav button {
-  min-height: var(--target); padding: var(--s-4) var(--s-12); border: 0;
+  min-height: 28px; margin: 0 var(--s-8); padding: var(--s-4) var(--s-8); border: 0; border-radius: var(--r);
   background: none; color: var(--tx); font: inherit; text-align: left;
 }
 .settings-nav button:hover { background: var(--hov); }
@@ -23,10 +23,6 @@
 .settings-keys > div { justify-content: space-between; padding: var(--s-4) 0; border-bottom: 1px solid var(--ln); }
 .settings-keys dd { margin: 0; }
 .settings-keys kbd { font-family: var(--mono); }
-@media (max-width: 800px) {
-  .settings { flex-direction: column; }
-  .settings-nav { flex: 0 0 auto; flex-direction: row; }
-}
 .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-8); margin: var(--s-8) 0; }
 .settings-body a { color: var(--lk); }
 .settings-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-12); }
@@ -38,3 +34,54 @@
 .log-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--ed); }
 .log-view pre { flex: 1; margin: 0; padding: var(--s-8) var(--s-12); }
 .log-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-4) var(--s-12); }
+
+.settings-body:has(> .settings-rows) > h2 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.settings-rows h3:first-of-type { margin-top: 0; }
+.settings-rows .field,
+.settings-rows .switch {
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+  gap: var(--s-12); width: 100%; min-height: 42px; border-bottom: 1px solid var(--ln);
+}
+.settings-rows .switch { flex-direction: row-reverse; }
+.settings-rows .field-label { font-size: var(--fs-body); font-weight: 700; }
+.settings-rows .settings-keys { margin: 0; }
+.settings-rows .settings-keys > div { min-height: 40px; font-weight: 700; }
+.settings-rows .settings-keys dd { font-weight: 400; }
+.settings-rows .settings-keys kbd { padding: 0 var(--s-6); border: 1px solid var(--ln); border-radius: var(--r-badge); font-size: var(--fs-2); }
+.settings-rows > p { font-size: var(--fs-label); }
+
+.settings-body:has(> .devices) > h2,
+.settings-body:has(> .audit-bar) > h2 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.settings-body > .devices { display: flex; flex-direction: column; gap: var(--s-8); }
+.settings-body .devices th, .audit th { color: var(--mu); }
+.devices-actions { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.audit-bar { display: flex; gap: var(--s-8); margin-bottom: var(--s-8); }
+.audit-bar input { width: 180px; }
+
+.settings-body:has(> .settings-rows) > .settings-rows > h3:first-child { margin-top: 0; }
+.settings-rows > .field > .input { min-width: 180px; }
+.settings-rows > .muted { font-size: var(--fs-label); }
+.settings-rows .facts { gap: 0; }
+.settings-rows .facts dt, .settings-rows .facts dd { padding: var(--s-10) 0; border-bottom: 1px solid var(--ln); }
+.settings-rows .facts dt { color: var(--tx); font-weight: 700; }
+.settings-rows .facts dd { text-align: right; }
+
+/* Section 3: under 1100, or in a narrow group, the nav is a select. */
+.settings-wrap { display: flex; flex: 1; min-height: 0; container-type: inline-size; }
+.settings { flex: 1; min-width: 0; }
+.settings-pick { display: none; margin: var(--s-8) var(--s-12) 0; }
+@container (max-width: 640px) {
+  .settings { flex-direction: column; }
+  .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
+  .settings-nav { display: none; }
+  .settings-body { padding: var(--s-12); }
+}
+@media (max-width: 1099px) {
+  .settings { flex-direction: column; }
+  .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
+  .settings-nav { display: none; }
+}

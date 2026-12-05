@@ -21,6 +21,12 @@ export function chipText(u: Usage | undefined, short: boolean): string {
   return parts.length ? parts.join(" · ") : "Usage";
 }
 
+/** What the sessions have cost together, for the toolbar chip. */
+export function spent(u: Usage | undefined): string {
+  const total = u?.sessions.reduce((sum, s) => sum + (s.costUsd ?? 0), 0) ?? 0;
+  return total > 0 ? `~$${total.toFixed(2)}` : "";
+}
+
 export const cost = (s: SessionUsage | undefined) => (s?.costUsd ? `~$${s.costUsd.toFixed(2)}` : "");
 
 export const context = (s: SessionUsage | undefined) => (s?.contextPercent === undefined ? "" : `${s.contextPercent}%`);

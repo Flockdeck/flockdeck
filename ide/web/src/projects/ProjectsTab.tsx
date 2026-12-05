@@ -76,7 +76,7 @@ export function ProjectsTab() {
 export function FirstOpen() {
   const app = useApp();
   return (
-    <div class="centre">
+    <div class="centre first-open">
       <h1>Open a project</h1>
       <p class="muted">Choose a folder.</p>
       <OpenFolder label="Folder path" />

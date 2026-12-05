@@ -332,6 +332,10 @@
   font-weight: 700;
 }
 
+.card > b,
+.card > span {
+  display: block;
+}
 .card {
   margin: var(--s-8);
   padding: 9px 10px;
@@ -355,7 +359,7 @@
 }
 .dialog {
   position: absolute;
-  top: min(210px, 20vh);
+  top: min(210px, 25vh);
   left: 50%;
   transform: translateX(-50%);
   display: flex;

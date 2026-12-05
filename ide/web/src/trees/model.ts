@@ -33,10 +33,10 @@ export function sharedText(s: Shared): string {
   return `${who} edited ${what}.`;
 }
 
-export const sharedTitle = (s: Shared) => `Two or more sessions are sharing ${checkoutName(s)}`;
+export const sharedTitle = (s: Shared) => `${s.sessions.length === 2 ? "Two" : s.sessions.length} sessions are sharing ${checkoutName(s)}`;
 
 export function stateText(w: Worktree): string {
   if (w.prunable) return "folder is gone";
-  const dirty = w.dirty ? `${w.dirty} uncommitted` : "clean";
-  return w.main ? dirty : `${dirty}, ${w.merged ? "merged" : "not merged"}`;
+  if (w.dirty) return `${w.dirty} changed`;
+  return !w.main && w.merged ? "merged" : "clean";
 }

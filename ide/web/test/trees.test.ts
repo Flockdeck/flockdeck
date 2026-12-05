@@ -19,6 +19,6 @@ test("overlap is a file two sessions of one folder both edited", () => {
 
 test("a worktree's state says whether it is clean and merged", () => {
   assert.equal(stateText({ path: "/w", branch: "main", main: true }), "clean");
-  assert.equal(stateText({ path: "/w", branch: "t", dirty: 2 }), "2 uncommitted, not merged");
-  assert.equal(stateText({ path: "/w", branch: "t", merged: true }), "clean, merged");
+  assert.equal(stateText({ path: "/w", branch: "t", dirty: 2 }), "2 changed");
+  assert.equal(stateText({ path: "/w", branch: "t", merged: true }), "merged");
 });

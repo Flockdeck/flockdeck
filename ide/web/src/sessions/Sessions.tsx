@@ -27,9 +27,8 @@ export function SessionRow(p: { session: Session; selected?: boolean; onOpen: ()
         rows[rows.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}
     >
-      <span class="list-title">
-        <StateDot state={dot(s)} /> {s.name}
-      </span>
+      <StateDot state={dot(s)} />
+      <span class="list-title">{s.name}</span>
       <span class="list-line">{checkoutName(s)}</span>
       <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
@@ -83,7 +82,7 @@ export function SessionsTool() {
           Next waiting Alt+J
         </Button>
       </ToolHeader>
-      <div class="tool-bar">
+      <div class="tool-bar tool-bar-start">
         <Segmented
           label="Which sessions"
           value={view}
@@ -118,7 +117,7 @@ export function SessionsTool() {
           ))
         )}
       </div>
-      <div class="tool-foot">
+      <div class="tool-foot tool-foot-ruled">
         <Button
           variant="primary"
           disabledReason={app.readOnly ? "Not available while read only" : !app.project ? "No project is open" : undefined}
@@ -156,8 +155,8 @@ export function NeedsYou() {
           list.map((s, i) => (
             <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>
               <b>{s.name}</b>
-              <div>
-                {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
+              <div class="needs-line">
+                {needsLine(s)} {ago(s.stateSince, lastSeen?.getTime())} ago
               </div>
               <Button small onClick={() => app.openSession(s.id)}>
                 Open the tab
@@ -165,8 +164,8 @@ export function NeedsYou() {
             </div>
           ))
         )}
+        <p class="needs-note muted">Alt+J next, Alt+K previous. Nothing here answers for you.</p>
       </div>
-      <div class="tool-foot muted">Alt+J next, Alt+K previous. Nothing here answers for you.</div>
     </>
   );
 }

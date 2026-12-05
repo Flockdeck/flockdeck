@@ -27,7 +27,7 @@ import { sessionMenu } from "../sessions/actions.ts";
 import { waiting } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
-import { TeamTab } from "../team/TeamTab.tsx";
+import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
 import { Review } from "../review/Review.tsx";
 import { reviewTitle } from "../review/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
@@ -76,7 +76,7 @@ function useShortcuts() {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
       } else if (action.tool === "worktrees") app.open({ kind: "trees" });
-      else if (action.tool === "team") app.open({ kind: "team" });
+      else if (action.tool === "team") app.showTeam();
       else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
     };
     const onResize = () => app.resize(innerWidth);
@@ -125,7 +125,9 @@ function Toolbar() {
       <span class="sr">Flockdeck</span>
       {project && (
         <span onClickCapture={(e) => menu.open(e, projectMenu)}>
-          <Chip>{project.name} ▾</Chip>
+          <Chip>
+            <b>{project.name}</b> ▾
+          </Chip>
         </span>
       )}
       {!project && <Chip>No project</Chip>}
@@ -140,16 +142,12 @@ function Toolbar() {
         <span class="muted">{keys("commandBox")}</span>
       </button>
       <span class="grow" />
-      <UsageButton />
+      {project && <UsageButton />}
       <RemoteChip />
       {project && (
-        <Button
-          variant="primary"
-          disabledReason={app.readOnly ? "Not available while read only" : undefined}
-          onClick={() => app.open({ kind: "newSession" })}
-        >
+        <Chip disabled={app.readOnly} onClick={() => app.open({ kind: "newSession" })}>
           + New session
-        </Button>
+        </Chip>
       )}
       {menu.node}
     </header>
@@ -161,6 +159,7 @@ function Stripe() {
   const { tool, sessions = [], dockOpen, dockView, projectId } = useAppState();
   const count = projectId ? waiting(sessions).length : 0;
   const keys = useKeys();
+  const front = app.activeTab()?.kind;
   return (
     <nav class="stripe-bar" aria-label="Tool windows">
       <StripeButton icon="files" name="Files" shortcut={keys("files")} active={tool === "files"} onClick={() => app.showTool("files")} />
@@ -173,11 +172,11 @@ function Stripe() {
         onClick={() => app.showTool("sessions")}
       />
       <StripeButton icon="changes" name="Changes" shortcut={keys("changes")} active={tool === "changes"} onClick={() => app.showTool("changes")} />
-      <StripeButton icon="trees" name="Worktrees" shortcut={keys("worktrees")} active={false} onClick={() => app.open({ kind: "trees" })} />
-      <StripeButton icon="team" name="Team" shortcut={keys("team")} active={false} onClick={() => app.open({ kind: "team" })} />
+      <StripeButton icon="trees" name="Worktrees" shortcut={keys("worktrees")} active={front === "trees"} onClick={() => app.open({ kind: "trees" })} />
+      <StripeButton icon="team" name="Team" shortcut={keys("team")} active={front === "team" || tool === "team"} onClick={() => app.showTeam()} />
       <span class="grow" />
+      <StripeButton icon="settings" name="Settings" active={front === "settings"} onClick={() => app.openSettings()} />
       <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && dockView === "terminal"} onClick={() => void app.toggleDock()} />
-      <StripeButton icon="settings" name="Settings" active={false} onClick={() => app.openSettings()} />
     </nav>
   );
 }
@@ -212,6 +211,7 @@ function ToolWindow() {
         {tool === "sessions" && <SessionsTool />}
         {tool === "needs" && <NeedsYou />}
         {tool === "changes" && <ChangesTool />}
+        {tool === "team" && <TeamTool />}
       </aside>
       {!narrow && (
         <Splitter
@@ -257,7 +257,7 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "conflict":
       return { title: baseOf(tab.path) + " conflict", conflict: true };
     case "team":
-      return { title: "Team" };
+      return { title: "Team graph" };
     case "review":
       return { title: reviewTitle(tab.checkout) };
     case "settings":

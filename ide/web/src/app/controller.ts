@@ -14,7 +14,7 @@ import {
   widthClass, type Layout, type Tab, type Width,
 } from "./layout.ts";
 
-export type Tool = "files" | "sessions" | "needs" | "changes";
+export type Tool = "files" | "sessions" | "needs" | "changes" | "team";
 
 export interface Toast {
   title: string;
@@ -645,6 +645,12 @@ export class Controller {
   }
 
   /* Tool window, dock and overlays */
+
+  /** The team outline beside the team's graph and roles (d-team). */
+  showTeam(): void {
+    this.showTool("team", false);
+    this.open({ kind: "team" });
+  }
 
   showTool(tool: Tool, toggle = true): void {
     this.store.set((s) => ({ tool: toggle && s.tool === tool ? undefined : tool }));

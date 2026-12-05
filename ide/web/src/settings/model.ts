@@ -11,8 +11,8 @@ export const defaults: Settings = {
 
 export const accents = [
   { value: "#5b83ff", name: "Blue" },
-  { value: "#a58bff", name: "Violet" },
-  { value: "#3cc3b0", name: "Teal" },
+  { value: "#b18cff", name: "Violet" },
+  { value: "#56c2a8", name: "Teal" },
 ];
 
 export type Shortcut =

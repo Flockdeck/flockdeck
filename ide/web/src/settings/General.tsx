@@ -74,7 +74,7 @@ export function General() {
   const readOnly = app.readOnly;
   const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
   return (
-    <>
+    <div class="settings-rows">
       {readOnly && <p class="muted">This device can only watch.</p>}
       <h3>Appearance</h3>
       <Select label="Theme" value="dark" disabled options={[{ value: "dark", label: "Dark" }]} />
@@ -147,6 +147,6 @@ export function General() {
       />
       <Switch label="Screen reader mode" checked={t.screenReader} disabled={readOnly} onChange={(screenReader) => terminal({ screenReader })} />
       {recording && <Record id={recording} onClose={() => setRecording(undefined)} />}
-    </>
+    </div>
   );
 }

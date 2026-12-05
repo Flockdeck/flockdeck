@@ -46,12 +46,12 @@ test("a setting that is not saved goes back, and one saved elsewhere arrives", a
   const host = new FakeHost();
   const app = new Controller(createClient(host.connect, { backoff: [0.01] }));
   await settle();
-  assert.equal(await app.saveSettings({ accent: "#3cc3b0" }), true);
-  assert.equal(app.state.settings.accent, "#3cc3b0");
+  assert.equal(await app.saveSettings({ accent: "#56c2a8" }), true);
+  assert.equal(app.state.settings.accent, "#56c2a8");
   const call = app.transport.call.bind(app.transport);
   app.transport.call = ((m: never, p: never) => (m === "settings.set" ? Promise.reject(new Error("disk full")) : call(m, p))) as typeof app.transport.call;
-  assert.equal(await app.saveSettings({ accent: "#a58bff" }), false);
-  assert.equal(app.state.settings.accent, "#3cc3b0");
+  assert.equal(await app.saveSettings({ accent: "#b18cff" }), false);
+  assert.equal(app.state.settings.accent, "#56c2a8");
   assert.equal(app.state.toast?.text, "disk full");
   host.emit("settings.changed", { ...app.state.settings, accent: "#5b83ff" });
   await settle();

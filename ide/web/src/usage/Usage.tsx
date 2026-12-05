@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Chip, Placeholder, Switch } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { useStats } from "../sessions/stats.ts";
-import { chipText, context, cost, resets, windowName } from "./model.ts";
+import { chipText, context, cost, resets, spent, windowName } from "./model.ts";
 import "./usage.css";
 
 function Popover({ close }: { close: () => void }) {
@@ -96,7 +96,9 @@ export function UsageButton() {
   const [open, setOpen] = useState(false);
   return (
     <span class="usage">
-      <Chip onClick={() => setOpen(!open)}>{chipText(usage, width !== "wide" && width !== "full")}</Chip>
+      <Chip onClick={() => setOpen(!open)}>
+        {width === "wide" || width === "full" ? [chipText(usage, false), spent(usage)].filter(Boolean).join(" · ") : chipText(usage, true)}
+      </Chip>
       {open && <Popover close={() => setOpen(false)} />}
     </span>
   );
