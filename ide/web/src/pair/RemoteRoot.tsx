@@ -170,7 +170,7 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
   );
 }
 
-function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: string) => void }) {
+export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: string) => void }) {
   const [state, setState] = useState<PairState>(p.pairing.state);
   useEffect(() => {
     const off = p.pairing.watch(setState);
@@ -206,7 +206,7 @@ function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: st
         <SafetyCode code={state.code} />,
         <div class="remote-actions">
           <Button onClick={() => void p.pairing.matches()}>It matches</Button>
-          <Button onClick={() => void p.pairing.doesNotMatch()}>It does not match</Button>
+          <Button variant="danger" onClick={() => void p.pairing.doesNotMatch()}>It does not match</Button>
         </div>,
         <HomeScreenHint />,
       );

@@ -2,7 +2,7 @@
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import { useApp, useAppState } from "../app/ctx.ts";
-import { Banner, Chip } from "../controls/index.ts";
+import { Banner, Button, Chip } from "../controls/index.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
 export const sealedText =
@@ -49,7 +49,12 @@ export function ViewOnly() {
   if (!remote || !app.watchOnly) return null;
   return (
     <Banner tone="info" title="View only">
-      This device can watch. An owner device can raise its role.
+      <span class="grow">This device can watch. An owner device can raise its role.</span>
+      {app.state.width !== "phone" && (
+        <Button variant="link" onClick={() => app.openSettings("devices")}>
+          Devices
+        </Button>
+      )}
     </Banner>
   );
 }

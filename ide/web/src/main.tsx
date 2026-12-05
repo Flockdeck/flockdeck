@@ -27,8 +27,12 @@ async function connection(): Promise<Connect> {
 // The remote build is made with the relay's address, and is a different client
 // from the one a host serves.
 const relay: string | undefined = import.meta.env.VITE_RELAY;
+const query = new URLSearchParams(location.search);
+const preview = import.meta.env.DEV ? query.get("pair") : null;
 if (relay) {
   void import("./pair/start.tsx").then((m) => m.startRemote(relay, document.getElementById("app")!));
+} else if (preview) {
+  void import("./pair/preview.tsx").then((m) => m.previewPairing(preview, document.getElementById("app")!));
 } else void connection().then((connect) => {
   const app = new Controller(createClient(connect), localStorage, innerWidth);
   // A new address typed into this tab changes only the fragment: no reload.
@@ -36,6 +40,9 @@ if (relay) {
     takeToken();
     app.transport.retryNow();
   });
+  if (import.meta.env.DEV && ["remote", "view"].includes(query.get("fake") ?? "")) {
+    return void import("./pair/preview.tsx").then((m) => m.previewRemote(app, document.getElementById("app")!));
+  }
   render(
     <App.Provider value={app}>
       <Adaptive desk={() => <Shell />} />

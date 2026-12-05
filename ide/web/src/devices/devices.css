@@ -77,3 +77,20 @@
   max-height: 100dvh;
   overflow: auto;
 }
+
+/* b-link: on a wide window the page is a centred card. */
+@media (min-width: 700px) {
+  .remote-page {
+    align-items: center;
+    max-width: 380px;
+    margin-block: 18vh 24px;
+    padding: var(--s-24);
+    background: var(--pn);
+    border: 1px solid var(--ln);
+    border-radius: var(--r-pop);
+    text-align: center;
+  }
+  .remote-page .remote-actions {
+    justify-content: center;
+  }
+}
