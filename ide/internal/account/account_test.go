@@ -70,6 +70,7 @@ func TestAccountFromALocalRelay(t *testing.T) {
 type fake struct {
 	Tunnel
 	enabled  string
+	join     string
 	disabled chan struct{}
 }
 
@@ -77,7 +78,7 @@ func (f *fake) Status() trust.RemoteStatus {
 	return trust.RemoteStatus{Enabled: true, Relay: "https://one"}
 }
 func (f *fake) Enable(_ context.Context, o trust.EnableOptions) (string, error) {
-	f.enabled = o.Relay
+	f.enabled, f.join = o.Relay, o.Join+"/"+o.Invite
 	return "", nil
 }
 func (f *fake) Disable(context.Context) error {
@@ -115,7 +116,7 @@ func TestOnlyTheMachineTurnsRemoteOn(t *testing.T) {
 		t.Fatal("remote access stayed on")
 	}
 	local = true
-	if _, err := h.set(ctx, nil, proto.RemoteSetParams{Enabled: true, Relay: "https://other"}); err != nil || f.enabled != "https://other" {
+	if _, err := h.set(ctx, nil, proto.RemoteSetParams{Enabled: true, Relay: "https://other", Join: "j1", Invite: "i1"}); err != nil || f.enabled != "https://other" || f.join != "j1/i1" {
 		t.Fatal(err)
 	}
 	if strings.Join(recorded, ",") != "remote off,remote on" {

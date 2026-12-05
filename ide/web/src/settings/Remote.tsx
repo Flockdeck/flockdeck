@@ -12,6 +12,8 @@ export function Remote() {
   const [state, setState] = useState<RemoteState>();
   const [failed, setFailed] = useState<string>();
   const [relay, setRelay] = useState("");
+  const [join, setJoin] = useState("");
+  const [invite, setInvite] = useState("");
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<"off" | "relay">();
   const [pairing, setPairing] = useState(false);
@@ -41,7 +43,9 @@ export function Remote() {
     );
   }
   const readOnly = app.readOnly || busy;
-  const set = (enabled: boolean, to?: string) => run(() => app.transport.call("remote.set", { enabled, relay: to }));
+  // A code is sent only when turning on; the host uses it if it has to register.
+  const set = (enabled: boolean, to?: string) =>
+    run(() => app.transport.call("remote.set", { enabled, relay: to, ...(enabled ? { join: join.trim() || undefined, invite: invite.trim() || undefined } : {}) }));
   const account = state.account;
   return (
     <>
@@ -70,6 +74,13 @@ export function Remote() {
             Keep {state.relay}
           </Button>
         </div>
+      )}
+      {state.local && !state.enabled && (
+        <>
+          <Input label="Join code (optional)" value={join} onInput={setJoin} disabled={readOnly} />
+          <Input label="Invite (optional)" value={invite} onInput={setInvite} disabled={readOnly} />
+          <p class="muted">Needed only if the relay asks for one. A join code from another of your computers puts this one on the same account.</p>
+        </>
       )}
       <div class="settings-actions">
         <Button disabledReason={state.enabled ? undefined : "Turn remote access on first"} onClick={() => setPairing(true)}>

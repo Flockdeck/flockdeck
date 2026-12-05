@@ -5,15 +5,15 @@ a real Linux machine or under systemd. The script has been checked with
 shellcheck and run with `--no-service` and without systemd in a Debian
 container. Signing in to Claude with no browser has not been tried either.
 
-There is no release. You build the program yourself and copy it to the machine.
+There is no release yet. You build the program yourself and copy it to the machine.
 The machine needs git and Claude Code 2.1.269 or later (2.1.336 for Allow and
 Deny), and you need a shell on it: SSH or the console.
 
 Remote access also needs a relay that serves the IDE's tunnel and the browser
 client. The addresses built in are `https://remote.flockdeck.ai` and
-`https://app.flockdeck.ai`; neither has been checked to serve the IDE yet. The
-host sends no join code or invite when it registers, so a relay that requires
-one refuses it. See [your own relay](#your-own-relay).
+`https://app.flockdeck.ai`; neither has been checked to serve the IDE yet. A
+relay that wants a join code or an invite is given one when you turn remote
+access on (see step 4). See [your own relay](#your-own-relay).
 
 ## 1. Build and copy
 

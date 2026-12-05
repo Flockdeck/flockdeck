@@ -42,10 +42,13 @@ type RelayAccount struct {
 }
 
 // RemoteSetParams turns remote access on or off. An empty Relay keeps the one
-// in use.
+// in use. Join (a code from a machine already on the account) and Invite are
+// used only to register with a relay that wants one, and are not kept.
 type RemoteSetParams struct {
 	Enabled bool   `json:"enabled"`
 	Relay   string `json:"relay,omitempty"`
+	Join    string `json:"join,omitempty"`
+	Invite  string `json:"invite,omitempty"`
 }
 
 // EmailPairingParams sets pairing by email.

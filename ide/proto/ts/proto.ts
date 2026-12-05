@@ -603,6 +603,8 @@ export interface RelayAccount {
 export interface RemoteSetParams {
   enabled: boolean;
   relay?: string;
+  join?: string;
+  invite?: string;
 }
 
 export interface RemoteState {

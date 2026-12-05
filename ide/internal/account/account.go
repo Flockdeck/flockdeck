@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -111,7 +112,7 @@ func handlers(o Options) methods {
 			if !local {
 				return proto.RemoteState{}, errAtTheMachine
 			}
-			if _, err := o.Tunnel.Enable(ctx, trust.EnableOptions{Relay: p.Relay}); err != nil {
+			if _, err := o.Tunnel.Enable(ctx, trust.EnableOptions{Relay: p.Relay, Join: strings.TrimSpace(p.Join), Invite: strings.TrimSpace(p.Invite)}); err != nil {
 				return proto.RemoteState{}, api.Errorf(proto.CodeUnavailable, "%v", err)
 			}
 			target := p.Relay
