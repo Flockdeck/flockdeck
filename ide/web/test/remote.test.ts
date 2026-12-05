@@ -11,7 +11,7 @@ import { createVault, hostId, memoryKeyValue, type Machine } from "../src/net/re
 import { parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
-import { cascade, dismiss, unseen } from "../src/devices/model.ts";
+import { cascade, dismiss, lostText, unseen } from "../src/devices/model.ts";
 
 const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const dec = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b));
@@ -363,4 +363,9 @@ test("revoking takes what the device added or verified", () => {
   const notices = [{ id: "n1" }, { id: "n2" }] as unknown as Parameters<typeof unseen>[0];
   dismiss("n1", storage);
   assert.deepEqual(unseen(notices, storage).map((n) => n.id), ["n2"]);
+});
+
+test("an open window that is refused says so, and not that sessions are running", () => {
+  assert.equal(lostText("pc", true, 2), "pc refused this device. It may have been revoked. Reconnecting, attempt 2.");
+  assert.equal(lostText("pc", false, undefined), "Your sessions are still running there. Reconnecting.");
 });

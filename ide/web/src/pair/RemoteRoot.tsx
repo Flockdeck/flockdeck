@@ -287,7 +287,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
   if (!everConnected) return screen;
   return (
     <App.Provider value={live.app}>
-      <RemoteContext.Provider value={{ leave }}>
+      <RemoteContext.Provider value={{ leave, refused: is === "refused" }}>
         <Shell />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}

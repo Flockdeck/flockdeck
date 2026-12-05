@@ -26,6 +26,12 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
   return devices.filter((d) => d.id !== target && gone.has(d.id));
 }
 
+/** What the lost-connection dialog says while it retries (section 4.8). */
+export function lostText(machine: string, refused: boolean, attempt: number | undefined): string {
+  const why = refused ? `${machine} refused this device. It may have been revoked.` : "Your sessions are still running there.";
+  return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
+}
+
 interface Storage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;

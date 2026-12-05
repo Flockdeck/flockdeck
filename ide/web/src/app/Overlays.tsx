@@ -1,5 +1,5 @@
 // Dialogs, the notification and the disconnected dialog (s-disconnected).
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input } from "../controls/index.ts";
 import { copy } from "./bits.tsx";
@@ -7,6 +7,8 @@ import { useApp, useAppState } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
+import { lostText } from "../devices/model.ts";
+import { RemoteContext } from "../devices/Remote.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -174,6 +176,7 @@ export function Dialogs() {
 export function Disconnected() {
   const app = useApp();
   const { conn, everConnected } = useAppState();
+  const remote = useContext(RemoteContext);
   const buffers = useStore(app.buffers.store).all;
   const [copied, setCopied] = useState<boolean>();
   const [address, setAddress] = useState("");
@@ -219,7 +222,7 @@ export function Disconnected() {
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
-        <div>Your sessions are still running there. Reconnecting{"attempt" in conn ? `, attempt ${conn.attempt}` : ""}.</div>
+        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined)}</div>
       )}
       {dirty > 0 && (
         <div>

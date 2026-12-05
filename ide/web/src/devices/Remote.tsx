@@ -10,6 +10,8 @@ export const sealedText =
 export interface RemoteInfo {
   /** Back to the list of machines. */
   leave(): void;
+  /** The machine refused the last attempt to reconnect. */
+  refused: boolean;
 }
 
 export const RemoteContext = createContext<RemoteInfo | undefined>(undefined);
