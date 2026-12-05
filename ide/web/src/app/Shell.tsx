@@ -103,6 +103,7 @@ function Toolbar() {
           <Chip>{project.name} ▾</Chip>
         </span>
       )}
+      {!project && <Chip>No project</Chip>}
       {git && (
         <span onClickCapture={(e) => menu.open(e, branchMenu())}>
           <Chip>{git.checkout.branch} ▾</Chip>
