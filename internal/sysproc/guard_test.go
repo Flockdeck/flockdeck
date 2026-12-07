@@ -17,6 +17,8 @@ import (
 // and the function's name.
 var exempt = map[string]string{
 	"ide/build/pack/main.go:build":                    "a release tool run from a terminal, never shipped",
+	"ide/build/pack/main.go:winres":                   "a release tool run from a terminal, never shipped",
+	"ide/build/winres/main.go:main":                   "a build tool run from a terminal, never shipped",
 	"ide/cmd/flockdeck/restart_windows.go:startAgain": "the restarted host keeps the console it has, so that Ctrl+C still reaches it",
 }
 
