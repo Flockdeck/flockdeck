@@ -158,7 +158,7 @@ func TestPlainMarkdownKeepsUnderscoresInNames(t *testing.T) {
 // else in the output is.
 func TestRemoveStalePages(t *testing.T) {
 	out := t.TempDir()
-	for _, f := range []string{"app/panes.html", "app/layout.html", "self-hosting/old.html", "index.html", "app/keep.txt"} {
+	for _, f := range []string{"app/panes.html", "app/layout.html", "self-hosting/old.html", "ide/old.html", "index.html", "app/keep.txt"} {
 		if err := write(out, f, []byte("x")); err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func TestRemoveStalePages(t *testing.T) {
 	if err := removeStalePages(out, written); err != nil {
 		t.Fatal(err)
 	}
-	for f, want := range map[string]bool{"app/panes.html": false, "self-hosting/old.html": false, "app/layout.html": true, "index.html": true, "app/keep.txt": true} {
+	for f, want := range map[string]bool{"app/panes.html": false, "self-hosting/old.html": false, "ide/old.html": false, "app/layout.html": true, "index.html": true, "app/keep.txt": true} {
 		_, err := os.Stat(filepath.Join(out, f))
 		if (err == nil) != want {
 			t.Errorf("%s present = %v, want %v", f, err == nil, want)
@@ -175,5 +175,97 @@ func TestRemoveStalePages(t *testing.T) {
 	}
 	if err := removeStalePages(t.TempDir(), written); err != nil {
 		t.Errorf("an output with no section folders: %v", err)
+	}
+}
+
+// A section reads its pages in the listed order, skips README.md, and points
+// a link written as page.md at page.html.
+func TestLoadSection(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"README.md": "# Not a page\n",
+		"one.md":    "# One\n\nSee [two](two.md) and [its part](two.md#part), not [elsewhere](other.md).\n",
+		"two.md":    "# Two\n\n## Part\n\nText.\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pages, err := loadSection(dir, "testOrder", []string{"two", "one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) != 2 || pages[0].slug != "two" || pages[1].slug != "one" {
+		t.Fatalf("pages = %+v, want two then one", pages)
+	}
+	for _, want := range []string{`href="two.html"`, `href="two.html#part"`, `href="other.md"`} {
+		if !bytes.Contains([]byte(pages[1].html), []byte(want)) {
+			t.Errorf("one.html has no %s:\n%s", want, pages[1].html)
+		}
+	}
+
+	if _, err := loadSection(dir, "testOrder", []string{"two"}); err == nil {
+		t.Error("a page missing from the order: no error")
+	}
+	if _, err := loadSection(dir, "testOrder", []string{"one", "two", "three"}); err == nil {
+		t.Error("an order naming a missing page: no error")
+	}
+}
+
+// The IDE pages are listed in ideOrder, and only those.
+func TestIDEPagesAreAllListed(t *testing.T) {
+	if len(ideOrder) == 0 || contains(ideOrder, "README") {
+		t.Errorf("ideOrder = %v", ideOrder)
+	}
+}
+
+// A run with no content/ide writes the two sections it always did, and one
+// with it adds the IDE section to the nav and the home page.
+func TestRunWithAndWithoutIDEPages(t *testing.T) {
+	self := t.TempDir()
+	for _, slug := range selfHostOrder {
+		if err := os.WriteFile(filepath.Join(self, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out := t.TempDir()
+	if err := run(out, self, filepath.Join(out, "no-such-dir"), defaultURL, defaultRepo); err != nil {
+		t.Fatal(err)
+	}
+	home, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(home, []byte(ideTitle)) {
+		t.Error("the home page names the IDE section with no IDE pages")
+	}
+	if _, err := os.Stat(filepath.Join(out, "ide")); err == nil {
+		t.Error("an ide folder was written with no IDE pages")
+	}
+
+	ide := t.TempDir()
+	for _, slug := range ideOrder {
+		if err := os.WriteFile(filepath.Join(ide, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out = t.TempDir()
+	if err := run(out, self, ide, defaultURL, defaultRepo); err != nil {
+		t.Fatal(err)
+	}
+	home, err = os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(home, []byte(`href="/ide/install.html"`)) {
+		t.Error("the home page does not link the IDE pages")
+	}
+	page, err := os.ReadFile(filepath.Join(out, "app", "getting-started.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(page, []byte(`ide/install.html`)) {
+		t.Error("an app page's sidebar does not link the IDE pages")
 	}
 }
