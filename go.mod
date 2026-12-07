@@ -13,6 +13,8 @@ retract [v0.1.0, v0.3.30] // Published under a different licence (MIT); use v0.3
 require (
 	github.com/aymanbagabas/go-pty v0.2.3
 	github.com/coder/websocket v1.8.15
+	github.com/yuin/goldmark v1.8.6
+	golang.org/x/net v0.53.0
 	golang.org/x/sys v0.49.0
 	rsc.io/qr v0.2.0
 )
