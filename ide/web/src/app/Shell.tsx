@@ -1,9 +1,10 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
+import { setupStep } from "../claude/setup.ts";
 import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
@@ -19,7 +20,7 @@ import { FirstOpen, ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
 import { DevicesButton } from "../devices/Devices.tsx";
 import { NotificationsButton } from "../notify/Notifications.tsx";
-import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
+import { RemoteChip, RemoteContext, Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
@@ -481,7 +482,8 @@ function Offline() {
 
 function StatusBar() {
   const app = useApp();
-  const { conn, sessions = [], status, cursor, width, projectId, relayDown } = useAppState();
+  const { conn, sessions = [], status, cursor, width, projectId, relayDown, layout } = useAppState();
+  const setup = setupStep(useContext(RemoteContext) !== undefined, layout);
   if (conn.status !== "connected") {
     const seen = conn.status === "disconnected" ? conn.lastSeen : undefined;
     return (
@@ -502,6 +504,7 @@ function StatusBar() {
   return (
     <footer class="statusbar">
       {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}
+      {setup && <span>{setup}</span>}
       {offscreen && width !== "medium" && !small && (
         <button type="button" class="status-item is-offscreen ellipsis" onClick={() => app.openSession(offscreen.id)}>
           Claude is waiting off screen: {offscreen.name}
