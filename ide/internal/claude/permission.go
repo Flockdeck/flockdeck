@@ -322,7 +322,7 @@ func (m *Manager) serveHeld(w http.ResponseWriter, req *http.Request, sessionID,
 		}
 	case <-timer.C:
 		m.mu.Lock()
-		m.close(r, proto.OutcomeExpired)
+		m.close(r, proto.OutcomeTimedOut)
 		m.mu.Unlock()
 		// An answer may have beaten the timer.
 		select {
@@ -394,7 +394,7 @@ func (m *Manager) Answer(p proto.RequestAnswerParams) (proto.PendingRequest, err
 	r := m.requests[i]
 	switch r.Outcome {
 	case proto.OutcomeOpen:
-	case proto.OutcomeAnsweredAtDesk, proto.OutcomeExpired:
+	case proto.OutcomeAnsweredAtDesk, proto.OutcomeExpired, proto.OutcomeTimedOut:
 		r.Outcome = proto.OutcomeUnused
 		m.requestChanged(r)
 		return r.PendingRequest, nil

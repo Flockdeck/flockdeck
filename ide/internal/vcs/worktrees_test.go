@@ -91,3 +91,78 @@ func TestOverlapOfSharedFilesAndConflictingLines(t *testing.T) {
 		t.Fatalf("overlap: %+v", got[0])
 	}
 }
+
+// "merged" is read from git each time: a commit made outside the IDE in a
+// merged tree makes it not merged again.
+func TestMergedFollowsACommitMadeOutside(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "a.txt", "a\n")
+	git(t, path, "add", "a.txt")
+	git(t, path, "commit", "-m", "a")
+	git(t, work, "merge", "topic")
+	merged := func() bool {
+		t.Helper()
+		trees, err := Worktrees(ctx, work, nil)
+		if err != nil || len(trees) != 2 {
+			t.Fatalf("%v %+v", err, trees)
+		}
+		return trees[1].Merged
+	}
+	if !merged() {
+		t.Fatal("not merged after the merge")
+	}
+	write(t, path, "b.txt", "b\n")
+	git(t, path, "add", "b.txt")
+	git(t, path, "commit", "-m", "b")
+	if merged() {
+		t.Fatal("still merged after a commit made outside")
+	}
+}
+
+// A commit made outside the IDE, in any working tree, is reported so that the
+// Worktrees list is read again.
+func TestRefWatcherSeesACommitMadeOutside(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	w := NewRefWatcher(func(projectID string) { got = append(got, projectID) })
+	w.Track("p1", work)
+	w.Track("p1", work) // a second look changes nothing
+	w.Poll()
+	if len(got) != 0 {
+		t.Fatalf("nothing changed, but %v", got)
+	}
+	write(t, path, "b.txt", "b\n")
+	git(t, path, "add", "b.txt")
+	git(t, path, "commit", "-m", "b")
+	w.Poll()
+	if !slices.Equal(got, []string{"p1"}) {
+		t.Fatalf("after a commit in the tree: %v", got)
+	}
+	w.Poll()
+	if len(got) != 1 {
+		t.Fatalf("reported twice: %v", got)
+	}
+	write(t, work, "c.txt", "c\n")
+	git(t, work, "add", "c.txt")
+	git(t, work, "commit", "-m", "c")
+	w.Poll()
+	if len(got) != 2 {
+		t.Fatalf("a commit in the project folder: %v", got)
+	}
+	w.Forget("p1")
+	git(t, work, "branch", "other")
+	w.Poll()
+	if len(got) != 2 {
+		t.Fatalf("a forgotten project: %v", got)
+	}
+}

@@ -176,7 +176,7 @@ var Enums = []any{
 	[]Role{RoleOwner, RoleWatch},
 	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited},
 	[]WaitKind{WaitPermission, WaitQuestion, WaitPlan, WaitSpawn},
-	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeUnused, OutcomeUnknown},
+	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeTimedOut, OutcomeUnused, OutcomeUnknown},
 	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
 	[]EntryKind{KindFile, KindDir, KindSymlink},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},

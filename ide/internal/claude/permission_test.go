@@ -236,8 +236,8 @@ func TestReplayedSpikeLogs(t *testing.T) {
 					if out := h.wait(t); out != "" {
 						t.Fatalf("an expired hook printed %q", out)
 					}
-					if got := f.outcome(t, h.id); got != proto.OutcomeExpired {
-						t.Fatalf("expired is %s", got)
+					if got := f.outcome(t, h.id); got != proto.OutcomeTimedOut {
+						t.Fatalf("timed out is %s", got)
 					}
 				}
 			}

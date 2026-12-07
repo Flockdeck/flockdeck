@@ -86,11 +86,13 @@ missing. It still runs; Go files get no language server.
 4. Answer a permission card. When Claude asks to run a tool, the tab shows
    "waiting: Bash" (or the tool's name) and the status bar says "1 session
    waiting". On the desktop layout you answer in the session's terminal as
-   usual. In a narrow window (a phone, or the browser at about 400 px wide) the
-   page switches to the phone layout: "Needs you" lists the request, and
-   opening it shows a card with the command and Allow and Deny. Allow sends
-   the answer to Claude straight away. Answer within 10 minutes: after that the
-   host stops holding the request, and the card says "Not known".
+   usual; the desktop has no Allow and Deny card, by design. In a narrow window
+   (a phone, or the browser at about 400 px wide) the page switches to the
+   phone layout: "Needs you" lists the request, and opening it shows a card
+   with the command and Allow and Deny. Allow sends the answer to Claude
+   straight away. Answer within 10 minutes: after that the host stops holding
+   the request and sends Claude no answer, so Claude keeps asking in the
+   terminal. The card then says "Timed out" and to answer in the terminal.
 
 5. Look at changes. Alt+3 opens Changes: each changed file with a Revert
    link, a commit message box and Commit. Click a file for a side-by-side diff
@@ -104,6 +106,9 @@ missing. It still runs; Go files get no language server.
    files and checks. Approve merge opens a dialog with the exact commit and the
    commit it goes into; Merge does it. If main has uncommitted changes the card
    says "Blocked: main has uncommitted changes" until you commit or revert them.
+   A commit made outside the IDE, in any of the project's folders, shows in
+   Worktrees within a few seconds: a merged branch with a new commit says
+   "clean" again, not "merged".
 
 7. Usage. Click Usage at the top right. It has one switch, "Read limits
    from the status line". Limits show for Pro and Max sign-ins, cost only with
@@ -134,9 +139,10 @@ missing. It still runs; Go files get no language server.
 Settings, Updates, "Stop every session and quit", then Quit. The dialog says
 how many sessions are running; their current turns are lost and the
 conversations can be resumed. The host exits and the browser tab says "Lost
-connection". It also says your sessions are still running there, which is
-wrong after a quit. Ctrl+C in the window that runs the host was not tried for this
-page.
+connection": Flockdeck was quit and its sessions were stopped, and to use it
+again, run `flockdeck serve` and open the address it prints. A new host has a
+new token, so the tab then asks for that address. Ctrl+C in the window that
+runs the host was not tried for this page.
 
 ## Reset
 

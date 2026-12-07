@@ -192,7 +192,7 @@ export function Dialogs() {
 
 export function Disconnected() {
   const app = useApp();
-  const { conn, everConnected } = useAppState();
+  const { conn, everConnected, quit } = useAppState();
   const remote = useContext(RemoteContext);
   const buffers = useStore(app.buffers.store).all;
   const [copied, setCopied] = useState<boolean>();
@@ -239,7 +239,7 @@ export function Disconnected() {
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
-        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined)}</div>
+        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined, quit)}</div>
       )}
       {dirty > 0 && (
         <div>

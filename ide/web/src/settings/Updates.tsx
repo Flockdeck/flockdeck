@@ -40,7 +40,13 @@ export function Updates() {
   const go = (whenIdle: boolean) => {
     const a = asking!;
     setAsking(undefined);
-    if (a.what === "quit") return void app.attempt(() => app.transport.call("host.quit", {}));
+    if (a.what === "quit") {
+      // The lost-connection dialog that follows must not say sessions are running.
+      return void app.attempt(async () => {
+        await app.transport.call("host.quit", {});
+        app.store.set({ quit: true });
+      });
+    }
     call(() =>
       a.what === "install"
         ? app.transport.call("host.install", { version: a.version, whenIdle })

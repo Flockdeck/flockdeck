@@ -26,9 +26,16 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
   return devices.filter((d) => d.id !== target && gone.has(d.id));
 }
 
-/** What the lost-connection dialog says while it retries (section 4.8). */
-export function lostText(machine: string, refused: boolean, attempt: number | undefined): string {
-  const why = refused ? `${machine} refused this device. It may have been revoked.` : "Your sessions are still running there.";
+/**
+ * What the lost-connection dialog says while it retries (section 4.8). quit is
+ * set when this window quit the host, which stopped every session with it.
+ */
+export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false): string {
+  const why = quit
+    ? `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
+    : refused
+      ? `${machine} refused this device. It may have been revoked.`
+      : "Your sessions are still running there.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }
 

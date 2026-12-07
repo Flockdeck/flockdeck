@@ -85,6 +85,8 @@ export interface State {
   gitError: string | undefined;
   /** Why the host is not on the relay (s-offline); undefined while it is. */
   relayDown: "unreachable" | "refused" | undefined;
+  /** This window quit the host. Cleared when a host answers again. */
+  quit: boolean;
 }
 
 export type GitAction = "fetch" | "pull" | "push";
@@ -134,7 +136,7 @@ export class Controller {
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
       dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
-      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, ...noCommit(),
+      cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
@@ -205,7 +207,7 @@ export class Controller {
     if (conn.status !== "connected") return;
     this.#machine = conn.hello.machine;
     // The host says again if it is still offline.
-    this.store.set({ everConnected: true, relayDown: undefined });
+    this.store.set({ everConnected: true, relayDown: undefined, quit: false });
     // Events are not replayed, so everything is read again.
     void this.reload();
   }

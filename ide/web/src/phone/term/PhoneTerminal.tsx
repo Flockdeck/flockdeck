@@ -63,7 +63,7 @@ export function PhoneTerminal(p: { session: Session }) {
   // With no card to answer, the dialog's own choices are offered as buttons
   // that press its keys (p-keys).
   const asking = p.session.state === "waiting" && p.session.waitingFor === "permission" && openCount(requests, p.session.id) === 0;
-  const expired = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "expired";
+  const timedOut = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "timedOut";
   const [choices, setChoices] = useState<DialogChoice[]>([]);
   const dialog = () => {
     const t = held.current;
@@ -98,7 +98,7 @@ export function PhoneTerminal(p: { session: Session }) {
   return (
     <div class="phone-term">
       {error && <Placeholder>{error}</Placeholder>}
-      {asking && expired && <p class="phone-term-expired">The card expired. Claude is still waiting here.</p>}
+      {asking && timedOut && <p class="phone-term-expired">The card timed out after 10 minutes. Claude is still asking here.</p>}
       {p.session.state === "exited" && !app.watchOnly && (
         <div class="phone-term-ended">
           <span>This session has exited.</span>

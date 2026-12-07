@@ -87,8 +87,12 @@ const (
 	OutcomeConfirmed      Outcome = "confirmed"
 	OutcomeDeniedSent     Outcome = "deniedSent"
 	OutcomeAnsweredAtDesk Outcome = "answeredAtDesk"
-	OutcomeExpired        Outcome = "expired"
-	OutcomeUnused         Outcome = "unused"
+	// OutcomeExpired is a request whose session ended or was restarted.
+	OutcomeExpired Outcome = "expired"
+	// OutcomeTimedOut is a request no device answered in the time the host
+	// holds it. The hook printed nothing, so Claude still asks in the terminal.
+	OutcomeTimedOut Outcome = "timedOut"
+	OutcomeUnused   Outcome = "unused"
 	// OutcomeUnknown is a request whose fate Claude did not say.
 	OutcomeUnknown Outcome = "unknown"
 )

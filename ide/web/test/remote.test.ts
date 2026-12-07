@@ -372,3 +372,12 @@ test("an open window that is refused says so, and not that sessions are running"
   assert.equal(lostText("pc", true, 2), "pc refused this device. It may have been revoked. Reconnecting, attempt 2.");
   assert.equal(lostText("pc", false, undefined), "Your sessions are still running there. Reconnecting.");
 });
+
+test("after Quit the window says the host was stopped and how to start it", () => {
+  const text = lostText("pc", false, 3, true);
+  assert.equal(
+    text,
+    "Flockdeck was quit on pc, and its sessions were stopped. To use it again, run flockdeck serve on pc and open the address it prints. Reconnecting, attempt 3.",
+  );
+  assert.doesNotMatch(text, /still running/);
+});

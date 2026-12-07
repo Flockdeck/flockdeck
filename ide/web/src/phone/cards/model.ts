@@ -203,8 +203,17 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
       };
     case "answeredAtDesk":
       return { heading: "Closed", lines: [`No longer waiting for an answer from here: ${what}. It was answered or dropped at the desk.`], tone: "closed" };
+    case "timedOut":
+      return {
+        heading: "Timed out",
+        lines: [
+          `No answer came from here within 10 minutes: ${what}.`,
+          "Flockdeck stopped holding the request and sent Claude no answer, so Claude is still asking in the terminal. Answer it there.",
+        ],
+        tone: "closed",
+      };
     case "expired":
-      return { heading: "The card expired", lines: ["Claude is still waiting in the terminal."], tone: "closed" };
+      return { heading: "Closed", lines: [`The session ended or restarted before an answer: ${what}.`], tone: "closed" };
     case "unknown":
       return { heading: "Not known", lines: [`Claude did not say what happened: ${what}.`, "Look in the terminal."], tone: "closed" };
     case "unused":

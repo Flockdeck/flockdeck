@@ -190,10 +190,12 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
 }
 
 // RegisterWorktrees serves the vcs.worktrees methods. used says whether a
-// session is running in a folder.
-func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) {
+// session is running in a folder. The returned watcher reports, once its Run is
+// called, branches moved outside the IDE in a project whose list was read.
+func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) *RefWatcher {
 	root := func(projectID string) (string, error) { return resolve(proto.CheckoutParams{ProjectID: projectID}) }
 	changed := func(projectID string) { srv.Broadcast("vcs.changed", proto.CheckoutParams{ProjectID: projectID}) }
+	refs := NewRefWatcher(changed)
 	srv.Handle("vcs.worktrees.list", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ProjectParams) (proto.WorktreeList, error) {
 		var none proto.WorktreeList
 		dir, err := root(p.ProjectID)
@@ -204,6 +206,7 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) {
 		if err != nil {
 			return none, err
 		}
+		refs.Track(p.ProjectID, dir)
 		return proto.WorktreeList{Worktrees: trees, Overlaps: Overlaps(ctx, dir, trees)}, nil
 	}))
 	srv.Handle("vcs.worktrees.create", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeCreateParams) (proto.Worktree, error) {
@@ -242,4 +245,5 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) {
 		changed(p.ProjectID)
 		return proto.PruneResult{Pruned: n}, nil
 	}))
+	return refs
 }

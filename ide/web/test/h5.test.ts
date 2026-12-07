@@ -65,6 +65,19 @@ test("an answer is never called approved, and confirmed says what it cannot know
   assert.match(settled(request({ outcome: "unused" }), "x", mine)!.lines[0]!, /not used/);
 });
 
+test("a card left past the hold says it timed out and what Claude was told", () => {
+  const s = settled(request({ outcome: "timedOut" }), "Bash: go test ./...", undefined)!;
+  assert.equal(s.heading, "Timed out");
+  assert.deepEqual(s.lines, [
+    "No answer came from here within 10 minutes: Bash: go test ./....",
+    "Flockdeck stopped holding the request and sent Claude no answer, so Claude is still asking in the terminal. Answer it there.",
+  ]);
+  assert.equal(s.tone, "closed");
+  // A session that ended or restarted is not said to be still asking.
+  const gone = settled(request({ outcome: "expired" }), "x", undefined)!;
+  assert.doesNotMatch(gone.lines.join(" "), /still/);
+});
+
 test("a screen keeps the requests it has seen", () => {
   const list = [request({ id: "a", outcome: "confirmed" }), request({ id: "b" }), request({ id: "c", outcome: "expired" }), request({ id: "d", sessionId: "s2" })];
   assert.deepEqual(shown(list, "s1", new Set(["c"])).map((r) => r.id), ["b", "c"]);
