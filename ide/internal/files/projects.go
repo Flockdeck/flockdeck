@@ -150,10 +150,10 @@ func (p *Projects) Get(id string) (proto.Project, error) {
 
 // Open adds the folder at path, or returns the project already open on it.
 func (p *Projects) Open(path string) (proto.Project, error) {
-	if !filepath.IsAbs(path) {
+	root := userPath(path)
+	if !filepath.IsAbs(root) {
 		return proto.Project{}, api.Errorf(proto.CodeInvalid, "give the folder's full path")
 	}
-	root := filepath.Clean(path)
 	fi, err := os.Stat(root)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -271,13 +271,14 @@ func (p *Projects) Checkout(c proto.CheckoutParams) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if c.Checkout == "" || filepath.Clean(c.Checkout) == x.Root {
+	checkout := userPath(c.Checkout)
+	if checkout == "" || checkout == x.Root || filepath.IsAbs(checkout) && sameDir(checkout, x.Root) {
 		return x.Root, nil
 	}
 	trees, err := gitx.List(x.Root)
 	if err == nil {
 		for _, t := range trees {
-			if sameDir(t.Path, c.Checkout) {
+			if filepath.IsAbs(checkout) && sameDir(t.Path, checkout) {
 				return filepath.Clean(t.Path), nil
 			}
 		}
