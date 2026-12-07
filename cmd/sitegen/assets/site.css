@@ -631,6 +631,17 @@ kbd {
 .downloads .button { padding: 0 1rem; font-size: .875rem; font-weight: 500; white-space: normal; text-align: center; }
 .downloads .button > span { font-family: var(--mono); }
 
+/* The IDE section's "Release candidate": a quiet outlined tag beside the
+   heading, in the accent so it is not read as part of the title. */
+.release-label {
+  display: inline-block; vertical-align: middle; margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem; border: 1px solid var(--accent-edge); border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: .75rem; font-weight: 500; color: var(--accent);
+}
+.ide-sums { margin: 0 0 1.5rem; }
+.ide-sums summary { cursor: pointer; color: var(--muted); }
+.ide-sums pre { font-size: .75rem; }
+
 /* Room for the button. On a narrow screen a long command would still scroll
    underneath it, so there the commands wrap instead; what is copied is the
    text, not the lines it was drawn on. */

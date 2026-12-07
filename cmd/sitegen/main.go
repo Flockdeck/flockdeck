@@ -24,6 +24,8 @@
 //
 //	go run ./cmd/sitegen -out ../flockdeck-site -release v1.2.3 -checksums checksums.txt
 //
+// -ide-release and -ide-checksums add the IDE's downloads; see ide.go.
+//
 // -release is the release the install scripts install by default, and
 // -checksums that release's checksums.txt, from
 // https://dl.flockdeck.ai/v1.2.3/checksums.txt, with its checksums.txt.sig
@@ -138,11 +140,20 @@ func main() {
 	url := flag.String("url", defaultURL, "`address` the site is served from, which the install lines name")
 	version := flag.String("release", "", "the release the install scripts install by default, such as v1.2.3 (`version`)")
 	sums := flag.String("checksums", "", "`path` to that release's checksums.txt, with its checksums.txt.sig beside it")
+	ideVer := flag.String("ide-release", "", "the IDE release the #ide section offers, such as ide-v0.1.0-rc.1 (`tag`); none if left out")
+	ideSums := flag.String("ide-checksums", "", "`path` to that IDE release's checksums.txt, with its checksums.txt.sig beside it")
 	flag.Parse()
 
 	rel, err := readRelease(*version, *sums, selfupdate.TrustedKeys())
+	var ide *ideRelease
 	if err == nil {
-		err = run(*out, *repo, *module, *url, rel)
+		ide, err = readIDERelease(*ideVer, *ideSums, *repo, selfupdate.TrustedKeys())
+	}
+	if err == nil {
+		if ide == nil {
+			fmt.Println("sitegen: no -ide-release given, so the page has no IDE downloads")
+		}
+		err = run(*out, *repo, *module, *url, rel, ide)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sitegen:", err)
@@ -260,6 +271,8 @@ type site struct {
 	// those who asked to be named for it, from assets/sponsors.txt.
 	Sponsor  string
 	Sponsors []sponsor
+	// IDE is the IDE release the #ide section offers, or nil for none.
+	IDE *ideRelease
 }
 
 // pages are the site's pages: the file each is written to, the template that
@@ -334,7 +347,7 @@ func (p page) Summary() string {
 // heading is a section of a long page, as its contents list it.
 type heading struct{ ID, Text string }
 
-func run(out, repo, module, url string, rel release) error {
+func run(out, repo, module, url string, rel release, ide *ideRelease) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return fmt.Errorf("create the output directory: %w", err)
 	}
@@ -343,7 +356,7 @@ func run(out, repo, module, url string, rel release) error {
 	// "@latest" to the module path, so a slash given at the end of any of them
 	// would print a doubled one into an install line, or a go install line go
 	// does not accept.
-	s := site{Repo: strings.TrimRight(repo, "/"), Module: strings.TrimRight(module, "/"), URL: strings.TrimRight(url, "/"), Downloads: downloadsURL, Sponsor: sponsorURL}
+	s := site{Repo: strings.TrimRight(repo, "/"), Module: strings.TrimRight(module, "/"), URL: strings.TrimRight(url, "/"), Downloads: downloadsURL, Sponsor: sponsorURL, IDE: ide}
 	sponsors, err := loadSponsors()
 	if err != nil {
 		return err
