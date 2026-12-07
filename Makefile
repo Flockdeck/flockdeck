@@ -2,10 +2,12 @@
 # build it first.
 VERSION ?= $(shell git describe --tags --match 'ide-v*' --always --dirty 2>/dev/null || echo dev)
 BINARY  := flockdeck$(if $(filter windows,$(shell go env GOOS)),.exe,)
+GOOS    := $(shell go env GOOS)
+GOARCH  := $(shell go env GOARCH)
 
 export CGO_ENABLED = 0
 
-.PHONY: all web web-remote build app generate test vet fmt clean
+.PHONY: all web web-remote winres build app generate test vet fmt clean
 
 all: test build
 
@@ -17,12 +19,19 @@ web:
 web-remote:
 	cd ide/web && npm ci --no-audit --no-fund && FLOCKDECK_RELAY=$(RELAY) npm run build:remote
 
-build: web
+# The icon and version of the Windows programs (ide/build/winres). Elsewhere
+# it does nothing.
+winres:
+ifeq ($(GOOS),windows)
+	go run ./ide/build/winres -version $(VERSION) -arch $(GOARCH)
+endif
+
+build: web winres
 	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(BINARY) ./ide/cmd/flockdeck
 
 # The desktop window is its own module: it needs a webview toolkit, and the
 # host does not. Linux and macOS need cgo for it.
-app:
+app: winres
 	cd ide/cmd/flockdeck-app && CGO_ENABLED=$(if $(filter windows,$(shell go env GOOS)),0,1) go build -trimpath 		-ldflags "-s -w -X main.version=$(VERSION)$(if $(filter windows,$(shell go env GOOS)), -H=windowsgui)" 		-o ../../../flockdeck-app$(if $(filter windows,$(shell go env GOOS)),.exe,) .
 
 generate:

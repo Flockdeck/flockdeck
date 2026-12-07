@@ -86,6 +86,13 @@ func run(t target) error {
 	if err != nil {
 		return err
 	}
+	if t.os == "windows" {
+		// The icon and version in each .exe (ide/build/winres).
+		if err := winres(t); err != nil {
+			return err
+		}
+		defer removeWinres()
+	}
 	ld := "-s -w -X main.version=" + t.version
 	files := []string{filepath.Join(abs, t.exe("flockdeck"))}
 	if err := build(t, ".", "./ide/cmd/flockdeck", files[0], ld, false); err != nil {
@@ -137,6 +144,27 @@ func build(t target, dir, pkg, out, ld string, cgo bool) error {
 		return fmt.Errorf("building %s: %w", filepath.Base(out), err)
 	}
 	return nil
+}
+
+// winres writes the Windows resources of both programs for this release.
+func winres(t target) error {
+	cmd := exec.Command("go", "run", "./ide/build/winres", "-version", t.version, "-arch", t.arch)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("writing the Windows resources: %w", err)
+	}
+	return nil
+}
+
+// removeWinres takes the resources away again, so that they cannot go into a
+// later build with another version.
+func removeWinres() {
+	for _, dir := range []string{"ide/cmd/flockdeck", "ide/cmd/flockdeck-app"} {
+		files, _ := filepath.Glob(filepath.Join(dir, "rsrc_windows_*.syso"))
+		for _, f := range files {
+			os.Remove(f)
+		}
+	}
 }
 
 // programs are the files that keep an execute bit.

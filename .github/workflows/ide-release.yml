@@ -68,6 +68,20 @@ jobs:
             fi
             go run ./ide/build/pack -version "$TAG" -os "${{ matrix.goos }}" -arch "$arch" -out dist
           done
+      # pack writes each .exe's icon and version with go-winres
+      # (ide/build/winres). A program without them names no original file.
+      - name: Check the Windows resources
+        if: matrix.goos == 'windows'
+        shell: pwsh
+        run: |
+          $want = "${env:TAG}" -replace '^ide-v(\d+\.\d+\.\d+).*$', '$1.0'
+          foreach ($exe in Get-ChildItem dist/bin/windows_*/*.exe) {
+            $info = $exe.VersionInfo
+            if ($info.OriginalFilename -ne $exe.Name -or $info.FileVersion -ne $want) {
+              Write-Error "$($exe.FullName): OriginalFilename '$($info.OriginalFilename)', FileVersion '$($info.FileVersion)', want $want"
+              exit 1
+            }
+          }
       - name: Build the .deb and .rpm
         if: matrix.goos == 'linux'
         env:

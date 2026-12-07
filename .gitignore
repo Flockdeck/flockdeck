@@ -10,3 +10,6 @@ ide/web/dist-remote/
 # directory in a fresh checkout.
 ide/internal/webui/dist/*
 !ide/internal/webui/dist/.gitkeep
+
+# Windows resources, written for each build by ide/build/winres.
+*.syso
