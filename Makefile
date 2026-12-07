@@ -29,14 +29,14 @@ generate:
 	go generate ./ide/proto
 
 test:
-	go test ./...
+	go test -p 1 ./...
 	cd ide/web && npm run typecheck && npm test
 
 vet:
 	go vet ./...
 
 fmt:
-	gofmt -w cmd ide internal
+	gofmt -w cmd ide internal ui docs
 
 clean:
 	rm -rf $(BINARY) dist
