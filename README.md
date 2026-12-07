@@ -37,7 +37,9 @@ CGO_ENABLED=0 go build -o flockdeck ./ide/cmd/flockdeck
 ```
 
 If you skip the client build, the host still runs, and its page says the client
-is missing.
+is missing. On Windows, `make build` also runs `go run ./ide/build/winres`
+first, which gives the .exe its icon and version; a plain `go build` has
+neither.
 
 `make app` builds the desktop window, `flockdeck-app`. It is a separate Go
 module under `ide/cmd/flockdeck-app` and needs cgo and a webview toolkit on
