@@ -5,11 +5,15 @@ package files
 import (
 	"os/exec"
 	"path/filepath"
+
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 func revealCommand(path string, dir bool) *exec.Cmd {
 	if !dir {
 		path = filepath.Dir(path)
 	}
-	return exec.Command("xdg-open", path)
+	cmd := exec.Command("xdg-open", path)
+	sysproc.NoWindow(cmd)
+	return cmd
 }
