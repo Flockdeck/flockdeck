@@ -5,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountPage, accountRows, busyCounts, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
+import { accountPage, accountRows, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -100,4 +100,16 @@ test("the restart dialog names Flockdeck and counts busy sessions from the live 
 test("account and billing pages are the relay's, not the browser client's", () => {
   assert.equal(accountPage({ relay: "https://remote.example", clientOrigin: "https://app.example" } as never), "https://remote.example/");
   assert.equal(accountPage({ relay: "", clientOrigin: "" } as never), undefined);
+});
+
+test("set-remote's join code: the relay makes one, and this machine takes one only before it turns remote on", () => {
+  const off = { enabled: false, connected: false, relay: "https://remote.example", clientOrigin: "c", local: true };
+  // Nothing is registered, so there is no account to add a desktop to yet.
+  assert.deepEqual(joinCode(off), { createReason: "Turn remote access on first", enter: true });
+  const on = { ...off, enabled: true, connected: true, account: { subscribed: true, desktops: 1, devices: 1 } };
+  assert.deepEqual(joinCode(on), { create: "https://remote.example/", enter: false });
+  // From another device the switch cannot be turned on, so no code is asked for.
+  assert.deepEqual(joinCode({ ...off, local: false }), { createReason: "Turn remote access on first", enter: false });
+  // Registered but the relay could not be asked: its page may still work.
+  assert.deepEqual(joinCode({ ...on, account: undefined, accountError: "relay down" }), { createReason: "The relay did not answer", enter: false });
 });

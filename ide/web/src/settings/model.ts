@@ -148,3 +148,18 @@ export const quitText = (open: number): string =>
 
 /** Where the relay's own account and billing pages are. */
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
+
+/**
+ * set-remote's "Join code for another desktop". A code is made on the relay's
+ * page, which needs a browser paired with the relay and an account to add the
+ * desktop to. A code to use is entered here, and only while remote access is
+ * off on this machine: turning it on is when the host registers, and a host
+ * that has registered does not use one.
+ */
+export function joinCode(s: RemoteState): { create?: string; createReason?: string; enter: boolean } {
+  const enter = s.local && !s.enabled;
+  if (!s.enabled) return { createReason: "Turn remote access on first", enter };
+  if (!s.account) return { createReason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
+  const create = accountPage(s);
+  return create ? { create, enter } : { createReason: "No relay is set", enter };
+}

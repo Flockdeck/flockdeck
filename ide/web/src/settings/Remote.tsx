@@ -1,5 +1,6 @@
 // set-remote, x-account and x-remote-off. The host shows status; the account,
-// billing and sign-on pages are the relay's own and open in a new tab.
+// billing, sign-on and join code pages are the relay's own and open in a new
+// tab. The join code row is set-remote's, in the Remote section.
 import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
@@ -7,7 +8,7 @@ import { Banner, Button, Dialog, Input, Placeholder, Select, Switch } from "../c
 import { useApp } from "../app/ctx.ts";
 import { Devices } from "../devices/Devices.tsx";
 import { Row } from "./Row.tsx";
-import { accountPage, accountRows } from "./model.ts";
+import { accountPage, accountRows, joinCode } from "./model.ts";
 
 /** A button for one of the relay's own pages, where there is one. */
 function Page({ state, label }: { state: RemoteState; label: string }) {
@@ -59,6 +60,7 @@ export function Remote() {
   const set = (enabled: boolean, to?: string) =>
     run(() => app.transport.call("remote.set", { enabled, relay: to, ...(enabled ? { join: join.trim() || undefined, invite: invite.trim() || undefined } : {}) }));
   const account = state.account;
+  const code = joinCode(state);
   return (
     <div class="settings-rows">
       {failed && <Banner tone="error" title={failed} />}
@@ -87,11 +89,22 @@ export function Remote() {
           </Button>
         </div>
       )}
-      {state.local && !state.enabled && (
+      <Row label="Join code for another desktop" help="Adds another computer to this account. Made on the relay's page.">
+        {code.create ? (
+          <a class="btn btn-small" href={code.create} target="_blank" rel="noreferrer">
+            Create code
+          </a>
+        ) : (
+          <Button small disabledReason={code.createReason}>
+            Create code
+          </Button>
+        )}
+      </Row>
+      {code.enter && (
         <>
-          <Input label="Join code (optional)" value={join} onInput={setJoin} disabled={readOnly} />
+          <Input label="Join code from another desktop (optional)" value={join} onInput={setJoin} disabled={readOnly} />
           <Input label="Invite (optional)" value={invite} onInput={setInvite} disabled={readOnly} />
-          <p class="muted">Needed only if the relay asks for one. A join code from another of your computers puts this one on the same account.</p>
+          <p class="muted">Used when you turn remote access on, and only if this computer is not on an account yet. A join code puts it on the same account as the desktop that made the code.</p>
         </>
       )}
       <Row label="Pair a device">
@@ -135,11 +148,6 @@ export function Remote() {
                 {k === "Account" && <Page state={state} label={v ? "Manage account" : "Sign in"} />}
                 {k === "Plan" && <Page state={state} label="Billing" />}
               </Row>
-              {k === "Single sign-on" && (
-                <Row label="Join code" help="Adds another computer to this account. Made on the relay's page.">
-                  <Page state={state} label="Create join code" />
-                </Row>
-              )}
             </Fragment>
           ))}
           <Row label="Invite by email" help="Sent from the relay's page.">
