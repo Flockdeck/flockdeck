@@ -3,9 +3,9 @@
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../../proto/ts/proto.ts";
 import { StateDot } from "../../app/bits.tsx";
-import { useApp } from "../../app/ctx.ts";
+import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Dialog } from "../../controls/index.ts";
-import { restartText } from "../../settings/model.ts";
+import { busyCounts, restartText, restartTitle } from "../../settings/model.ts";
 
 const plain = (v: string) => v.replace("ide-v", "");
 
@@ -13,6 +13,7 @@ export function UpdateRow() {
   const app = useApp();
   const [status, setStatus] = useState<UpdateStatus>();
   const [asking, setAsking] = useState(false);
+  const live = busyCounts(useAppState().sessions ?? []);
   useEffect(() => {
     app.transport.call("host.updateStatus", {}).then(setStatus, () => setStatus(undefined));
     return app.transport.on("host.update", setStatus);
@@ -36,19 +37,19 @@ export function UpdateRow() {
       </button>
       {asking && (
         <Dialog
-          title={`Update ${app.machine} to ${plain(version)} and restart?`}
+          title={restartTitle(app.machine, version)}
           onCancel={() => setAsking(false)}
           actions={
             <>
               <Button variant="primary" onClick={() => go(false)}>
                 Update and restart
               </Button>
-              {status.working > 0 && <Button onClick={() => go(true)}>Wait until idle</Button>}
+              {live.working + live.waiting > 0 && <Button onClick={() => go(true)}>Wait until idle</Button>}
               <Button onClick={() => setAsking(false)}>Cancel</Button>
             </>
           }
         >
-          <p>{restartText(status)}</p>
+          <p>{restartText(live)}</p>
         </Dialog>
       )}
     </>

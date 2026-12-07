@@ -1,6 +1,6 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts of section 4b with what may replace them.
-import type { RemoteState, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
@@ -120,9 +120,27 @@ export function versionLine(s: UpdateStatus): string {
   return s.latest ? `${current}, latest` : `${current}, no releases yet`;
 }
 
-export function restartText(s: UpdateStatus): string {
-  const lost = s.working > 0 ? `${sessions(s.working)} working. ${s.working === 1 ? "Its current turn" : "Their current turns"} will be lost. ` : "";
-  return s.open > 0 ? `${lost}All conversations can be resumed afterwards.` : "No session is open.";
+/** What a restart would stop, counted from the live session list. */
+export type Busy = { open: number; working: number; waiting: number };
+
+export function busyCounts(list: readonly Pick<Session, "state">[]): Busy {
+  const count = (...states: Session["state"][]) => list.filter((s) => states.includes(s.state)).length;
+  return { open: list.length - count("exited"), working: count("working", "starting"), waiting: count("waiting") };
+}
+
+/** The restart dialog's title. It names Flockdeck, so it does not read as restarting the computer. */
+export const restartTitle = (machine: string, version?: string) =>
+  version ? `Update Flockdeck on ${machine} to ${plain(version)} and restart?` : `Restart Flockdeck on ${machine}?`;
+
+export function restartText(b: Busy): string {
+  if (b.open === 0) return "No session is open.";
+  const after = "All conversations can be resumed afterwards.";
+  const busy = b.working + b.waiting;
+  if (busy === 0) return `No session is busy. ${after}`;
+  const parts = [];
+  if (b.working > 0) parts.push(`${sessions(b.working)} working`);
+  if (b.waiting > 0) parts.push(b.working > 0 ? `${b.waiting} ${b.waiting === 1 ? "is" : "are"} waiting on you` : `${sessions(b.waiting)} waiting on you`);
+  return `${parts.join(" and ")}. ${busy === 1 ? "Its current turn" : "Their current turns"} will be lost. ${after}`;
 }
 
 export const quitText = (open: number): string =>

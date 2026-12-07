@@ -5,13 +5,13 @@ import type { UpdateStatus } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
-import { quitText, restartText, versionLine } from "./model.ts";
+import { busyCounts, quitText, restartText, restartTitle, versionLine } from "./model.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
 
 export function Updates() {
   const app = useApp();
-  const { settings, conn } = useAppState();
+  const { settings, conn, sessions } = useAppState();
   const [status, setStatus] = useState<UpdateStatus>();
   const [local, setLocal] = useState(false);
   const [version, setVersion] = useState("");
@@ -32,6 +32,8 @@ export function Updates() {
   }, [conn.status]);
 
   if (!status) return <Placeholder>Loading...</Placeholder>;
+  // Counted from the live list, so the dialog says what is busy as it is now.
+  const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";
   const readOnly = app.readOnly ? "Not available while read only" : busy ? "Wait for the step under way" : undefined;
   const chosen = version || status.latest || "";
@@ -126,19 +128,19 @@ export function Updates() {
 
       {asking && asking.what !== "quit" && (
         <Dialog
-          title={`${asking.what === "install" ? `Update ${app.machine} to ${asking.version!.replace("ide-v", "")} and restart` : `Restart ${app.machine}`}?`}
+          title={restartTitle(app.machine, asking.what === "install" ? asking.version : undefined)}
           onCancel={() => setAsking(undefined)}
           actions={
             <>
               <Button variant="primary" onClick={() => go(false)}>
                 {asking.what === "install" ? "Update and restart" : "Restart"}
               </Button>
-              {status.working > 0 && <Button onClick={() => go(true)}>Wait until idle</Button>}
+              {live.working + live.waiting > 0 && <Button onClick={() => go(true)}>Wait until idle</Button>}
               <Button onClick={() => setAsking(undefined)}>Cancel</Button>
             </>
           }
         >
-          <p>{restartText(status)}</p>
+          <p>{restartText(live)}</p>
         </Dialog>
       )}
       {asking?.what === "quit" && (
@@ -156,7 +158,7 @@ export function Updates() {
             </>
           }
         >
-          <p>{quitText(status.open)}</p>
+          <p>{quitText(live.open)}</p>
         </Dialog>
       )}
     </>

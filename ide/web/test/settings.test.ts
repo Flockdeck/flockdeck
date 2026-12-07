@@ -4,7 +4,8 @@ import { Controller } from "../src/app/controller.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { accountPage, accountRows, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, versionLine } from "../src/settings/model.ts";
+import type { Session } from "../../proto/ts/proto.ts";
+import { accountPage, accountRows, busyCounts, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -79,9 +80,21 @@ test("the update screen says what a restart would lose", () => {
   const s = { current: "ide-v0.10.2", versions: [], available: true, latest: "ide-v0.11.0", checkedAt: "x", phase: "idle", working: 1, open: 5, local: true };
   assert.equal(versionLine(s), "0.10.2, 0.11.0 available");
   assert.equal(versionLine({ ...s, available: false }), "0.10.2, latest");
-  assert.equal(restartText(s), "1 session is working. Its current turn will be lost. All conversations can be resumed afterwards.");
-  assert.equal(restartText({ ...s, working: 0, open: 0 }), "No session is open.");
   assert.match(quitText(3), /^3 sessions are running/);
+});
+
+test("the restart dialog names Flockdeck and counts busy sessions from the live list", () => {
+  assert.equal(restartTitle("jim-pc"), "Restart Flockdeck on jim-pc?");
+  assert.equal(restartTitle("jim-pc", "ide-v0.11.0"), "Update Flockdeck on jim-pc to 0.11.0 and restart?");
+  const list = (...states: Session["state"][]) => states.map((state) => ({ state }) as Session);
+  assert.deepEqual(busyCounts(list("working", "starting", "waiting", "idle", "exited")), { open: 4, working: 2, waiting: 1 });
+  assert.equal(restartText(busyCounts(list("working", "idle"))), "1 session is working. Its current turn will be lost. All conversations can be resumed afterwards.");
+  // A command approved at the desk runs while the session reads waiting; it is busy all the same.
+  assert.equal(restartText(busyCounts(list("waiting"))), "1 session is waiting on you. Its current turn will be lost. All conversations can be resumed afterwards.");
+  assert.equal(restartText(busyCounts(list("working", "working", "waiting"))),
+    "2 sessions are working and 1 is waiting on you. Their current turns will be lost. All conversations can be resumed afterwards.");
+  assert.equal(restartText(busyCounts(list("idle", "finished"))), "No session is busy. All conversations can be resumed afterwards.");
+  assert.equal(restartText(busyCounts(list("exited"))), "No session is open.");
 });
 
 test("account and billing pages are the relay's, not the browser client's", () => {
