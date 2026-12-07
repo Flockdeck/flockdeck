@@ -79,7 +79,9 @@ import (
 //
 // assets/licences holds what the licences page is made of: this repository's
 // LICENSE and THIRD-PARTY-NOTICES.md, which a test keeps the same as the
-// originals at the top of the repository, and the notices of flockdeck-remote
+// originals at the top of the repository; flockdeck-v0.9.md, the old desktop
+// app's THIRD-PARTY-NOTICES.md as tag v0.9.4 has it, kept while the site
+// offers that release; and the notices of flockdeck-remote
 // and flockdeck-relay, copied from those repositories. When either of theirs
 // changes, copy it over the one here.
 //
@@ -755,9 +757,12 @@ func plainText(n ast.Node, src []byte) string {
 type licences struct {
 	// Own is Flockdeck's LICENSE.
 	Own string
-	// Desktop, Phone and Relay are the THIRD-PARTY-NOTICES.md of the desktop
-	// app, the phone client and the relay, rendered.
-	Desktop, Phone, Relay template.HTML
+	// Desktop, Phone and Relay are the THIRD-PARTY-NOTICES.md of the IDE
+	// (this repository's program now), the phone client and the relay,
+	// rendered. Classic is the old desktop app's, as v0.9.4 shipped it: the
+	// site's install section still offers that release, so its components
+	// stay on the page beside the IDE's.
+	Desktop, Classic, Phone, Relay template.HTML
 	// Fonts are the two typefaces' licences, which the phone client's
 	// notices name as the files beside the fonts rather than reproducing.
 	Fonts []fontLicence
@@ -768,7 +773,8 @@ type fontLicence struct{ Name, File, Text string }
 // licenceSections are the licences page's contents.
 var licenceSections = []heading{
 	{"flockdeck", "The desktop app's licence"},
-	{"desktop", "The desktop app"},
+	{"desktop", "The Flockdeck IDE"},
+	{"classic", "The desktop app v0.9"},
 	{"phone", "The phone client"},
 	{"relay", "The relay"},
 	{"website", "This website"},
@@ -794,6 +800,7 @@ func loadLicences() (*licences, error) {
 		into          *template.HTML
 	}{
 		{"licences/flockdeck.md", "#flockdeck", &l.Desktop},
+		{"licences/flockdeck-v0.9.md", "#flockdeck", &l.Classic},
 		{"licences/flockdeck-remote.md", "#phone", &l.Phone},
 		{"licences/flockdeck-relay.md", "#relay", &l.Relay},
 	} {

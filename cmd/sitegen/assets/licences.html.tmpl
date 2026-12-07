@@ -16,8 +16,9 @@
     <h1>Licences</h1>
     <p class="doc-lede">The Flockdeck desktop app is free, with its source
        available for noncommercial use. This page gives its licence, then
-       every third-party component the desktop app, the phone client and the
-       relay are built with, each with its licence and its copyright holder.
+       every third-party component the Flockdeck IDE, the desktop app v0.9,
+       the phone client and the relay are built with, each with its licence
+       and its copyright holder.
        Open <em>Full licence text</em> under any of them to read that licence
        in full.</p>
 
@@ -27,10 +28,17 @@
     <pre class="licence"><code>{{.Licences.Own}}</code></pre>
     <p>Its source is on GitHub: <a href="{{.Repo}}">flockdeck</a>.</p>
 
-    <h2 id="desktop">The desktop app</h2>
-    <p>Every release of the desktop app carries these notices beside the
+    <h2 id="desktop">The Flockdeck IDE</h2>
+    <p>The program built from the source above, released under
+       <code>ide-v*</code> tags. Every release carries these notices beside the
        binary, as <code>THIRD-PARTY-NOTICES.md</code>.</p>
     {{.Licences.Desktop}}
+
+    <h2 id="classic">The desktop app v0.9</h2>
+    <p>The desktop app that the site's install scripts and download buttons
+       still give. Release v0.9.4 carries these notices beside the binary, and
+       it is under the same licence.</p>
+    {{.Licences.Classic}}
 
     <h2 id="phone">The phone client</h2>
     <p>The web client you open on a phone, tablet or laptop you have paired.

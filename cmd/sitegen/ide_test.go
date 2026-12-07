@@ -230,3 +230,37 @@ func TestSitegenChecksTheIDEChecksums(t *testing.T) {
 		t.Errorf("checksums missing the installer gave %v", err)
 	}
 }
+
+// The site offers both the IDE and the old desktop app, so the licences page
+// lists the components of each, in a section of its own, and each leads to
+// the licence at the top of the page.
+func TestLicencesCoverTheIDEAndTheOldApp(t *testing.T) {
+	_, pages := generate(t)
+	page := pages["licences.html"]
+	section := func(id, next string) string {
+		from, to := strings.Index(page, `id="`+id+`"`), strings.Index(page, `id="`+next+`"`)
+		if from < 0 || to < from {
+			t.Fatalf("licences.html has no section %s before %s", id, next)
+		}
+		return page[from:to]
+	}
+	ide, classic := section("desktop", "classic"), section("classic", "phone")
+	for _, want := range []string{"coder/websocket", "CodeMirror"} {
+		if !strings.Contains(ide, want) {
+			t.Errorf("the IDE's section does not name %s", want)
+		}
+	}
+	for _, want := range []string{"github.com/xtaci/smux", "github.com/aymanbagabas/go-pty", "xterm.js", "htm"} {
+		if !strings.Contains(classic, want) {
+			t.Errorf("the desktop app v0.9 section does not name %s", want)
+		}
+	}
+	for name, s := range map[string]string{"IDE": ide, "v0.9": classic} {
+		if !strings.Contains(s, `href="#flockdeck"`) {
+			t.Errorf("the %s notices do not lead to the licence", name)
+		}
+	}
+	if !strings.Contains(page, `href="#classic"`) {
+		t.Error("the licences page's contents do not list the desktop app v0.9")
+	}
+}
