@@ -414,3 +414,23 @@ func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
 		t.Errorf("files %v, want %v", got, want)
 	}
 }
+
+// A helper asked for with no model, of a role with none, runs on the model its
+// parent runs on, not Claude's default. Seen in the real Claude test.
+func TestAHelperWithNoModelTakesItsParents(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), true)
+	cheap := lead
+	cheap.Model = "haiku"
+	if _, err := team.Spawn(context.Background(), cheap, SpawnArgs{Task: "look"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.started[len(f.started)-1].Model; got != "haiku" {
+		t.Fatalf("model %q", got)
+	}
+	if _, err := team.Spawn(context.Background(), cheap, SpawnArgs{Task: "look", Model: "sonnet"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.started[len(f.started)-1].Model; got != "sonnet" {
+		t.Fatalf("chosen model %q", got)
+	}
+}

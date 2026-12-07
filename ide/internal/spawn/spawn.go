@@ -407,6 +407,10 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	if a.Model == "" {
 		a.Model = role.Model
 	}
+	// Otherwise the helper runs on what its parent runs on, not Claude's default.
+	if a.Model == "" {
+		a.Model = parent.Model
+	}
 	// What the user is shown must be what runs.
 	if hidden(a.Task, "\n\r\t") || hidden(a.Worktree, "") || len(a.Worktree) > 200 {
 		return "", errors.New("the task or branch name holds characters a screen would hide")
