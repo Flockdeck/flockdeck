@@ -208,9 +208,18 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		// SessionEnd among them: only the process exiting means exited.
 		return s
 	}
-	// Another call may run while one still waits to be answered.
-	if r := m.openRequest(s.ID); r != nil && s.State != proto.StateWaiting {
+	switch e.Name {
+	case "UserPromptSubmit", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "PermissionDenied", "Stop", "StopFailure":
+		s.deskRan = false
+	}
+	// Another call may run while one still waits to be answered, unless the
+	// screen showed the desk answered it.
+	if r := m.openRequest(s.ID); r != nil && s.State != proto.StateWaiting && !s.deskRan {
 		wait(r.Kind, r.ToolName)
+	}
+	// The spawn tool's call is still being asked about.
+	if s.asking > 0 && s.State == proto.StateWorking {
+		wait(proto.WaitSpawn, s.Tool)
 	}
 	after := s.view()
 	if after.ConversationID != before.ConversationID || after.Name != before.Name ||

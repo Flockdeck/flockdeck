@@ -26,6 +26,19 @@ type fakeSessions struct {
 	mu      sync.Mutex
 	list    []proto.Session
 	started []proto.SessionStartParams
+	asking  []string
+}
+
+func (f *fakeSessions) Asking(id string, asking bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asking = append(f.asking, fmt.Sprint(id, " ", asking))
+}
+
+func (f *fakeSessions) askedOf() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.asking)
 }
 
 func (f *fakeSessions) Caller(id, launch string) (proto.Session, error) {
@@ -127,6 +140,9 @@ func TestASpawnAsksFirst(t *testing.T) {
 				if p[0].Parent != "Lead" || p[0].Task != "x" {
 					t.Errorf("asked %+v", p[0])
 				}
+				if got := f.askedOf(); len(got) == 0 || got[len(got)-1] != "lead true" {
+					t.Errorf("the parent was not waiting while asked: %v", got)
+				}
 				if err := team.Approve(p[0].ID, allow); err != nil {
 					t.Error(err)
 				}
@@ -147,6 +163,10 @@ func TestASpawnAsksFirst(t *testing.T) {
 	}
 	if len(team.Tree().Pending) != 0 || team.Approve("gone", true) == nil {
 		t.Fatal("a question stayed open")
+	}
+	want := []string{"lead true", "lead false", "lead true", "lead false", "lead true", "lead false"}
+	if got := f.askedOf(); !slices.Equal(got, want) {
+		t.Fatalf("parent waiting: %v", got)
 	}
 }
 

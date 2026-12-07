@@ -46,6 +46,8 @@ const (
 	WaitPermission WaitKind = "permission"
 	WaitQuestion   WaitKind = "question"
 	WaitPlan       WaitKind = "plan"
+	// WaitSpawn is a session whose helper the user is asked to start.
+	WaitSpawn WaitKind = "spawn"
 )
 
 // Session is one Claude Code conversation the host runs.

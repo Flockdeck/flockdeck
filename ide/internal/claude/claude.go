@@ -106,6 +106,8 @@ type session struct {
 	busy    bool   // being restarted or ended
 	cards   bool   // this launch holds permission requests for devices
 	final   string // the answer the last stop reported
+	asking  int    // spawns of it the user is being asked about
+	deskRan bool   // the screen showed a permission answered at the desk
 }
 
 // Manager holds the sessions.
@@ -122,6 +124,7 @@ type Manager struct {
 	goos  string
 	hold  time.Duration
 	quiet time.Duration
+	going time.Duration
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -133,7 +136,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: randomHex(32), goos: defaultGOOS(), hold: holdFor, quiet: quietFor}
+	m := &Manager{o: o, hookToken: randomHex(32), goos: defaultGOOS(), hold: holdFor, quiet: quietFor, going: goingFor}
 	b, err := os.ReadFile(m.savedPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil

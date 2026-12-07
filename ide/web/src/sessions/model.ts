@@ -11,7 +11,7 @@ export function dot(s: Session): Dot {
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-const kinds = { permission: "permission", question: "question", plan: "plan" };
+const kinds = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper" };
 
 /** The state in words. The dot is never the only way it is told. */
 export function stateLine(s: Session): string {
@@ -66,6 +66,7 @@ export function ago(iso: string, now = Date.now()): string {
 export function needsLine(s: Session): string {
   if (s.waitingFor === "question") return "Asked a question";
   if (s.waitingFor === "plan") return "Wants a plan approved";
+  if (s.waitingFor === "spawn") return "Wants to start a helper";
   if (s.waitingFor === "permission" && s.tool) return `Wants to use ${s.tool}`;
   return "Waiting";
 }

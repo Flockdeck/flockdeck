@@ -118,3 +118,85 @@ func TestStripEscapes(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// A session whose spawn the user is asked about waits on the user.
+func TestASessionAskingToStartAHelperIsWaiting(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "split the work"})
+	f.Apply(s.ID, launch, Event{Name: "PreToolUse", ToolName: "mcp__flockdeck__spawn"})
+
+	f.Asking(s.ID, true)
+	got := f.get(t, s.ID)
+	if got.State != proto.StateWaiting || got.WaitingFor != proto.WaitSpawn || got.Tool != "mcp__flockdeck__spawn" {
+		t.Fatalf("while asked: %+v", got)
+	}
+	// A subagent's event in the meantime does not end the wait.
+	f.Apply(s.ID, launch, Event{Name: "SubagentStart", AgentID: "a1"})
+	if got := f.get(t, s.ID); got.State != proto.StateWaiting {
+		t.Fatalf("after a subagent event: %s", got.State)
+	}
+	f.Asking(s.ID, false)
+	got = f.get(t, s.ID)
+	if got.State != proto.StateWorking || got.Tool != "mcp__flockdeck__spawn" {
+		t.Fatalf("after the answer: %+v", got)
+	}
+	// An answer after the turn moved on changes nothing.
+	f.Apply(s.ID, launch, Event{Name: "Stop"})
+	f.Asking(s.ID, false)
+	if got := f.get(t, s.ID); got.State != proto.StateFinished {
+		t.Fatalf("late answer: %s", got.State)
+	}
+}
+
+// Yes at the desk sends no hook until the command ends; the screen shows the
+// work going on, which is working, not waiting.
+func TestACommandApprovedAtTheDeskIsWorking(t *testing.T) {
+	f := newFixture(t)
+	terms := &screenTerms{}
+	f.o.Terminals = terms
+	f.quiet = 50 * time.Millisecond
+	f.going = 150 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	out := terms.started[0].out
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "run the tests"})
+	f.Apply(s.ID, launch, Event{Name: "PreToolUse", ToolName: "Bash"})
+	f.Apply(s.ID, launch, Event{Name: "PermissionRequest", ToolName: "Bash"})
+	out <- []byte("\x1b[2KDo you want to proceed?\r\n❯ 1. Yes\r\n  2. No (esc)\r\n")
+	time.Sleep(200 * time.Millisecond)
+	if got := f.get(t, s.ID); got.State != proto.StateWaiting {
+		t.Fatalf("at the dialog: %s", got.State)
+	}
+	// Yes: the dialog goes and the spinner draws for as long as the command runs.
+	out <- []byte("\x1b[2K✻ Running… (0s · esc to interrupt)")
+	for i := range 8 {
+		time.Sleep(30 * time.Millisecond)
+		out <- []byte{"|/-\\"[i%4]}
+	}
+	got := f.get(t, s.ID)
+	if got.State != proto.StateWorking || got.Tool != "Bash" {
+		t.Fatalf("while the approved command runs: %+v", got)
+	}
+}
+
+// A dialog that is typed into, or drawn once more, is still waiting.
+func TestTypingAtADialogIsStillWaiting(t *testing.T) {
+	f := newFixture(t)
+	terms := &screenTerms{}
+	f.o.Terminals = terms
+	f.going = 100 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	out := terms.started[0].out
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "run the tests"})
+	f.Apply(s.ID, launch, Event{Name: "PermissionRequest", ToolName: "Bash"})
+	for _, c := range "no, use make test" {
+		time.Sleep(15 * time.Millisecond)
+		out <- []byte(string(c))
+	}
+	if got := f.get(t, s.ID); got.State != proto.StateWaiting {
+		t.Fatalf("typing at the dialog: %s", got.State)
+	}
+}

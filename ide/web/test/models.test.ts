@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sideBySide } from "../src/changes/diff.ts";
-import { branchError, imageError, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
+import { branchError, imageError, needsLine, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Controller } from "../src/app/controller.ts";
@@ -26,6 +26,11 @@ test("waiting sessions are walked newest first, round and back", () => {
   assert.equal(nextWaiting([], "c", 1), undefined);
   assert.equal(stateLine(s("a", "working", "", { tool: "Bash", background: 2 })), "working: Bash, 2 in background");
   assert.equal(stateLine(s("a", "waiting", "", { waitingFor: "question" })), "waiting: question");
+  // A session whose helper the user is asked to start waits on the user.
+  const asking = s("a", "waiting", "", { waitingFor: "spawn", tool: "mcp__flockdeck__spawn" });
+  assert.equal(stateLine(asking), "waiting: start a helper");
+  assert.equal(needsLine(asking), "Wants to start a helper");
+  assert.equal(nextWaiting([asking], undefined, 1)?.id, "a");
 });
 
 test("ending a session closes its tabs, and a folder outside git is said to be one", async () => {

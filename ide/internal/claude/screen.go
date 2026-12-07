@@ -31,12 +31,23 @@ type Outputs interface {
 	Output() OutputReader
 }
 
+// A permission answered Yes in the terminal sends no hook until the tool has
+// run. While the dialog is up the screen is still apart from what is typed
+// into it; once the tool runs Claude draws its spinner, whose line says "esc
+// to interrupt", and redraws it several times a second. A session waiting for
+// a permission whose screen shows that line and keeps changing for goingFor,
+// with no gap of more than gapFor, is working again.
+const (
+	goingFor      = 1500 * time.Millisecond
+	spinnerPhrase = "esc to interrupt"
+)
+
 // carryLen is how much of the end of one chunk is searched again with the
 // next, so that a word split across two chunks is still found.
 const carryLen = 64
 
-// watchScreen reads a launch's output for the interrupted notice until its
-// terminal's output ends. It holds no lock while it waits.
+// watchScreen reads a launch's output for the interrupted notice and the
+// spinner until its terminal's output ends. It holds no lock while it waits.
 func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 	o, ok := t.(Outputs)
 	if !ok {
@@ -51,7 +62,9 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		cancel()
 	}()
 	var carry []byte
-	seen := false
+	seen := false                // the interrupted notice, while working
+	var spinning, last time.Time // the spinner, while waiting for a permission
+	gap := m.going * 2 / 3
 	for {
 		rctx, stop := ctx, context.CancelFunc(func() {})
 		if seen {
@@ -76,20 +89,39 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 				carry = carry[len(carry)-carryLen:]
 			}
 		}
-		working := m.isWorking(s, launchID)
-		switch {
-		case !working:
+		at := time.Now()
+		state, kind := m.screenState(s, launchID)
+		if state != proto.StateWorking {
 			seen = false
-		case strings.Contains(text, interruptedWord):
+		} else if strings.Contains(text, interruptedWord) {
 			seen = true
 		}
+		switch {
+		case state != proto.StateWaiting || kind != proto.WaitPermission:
+			spinning = time.Time{}
+		case !spinning.IsZero() && at.Sub(last) > gap:
+			spinning = time.Time{}
+			fallthrough
+		case spinning.IsZero():
+			if strings.Contains(text, spinnerPhrase) {
+				spinning = at
+			}
+		case at.Sub(spinning) >= m.going:
+			m.approvedAtDesk(s, launchID)
+			spinning = time.Time{}
+		}
+		last = at
 	}
 }
 
-func (m *Manager) isWorking(s *session, launchID string) bool {
+// screenState is what a launch is doing, as far as the host knows.
+func (m *Manager) screenState(s *session, launchID string) (proto.SessionState, proto.WaitKind) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return s.LaunchID == launchID && s.State == proto.StateWorking
+	if s.LaunchID != launchID {
+		return "", ""
+	}
+	return s.State, s.WaitingFor
 }
 
 // interrupted marks a launch that is still working as idle.
@@ -103,6 +135,48 @@ func (m *Manager) interrupted(s *session, launchID string) {
 	s.Tool = ""
 	m.tell(s)
 	m.changed(s)
+}
+
+// approvedAtDesk marks a launch waiting for a permission as working on the
+// tool it asked for.
+func (m *Manager) approvedAtDesk(s *session, launchID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.LaunchID != launchID || s.State != proto.StateWaiting || s.WaitingFor != proto.WaitPermission {
+		return
+	}
+	s.setState(proto.StateWorking)
+	s.deskRan = true
+	m.tell(s)
+	m.changed(s)
+}
+
+// Asking says that the user is, or is no longer, being asked whether a helper
+// the session wants may start. The session waits on the user meanwhile.
+func (m *Manager) Asking(id string, asking bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil {
+		return
+	}
+	before := s.view()
+	if asking {
+		s.asking++
+		if s.State == proto.StateWorking {
+			s.setState(proto.StateWaiting)
+			s.WaitingFor = proto.WaitSpawn
+		}
+	} else {
+		s.asking = max(0, s.asking-1)
+		if s.asking == 0 && s.State == proto.StateWaiting && s.WaitingFor == proto.WaitSpawn {
+			s.setState(proto.StateWorking)
+		}
+	}
+	if !same(before, s.view()) {
+		m.tell(s)
+		m.changed(s)
+	}
 }
 
 // stripEscapes returns the text of terminal output without its control

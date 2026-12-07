@@ -263,7 +263,7 @@ export class Controller {
       const visible = this.visibleSessions().includes(s.id);
       const { notify } = this.state;
       if (notify.inApp && !visible) {
-        this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
+        this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
       }
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));

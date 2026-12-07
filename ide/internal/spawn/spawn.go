@@ -53,6 +53,8 @@ type Sessions interface {
 	Caller(sessionID, launchID string) (proto.Session, error)
 	List() []proto.Session
 	StartHelper(ctx context.Context, p proto.SessionStartParams, parentID string) (proto.Session, error)
+	// Asking says the user is, or no longer is, asked about a session's spawn.
+	Asking(sessionID string, asking bool)
 }
 
 // record is results/<child>.json.
@@ -538,11 +540,14 @@ func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) e
 	t.asks = append(t.asks, q)
 	t.changed()
 	t.mu.Unlock()
+	// The parent waits on the user, not on work, while it is asked.
+	t.sessions.Asking(parent.ID, true)
 	defer func() {
 		t.mu.Lock()
 		t.asks = slices.DeleteFunc(t.asks, func(x *ask) bool { return x == q })
 		t.changed()
 		t.mu.Unlock()
+		t.sessions.Asking(parent.ID, false)
 	}()
 	timer := time.NewTimer(t.askFor)
 	defer timer.Stop()
