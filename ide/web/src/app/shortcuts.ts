@@ -1,0 +1,65 @@
+// The shortcuts of section 4b, as changed in the settings. A focused terminal
+// gets every key except the Alt shortcuts for tools, dock and waiting sessions.
+import { bindingOf, comboOf, shortcutList, type Bindings } from "../settings/model.ts";
+
+export type Action =
+  | { type: "commandBox" }
+  | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" }
+  | { type: "dock" }
+  | { type: "waiting"; step: 1 | -1 }
+  | { type: "save" }
+  | { type: "help" }
+  | { type: "escape" };
+
+export interface Key {
+  code: string;
+  key: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  repeat?: boolean;
+}
+
+export type Focus = "terminal" | "editor" | "other";
+
+/** What a key press means, or undefined to leave it where it is. */
+export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}): Action | undefined {
+  const combo = comboOf(e, mac);
+  const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed) === combo);
+  if (hit) {
+    if (focus === "terminal" && !hit.terminal) return undefined;
+    switch (hit.id) {
+      case "commandBox":
+        return { type: "commandBox" };
+      case "save":
+        return focus === "editor" ? { type: "save" } : undefined;
+      case "dock":
+        return { type: "dock" };
+      case "waitingNext":
+        return { type: "waiting", step: 1 };
+      case "waitingPrev":
+        return { type: "waiting", step: -1 };
+      default:
+        return { type: "tool", tool: hit.id };
+    }
+  }
+  if (focus === "terminal" || e.altKey || e.ctrlKey || e.metaKey) return undefined;
+  if (e.key === "F1") return { type: "help" };
+  if (e.key === "Escape") return { type: "escape" };
+  return undefined;
+}
+
+/** Reports the second of two Shift presses with nothing in between. */
+export function doubleShift(window = 400): (e: Key, time: number) => boolean {
+  let last = -Infinity;
+  return (e, time) => {
+    if (e.key !== "Shift" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) {
+      last = -Infinity;
+      return false;
+    }
+    const twice = time - last <= window;
+    last = twice ? -Infinity : time;
+    return twice;
+  };
+}

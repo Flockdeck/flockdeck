@@ -1,0 +1,89 @@
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.check-command {
+  overflow-wrap: anywhere;
+}
+
+.check-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border: 2px solid var(--mu);
+  border-radius: 50%;
+}
+
+.check-dot.is-passed {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.check-dot.is-failed {
+  border-color: var(--bad);
+  background: var(--bad);
+}
+
+/* A ring, not a yellow dot: yellow means a decision is needed. */
+.check-dot.is-running {
+  border-color: var(--bl);
+}
+
+.merge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.review-pad {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  padding: var(--s-8) 10px;
+}
+
+.review-heading {
+  margin: 0;
+  color: var(--mu);
+  font-size: var(--fs-2);
+}
+
+.branch-line {
+  display: grid;
+  grid-template-columns: 48px 14px minmax(0, 1fr);
+  border-left: 3px solid transparent;
+}
+
+.branch-line.is-added {
+  border-left-color: var(--bl);
+}
+
+.branch-line .diff-text {
+  white-space: pre-wrap;
+}
+
+.branch-gap {
+  height: 1px;
+  margin: var(--s-8) 0;
+  background: var(--ln);
+}
+
+.merge-facts {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  margin: 0;
+}
+
+.merge-facts dt,
+.merge-facts dd {
+  margin: 0;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--ln);
+}
+
+.merge-facts dt {
+  color: var(--mu);
+}

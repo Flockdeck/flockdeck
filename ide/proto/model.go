@@ -1,0 +1,211 @@
+package proto
+
+// Project is a folder opened in the IDE.
+type Project struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Root     string `json:"root"` // absolute
+	OpenedAt string `json:"openedAt"`
+	// Model is what this project's sessions start with when none is chosen.
+	Model string `json:"model,omitempty"`
+	// SpawnUnasked lets this project's sessions start helpers without asking.
+	SpawnUnasked bool `json:"spawnUnasked,omitempty"`
+}
+
+// Checkout is a working tree of a project. It is read from git, never stored.
+type Checkout struct {
+	Path      string `json:"path"`
+	Branch    string `json:"branch"` // empty when HEAD is detached
+	ProjectID string `json:"projectId"`
+	Dirty     bool   `json:"dirty"`
+	Ahead     int    `json:"ahead"`
+	Behind    int    `json:"behind"`
+}
+
+// SessionState is what a Claude session is doing. It is "unknown" after a host
+// restart until a hook says otherwise.
+type SessionState string
+
+// Session states. "exited" comes with Session.ExitCode.
+const (
+	StateStarting SessionState = "starting"
+	StateWorking  SessionState = "working"
+	StateWaiting  SessionState = "waiting"
+	StateIdle     SessionState = "idle"
+	StateFinished SessionState = "finished"
+	StateUnknown  SessionState = "unknown"
+	StateExited   SessionState = "exited"
+)
+
+// WaitKind is what a waiting session waits for, and the kind of a pending
+// request.
+type WaitKind string
+
+// Kinds of waiting.
+const (
+	WaitPermission WaitKind = "permission"
+	WaitQuestion   WaitKind = "question"
+	WaitPlan       WaitKind = "plan"
+	// WaitSpawn is a session whose helper the user is asked to start.
+	WaitSpawn WaitKind = "spawn"
+)
+
+// Session is one Claude Code conversation the host runs.
+type Session struct {
+	ID             string       `json:"id"` // also Claude's --session-id
+	ConversationID string       `json:"conversationId"`
+	ProjectID      string       `json:"projectId"`
+	Checkout       string       `json:"checkout"` // path of the working tree
+	Name           string       `json:"name"`
+	RoleID         string       `json:"roleId,omitempty"`
+	Model          string       `json:"model,omitempty"`
+	PermissionMode string       `json:"permissionMode,omitempty"`
+	ParentID       string       `json:"parentId,omitempty"`
+	State          SessionState `json:"state"`
+	WaitingFor     WaitKind     `json:"waitingFor,omitempty"`
+	ExitCode       *int         `json:"exitCode,omitempty"`
+	StateSince     string       `json:"stateSince"`
+	Tool           string       `json:"tool,omitempty"`
+	Background     int          `json:"background"`
+	StartedBy      string       `json:"startedBy"`
+	LaunchID       string       `json:"launchId"`
+	PID            int          `json:"pid,omitempty"`
+	TermID         string       `json:"termId,omitempty"` // terminal the CLI runs in
+	FilesTouched   []string     `json:"filesTouched"`     // from hook events
+	// Mode is the permission mode the session is in now, as its last hook
+	// said; PermissionMode is the one it was started with.
+	Mode string `json:"mode,omitempty"`
+}
+
+// Outcome is what became of a pending request.
+type Outcome string
+
+// Outcomes. Nothing is "confirmed" until Claude reports the tool ran.
+const (
+	OutcomeOpen           Outcome = "open"
+	OutcomeSent           Outcome = "sent"
+	OutcomeConfirmed      Outcome = "confirmed"
+	OutcomeDeniedSent     Outcome = "deniedSent"
+	OutcomeAnsweredAtDesk Outcome = "answeredAtDesk"
+	// OutcomeExpired is a request whose session ended or was restarted.
+	OutcomeExpired Outcome = "expired"
+	// OutcomeTimedOut is a request no device answered in the time the host
+	// holds it. The hook printed nothing, so Claude still asks in the terminal.
+	OutcomeTimedOut Outcome = "timedOut"
+	OutcomeUnused   Outcome = "unused"
+	// OutcomeUnknown is a request whose fate Claude did not say.
+	OutcomeUnknown Outcome = "unknown"
+)
+
+// PendingRequest is a question Claude is waiting on. It lives in memory only.
+type PendingRequest struct {
+	ID        string         `json:"id"`
+	SessionID string         `json:"sessionId"`
+	Kind      WaitKind       `json:"kind"`
+	ToolName  string         `json:"toolName"`
+	ToolInput map[string]any `json:"toolInput"`
+	// Truncated means ToolInput is not all of it: only the terminal, or a
+	// refusal, can answer.
+	Truncated bool    `json:"truncated,omitempty"`
+	OpenedAt  string  `json:"openedAt"`
+	Outcome   Outcome `json:"outcome"`
+}
+
+// Decision is a device's answer to a pending request.
+type Decision string
+
+// Decisions. Allow is for a permission, choice and dismiss for a question,
+// approvePlan for a plan; deny refuses any of them.
+const (
+	DecisionAllow       Decision = "allow"
+	DecisionDeny        Decision = "deny"
+	DecisionChoice      Decision = "choice"
+	DecisionApprovePlan Decision = "approvePlan"
+	DecisionDismiss     Decision = "dismiss"
+)
+
+// RequestList answers requests.list: the open requests and recently closed
+// ones, oldest first.
+type RequestList struct {
+	Requests []PendingRequest `json:"requests"`
+}
+
+// RequestAnswerParams answers one request.
+type RequestAnswerParams struct {
+	ID       string   `json:"id"`
+	Decision Decision `json:"decision"`
+	Reason   string   `json:"reason,omitempty"` // with deny and dismiss
+	Choice   string   `json:"choice,omitempty"` // the label picked, with choice
+}
+
+// Result is what a finished helper session returns to the one that started it.
+type Result struct {
+	SessionID    string   `json:"sessionId"`
+	FinalMessage string   `json:"finalMessage"`
+	Branch       string   `json:"branch"`
+	Commits      []string `json:"commits"`
+	Files        []string `json:"files"`
+	FinishedAt   string   `json:"finishedAt"`
+	ReadByParent bool     `json:"readByParent"`
+}
+
+// AgentRole is a team role. (Role is a connection's access level.)
+type AgentRole struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Model    string `json:"model,omitempty"`
+	MaySpawn bool   `json:"maySpawn"`
+	Briefing string `json:"briefing"`
+}
+
+// CheckRun is one run of a project's check command against a commit.
+type CheckRun struct {
+	ProjectID string `json:"projectId"`
+	Commit    string `json:"commit"`
+	Name      string `json:"name"`
+	Command   string `json:"command"`
+	Exit      int    `json:"exit"`
+	StartedAt string `json:"startedAt"`
+	LogFile   string `json:"logFile"`
+	Running   bool   `json:"running,omitempty"` // Exit means nothing yet
+}
+
+// Device is a paired device as clients see it. Its keys stay in the host.
+type Device struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Role       Role   `json:"role"`
+	VerifiedAt string `json:"verifiedAt,omitempty"`
+	AddedBy    string `json:"addedBy"`
+	LastSeen   string `json:"lastSeen,omitempty"`
+	Pending    bool   `json:"pending,omitempty"` // waiting to be verified
+	AddedAt    string `json:"addedAt"`
+	ExpiresAt  string `json:"expiresAt,omitempty"` // while pending
+	VerifiedBy string `json:"verifiedBy,omitempty"`
+	Connected  bool   `json:"connected,omitempty"`
+	// SafetyCode is eight groups of five digits, to compare again at any time.
+	SafetyCode []string `json:"safetyCode"`
+	// Fingerprint names both public keys; devices.verify takes it back.
+	Fingerprint string `json:"fingerprint"`
+}
+
+// DeviceNotice records a new pending device, a verified one or a role raise.
+// Each client shows it until its user dismisses it there.
+type DeviceNotice struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"` // pending, verified or role
+	DeviceID string `json:"deviceId"`
+	Device   string `json:"device"` // its name then
+	By       string `json:"by"`     // "shell" or a device id
+	At       string `json:"at"`
+}
+
+// AuditEntry is one line of the audit log.
+type AuditEntry struct {
+	Time     string `json:"time"`
+	DeviceID string `json:"deviceId"` // or "shell"
+	Action   string `json:"action"`
+	Target   string `json:"target"`
+	Outcome  string `json:"outcome"`
+	Count    int    `json:"count,omitempty"` // repeats counted into this line
+}

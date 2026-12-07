@@ -1,0 +1,43 @@
+.more-settings,
+.more-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-8);
+}
+/* Switches and boxes are targets too. */
+.phone .switch,
+.phone .check {
+  min-height: var(--target-phone);
+  align-items: center;
+}
+.more {
+  display: flex;
+  flex-direction: column;
+}
+.more-pad,
+.more-settings {
+  padding: var(--s-8) var(--s-12);
+}
+.more-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s-8);
+}
+.more-pad > .btn-danger {
+  align-self: flex-start;
+}
+.more-pad:empty {
+  display: none;
+}
+/* The label on the left, the switch at the right edge. */
+.more-settings .switch {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  width: 100%;
+}
+.more-settings p {
+  margin: 0;
+  font-size: 12px;
+}

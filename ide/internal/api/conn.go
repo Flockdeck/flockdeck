@@ -1,0 +1,432 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"sync"
+	"sync/atomic"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+const (
+	// maxQueuedControl is how much unsent JSON a connection may hold before a
+	// client that has stopped reading is dropped. It lists again on reconnect.
+	maxQueuedControl = 8 << 20
+	maxStreams       = 128
+	maxInFlight      = 64
+	maxOrdered       = 1024
+	// maxQueuedData is how much unsent stream data a connection may hold. A
+	// stream's Write waits for room.
+	maxQueuedData = 4 << 20
+)
+
+// What requests and streams hold in memory for a client, by Reserve. Watch
+// connections together may take only part of the host's, so that they cannot
+// shut an Owner out.
+const (
+	maxHeldPerConn = 96 << 20
+	maxHeld        = 384 << 20
+	maxHeldWatch   = 192 << 20
+)
+
+// Conn is one client's connection.
+type Conn struct {
+	srv     *Server
+	t       Transport
+	role    proto.Role
+	ctx     context.Context
+	cancel  context.CancelFunc
+	greeted atomic.Bool
+
+	mu         sync.Mutex
+	control    [][]byte // encoded frames, sent before any data
+	controlLen int
+	data       []queued
+	dataLen    int           // reserved by room, at most maxQueuedData
+	space      chan struct{} // closed when dataLen falls; nil with nobody waiting
+	wake       chan struct{}
+	streams    map[uint32]*Stream
+	nextStream uint32
+
+	held int64 // guarded by srv.mu
+
+	work sync.WaitGroup
+}
+
+type queued struct {
+	msg []byte
+	n   int // bytes counted in dataLen
+}
+
+// Reserve counts n bytes that are about to be held for this client. release
+// gives them back and may be called more than once.
+func (c *Conn) Reserve(n int64) (release func(), err error) {
+	s := c.srv
+	watch := c.role != proto.RoleOwner
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.held+n > maxHeldPerConn || s.held+n > maxHeld || watch && s.heldWatch+n > maxHeldWatch {
+		return nil, Errorf(proto.CodeUnavailable, "too much is waiting to be received; try again shortly")
+	}
+	add := func(n int64) {
+		c.held += n
+		s.held += n
+		if watch {
+			s.heldWatch += n
+		}
+	}
+	add(n)
+	return sync.OnceFunc(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		add(-n)
+	}), nil
+}
+
+// room waits until n more bytes of stream data may be queued, or ctx ends.
+func (c *Conn) room(ctx context.Context, n int) bool {
+	for {
+		c.mu.Lock()
+		if c.dataLen+n <= maxQueuedData {
+			c.dataLen += n
+			c.mu.Unlock()
+			return true
+		}
+		if c.space == nil {
+			c.space = make(chan struct{})
+		}
+		space := c.space
+		c.mu.Unlock()
+		select {
+		case <-space:
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+var errClosed = errors.New("api: connection closed")
+
+// ServeConn speaks the protocol on t with the given role until the client goes
+// or ctx is cancelled, which is how a revoked device is dropped.
+func (s *Server) ServeConn(ctx context.Context, t Transport, role proto.Role) error {
+	ctx, cancel := context.WithCancel(ctx)
+	c := &Conn{
+		srv: s, t: t, role: role, ctx: ctx, cancel: cancel,
+		wake:    make(chan struct{}, 1),
+		streams: map[uint32]*Stream{},
+	}
+	s.mu.Lock()
+	s.conns[c] = struct{}{}
+	s.mu.Unlock()
+
+	ordered := make(chan func(), maxOrdered)
+	c.work.Add(2)
+	go func() {
+		defer c.work.Done()
+		c.write()
+	}()
+	go func() {
+		defer c.work.Done()
+		for {
+			select {
+			case f := <-ordered:
+				// select picks at random when both are ready.
+				if ctx.Err() != nil {
+					return
+				}
+				f()
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	err := c.read(ordered)
+
+	cancel()
+	_ = t.Close()
+	s.mu.Lock()
+	delete(s.conns, c)
+	s.mu.Unlock()
+	c.mu.Lock()
+	streams := make([]*Stream, 0, len(c.streams))
+	for _, st := range c.streams {
+		streams = append(streams, st)
+	}
+	c.mu.Unlock()
+	for _, st := range streams {
+		st.abort(errClosed)
+	}
+	c.work.Wait()
+	return err
+}
+
+// Role is what this connection may do.
+func (c *Conn) Role() proto.Role { return c.role }
+
+// Context ends when the connection does.
+func (c *Conn) Context() context.Context { return c.ctx }
+
+func (c *Conn) write() {
+	for {
+		c.mu.Lock()
+		var msg []byte
+		switch {
+		case len(c.control) > 0:
+			msg, c.control = c.control[0], c.control[1:]
+			c.controlLen -= len(msg)
+		case len(c.data) > 0:
+			msg = c.data[0].msg
+			c.dataLen -= c.data[0].n
+			c.data = c.data[1:]
+			if c.space != nil {
+				close(c.space)
+				c.space = nil
+			}
+		}
+		c.mu.Unlock()
+		if msg == nil {
+			select {
+			case <-c.wake:
+				continue
+			case <-c.ctx.Done():
+				return
+			}
+		}
+		if err := c.t.Write(c.ctx, msg); err != nil {
+			c.drop()
+			return
+		}
+	}
+}
+
+func (c *Conn) drop() {
+	c.cancel()
+	_ = c.t.Close()
+}
+
+func (c *Conn) queue(msg []byte, control bool, n int) {
+	c.mu.Lock()
+	if control {
+		c.control = append(c.control, msg)
+		c.controlLen += len(msg)
+	} else {
+		c.data = append(c.data, queued{msg, n})
+	}
+	full := c.controlLen > maxQueuedControl
+	c.mu.Unlock()
+	if full {
+		c.drop()
+		return
+	}
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (c *Conn) sendControl(payload []byte) {
+	msg, err := proto.Frame{Type: proto.FrameControl, Payload: payload}.Encode()
+	if err != nil {
+		c.srv.opts.Log.Printf("api: %v", err)
+		return
+	}
+	c.queue(msg, true, 0)
+}
+
+// sendFrame queues a stream frame behind the stream's earlier ones. Window
+// frames overtake data so that one busy direction cannot starve the other.
+func (c *Conn) sendFrame(f proto.Frame) {
+	msg, err := f.Encode()
+	if err != nil {
+		c.srv.opts.Log.Printf("api: %v", err)
+		return
+	}
+	n := 0
+	if f.Type == proto.FrameData {
+		n = len(f.Payload)
+	}
+	c.queue(msg, f.Type == proto.FrameWindow, n)
+}
+
+func (c *Conn) read(ordered chan<- func()) error {
+	inFlight := make(chan struct{}, maxInFlight)
+	for {
+		b, err := c.t.Read(c.ctx)
+		if err != nil {
+			return err
+		}
+		f, err := proto.Decode(b)
+		if err != nil {
+			return err
+		}
+		if f.Type != proto.FrameControl {
+			if err := c.stream(f); err != nil {
+				return err
+			}
+			continue
+		}
+		var req proto.Request
+		if err := json.Unmarshal(f.Payload, &req); err != nil || req.ID == 0 || req.Method == "" {
+			return errors.New("api: bad request")
+		}
+		if req.Method == "hello" {
+			c.hello(req)
+			continue
+		}
+		r, err := c.route(req.Method)
+		if err != nil {
+			c.respond(req.ID, nil, err, nil)
+			continue
+		}
+		if r.ordered {
+			select {
+			case ordered <- func() { c.run(req, r.h) }:
+			default:
+				return errors.New("api: too many requests waiting")
+			}
+			continue
+		}
+		select {
+		case inFlight <- struct{}{}:
+		default:
+			// Refused rather than waited for: waiting here would stop the
+			// window frames the running handlers may need.
+			c.respond(req.ID, nil, Errorf(proto.CodeUnavailable, "too many requests at once"), nil)
+			continue
+		}
+		c.work.Add(1)
+		go func() {
+			defer c.work.Done()
+			defer func() { <-inFlight }()
+			c.run(req, r.h)
+		}()
+	}
+}
+
+func (c *Conn) route(method string) (route, error) {
+	m, ok := c.srv.methods[method]
+	if !ok {
+		return route{}, Errorf(proto.CodeInvalid, "unknown method")
+	}
+	if !c.greeted.Load() {
+		return route{}, Errorf(proto.CodeInvalid, "say hello first")
+	}
+	if !c.role.Allows(m.Need) {
+		if f := c.srv.opts.OnForbidden; f != nil {
+			f(c.role, method)
+		}
+		return route{}, Errorf(proto.CodeForbidden, "this device can only watch")
+	}
+	c.srv.mu.Lock()
+	r, ok := c.srv.routes[method]
+	c.srv.mu.Unlock()
+	if !ok {
+		return route{}, Errorf(proto.CodeUnavailable, "not in this version")
+	}
+	return r, nil
+}
+
+func (c *Conn) hello(req proto.Request) {
+	var p proto.HelloParams
+	if err := json.Unmarshal(req.Params, &p); err != nil || p.Major != proto.Major {
+		c.respond(req.ID, nil, Errorf(proto.CodeInvalid, "update this page"), nil)
+		return
+	}
+	o := c.srv.opts
+	c.respond(req.ID, proto.HelloResult{
+		Major: proto.Major, Minor: proto.Minor,
+		Version: o.Version, Role: c.role, Machine: o.Machine, Features: o.Features,
+	}, nil, nil)
+	// After the answer is queued, so no event goes ahead of it.
+	c.greeted.Store(true)
+}
+
+// call is what one request has opened and not yet announced.
+type call struct{ start []*Stream }
+
+type callKey struct{}
+
+func (c *Conn) run(req proto.Request, h Handler) {
+	// What had not started when the device was revoked never does.
+	if c.ctx.Err() != nil {
+		return
+	}
+	cl := &call{}
+	var result any
+	var err error
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				err = c.internal(req.Method, p)
+			}
+		}()
+		result, err = h(context.WithValue(c.ctx, callKey{}, cl), c, req.Params)
+	}()
+	var coded *proto.Error
+	if err != nil && !errors.As(err, &coded) {
+		err = c.internal(req.Method, err)
+	}
+	c.respond(req.ID, result, err, cl)
+}
+
+// respond queues the answer and then lets the request's streams run, so that
+// the client knows a stream's id before anything arrives on it.
+func (c *Conn) respond(id uint64, result any, err error, cl *call) {
+	resp := proto.Response{ID: id}
+	if err == nil {
+		raw, merr := json.Marshal(result)
+		switch {
+		case merr != nil:
+			err = c.internal("response", merr)
+		case len(raw) > proto.MaxControl-128:
+			err = Errorf(proto.CodeTooLarge, "the answer is too large to send")
+		default:
+			resp.Result = raw
+		}
+	}
+	if err != nil {
+		var coded *proto.Error
+		if !errors.As(err, &coded) {
+			coded = c.internal("response", err)
+		}
+		resp.Error = coded
+	}
+	msg, merr := json.Marshal(resp)
+	if merr != nil {
+		c.drop()
+		return
+	}
+	c.sendControl(msg)
+	if cl == nil {
+		return
+	}
+	for _, st := range cl.start {
+		if resp.Error != nil {
+			st.abort(errClosed) // the client never heard of it
+			c.forget(st.id)
+			st.release()
+			continue
+		}
+		c.work.Add(1)
+		go func() {
+			defer c.work.Done()
+			st.serve()
+		}()
+	}
+}
+
+// internal logs what went wrong and returns an error holding only the id to
+// find it by.
+func (c *Conn) internal(what string, cause any) *proto.Error {
+	var b [4]byte
+	_, _ = rand.Read(b[:])
+	id := hex.EncodeToString(b[:])
+	c.srv.opts.Log.Printf("api: %s: error %s: %v", what, id, cause)
+	return &proto.Error{Code: proto.CodeInternal, Message: "something went wrong", Detail: id}
+}

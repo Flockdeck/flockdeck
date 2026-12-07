@@ -1,0 +1,87 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { Buffers, fileKey, isDirty } from "../src/files/buffers.ts";
+
+async function setup() {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const ref = { projectId: p.id, checkout: "", path: "a.txt" };
+  const key = fileKey(ref);
+  await buffers.open(ref);
+  const disk = () => host.files.get(p.id)!.get("a.txt")?.text;
+  return { host, p, t, buffers, key, disk, get: () => buffers.get(key)! };
+}
+
+test("open, edit, save", async () => {
+  const x = await setup();
+  assert.equal(x.get().text, "one\n");
+  x.buffers.edit(x.key, "two\n");
+  assert.ok(isDirty(x.get()));
+  assert.ok(await x.buffers.save(x.key));
+  assert.equal(x.disk(), "two\n");
+  assert.ok(!isDirty(x.get()));
+  x.buffers.edit(x.key, "three\n");
+  assert.ok(await x.buffers.save(x.key), "the version after a save is current");
+  x.t.close();
+});
+
+test("a clean file follows the disk; a changed one never does", async () => {
+  const x = await setup();
+  x.host.touch(x.p.id, "a.txt", "disk\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().text, "disk\n");
+  assert.equal(x.get().revision, 1);
+
+  x.buffers.edit(x.key, "mine\n");
+  x.host.touch(x.p.id, "a.txt", "theirs\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().text, "mine\n");
+  assert.equal(x.get().disk?.text, "theirs\n");
+  assert.equal(await x.buffers.save(x.key), false, "no save while undecided");
+  assert.equal(x.disk(), "theirs\n");
+  x.t.close();
+});
+
+test("a save the host refuses keeps the text and shows the disk", async () => {
+  const x = await setup();
+  x.buffers.edit(x.key, "mine\n");
+  x.host.files.get(x.p.id)!.set("a.txt", { text: "theirs\n", version: 9 }); // no event
+  assert.equal(await x.buffers.save(x.key), false);
+  assert.equal(x.get().text, "mine\n");
+  assert.equal(x.get().disk?.text, "theirs\n");
+  assert.ok(await x.buffers.keepMine(x.key));
+  assert.equal(x.disk(), "mine\n");
+  x.t.close();
+});
+
+test("keep mine saves only over the version shown", async () => {
+  const x = await setup();
+  x.buffers.edit(x.key, "mine\n");
+  x.host.touch(x.p.id, "a.txt", "theirs\n");
+  await x.buffers.changedOnDisk(x.key);
+  x.host.touch(x.p.id, "a.txt", "newer\n");
+  assert.equal(await x.buffers.keepMine(x.key), false);
+  assert.equal(x.disk(), "newer\n");
+  assert.equal(x.get().disk?.text, "newer\n");
+  x.buffers.takeTheirs(x.key);
+  assert.equal(x.get().text, "newer\n");
+  assert.ok(!isDirty(x.get()));
+  x.t.close();
+});
+
+test("a deleted file with unsaved text keeps the text", async () => {
+  const x = await setup();
+  x.buffers.edit(x.key, "mine\n");
+  x.host.files.get(x.p.id)!.delete("a.txt");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().text, "mine\n");
+  assert.deepEqual(x.get().disk, { text: undefined, version: "" });
+  assert.ok(await x.buffers.keepMine(x.key));
+  assert.equal(x.disk(), "mine\n");
+  x.t.close();
+});

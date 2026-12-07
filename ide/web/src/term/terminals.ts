@@ -1,0 +1,246 @@
+// The xterm.js instances. One is kept per host terminal while the window is
+// connected; its element is in the page only while it is on screen, so nothing
+// can type into a terminal that cannot be seen.
+import { Terminal as Xterm } from "@xterm/xterm";
+import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
+import { actionFor } from "../app/shortcuts.ts";
+import { isMac } from "../app/ctx.ts";
+import type { Settings, Terminal } from "../../../proto/ts/proto.ts";
+import type { Controller } from "../app/controller.ts";
+import type { HostStream } from "../net/transport.ts";
+import { remeasureWhenLoaded } from "./fonts.ts";
+import { replayGate } from "./replay.ts";
+
+export interface Held {
+  id: string;
+  element: HTMLDivElement;
+  term: Xterm;
+  /** Shows the terminal in a container and returns what takes it out again. */
+  mount(container: HTMLElement): () => void;
+  find(query: string, back: boolean): void;
+  /** Changes the text size and sizes the PTY to what then fits. */
+  setFontSize(px: number): void;
+  /** Sizes the PTY to this window, as typing in it does. */
+  takeSize(): void;
+  onMatches(listener: (index: number, count: number) => void): () => void;
+  onError(listener: (message: string | undefined) => void): () => void;
+  /** Called once the host has attached the terminal, at once if it has. */
+  onReady(listener: () => void): () => void;
+}
+
+interface Inner extends Held {
+  dispose(): void;
+}
+
+const decorations: ISearchOptions["decorations"] = {
+  matchBackground: "#33405f",
+  activeMatchBackground: "#5b83ff",
+  matchOverviewRuler: "#5b83ff",
+  activeMatchColorOverviewRuler: "#ffffff",
+};
+
+function options({ terminal: t }: Settings) {
+  return {
+    fontSize: t.fontSize,
+    scrollback: t.scrollback,
+    cursorStyle: t.cursor as "block" | "bar" | "underline",
+    cursorBlink: t.cursorBlink && !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    screenReaderMode: t.screenReader,
+  };
+}
+
+function make(app: Controller, id: string, background: "--tty" | "--ed", lineHeight: number): Inner {
+  const css = getComputedStyle(document.documentElement);
+  const token = (name: string) => css.getPropertyValue(name).trim();
+  const element = document.createElement("div");
+  element.className = "xterm-host";
+  const term = new Xterm({
+    fontFamily: token("--mono"),
+    lineHeight,
+    ...options(app.state.settings),
+    allowProposedApi: true, // the search addon's match decorations
+    theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
+  });
+  const fit = new FitAddon();
+  const search = new SearchAddon();
+  term.loadAddon(fit);
+  term.loadAddon(search);
+
+  const errors = new Set<(m: string | undefined) => void>();
+  let error: string | undefined;
+  const fail = (message: string | undefined) => {
+    error = message;
+    errors.forEach((l) => l(message));
+  };
+
+  let stream: HostStream | undefined;
+  const readies = new Set<() => void>();
+  let size: { cols: number; rows: number } | undefined;
+  let replay = replayGate(Infinity); // until the attach says how much
+  let opened = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
+
+  // Application keys go to the page's handler, everything else to the CLI.
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.altKey && actionFor(e, "terminal", isMac(), app.state.settings.shortcuts)) return false;
+    // Ctrl+C copies only when text is selected.
+    if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
+    return true;
+  });
+
+  const sendSize = () => {
+    if (app.readOnly || !size || (term.cols === size.cols && term.rows === size.rows)) return;
+    size = { cols: term.cols, rows: term.rows };
+    void app.transport.call("term.resize", { id, ...size }).catch(() => {});
+  };
+
+  term.onData((data) => {
+    // xterm answers the queries in the replayed output; those are old.
+    if (replay.replaying || app.readOnly) return;
+    // One PTY has one size, set by the last window to type.
+    fitNow();
+    sendSize();
+    void app.transport.call("term.input", { id, data }).catch((e: Error) => fail(e.message));
+  });
+
+  let settings = app.state.settings;
+  const unsubscribe = app.store.subscribe(() => {
+    const next = app.state.settings;
+    if (next === settings) return;
+    const sameSize = next.terminal.fontSize === settings.terminal.fontSize;
+    settings = next;
+    const { fontSize, ...rest } = options(next);
+    Object.assign(term.options, rest);
+    // The phone picks its own text size.
+    if (!sameSize && app.state.width !== "phone") {
+      term.options.fontSize = fontSize;
+      fitNow();
+      if (element.isConnected) sendSize();
+    }
+  });
+
+  const fitNow = () => {
+    if (element.isConnected && element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
+  };
+
+  app.transport.call("term.attach", { id }).then(
+    (r) => {
+      if (disposed) return;
+      const t: Terminal = r.terminal;
+      size = { cols: t.cols, rows: t.rows };
+      stream = app.transport.stream(r.stream);
+      readies.forEach((l) => l());
+      // The box may have been measured while there was no size to compare.
+      fitNow();
+      sendSize();
+      const gate = (replay = replayGate(r.replay));
+      stream.onData(
+        (chunk) =>
+          new Promise<void>((done) => {
+            const length = chunk.length;
+            term.write(chunk, () => {
+              gate.written(length);
+              done();
+            });
+          }),
+      );
+    },
+    (e: Error) => fail(e.message),
+  );
+
+  return {
+    id,
+    element,
+    term,
+    mount(container) {
+      container.appendChild(element);
+      if (!opened) {
+        term.open(element);
+        term.textarea?.setAttribute("aria-label", "Terminal input");
+        opened = true;
+      }
+      const observer = new ResizeObserver(() => {
+        // Resize is sent after dragging stops.
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          fitNow();
+          sendSize();
+        }, 150);
+      });
+      observer.observe(container);
+      fitNow();
+      void remeasureWhenLoaded(document.fonts, term.options).then(
+        () => {
+          if (disposed || !element.isConnected) return;
+          fitNow();
+          sendSize();
+        },
+        () => {}, // the fallback font stays, and its measure is right
+      );
+      fail(error);
+      return () => {
+        observer.disconnect();
+        clearTimeout(timer);
+        element.remove();
+      };
+    },
+    setFontSize(px) {
+      if (term.options.fontSize === px) return;
+      term.options.fontSize = px;
+      fitNow();
+      if (element.isConnected) sendSize();
+    },
+    takeSize() {
+      fitNow();
+      sendSize();
+    },
+    find(query, back) {
+      if (back) search.findPrevious(query, { decorations });
+      else search.findNext(query, { decorations });
+    },
+    onMatches(listener) {
+      const d = search.onDidChangeResults((r) => listener(r.resultIndex, r.resultCount));
+      return () => d.dispose();
+    },
+    onError(listener) {
+      errors.add(listener);
+      listener(error);
+      return () => void errors.delete(listener);
+    },
+    onReady(listener) {
+      readies.add(listener);
+      if (stream) listener();
+      return () => void readies.delete(listener);
+    },
+    dispose() {
+      disposed = true;
+      unsubscribe();
+      clearTimeout(timer);
+      stream?.cancel();
+      element.remove();
+      term.dispose();
+    },
+  };
+}
+
+const all = new WeakMap<Controller, Map<string, Inner>>();
+
+/** The terminal of this id, attached on first use and again after a reconnect. */
+export function terminal(app: Controller, id: string, kind: "claude" | "shell"): Held {
+  let held = all.get(app);
+  if (!held) {
+    const map = new Map<string, Inner>();
+    all.set(app, (held = map));
+    app.transport.watchState((s) => {
+      if (s.status !== "connected") return;
+      // The streams of the old connection are gone.
+      map.forEach((t) => t.dispose());
+      map.clear();
+    });
+  }
+  let t = held.get(id);
+  if (!t) held.set(id, (t = make(app, id, kind === "claude" ? "--tty" : "--ed", kind === "claude" ? 1.2 : 1.27)));
+  return t;
+}

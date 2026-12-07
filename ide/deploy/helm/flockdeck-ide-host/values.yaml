@@ -1,0 +1,20 @@
+# Built with ide/deploy/Dockerfile.
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The home folder: Flockdeck's state and keys, Claude Code and its sign-in, and
+# the projects. Losing it means pairing every device again.
+persistence:
+  size: 20Gi
+  storageClassName: ""
+  existingClaim: ""
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 4Gi

@@ -1,0 +1,38 @@
+.conflict-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background: var(--ln);
+  border-bottom: 1px solid var(--ln);
+}
+
+.conflict-side {
+  min-width: 0;
+  background: var(--ed);
+}
+
+.conflict-side pre {
+  height: 150px;
+  margin: 0;
+  padding-top: 4px;
+  overflow: auto;
+  font-family: var(--mono);
+}
+
+.conflict-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+
+.conflict-lines > div {
+  background: var(--add);
+  box-shadow: inset 3px 0 0 var(--bl);
+}
+
+.conflict-lines .diff-num {
+  display: inline-block;
+  width: 40px;
+  margin-right: var(--s-12);
+}

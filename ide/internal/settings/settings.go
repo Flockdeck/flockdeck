@@ -1,0 +1,159 @@
+// Package settings holds the host's settings (7.5) and answers settings.get and
+// settings.set. They are kept under "settings" in config.json.
+package settings
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"sync"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+const key = "settings"
+
+// Config is the file the settings are kept in.
+type Config interface {
+	Value(key string, v any) error
+	SetValue(key string, v any) error
+}
+
+// Store reads and changes the settings.
+type Store struct {
+	mu     sync.Mutex
+	config Config
+}
+
+// New returns the settings kept in config.
+func New(config Config) *Store { return &Store{config: config} }
+
+// Defaults is what nothing has been changed from.
+func Defaults() proto.Settings {
+	return proto.Settings{
+		Accent:      "#5b83ff",
+		UpdateCheck: true,
+		Shortcuts:   map[string]string{},
+		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
+	}
+}
+
+var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
+
+var actions = []string{"commandBox", "files", "sessions", "changes", "worktrees", "team", "dock", "waitingNext", "waitingPrev", "save"}
+
+var combo = regexp.MustCompile(`^(Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$`)
+
+// A value that is not usable, say from a file edited by hand, gives way to the
+// default rather than to an error.
+func valid(s proto.Settings) proto.Settings {
+	d := Defaults()
+	if !slices.Contains(accents, s.Accent) {
+		s.Accent = d.Accent
+	}
+	if checkShortcuts(s.Shortcuts) != nil || s.Shortcuts == nil {
+		s.Shortcuts = d.Shortcuts
+	}
+	if checkTerminal(s.Terminal) != nil {
+		s.Terminal = d.Terminal
+	}
+	return s
+}
+
+func checkShortcuts(m map[string]string) error {
+	used := map[string]bool{}
+	for action, c := range m {
+		if !slices.Contains(actions, action) {
+			return api.Errorf(proto.CodeInvalid, "there is no action of that name")
+		}
+		if !combo.MatchString(c) {
+			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key")
+		}
+		if used[c] {
+			return api.Errorf(proto.CodeInvalid, "two actions have the same shortcut")
+		}
+		used[c] = true
+	}
+	return nil
+}
+
+func checkTerminal(t proto.TerminalSettings) error {
+	if t.FontSize < 11 || t.FontSize > 18 {
+		return api.Errorf(proto.CodeInvalid, "the terminal size is 11 to 18")
+	}
+	if t.Scrollback < 1000 || t.Scrollback > 100000 {
+		return api.Errorf(proto.CodeInvalid, "scrollback is 1000 to 100000 lines")
+	}
+	if !slices.Contains([]string{"block", "bar", "underline"}, t.Cursor) {
+		return api.Errorf(proto.CodeInvalid, "the cursor is block, bar or underline")
+	}
+	return nil
+}
+
+// Get returns every setting.
+func (s *Store) Get() (proto.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.get()
+}
+
+func (s *Store) get() (proto.Settings, error) {
+	// Fields the file does not have keep their defaults.
+	v := Defaults()
+	if err := s.config.Value(key, &v); err != nil {
+		return Defaults(), err
+	}
+	return valid(v), nil
+}
+
+// Set applies a patch, all of it or nothing.
+func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, err := s.get()
+	if err != nil {
+		return v, err
+	}
+	if p.Accent != nil {
+		if !slices.Contains(accents, *p.Accent) {
+			return v, api.Errorf(proto.CodeInvalid, "that is not one of the accents")
+		}
+		v.Accent = *p.Accent
+	}
+	if p.Shortcuts != nil {
+		if err := checkShortcuts(*p.Shortcuts); err != nil {
+			return v, err
+		}
+		v.Shortcuts = *p.Shortcuts
+		if v.Shortcuts == nil {
+			v.Shortcuts = map[string]string{}
+		}
+	}
+	if p.Terminal != nil {
+		if err := checkTerminal(*p.Terminal); err != nil {
+			return v, err
+		}
+		v.Terminal = *p.Terminal
+	}
+	if p.UpdateCheck != nil {
+		v.UpdateCheck = *p.UpdateCheck
+	}
+	return v, s.config.SetValue(key, v)
+}
+
+// Register answers the settings methods.
+func Register(srv *api.Server, config Config) *Store {
+	s := New(config)
+	srv.Handle("settings.get", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Settings, error) {
+		return s.Get()
+	}))
+	srv.Handle("settings.set", api.Func(func(_ context.Context, _ *api.Conn, p proto.SettingsPatch) (proto.Settings, error) {
+		v, err := s.Set(p)
+		if err == nil {
+			srv.Broadcast("settings.changed", v)
+		}
+		return v, err
+	}))
+	return s
+}

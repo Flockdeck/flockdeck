@@ -1,0 +1,212 @@
+// The cards of one session (p-choices to p-late). An answer is "sent" until
+// Claude's own events say more.
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
+import { useApp, useAppState } from "../../app/ctx.ts";
+import { Button } from "../../controls/index.ts";
+import "./cards.css";
+import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
+
+// How long the answer buttons are held after the cards move.
+const holdMs = 800;
+
+const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void }) {
+  const app = useApp();
+  const { requests, answers } = useAppState();
+  const seen = useRef(new Set<string>());
+  for (const r of requests) {
+    if (r.sessionId === p.session.id && (r.outcome === "open" || answers[r.id])) seen.current.add(r.id);
+  }
+  const list = shown(requests, p.session.id, seen.current);
+  const open = openCount(requests, p.session.id);
+  const positions = cardPositions(list);
+  // A tap meant for one card must not land on the Allow that moved under it.
+  const key = layoutKey(list);
+  const was = useRef(key);
+  const [moved, setMoved] = useState(false);
+  useLayoutEffect(() => {
+    if (was.current === key) return;
+    was.current = key;
+    setMoved(true);
+    const t = setTimeout(() => setMoved(false), holdMs);
+    return () => clearTimeout(t);
+  }, [key]);
+  const asksQuestion = list.some((r) => r.kind === "question" && r.outcome === "open");
+  return (
+    <div class="phone-page cards">
+      {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
+      {list.map((r) => (
+        <RequestCard
+          key={r.id}
+          moved={moved}
+          request={r}
+          session={p.session}
+          // The first one still open is drawn large and takes a reason.
+          first={r.id === list.find((x) => x.outcome === "open")?.id}
+          position={positions.get(r.id)}
+        />
+      ))}
+      {app.watchOnly && <p class="muted">This device can only watch, so it cannot answer.</p>}
+      <div class="phone-link-line">
+        <Button variant="link" onClick={p.onTerminal}>
+          Show the terminal
+        </Button>
+        {open > 0 && <p class="muted">The same question is open there.</p>}
+      </div>
+      {asksQuestion && <p class="muted">Typing your own answer, or several questions at once: use the terminal.</p>}
+      {open === 0 && (
+        <Button onClick={p.onBack}>
+          Back to sessions
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function RequestCard(p: { moved: boolean; first: boolean; request: PendingRequest; session: Session; position: string | undefined }) {
+  const app = useApp();
+  const { answers, conn } = useAppState();
+  const r = p.request;
+  const c = card(r, p.session.checkout);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [confirmedAt, setConfirmedAt] = useState<string>();
+  const was = useRef(r.outcome);
+  useEffect(() => {
+    if (r.outcome === "confirmed" && was.current !== "confirmed") setConfirmedAt(now());
+    was.current = r.outcome;
+  }, [r.outcome]);
+
+  const end = settled(r, c.title, answers[r.id], confirmedAt);
+  if (end) {
+    return (
+      <section class={end.tone === "waiting" ? "req req-open" : "req"} aria-live="polite">
+        <span class="req-kicker">{end.heading}</span>
+        {end.lines.map((l, i) => (
+          <p key={l} class={i === 0 ? "req-title" : "muted"}>
+            {l}
+          </p>
+        ))}
+      </section>
+    );
+  }
+
+  const answer = async (decision: Decision, extra: { reason?: string; choice?: string } = {}) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await app.answer(r.id, { decision, at: now() }, extra);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  };
+  const held = busy ? "Sending..." : undefined;
+  const off = conn.status !== "connected" ? "Not connected" : p.moved ? "The cards moved" : undefined;
+  const why = reason.trim() ? { reason: reason.trim() } : {};
+
+  return (
+    <section class="req req-open" aria-label={c.title}>
+      {(p.position || r.kind !== "permission") && <span class="req-kicker">{p.position ?? (r.kind === "plan" ? "Plan ready" : "Claude asks")}</span>}
+      {r.kind === "permission" && <b class="req-title">{c.title}</b>}
+      <Body card={c} />
+      {c.question && <b class="req-title">{c.question.text}</b>}
+      {c.note && <p>{c.note}</p>}
+      {!app.watchOnly && (
+        <>
+          {c.question && (
+            <div class="req-choices">
+              {c.question.choices.map((o) => (
+                <div key={o.value}>
+                  <Button busyLabel={held} disabledReason={off} onClick={() => void answer("choice", { choice: o.value })}>
+                    {o.label}
+                  </Button>
+                  {o.description && <p class="muted">{o.description}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+          <div class={r.kind === "question" || p.first ? "req-actions" : "req-actions req-actions-row"}>
+            {r.kind !== "question" && c.canAllow && (
+              <Button variant={p.first ? "primary" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer(r.kind === "plan" ? "approvePlan" : "allow")}>
+                {r.kind === "plan" ? "Approve plan" : "Allow"}
+              </Button>
+            )}
+            {r.kind === "question" ? (
+              <Button busyLabel={held} disabledReason={off} onClick={() => void answer("dismiss")}>
+                Dismiss the question
+              </Button>
+            ) : (
+              <Button variant={p.first ? "danger" : "secondary"} busyLabel={held} disabledReason={off} onClick={() => void answer("deny", why)}>
+                {r.kind === "plan" ? "Reject" : "Deny"}
+              </Button>
+            )}
+          </div>
+          {r.kind !== "question" && p.first && (
+            <>
+              <input
+                class="input"
+                type="text"
+                aria-label={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
+                placeholder={r.kind === "plan" ? "Reason (optional)" : "Reason for denying (optional)"}
+                value={reason}
+                onInput={(e) => setReason(e.currentTarget.value)}
+              />
+              {r.kind === "permission" && (
+                <p class="muted req-hint">Claude reads the reason as a tool error. It may not act on it. To tell Claude what to do, type it in the terminal.</p>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {error && (
+        <p class="field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+const blankRun = (n: number, sign = "") => <div class="req-blank">{`${sign} [${n} blank lines]`.trim()}</div>;
+
+// Allow comes after this, and nothing here scrolls or clips: the whole input is
+// on the page.
+function Body({ card: c }: { card: Card }) {
+  return (
+    <>
+      {c.parts.map((part, i) => {
+        const whole = part.lines ? part.lines.map((l) => l.text).join("\n") : (part.text ?? "");
+        // How much there is to read matters only when it runs past a screen.
+        const long = whole.length > 500 || whole.split("\n").length > 12;
+        const about = [part.label, long ? size(whole) : undefined].filter(Boolean).join(", ");
+        return (
+          <div key={i}>
+            {about && <span class="muted">{about}</span>}
+            <pre class={c.prose ? "req-body req-prose" : "req-body"}>
+              {part.lines
+                ? signedRuns(part.lines)
+                : pieces(whole).map((x, n) => <div key={n}>{"blank" in x ? blankRun(x.blank) : x.text}</div>)}
+            </pre>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+// The removed and added halves of a diff are collapsed apart.
+function signedRuns(lines: readonly Line[]) {
+  return (["−", "+"] as const).flatMap((sign) => {
+    const own = lines.filter((l) => l.sign === sign);
+    if (own.length === 0) return [];
+    return pieces(own.map((l) => l.text).join("\n")).map((x, n) => (
+      <div key={sign + n} class={sign === "+" ? "req-add" : "req-del"}>
+        {"blank" in x ? blankRun(x.blank, sign) : x.text.split("\n").map((t, m) => <div key={m}>{`${sign} ${t}`}</div>)}
+      </div>
+    ));
+  });
+}

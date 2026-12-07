@@ -1,0 +1,249 @@
+package vcs
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+	"github.com/jmwri/flockdeck/internal/radar"
+)
+
+// maxCompared bounds the working trees compared for overlap: pairs grow with
+// the square of them.
+const maxCompared = 8
+
+// InUse says whether something is running in a folder.
+type InUse = func(path string) bool
+
+// Worktrees lists the working trees of the repository at root.
+func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, error) {
+	if _, err := repo(ctx, root); err != nil {
+		return nil, err
+	}
+	all, err := gitx.ListDetailed(root)
+	if err != nil {
+		return nil, gitFailed(err)
+	}
+	var base string
+	for _, w := range all {
+		if w.Main {
+			base = w.Head
+		}
+	}
+	out := []proto.Worktree{}
+	for _, w := range all {
+		if w.Bare {
+			continue
+		}
+		t := proto.Worktree{Path: filepath.Clean(w.Path), Branch: w.Label(), Main: w.Main, Prunable: w.Prunable,
+			Dirty: w.Status.Dirty + w.Status.Untracked}
+		if !w.Main && !w.Prunable && base != "" && w.Head != "" {
+			// Exit 1 is "not an ancestor"; any failure keeps the tree.
+			_, err := gitx.ReadOnly(ctx, root, "merge-base", "--is-ancestor", w.Head, base)
+			t.Merged = err == nil
+		}
+		switch {
+		case w.Main:
+			t.Kept = "the project folder"
+		case w.Prunable:
+			t.Kept = "the folder is gone; prune it"
+		case w.Locked:
+			t.Kept = "locked"
+		case w.Status.Unreadable:
+			t.Kept = "its state cannot be read"
+		case t.Dirty > 0:
+			t.Kept = "uncommitted work"
+		case !t.Merged:
+			t.Kept = "not merged"
+		case used != nil && used(t.Path):
+			t.Kept = "a session is running in it"
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// Overlaps compares the working trees that differ from the project folder's
+// commit: which files two of them both change, and which of those git could not
+// merge. A tree that cannot be read is left out.
+func Overlaps(ctx context.Context, root string, trees []proto.Worktree) []proto.Overlap {
+	out := []proto.Overlap{}
+	if len(trees) < 2 {
+		return out
+	}
+	common, err := gitx.CommonDir(root)
+	if err != nil {
+		return out
+	}
+	scratch, err := gitx.NewScratch(common)
+	if err != nil {
+		return out
+	}
+	defer scratch.Close()
+	base, err := gitx.ReadOnly(ctx, root, "rev-parse", "HEAD")
+	if err != nil {
+		return out
+	}
+	type snap struct {
+		path string
+		gitx.Snap
+	}
+	var snaps []snap
+	for _, t := range trees {
+		if t.Prunable || len(snaps) == maxCompared || (!t.Main && t.Merged && t.Dirty == 0) {
+			continue
+		}
+		s, err := gitx.Snapshot(ctx, t.Path, scratch, strings.TrimSpace(base), t.Dirty > 0)
+		if err == nil && !s.Empty {
+			snaps = append(snaps, snap{t.Path, s})
+		}
+	}
+	for i, a := range snaps {
+		for _, b := range snaps[i+1:] {
+			var both []string
+			for _, p := range a.Paths {
+				if slices.Contains(b.Paths, p) {
+					both = append(both, p)
+				}
+			}
+			if len(both) == 0 {
+				continue
+			}
+			o := proto.Overlap{A: a.path, B: b.path, Files: both}
+			if conflicts, clean, err := radar.Predict(ctx, root, scratch, a.Commit, b.Commit); err == nil && !clean {
+				o.Conflicts = conflicts
+			}
+			out = append(out, o)
+		}
+	}
+	return mainConflicts(ctx, root, scratch, trees, out)
+}
+
+// mainConflicts adds, for each branch not yet merged, the files it cannot be
+// merged into the project folder's commit over. The comparison above sees only
+// what differs from that commit.
+func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, trees []proto.Worktree, out []proto.Overlap) []proto.Overlap {
+	at := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Main })
+	if at < 0 {
+		return out
+	}
+	main := trees[at].Path
+	base, err := gitx.ReadOnly(ctx, main, "rev-parse", "HEAD")
+	if err != nil {
+		return out
+	}
+	compared := 0
+	for _, t := range trees {
+		if t.Main || t.Prunable || t.Merged || compared == maxCompared {
+			continue
+		}
+		head, err := gitx.ReadOnly(ctx, t.Path, "rev-parse", "HEAD")
+		if err != nil {
+			continue
+		}
+		compared++
+		files, clean, err := radar.Predict(ctx, root, scratch, strings.TrimSpace(base), strings.TrimSpace(head))
+		if err != nil || clean || len(files) == 0 {
+			continue
+		}
+		i := slices.IndexFunc(out, func(o proto.Overlap) bool {
+			return o.A == t.Path && o.B == main || o.A == main && o.B == t.Path
+		})
+		if i < 0 {
+			out = append(out, proto.Overlap{A: t.Path, B: main, Files: files, Conflicts: files})
+			continue
+		}
+		for _, f := range files {
+			if !slices.Contains(out[i].Conflicts, f) {
+				out[i].Conflicts = append(out[i].Conflicts, f)
+			}
+			if !slices.Contains(out[i].Files, f) {
+				out[i].Files = append(out[i].Files, f)
+			}
+		}
+	}
+	return out
+}
+
+// RemoveWorktree deletes the folder of a working tree that is clean, merged and
+// unused, as it is now and not as a client last saw it. Its branch stays.
+func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
+	trees, err := Worktrees(ctx, root, used)
+	if err != nil {
+		return err
+	}
+	for _, t := range trees {
+		if t.Path != filepath.Clean(path) {
+			continue
+		}
+		if t.Kept != "" {
+			return coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
+		}
+		return gitFailed(gitx.Remove(root, t.Path, false))
+	}
+	return coded(proto.CodeNotFound, "that is not a working tree of the project")
+}
+
+// RegisterWorktrees serves the vcs.worktrees methods. used says whether a
+// session is running in a folder. The returned watcher reports, once its Run is
+// called, branches moved outside the IDE in a project whose list was read.
+func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) *RefWatcher {
+	root := func(projectID string) (string, error) { return resolve(proto.CheckoutParams{ProjectID: projectID}) }
+	changed := func(projectID string) { srv.Broadcast("vcs.changed", proto.CheckoutParams{ProjectID: projectID}) }
+	refs := NewRefWatcher(changed)
+	srv.Handle("vcs.worktrees.list", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ProjectParams) (proto.WorktreeList, error) {
+		var none proto.WorktreeList
+		dir, err := root(p.ProjectID)
+		if err != nil {
+			return none, err
+		}
+		trees, err := Worktrees(ctx, dir, used)
+		if err != nil {
+			return none, err
+		}
+		refs.Track(p.ProjectID, dir)
+		return proto.WorktreeList{Worktrees: trees, Overlaps: Overlaps(ctx, dir, trees)}, nil
+	}))
+	srv.Handle("vcs.worktrees.create", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeCreateParams) (proto.Worktree, error) {
+		var none proto.Worktree
+		dir, err := root(p.ProjectID)
+		if err != nil {
+			return none, err
+		}
+		path, err := NewWorktree(context.WithoutCancel(ctx), dir, p.Branch)
+		if err != nil {
+			return none, err
+		}
+		changed(p.ProjectID)
+		if _, err := os.Stat(path); err != nil {
+			return none, gitFailed(err)
+		}
+		return proto.Worktree{Path: filepath.Clean(path), Branch: p.Branch}, nil
+	}))
+	srv.Handle("vcs.worktrees.remove", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeRemoveParams) (proto.Empty, error) {
+		dir, err := root(p.ProjectID)
+		if err != nil {
+			return proto.Empty{}, err
+		}
+		defer changed(p.ProjectID)
+		return proto.Empty{}, RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used)
+	}))
+	srv.Handle("vcs.worktrees.prune", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.PruneResult, error) {
+		dir, err := root(p.ProjectID)
+		if err != nil {
+			return proto.PruneResult{}, err
+		}
+		n, err := gitx.Prune(dir)
+		if err != nil {
+			return proto.PruneResult{}, gitFailed(err)
+		}
+		changed(p.ProjectID)
+		return proto.PruneResult{Pruned: n}, nil
+	}))
+	return refs
+}

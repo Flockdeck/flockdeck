@@ -1,0 +1,81 @@
+package settings
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+func open(t *testing.T, dir string) (*Store, *files.Projects) {
+	t.Helper()
+	p, err := files.OpenProjects(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(p), p
+}
+
+func TestSettingsSurviveARestartAndKeepTheProjects(t *testing.T) {
+	dir := t.TempDir()
+	s, p := open(t, dir)
+	if _, err := p.Open(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	accent := "#56c2a8"
+	keys := map[string]string{"waitingNext": "Alt+KeyN"}
+	if _, err := s.Set(proto.SettingsPatch{Accent: &accent, Shortcuts: &keys}); err != nil {
+		t.Fatal(err)
+	}
+	again, p2 := open(t, dir)
+	got, err := again.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Accent != accent || got.Shortcuts["waitingNext"] != "Alt+KeyN" || got.Terminal.Scrollback != 10000 {
+		t.Errorf("after a restart: %+v", got)
+	}
+	if len(p2.List()) != 1 {
+		t.Error("the projects were lost")
+	}
+}
+
+func TestBadPatchesChangeNothing(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	bad := "red"
+	small := Defaults().Terminal
+	small.Scrollback = 5
+	for _, p := range []proto.SettingsPatch{
+		{Accent: &bad},
+		{Terminal: &small},
+		{Shortcuts: &map[string]string{"nothing": "Alt+KeyN"}},
+		{Shortcuts: &map[string]string{"dock": "KeyN"}},
+		{Shortcuts: &map[string]string{"dock": "Alt+KeyN", "files": "Alt+KeyN"}},
+	} {
+		if _, err := s.Set(p); err == nil {
+			t.Errorf("accepted %+v", p)
+		}
+	}
+	got, _ := s.Get()
+	if got.Accent != Defaults().Accent || len(got.Shortcuts) != 0 || got.Terminal != Defaults().Terminal {
+		t.Errorf("changed: %+v", got)
+	}
+}
+
+func TestAHandEditedValueGivesWayToTheDefault(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"settings":{"accent":"x","terminal":{"scrollback":2000}}}`), 0o600)
+	s, _ := open(t, dir)
+	got, err := s.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Accent != Defaults().Accent || got.Terminal.Scrollback != 2000 || got.Terminal.FontSize != 12.5 {
+		t.Errorf("got %+v", got)
+	}
+}

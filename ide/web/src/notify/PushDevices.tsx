@@ -1,0 +1,106 @@
+// "Push to devices" of set-notify: this device's switch, and what each
+// subscribed device is told about.
+import { useEffect, useState } from "preact/hooks";
+import type { PushKinds, PushStatus } from "../../../proto/ts/proto.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { Button, Switch } from "../controls/index.ts";
+import { pushBrowser, subscribe, unsubscribe } from "./push.ts";
+
+const defaults: PushKinds = { waiting: true, finished: false, error: true };
+const columns = [
+  ["waiting", "Waiting"],
+  ["finished", "Finished"],
+  ["error", "Error"],
+] as const;
+
+export function PushDevices() {
+  const app = useApp();
+  const { conn } = useAppState();
+  const [status, setStatus] = useState<PushStatus>();
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string>();
+  const owner = conn.status === "connected" && conn.hello.role === "owner";
+
+  // A host without push answers with an error, and the section stays away.
+  const load = () => app.transport.call("push.status", {}).then(setStatus, () => setStatus(undefined));
+  useEffect(() => void load(), [conn.status]);
+  if (!status) return null;
+
+  const mine = status.devices.some((d) => d.id === status.self);
+  const browser = pushBrowser();
+  const run = async (act: () => Promise<unknown>, done?: string) => {
+    setBusy(true);
+    setSaid(undefined);
+    try {
+      await act();
+      setSaid(done);
+    } catch (e) {
+      setSaid((e as Error).message);
+    }
+    await load();
+    setBusy(false);
+  };
+  const here = (on: boolean) =>
+    run(async () => {
+      if (!browser) return;
+      if (!on) {
+        await app.transport.call("push.unsubscribe", {});
+        return unsubscribe(browser, app.machine, localStorage);
+      }
+      if ((await app.notifier.ask()) !== "granted") throw new Error("Allow notifications in the browser.");
+      const endpoint = await subscribe(browser, status.key, app.machine, localStorage);
+      await app.transport.call("push.subscribe", { endpoint, kinds: defaults });
+    });
+
+  return (
+    <>
+      <h3>Push to devices</h3>
+      {status.self && (
+        <Switch label="Push to this device" checked={mine} saving={busy} disabled={!mine && (!status.key || !browser)} onChange={(v) => void here(v)} />
+      )}
+      {status.self && !browser && <p class="muted">This browser cannot take push notifications.</p>}
+      {!status.key && <p class="muted">Push needs remote access, and a relay that sends it.</p>}
+      {status.devices.length > 0 && (
+        <table class="push-devices">
+          <thead>
+            <tr>
+              <th>Device</th>
+              {columns.map(([, label]) => (
+                <th key={label}>{label}</th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {status.devices.map((d) => {
+              const may = owner || d.id === status.self;
+              return (
+                <tr key={d.id}>
+                  <td>{d.name}</td>
+                  {columns.map(([k, label]) => (
+                    <td key={k}>
+                      <Switch
+                        label={`${label} on ${d.name}`}
+                        hideLabel
+                        checked={d.kinds[k]}
+                        disabled={!may || busy}
+                        onChange={(v) => void run(() => app.transport.call("push.set", { id: d.id, kinds: { ...d.kinds, [k]: v } }))}
+                      />
+                    </td>
+                  ))}
+                  <td>
+                    <Button small disabledReason={may ? undefined : "This device can only watch"} onClick={() => void run(() => app.transport.call("push.test", { id: d.id }), "Test sent.")}>
+                      Send test
+                    </Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {said && <p role="status">{said}</p>}
+      <p class="muted">A push says only that something needs you. It carries no project, command or session text.</p>
+    </>
+  );
+}

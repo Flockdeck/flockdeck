@@ -1,0 +1,260 @@
+// Errors, hover, definition, usages and quick fixes in the editor (d-editor).
+import { StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
+import { syntaxTree } from "@codemirror/language";
+import type { LSPAction, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
+
+/** What the editor asks of the window. */
+export interface Intelligence {
+  /** What is known about a place, or undefined for nothing. */
+  hover(at: LSPPosition): Promise<{ text: string; source?: string } | undefined>;
+  definition(at: LSPPosition): void;
+  usages(at: LSPPosition, word: string): void;
+  symbols(): void;
+  actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
+  apply(action: LSPAction): void;
+}
+
+export const posAt = (doc: Text, offset: number): LSPPosition => {
+  const line = doc.lineAt(offset);
+  return { line: line.number - 1, character: offset - line.from };
+};
+
+export const offsetIn = (doc: Text, p: LSPPosition): number => {
+  if (p.line >= doc.lines) return doc.length;
+  const line = doc.line(p.line + 1);
+  return Math.min(line.from + p.character, line.to);
+};
+
+/* Errors */
+
+export const setDiagnostics = StateEffect.define<LSPDiagnostic[]>();
+
+class Under extends WidgetType {
+  message: string;
+  bad: boolean;
+  constructor(message: string, bad: boolean) {
+    super();
+    this.message = message;
+    this.bad = bad;
+  }
+  override eq(o: Under): boolean {
+    return o.message === this.message && o.bad === this.bad;
+  }
+  toDOM(): HTMLElement {
+    const box = document.createElement("div");
+    box.className = this.bad ? "lsp-line is-error" : "lsp-line";
+    const text = box.appendChild(document.createElement("span"));
+    text.textContent = this.message.split("\n")[0]! + " ";
+    box.appendChild(document.createElement("b")).textContent = "Alt+Enter";
+    box.appendChild(document.createTextNode(" for quick fixes"));
+    return box;
+  }
+}
+
+function decorate(state: EditorState, list: LSPDiagnostic[]): DecorationSet {
+  const out: Range<Decoration>[] = [];
+  const lines = new Map<number, LSPDiagnostic>();
+  for (const d of list) {
+    if (d.severity > 2) continue;
+    let from = offsetIn(state.doc, d.range.start);
+    let to = offsetIn(state.doc, d.range.end);
+    if (to <= from) {
+      // Something to underline, even at the end of a line.
+      const line = state.doc.lineAt(from);
+      if (from >= line.to) from = Math.max(line.from, line.to - 1);
+      to = Math.min(line.to, from + 1);
+    }
+    if (to > from) out.push(Decoration.mark({ class: d.severity === 1 ? "lsp-error" : "lsp-warning", attributes: { title: d.message } }).range(from, to));
+    const n = state.doc.lineAt(from).number;
+    const held = lines.get(n);
+    if (!held || d.severity < held.severity) lines.set(n, d);
+  }
+  for (const [n, d] of lines) {
+    out.push(Decoration.widget({ widget: new Under(d.message, d.severity === 1), block: true, side: 1 }).range(state.doc.line(n).to));
+  }
+  return Decoration.set(out, true);
+}
+
+const diagnostics = StateField.define<{ list: LSPDiagnostic[]; marks: DecorationSet }>({
+  create: () => ({ list: [], marks: Decoration.none }),
+  update(held, tr) {
+    for (const e of tr.effects) if (e.is(setDiagnostics)) return { list: e.value, marks: decorate(tr.state, e.value) };
+    // Moved with the text until the server says again.
+    return tr.docChanged ? { list: held.list, marks: held.marks.map(tr.changes) } : held;
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.marks),
+});
+
+/* Quick fixes */
+
+const setFixes = StateEffect.define<Tooltip | null>();
+
+const fixes = StateField.define<Tooltip | null>({
+  create: () => null,
+  update(held, tr) {
+    for (const e of tr.effects) if (e.is(setFixes)) return e.value;
+    return tr.docChanged || tr.selection ? null : held;
+  },
+  provide: (f) => showTooltip.from(f),
+});
+
+function fixMenu(pos: number, list: LSPAction[], on: Intelligence): Tooltip {
+  return {
+    pos,
+    create(view) {
+      const dom = document.createElement("div");
+      dom.className = "lsp-fixes";
+      dom.setAttribute("role", "menu");
+      const shut = () => {
+        view.dispatch({ effects: setFixes.of(null) });
+        view.focus();
+      };
+      if (list.length === 0) dom.textContent = "No quick fixes here";
+      for (const action of list) {
+        const b = dom.appendChild(document.createElement("button"));
+        b.type = "button";
+        b.className = "row menu-item";
+        b.setAttribute("role", "menuitem");
+        b.textContent = action.title;
+        b.onclick = () => {
+          shut();
+          on.apply(action);
+        };
+      }
+      dom.onkeydown = (e) => {
+        const items = [...dom.querySelectorAll("button")];
+        const i = items.indexOf(document.activeElement as HTMLButtonElement);
+        if (e.key === "ArrowDown") items[(i + 1) % items.length]?.focus();
+        else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]?.focus();
+        else if (e.key === "Escape" || e.key === "Tab") shut();
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      return { dom, mount: () => dom.querySelector("button")?.focus() };
+    },
+  };
+}
+
+/* Hover */
+
+/** The server's markdown without the marks, which are not drawn. */
+export const plain = (markdown: string) =>
+  markdown
+    .replace(/^```[\w-]*\n?/gm, "")
+    .replace(/^---+$/gm, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+function card(view: EditorView, pos: number, found: { text: string; source?: string }, word: string, on: Intelligence): HTMLElement {
+  const dom = document.createElement("div");
+  dom.className = "lsp-card";
+  // The server's markdown, shown as text: nothing in it is made into markup.
+  const code = dom.appendChild(document.createElement("pre"));
+  code.textContent = plain(found.text);
+  if (found.source) dom.appendChild(document.createElement("div")).textContent = found.source;
+  const links = dom.appendChild(document.createElement("div"));
+  links.className = "lsp-links";
+  const link = (label: string, run: () => void) => {
+    const b = links.appendChild(document.createElement("button"));
+    b.type = "button";
+    b.className = "link";
+    b.textContent = label;
+    b.onclick = () => {
+      view.dispatch({ effects: closeHoverTooltips });
+      run();
+    };
+  };
+  const at = posAt(view.state.doc, pos);
+  link("Go to definition  Ctrl+B", () => on.definition(at));
+  link("Find usages  Alt+F7", () => on.usages(at, word));
+  link("Go to symbol", () => on.symbols());
+  return dom;
+}
+
+const wordAt = (state: EditorState, pos: number) => {
+  const w = state.wordAt(pos);
+  return w ? state.sliceDoc(w.from, w.to) : "";
+};
+
+/* The enclosing function or type, for the breadcrumb. */
+
+const named = /^(Function|Class|Method|Type|Interface|Enum)(Declaration|Decl|Spec)$/;
+
+export function symbolAt(state: EditorState, pos: number): string {
+  const names: string[] = [];
+  for (let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1); node; node = node.parent) {
+    if (!named.test(node.name)) continue;
+    const name = ["VariableDefinition", "PropertyDefinition", "TypeDefinition", "DefName", "FieldName"].map((n) => node!.getChild(n)).find(Boolean);
+    if (name) names.unshift(state.sliceDoc(name.from, name.to));
+  }
+  return names.join(" › ");
+}
+
+/** The editor's side. The window is looked up late, as a kept state outlives it. */
+export function intelligence(on: () => Intelligence | undefined): Extension {
+  const ask = (view: EditorView, f: (on: Intelligence, at: LSPPosition, pos: number) => void) => {
+    const o = on();
+    if (!o) return false;
+    const pos = view.state.selection.main.head;
+    f(o, posAt(view.state.doc, pos), pos);
+    return true;
+  };
+  return [
+    diagnostics,
+    fixes,
+    hoverTooltip(async (view, pos) => {
+      const o = on();
+      const word = wordAt(view.state, pos);
+      if (!o || !word) return null;
+      const doc = view.state.doc;
+      const found = await o.hover(posAt(doc, pos));
+      // Typed on while it was looked up.
+      if (!found || view.state.doc !== doc) return null;
+      return { pos, above: false, create: () => ({ dom: card(view, pos, found, word, o) }) };
+    }),
+    keymap.of([
+      { key: "Mod-b", run: (view) => ask(view, (o, at) => o.definition(at)) },
+      { key: "Alt-F7", run: (view) => ask(view, (o, at, pos) => o.usages(at, wordAt(view.state, pos))) },
+      {
+        key: "Alt-Enter",
+        run: (view) =>
+          ask(view, (o, _, pos) => {
+            const { from, to } = view.state.selection.main;
+            const doc = view.state.doc;
+            // With nothing selected, it is the problem on the cursor's line that
+            // is asked about: servers want its own range, not the line's.
+            const line = doc.lineAt(pos);
+            const here = view.state.field(diagnostics).list.filter((d) => d.range.start.line === line.number - 1);
+            const found = here.find((d) => d.range.start.character <= pos - line.from && pos - line.from <= d.range.end.character) ?? here[0];
+            const [a, b] = from === to && found ? [found.range.start, found.range.end] : [posAt(doc, from), posAt(doc, to)];
+            void o.actions(a, b).then((list) => {
+              if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list, o)) });
+            });
+          }),
+      },
+      {
+        key: "Escape",
+        run: (view) => {
+          view.dispatch({ effects: [closeHoverTooltips, setFixes.of(null)] });
+          return false;
+        },
+      },
+    ]),
+    EditorView.domEventHandlers({
+      mousedown(e, view) {
+        const o = on();
+        if (!o || e.button !== 0 || !(e.ctrlKey || e.metaKey)) return false;
+        const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+        if (pos === null || !wordAt(view.state, pos)) return false;
+        view.dispatch({ selection: { anchor: pos } });
+        o.definition(posAt(view.state.doc, pos));
+        e.preventDefault();
+        return true;
+      },
+    }),
+  ];
+}

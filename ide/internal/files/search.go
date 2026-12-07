@@ -1,0 +1,212 @@
+package files
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+const (
+	maxListed    = 50000
+	maxLsFiles   = 16 << 20
+	maxNameBytes = 900 << 10
+	maxHitText   = 400
+	maxQuery     = 1000
+)
+
+// listFiles returns the files under dir, relative with forward slashes. In a
+// git checkout it leaves out what git ignores; elsewhere it leaves out only
+// .git and node_modules.
+func listFiles(ctx context.Context, dir string) (paths []string, truncated bool, err error) {
+	if gitx.IsRepo(dir) {
+		out, err := gitx.ReadOnlyCapped(ctx, dir, maxLsFiles, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+		if err != nil {
+			return nil, false, api.Errorf(proto.CodeGit, "git could not list the files")
+		}
+		truncated = len(out) >= maxLsFiles
+		all := strings.Split(out, "\x00")
+		all = all[:len(all)-1] // after the last NUL: nothing, or a cut name
+		slices.Sort(all)
+		all = slices.Compact(all) // a conflicted file is listed per stage
+		if len(all) > maxListed {
+			all, truncated = all[:maxListed], true
+		}
+		return all, truncated, nil
+	}
+	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		if err != nil {
+			if p == dir {
+				return err
+			}
+			return nil // an unreadable folder is skipped
+		}
+		if d.IsDir() {
+			if p != dir && (d.Name() == ".git" || d.Name() == "node_modules") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if len(paths) == maxListed {
+			truncated = true
+			return fs.SkipAll
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		paths = append(paths, filepath.ToSlash(rel))
+		return nil
+	})
+	return paths, truncated, err
+}
+
+// Names lists the files of a checkout for the command box, without those a skip
+// reports.
+func Names(ctx context.Context, dir string, skip ...func(rel string) bool) (proto.NamesResult, error) {
+	res := proto.NamesResult{Paths: []string{}}
+	if err := refuse(dir, "."); err != nil {
+		return res, err
+	}
+	hidden := newShield(dir)
+	all, truncated, err := listFiles(ctx, dir)
+	if err != nil {
+		return res, fsError(err)
+	}
+	res.Truncated = truncated
+	size := 0
+	for _, p := range all {
+		if hidden.hides(p) || skipped(skip, p) {
+			continue
+		}
+		if size += len(p) + 8; size > maxNameBytes {
+			res.Truncated = true
+			break
+		}
+		res.Paths = append(res.Paths, p)
+	}
+	return res, nil
+}
+
+// Search writes a SearchHit of JSON per matching line to w, up to
+// MaxSearchResults. Binary files, links and files over the size limit are
+// skipped, as is what a skip reports. Cancelling ctx stops it.
+func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Writer, skip ...func(rel string) bool) error {
+	if err := checkQuery(query); err != nil {
+		return err
+	}
+	expr := regexp.QuoteMeta(query)
+	if !caseSensitive {
+		expr = "(?i)" + expr
+	}
+	re, err := regexp.Compile(expr)
+	if err != nil {
+		return api.Errorf(proto.CodeInvalid, "that text cannot be searched for")
+	}
+	if err := refuse(dir, "."); err != nil {
+		return err
+	}
+	hidden := newShield(dir)
+	paths, _, err := listFiles(ctx, dir)
+	if err != nil {
+		return fsError(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fsError(err)
+	}
+	defer root.Close()
+	found := 0
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	for _, p := range paths {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if hidden.hides(p) || skipped(skip, p) {
+			continue
+		}
+		local := filepath.FromSlash(p)
+		if fi, err := root.Lstat(local); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
+			continue
+		}
+		data, err := readRegular(root, local)
+		if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+			continue
+		}
+		lines := bufio.NewScanner(bytes.NewReader(data))
+		lines.Buffer(nil, proto.MaxFileSize+1)
+		for n := 1; lines.Scan(); n++ {
+			line := lines.Bytes()
+			at := re.FindIndex(line)
+			if at == nil {
+				continue
+			}
+			hit := proto.SearchHit{Path: p, Line: n, Col: column(line[:at[0]]), Text: excerpt(line, at[0])}
+			if err := enc.Encode(hit); err != nil {
+				return err
+			}
+			if found++; found == proto.MaxSearchResults {
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+func skipped(skip []func(string) bool, p string) bool {
+	return slices.ContainsFunc(skip, func(f func(string) bool) bool { return f(p) })
+}
+
+func checkQuery(q string) error {
+	if q == "" || len(q) > maxQuery || strings.ContainsAny(q, "\r\n") {
+		return api.Errorf(proto.CodeInvalid, "search for 1 to %d bytes on one line", maxQuery)
+	}
+	return nil
+}
+
+// column is the 1-based position after before, in UTF-16 units as the editor
+// counts them.
+func column(before []byte) int {
+	n := 1
+	for _, r := range string(before) {
+		n += max(utf16.RuneLen(r), 1)
+	}
+	return n
+}
+
+// excerpt is the line, or the part of a long one around the match at.
+func excerpt(line []byte, at int) string {
+	start := 0
+	if len(line) > maxHitText && at > maxHitText/4 {
+		start = at - maxHitText/4
+		for start < at && !utf8.RuneStart(line[start]) {
+			start++
+		}
+	}
+	end := min(len(line), start+maxHitText)
+	for end < len(line) && end > start && !utf8.RuneStart(line[end]) {
+		end--
+	}
+	return strings.ToValidUTF8(string(line[start:end]), "�")
+}
+
+// isCancel reports whether err is a search being stopped by its client.
+func isCancel(err error) bool { return errors.Is(err, context.Canceled) }

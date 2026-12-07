@@ -1,0 +1,244 @@
+package vcs
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+// selected checks paths and returns the checkout's status with the change of
+// each path.
+func selected(ctx context.Context, dir string, paths []string) (proto.StatusResult, []proto.Change, error) {
+	var none proto.StatusResult
+	if len(paths) == 0 {
+		return none, nil, coded(proto.CodeInvalid, "no files were chosen")
+	}
+	for _, p := range paths {
+		if err := checkPath(p); err != nil {
+			return none, nil, err
+		}
+	}
+	st, err := Status(ctx, "", dir)
+	if err != nil {
+		return st, nil, err
+	}
+	changes := make([]proto.Change, 0, len(paths))
+	for _, p := range paths {
+		// The old name of a chosen rename comes with that change.
+		if slices.ContainsFunc(st.Changes, func(c proto.Change) bool { return c.From == p && slices.Contains(paths, c.Path) }) {
+			if _, ok := find(st.Changes, p); !ok {
+				continue
+			}
+		}
+		c, ok := find(st.Changes, p)
+		if !ok {
+			return st, nil, coded(proto.CodeConflict, p+" has no changes any more")
+		}
+		changes = append(changes, c)
+	}
+	return st, changes, nil
+}
+
+// specs is the paths of the changes, a rename's old name included, as git reads
+// them from stdin. keep leaves one out when it reports false.
+func specs(changes []proto.Change, keep func(proto.Change, string) bool) string {
+	var b strings.Builder
+	for _, c := range changes {
+		for _, p := range []string{c.Path, c.From} {
+			if p != "" && keep(c, p) {
+				b.WriteString(literal(p))
+				b.WriteByte(0)
+			}
+		}
+	}
+	return b.String()
+}
+
+func onStdin(args ...string) []string {
+	return append(args, "--pathspec-from-file=-", "--pathspec-file-nul")
+}
+
+// addable reports whether git add takes the path: it refuses one that is
+// neither in the working tree nor in the index, as a staged deletion or the old
+// name of a staged rename is.
+func addable(c proto.Change, path string) bool {
+	if path == c.From {
+		return c.Index != "R"
+	}
+	return !(c.Index == "D" && c.Worktree == ".")
+}
+
+func stage(dir string, changes []proto.Change) error {
+	if spec := specs(changes, addable); spec != "" {
+		return gitFailed(gitx.WriteIndex(dir, spec, onStdin("add", "--all")...))
+	}
+	return nil
+}
+
+// Stage adds the paths, as they are in the working tree, to the index.
+func Stage(ctx context.Context, dir string, paths []string) error {
+	_, changes, err := selected(ctx, dir, paths)
+	if err != nil {
+		return err
+	}
+	return stage(dir, changes)
+}
+
+// Commit records the paths as they are in the working tree, and nothing else
+// that may be staged. It fails with a conflict when expectedHead is set and the
+// branch has moved from it. The repository's hooks run.
+func Commit(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
+	var res proto.CommitResult
+	if strings.TrimSpace(message) == "" {
+		return res, coded(proto.CodeInvalid, "the commit message is empty")
+	}
+	var st proto.StatusResult
+	var changes []proto.Change
+	var err error
+	if len(paths) == 0 && merging(ctx, dir) {
+		// A merge resolved to our side changes no file, and is committed all
+		// the same. What is staged is refused below.
+		st, err = Status(ctx, "", dir)
+	} else {
+		st, changes, err = selected(ctx, dir, paths)
+	}
+	if err != nil {
+		return res, err
+	}
+	if expectedHead != "" && expectedHead != st.Head {
+		return res, coded(proto.CodeConflict, "the branch has a new commit since the changes were listed")
+	}
+	for _, c := range st.Changes {
+		if len(paths) == 0 && c.Conflict {
+			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
+		}
+	}
+	for _, c := range changes {
+		if c.Conflict {
+			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
+		}
+	}
+	if err := stage(dir, changes); err != nil {
+		return res, err
+	}
+	// The message goes in a file: stdin carries the paths, and a command line
+	// has room for neither.
+	file, err := messageFile(message)
+	if err != nil {
+		return res, err
+	}
+	defer os.Remove(file)
+	all := func(proto.Change, string) bool { return true }
+	if merging(ctx, dir) {
+		// git commits a merge whole: it refuses a list of paths. So nothing
+		// staged may be left out of the list.
+		for _, c := range st.Changes {
+			staged := c.Index != "" && c.Index != " " && c.Index != "." && c.Index != "?"
+			if staged && !slices.Contains(paths, c.Path) {
+				return res, coded(proto.CodeConflict, "a merge is committed whole: select "+c.Path+" too")
+			}
+		}
+		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
+	} else {
+		err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)
+	}
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	head, err := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	res.Commit = strings.TrimSpace(head)
+	return res, nil
+}
+
+func messageFile(message string) (string, error) {
+	f, err := os.CreateTemp("", "flockdeck-commit-*")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.WriteString(message)
+	if err = errors.Join(err, f.Close()); err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// Revert returns the paths to the last commit. An untracked file is deleted.
+// A file that is not in the last commit for another reason (added, copied or
+// the new name of a rename) is only taken out of the index: it stays on disk.
+func Revert(ctx context.Context, dir string, paths []string) error {
+	st, changes, err := selected(ctx, dir, paths)
+	if err != nil {
+		return err
+	}
+	inHead := func(path string) bool {
+		if st.Head == "" {
+			return false
+		}
+		_, err := gitx.ReadOnly(ctx, dir, "cat-file", "-e", "HEAD:./"+path)
+		return err == nil
+	}
+	var tracked, staged, added, deleted strings.Builder
+	var untracked []string
+	for _, c := range changes {
+		switch {
+		case c.Index == "?":
+			untracked = append(untracked, c.Path)
+		case inHead(c.Path):
+			tracked.WriteString(literal(c.Path) + "\x00")
+		default:
+			added.WriteString(literal(c.Path) + "\x00")
+			// Deleted since it was staged: the index holds the only copy.
+			if c.Worktree == "D" {
+				deleted.WriteString(literal(c.Path) + "\x00")
+			}
+		}
+		if (c.Index == "R" || c.Worktree == "R") && c.From != "" {
+			// A file made again under the old name is not written over.
+			if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(c.From))); errors.Is(err, os.ErrNotExist) {
+				tracked.WriteString(literal(c.From) + "\x00")
+			} else {
+				staged.WriteString(literal(c.From) + "\x00")
+			}
+		}
+	}
+	for _, step := range []struct {
+		spec string
+		args []string
+	}{
+		{deleted.String(), []string{"restore", "--worktree"}},
+		{added.String(), []string{"rm", "--cached", "--force", "--quiet"}},
+		{staged.String(), []string{"restore", "--source=HEAD", "--staged"}},
+		{tracked.String(), []string{"restore", "--source=HEAD", "--staged", "--worktree"}},
+	} {
+		if step.spec == "" {
+			continue
+		}
+		if err := gitx.WriteIndex(dir, step.spec, onStdin(step.args...)...); err != nil {
+			return gitFailed(err)
+		}
+	}
+	if len(untracked) > 0 {
+		// A root, so that a folder swapped for a link cannot lead outside.
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return gitFailed(err)
+		}
+		defer root.Close()
+		for _, p := range untracked {
+			if err := root.Remove(filepath.FromSlash(strings.TrimSuffix(p, "/"))); err != nil {
+				return coded(proto.CodeInvalid, "could not delete "+p)
+			}
+		}
+	}
+	return nil
+}

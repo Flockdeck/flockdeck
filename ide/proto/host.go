@@ -1,0 +1,92 @@
+package proto
+
+// HostStatus answers host.status.
+type HostStatus struct {
+	Version string `json:"version"`
+	OS      string `json:"os"`
+	Arch    string `json:"arch"`
+}
+
+// LogTail is the newest lines of the host's log, oldest first.
+type LogTail struct {
+	Lines []string `json:"lines"`
+}
+
+// RemoteState answers remote.get: remote access and the relay account. The
+// host holds no payment details; billing and sign-on are the relay's pages.
+type RemoteState struct {
+	Enabled      bool   `json:"enabled"`
+	Connected    bool   `json:"connected"`
+	Relay        string `json:"relay"`
+	ClientOrigin string `json:"clientOrigin"` // where the browser client is served
+	Error        string `json:"error,omitempty"`
+	// Local means this connection is on the computer itself, so it may turn
+	// remote access on and change the relay.
+	Local bool `json:"local"`
+	// Account is absent before this host has registered, or when the relay
+	// could not be asked; AccountError then says why.
+	Account      *RelayAccount `json:"account,omitempty"`
+	AccountError string        `json:"accountError,omitempty"`
+}
+
+// RelayAccount is what the relay says of this host's account.
+type RelayAccount struct {
+	Email      string `json:"email,omitempty"` // masked by the relay
+	Plan       string `json:"plan,omitempty"`
+	Subscribed bool   `json:"subscribed"`
+	Desktops   int    `json:"desktops"`
+	Devices    int    `json:"devices"`
+	SignIn     string `json:"signIn,omitempty"` // the single sign-on provider
+	// EmailPairing is off, link+code or link; empty on a relay without it.
+	EmailPairing string `json:"emailPairing,omitempty"`
+}
+
+// RemoteSetParams turns remote access on or off. An empty Relay keeps the one
+// in use. Join (a code from a machine already on the account) and Invite are
+// used only to register with a relay that wants one, and are not kept.
+type RemoteSetParams struct {
+	Enabled bool   `json:"enabled"`
+	Relay   string `json:"relay,omitempty"`
+	Join    string `json:"join,omitempty"`
+	Invite  string `json:"invite,omitempty"`
+}
+
+// EmailPairingParams sets pairing by email.
+type EmailPairingParams struct {
+	Mode string `json:"mode"`
+}
+
+// UpdateStatus answers host.updateStatus and the update methods.
+type UpdateStatus struct {
+	Current string `json:"current"`
+	// Versions are the releases there are, newest first.
+	Versions  []string `json:"versions"`
+	Latest    string   `json:"latest,omitempty"`
+	Available bool     `json:"available"`
+	CheckedAt string   `json:"checkedAt,omitempty"`
+	// Phase is idle, checking, installing, waiting (for sessions to finish) or
+	// restarting.
+	Phase string `json:"phase"`
+	// Staged is downloaded and verified, and goes in at the next restart.
+	Staged string `json:"staged,omitempty"`
+	Error  string `json:"error,omitempty"`
+	// Working is how many sessions a restart now would interrupt, and Open how
+	// many there are.
+	Working int `json:"working"`
+	Open    int `json:"open"`
+	// Local means this connection may quit the host.
+	Local bool `json:"local"`
+}
+
+// InstallParams installs a version and restarts. An empty Version means the
+// newest. WhenIdle waits until no session is working.
+type InstallParams struct {
+	Version  string `json:"version,omitempty"`
+	WhenIdle bool   `json:"whenIdle,omitempty"`
+}
+
+// RestartParams restarts the host, or with Cancel stops waiting to.
+type RestartParams struct {
+	WhenIdle bool `json:"whenIdle,omitempty"`
+	Cancel   bool `json:"cancel,omitempty"`
+}

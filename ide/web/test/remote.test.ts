@@ -1,0 +1,383 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createClient, type Connect, type SocketHandlers } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import type { ConnectionState, Transport } from "../src/net/transport.ts";
+import { remoteConnect, type Remote, type Trouble } from "../src/net/remote/connect.ts";
+import { RelayError, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
+import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
+import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
+import { createVault, hostId, memoryKeyValue, type Machine } from "../src/net/remote/vault.ts";
+import { parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
+import { enrolPasskey } from "../src/pair/passkey.ts";
+import { resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
+import { cascade, dismiss, lostText, unseen } from "../src/devices/model.ts";
+
+const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
+const dec = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b));
+const fill = (n: number, v: number): Bytes => new Uint8Array(n).fill(v);
+const print = fill(48, 7);
+const linkText = `1.${toBase64url(fill(16, 1))}.${toBase64url(fill(16, 2))}.${toBase64url(print)}`;
+const link = parseFragment(linkText)!;
+const hostKeys: Keys = { mldsa: fill(8, 3), ed25519: fill(32, 4), fingerprint: print };
+
+const codeError = (code: string) => Object.assign(new Error(code), { code });
+
+/** A channel whose other end is the test. */
+function fakeChannel() {
+  const sent: Bytes[] = [];
+  const queue: (Bytes | Error)[] = [];
+  let waiting: (() => void) | undefined;
+  let replace!: () => void;
+  const push = (v: Bytes | Error) => {
+    queue.push(v);
+    waiting?.();
+  };
+  const channel: Channel & { closes: number; onWrite?: (b: Bytes) => void } = {
+    role: "owner",
+    host: hostKeys,
+    closes: 0,
+    async read() {
+      while (queue.length === 0) await new Promise<void>((r) => (waiting = r));
+      const v = queue.shift()!;
+      if (v instanceof Error) throw v;
+      return v;
+    },
+    async write(b) {
+      sent.push(b);
+      channel.onWrite?.(b);
+    },
+    close() {
+      channel.closes++;
+      push(codeError("aborted"));
+    },
+    replace: new Promise<void>((r) => (replace = r)),
+    closed: new Promise<void>(() => {}),
+  };
+  return { channel, sent, push, say: (v: unknown) => push(enc(v)), askReplace: () => replace() };
+}
+
+const tunnel: Tunnel = { send() {}, close() {}, listen() {} };
+
+function fakeRemote(dial: () => Promise<Channel>, dialPair: () => Promise<Channel>) {
+  const db = memoryKeyValue();
+  const opened: [string, object][] = [];
+  let seeds = 0;
+  const dialing = (channel: Promise<Channel>) => ({ push() {}, end() {}, abort() {}, channel });
+  const secure: Secure = {
+    newSeed: () => fill(32, 100 + seeds++),
+    publicKeys: (_, ed) => ({ mldsa: fill(8, 9), ed25519: ed, fingerprint: fill(48, 9) }),
+    fingerprint: () => print,
+    grantMessage: () => fill(1, 0),
+    signGrant: () => fill(1, 0),
+    safetyCode: () => ["11111", "22222", "33333", "44444", "55555", "66666", "77777", "88888"],
+    backoff: () => ({ delay: () => 5, ended() {} }),
+    dial: () => dialing(dial()),
+    dialPair: () => dialing(dialPair()),
+  };
+  const remote: Remote = {
+    secure,
+    vault: createVault(db),
+    tunnels: async (path, first) => {
+      opened.push([path, first]);
+      return tunnel;
+    },
+  };
+  return { remote, db, opened };
+}
+
+const reach = <S extends PairState["step"]>(p: Pairing, step: S) =>
+  new Promise<Extract<PairState, { step: S }>>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`never reached ${step}, at ${p.state.step}`)), 2000);
+    const check = (s: PairState) => {
+      if (s.step !== step) return;
+      clearTimeout(timer);
+      resolve(s as Extract<PairState, { step: S }>);
+    };
+    p.watch(check);
+    check(p.state);
+  });
+
+const pendingReply = { pending: { routeId: "r1", routeToken: "tok-secret", machine: "build‮-01\u0007", expiresAt: "2999-01-01T00:00:00Z" } };
+
+function pairingRig(dial: () => Promise<Channel> = async () => Promise.reject(codeError("pending"))) {
+  const ch = fakeChannel();
+  const rig = fakeRemote(dial, async () => ch.channel);
+  ch.channel.onWrite = (b) => {
+    if (dec(b).pair) ch.say(pendingReply);
+  };
+  return { ...rig, ch };
+}
+
+test("a link is read from the fragment, which leaves the address", () => {
+  assert.equal(parseLink(`https://app.example/pair#${linkText} `)?.secret, link.secret);
+  assert.equal(parseFragment("#1.a.b.c"), undefined);
+  assert.equal(parseFragment(linkText.replace("1.", "2.")), undefined);
+  assert.equal(parseLink("https://app.example/pair"), undefined);
+  const replaced: string[] = [];
+  const at = { hash: "#" + linkText, pathname: "/pair", search: "" };
+  assert.equal(takeFragment(at, { replaceState: (_, __, url) => void replaced.push(url) }), "#" + linkText);
+  assert.deepEqual(replaced, ["/pair"]);
+});
+
+test("hostile names are cleaned and base64url is strict", () => {
+  assert.equal(cleanName("a‮b c\n​d"), "ab cd");
+  assert.equal(cleanName("x".repeat(99)).length, 64);
+  assert.equal(cleanName("‮"), "unnamed machine");
+  assert.equal(cleanName(7), "unnamed machine");
+  assert.equal(fromBase64url("AB=="), undefined);
+  assert.equal(fromBase64url("AB"), undefined); // spare bits set
+  assert.deepEqual([...fromBase64url("AA")!], [0]);
+});
+
+test("pairing keeps nothing readable and finishes only when matched and verified", async () => {
+  const rig = pairingRig();
+  const p = startPairing(rig.remote, link, "Work laptop", { passkey: async () => ({ id: "i", publicKey: "k" }) });
+  const code = await reach(p, "code");
+  assert.equal(code.machine, "build-01");
+  assert.equal(code.sameName, false);
+  assert.deepEqual(rig.opened, [["pair", { rendezvous: link.rendezvous }]]);
+  assert.deepEqual(dec(rig.ch.sent[0]!), { pair: { secret: link.secret, name: "Work laptop", passkey: { id: "i", publicKey: "k" } } });
+
+  rig.ch.say({ verified: { role: "watch" } });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(p.state.step, "code", "verified alone is not enough");
+  assert.equal((await rig.remote.vault.machines()).length, 0);
+  await p.matches();
+  await reach(p, "done");
+
+  const [m] = await rig.remote.vault.machines();
+  assert.equal(m!.id, hostId(print));
+  assert.equal((await rig.remote.vault.pending()).length, 0);
+  assert.equal(m!.edPrivate.extractable, false);
+  assert.equal(((await rig.db.get("keys", "aes")) as CryptoKey).extractable, false);
+  assert.ok(!new TextDecoder().decode(m!.token.data).includes("tok-secret"));
+  assert.equal(new TextDecoder().decode(await rig.remote.vault.open(m!.token)), "tok-secret");
+});
+
+test("a link never replaces a pin before it is verified, and a same name is warned about", async () => {
+  const rig = pairingRig();
+  const pin = (id: string): Machine => ({
+    id, name: "build-01", deviceName: "old", edPrivate: undefined as unknown as CryptoKey, edPublic: fill(32, 0),
+    seed: { iv: fill(12, 0), data: fill(1, 0) }, token: { iv: fill(12, 0), data: fill(1, 0) }, host: hostKeys, routeId: "old",
+  });
+  await rig.db.put("machines", hostId(print), pin(hostId(print)));
+  await rig.db.put("machines", "other", pin("other"));
+  const p = startPairing(rig.remote, link, "Work laptop");
+  assert.equal((await reach(p, "code")).sameName, true);
+  assert.equal((await rig.remote.vault.machine(hostId(print)))!.routeId, "old");
+  p.stop();
+});
+
+test("a host that is not the link's is told nothing", async () => {
+  const rig = fakeRemote(async () => Promise.reject(codeError("refused")), async () => Promise.reject(codeError("host_key")));
+  const p = startPairing(rig.remote, link, "x");
+  await reach(p, "wrongHost");
+});
+
+test("a refusal inside the channel deletes the new keys", async () => {
+  const rig = pairingRig();
+  const p = startPairing(rig.remote, link, "x");
+  await reach(p, "code");
+  rig.ch.say({ refused: {} });
+  await reach(p, "failed");
+  assert.equal((await rig.remote.vault.pending()).length, 0);
+});
+
+test("It does not match: removed by the host, or the user is told to revoke", async () => {
+  for (const [answer, want] of [
+    [{ refused: {} }, "mismatch"],
+    [new Error("closed"), "mismatchAfterYes"],
+  ] as const) {
+    const rig = pairingRig();
+    const p = startPairing(rig.remote, link, "x", { abortMs: 200 });
+    await reach(p, "code");
+    rig.ch.channel.onWrite = (b) => {
+      if (dec(b).abort === "mismatch") rig.ch.push(answer instanceof Error ? answer : enc(answer));
+    };
+    await p.doesNotMatch();
+    assert.equal(p.state.step, want);
+    assert.equal((await rig.remote.vault.pending()).length, 0);
+    assert.equal((await rig.remote.vault.machines()).length, 0);
+  }
+});
+
+test("It does not match after verified shows the revoke instruction", async () => {
+  const rig = pairingRig();
+  const p = startPairing(rig.remote, link, "Work laptop");
+  await reach(p, "code");
+  rig.ch.say({ verified: { role: "watch" } });
+  await new Promise((r) => setTimeout(r, 20));
+  await p.doesNotMatch();
+  const s = await reach(p, "mismatchAfterYes");
+  assert.deepEqual([s.machine, s.deviceName], ["build-01", "Work laptop"]);
+  assert.equal(rig.ch.sent.length, 1);
+});
+
+test("with the pairing connection gone the answer comes from flockdeck/1", async () => {
+  let tries = 0;
+  const rig = pairingRig(async () => {
+    if (tries++ < 2) throw codeError("pending");
+    return fakeChannel().channel;
+  });
+  const p = startPairing(rig.remote, link, "x", { pollMs: 5 });
+  await reach(p, "code");
+  await p.matches();
+  rig.ch.push(new Error("dropped"));
+  await reach(p, "done");
+  assert.equal(tries, 3);
+});
+
+test("a reload takes the pairing up again", async () => {
+  const rig = pairingRig();
+  const first = startPairing(rig.remote, link, "x");
+  await reach(first, "code");
+  first.stop();
+  const [m] = await rig.remote.vault.pending();
+  // A second vault over the same storage, as a new page would have.
+  const again = resumePairing({ ...rig.remote, vault: createVault(rig.db) }, m!, { pollMs: 60_000 });
+  await reach(again, "code");
+  await again.matches();
+  assert.equal(again.state.step, "waiting");
+  again.stop();
+});
+
+test("a passkey needs the user check, and its absence is allowed", async () => {
+  let asked: PublicKeyCredentialCreationOptions | undefined;
+  const made = await enrolPasskey("x", {
+    create: async (o) => {
+      asked = o!.publicKey;
+      return { rawId: new Uint8Array([1]).buffer, response: { getPublicKey: () => new Uint8Array([2]).buffer } } as unknown as Credential;
+    },
+  });
+  assert.deepEqual(made, { id: "AQ", publicKey: "Ag" });
+  assert.equal(asked!.authenticatorSelection!.userVerification, "required");
+  assert.equal(asked!.rp.id, undefined);
+  assert.equal(await enrolPasskey("x", { create: async () => Promise.reject(new Error("no")) }), undefined);
+});
+
+async function storedMachine(remote: Remote): Promise<Machine> {
+  const identity = await remote.vault.newIdentity(remote.secure, "x");
+  return { ...identity, id: "m", name: "build-01", host: hostKeys, routeId: "r1", token: await remote.vault.seal(new TextEncoder().encode("tok")) };
+}
+
+test("the connection sends the route first and stops for a changed host key", async () => {
+  let calls = 0;
+  const rig = fakeRemote(async () => {
+    calls++;
+    throw codeError("host_key");
+  }, async () => fakeChannel().channel);
+  const m = await storedMachine(rig.remote);
+  const troubles: Trouble[] = [];
+  const connect = remoteConnect(rig.remote, m, (t) => troubles.push(t));
+  const attempt = () => new Promise<boolean>((resolve) => void connect({ open() {}, message() {}, close: resolve }));
+  assert.equal(await attempt(), true);
+  assert.equal(await attempt(), true);
+  assert.equal(calls, 1);
+  assert.deepEqual(troubles, ["host_key"]);
+  assert.deepEqual(rig.opened[0], ["connect", { routeId: "r1", token: "tok" }]);
+});
+
+test("a relay or version failure deletes nothing", async () => {
+  for (const [error, trouble] of [
+    [new RelayError(4001), "refused"],
+    [new RelayError(4004), "unreachable"],
+    [codeError("version"), "version"],
+  ] as const) {
+    const rig = fakeRemote(async () => Promise.reject(error), async () => fakeChannel().channel);
+    const m = await storedMachine(rig.remote);
+    await rig.db.put("machines", m.id, m);
+    const got = await new Promise<Trouble>((resolve) => {
+      let t: Trouble;
+      remoteConnect(rig.remote, m, (x) => (t = x))({ open() {}, message() {}, close: () => resolve(t) });
+    });
+    assert.equal(got, trouble);
+    assert.ok(await rig.remote.vault.machine(m.id));
+  }
+});
+
+test("the relay's ready comes before any bytes", async () => {
+  const sent: unknown[] = [];
+  const ws: any = { send: (v: unknown) => sent.push(v), close: () => ws.onclose({ code: 4004 }) };
+  let url = "";
+  const open = relayTunnels("wss://relay.example/", (u) => ((url = u), ws));
+  const opening = open("pair", { rendezvous: "abc" });
+  ws.onopen();
+  assert.equal(url, "wss://relay.example/api/ide/v1/pair");
+  assert.equal(sent[0], '{"rendezvous":"abc"}');
+  ws.onmessage({ data: '{"type":"ready"}' });
+  const t = await opening;
+  ws.onmessage({ data: new Uint8Array([5]).buffer });
+  const got: number[] = [];
+  t.listen((b) => got.push(...b), () => {});
+  assert.deepEqual(got, [5]);
+  t.send(new Uint8Array(150_000));
+  assert.deepEqual(sent.slice(1).map((b) => (b as Uint8Array).length), [65536, 65536, 18928]);
+
+  const refused = open("connect", {});
+  ws.onmessage({ data: "{}" });
+  await assert.rejects(refused, (e: RelayError) => e.code === 4004);
+});
+
+const until = (t: Transport, ok: (s: ConnectionState) => boolean) =>
+  new Promise<void>((resolve) => {
+    if (ok(t.state)) return resolve();
+    const off = t.watchState((s) => ok(s) && (off(), resolve()));
+  });
+
+test("a replaced connection is drained, with no gap", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", {});
+  const sockets: { handlers: SocketHandlers; closed: boolean; hold: boolean; held: Uint8Array<ArrayBuffer>[] }[] = [];
+  const connect: Connect = (handlers) => {
+    const s = { handlers, closed: false, hold: false, held: [] as Uint8Array<ArrayBuffer>[] };
+    sockets.push(s);
+    const inner = host.connect({ ...handlers, message: (b) => (s.hold ? void s.held.push(b) : handlers.message(b)) });
+    return { send: (b) => inner.send(b), close: () => ((s.closed = true), inner.close()) };
+  };
+  const t = createClient(connect, { drainSeconds: 5 });
+  await until(t, (s) => s.status === "connected");
+  const first = t.state;
+  const statuses: string[] = [];
+  t.watchState((s) => statuses.push(s.status));
+
+  sockets[0]!.hold = true;
+  const asked = t.call("projects.list", {});
+  await new Promise((r) => setTimeout(r, 10));
+  sockets[0]!.handlers.replace!();
+  await until(t, (s) => s !== first);
+  assert.deepEqual(statuses, ["connected"]);
+  assert.equal(sockets[0]!.closed, false, "kept while a reply is outstanding");
+
+  sockets[0]!.held.forEach((b) => sockets[0]!.handlers.message(b));
+  assert.equal((await asked).projects.length, 1);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(sockets[0]!.closed, true);
+  assert.equal((await t.call("projects.list", {})).projects.length, 1);
+  t.close();
+});
+
+test("revoking takes what the device added or verified", () => {
+  const d = (id: string, addedBy: string, verifiedBy = "shell") => ({ id, addedBy, verifiedBy, name: id, role: "owner" as const, addedAt: "", safetyCode: [], fingerprint: "" });
+  const all = [d("a", "shell"), d("b", "a"), d("c", "shell", "b"), d("e", "shell")];
+  assert.deepEqual(cascade(all, "a").map((x) => x.id), ["b", "c"]);
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const notices = [{ id: "n1" }, { id: "n2" }] as unknown as Parameters<typeof unseen>[0];
+  dismiss("n1", storage);
+  assert.deepEqual(unseen(notices, storage).map((n) => n.id), ["n2"]);
+});
+
+test("an open window that is refused says so, and not that sessions are running", () => {
+  assert.equal(lostText("pc", true, 2), "pc refused this device. It may have been revoked. Reconnecting, attempt 2.");
+  assert.equal(lostText("pc", false, undefined), "Your sessions are still running there. Reconnecting.");
+});
+
+test("after Quit the window says the host was stopped and how to start it", () => {
+  const text = lostText("pc", false, 3, true);
+  assert.equal(
+    text,
+    "Flockdeck was quit on pc, and its sessions were stopped. To use it again, run flockdeck serve on pc and open the address it prints. Reconnecting, attempt 3.",
+  );
+  assert.doesNotMatch(text, /still running/);
+});

@@ -1,0 +1,190 @@
+# First run
+
+How to build the IDE, start it and try each part once. Every command here was
+run on Windows 11 in PowerShell, on the `ide` branch at b4ccf626, on 7 December
+2026. Linux and macOS have not been tried.
+
+## What you need
+
+- Go 1.27 (the version in `go.mod`). `go version` printed `go1.27.0 windows/amd64`.
+- Node 24. `node --version` printed `v24.20.0`.
+- git. 2.43 was used.
+- Claude Code 2.1.269 or later on your PATH, signed in. Permission cards need
+  2.1.336 or later.
+- A browser.
+
+`make` is not needed. The commands below are what `make build` runs.
+
+## Build
+
+From the repository root:
+
+```powershell
+cd ide\web
+npm ci
+npm run build
+cd ..\..
+$env:CGO_ENABLED = '0'
+go build -o flockdeck.exe ./ide/cmd/flockdeck
+```
+
+`npm run build` warns that some chunks are larger than 500 kB. That is
+expected. Skipping it leaves the program with no client inside, and its page
+says so.
+
+Check the build:
+
+```powershell
+.\flockdeck.exe version
+```
+
+A local build prints `dev`.
+
+## Start
+
+```powershell
+.\flockdeck.exe serve
+```
+
+It prints one line:
+
+```
+Flockdeck is at http://127.0.0.1:63942/#token=7a898b06...
+```
+
+Open that whole address in your browser. The port is picked at random and
+changes each time the host starts, and so does the token.
+
+The part after `#` is the access token. Treat it like a password: anyone on
+this computer who has it can use your sessions and terminals. The browser does
+not send it in requests, but it is in the address bar, your history and the
+window you started the host in. Do not paste it into chats or issues, and do
+not redirect the host's output to a file other people can read.
+
+The host listens on 127.0.0.1 only. `--addr 127.0.0.1:8080` picks a fixed port.
+It refuses an address other machines could reach.
+
+The host writes `lsp: gopls is not installed` to the window if gopls is
+missing. It still runs; Go files get no language server.
+
+## Try it
+
+1. Open a project. The first screen says "Open a project". Type the full
+   path of a git folder into "Folder path" and press Enter. The file tree shows
+   on the left, and files with uncommitted changes say "changed". The middle
+   says "No sessions in demo" (your folder's name) with New session and Resume.
+
+2. Open a file. Click a file in the tree. It opens in a tab with line
+   numbers and syntax colours. Changed lines have a mark in the margin.
+
+3. Start a session. Click "+ New session" at the top right. Pick "New
+   worktree" (a new branch in its own folder) or the project folder itself
+   ("shared"), then Start session. The form shows the exact `claude` command it
+   will run. The session opens in a tab with Claude's terminal, and its state
+   ("working", "waiting", "finished") shows on the tab.
+
+4. Answer a permission card. When Claude asks to run a tool, the tab shows
+   "waiting: Bash" (or the tool's name) and the status bar says "1 session
+   waiting". On the desktop layout you answer in the session's terminal as
+   usual; the desktop has no Allow and Deny card, by design. In a narrow window
+   (a phone, or the browser at about 400 px wide) the page switches to the
+   phone layout: "Needs you" lists the request, and opening it shows a card
+   with the command and Allow and Deny. Allow sends the answer to Claude
+   straight away. Answer within 10 minutes: after that the host stops holding
+   the request and sends Claude no answer, so Claude keeps asking in the
+   terminal. The card then says "Timed out" and to answer in the terminal.
+
+5. Look at changes. Alt+3 opens Changes: each changed file with a Revert
+   link, a commit message box and Commit. Click a file for a side-by-side diff
+   against HEAD. Commit uses the message box.
+
+6. Make a worktree and merge it. Alt+4 opens Worktrees. Type a branch name
+   and click Create worktree. The new folder is made next to your project,
+   named `<project>-<branch>`. Work in it (a session started there, or your own
+   commits), then click Review on its row. The left column shows "Merge into
+   main" with Approve merge, and a "Merge confirm" pane shows the commit count,
+   files and checks. Approve merge opens a dialog with the exact commit and the
+   commit it goes into; Merge does it. If main has uncommitted changes the card
+   says "Blocked: main has uncommitted changes" until you commit or revert them.
+   A commit made outside the IDE, in any of the project's folders, shows in
+   Worktrees within a few seconds: a merged branch with a new commit says
+   "clean" again, not "merged".
+
+7. Usage. Click Usage at the top right. It has one switch, "Read limits
+   from the status line". Limits show for Pro and Max sign-ins, cost only with
+   an API key, and only for sessions started after you turn it on.
+
+8. Settings. Settings is the upper of the two icons at the bottom left; the
+   lower one is the terminal. Sections: Appearance, keys,
+   terminal; Claude and API keys; Notifications; Remote and account; Devices;
+   Audit log; Updates; Help and logs. Shortcuts can be changed here.
+
+9. Shortcuts. F1 opens the Keys list. Shift twice searches files, sessions
+   and actions; Ctrl P goes to a file; Alt+1 to Alt+5 open Files, Sessions,
+   Changes, Worktrees and Team; Alt+0 shows the terminal; Alt+J and Alt+K jump
+   to the next and previous session that needs you.
+
+## What does not work yet
+
+- Remote access and the phone on another device. They need the relay deployed
+  and the browser client hosted, and neither is done. The phone layout works
+  in a narrow window on this computer.
+- Linux and macOS. Nothing on this page has been run there.
+- Installers and updates. No installer or update has been run end to end.
+- Claude Code may print a warning about a plugin prompt when a session starts.
+  It comes from Claude, not Flockdeck.
+
+## Stop
+
+Settings, Updates, "Stop every session and quit", then Quit. The dialog says
+how many sessions are running; their current turns are lost and the
+conversations can be resumed. The host exits and the browser tab says "Lost
+connection": Flockdeck was quit and its sessions were stopped, and to use it
+again, run `flockdeck serve` and open the address it prints. A new host has a
+new token, so the tab then asks for that address. Ctrl+C in the window that
+runs the host was not tried for this page.
+
+## Reset
+
+Everything the IDE keeps is in one folder: `%APPDATA%\flockdeck-ide` on
+Windows. It holds open projects, sessions, settings, the audit log, logs and
+device keys. To start again from the first screen, stop the host, then:
+
+```powershell
+Remove-Item -Recurse -Force "$env:APPDATA\flockdeck-ide"
+```
+
+Worktree folders are not in it; remove them in Worktrees or with
+`git worktree remove`. Claude's own settings and sign-in are not touched. The
+old desktop app's folder is separate and the IDE does not read it.
+
+## Troubleshooting
+
+### The port is taken
+
+With `--addr`, a port in use fails with
+`bind: Only one usage of each socket address ... is normally permitted`. Pick
+another port, or leave `--addr` out to get a free one.
+
+### A host is already running
+
+A second `serve` stops with
+`a Flockdeck host is already running for this user` and names the address it
+listens on, without the token. Use the address the first one printed, or stop
+it first. To run a second, separate host for testing, give it its own state
+folder by setting `APPDATA` to an empty folder in that window.
+
+### Claude was not found
+
+If `claude` is not on the PATH the host started
+with, New session shows "Claude did not start: Claude Code was not found on
+PATH", with links to install and sign in. Install Claude Code, check
+`claude --version` in a new window, and start the host from a window where
+that works. The host reads PATH once, when it starts.
+
+### Signing in
+
+"Sign in to Claude" on the first screen, or in the F1 list,
+opens a terminal that runs `claude auth login`. Follow Claude's prompts there.
+Flockdeck never asks for your Claude password. An `ANTHROPIC_API_KEY` in the
+host's environment overrides a subscription sign-in.

@@ -1,0 +1,304 @@
+package update
+
+import (
+	"context"
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/jmwri/flockdeck/internal/selfupdate"
+)
+
+// Phases of an update, as proto.UpdateStatus.Phase has them.
+const (
+	PhaseIdle       = "idle"
+	PhaseChecking   = "checking"
+	PhaseInstalling = "installing"
+	PhaseWaiting    = "waiting"
+	PhaseRestarting = "restarting"
+)
+
+const maxVersions = 10
+
+// fromFile names the version that staged what is staged.
+const fromFile = "staged-from"
+
+// The window ships beside the host and is updated with it.
+func init() {
+	selfupdate.Companion = "flockdeck-app"
+	if runtime.GOOS == "windows" {
+		selfupdate.Companion += ".exe"
+	}
+}
+
+// replyFirst is how long the reply to a restart has to leave.
+var replyFirst = 300 * time.Millisecond
+
+// Options configures an Updater.
+type Options struct {
+	Dir     string // the update directory in the state directory
+	Current string // the running build's version
+	Exe     string // the program to replace
+	// Sessions counts the open sessions and those in the middle of a turn.
+	Sessions func() (open, working int)
+	// Restart ends the host so that it starts again.
+	Restart func()
+	// Changed is told after the status changes.
+	Changed func()
+	Log     *log.Logger
+
+	api  string        // for tests
+	tick time.Duration // how often a wait for idle looks again
+}
+
+// State is what an Updater knows now.
+type State struct {
+	Versions                     []string
+	CheckedAt                    time.Time
+	Phase, Staged, Error, Latest string
+	Available                    bool
+}
+
+// Updater checks, stages and restarts. One thing happens at a time.
+type Updater struct {
+	o Options
+
+	mu       sync.Mutex
+	releases []*selfupdate.Release
+	state    State
+	cancel   context.CancelFunc // ends a wait for idle
+}
+
+// ErrBusy is the answer while another step is under way.
+var ErrBusy = errors.New("an update or restart is already under way")
+
+// New returns an updater.
+func New(o Options) *Updater {
+	if o.api == "" {
+		o.api = githubAPI
+	}
+	if o.tick == 0 {
+		o.tick = 2 * time.Second
+	}
+	if o.Changed == nil {
+		o.Changed = func() {}
+	}
+	u := &Updater{o: o, state: State{Phase: PhaseIdle}}
+	if p, ok := selfupdate.Load(o.Dir); ok {
+		// Staged by another version than this one: something else has changed
+		// the program since, and applying it could move backwards.
+		if from, err := os.ReadFile(filepath.Join(o.Dir, fromFile)); err == nil && string(from) == o.Current {
+			u.state.Staged = p.Version
+		} else {
+			selfupdate.Discard(o.Dir)
+		}
+	}
+	return u
+}
+
+// Released reports whether this build is of a release, and so may be updated.
+func (u *Updater) Released() bool {
+	_, ok := version(u.o.Current)
+	return ok
+}
+
+// State returns a copy of the state.
+func (u *Updater) State() State {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	s := u.state
+	s.Versions = slices.Clone(s.Versions)
+	return s
+}
+
+func (u *Updater) set(change func(*State)) {
+	u.mu.Lock()
+	change(&u.state)
+	u.mu.Unlock()
+	u.o.Changed()
+}
+
+// begin moves from idle into a phase.
+func (u *Updater) begin(phase string) error {
+	u.mu.Lock()
+	if u.state.Phase != PhaseIdle {
+		u.mu.Unlock()
+		return ErrBusy
+	}
+	u.state.Phase, u.state.Error = phase, ""
+	u.mu.Unlock()
+	u.o.Changed()
+	return nil
+}
+
+func (u *Updater) end(err error) error {
+	u.set(func(s *State) {
+		s.Phase = PhaseIdle
+		if err != nil {
+			s.Error = err.Error()
+		}
+	})
+	return err
+}
+
+// Check reads the release list.
+func (u *Updater) Check(ctx context.Context) error {
+	if err := u.begin(PhaseChecking); err != nil {
+		return err
+	}
+	return u.end(u.check(ctx))
+}
+
+func (u *Updater) check(ctx context.Context) error {
+	list, err := releases(ctx, u.o.api)
+	if err != nil {
+		return err
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.releases = list
+	s := &u.state
+	s.CheckedAt, s.Versions, s.Latest, s.Available = time.Now(), []string{}, "", false
+	for _, r := range list[:min(len(list), maxVersions)] {
+		s.Versions = append(s.Versions, r.Version)
+	}
+	if len(list) > 0 {
+		s.Latest = list[0].Version
+		s.Available = Newer(s.Latest, u.o.Current)
+	}
+	return nil
+}
+
+// Install stages a version, verified, and then restarts. An empty tag is the
+// newest. Nothing is changed unless the signature and checksum are right.
+func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error {
+	if !u.Released() {
+		return errors.New("this build is not from a release, so it does not update itself")
+	}
+	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
+		return errors.New("this copy cannot be replaced; update it the way it was installed")
+	}
+	if err := u.begin(PhaseInstalling); err != nil {
+		return err
+	}
+	if err := u.stage(ctx, tag); err != nil {
+		return u.end(err)
+	}
+	u.restartNow(whenIdle)
+	return nil
+}
+
+func (u *Updater) stage(ctx context.Context, tag string) error {
+	// Without a key, selfupdate would take an unsigned release.
+	if len(selfupdate.TrustedKeys()) == 0 {
+		return errors.New("this build holds no release key, so it cannot verify an update")
+	}
+	if err := u.check(ctx); err != nil {
+		return err
+	}
+	u.mu.Lock()
+	if tag == "" {
+		tag = u.state.Latest
+	}
+	var rel *selfupdate.Release
+	for _, r := range u.releases {
+		if r.Version == tag {
+			rel = r
+		}
+	}
+	u.mu.Unlock()
+	if rel == nil {
+		return errors.New("there is no release of that version")
+	}
+	if _, err := selfupdate.StageChosen(ctx, rel, u.o.Dir); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(u.o.Dir, fromFile), []byte(u.o.Current), 0o600); err != nil {
+		selfupdate.Discard(u.o.Dir)
+		return err
+	}
+	u.set(func(s *State) { s.Staged = rel.Version })
+	return nil
+}
+
+// writable reports whether the program can be replaced: one a package put in
+// /usr/bin is the package manager's to update.
+func writable(dir string) error {
+	f, err := os.CreateTemp(dir, ".flockdeck-update-*")
+	if err != nil {
+		return err
+	}
+	f.Close()
+	return os.Remove(f.Name())
+}
+
+// Restart restarts the host, now or once no session is working.
+func (u *Updater) Restart(whenIdle bool) error {
+	if err := u.begin(PhaseRestarting); err != nil {
+		return err
+	}
+	u.restartNow(whenIdle)
+	return nil
+}
+
+// restartNow is called with the phase already taken. The reply to the request
+// that asked goes out first.
+func (u *Updater) restartNow(whenIdle bool) {
+	ctx, cancel := context.WithCancel(context.Background())
+	u.mu.Lock()
+	u.cancel = cancel
+	if whenIdle {
+		u.state.Phase = PhaseWaiting
+	} else {
+		u.state.Phase = PhaseRestarting
+	}
+	u.mu.Unlock()
+	u.o.Changed()
+	go func() {
+		defer cancel()
+		t := time.NewTicker(u.o.tick)
+		defer t.Stop()
+		for whenIdle {
+			if _, working := u.o.Sessions(); working == 0 {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				_ = u.end(nil)
+				return
+			case <-t.C:
+			}
+		}
+		u.set(func(s *State) { s.Phase = PhaseRestarting })
+		select {
+		case <-ctx.Done():
+			_ = u.end(nil)
+		case <-time.After(replyFirst):
+			u.o.Restart()
+		}
+	}()
+}
+
+// Cancel stops waiting for the sessions. A staged version stays staged.
+func (u *Updater) Cancel() {
+	u.mu.Lock()
+	cancel := u.cancel
+	u.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// Apply puts a staged version in place of the program. It is called as the
+// host ends, after everything else has stopped.
+func (u *Updater) Apply() error {
+	if _, ok := selfupdate.Load(u.o.Dir); !ok {
+		return nil
+	}
+	return selfupdate.Apply(u.o.Dir, u.o.Exe)
+}

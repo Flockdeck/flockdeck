@@ -1,12 +1,15 @@
 /dist/
-/bin/
 /flockdeck
 /flockdeck.exe
-/flockdeck-chat.exe
 .idea/
 
-# Fetched fresh from Microsoft by `make installer` (wails3 generate
-# webview2bootstrapper) rather than carried in the repository: it is a
-# third-party redistributable Microsoft updates on its own, not a Flockdeck
-# asset like the icons beside it.
-/build/windows/nsis/MicrosoftEdgeWebview2Setup.exe
+ide/web/node_modules/
+ide/web/.test-out/
+ide/web/dist-remote/
+# The built client is not committed. The one file kept lets go:embed find the
+# directory in a fresh checkout.
+ide/internal/webui/dist/*
+!ide/internal/webui/dist/.gitkeep
+
+# Windows resources, written for each build by ide/build/winres.
+*.syso

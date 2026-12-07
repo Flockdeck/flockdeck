@@ -1,0 +1,36 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { matches, revocable, whatText, whenText } from "../src/settings/audit.ts";
+
+const line = { time: "2026-12-03T09:58:00Z", deviceId: "d1", action: "verify", target: "Phone", outcome: "ok" };
+
+test("an audit line is said in words", () => {
+  assert.equal(whatText(line), "Verified Phone");
+  assert.equal(whatText({ ...line, action: "role", outcome: "owner" }), "Set Phone to owner");
+  assert.equal(whatText({ ...line, action: "refused", target: "term.write", outcome: "role_watch", count: 3 }), "Refused: term.write (role watch), 3 times");
+});
+
+test("the filter matches who and what", () => {
+  assert.ok(matches(line, "Work laptop", "laptop"));
+  assert.ok(matches(line, "Work laptop", "verified"));
+  assert.ok(!matches(line, "Work laptop", "revoke"));
+});
+
+test("an older line shows its day", () => {
+  assert.match(whenText(line.time, new Date("2026-12-05T10:00:00Z")), /3/);
+});
+
+test("a grant can be revoked from its line only when the name means one device", () => {
+  const name = (d: { name?: string }) => d.name ?? "";
+  const phone = { id: "d2", name: "Phone" } as never;
+  assert.equal(revocable(line, [phone], name), phone);
+  assert.equal(revocable(line, [phone, phone], name), undefined);
+  assert.equal(revocable({ ...line, action: "connect" }, [phone], name), undefined);
+});
+
+test("merges and restarts are worded for people", () => {
+  const e = (action: string, target: string) => whatText({ time: "", deviceId: "d", action, target, outcome: "ok" });
+  assert.equal(e("merge", "3f9c1a2b44 into main"), "Merged commit 3f9c1a2 into main");
+  assert.equal(e("restart", ""), "Restarted Flockdeck");
+  assert.equal(e("key_set", "ANTHROPIC_API_KEY"), "Saved the API key ANTHROPIC_API_KEY");
+});

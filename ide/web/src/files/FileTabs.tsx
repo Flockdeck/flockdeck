@@ -1,0 +1,242 @@
+// The editor tab of a file (d-editor, s-error, x-file-errors) and its compare
+// view (x-compare).
+import { useEffect, useState } from "preact/hooks";
+import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { copy, Loading } from "../app/bits.tsx";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { tabId, type Tab } from "../app/layout.ts";
+import { useStore } from "../app/store.ts";
+import { CodeEditor } from "../editor/CodeEditor.tsx";
+import { Compare } from "../editor/Compare.tsx";
+import { changedLines } from "../editor/changed.ts";
+import type { Intelligence } from "../editor/lsp/extension.ts";
+import { hasServer } from "../editor/lsp/model.ts";
+import type { Controller } from "../app/controller.ts";
+import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
+import { download, saveToBrowser } from "./download.ts";
+import { baseOf } from "./ops.ts";
+
+type FileTabOf<K> = Extract<Tab, { kind: K }>;
+
+function useBuffer(tab: { path: string; checkout: string }) {
+  const app = useApp();
+  const ref = app.fileRef(tab);
+  const key = fileKey(ref);
+  const buffer = useStore(app.buffers.store).all[key];
+  const connected = useAppState().conn.status === "connected";
+  useEffect(() => {
+    if (connected) void app.buffers.open(ref);
+  }, [key, connected]);
+  return { key, buffer };
+}
+
+/** onCompare replaces how the compare view is opened. */
+export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void }) {
+  const app = useApp();
+  const why = p.buffer.disk!.why;
+  const gone = p.buffer.disk!.text === undefined && !why;
+  const disabledReason = app.readOnly ? "Not available while read only" : undefined;
+  return (
+    <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
+      <span>
+        {p.comparing ? "Left: on disk. Right: your unsaved text." : "The file changed while you had unsaved edits."}
+        {why ? ` ${why[0]!.toUpperCase()}${why.slice(1).replace(/\.?$/, ".")} Copy your text if you want to keep it.` : ""}
+      </span>
+      {!gone && !why && !p.comparing && (
+        <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>
+          Compare
+        </Button>
+      )}
+      {why && (
+        <Button small onClick={() => void copy(p.buffer.text)}>
+          Copy my text
+        </Button>
+      )}
+      <Button
+        small
+        disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
+        onClick={() => void app.buffers.keepMine(p.tabKey)}
+      >
+        Keep mine
+      </Button>
+      <Button small onClick={() => app.buffers.takeTheirs(p.tabKey)}>
+        {gone ? "Discard my text" : "Take theirs"}
+      </Button>
+    </Banner>
+  );
+}
+
+function Crumbs(p: { path: string; symbol?: string }) {
+  const app = useApp();
+  return (
+    <div class="crumbs">
+      {[app.project?.name, ...p.path.split("/")].join(" / ")}
+      {p.symbol ? ` › ${p.symbol}` : ""}
+    </div>
+  );
+}
+
+/** What the editor of one file asks the language server, and what happens then. */
+export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
+  const say = (text: string) => app.store.set({ toast: { title: "Flockdeck", text } });
+  return {
+    async hover(at) {
+      // A server that is absent or still starting has no hover, and says nothing.
+      try {
+        const h = await app.lsp.hover(ref, at);
+        return h.text ? { text: h.text } : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    definition(at) {
+      void app.attempt(async () => {
+        const [to] = (await app.lsp.definition(ref, at)).locations;
+        if (!to) return say("No definition found");
+        if (to.external) return say(`The definition is outside the project: ${to.path}`);
+        app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
+      });
+    },
+    usages(at, word) {
+      void app.attempt(async () => {
+        await app.lsp.usages(ref, at, word);
+        app.showResults("usages");
+      });
+    },
+    symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async actions(from, to) {
+      let list: Awaited<ReturnType<Intelligence["actions"]>> = [];
+      await app.attempt(async () => void (list = await app.lsp.actions(ref, from, to)));
+      return list;
+    },
+    apply(action) {
+      void app.attempt(async () => {
+        const changed = await app.lsp.apply(ref, action);
+        // Every changed file is on screen, so no unsaved text is out of sight.
+        for (const path of changed) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
+        if (changed.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
+      });
+    },
+  };
+}
+
+function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {
+  const app = useApp();
+  const { projectId, status, conn } = useAppState();
+  const [lines, setLines] = useState<number[]>([]);
+  useEffect(() => {
+    if (conn.status !== "connected") return;
+    let current = true;
+    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false }).then(
+      (r) => current && setLines(r.binary ? [] : changedLines(r.diff)),
+      // Not a git folder: nothing is marked.
+      () => current && setLines([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [tab.path, tab.checkout, status, conn.status, revision]);
+  return lines;
+}
+
+function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
+  const app = useApp();
+  return (
+    <Button
+      small
+      disabledReason={app.readOnly ? "Not available while read only" : undefined}
+      onClick={() => void app.attempt(async () => saveToBrowser(baseOf(tab.path), await download(app.transport, app.fileRef(tab))))}
+    >
+      Download
+    </Button>
+  );
+}
+
+export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
+  const app = useApp();
+  const { key, buffer } = useBuffer(tab);
+  const problems = useStore(app.lsp.store).problems[key]?.list;
+  const [symbol, setSymbol] = useState("");
+  const changed = useChangedLines(tab, buffer?.revision);
+  const reload = () => {
+    app.buffers.forget(key);
+    void app.buffers.open(app.fileRef(tab));
+  };
+  let body;
+  if (!buffer || buffer.status === "loading") body = <Loading text="Opening..." />;
+  else if (buffer.status === "binary") {
+    body = (
+      <div class="centre">
+        <b>This file is not text</b>
+        <DownloadFile tab={tab} />
+      </div>
+    );
+  } else if (buffer.status === "tooLarge") {
+    body = (
+      <div class="centre">
+        <b>Too large to edit</b>
+        <span class="muted">The limit is 5 MB.</span>
+        <DownloadFile tab={tab} />
+      </div>
+    );
+  } else if (buffer.status === "error") {
+    body = (
+      <Banner tone="error" title="Cannot open file">
+        <span>{buffer.error}</span>
+        <Button small onClick={reload}>
+          Retry
+        </Button>
+      </Banner>
+    );
+  } else {
+    body = (
+      <>
+        {buffer.disk && <Changed tabKey={key} buffer={buffer} tab={tab} />}
+        {buffer.saveError && (
+          <Banner tone="error" title="Not saved">
+            <span>{buffer.saveError}</span>
+            <Button small onClick={() => void app.buffers.save(key)}>
+              Retry
+            </Button>
+          </Banner>
+        )}
+        <CodeEditor
+          key={key}
+          id={key}
+          path={tab.path}
+          text={buffer.text}
+          revision={buffer.revision}
+          readOnly={app.readOnly}
+          line={tab.line}
+          col={tab.col}
+          diagnostics={problems}
+          changed={changed}
+          intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
+          onSymbol={setSymbol}
+          onChange={(text) => app.buffers.edit(key, text)}
+          onCursor={(line, col) => {
+            if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col } });
+          }}
+        />
+      </>
+    );
+  }
+  return (
+    <div class="file-tab" data-editor={key}>
+      <Crumbs path={tab.path} symbol={symbol} />
+      {body}
+    </div>
+  );
+}
+
+export function CompareTab({ tab }: { tab: FileTabOf<"compare"> }) {
+  const { key, buffer } = useBuffer(tab);
+  if (!buffer || buffer.status !== "ready") return <Loading text="Opening..." />;
+  if (!buffer.disk) return <Placeholder>There is nothing left to compare.</Placeholder>;
+  return (
+    <div class="file-tab">
+      <Changed tabKey={key} buffer={buffer} tab={tab} comparing />
+      <Compare path={tab.path} left={buffer.disk.text ?? ""} right={buffer.text} />
+    </div>
+  );
+}

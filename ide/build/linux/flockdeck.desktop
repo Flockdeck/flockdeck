@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Flockdeck
+Comment=Work with Claude Code in an IDE
+Exec=flockdeck-app
+Icon=flockdeck
+Terminal=false
+Categories=Development;IDE;

@@ -1,0 +1,425 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+type client struct {
+	t    *testing.T
+	send func([]byte)
+	recv chan proto.Frame
+	id   uint64
+}
+
+func (c *client) frame(f proto.Frame) {
+	c.t.Helper()
+	b, err := f.Encode()
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	c.send(b)
+}
+
+func (c *client) next() proto.Frame {
+	c.t.Helper()
+	select {
+	case f := <-c.recv:
+		return f
+	case <-time.After(5 * time.Second):
+		c.t.Fatal("no frame")
+		return proto.Frame{}
+	}
+}
+
+func (c *client) request(method string, params any) uint64 {
+	c.t.Helper()
+	c.id++
+	raw, _ := json.Marshal(params)
+	b, _ := json.Marshal(proto.Request{ID: c.id, Method: method, Params: raw})
+	c.frame(proto.Frame{Type: proto.FrameControl, Payload: b})
+	return c.id
+}
+
+func (c *client) response() proto.Response {
+	c.t.Helper()
+	f := c.next()
+	var r proto.Response
+	if f.Type != proto.FrameControl || json.Unmarshal(f.Payload, &r) != nil {
+		c.t.Fatalf("expected a response, got type %d", f.Type)
+	}
+	return r
+}
+
+func (c *client) call(method string, params any) proto.Response {
+	c.t.Helper()
+	id := c.request(method, params)
+	r := c.response()
+	if r.ID != id {
+		c.t.Fatalf("response %d to request %d", r.ID, id)
+	}
+	return r
+}
+
+func (c *client) hello() {
+	c.t.Helper()
+	if r := c.call("hello", proto.HelloParams{Major: proto.Major}); r.Error != nil {
+		c.t.Fatal(r.Error)
+	}
+}
+
+type pipe struct {
+	in, out chan []byte
+	done    context.Context
+	close   context.CancelFunc
+}
+
+func (p *pipe) Read(ctx context.Context) ([]byte, error) {
+	select {
+	case b := <-p.in:
+		return b, nil
+	case <-p.done.Done():
+		return nil, io.EOF
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (p *pipe) Write(ctx context.Context, b []byte) error {
+	select {
+	case p.out <- b:
+		return nil
+	case <-p.done.Done():
+		return io.EOF
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (p *pipe) Close() error { p.close(); return nil }
+
+// connect serves a connection in memory and returns its client.
+func connect(t *testing.T, s *Server, role proto.Role) (*client, <-chan struct{}) {
+	t.Helper()
+	p := &pipe{in: make(chan []byte), out: make(chan []byte, 1024)}
+	p.done, p.close = context.WithCancel(context.Background())
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		_ = s.ServeConn(context.Background(), p, role)
+	}()
+	c := &client{t: t, recv: make(chan proto.Frame, 1024)}
+	c.send = func(b []byte) {
+		select {
+		case p.in <- b:
+		case <-p.done.Done():
+		case <-time.After(5 * time.Second):
+			t.Fatal("the host is not reading")
+		}
+	}
+	go func() {
+		for {
+			select {
+			case b := <-p.out:
+				f, err := proto.Decode(b)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				c.recv <- f
+			case <-p.done.Done():
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		p.close()
+		select {
+		case <-served:
+		case <-time.After(5 * time.Second):
+			t.Error("the connection did not finish")
+		}
+	})
+	return c, served
+}
+
+func TestSocketRefusesBadTokenOriginAndHost(t *testing.T) {
+	s := New(Options{})
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+	addr := strings.TrimPrefix(ts.URL, "http://")
+	dial := func(token, origin, host string) (*websocket.Conn, int) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		h := http.Header{}
+		if origin != "" {
+			h.Set("Origin", origin)
+		}
+		ws, resp, err := websocket.Dial(ctx, "ws://"+addr+"/ws", &websocket.DialOptions{
+			Host: host, HTTPHeader: h,
+			Subprotocols: []string{proto.Subprotocol, proto.TokenProtocolPrefix + token},
+		})
+		if err != nil {
+			if resp == nil {
+				t.Fatal(err)
+			}
+			return nil, resp.StatusCode
+		}
+		return ws, resp.StatusCode
+	}
+	good := "http://" + addr
+	for name, tc := range map[string]struct {
+		token, origin, host string
+		want                int
+	}{
+		"wrong token":    {"nope", good, "", 401},
+		"empty token":    {"", good, "", 401},
+		"no origin":      {s.Token(), "", "", 403},
+		"another origin": {s.Token(), "http://example.com", "", 403},
+		"a rebound name": {s.Token(), "http://evil.example:80", "evil.example:80", 403},
+		"another port":   {s.Token(), "http://127.0.0.1:1", "", 403},
+	} {
+		ws, code := dial(tc.token, tc.origin, tc.host)
+		if ws != nil {
+			ws.CloseNow()
+		}
+		if code != tc.want {
+			t.Errorf("%s: status %d, want %d", name, code, tc.want)
+		}
+	}
+	ws, _ := dial(s.Token(), good, "")
+	if ws == nil {
+		t.Fatal("the right token and origin were refused")
+	}
+	defer ws.CloseNow()
+	if ws.Subprotocol() != proto.Subprotocol {
+		t.Errorf("subprotocol %q", ws.Subprotocol())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	b, _ := proto.Frame{Type: proto.FrameControl, Payload: []byte(`{"id":1,"method":"hello","params":{"major":1}}`)}.Encode()
+	if err := ws.Write(ctx, websocket.MessageBinary, b); err != nil {
+		t.Fatal(err)
+	}
+	_, got, err := ws.Read(ctx)
+	if err != nil || !bytes.Contains(got, []byte(`"role":"owner"`)) {
+		t.Fatalf("hello: %s %v", got, err)
+	}
+}
+
+func code(r proto.Response) proto.Code {
+	if r.Error == nil {
+		return ""
+	}
+	return r.Error.Code
+}
+
+func TestHelloRolesAndErrors(t *testing.T) {
+	var refused []string
+	s := New(Options{Machine: "m", OnForbidden: func(_ proto.Role, m string) { refused = append(refused, m) }})
+	ran := false
+	s.Handle("projects.open", Func(func(context.Context, *Conn, proto.ProjectOpenParams) (proto.Project, error) {
+		ran = true
+		return proto.Project{}, nil
+	}))
+	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) {
+		return proto.ProjectList{}, errors.New("secret detail")
+	}))
+	c, _ := connect(t, s, proto.RoleWatch)
+	if got := code(c.call("projects.list", nil)); got != proto.CodeInvalid {
+		t.Errorf("before hello: %q", got)
+	}
+	if got := code(c.call("hello", proto.HelloParams{Major: proto.Major + 1})); got != proto.CodeInvalid {
+		t.Errorf("another major version: %q", got)
+	}
+	c.hello()
+	if got := code(c.call("projects.open", proto.ProjectOpenParams{Path: "/"})); got != proto.CodeForbidden {
+		t.Errorf("watch opening: %q", got)
+	}
+	r := c.call("projects.list", nil)
+	if code(r) != proto.CodeInternal || strings.Contains(r.Error.Message+r.Error.Detail, "secret") {
+		t.Errorf("a plain error reached the client: %+v", r.Error)
+	}
+	if ran || len(refused) != 1 {
+		t.Errorf("ran=%v refused=%v", ran, refused)
+	}
+	if got := code(c.call("files.tree", nil)); got != proto.CodeUnavailable {
+		t.Errorf("unhandled: %q", got)
+	}
+	if got := code(c.call("no.such", nil)); got != proto.CodeInvalid {
+		t.Errorf("unknown: %q", got)
+	}
+}
+
+// A stream nobody consumes stops at its window and does not hold up another
+// stream or other requests.
+func TestASlowStreamDoesNotStallOthers(t *testing.T) {
+	s := New(Options{})
+	big := bytes.Repeat([]byte("x"), proto.StreamWindow+10)
+	s.Handle("files.read", Func(func(ctx context.Context, c *Conn, p proto.PathParams) (proto.ReadResult, error) {
+		id, err := c.Stream(ctx, func(st *Stream) error {
+			_, err := st.Write(big)
+			return err
+		})
+		return proto.ReadResult{Stream: id}, err
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	open := func() uint32 {
+		var r proto.ReadResult
+		resp := c.call("files.read", proto.PathParams{})
+		if resp.Error != nil || json.Unmarshal(resp.Result, &r) != nil {
+			t.Fatal(resp.Error)
+		}
+		return r.Stream
+	}
+	got := map[uint32]int{}
+	until := func(id uint32, n int) {
+		for got[id] < n {
+			f := c.next()
+			if f.Type != proto.FrameData {
+				t.Fatalf("type %d", f.Type)
+			}
+			got[f.Stream] += len(f.Payload)
+		}
+	}
+	slow := open()
+	until(slow, proto.StreamWindow) // never acknowledged
+	fast := open()
+	until(fast, proto.StreamWindow)
+	c.frame(proto.Window(fast, 10))
+	until(fast, len(big))
+	if f := c.next(); f.Type != proto.FrameClose || f.Stream != fast {
+		t.Fatalf("expected the fast stream's close, got type %d stream %d", f.Type, f.Stream)
+	}
+	if got[slow] != proto.StreamWindow {
+		t.Errorf("the slow stream sent %d", got[slow])
+	}
+	c.frame(proto.Frame{Type: proto.FrameReset, Stream: slow, Payload: []byte(`{}`)})
+}
+
+func TestUploadAndItsCredit(t *testing.T) {
+	s := New(Options{})
+	got := make(chan int, 1)
+	s.Handle("files.write", Func(func(ctx context.Context, c *Conn, p proto.WriteParams) (proto.StreamResult, error) {
+		id, err := c.Stream(ctx, func(st *Stream) error {
+			b, err := io.ReadAll(st)
+			got <- len(b)
+			if err != nil {
+				return err
+			}
+			return Errorf(proto.CodeConflict, "changed")
+		})
+		return proto.StreamResult{Stream: id}, err
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	var r proto.StreamResult
+	if resp := c.call("files.write", proto.WriteParams{}); json.Unmarshal(resp.Result, &r) != nil {
+		t.Fatal(resp.Error)
+	}
+	chunk := make([]byte, proto.MaxData)
+	credit, sent := proto.StreamWindow, 0
+	for sent < 6*proto.MaxData {
+		for credit < len(chunk) {
+			f := c.next()
+			if f.Type != proto.FrameWindow {
+				t.Fatalf("type %d", f.Type)
+			}
+			credit += int(f.Credit())
+		}
+		c.frame(proto.Frame{Type: proto.FrameData, Stream: r.Stream, Payload: chunk})
+		credit -= len(chunk)
+		sent += len(chunk)
+	}
+	c.frame(proto.Frame{Type: proto.FrameClose, Stream: r.Stream})
+	for {
+		f := c.next()
+		if f.Type == proto.FrameWindow {
+			continue
+		}
+		if f.Type != proto.FrameReset || !bytes.Contains(f.Payload, []byte("conflict")) {
+			t.Fatalf("type %d %s", f.Type, f.Payload)
+		}
+		break
+	}
+	if n := <-got; n != sent {
+		t.Errorf("host read %d of %d", n, sent)
+	}
+}
+
+func TestDataBeyondCreditEndsTheConnection(t *testing.T) {
+	s := New(Options{})
+	s.Handle("files.write", Func(func(ctx context.Context, c *Conn, p proto.WriteParams) (proto.StreamResult, error) {
+		id, err := c.Stream(ctx, func(st *Stream) error {
+			<-st.Context().Done() // reads nothing
+			return nil
+		})
+		return proto.StreamResult{Stream: id}, err
+	}))
+	c, served := connect(t, s, proto.RoleOwner)
+	c.hello()
+	c.call("files.write", proto.WriteParams{})
+	for range proto.StreamWindow/proto.MaxData + 1 {
+		c.frame(proto.Frame{Type: proto.FrameData, Stream: 1, Payload: make([]byte, proto.MaxData)})
+	}
+	select {
+	case <-served:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still connected")
+	}
+}
+
+func TestOrderedHandlersKeepArrivalOrder(t *testing.T) {
+	s := New(Options{})
+	var seen strings.Builder
+	s.HandleOrdered("term.input", Func(func(_ context.Context, _ *Conn, p proto.TermInputParams) (proto.Empty, error) {
+		seen.WriteString(p.Data)
+		return proto.Empty{}, nil
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	const text = "abcdefghijklmnopqrstuvwxyz"
+	for _, r := range text {
+		c.request("term.input", proto.TermInputParams{Data: string(r)})
+	}
+	for range text {
+		c.response()
+	}
+	if seen.String() != text {
+		t.Errorf("typed %q", seen.String())
+	}
+}
+
+func TestBroadcastReachesGreetedConnectionsOnly(t *testing.T) {
+	s := New(Options{})
+	a, _ := connect(t, s, proto.RoleWatch)
+	b, _ := connect(t, s, proto.RoleOwner)
+	a.hello()
+	b.call("projects.list", nil) // not greeted
+	s.Broadcast("host.notice", proto.HostNotice{Kind: proto.NoticeOffline})
+	if f := a.next(); !bytes.Contains(f.Payload, []byte(`"host.notice"`)) {
+		t.Fatalf("%s", f.Payload)
+	}
+	select {
+	case f := <-b.recv:
+		t.Errorf("an ungreeted connection got %s", f.Payload)
+	case <-time.After(100 * time.Millisecond):
+	}
+}

@@ -1,0 +1,95 @@
+# Build and test of the IDE. Minutes are paid (macOS costs ten times Linux,
+# Windows twice), so a pull request runs one Linux job, and Windows and macOS
+# run on the ready-to-merge label and on release tags. Nothing runs on branch
+# pushes.
+name: ide
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - "ide/**"
+      - "internal/**"
+      - "cmd/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/ide.yml"
+  push:
+    tags: ["ide-v*"]
+
+permissions:
+  contents: read
+
+# A newer push cancels the older run. Adding some other label starts a run of
+# its own that does nothing, so that it cancels nothing.
+concurrency:
+  group: ide-${{ github.ref }}-${{ github.event.action == 'labeled' && github.event.label.name != 'ready-to-merge' && github.run_id || 'code' }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    if: github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ide/web/package-lock.json
+      - name: Client
+        working-directory: ide/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Host
+        run: |
+          test -z "$(gofmt -l cmd ide internal)"
+          go vet ./...
+          go test ./...
+          go build ./ide/cmd/flockdeck
+      - name: Desktop window and release archives
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+          go run ./ide/build/pack -version ide-v0.0.0 -os linux -arch amd64 -out dist
+
+  other:
+    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ide/web/package-lock.json
+      - name: Client
+        working-directory: ide/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Host
+        run: |
+          go vet ./...
+          go test ./...
+          go build ./ide/cmd/flockdeck
+      - name: Desktop window and release archives
+        shell: bash
+        run: |
+          os=darwin; arch=arm64
+          if [ "$RUNNER_OS" = Windows ]; then os=windows; arch=amd64; fi
+          go run ./ide/build/pack -version ide-v0.0.0 -os "$os" -arch "$arch" -out dist

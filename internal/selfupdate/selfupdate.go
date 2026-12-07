@@ -79,6 +79,11 @@ var chatName = func() string {
 	return ""
 }()
 
+// Companion is another program a release may carry that is installed beside
+// the main one, or "" for none: the IDE's window. It is replaced only where it
+// is installed already, and set before anything is staged.
+var Companion string
+
 // ErrNoAsset is returned when a release carries nothing built for this
 // platform, which is what a partly-uploaded release looks like from here.
 var ErrNoAsset = errors.New("this release has no build for this platform")
@@ -120,6 +125,8 @@ type Pending struct {
 	Notes   string    `json:"notes,omitempty"`
 	URL     string    `json:"url,omitempty"`
 	Staged  time.Time `json:"staged"`
+	// Companion is the staged Companion, when the release has one.
+	Companion string `json:"companion,omitempty"`
 	// Chosen says this release was staged by naming it, rather than reached
 	// as "the latest": the CLI's `update -version=X`, or the interface's
 	// version picker (StageChosen). A caller deciding whether what is staged
@@ -276,6 +283,9 @@ func latestFromGitHub(ctx context.Context) (*Release, error) {
 	// pre-release mark was taken off by hand is given like any other. The
 	// site refuses a candidate by its version, and so does this, whichever of
 	// the two says it is one.
+	if strings.HasPrefix(rel.Version, "ide-") {
+		return nil, fmt.Errorf("GitHub names %s, which is not this program", rel.Version)
+	}
 	if rel.Pre || prerelease(rel.Version) {
 		return nil, fmt.Errorf("GitHub names %s, a pre-release, which is never the latest", rel.Version)
 	}
@@ -336,7 +346,9 @@ func listFromGitHub(ctx context.Context, limit int) ([]*Release, error) {
 	}
 	out := rels[:0]
 	for _, r := range rels {
-		if r.Draft || r.Pre || prerelease(r.Version) {
+		// ide-v* tags are the IDE, another program with the same asset names
+		// and key.
+		if r.Draft || r.Pre || prerelease(r.Version) || strings.HasPrefix(r.Version, "ide-") {
 			continue
 		}
 		out = append(out, r)
@@ -538,6 +550,16 @@ func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending
 			return nil, err
 		}
 	}
+	haveCompanion := false
+	if Companion != "" {
+		var missing notInArchive
+		switch err := unpack(archive, filepath.Join(work, Companion), Companion); {
+		case err == nil:
+			haveCompanion = true
+		case !errors.As(err, &missing):
+			return nil, err
+		}
+	}
 	// The archive is taken out so it does not travel into the staging folder
 	// with the binary. It has been checked and unpacked already, so a failure
 	// here (on Windows, a virus scanner still holding the file) must not undo
@@ -559,6 +581,9 @@ func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending
 		Notes:   rel.Notes,
 		URL:     rel.URL,
 		Staged:  time.Now().UTC(),
+	}
+	if haveCompanion {
+		p.Companion = filepath.Join(staging, Companion)
 	}
 	if haveChat {
 		p.Chat = filepath.Join(staging, chatName)
@@ -937,7 +962,21 @@ func Apply(dir, exePath string) error {
 		}
 		undoChat = undo
 	}
+	var undoCompanion func() error
+	if p.Companion != "" && Companion != "" {
+		target := filepath.Join(filepath.Dir(exePath), Companion)
+		if _, err := os.Lstat(target); err == nil {
+			if undoCompanion, err = replace(p.Companion, target); err != nil {
+				return fmt.Errorf("put the new %s in place: %w", Companion, err)
+			}
+		}
+	}
 	if _, err := replace(p.Binary, exePath); err != nil {
+		if undoCompanion != nil {
+			if uerr := undoCompanion(); uerr != nil {
+				return fmt.Errorf("%w; the new %s, already in place, could not be taken back out either: %v", err, Companion, uerr)
+			}
+		}
 		if undoChat != nil {
 			if uerr := undoChat(); uerr != nil {
 				return fmt.Errorf("%w; the new %s, already in place, could not be taken back out either: %v", err, chatName, uerr)
@@ -1036,6 +1075,9 @@ func Sweep(exePath string) {
 		exePath = p
 	}
 	sweepAside(exePath)
+	if Companion != "" {
+		sweepAside(filepath.Join(filepath.Dir(exePath), Companion))
+	}
 	if chatName == "" {
 		return
 	}

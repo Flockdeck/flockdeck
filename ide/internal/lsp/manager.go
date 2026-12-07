@@ -1,0 +1,532 @@
+// Package lsp runs the language servers of the open checkouts: gopls and
+// typescript-language-server. It starts one when a file of its language is
+// first needed, restarts it twice if it crashes, stops it when it has been
+// idle or holds too much memory, and answers the lsp.* methods from it.
+package lsp
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/claude"
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/proctree"
+	"github.com/jmwri/flockdeck/internal/sysproc"
+)
+
+// Options configures a Manager. Zero values are the product's.
+type Options struct {
+	// Resolve is the directory of a checkout, or an error for one that is not
+	// open.
+	Resolve   func(proto.CheckoutParams) (string, error)
+	Broadcast func(event string, data any)
+	Log       *log.Logger
+
+	IdleAfter time.Duration // 10 minutes
+	Tick      time.Duration // 5 seconds
+	MaxMemory uint64        // 2 GiB, of one server and its processes
+	Memory    func(pid int) uint64
+	// Program finds a language's server for the checkout at dir.
+	Program func(language, dir string) (path string, args []string, ok bool)
+}
+
+const (
+	maxRestarts = 2
+	// maxServers is how many run at once. The one used longest ago is stopped
+	// for another.
+	maxServers  = 4
+	maxDocs     = 64
+	initTimeout = 90 * time.Second
+	// A server that has run this long is given its restarts again.
+	healthyAfter = 10 * time.Minute
+)
+
+type key struct{ project, checkout, language string }
+
+type doc struct {
+	text    string
+	version int
+	owners  map[*api.Conn]bool
+}
+
+// proc is one run of a server.
+type proc struct {
+	rpc     *rpc
+	cmd     *exec.Cmd
+	tree    *proctree.Tree
+	reaped  chan struct{}
+	started time.Time
+}
+
+type server struct {
+	key    key
+	params proto.CheckoutParams
+	dir    string
+	lang   *language
+
+	// All guarded by Manager.mu.
+	state   proto.LSPState
+	message string
+	run     *proc
+	ready   chan struct{} // closed when starting ends, either way
+	gen     int           // changes whenever the run in hand is given up
+	crashes int
+	used    time.Time
+	busy    int             // requests waiting for an answer
+	docs    map[string]*doc // by path in the checkout
+	diags   map[string][]rawDiagnostic
+
+	scanMu  sync.Mutex
+	seen    map[string]time.Time // modification times, under scanMu
+	scanned time.Time
+}
+
+// Manager holds the language servers.
+type Manager struct {
+	opts Options
+
+	mu      sync.Mutex
+	servers map[key]*server
+	conns   map[*api.Conn]bool
+	closed  bool
+	stop    chan struct{}
+	ending  sync.WaitGroup
+}
+
+// New returns a manager. Close it to stop what it started.
+func New(opts Options) *Manager {
+	if opts.Log == nil {
+		opts.Log = log.New(io.Discard, "", 0)
+	}
+	if opts.Broadcast == nil {
+		opts.Broadcast = func(string, any) {}
+	}
+	if opts.IdleAfter == 0 {
+		opts.IdleAfter = 10 * time.Minute
+	}
+	if opts.Tick == 0 {
+		opts.Tick = 5 * time.Second
+	}
+	if opts.MaxMemory == 0 {
+		opts.MaxMemory = 2 << 30
+	}
+	if opts.Memory == nil {
+		opts.Memory = claude.TreeMemory
+	}
+	if opts.Program == nil {
+		opts.Program = func(name, dir string) (string, []string, bool) {
+			l := languageNamed(name)
+			p, ok := find(l, dir)
+			return p, l.args, ok
+		}
+	}
+	m := &Manager{opts: opts, servers: map[key]*server{}, conns: map[*api.Conn]bool{}, stop: make(chan struct{})}
+	m.ending.Add(1)
+	go m.tick()
+	return m
+}
+
+// Close stops every server and waits for them to be gone.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	if !m.closed {
+		m.closed = true
+		close(m.stop)
+		for _, s := range m.servers {
+			m.giveUp(s, proto.LSPStopped, "")
+		}
+	}
+	m.mu.Unlock()
+	m.ending.Wait()
+}
+
+// server returns the checkout's server for a language, made if need be. The
+// caller holds no lock.
+func (m *Manager) server(p proto.CheckoutParams, l *language) (*server, error) {
+	dir, err := m.opts.Resolve(p)
+	if err != nil {
+		return nil, err
+	}
+	k := key{p.ProjectID, dir, l.name}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.servers[k]
+	if s == nil {
+		s = &server{
+			key: k, params: p, dir: dir, lang: l, state: proto.LSPStopped, used: time.Now(),
+			docs: map[string]*doc{}, diags: map[string][]rawDiagnostic{},
+		}
+		m.servers[k] = s
+	}
+	return s, nil
+}
+
+func (s *server) status() proto.LSPServer {
+	return proto.LSPServer{CheckoutParams: s.params, Language: s.lang.name, State: s.state, Server: s.lang.command, Message: s.message}
+}
+
+// set changes a server's state and tells the clients. The caller holds m.mu.
+func (m *Manager) set(s *server, state proto.LSPState, message string) {
+	if s.state == state && s.message == message {
+		return
+	}
+	s.state, s.message = state, message
+	m.opts.Broadcast("lsp.status", s.status())
+}
+
+func (s *server) missing() string {
+	if s.lang.name == "typescript" {
+		return s.lang.command + " or its TypeScript is not installed. Install them with: " + s.lang.install
+	}
+	return s.lang.command + " is not installed. Install it with: " + s.lang.install
+}
+
+// ensure starts s if it is not running or starting. A failed server is left as
+// it is. The caller holds m.mu.
+func (m *Manager) ensure(s *server) {
+	s.used = time.Now()
+	if m.closed || s.state == proto.LSPStarting || s.state == proto.LSPRunning || s.state == proto.LSPFailed {
+		return
+	}
+	program, args, ok := m.opts.Program(s.lang.name, s.dir)
+	if !ok {
+		if s.state != proto.LSPMissing {
+			m.opts.Log.Printf("lsp: %s", s.missing())
+		}
+		m.set(s, proto.LSPMissing, s.missing())
+		return
+	}
+	m.makeRoom(s)
+	m.begin(s, program, args)
+}
+
+// makeRoom stops the servers used longest ago until another may run. The
+// caller holds m.mu.
+func (m *Manager) makeRoom(keep *server) {
+	for {
+		var oldest *server
+		n := 0
+		for _, s := range m.servers {
+			if s != keep && s.run != nil {
+				n++
+				if oldest == nil || s.used.Before(oldest.used) {
+					oldest = s
+				}
+			}
+		}
+		if n < maxServers {
+			return
+		}
+		m.giveUp(oldest, proto.LSPStopped, "")
+	}
+}
+
+// begin runs the program. The caller holds m.mu.
+func (m *Manager) begin(s *server, program string, args []string) {
+	s.gen++
+	gen := s.gen
+	s.ready = make(chan struct{})
+	m.set(s, proto.LSPStarting, "")
+
+	failed := func(err error) {
+		m.set(s, proto.LSPFailed, "could not start "+s.lang.command+": "+err.Error())
+		closeOnce(s.ready)
+	}
+	cmd := exec.Command(program, args...)
+	cmd.Dir = s.dir
+	// An npm shim runs a bare `node`, which cmd.exe would otherwise take from
+	// the checkout.
+	cmd.Env = append(os.Environ(), claude.NoCwdSearch)
+	sysproc.NoWindow(cmd)
+	// Pipes of our own: a process the server started may hold its output open
+	// after it has exited.
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		failed(err)
+		return
+	}
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		inR.Close()
+		inW.Close()
+		failed(err)
+		return
+	}
+	cmd.Stdin, cmd.Stdout = inR, outW
+	tail := &tailWriter{}
+	cmd.Stderr = tail
+	cmd.WaitDelay = 2 * time.Second
+	tree, err := proctree.Start(cmd)
+	inR.Close()
+	outW.Close()
+	if err != nil {
+		inW.Close()
+		outR.Close()
+		failed(err)
+		return
+	}
+	p := &proc{cmd: cmd, tree: tree, reaped: make(chan struct{}), started: time.Now(), rpc: newRPC(inW)}
+	p.rpc.onCall = s.onCall
+	p.rpc.onNotify = func(method string, params json.RawMessage) { m.onNotify(s, gen, method, params) }
+	s.run = p
+
+	go func() {
+		p.rpc.run(outR)
+		// A server that has stopped talking is of no use, running or not.
+		_ = cmd.Process.Kill()
+	}()
+	m.ending.Add(1)
+	go func() {
+		defer m.ending.Done()
+		err := cmd.Wait()
+		close(p.reaped)
+		p.tree.End(cmd.Process, p.reaped, 3*time.Second)
+		p.rpc.close()
+		outR.Close()
+		m.exited(s, gen, err, tail.String())
+	}()
+	go m.initialize(s, gen, p, program)
+}
+
+func closeOnce(ch chan struct{}) {
+	select {
+	case <-ch:
+	default:
+		close(ch)
+	}
+}
+
+func (m *Manager) initialize(s *server, gen int, p *proc, program string) {
+	ctx, cancel := context.WithTimeout(context.Background(), initTimeout)
+	defer cancel()
+	err := p.rpc.call(ctx, "initialize", initParams(s, program), nil)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.gen != gen {
+		return
+	}
+	if err != nil {
+		m.opts.Log.Printf("lsp: %s did not initialize: %v", s.lang.command, err)
+		_ = p.cmd.Process.Kill() // counted as a crash when it has gone
+		return
+	}
+	p.rpc.notify("initialized", struct{}{})
+	// Opened before anyone may ask about them.
+	for path, d := range s.docs {
+		s.didOpen(path, d)
+	}
+	m.set(s, proto.LSPRunning, "")
+	closeOnce(s.ready)
+}
+
+// exited is told that a run has ended. One that was given up is of no interest.
+func (m *Manager) exited(s *server, gen int, err error, stderr string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.gen != gen || m.closed {
+		return
+	}
+	m.opts.Log.Printf("lsp: %s stopped unexpectedly: %v %s", s.lang.command, err, stderr)
+	if time.Since(s.run.started) > healthyAfter {
+		s.crashes = 0
+	}
+	s.crashes++
+	s.gen++
+	s.run = nil
+	m.clear(s)
+	// Whoever waits for this run looks again, and finds the next one.
+	ready := s.ready
+	defer closeOnce(ready)
+	if s.crashes > maxRestarts {
+		m.set(s, proto.LSPFailed, s.lang.command+" crashed three times and was not started again")
+		return
+	}
+	s.state = proto.LSPStopped
+	program, args, ok := m.opts.Program(s.lang.name, s.dir)
+	if !ok {
+		m.set(s, proto.LSPMissing, s.missing())
+		return
+	}
+	m.begin(s, program, args)
+}
+
+// giveUp stops the run in hand, if any. The caller holds m.mu.
+func (m *Manager) giveUp(s *server, state proto.LSPState, message string) {
+	s.gen++
+	if p := s.run; p != nil {
+		s.run = nil
+		p.rpc.notify("exit", nil)
+		m.ending.Add(1)
+		go func() {
+			defer m.ending.Done()
+			select {
+			case <-p.reaped:
+			case <-time.After(500 * time.Millisecond):
+				p.tree.End(p.cmd.Process, p.reaped, 3*time.Second)
+				_ = p.cmd.Process.Kill()
+			}
+		}()
+	}
+	m.clear(s)
+	if s.state != proto.LSPMissing || state == proto.LSPFailed {
+		m.set(s, state, message)
+	}
+	if s.ready != nil {
+		closeOnce(s.ready)
+	}
+}
+
+// clear takes back the problems a run reported. The caller holds m.mu.
+func (m *Manager) clear(s *server) {
+	for path := range s.diags {
+		m.opts.Broadcast("lsp.diagnostics", s.fileDiagnostics(path, nil))
+	}
+	clear(s.diags)
+}
+
+func (m *Manager) tick() {
+	defer m.ending.Done()
+	t := time.NewTicker(m.opts.Tick)
+	defer t.Stop()
+	for {
+		select {
+		case <-m.stop:
+			return
+		case <-t.C:
+			m.sweep()
+		}
+	}
+}
+
+// sweep stops what is idle, too large or of a closed project, and looks for
+// changes on disk for the servers that have files open.
+func (m *Manager) sweep() {
+	m.mu.Lock()
+	all := make([]*server, 0, len(m.servers))
+	for _, s := range m.servers {
+		all = append(all, s)
+	}
+	m.mu.Unlock()
+	for _, s := range all {
+		// Resolving may run git, so no lock is held for it.
+		_, gone := m.opts.Resolve(s.params)
+		m.mu.Lock()
+		if gone != nil {
+			m.giveUp(s, proto.LSPStopped, "")
+			delete(m.servers, s.key)
+		}
+		if m.closed || gone != nil || s.run == nil {
+			m.mu.Unlock()
+			continue
+		}
+		if s.busy == 0 && time.Since(s.used) >= m.opts.IdleAfter {
+			m.opts.Log.Printf("lsp: stopping %s, idle", s.lang.command)
+			m.giveUp(s, proto.LSPStopped, "")
+			m.mu.Unlock()
+			continue
+		}
+		p := s.run
+		m.mu.Unlock()
+		used := m.opts.Memory(p.cmd.Process.Pid)
+		m.mu.Lock()
+		over := used > m.opts.MaxMemory && s.run == p
+		if over {
+			why := s.lang.command + " used too much memory and was stopped"
+			m.opts.Log.Printf("lsp: %s: %d MB", why, used>>20)
+			m.giveUp(s, proto.LSPFailed, why)
+		}
+		look := !over && s.state == proto.LSPRunning && len(s.docs) > 0
+		m.mu.Unlock()
+		if look {
+			m.scan(context.Background(), s, 0)
+		}
+	}
+}
+
+// watched is whether a change to this file on disk matters to l.
+func watched(l *language, path string) bool {
+	base := filepath.Base(path)
+	return languageOf(path) == l || slices.Contains(l.markers, base) || base == "go.sum" && l.name == "go"
+}
+
+// scan tells a server what changed on disk since it was last told, unless it
+// was looked at within age. Claude and git write files the editor never sees.
+func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) {
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	if s.seen != nil && time.Since(s.scanned) < age {
+		return
+	}
+	names, err := files.Names(ctx, s.dir)
+	if err != nil {
+		return
+	}
+	now := map[string]time.Time{}
+	for _, p := range names.Paths {
+		if !watched(s.lang, p) {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(s.dir, filepath.FromSlash(p))); err == nil {
+			now[p] = fi.ModTime()
+		}
+	}
+	type change struct {
+		URI  string `json:"uri"`
+		Type int    `json:"type"` // 1 created, 2 changed, 3 deleted
+	}
+	changes := []change{}
+	add := func(p string, t int) { changes = append(changes, change{s.uri(p), t}) }
+	if s.seen != nil {
+		for p, at := range now {
+			if before, ok := s.seen[p]; !ok {
+				add(p, 1)
+			} else if !before.Equal(at) {
+				add(p, 2)
+			}
+		}
+		for p := range s.seen {
+			if _, ok := now[p]; !ok {
+				add(p, 3)
+			}
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.seen, s.scanned = now, time.Now()
+	if s.state == proto.LSPRunning && len(changes) > 0 {
+		s.run.rpc.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": changes})
+	}
+}
+
+// tailWriter keeps the end of what a server wrote to stderr, for the log.
+type tailWriter struct {
+	mu sync.Mutex
+	b  []byte
+}
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.b = append(w.b, p...)
+	if len(w.b) > 2048 {
+		w.b = append(w.b[:0], w.b[len(w.b)-2048:]...)
+	}
+	return len(p), nil
+}
+
+func (w *tailWriter) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.TrimSpace(string(w.b))
+}

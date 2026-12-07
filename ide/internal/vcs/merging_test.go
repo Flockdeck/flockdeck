@@ -1,0 +1,72 @@
+package vcs
+
+import (
+	"slices"
+	"testing"
+)
+
+// A branch is compared with what is already committed on main, not only with
+// what is uncommitted.
+func TestAConflictingBranchIsSaidBeforeTheMerge(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, err := MergePreview(ctx, side, main)
+	if err != nil || !slices.Equal(s.Conflicts, []string{"a.txt"}) {
+		t.Fatalf("%+v %v", s.Conflicts, err)
+	}
+	trees, err := Worktrees(ctx, main, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Overlaps(ctx, main, trees)
+	if len(got) != 1 || !slices.Equal(got[0].Conflicts, []string{"a.txt"}) {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAConflictedMergeCanBeAbandoned(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, _ := MergePreview(ctx, side, main)
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+		t.Fatal(err)
+	}
+	if !status(t, main).Merging {
+		t.Fatal("the status does not say a merge is under way")
+	}
+	if err := AbortMerge(ctx, main); err != nil {
+		t.Fatal(err)
+	}
+	if st := status(t, main); st.Merging || len(st.Changes) != 0 || st.Head != s.IntoCommit {
+		t.Fatalf("%+v", st)
+	}
+	if err := AbortMerge(ctx, main); err == nil {
+		t.Fatal("aborted with no merge")
+	}
+}
+
+// Resolving everything to "ours" leaves nothing changed; the merge must still
+// be committable.
+func TestAMergeResolvedAllToOursCanBeCommitted(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, _ := MergePreview(ctx, side, main)
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+		t.Fatal(err)
+	}
+	if err := Resolve(ctx, main, "a.txt", "ours"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Commit(ctx, main, nil, "merge side", ""); err != nil {
+		t.Fatal(err)
+	}
+	if st := status(t, main); st.Merging {
+		t.Fatal("still merging")
+	}
+	if _, err := Commit(ctx, main, nil, "empty", ""); err == nil {
+		t.Fatal("committed nothing outside a merge")
+	}
+}

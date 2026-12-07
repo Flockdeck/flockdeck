@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EditorState } from "@codemirror/state";
+import { javascript } from "@codemirror/lang-javascript";
+import { go } from "@codemirror/lang-go";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { Buffers, fileKey } from "../src/files/buffers.ts";
+import { applyEdits, errorCounts, Lsp } from "../src/editor/lsp/model.ts";
+import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
+
+const at = (line: number, character: number) => ({ line, character });
+const edit = (a: number, b: number, c: number, d: number, newText: string) => ({ range: { start: at(a, b), end: at(c, d) }, newText });
+
+test("edits are applied against the text as it was, keeping its line ends", () => {
+  assert.equal(applyEdits("one\ntwo\nthree", [edit(0, 0, 0, 3, "1"), edit(2, 0, 2, 5, "3")]), "1\ntwo\n3");
+  assert.equal(applyEdits("a\r\nb\r\n", [edit(1, 0, 1, 0, "x\n")]), "a\r\nx\r\nb\r\n");
+  assert.equal(applyEdits("ab", [edit(0, 1, 0, 1, "1"), edit(0, 1, 0, 1, "2")]), "a12b");
+  // Past the end of a line stops at the line end.
+  assert.equal(applyEdits("ab\ncd", [edit(0, 9, 0, 9, "!"), edit(9, 0, 9, 0, "?")]), "ab!\ncd?");
+});
+
+test("the breadcrumb names the function the cursor is in", () => {
+  const ts = EditorState.create({ doc: "class A { run() { return 1; } }\nexport function submit() { x }", extensions: javascript({ typescript: true }) });
+  assert.equal(symbolAt(ts, 20), "A › run");
+  assert.equal(symbolAt(ts, ts.doc.length - 2), "submit");
+  const g = EditorState.create({ doc: "package p\n\nfunc (s *S) Run() {\n\tx()\n}\n", extensions: go() });
+  assert.equal(symbolAt(g, g.doc.toString().indexOf("x()")), "Run");
+});
+
+const until = async (what: () => boolean) => {
+  for (let i = 0; i < 500 && !what(); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(what(), "timed out");
+};
+
+test("buffers reach the server, errors come back, and a quick fix is left unsaved", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "let x = oops;\n", "notes.txt": "oops" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  let mayAsk = true;
+  const lsp = new Lsp(t, buffers, () => mayAsk, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "a.ts" };
+  const key = fileKey(ref);
+  await buffers.open(ref);
+  await buffers.open({ ...ref, path: "notes.txt" });
+  await until(() => lsp.store.get().problems[key] !== undefined);
+  assert.deepEqual([...host.synced.keys()], ["a.ts"]);
+  assert.deepEqual(errorCounts(lsp.store.get().problems, p.id, ""), [{ language: "typescript", errors: 1 }]);
+
+  buffers.edit(key, "let y = oops;\n");
+  await until(() => host.synced.get("a.ts") === "let y = oops;\n");
+
+  const [fix] = await lsp.actions(ref, at(0, 8), at(0, 12));
+  assert.deepEqual(await lsp.apply(ref, fix!), ["a.ts"]);
+  assert.equal(buffers.get(key)!.text, "let y = ok;\n");
+  assert.notEqual(buffers.get(key)!.text, buffers.get(key)!.saved);
+  await until(() => lsp.store.get().problems[key] === undefined);
+
+  const used = await lsp.usages(ref, at(0, 4), "y");
+  assert.equal(used.locations[0]!.preview, "the line");
+
+  buffers.forget(key);
+  await until(() => !host.synced.has("a.ts"));
+
+  mayAsk = false; // a device that can only watch sends nothing
+  await buffers.open(ref);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(host.synced.size, 0);
+  lsp.dispose();
+  t.close();
+});
+
+test("a hover is shown without its markdown", () => {
+  const fence = "`".repeat(3);
+  const got = plain([fence + "go", "func F()", fence, "", "---", "", "See [`p.F` on pkg](https://x)"].join("\n"));
+  assert.equal(got, "func F()\n\nSee p.F on pkg");
+});

@@ -10,13 +10,11 @@ import (
 	"time"
 )
 
-// StubNames are the command names of the agents Flockdeck launches by name, the
-// ones whose spec in internal/agent has an Exe. A test that opens a pane with
-// one of them would start whatever of that name is installed on the machine:
-// on a developer's, the real agent, writing its first-run files into the test
-// home and talking to its service. Main puts a stub of each first on PATH
-// instead. A test in internal/testiso checks the list against the catalog, so
-// a new agent cannot be added without a stub.
+// StubNames are the command names of coding agents a test might otherwise start
+// for real. A test that starts one by name would run whatever of that name is
+// installed on the machine: on a developer's, the real agent, writing its
+// first-run files into the test home and talking to its service. Main puts a
+// stub of each first on PATH instead.
 var StubNames = []string{"claude", "codex", "gemini", "aider", "opencode", "cursor-agent"}
 
 // stubDirName is the directory the stubs are in, inside the test home.

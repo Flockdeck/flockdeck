@@ -1,0 +1,12 @@
+**
+!go.mod
+!go.sum
+!internal
+!ide
+!LICENSE
+!THIRD-PARTY-NOTICES.md
+ide/web/node_modules
+ide/web/.test-out
+ide/web/dist-remote
+ide/internal/webui/dist/*
+!ide/internal/webui/dist/.gitkeep

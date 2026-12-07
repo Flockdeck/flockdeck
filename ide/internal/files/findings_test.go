@@ -1,0 +1,87 @@
+package files
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+func TestChangesCannotReachGitThroughAFolderLink(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, ".git/hooks/keep", "k")
+	put(t, dir, "plain.txt", "p")
+	if err := os.Symlink(".git", filepath.Join(dir, "g")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	if err := os.Symlink("g", filepath.Join(dir, "gg")); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"g", "gg"} {
+		hook := link + "/hooks/pre-commit"
+		wantCode(t, Write(dir, hook, "", []byte("x")), proto.CodeInvalid)
+		wantCode(t, Create(dir, hook, proto.KindFile), proto.CodeInvalid)
+		wantCode(t, Create(dir, link+"/d", proto.KindDir), proto.CodeInvalid)
+		wantCode(t, Rename(dir, "plain.txt", hook), proto.CodeInvalid)
+		wantCode(t, Rename(dir, link+"/hooks/keep", "taken"), proto.CodeInvalid)
+		wantCode(t, Delete(dir, link+"/hooks/keep"), proto.CodeInvalid)
+	}
+	// The link itself is the user's own, and is removed without being followed.
+	if err := Delete(dir, "gg"); err != nil {
+		t.Fatal(err)
+	}
+	if get(t, dir, ".git/hooks/keep") != "k" {
+		t.Error("git's file changed")
+	}
+}
+
+func TestChangesCannotReachGitThroughAJunction(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions are Windows")
+	}
+	dir := t.TempDir()
+	put(t, dir, ".git/hooks/keep", "k")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "j"), filepath.Join(dir, ".git")).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	if err := Write(dir, "j/hooks/pre-commit", "", []byte("x")); err == nil {
+		t.Error("wrote through the junction")
+	}
+	if err := Delete(dir, "j/hooks/keep"); err == nil {
+		t.Error("deleted through the junction")
+	}
+	if get(t, dir, ".git/hooks/keep") != "k" {
+		t.Error("git's file changed")
+	}
+}
+
+func TestReopeningAProjectKeepsItsID(t *testing.T) {
+	state, root := t.TempDir(), t.TempDir()
+	p, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := p.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Rename(first.ID, "mine"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Close(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = OpenProjects(state); err != nil {
+		t.Fatal(err)
+	}
+	again, err := p.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID != first.ID || again.Name != "mine" || len(p.List()) != 1 {
+		t.Errorf("reopened as %+v, was %s", again, first.ID)
+	}
+}

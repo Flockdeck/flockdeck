@@ -1,0 +1,137 @@
+package vcs
+
+// Merge conflicts. The three-way view works on the markers git left in the
+// file, which the client saves with files.write. What the host adds is the list
+// and marking a path resolved.
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+// stages is the index stages of each unmerged path under spec: 2 is ours and 3
+// theirs.
+func stages(ctx context.Context, dir string, spec ...string) (map[string][]string, error) {
+	if _, err := repo(ctx, dir); err != nil {
+		return nil, err
+	}
+	out, err := gitx.ReadOnly(ctx, dir, append([]string{"ls-files", "-u", "-z", "--"}, spec...)...)
+	if err != nil {
+		return nil, gitFailed(err)
+	}
+	found := map[string][]string{}
+	for _, entry := range strings.Split(out, "\x00") {
+		meta, path, ok := strings.Cut(entry, "\t")
+		f := strings.Fields(meta)
+		if ok && len(f) == 3 {
+			found[path] = append(found[path], f[2])
+		}
+	}
+	return found, nil
+}
+
+// Conflicts lists the files with an unresolved merge.
+func Conflicts(ctx context.Context, dir string) (proto.ConflictList, error) {
+	list := proto.ConflictList{Files: []proto.ConflictFile{}}
+	found, err := stages(ctx, dir)
+	if err != nil {
+		return list, err
+	}
+	for path, s := range found {
+		list.Files = append(list.Files, proto.ConflictFile{Path: path, Ours: slices.Contains(s, "2"), Theirs: slices.Contains(s, "3")})
+	}
+	slices.SortFunc(list.Files, func(a, b proto.ConflictFile) int { return strings.Compare(a.Path, b.Path) })
+	return list, nil
+}
+
+// marked reports whether a file still holds a conflict marker.
+func marked(dir, path string) (bool, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+	name := filepath.FromSlash(path)
+	fi, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, coded(proto.CodeConflict, path+" is not there; choose to delete it")
+	}
+	if err != nil || !fi.Mode().IsRegular() {
+		return false, err
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	r := bufio.NewReader(f)
+	start := true // at the start of a line
+	for {
+		line, err := r.ReadSlice('\n')
+		if start {
+			for _, m := range []string{"<<<<<<<", "|||||||", ">>>>>>>"} {
+				if rest, ok := bytes.CutPrefix(line, []byte(m)); ok && (len(rest) == 0 || rest[0] == ' ' || rest[0] == '\r' || rest[0] == '\n') {
+					return true, nil
+				}
+			}
+		}
+		start = !errors.Is(err, bufio.ErrBufferFull)
+		switch {
+		case err == io.EOF:
+			return false, nil
+		case err != nil && !errors.Is(err, bufio.ErrBufferFull):
+			return false, err
+		}
+	}
+}
+
+// Resolve marks an unmerged path resolved and stages it. take is empty to stage
+// the file as it is, which must hold no markers; "ours" or "theirs" to take one
+// side whole, as for a file that is not text; or "delete".
+func Resolve(ctx context.Context, dir, path, take string) error {
+	if err := checkPath(path); err != nil {
+		return err
+	}
+	found, err := stages(ctx, dir, literal(path))
+	if err != nil {
+		return err
+	}
+	sides, ok := found[path]
+	if !ok {
+		return coded(proto.CodeConflict, path+" has no merge conflict any more")
+	}
+	args := []string{"add", "--"}
+	switch take {
+	case "":
+		left, err := marked(dir, path)
+		if err != nil {
+			return err
+		}
+		if left {
+			return coded(proto.CodeConflict, path+" still has conflict markers")
+		}
+	case "ours", "theirs":
+		if !slices.Contains(sides, map[string]string{"ours": "2", "theirs": "3"}[take]) {
+			return coded(proto.CodeConflict, "that side deleted "+path)
+		}
+		if err := gitx.WriteIndex(dir, "", "checkout", "--"+take, "--", literal(path)); err != nil {
+			return gitFailed(err)
+		}
+	case "delete":
+		args = []string{"rm", "--force", "--quiet", "--"}
+	default:
+		return coded(proto.CodeInvalid, "that is not a way to resolve a conflict")
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", append(args, literal(path))...))
+}

@@ -518,15 +518,15 @@ func TestThePrivacyPolicyCarriesTheCookieNotice(t *testing.T) {
 	}
 }
 
-// licencePlatforms are the platforms a desktop release is built for, as
-// cmd/release builds them.
+// licencePlatforms are the platforms a release is built for, as
+// .github/workflows/ide-release.yml builds them.
 var licencePlatforms = []struct{ OS, Arch string }{
 	{"linux", "amd64"}, {"linux", "arm64"},
 	{"darwin", "amd64"}, {"darwin", "arm64"},
 	{"windows", "amd64"}, {"windows", "arm64"},
 }
 
-// The licences page names every module the desktop binary links, on every
+// The licences page names every module the host program links, on every
 // platform a release is built for. cmd/release holds THIRD-PARTY-NOTICES.md
 // to the same; this holds the page to it, through the copy it is made from.
 func TestLicencesNameEveryLinkedModule(t *testing.T) {
@@ -550,10 +550,10 @@ func TestLicencesNameEveryLinkedModule(t *testing.T) {
 	self := goList(nil, "-m")
 	for _, p := range licencePlatforms {
 		out := goList([]string{"GOOS=" + p.OS, "GOARCH=" + p.Arch, "CGO_ENABLED=0"},
-			"-deps", "-f", "{{with .Module}}{{.Path}}{{end}}", ".")
+			"-deps", "-f", "{{with .Module}}{{.Path}}{{end}}", "./ide/cmd/flockdeck")
 		for _, m := range strings.Fields(out) {
 			if m != self && !strings.HasPrefix(m, self+"/") && !strings.Contains(licences, m) {
-				t.Errorf("the desktop app links %s on %s/%s, which licences.html does not name", m, p.OS, p.Arch)
+				t.Errorf("the host program links %s on %s/%s, which licences.html does not name", m, p.OS, p.Arch)
 			}
 		}
 	}
@@ -1191,28 +1191,23 @@ func TestInstallScriptsParse(t *testing.T) {
 
 // The favicon is the application's own icon, copied rather than drawn again
 // (main.go says why), so the two must stay the same picture. Line endings are
-// set aside: a Windows checkout holds either file with CRLF.
+// set aside: a Windows checkout holds either file with CRLF. favicon.ico has
+// no copy in the IDE to compare with: it is the old app's, kept as it was.
 func TestFaviconIsTheAppIcon(t *testing.T) {
-	app, err := os.ReadFile(filepath.Join("..", "..", "ui", "src", "icon.svg"))
+	public := filepath.Join("..", "..", "ide", "web", "public")
+	app, err := os.ReadFile(filepath.Join(public, "icon.svg"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(lf(icon)) != string(lf(app)) {
-		t.Error("cmd/sitegen/assets/favicon.svg differs from ui/src/icon.svg; copy the app's icon over it")
+		t.Error("cmd/sitegen/assets/favicon.svg differs from ide/web/public/icon.svg; copy the app's icon over it")
 	}
-	ico, err := os.ReadFile(filepath.Join("..", "..", "ui", "src", "icon.ico"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(iconICO, ico) {
-		t.Error("cmd/sitegen/assets/favicon.ico differs from ui/src/icon.ico; copy the app's icon over it")
-	}
-	touch, err := os.ReadFile(filepath.Join("..", "..", "ui", "src", "icon-180.png"))
+	touch, err := os.ReadFile(filepath.Join(public, "icon-180.png"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(touchIcon, touch) {
-		t.Error("cmd/sitegen/assets/apple-touch-icon.png differs from ui/src/icon-180.png; copy the app's icon over it")
+		t.Error("cmd/sitegen/assets/apple-touch-icon.png differs from ide/web/public/icon-180.png; copy the app's icon over it")
 	}
 }
 

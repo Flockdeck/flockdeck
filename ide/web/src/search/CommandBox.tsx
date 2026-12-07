@@ -1,0 +1,286 @@
+// d-search: files, sessions, actions, text in files (G1) and find in terminal.
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
+import { Placeholder, Segmented } from "../controls/index.ts";
+import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import type { Controller } from "../app/controller.ts";
+import { splitRight } from "../app/layout.ts";
+import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+import { pages } from "../settings/pages.tsx";
+import { sessionMenu } from "../sessions/actions.ts";
+import { dot, stateLine, waiting } from "../sessions/model.ts";
+import { terminal } from "../term/terminals.ts";
+import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+
+interface Row {
+  kind: "File" | "Symbol" | "Session" | "Action" | "Text" | "Line";
+  label: string;
+  detail: string;
+  run: () => void;
+}
+
+function actions(app: Controller): Row[] {
+  const out: Row[] = [];
+  const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });
+  const keys = (id: Shortcut) => comboLabel(bindingOf(id, app.state.settings.shortcuts), isMac());
+  add("New session", () => app.open({ kind: "newSession" }));
+  add("Sign in to Claude", () => void app.signIn());
+  add("All projects", () => app.open({ kind: "projects" }));
+  add("Files", () => app.showTool("files", false), keys("files"));
+  add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
+  add("Changes", () => app.showTool("changes", false), keys("changes"));
+  add("Needs you", () => app.showTool("needs", false));
+  add("Show or hide terminal dock", () => void app.toggleDock(), keys("dock"));
+  add("Next waiting session", () => app.nextWaiting(1), keys("waitingNext"));
+  add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
+  for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
+  const id = app.activeTabId();
+  if (id) add("Split right", () => app.setLayout(splitRight(app.state.layout, id)));
+  const tab = app.activeTab();
+  const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
+  if (s) for (const m of sessionMenu(app, s)) if (!m.disabled) add(m.label, m.run, s.name);
+  return out;
+}
+
+/** The terminal on screen that "Find in terminal" searches. */
+function findTarget(app: Controller): { id: string; kind: "claude" | "shell" } | undefined {
+  const tab = app.activeTab();
+  const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
+  if (s?.termId) return { id: s.termId, kind: "claude" };
+  const { dockOpen, dockActive } = app.state;
+  return dockOpen && dockActive ? { id: dockActive, kind: "shell" } : undefined;
+}
+
+function FindInTerminal({ focus }: { focus: boolean }) {
+  const app = useApp();
+  const [query, setQuery] = useState("");
+  const [count, setCount] = useState<[number, number]>();
+  const input = useRef<HTMLInputElement>(null);
+  const target = findTarget(app);
+  const held = target && terminal(app, target.id, target.kind);
+  useEffect(() => held?.onMatches((i, n) => setCount([i, n])), [target?.id]);
+  useEffect(() => {
+    if (focus) input.current?.focus();
+  }, [focus]);
+  if (!held) return null;
+  return (
+    <div class="command-find">
+      <label for="find-term">Find in terminal</label>
+      <input
+        id="find-term"
+        ref={input}
+        class="input grow"
+        value={query}
+        onInput={(e) => {
+          setQuery(e.currentTarget.value);
+          held.find(e.currentTarget.value, true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.stopPropagation();
+            held.find(query, !e.shiftKey);
+          }
+        }}
+      />
+      <span class="muted" aria-live="polite">
+        {query && count ? (count[1] === 0 ? "No matches" : `${count[0] + 1} of ${count[1]}`) : ""}
+      </span>
+    </div>
+  );
+}
+
+export function CommandBox() {
+  const app = useApp();
+  const { command, projectId, checkout, sessions = [], conn } = useAppState();
+  const [query, setQuery] = useState("");
+  const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
+  const [at, setAt] = useState(0);
+  const [files, setFiles] = useState<string[]>();
+  const [fileError, setFileError] = useState<string>();
+  const [caseSensitive, setCase] = useState(false);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [searching, setSearching] = useState<SearchState>("done");
+  const field = useRef<HTMLInputElement>(null);
+  const [symbols, setSymbols] = useState<LSPSymbol[]>([]);
+  const [symbolNote, setSymbolNote] = useState<string>();
+  const box = useRef<HTMLDivElement>(null);
+  const opener = useMemo(() => document.activeElement as HTMLElement | null, []);
+  const close = () => app.store.set({ command: undefined });
+
+  useEffect(() => {
+    if (!command?.find) field.current?.focus();
+    return () => {
+      if (document.activeElement === document.body) opener?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!projectId) return;
+    app.transport.call("files.names", { projectId, checkout }).then(
+      (r) => setFiles(r.paths),
+      (e: Error) => setFileError(e.message),
+    );
+  }, [projectId, checkout]);
+
+  const text = chip === "Text in files";
+  useEffect(() => {
+    setHits([]);
+    setSearching("done");
+    if (!text || !projectId || !query) return;
+    let search: { cancel(): void } | undefined;
+    const t = setTimeout(() => {
+      search = textSearch(app.transport, { projectId, checkout, query, caseSensitive }, (h, state) => {
+        setHits(h);
+        setSearching(state);
+      });
+    }, 200);
+    // Typing cancels the running search.
+    return () => {
+      clearTimeout(t);
+      search?.cancel();
+    };
+  }, [text, query, caseSensitive, projectId, checkout]);
+
+  // Symbols are asked for only under their own filter: it can start a server.
+  useEffect(() => {
+    setSymbols([]);
+    setSymbolNote(undefined);
+    if (chip !== "Symbols" || !projectId || !query.trim()) return;
+    let stale = false;
+    setSymbolNote("Searching...");
+    const t = setTimeout(() => {
+      app.lsp.symbols(projectId, checkout, query).then(
+        (r) => {
+          if (stale) return;
+          setSymbols(r.symbols);
+          setSymbolNote(r.symbols.length === 0 ? "No matches" : r.truncated ? "More results. Narrow the search." : undefined);
+        },
+        (e: Error) => !stale && setSymbolNote(e.message),
+      );
+    }, 200);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [chip, query, projectId, checkout]);
+
+  const rows = (): Row[] => {
+    const go = lineQuery(query);
+    const tab = app.activeTab();
+    if (go !== undefined && tab?.kind === "file") {
+      return [{ kind: "Line", label: `Go to line ${go}`, detail: tab.path, run: () => app.open({ ...tab, line: go }) }];
+    }
+    if (chip === "Symbols") {
+      return symbols.map((s) => {
+        const { path, range } = s.location;
+        return {
+          kind: "Symbol",
+          label: s.container ? `${s.container}.${s.name}` : s.name,
+          detail: `${path}:${range.start.line + 1}`,
+          run: () => app.open({ kind: "file", path, checkout, line: range.start.line + 1, col: range.start.character + 1 }),
+        };
+      });
+    }
+    if (text) {
+      return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${h.path}:${h.line}`, run: () => app.openFile(h.path, h.line) }));
+    }
+    const sessionRows = (list: typeof sessions): Row[] =>
+      list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));
+    const fileRows = (list: string[]): Row[] =>
+      list.map((p) => ({ kind: "File", label: p.slice(p.lastIndexOf("/") + 1), detail: p.slice(0, Math.max(0, p.lastIndexOf("/"))), run: () => app.openFile(p) }));
+    const ordered = [...waiting(sessions), ...sessions.filter((s) => dot(s) !== "waiting")];
+    if (query === "" && chip === "Everything") {
+      const recent = app.state.layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [t.path] : []));
+      return [...sessionRows(ordered), ...fileRows(recent)];
+    }
+    const wanted = (c: Chip) => chip === "Everything" || chip === c;
+    return sections<Row>(query, [
+      ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
+      ...(wanted("Files") ? [{ items: files ?? [], text: (p: string) => p, rows: fileRows, limit: 30 }] : []),
+      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
+    ]);
+  };
+  const list = rows();
+  const selected = Math.min(at, Math.max(0, list.length - 1));
+
+  const choose = (row: Row | undefined) => {
+    if (!row) return;
+    close();
+    row.run();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") close();
+    else if (e.key === "ArrowDown") setAt(Math.min(selected + 1, list.length - 1));
+    else if (e.key === "ArrowUp") setAt(Math.max(selected - 1, 0));
+    else if (e.key === "Enter" && e.target === field.current) choose(list[selected]);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  useEffect(() => {
+    box.current?.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  let note: string | undefined;
+  if (conn.status !== "connected") note = "Not connected";
+  else if (chip === "Symbols") note = symbolNote;
+  else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
+  else if (text && searching === "running") note = "Searching...";
+  else if (text && hits.length >= 500) note = "More than 500 results. Narrow the search.";
+  else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
+
+  return (
+    <div class="scrim command-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div class="command" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={onKeyDown} ref={box}>
+        <input
+          ref={field}
+          class="input input-query"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="command-results"
+          aria-activedescendant={list.length ? "command-" + selected : undefined}
+          aria-label="Go to file, symbol, session or action"
+          placeholder="Go to file, symbol, session or action"
+          value={query}
+          onInput={(e) => {
+            setQuery(e.currentTarget.value);
+            setAt(0);
+          }}
+        />
+        <div class="command-chips">
+          <Segmented label="Filter" value={chip} onChange={(c) => (setChip(c), setAt(0))} options={chips.map((c) => ({ value: c, label: c }))} />
+          {text && (
+            <label class="check">
+              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.currentTarget.checked)} />
+              <span>Match case</span>
+            </label>
+          )}
+        </div>
+        {note && <Placeholder>{note}</Placeholder>}
+        {fileError && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {fileError}</Placeholder>}
+        <div class="command-results" role="listbox" id="command-results">
+          {list.map((row, i) => (
+            <button
+              key={row.kind + row.label + row.detail}
+              id={"command-" + i}
+              type="button"
+              role="option"
+              tabIndex={-1}
+              aria-selected={i === selected}
+              class={"command-row" + (i === selected ? " is-selected" : "")}
+              onClick={() => choose(row)}
+            >
+              <span class="muted">{row.kind}</span>
+              <span class="ellipsis">{row.label}</span>
+              <span class="muted ellipsis">{row.detail}</span>
+            </button>
+          ))}
+        </div>
+        <FindInTerminal focus={command?.find === true} />
+      </div>
+    </div>
+  );
+}

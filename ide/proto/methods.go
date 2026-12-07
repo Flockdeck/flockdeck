@@ -1,0 +1,184 @@
+package proto
+
+// Method describes one request. Params and Result are zero values of the types
+// carried; both are nil for a method whose task has not defined them yet.
+type Method struct {
+	Name   string
+	Need   Role
+	Params any
+	Result any
+}
+
+func owner(name string, params, result any) Method { return Method{name, RoleOwner, params, result} }
+func watch(name string, params, result any) Method { return Method{name, RoleWatch, params, result} }
+
+// Methods is every method there is, with the role it needs.
+var Methods = []Method{
+	watch("hello", HelloParams{}, HelloResult{}),
+
+	watch("projects.list", Empty{}, ProjectList{}),
+	owner("projects.open", ProjectOpenParams{}, Project{}),
+	owner("projects.rename", RenameParams{}, Project{}),
+	owner("projects.close", IDParams{}, Empty{}),
+
+	watch("files.tree", PathParams{}, TreeResult{}),
+	watch("files.read", PathParams{}, ReadResult{}),
+	watch("files.search", SearchParams{}, StreamResult{}),
+	watch("files.names", CheckoutParams{}, NamesResult{}),
+	owner("files.write", WriteParams{}, StreamResult{}),
+	owner("files.watch", CheckoutParams{}, Empty{}),
+	owner("files.create", CreateParams{}, Empty{}),
+	owner("files.rename", MoveParams{}, Empty{}),
+	owner("files.delete", PathParams{}, Empty{}),
+	owner("files.download", PathParams{}, ReadResult{}),
+	owner("files.reveal", PathParams{}, Empty{}),
+	owner("files.upload", WriteParams{}, StreamResult{}),
+
+	owner("term.open", TermOpenParams{}, Terminal{}),
+	watch("term.list", ProjectParams{}, TermList{}),
+	watch("term.attach", IDParams{}, TermAttachResult{}),
+	owner("term.input", TermInputParams{}, Empty{}),
+	owner("term.resize", TermResizeParams{}, Empty{}),
+	owner("term.close", IDParams{}, Empty{}),
+
+	watch("sessions.list", Empty{}, SessionList{}),
+	owner("sessions.start", SessionStartParams{}, Session{}),
+	owner("sessions.preview", SessionStartParams{}, SessionPreview{}),
+	owner("sessions.resume", SessionResumeParams{}, Session{}),
+	owner("sessions.listEarlier", ProjectParams{}, EarlierList{}),
+	owner("sessions.rename", RenameParams{}, Session{}),
+	owner("sessions.restart", IDParams{}, Session{}),
+	owner("sessions.end", IDParams{}, Empty{}),
+	owner("sessions.attachImage", AttachImageParams{}, AttachImageResult{}),
+	watch("sessions.stats", Empty{}, SessionStatsList{}),
+
+	watch("requests.list", Empty{}, RequestList{}),
+	owner("requests.answer", RequestAnswerParams{}, PendingRequest{}),
+
+	watch("vcs.status", CheckoutParams{}, StatusResult{}),
+	watch("vcs.diff", DiffParams{}, DiffResult{}),
+	owner("vcs.stage", PathsParams{}, Empty{}),
+	owner("vcs.revert", PathsParams{}, Empty{}),
+	owner("vcs.commit", CommitParams{}, CommitResult{}),
+	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
+	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
+	owner("vcs.push", PushParams{}, GitOutput{}),
+	owner("vcs.branches", ProjectParams{}, BranchList{}),
+	owner("vcs.worktrees.list", ProjectParams{}, WorktreeList{}),
+	owner("vcs.worktrees.create", WorktreeCreateParams{}, Worktree{}),
+	owner("vcs.worktrees.remove", WorktreeRemoveParams{}, Empty{}),
+	owner("vcs.worktrees.prune", ProjectParams{}, PruneResult{}),
+	owner("vcs.mergePreview", CheckoutParams{}, MergeState{}),
+	owner("vcs.merge", MergeParams{}, MergeResult{}),
+	owner("vcs.conflicts", CheckoutParams{}, ConflictList{}),
+	owner("vcs.resolve", ResolveParams{}, Empty{}),
+	owner("vcs.mergeAbort", CheckoutParams{}, Empty{}),
+
+	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
+	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),
+	owner("lsp.close", PathParams{}, Empty{}),
+	owner("lsp.hover", LSPPositionParams{}, LSPHover{}),
+	owner("lsp.definition", LSPPositionParams{}, LSPLocations{}),
+	owner("lsp.references", LSPPositionParams{}, LSPLocations{}),
+	owner("lsp.codeActions", LSPRangeParams{}, LSPActions{}),
+	owner("lsp.symbols", LSPSymbolsParams{}, LSPSymbols{}),
+	owner("lsp.restart", LSPRestartParams{}, Empty{}),
+
+	watch("checks.get", CheckoutParams{}, ChecksState{}),
+	owner("checks.allow", CheckAllowParams{}, Empty{}),
+	owner("checks.run", CheckoutParams{}, Empty{}),
+	watch("checks.output", CheckOutputParams{}, CheckOutput{}),
+
+	watch("team.tree", Empty{}, TeamState{}),
+	owner("team.results", IDParams{}, ResultList{}),
+	owner("team.roles.list", Empty{}, RoleList{}),
+	owner("team.roles.save", AgentRole{}, RoleList{}),
+	owner("team.roles.delete", IDParams{}, RoleList{}),
+	owner("team.approveSpawn", ApproveSpawnParams{}, Empty{}),
+	owner("team.setSpawnAsk", SpawnAskParams{}, Project{}),
+
+	watch("usage.get", Empty{}, Usage{}),
+	owner("usage.setStatusLine", UsageSetParams{}, Usage{}),
+
+	watch("devices.list", Empty{}, DeviceList{}),
+	owner("devices.rename", RenameParams{}, Empty{}),
+	owner("devices.setRole", SetRoleParams{}, Empty{}),
+	owner("devices.revoke", IDParams{}, RevokeResult{}),
+	owner("devices.startPairing", StartPairingParams{}, PairingLink{}),
+	owner("devices.verify", VerifyParams{}, Empty{}),
+	owner("devices.keys", IDParams{}, DeviceKeys{}),
+	owner("devices.grantChallenge", GrantChallengeParams{}, GrantChallenge{}),
+	owner("devices.audit", AuditParams{}, AuditList{}),
+	owner("devices.auditDownload", Empty{}, StreamResult{}),
+
+	watch("push.status", Empty{}, PushStatus{}),
+	watch("push.subscribe", PushSubscribeParams{}, Empty{}),
+	watch("push.unsubscribe", Empty{}, Empty{}),
+	watch("push.set", PushSetParams{}, Empty{}),
+	watch("push.test", IDParams{}, Empty{}),
+
+	owner("remote.get", Empty{}, RemoteState{}),
+	owner("remote.set", RemoteSetParams{}, RemoteState{}),
+	owner("remote.retry", Empty{}, Empty{}),
+	owner("remote.emailPairing", EmailPairingParams{}, RemoteState{}),
+
+	owner("settings.get", Empty{}, Settings{}),
+	owner("settings.set", SettingsPatch{}, Settings{}),
+	owner("settings.setModel", ModelParams{}, Project{}),
+	owner("keys.list", Empty{}, KeyList{}),
+	owner("keys.set", KeySetParams{}, KeyList{}),
+	owner("keys.remove", KeyParams{}, KeyList{}),
+	owner("claude.status", Empty{}, ClaudeStatus{}),
+
+	owner("host.status", Empty{}, HostStatus{}),
+	owner("host.updateStatus", Empty{}, UpdateStatus{}),
+	owner("host.checkUpdate", Empty{}, UpdateStatus{}),
+	owner("host.install", InstallParams{}, UpdateStatus{}),
+	owner("host.restart", RestartParams{}, UpdateStatus{}),
+	owner("host.quit", Empty{}, Empty{}),
+	owner("host.logs", Empty{}, LogTail{}),
+	owner("host.logsDownload", Empty{}, StreamResult{}),
+}
+
+// Event describes one notification. Data is nil when its type is not defined
+// yet.
+type Event struct {
+	Name string
+	Data any
+}
+
+// Events is every notification the host sends. Terminal output and search
+// results are not events: they travel on streams.
+var Events = []Event{
+	{"session.changed", Session{}},
+	{"session.exited", SessionExited{}},
+	{"request.opened", PendingRequest{}},
+	{"request.changed", PendingRequest{}},
+	{"files.changed", FilesChanged{}},
+	{"vcs.changed", CheckoutParams{}},
+	{"lsp.status", LSPServer{}},
+	{"lsp.diagnostics", LSPFileDiagnostics{}},
+	{"check.changed", CheckRun{}},
+	{"team.changed", TeamState{}},
+	{"usage.changed", Usage{}},
+	{"device.changed", Device{}},
+	{"settings.changed", Settings{}},
+	{"host.notice", HostNotice{}},
+	{"host.update", UpdateStatus{}},
+}
+
+// Types are carried by no method or event, and clients still need them.
+var Types = []any{Request{}, Response{}, Notification{}, SearchHit{}, AuditEntry{}}
+
+// Enums lists the values of each string type, for the generated TypeScript.
+var Enums = []any{
+	[]Code{CodeUnauthorized, CodeForbidden, CodeConflict, CodeNotFound, CodeInvalid, CodeTooLarge, CodeGit, CodeClaude, CodeUnavailable, CodeInternal},
+	[]Role{RoleOwner, RoleWatch},
+	[]SessionState{StateStarting, StateWorking, StateWaiting, StateIdle, StateFinished, StateUnknown, StateExited},
+	[]WaitKind{WaitPermission, WaitQuestion, WaitPlan, WaitSpawn},
+	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeTimedOut, OutcomeUnused, OutcomeUnknown},
+	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
+	[]EntryKind{KindFile, KindDir, KindSymlink},
+	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
+	[]NoticeKind{NoticeOffline, NoticeDiskFull, NoticeUpdateReady},
+}

@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
+import { Button } from "../src/controls/Button.tsx";
+import { StripeButton } from "../src/controls/Buttons.tsx";
+import { Input } from "../src/controls/Field.tsx";
+import { Tab } from "../src/controls/Rows.tsx";
+
+test("a disabled button gives its reason", () => {
+  const html = render(h(Button, { disabledReason: "No project is open", children: "Start session" }));
+  assert.match(html, /disabled/);
+  assert.match(html, /title="No project is open"/);
+});
+
+test("a busy button is disabled and shows the busy label", () => {
+  const html = render(h(Button, { busyLabel: "Fetching...", children: "Fetch" }));
+  assert.match(html, /disabled/);
+  assert.match(html, />Fetching\.\.\.</);
+});
+
+test("an icon button is named", () => {
+  const html = render(h(StripeButton, { icon: "files", name: "Files", shortcut: "Alt+1" }));
+  assert.match(html, /aria-label="Files \(Alt\+1\)"/);
+});
+
+test("a field error is tied to its input", () => {
+  const html = render(h(Input, { label: "Branch", value: "main", error: "Taken" }));
+  const id = html.match(/aria-describedby="([^"]+)"/)?.[1];
+  assert.ok(id);
+  assert.ok(html.includes(`id="${id}"`));
+  assert.match(html, /aria-invalid="true"/);
+});
+
+test("a waiting tab says so in words", () => {
+  const html = render(h(Tab, { title: "Move addresses", selected: false, waiting: true }));
+  assert.match(html, /tab-waiting/);
+  assert.ok(html.includes('<span class="tab-badge">waiting</span>'));
+});

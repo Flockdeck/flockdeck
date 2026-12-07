@@ -1,0 +1,94 @@
+.settings { display: flex; height: 100%; min-height: 0; background: var(--ed); }
+.settings-nav {
+  flex: 0 0 220px; display: flex; flex-direction: column; overflow: auto;
+  background: var(--bg); border-right: 1px solid var(--ln); padding: var(--s-8) 0;
+}
+.settings-nav button {
+  min-height: 28px; margin: 0 var(--s-8); padding: var(--s-4) var(--s-8); border: 0; border-radius: var(--r);
+  background: none; color: var(--tx); font: inherit; text-align: left;
+}
+.settings-nav button:hover { background: var(--hov); }
+.settings-nav button[aria-current="page"] { background: var(--sel); }
+.settings-body { flex: 1; min-width: 0; overflow: auto; padding: var(--s-16) var(--s-28) var(--s-28); }
+.settings-body > * { max-width: 900px; }
+.settings-body h2 { font-size: var(--fs-title); }
+.settings-body h3 { font-size: var(--fs-section); margin-top: var(--s-24); }
+.swatches { display: flex; gap: var(--s-4); }
+.swatch {
+  width: var(--target); height: var(--target); border: 3px solid var(--ed);
+  border-radius: 50%; background: var(--swatch);
+}
+.swatch[aria-pressed="true"] { outline: 2px solid var(--tx); }
+.settings-keys > div, .settings-keys dd { display: flex; align-items: center; gap: var(--s-12); }
+.settings-keys > div { justify-content: space-between; padding: var(--s-4) 0; border-bottom: 1px solid var(--ln); }
+.settings-keys dd { margin: 0; }
+.settings-keys kbd { font-family: var(--mono); }
+.settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-8); margin: var(--s-8) 0; }
+.settings-body a:not(.btn) { color: var(--lk); }
+.settings-body a.btn { color: var(--tx); text-decoration: none; }
+.settings-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-12); }
+.settings-stack > .actions, .settings-stack > .table { align-self: stretch; }
+.log-tail, .log-view pre {
+  font-family: var(--mono); font-size: var(--fs-code); line-height: var(--lh-code);
+  overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.log-view { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--ed); }
+.log-view pre { flex: 1; margin: 0; padding: var(--s-8) var(--s-12); }
+.log-head { display: flex; align-items: center; justify-content: space-between; padding: var(--s-4) var(--s-12); }
+
+.settings-rows .settings-keys { margin: 0; }
+.settings-rows .settings-keys > div { min-height: 40px; font-weight: 700; }
+.settings-rows .settings-keys dd { font-weight: 400; }
+.settings-rows .settings-keys kbd { padding: 0 var(--s-6); border: 1px solid var(--ln); border-radius: var(--r-badge); font-size: var(--fs-2); }
+.settings-rows > p { font-size: var(--fs-label); }
+
+.settings-body:has(> .devices) > h2,
+.settings-body:has(> .audit-bar) > h2 {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.settings-body > .devices { display: flex; flex-direction: column; gap: var(--s-8); max-height: none; }
+.settings-body .devices th, .audit th { color: var(--mu); }
+.devices-actions { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.audit-bar { display: flex; gap: var(--s-8); margin-bottom: var(--s-8); }
+.audit-bar input { width: 180px; }
+
+/* Section 3: under 1100, or in a narrow group, the nav is a select. */
+.settings-wrap { display: flex; flex: 1; min-height: 0; container-type: inline-size; }
+.settings { flex: 1; min-width: 0; }
+.settings-pick { display: none; margin: var(--s-8) var(--s-12) 0; }
+@container (max-width: 640px) {
+  .settings { flex-direction: column; }
+  .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
+  .settings-nav { display: none; }
+  .settings-body { padding: var(--s-12); }
+}
+@media (max-width: 1099px) {
+  .settings { flex-direction: column; }
+  .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
+  .settings-nav { display: none; }
+}
+
+.settings-body > h3:first-of-type, .settings-stack > h3:first-of-type { margin-top: 0; }
+/* A setting is a row: its name on the left, its control on the right. */
+.settings-body .setting-row,
+.settings-body .field,
+.settings-body .switch {
+  display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+  gap: var(--s-12); width: 100%; min-height: 39px; padding: var(--s-4) 0; border-bottom: 1px solid var(--ln);
+}
+.settings-body .switch { flex-direction: row-reverse; }
+.settings-body .field-label { font-size: inherit; font-weight: 700; }
+.settings-body .field .input { width: auto; min-width: 110px; }
+.settings-body .field input.input { min-width: 220px; }
+.setting-name { display: flex; flex-direction: column; align-items: flex-start; }
+.setting-name > .muted { font-size: var(--fs-label); }
+.setting-control { display: flex; align-items: center; gap: var(--s-8); }
+.settings-body .settings-stack { gap: 0; align-items: stretch; }
+.settings-body .settings-stack .actions { margin-block: var(--s-8); }
+
+/* The push table's cells hold bare switches, not setting rows. */
+.settings-body .push-devices { width: 100%; border-collapse: collapse; text-align: left; }
+.settings-body .push-devices th { color: var(--mu); }
+.settings-body .push-devices :is(th, td) { padding: var(--s-4) 0; border-bottom: 1px solid var(--ln); }
+.settings-body .push-devices .switch { width: auto; min-height: 0; padding: 0; border: 0; flex-direction: row; }
+.settings-body .switch { font-weight: 700; }

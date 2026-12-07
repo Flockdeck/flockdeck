@@ -1,0 +1,420 @@
+// Package claude runs Claude Code sessions: it starts the CLI in a terminal
+// with a generated --settings file, receives the hook events that say what it
+// is doing, and keeps the list of sessions. It never edits the user's or a
+// project's settings.
+package claude
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/store"
+)
+
+// Terminal is the process a session runs in.
+type Terminal interface {
+	ID() string
+	PID() int
+	Done() <-chan struct{}
+	ExitCode() int
+	Close() error
+}
+
+// Terminals starts terminals.
+type Terminals interface {
+	Start(term.Spec) (Terminal, error)
+}
+
+type hostTerminals struct{ m *term.Manager }
+
+func (h hostTerminals) Start(s term.Spec) (Terminal, error) {
+	t, err := h.m.Start(s)
+	if err != nil {
+		return nil, err
+	}
+	return hostTerm{t}, nil
+}
+
+// hostTerm is a host terminal whose output a session reads.
+type hostTerm struct{ *term.Term }
+
+func (h hostTerm) Output() OutputReader { return h.Attach() }
+
+// Hosted is the host's terminal manager as Terminals.
+func Hosted(m *term.Manager) Terminals { return hostTerminals{m} }
+
+// Projects is what sessions need of the project list.
+type Projects interface {
+	Get(id string) (proto.Project, error)
+	Checkout(proto.CheckoutParams) (string, error)
+}
+
+// Options configures a Manager.
+type Options struct {
+	StateDir  string
+	Projects  Projects
+	Terminals Terminals
+	// Self is the program hooks run, and Endpoint where they post to.
+	Self     string
+	Endpoint string
+	// Broadcast tells clients of an event. It must not block.
+	Broadcast func(event string, data any)
+	Log       *log.Logger
+	// Program is the claude to run; empty means the one on PATH.
+	Program string
+	// Keys gives the API key variables of a project's sessions. It may be nil.
+	Keys func(projectID string) []string
+	// Team gives roles and is told of sessions. It may be nil.
+	Team Team
+	// Status takes the figures of sessions' status lines. It may be nil.
+	Status StatusSink
+}
+
+// Team is what sessions need of roles and helpers.
+type Team interface {
+	Role(id string) (proto.AgentRole, bool)
+	// Event is called with the manager locked and must not call back into it.
+	Event(s proto.Session, final string)
+	Handover(sessionID string) string
+}
+
+type session struct {
+	proto.Session
+	term Terminal
+	// agents are the subagents running, by id; shells is the background count
+	// of the last Stop, which covers what the events do not.
+	agents  map[string]bool
+	shells  int
+	stopped bool   // the last turn event was a stop
+	named   bool   // the name was chosen or taken from a prompt
+	busy    bool   // being restarted or ended
+	cards   bool   // this launch holds permission requests for devices
+	final   string // the answer the last stop reported
+	asking  int    // spawns of it the user is being asked about
+	deskRan bool   // the screen showed a permission answered at the desk
+}
+
+// Manager holds the sessions.
+type Manager struct {
+	o         Options
+	hookToken string
+	version   versionCache
+
+	mu       sync.Mutex
+	sessions []*session
+	stats    sampler
+	requests []*request // oldest first; memory only
+
+	goos  string
+	hold  time.Duration
+	quiet time.Duration
+	going time.Duration
+}
+
+// New returns a manager holding the sessions the last run saved, each in state
+// "unknown" and with no process.
+func New(o Options) (*Manager, error) {
+	if o.Log == nil {
+		o.Log = log.New(os.Stderr, "", log.LstdFlags)
+	}
+	if o.Broadcast == nil {
+		o.Broadcast = func(string, any) {}
+	}
+	m := &Manager{o: o, hookToken: randomHex(32), goos: defaultGOOS(), hold: holdFor, quiet: quietFor, going: goingFor}
+	b, err := os.ReadFile(m.savedPath())
+	if errors.Is(err, fs.ErrNotExist) {
+		return m, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var saved []proto.Session
+	if err := json.Unmarshal(b, &saved); err != nil {
+		return nil, errors.New("sessions.json is damaged: " + err.Error())
+	}
+	for _, s := range saved {
+		if !validID(s.ID) {
+			continue
+		}
+		s.State, s.StateSince = proto.StateUnknown, now()
+		if s.FilesTouched == nil {
+			s.FilesTouched = []string{}
+		}
+		m.sessions = append(m.sessions, &session{Session: s, named: true})
+	}
+	return m, nil
+}
+
+func (m *Manager) savedPath() string { return filepath.Join(m.o.StateDir, "sessions.json") }
+
+// save writes what outlives the host. The caller holds m.mu.
+func (m *Manager) save() {
+	list := make([]proto.Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		x := s.Session
+		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
+		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
+		list = append(list, x)
+	}
+	b, err := json.MarshalIndent(list, "", "  ")
+	if err == nil {
+		err = store.WriteAtomic(m.savedPath(), b)
+	}
+	if err != nil {
+		m.o.Log.Printf("claude: saving sessions: %v", err)
+	}
+}
+
+func now() string { return time.Now().UTC().Format(time.RFC3339) }
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+// newID returns a version 4 UUID, which --session-id requires.
+func newID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// validID keeps an id safe as part of a file name and as an argument.
+func validID(id string) bool {
+	if id == "" || len(id) > 64 || id[0] == '-' {
+		return false
+	}
+	return strings.IndexFunc(id, func(r rune) bool {
+		return !(r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
+	}) < 0
+}
+
+// view is a copy of a session safe to hand out. The caller holds m.mu.
+func (s *session) view() proto.Session {
+	x := s.Session
+	x.FilesTouched = slices.Clone(x.FilesTouched)
+	return x
+}
+
+func (m *Manager) changed(s *session) { m.o.Broadcast("session.changed", s.view()) }
+
+func (s *session) setState(state proto.SessionState) {
+	if s.State != state {
+		s.State, s.StateSince = state, now()
+	}
+	if state != proto.StateWaiting {
+		s.WaitingFor = ""
+	}
+}
+
+func (m *Manager) find(id string) (*session, error) {
+	for _, s := range m.sessions {
+		if s.ID == id {
+			return s, nil
+		}
+	}
+	return nil, api.Errorf(proto.CodeNotFound, "that session is gone")
+}
+
+// tell passes a session's state to the team. The caller holds m.mu.
+func (m *Manager) tell(s *session) {
+	if m.o.Team != nil {
+		m.o.Team.Event(s.view(), s.final)
+	}
+}
+
+// Token is what a session's processes present to the host's loopback
+// endpoints.
+func (m *Manager) Token() string { return m.hookToken }
+
+// Caller is the running session a launch belongs to.
+func (m *Manager) Caller(sessionID, launchID string) (proto.Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(sessionID)
+	if err != nil || launchID == "" || s.LaunchID != launchID || s.State == proto.StateExited {
+		return proto.Session{}, api.Errorf(proto.CodeForbidden, "no such session")
+	}
+	return s.view(), nil
+}
+
+// List returns the sessions in the order they were started.
+func (m *Manager) List() []proto.Session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]proto.Session, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		out = append(out, s.view())
+	}
+	return out
+}
+
+// RunningIn says whether a session's process is running in a folder or under it.
+func (m *Manager) RunningIn(dir string) bool {
+	return slices.ContainsFunc(m.List(), func(s proto.Session) bool {
+		rel, err := filepath.Rel(dir, s.Checkout)
+		return s.PID != 0 && s.State != proto.StateExited && err == nil && filepath.IsLocal(rel)
+	})
+}
+
+const maxName = 60
+
+func shorten(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	line = strings.TrimSpace(line)
+	if utf8.RuneCountInString(line) > maxName {
+		line = string([]rune(line)[:maxName])
+	}
+	return line
+}
+
+// Rename changes a session's name.
+func (m *Manager) Rename(id, name string) (proto.Session, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || name != shorten(name) {
+		return proto.Session{}, api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line", maxName)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	s.Name, s.named = name, true
+	m.save()
+	m.changed(s)
+	return s.view(), nil
+}
+
+// claim marks a session as being worked on, so two restarts cannot both start
+// a process for it.
+func (m *Manager) claim(id string) (*session, Terminal, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if s.busy {
+		return nil, nil, api.Errorf(proto.CodeConflict, "that session is already being restarted or ended")
+	}
+	s.busy = true
+	return s, s.term, nil
+}
+
+// End stops a session's process and takes it off the list. The conversation
+// stays and can be resumed.
+func (m *Manager) End(id string) error {
+	s, t, err := m.claim(id)
+	if err != nil {
+		return err
+	}
+	code := -1
+	if t != nil {
+		_ = t.Close()
+		code = t.ExitCode()
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.closeRequests(s.ID, proto.OutcomeExpired)
+	m.sessions = slices.DeleteFunc(m.sessions, func(x *session) bool { return x == s })
+	m.removeSettings(s.ID)
+	m.save()
+	m.o.Broadcast("session.exited", proto.SessionExited{ID: id, ExitCode: code, Ended: true})
+	return nil
+}
+
+// watch records the end of a session's process, unless the session has since
+// been given another.
+func (m *Manager) watch(s *session, t Terminal) {
+	<-t.Done()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.term != t || s.busy || !slices.Contains(m.sessions, s) {
+		return
+	}
+	code := t.ExitCode()
+	m.closeRequests(s.ID, proto.OutcomeExpired)
+	s.setState(proto.StateExited)
+	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
+	s.agents, s.shells = nil, 0
+	m.tell(s)
+	m.changed(s)
+	m.o.Broadcast("session.exited", proto.SessionExited{ID: s.ID, ExitCode: code})
+}
+
+// Register adds the session and request methods to srv.
+func Register(srv *api.Server, m *Manager) {
+	registerRequests(srv, m)
+	srv.Handle("claude.status", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.ClaudeStatus, error) {
+		return m.Account(ctx), nil
+	}))
+	if projects, ok := m.o.Projects.(interface {
+		SetModel(id, model string) (proto.Project, error)
+	}); ok {
+		srv.Handle("settings.setModel", api.Func(func(_ context.Context, _ *api.Conn, p proto.ModelParams) (proto.Project, error) {
+			if err := m.CheckModel(p.Model); err != nil {
+				return proto.Project{}, err
+			}
+			return projects.SetModel(p.ProjectID, p.Model)
+		}))
+	}
+	srv.Handle("sessions.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.SessionList, error) {
+		return proto.SessionList{Sessions: m.List()}, nil
+	}))
+	srv.Handle("sessions.start", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionStartParams) (proto.Session, error) {
+		return m.Start(ctx, p)
+	}))
+	srv.Handle("sessions.preview", api.Func(func(_ context.Context, _ *api.Conn, p proto.SessionStartParams) (proto.SessionPreview, error) {
+		return m.Preview(p)
+	}))
+	srv.Handle("sessions.resume", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SessionResumeParams) (proto.Session, error) {
+		return m.Resume(ctx, p)
+	}))
+	srv.Handle("sessions.restart", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.Session, error) {
+		return m.Restart(ctx, p.ID)
+	}))
+	srv.Handle("sessions.rename", api.Func(func(_ context.Context, _ *api.Conn, p proto.RenameParams) (proto.Session, error) {
+		return m.Rename(p.ID, p.Name)
+	}))
+	srv.Handle("sessions.end", api.Func(func(_ context.Context, _ *api.Conn, p proto.IDParams) (proto.Empty, error) {
+		return proto.Empty{}, m.End(p.ID)
+	}))
+	srv.Handle("sessions.listEarlier", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.EarlierList, error) {
+		return m.Earlier(p.ProjectID)
+	}))
+	srv.Handle("sessions.stats", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.SessionStatsList, error) {
+		return m.Stats(), nil
+	}))
+	srv.Handle("sessions.attachImage", api.Func(func(ctx context.Context, c *api.Conn, p proto.AttachImageParams) (proto.AttachImageResult, error) {
+		path, err := m.imagePath(p)
+		if err != nil {
+			return proto.AttachImageResult{}, err
+		}
+		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, path, p.Size) })
+		return proto.AttachImageResult{Stream: id, Path: path}, err
+	}))
+}

@@ -1,0 +1,46 @@
+/* There are no transitions or animations anywhere. */
+* {
+  box-sizing: border-box;
+  font-variant-ligatures: none;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--tx);
+  font: 400 var(--fs-body) / var(--lh-body) var(--ui);
+}
+code,
+pre,
+kbd {
+  font-family: var(--mono);
+  font-size: var(--fs-code);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--bl);
+  outline-offset: 1px;
+}
+/* White on blue and selected fills, dark on yellow. */
+.row.is-selected:focus-visible,
+.seg [aria-pressed="true"]:focus-visible,
+.stripe[aria-pressed="true"]:focus-visible {
+  outline-color: #ffffff;
+}
+.card-waiting :focus-visible {
+  outline-color: var(--on-y);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

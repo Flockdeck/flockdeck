@@ -1,0 +1,181 @@
+// CodeMirror, kept in step with a buffer. The buffer is the truth: the editor
+// writes to it as the user types, and is replaced only when the buffer's text
+// was changed from outside it.
+import { useEffect, useRef } from "preact/hooks";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { HighlightStyle, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { search, searchKeymap } from "@codemirror/search";
+import { tags } from "@lezer/highlight";
+import { javascript } from "@codemirror/lang-javascript";
+import { go } from "@codemirror/lang-go";
+import { json } from "@codemirror/lang-json";
+import { css } from "@codemirror/lang-css";
+import { html } from "@codemirror/lang-html";
+import { markdown } from "@codemirror/lang-markdown";
+import { python } from "@codemirror/lang-python";
+import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
+import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
+import { indentOf } from "./indent.ts";
+import { changedField, setChanged } from "./changed.ts";
+
+export function language(path: string): Extension {
+  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
+  if (["js", "mjs", "cjs"].includes(ext)) return javascript();
+  if (ext === "jsx") return javascript({ jsx: true });
+  if (["ts", "mts", "cts"].includes(ext)) return javascript({ typescript: true });
+  if (ext === "tsx") return javascript({ typescript: true, jsx: true });
+  if (ext === "go") return go();
+  if (ext === "json") return json();
+  if (ext === "css") return css();
+  if (ext === "html" || ext === "htm") return html();
+  if (ext === "md" || ext === "markdown") return markdown();
+  if (ext === "py") return python();
+  return [];
+}
+
+const highlight = HighlightStyle.define([
+  { tag: [tags.keyword, tags.modifier], color: "#ffffff", fontWeight: "700" },
+  { tag: [tags.string, tags.regexp], color: "var(--str)" },
+  { tag: [tags.comment], color: "var(--com)" },
+  { tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.number, tags.link], color: "var(--lk)" },
+]);
+
+const theme = EditorView.theme(
+  {
+    // Before the active line, which draws over it.
+    ".cm-changed": { backgroundColor: "var(--add)", boxShadow: "inset 3px 0 0 var(--bl)" },
+    "&": { height: "100%", backgroundColor: "var(--ed)", color: "var(--code)", fontSize: "var(--fs-code)" },
+    ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "var(--lh-code)" },
+    ".cm-gutters": { backgroundColor: "var(--ed)", color: "var(--mu)", border: "none" },
+    ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--cur)" },
+    ".cm-cursor": { borderLeftColor: "var(--tx)" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--sel)" },
+    ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
+  },
+  { dark: true },
+);
+
+export const look: Extension = [theme, syntaxHighlighting(highlight)];
+
+// The state of a file's editor is kept while its tab is open, so undo and the
+// cursor survive switching tabs. The listener is looked up through a box, so a
+// kept state reports to whichever component shows it now.
+interface Box {
+  current: CodeEditorProps;
+}
+const kept = new Map<string, { state: EditorState; box: Box }>();
+export const forgetEditor = (id: string) => void kept.delete(id);
+
+export interface CodeEditorProps {
+  id: string;
+  path: string;
+  text: string;
+  revision: number;
+  readOnly: boolean;
+  line?: number | undefined;
+  col?: number | undefined;
+  /** Errors and answers from a language server, for a file one reads. */
+  diagnostics?: LSPDiagnostic[] | undefined;
+  /** Lines that differ from the last commit. */
+  changed?: readonly number[] | undefined;
+  intelligence?: Intelligence | undefined;
+  /** The function or type the cursor is in. */
+  onSymbol?: (name: string) => void;
+  onChange: (text: string) => void;
+  onCursor: (line: number, col: number) => void;
+}
+
+const writable = new Compartment();
+const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
+
+function create(box: Box): EditorState {
+  const p = box.current;
+  return EditorState.create({
+    doc: p.text,
+    extensions: [
+      // Keep the file's line endings.
+      EditorState.lineSeparator.of(p.text.includes("\r\n") ? "\r\n" : "\n"),
+      lineNumbers(),
+      changedField,
+      highlightActiveLine(),
+      highlightActiveLineGutter(),
+      drawSelection(),
+      history(),
+      indentOnInput(),
+      bracketMatching(),
+      search({ top: true }),
+      indentUnit.of(indentOf(p.text)),
+      EditorState.tabSize.of(4),
+      keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+      language(p.path),
+      intelligence(() => box.current.intelligence),
+      look,
+      EditorView.contentAttributes.of({ "aria-label": p.path }),
+      writable.of(locked(p.readOnly)),
+      EditorView.updateListener.of((u) => {
+        if (u.docChanged) box.current.onChange(u.state.sliceDoc());
+        if (u.selectionSet || u.docChanged || u.focusChanged) {
+          const head = u.state.selection.main.head;
+          const line = u.state.doc.lineAt(head);
+          box.current.onCursor(line.number, head - line.from + 1);
+          box.current.onSymbol?.(symbolAt(u.state, head));
+        }
+      }),
+    ],
+  });
+}
+
+export function CodeEditor(props: CodeEditorProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView>(undefined);
+  const latest = useRef<Box>({ current: props });
+  latest.current.current = props;
+
+  useEffect(() => {
+    const old = kept.get(props.id);
+    // A kept state is only good if it still holds the buffer's text.
+    const usable = old && old.state.sliceDoc() === props.text;
+    const box = usable ? old.box : latest.current;
+    box.current = props;
+    latest.current = box;
+    const v = new EditorView({ state: usable ? old.state : create(box), parent: host.current! });
+    view.current = v;
+    v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
+    return () => {
+      kept.set(props.id, { state: v.state, box });
+      v.destroy();
+    };
+  }, [props.id]);
+
+  useEffect(() => {
+    const v = view.current!;
+    if (v.state.sliceDoc() !== props.text) {
+      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
+    }
+  }, [props.revision]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: setDiagnostics.of(props.diagnostics ?? []) });
+  }, [props.id, props.diagnostics, props.revision]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: setChanged.of(props.changed ?? []) });
+  }, [props.id, props.changed, props.revision]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
+  }, [props.readOnly]);
+
+  useEffect(() => {
+    const v = view.current!;
+    if (!props.line) return;
+    const line = v.state.doc.line(Math.min(Math.max(1, props.line), v.state.doc.lines));
+    const at = Math.min(line.from + Math.max(0, (props.col ?? 1) - 1), line.to);
+    v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+    v.focus();
+  }, [props.id, props.line, props.col]);
+
+  return <div class="editor" ref={host} />;
+}

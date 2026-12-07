@@ -1,0 +1,216 @@
+// The text of every open file, and the rules that stop unsaved text being lost:
+// a save names the version that was read, and a change on disk never replaces
+// text the user has changed without being asked.
+import { createStore, type Store } from "../app/store.ts";
+import { HostError, readAll, writeAll, type Transport } from "../net/transport.ts";
+import { utf8 } from "../net/frames.ts";
+
+export interface FileRef {
+  projectId: string;
+  checkout: string;
+  path: string;
+}
+
+export interface Disk {
+  /** undefined when the file was deleted. */
+  text: string | undefined;
+  version: string;
+  /** Set when the file is there but cannot be shown, and says why. */
+  why?: string;
+}
+
+export interface Buffer {
+  ref: FileRef;
+  status: "loading" | "ready" | "binary" | "tooLarge" | "error";
+  error?: string;
+  /** What is in the editor. */
+  text: string;
+  /** What was last read from or written to disk. */
+  saved: string;
+  version: string;
+  /** Set while the disk holds something the user has not chosen about. */
+  disk?: Disk;
+  saving: boolean;
+  saveError?: string;
+  /** Counts replacements of text from outside the editor. */
+  revision: number;
+}
+
+export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
+export const isDirty = (b: Buffer) => b.status === "ready" && b.text !== b.saved;
+
+const params = (r: FileRef) => ({ projectId: r.projectId, checkout: r.checkout, path: r.path });
+
+type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" };
+
+export class Buffers {
+  readonly store: Store<{ all: Record<string, Buffer> }> = createStore({ all: {} });
+  #transport: Transport;
+
+  constructor(transport: Transport) {
+    this.#transport = transport;
+  }
+
+  get(key: string): Buffer | undefined {
+    return this.store.get().all[key];
+  }
+
+  dirty(): Buffer[] {
+    return Object.values(this.store.get().all).filter(isDirty);
+  }
+
+  #patch(key: string, patch: Partial<Buffer>): void {
+    const b = this.get(key);
+    if (b) this.store.set((s) => ({ all: { ...s.all, [key]: { ...b, ...patch } } }));
+  }
+
+  async #read(ref: FileRef): Promise<Read> {
+    try {
+      const r = await this.#transport.call("files.read", params(ref));
+      const bytes = await readAll(this.#transport.stream(r.stream));
+      if (bytes.includes(0)) return { kind: "binary", version: r.version };
+      try {
+        // ignoreBOM keeps a byte order mark, so saving does not strip it.
+        return { kind: "text", version: r.version, text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
+      } catch {
+        return { kind: "binary", version: r.version };
+      }
+    } catch (e) {
+      if (e instanceof HostError && e.code === "not_found") return { kind: "gone" };
+      throw e;
+    }
+  }
+
+  /** Reads a file that is not held yet. A held one is left as it is. */
+  async open(ref: FileRef): Promise<void> {
+    const key = fileKey(ref);
+    const held = this.get(key);
+    if (held && held.status !== "error") return;
+    const blank: Buffer = { ref, status: "loading", text: "", saved: "", version: "", saving: false, revision: 0 };
+    this.store.set((s) => ({ all: { ...s.all, [key]: blank } }));
+    try {
+      const r = await this.#read(ref);
+      if (r.kind === "text") this.#patch(key, { status: "ready", text: r.text, saved: r.text, version: r.version });
+      else if (r.kind === "binary") this.#patch(key, { status: "binary" });
+      else this.#patch(key, { status: "error", error: `${ref.path} is gone` });
+    } catch (e) {
+      const err = e as HostError;
+      this.#patch(key, err.code === "too_large" ? { status: "tooLarge" } : { status: "error", error: err.message });
+    }
+  }
+
+  edit(key: string, text: string): void {
+    if (this.get(key)?.status === "ready") this.#patch(key, { text });
+  }
+
+  /** Replaces the text from outside the editor, leaving it unsaved. */
+  replace(key: string, text: string): void {
+    const b = this.get(key);
+    if (b?.status === "ready") this.#patch(key, { text, revision: b.revision + 1 });
+  }
+
+  forget(key: string): void {
+    this.store.set((s) => {
+      const all = { ...s.all };
+      delete all[key];
+      return { all };
+    });
+  }
+
+  /** Saves, unless the disk has moved. Returns whether the text is on disk. */
+  async save(key: string): Promise<boolean> {
+    const b = this.get(key);
+    if (!b || b.status !== "ready" || b.saving || b.disk) return false;
+    if (!isDirty(b)) return true;
+    return this.#write(key, b.text, b.version);
+  }
+
+  async #write(key: string, text: string, expectedVersion: string): Promise<boolean> {
+    const ref = this.get(key)!.ref;
+    this.#patch(key, { saving: true, saveError: undefined });
+    try {
+      const body = utf8(text);
+      const w = await this.#transport.call("files.write", { ...params(ref), expectedVersion, size: body.length });
+      await writeAll(this.#transport.stream(w.stream), body);
+      // The write does not return the new version, so read it back. If the
+      // disk has moved again already, that is a change on disk like any other.
+      const now = await this.#read(ref);
+      if (now.kind === "text" && now.text === text) {
+        this.#patch(key, { saved: text, version: now.version, disk: undefined, saving: false });
+      } else {
+        this.#patch(key, { saved: text, saving: false });
+        await this.changedOnDisk(key);
+      }
+      return true;
+    } catch (e) {
+      const err = e as HostError;
+      this.#patch(key, { saving: false });
+      if (err.code === "conflict") await this.changedOnDisk(key);
+      // A conflict that left nothing to choose about still has to be said.
+      if (err.code !== "conflict" || !this.get(key)?.disk) this.#patch(key, { saveError: err.message });
+      return false;
+    }
+  }
+
+  /** Looks at the disk again after it may have changed. */
+  async changedOnDisk(key: string): Promise<void> {
+    const before = this.get(key);
+    if (!before || before.status !== "ready" || before.saving) return;
+    let r: Read;
+    try {
+      r = await this.#read(before.ref);
+    } catch (e) {
+      const err = e as HostError;
+      // Anything else is passing: the next change or the next save reports it.
+      if (err.code !== "too_large" && err.code !== "invalid") return;
+      const now = this.get(key);
+      if (!now || now.saving) return;
+      if (isDirty(now)) return this.#patch(key, { disk: { text: undefined, version: "", why: err.message } });
+      return this.#patch(key, err.code === "too_large" ? { status: "tooLarge", disk: undefined } : { status: "error", error: err.message, disk: undefined });
+    }
+    const b = this.get(key); // the user may have typed while it was read
+    if (!b || b.saving) return;
+    if (r.kind === "binary") {
+      if (!isDirty(b)) return this.#patch(key, { status: "binary", disk: undefined });
+      if (r.version === b.version) return this.#patch(key, { disk: undefined });
+      return this.#patch(key, { disk: { text: undefined, version: r.version, why: "It is no longer a text file." } });
+    }
+    const text = r.kind === "text" ? r.text : undefined;
+    const version = r.kind === "text" ? r.version : "";
+    if (version === b.version) return this.#patch(key, { disk: undefined });
+    if (text === b.text) return this.#patch(key, { saved: b.text, version, disk: undefined });
+    if (!isDirty(b) && text !== undefined) {
+      return this.#patch(key, { text, saved: text, version, disk: undefined, revision: b.revision + 1 });
+    }
+    if (text === b.saved) return this.#patch(key, { version, disk: undefined });
+    this.#patch(key, { disk: { text, version } });
+  }
+
+  /** Saves over exactly the disk version the user was shown. */
+  async keepMine(key: string): Promise<boolean> {
+    const b = this.get(key);
+    // With no version of what is there, there is nothing to save over safely.
+    if (!b?.disk || (b.disk.why && !b.disk.version)) return false;
+    const { version } = b.disk;
+    this.#patch(key, { disk: undefined, version });
+    return this.#write(key, b.text, version);
+  }
+
+  /** Discards the user's text for what is on disk. */
+  takeTheirs(key: string): void {
+    const b = this.get(key);
+    if (!b?.disk) return;
+    const { text, version, why } = b.disk;
+    if (why) {
+      this.forget(key);
+      return void this.open(b.ref);
+    }
+    if (text === undefined) return this.forget(key);
+    this.#patch(key, { text, saved: text, version, disk: undefined, revision: b.revision + 1 });
+  }
+
+  /** The unsaved text of every changed file, for the clipboard. */
+  unsavedText(): string {
+    return this.dirty().map((b) => `==> ${b.ref.path} <==\n${b.text}`).join("\n\n");
+  }
+}

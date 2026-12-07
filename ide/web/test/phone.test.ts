@@ -1,0 +1,102 @@
+import { test } from "node:test";
+import { reason, usageLine } from "../src/phone/sessions/groups.ts";
+import { cardPositions } from "../src/phone/cards/model.ts";
+import { shortChoice } from "../src/phone/term/keys.ts";
+import assert from "node:assert/strict";
+import { createNav, tabs } from "../src/phone/app/nav.ts";
+import type { Session } from "../../proto/ts/proto.ts";
+import { roster } from "../src/phone/sessions/groups.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { counts, diffLines } from "../src/phone/review/diffLines.ts";
+import { startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
+import { keyData, keys, sayData } from "../src/phone/term/keys.ts";
+
+test("the phone has five tabs and starts on Sessions", () => {
+  assert.deepEqual([...tabs], ["sessions", "start", "review", "files", "more"]);
+  assert.deepEqual(createNav().get(), { tab: "sessions", screen: undefined });
+});
+
+const session = (id: string, state: Session["state"], extra: Partial<Session> = {}): Session => ({
+  id, conversationId: id, projectId: "p1", checkout: "/x", name: id, state, stateSince: "2026-12-01T10:00:00Z", background: 0,
+  startedBy: "user", launchId: "l", filesTouched: [], ...extra,
+});
+
+test("the roster puts waiting sessions first, then working, then idle", () => {
+  const groups = roster([session("a", "idle"), session("b", "working"), session("c", "waiting"), session("d", "exited", { projectId: "p2" })]);
+  assert.deepEqual(groups.map((g) => [g.title, g.sessions.map((s) => s.id)]), [["Needs you", ["c"]], ["Working", ["b"]], ["Idle", ["a", "d"]]]);
+  assert.deepEqual(roster([session("a", "idle"), session("d", "idle", { projectId: "p2" })], "p2").flatMap((g) => g.sessions.map((s) => s.id)), ["d"]);
+});
+
+test("the key row sends what a keyboard sends", () => {
+  assert.deepEqual(keys.map((k) => k.data), ["\x1b", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[D", "\x1b[C", "\r", "\x03"]);
+  assert.equal(keyData("\x1b[A", true), "\x1bOA");
+  assert.equal(keyData("\x1b[Z", true), "\x1b[Z");
+});
+
+test("said text is followed by Enter, and cannot end its own paste", () => {
+  assert.deepEqual(sayData("hi", false), ["hi", "\r"]);
+  assert.deepEqual(sayData("a\x1b[201~\nb", true), ["\x1b[200~a\rb\x1b[201~", "\r"]);
+});
+
+test("Start is held while a photo uploads", () => {
+  const ready = { readOnly: false, projectId: "p1", uploading: false, branchError: undefined };
+  assert.equal(startBlocked(ready), undefined);
+  assert.match(startBlocked({ ...ready, uploading: true })!, /upload/);
+  assert.ok(startBlocked({ ...ready, projectId: undefined }));
+  assert.equal(suggestBranch("The error on the checkout page is cut off!"), "the-error-on-the-checkout");
+});
+
+test("a diff is signed line by line and counted", () => {
+  const lines = diffLines("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-a\n+b\n+c\n");
+  assert.deepEqual(lines.map((l) => l.sign + l.text), ["@@@ -1 +1,2 @@", "−a", "+b", "+c"]);
+  assert.equal(counts(lines), "+2 −1");
+});
+
+test("the phone commits what is checked and keeps a rejected push", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(ok());
+  };
+  await until(() => typeof app.state.status === "object");
+  app.store.set({ commitMessage: "fix" });
+  await app.commit(host.changes.get(p.id)!);
+  assert.equal(app.state.commitMessage, "");
+  assert.deepEqual(host.calls.find((c) => c.method === "vcs.commit")!.params.paths, ["a.ts"]);
+  host.pushError = "fetch first";
+  assert.equal(await app.git("push"), false);
+  assert.match(app.state.pushRejected!, /fetch first/);
+  app.dispose();
+  app.transport.close();
+});
+
+test("a row's second line says what the spec says (p-list)", () => {
+  const s = (over: object) => ({ id: "a", state: "waiting", background: 0, stateSince: "", ...over }) as unknown as Parameters<typeof reason>[0];
+  const asked = [{ id: "r", sessionId: "a", outcome: "open", toolName: "Edit", toolInput: { file_path: "/home/me/x/submit.ts" } }] as unknown as Parameters<typeof reason>[2];
+  assert.equal(reason(s({ waitingFor: "permission", tool: "Edit" }), "orchard", asked), "wants to edit submit.ts");
+  assert.equal(reason(s({ waitingFor: "plan" }), "orchard"), "plan ready");
+  assert.equal(reason(s({ waitingFor: "spawn", tool: "mcp__flockdeck__spawn" }), "orchard"), "wants to start a helper");
+  assert.equal(reason(s({ state: "working", tool: "Bash", background: 2 }), "orchard"), "Bash, 2 in background");
+  assert.equal(reason(s({ state: "idle" }), "orchard"), "orchard");
+  assert.equal(usageLine({ statusLine: true, windows: [{ name: "seven_day", percent: 61 }], sessions: [{ id: "a", costUsd: 3.05 }] }), "Weekly limit 61%. Session cost ~$3.05.");
+  assert.equal(usageLine(undefined), "");
+});
+
+test("Claude's long choices are shortened for the buttons (p-keys)", () => {
+  assert.equal(shortChoice("2. Yes, allow all edits during this session (shift+tab)"), "2. Yes, all edits this session");
+  assert.equal(shortChoice("3. No, and tell Claude what to do differently (esc)"), "3. No (esc)");
+  assert.equal(shortChoice("1. Yes"), "1. Yes");
+});
+
+test("the card counter counts only the cards still open", () => {
+  const r = (id: string, outcome: string) => ({ id, outcome }) as never;
+  // Seen in the real Claude test: one confirmed, one open, and the open one said "2 of 2".
+  assert.deepEqual([...cardPositions([r("a", "confirmed"), r("b", "open")])], []);
+  assert.deepEqual([...cardPositions([r("a", "confirmed"), r("b", "open"), r("c", "open")])], [["b", "1 of 2 waiting"], ["c", "2 of 2"]]);
+  assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
+});

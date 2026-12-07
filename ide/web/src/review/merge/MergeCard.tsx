@@ -1,0 +1,97 @@
+// The merge card and its confirmation (d-review, x-merge, p-review). The host
+// says whether the branch may be merged, and merges only the commits shown.
+import { useContext, useState } from "preact/hooks";
+import { RemoteContext } from "../../devices/Remote.tsx";
+import { Button, Card, Placeholder } from "../../controls/index.ts";
+import { useApp, useAppState } from "../../app/ctx.ts";
+import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
+import { useMerge } from "../use.ts";
+import "../review.css";
+
+const short = (commit: string) => commit.slice(0, 7);
+
+export function MergeCard({ checkout }: { checkout: string }) {
+  const app = useApp();
+  const { projectId } = useAppState();
+  const { value: merge, error, setError, again: read } = useMerge(checkout);
+  const [done, setDone] = useState<string>();
+  const remote = useContext(RemoteContext);
+  const at = { projectId: projectId!, checkout };
+
+  // Merging is the Owner's.
+  if (app.watchOnly) return null;
+  if (!merge) return error ? <div class="field-error">{error}</div> : <Placeholder>Loading...</Placeholder>;
+  if (selfMerge(merge)) return null;
+  const warning = conflictWarning(merge);
+
+  const confirm = () => {
+    const shown = merge;
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Merge ${shown.branch} into ${shown.into}?`,
+        text: "",
+        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer"),
+        note: conflictWarning(shown) ? `${conflictWarning(shown)}. The conflicts are left in the project folder to resolve.` : undefined,
+        action: "Merge",
+        busy: "Merging...",
+        run: async () => {
+          let result;
+          try {
+            result = await app.transport.call("vcs.merge", { ...at, commit: shown.commit, intoCommit: shown.intoCommit });
+          } catch (e) {
+            // A refusal means what was shown is old: the dialog closes, so
+            // that merging is asked again about what is there now.
+            await read();
+            setError((e as Error).message);
+            return;
+          }
+          await read();
+          const conflict = result.conflicts?.[0];
+          if (conflict) {
+            setDone(`The merge has ${result.conflicts!.length} conflicting file(s). Resolve them in the project folder, then commit.`);
+            // The phone has no editor for it.
+            if (app.state.width !== "phone") {
+              app.setCheckout("");
+              app.open({ kind: "conflict", path: conflict.path, checkout: "" });
+            }
+          } else setDone(`Merged as ${short(result.commit!)}.`);
+        },
+      },
+    });
+  };
+
+  return (
+    <>
+      <Card>
+        <div class="merge-card">
+        <b>Merge into {merge.into || "HEAD"}</b>
+        {/* The desk has these in the Merge confirm tab. */}
+        {app.state.width === "phone" && (
+          <span class="muted">
+            Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
+          </span>
+        )}
+        {merge.blocked && <span>Blocked: {merge.blocked}</span>}
+        {warning && (
+          <span class="field-error" role="alert">
+            {warning}
+          </span>
+        )}
+        {done && <span role="status">{done}</span>}
+        {error && (
+          <span class="field-error" role="alert">
+            {error}
+          </span>
+        )}
+        <div class="actions">
+          <Button variant="primary" disabledReason={app.readOnly ? "Not available while read only" : merge.blocked} onClick={confirm}>
+            Approve merge
+          </Button>
+        </div>
+        {app.state.width === "phone" && <span class="muted">You are asked again at the moment of merging, with the exact commit shown.</span>}
+        </div>
+      </Card>
+    </>
+  );
+}

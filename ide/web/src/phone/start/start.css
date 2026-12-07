@@ -1,0 +1,45 @@
+.phone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+}
+.phone-actions > * {
+  flex: 1;
+}
+.phone-attachment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
+  padding-left: var(--s-12);
+  border: 1px solid var(--ln);
+  border-radius: var(--r-field);
+}
+.phone-attachment button {
+  flex: none;
+  min-width: var(--target-phone);
+  min-height: var(--target-phone);
+  border: 0;
+  background: none;
+}
+.phone-earlier {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-12);
+}
+.phone .seg {
+  align-self: flex-start;
+}
+.phone .seg button {
+  min-width: 80px;
+}
+.phone .switch,
+.phone .check {
+  min-height: var(--target-phone);
+  min-width: var(--target-phone);
+}
+.phone .output {
+  white-space: pre-wrap;
+  margin: 0;
+}

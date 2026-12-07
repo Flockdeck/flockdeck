@@ -1,0 +1,83 @@
+// The device list's rules, apart from how it is drawn.
+import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
+import { cleanName } from "../net/remote/text.ts";
+
+/** Names were chosen by whoever paired, so they are cleaned before showing. */
+export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name, "unnamed device");
+
+export function who(id: string, devices: readonly Device[]): string {
+  if (id === "shell") return "the shell";
+  const d = devices.find((x) => x.id === id);
+  return d ? deviceName(d) : "a removed device";
+}
+
+/** What revoking the target takes with it: all it added or verified, however far. */
+export function cascade(devices: readonly Device[], target: string): Device[] {
+  const gone = new Set([target]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const d of devices) {
+      if (!gone.has(d.id) && (gone.has(d.addedBy) || gone.has(d.verifiedBy ?? ""))) {
+        gone.add(d.id);
+        grew = true;
+      }
+    }
+  }
+  return devices.filter((d) => d.id !== target && gone.has(d.id));
+}
+
+/**
+ * What the lost-connection dialog says while it retries (section 4.8). quit is
+ * set when this window quit the host, which stopped every session with it.
+ */
+export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false): string {
+  const why = quit
+    ? `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
+    : refused
+      ? `${machine} refused this device. It may have been revoked.`
+      : "Your sessions are still running there.";
+  return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
+}
+
+interface Storage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+const dismissed = "flockdeck.notices.dismissed";
+
+/** Each client shows a notice until its own user dismisses it (section 6.5). */
+export function unseen(notices: readonly DeviceNotice[], storage: Storage): DeviceNotice[] {
+  const seen = new Set(read(storage));
+  return notices.filter((n) => !seen.has(n.id));
+}
+
+export function dismiss(id: string, storage: Storage): void {
+  storage.setItem(dismissed, JSON.stringify([...read(storage), id].slice(-500)));
+}
+
+function read(storage: Storage): string[] {
+  try {
+    const v: unknown = JSON.parse(storage.getItem(dismissed) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function noticeText(n: DeviceNotice, devices: readonly Device[]): string {
+  const name = cleanName(n.device, "unnamed device");
+  const by = who(n.by, devices);
+  if (n.kind === "pending") return `${name} paired and is waiting to be verified.`;
+  if (n.kind === "verified") return `${name} was verified by ${by}.`;
+  return `${name} was given a higher role by ${by}.`;
+}
+
+/**
+ * What a grant dialog allows. The passkey cannot be started until the codes are
+ * ticked, and nothing is granted without both (channel.md 6.4).
+ */
+export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: boolean; needsPasskey: boolean; hasProof: boolean }) {
+  const compared = !g.needsCode || (g.hasCode && g.ticked);
+  return { passkey: compared, grant: compared && (!g.needsPasskey || g.hasProof) };
+}

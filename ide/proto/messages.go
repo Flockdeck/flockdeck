@@ -1,0 +1,715 @@
+package proto
+
+// Params and results of the milestone 1a methods. Methods of later milestones
+// are named in methods.go and get their types with the task that builds them.
+
+// HelloParams is the first request on a connection.
+type HelloParams struct {
+	Major         int    `json:"major"`
+	Minor         int    `json:"minor"`
+	ClientVersion string `json:"clientVersion"`
+}
+
+// HelloResult tells the client what it is connected to.
+type HelloResult struct {
+	Major    int      `json:"major"`
+	Minor    int      `json:"minor"`
+	Version  string   `json:"version"`
+	Role     Role     `json:"role"`
+	Machine  string   `json:"machine"`
+	Features []string `json:"features"`
+}
+
+// IDParams names one project, session or terminal.
+type IDParams struct {
+	ID string `json:"id"`
+}
+
+// RenameParams renames a project or session.
+type RenameParams struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ProjectParams names a project.
+type ProjectParams struct {
+	ProjectID string `json:"projectId"`
+}
+
+// ProjectList is the open and remembered projects.
+type ProjectList struct {
+	Projects []Project `json:"projects"`
+}
+
+// ProjectOpenParams opens the folder at Path.
+type ProjectOpenParams struct {
+	Path string `json:"path"`
+}
+
+// CheckoutParams names a working tree.
+type CheckoutParams struct {
+	ProjectID string `json:"projectId"`
+	Checkout  string `json:"checkout,omitempty"` // empty means the project root
+}
+
+// PathParams names a path inside a checkout. Paths in the API are relative to
+// the checkout, use forward slashes and may not leave it.
+type PathParams struct {
+	CheckoutParams
+	Path string `json:"path"`
+}
+
+// EntryKind is what a directory entry is.
+type EntryKind string
+
+// Entry kinds.
+const (
+	KindFile    EntryKind = "file"
+	KindDir     EntryKind = "dir"
+	KindSymlink EntryKind = "symlink"
+)
+
+// Entry is one name in a directory.
+type Entry struct {
+	Name string    `json:"name"`
+	Kind EntryKind `json:"kind"`
+	Size int64     `json:"size"`
+}
+
+// TreeResult is one directory's entries. Truncated means the directory holds
+// more than are listed.
+type TreeResult struct {
+	Entries   []Entry `json:"entries"`
+	Truncated bool    `json:"truncated"`
+}
+
+// NamesResult is every file of a checkout that git does not ignore.
+type NamesResult struct {
+	Paths     []string `json:"paths"`
+	Truncated bool     `json:"truncated"`
+}
+
+// ReadResult announces a file whose bytes follow on Stream. Version is the
+// lowercase hex SHA-256 of the contents, so a client that saved a file knows
+// its new version.
+type ReadResult struct {
+	Stream  uint32 `json:"stream"`
+	Version string `json:"version"`
+	Size    int64  `json:"size"`
+}
+
+// WriteParams saves a file. ExpectedVersion is the version that was read, or
+// empty for a file that must not exist yet. The client sends Size bytes on the
+// stream the result names and closes it. The host then saves, and ends its own
+// direction with a close frame, or with a reset carrying the error.
+type WriteParams struct {
+	PathParams
+	ExpectedVersion string `json:"expectedVersion"`
+	Size            int64  `json:"size"`
+}
+
+// StreamResult names a stream the host opened.
+type StreamResult struct {
+	Stream uint32 `json:"stream"`
+}
+
+// CreateParams makes a file or folder.
+type CreateParams struct {
+	PathParams
+	Kind EntryKind `json:"kind"`
+}
+
+// MoveParams renames or moves a path within one checkout.
+type MoveParams struct {
+	PathParams
+	To string `json:"to"`
+}
+
+// SearchParams searches file contents. Results arrive on the returned stream as
+// one SearchHit of JSON per line; resetting the stream cancels the search.
+type SearchParams struct {
+	CheckoutParams
+	Query         string `json:"query"`
+	CaseSensitive bool   `json:"caseSensitive"`
+}
+
+// SearchHit is one matching line. Col is the 1-based column of the first match
+// in UTF-16 units. Text is the line, or the part of a long one around the match.
+type SearchHit struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col"`
+	Text string `json:"text"`
+}
+
+// TermOpenParams starts a shell terminal.
+type TermOpenParams struct {
+	CheckoutParams
+	Cols int `json:"cols"`
+	Rows int `json:"rows"`
+}
+
+// Terminal is a terminal the host holds. One PTY has one size.
+type Terminal struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Cols  int    `json:"cols"`
+	Rows  int    `json:"rows"`
+}
+
+// TermList is the shells of a project's checkouts, oldest first. A session's
+// terminal is not in it.
+type TermList struct {
+	Terminals []Terminal `json:"terminals"`
+}
+
+// TermAttachResult is a stream of a terminal's output, starting with up to
+// TermReplaySize bytes of what came before.
+type TermAttachResult struct {
+	Stream   uint32   `json:"stream"`
+	Terminal Terminal `json:"terminal"`
+	// Replay is how many of the stream's first bytes are that earlier output.
+	Replay int `json:"replay"`
+}
+
+// TermInputParams types into a terminal.
+type TermInputParams struct {
+	ID   string `json:"id"`
+	Data string `json:"data"`
+}
+
+// TermResizeParams sets a terminal's size.
+type TermResizeParams struct {
+	ID   string `json:"id"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
+}
+
+// SessionList is the sessions of the host.
+type SessionList struct {
+	Sessions []Session `json:"sessions"`
+}
+
+// SessionStartParams starts a Claude session. NewBranch, when set, creates a
+// worktree on that branch for it.
+type SessionStartParams struct {
+	CheckoutParams
+	Name           string   `json:"name,omitempty"`
+	Prompt         string   `json:"prompt,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	PermissionMode string   `json:"permissionMode,omitempty"`
+	NewBranch      string   `json:"newBranch,omitempty"`
+	RoleID         string   `json:"roleId,omitempty"`
+	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
+	Cols           int      `json:"cols"`
+	Rows           int      `json:"rows"`
+}
+
+// SessionPreview is the command line sessions.start would run for the same
+// params.
+type SessionPreview struct {
+	Command string `json:"command"`
+}
+
+// SessionStats is what one running session's process tree is using. CPUPercent
+// is the share of one core since the call before, absent on a first call.
+type SessionStats struct {
+	ID         string `json:"id"`
+	Processes  int    `json:"processes"`
+	Memory     int64  `json:"memory"` // resident bytes
+	CPUPercent *int   `json:"cpuPercent,omitempty"`
+}
+
+// SessionStatsList answers sessions.stats. A client asks every 2 seconds while
+// it shows the figures, and the host samples only when asked.
+type SessionStatsList struct {
+	Stats []SessionStats `json:"stats"`
+}
+
+// SessionResumeParams resumes an earlier conversation.
+type SessionResumeParams struct {
+	ProjectID      string `json:"projectId"`
+	ConversationID string `json:"conversationId"`
+	Cols           int    `json:"cols"`
+	Rows           int    `json:"rows"`
+}
+
+// EarlierConversation is a past Claude conversation of a project.
+type EarlierConversation struct {
+	ConversationID string `json:"conversationId"`
+	Title          string `json:"title"`
+	UpdatedAt      string `json:"updatedAt"`
+}
+
+// EarlierList answers sessions.listEarlier.
+type EarlierList struct {
+	Conversations []EarlierConversation `json:"conversations"`
+}
+
+// AttachImageParams uploads an image for a session, up to MaxImageSize. The
+// client sends the bytes on the returned stream and closes it.
+type AttachImageParams struct {
+	ProjectID string `json:"projectId"`
+	SessionID string `json:"sessionId,omitempty"` // empty before the session starts
+	Name      string `json:"name"`
+	Size      int64  `json:"size"`
+}
+
+// AttachImageResult is the upload stream and where the image will be.
+type AttachImageResult struct {
+	Stream uint32 `json:"stream"`
+	Path   string `json:"path"`
+}
+
+// Change is one changed path. Index and Worktree are the letters of git's
+// porcelain v2 status: "." is unchanged and "?" untracked.
+type Change struct {
+	Path     string `json:"path"`
+	From     string `json:"from,omitempty"` // earlier path of a rename
+	Index    string `json:"index"`
+	Worktree string `json:"worktree"`
+	Conflict bool   `json:"conflict"`
+}
+
+// StatusResult is a working tree's state.
+type StatusResult struct {
+	Checkout Checkout `json:"checkout"`
+	Head     string   `json:"head"` // commit id, empty before the first commit
+	Changes  []Change `json:"changes"`
+	Merging  bool     `json:"merging,omitempty"` // a merge is under way
+	// MergeMessage is the message git prepared for the merge under way.
+	MergeMessage string `json:"mergeMessage,omitempty"`
+}
+
+// DiffParams asks for the diff of one path: HEAD to the working tree, or with
+// Staged, HEAD to the index.
+type DiffParams struct {
+	PathParams
+	Staged bool `json:"staged"`
+}
+
+// DiffResult is a unified diff.
+type DiffResult struct {
+	Diff      string `json:"diff"`
+	Binary    bool   `json:"binary"`
+	Truncated bool   `json:"truncated"`
+}
+
+// PathsParams stages or reverts paths.
+type PathsParams struct {
+	CheckoutParams
+	Paths []string `json:"paths"`
+}
+
+// PushParams pushes the checkout's branch. Confirm repeats the detail of the
+// conflict a push was refused with, to push all the same.
+type PushParams struct {
+	CheckoutParams
+	Confirm string `json:"confirm,omitempty"`
+}
+
+// CommitParams commits Paths. ExpectedHead is the HEAD that was shown; a moved
+// head is a conflict.
+type CommitParams struct {
+	PathsParams
+	Message      string `json:"message"`
+	ExpectedHead string `json:"expectedHead,omitempty"`
+}
+
+// CommitResult is the new commit.
+type CommitResult struct {
+	Commit string `json:"commit"`
+}
+
+// GitOutput is what git printed for a fetch, pull or push.
+type GitOutput struct {
+	Output string `json:"output"`
+}
+
+// BranchList is a project's local branches.
+type BranchList struct {
+	Current  string   `json:"current"`
+	Branches []string `json:"branches"`
+}
+
+// SessionExited is the data of session.exited.
+type SessionExited struct {
+	ID       string `json:"id"`
+	ExitCode int    `json:"exitCode"`
+	Ended    bool   `json:"ended,omitempty"` // somebody ended it; no failure
+}
+
+// FilesChanged is the data of files.changed.
+type FilesChanged struct {
+	CheckoutParams
+	Paths []string `json:"paths"`
+}
+
+// HostNotice is the data of host.notice.
+type HostNotice struct {
+	Kind    NoticeKind `json:"kind"`
+	Message string     `json:"message"`
+}
+
+// The message of an offline notice. An empty one says it is over.
+const (
+	RelayUnreachable = "unreachable"
+	RelayRefused     = "refused"
+)
+
+// NoticeKind is what a host notice is about.
+type NoticeKind string
+
+// Host notices.
+const (
+	NoticeOffline     NoticeKind = "offline"
+	NoticeDiskFull    NoticeKind = "diskFull"
+	NoticeUpdateReady NoticeKind = "updateReady"
+)
+
+// DeviceList is the result of devices.list. Self is the caller's device id, or
+// "shell" on this computer.
+type DeviceList struct {
+	Devices []Device       `json:"devices"`
+	Self    string         `json:"self"`
+	Notices []DeviceNotice `json:"notices"`
+}
+
+// RevokeResult is what devices.revoke did. Others were added, verified or
+// raised since the revoked device was first seen and are still listed.
+type RevokeResult struct {
+	Removed  []Device `json:"removed"`
+	Others   []Device `json:"others,omitempty"`
+	Warning  string   `json:"warning"`
+	NotSaved bool     `json:"notSaved,omitempty"` // they would return at a restart
+}
+
+// AuditParams picks audit entries. Empty fields match anything.
+type AuditParams struct {
+	Action   string `json:"action,omitempty"`
+	DeviceID string `json:"deviceId,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+}
+
+// AuditList is the newest matching entries, newest first.
+type AuditList struct {
+	Entries []AuditEntry `json:"entries"`
+}
+
+// GrantChallengeParams asks to re-confirm one grant: the method, the device it
+// is about (empty for a link) and the role it gives (empty for a link).
+type GrantChallengeParams struct {
+	Method string `json:"method"`
+	ID     string `json:"id,omitempty"`
+	Role   Role   `json:"role,omitempty"`
+}
+
+// GrantChallenge is good once, on this connection, for two minutes.
+type GrantChallenge struct {
+	Nonce     string `json:"nonce"`
+	PasskeyID string `json:"passkeyId"` // the passkey this device enrolled
+}
+
+// GrantProof is a device's re-confirmation: the passkey's assertion over
+// SHA-384 of the grant message, and both identity signatures of the message.
+// All fields are base64url without padding. A local connection sends none.
+type GrantProof struct {
+	Nonce             string `json:"nonce"`
+	AuthenticatorData string `json:"authenticatorData"`
+	ClientDataJSON    string `json:"clientDataJSON"`
+	Signature         string `json:"signature"`
+	MLDSASignature    string `json:"mldsaSignature"`
+	Ed25519Signature  string `json:"ed25519Signature"`
+}
+
+// StartPairingParams makes a pairing link.
+type StartPairingParams struct {
+	Grant *GrantProof `json:"grant,omitempty"`
+}
+
+// PairingLink is a secret: it is shown once and kept nowhere.
+type PairingLink struct {
+	URL       string `json:"url"`
+	ExpiresAt string `json:"expiresAt"`
+}
+
+// VerifyParams answers for the pending device with this fingerprint. With Yes
+// false it is removed, which needs no proof.
+type VerifyParams struct {
+	Fingerprint string      `json:"fingerprint"`
+	Yes         bool        `json:"yes"`
+	Grant       *GrantProof `json:"grant,omitempty"`
+}
+
+// SetRoleParams changes a role. Only a raise needs proof.
+type SetRoleParams struct {
+	ID    string      `json:"id"`
+	Role  Role        `json:"role"`
+	Grant *GrantProof `json:"grant,omitempty"`
+}
+
+// DeviceKeys are a device's public keys, base64url, from which a client works
+// out the safety code and fingerprint itself.
+type DeviceKeys struct {
+	MLDSA   string `json:"mldsa"`
+	Ed25519 string `json:"ed25519"`
+}
+
+// UsageWindow is how much of one of the sign-in's limits is used. Name is
+// Claude Code's: "five_hour" or "seven_day". ResetsAt is Unix seconds, 0 when
+// not said.
+type UsageWindow struct {
+	Name     string `json:"name"`
+	Percent  int    `json:"percent"`
+	ResetsAt int64  `json:"resetsAt,omitempty"`
+}
+
+// SessionUsage is what one session's status line last reported. CostUSD is
+// Claude Code's own estimate.
+type SessionUsage struct {
+	ID             string  `json:"id"`
+	ContextPercent *int    `json:"contextPercent,omitempty"`
+	CostUSD        float64 `json:"costUsd,omitempty"`
+}
+
+// Usage answers usage.get and travels with usage.changed. Windows is empty for
+// an API key sign-in, which has no limits.
+type Usage struct {
+	StatusLine bool           `json:"statusLine"`
+	Windows    []UsageWindow  `json:"windows"`
+	Sessions   []SessionUsage `json:"sessions"`
+}
+
+// UsageSetParams turns reading the status line on or off.
+type UsageSetParams struct {
+	On bool `json:"on"`
+}
+
+// Worktree is one working tree of a project's repository. Dirty counts files
+// with uncommitted or untracked changes. Kept says why it cannot be removed,
+// and is empty when it can.
+type Worktree struct {
+	Path     string `json:"path"`
+	Branch   string `json:"branch"`
+	Main     bool   `json:"main,omitempty"`
+	Dirty    int    `json:"dirty,omitempty"`
+	Merged   bool   `json:"merged,omitempty"`
+	Prunable bool   `json:"prunable,omitempty"`
+	Kept     string `json:"kept,omitempty"`
+}
+
+// Overlap is two working trees whose work touches the same files. Conflicts are
+// those of Files git could not merge.
+type Overlap struct {
+	A         string   `json:"a"`
+	B         string   `json:"b"`
+	Files     []string `json:"files"`
+	Conflicts []string `json:"conflicts,omitempty"`
+}
+
+// WorktreeList answers vcs.worktrees.list.
+type WorktreeList struct {
+	Worktrees []Worktree `json:"worktrees"`
+	Overlaps  []Overlap  `json:"overlaps"`
+}
+
+// WorktreeCreateParams makes a working tree on a new branch.
+type WorktreeCreateParams struct {
+	ProjectID string `json:"projectId"`
+	Branch    string `json:"branch"`
+}
+
+// WorktreeRemoveParams removes a working tree that is clean and merged.
+type WorktreeRemoveParams struct {
+	ProjectID string `json:"projectId"`
+	Path      string `json:"path"`
+}
+
+// PruneResult is how many records of missing folders were dropped.
+type PruneResult struct {
+	Pruned int `json:"pruned"`
+}
+
+// Key describes a stored API key. Its value is in no message from the host.
+type Key struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+	Masked    string `json:"masked"`
+}
+
+// KeyList answers the keys methods.
+type KeyList struct {
+	Keys []Key `json:"keys"`
+}
+
+// KeyParams names a key.
+type KeyParams struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+}
+
+// KeySetParams adds or replaces a key.
+type KeySetParams struct {
+	Name      string `json:"name"`
+	ProjectID string `json:"projectId"`
+	Value     string `json:"value"`
+}
+
+// ClaudeStatus is the installed Claude Code. SignedIn is absent when it did not
+// say.
+type ClaudeStatus struct {
+	Installed bool   `json:"installed"`
+	Version   string `json:"version,omitempty"`
+	SignedIn  *bool  `json:"signedIn,omitempty"`
+}
+
+// ModelParams sets a project's default model; empty means Claude's own.
+type ModelParams struct {
+	ProjectID string `json:"projectId"`
+	Model     string `json:"model"`
+}
+
+// Helper is a session another one started. Finished means it has an answer
+// stored; ReadByParent that its parent has been given it.
+type Helper struct {
+	SessionID    string       `json:"sessionId"`
+	ParentID     string       `json:"parentId"`
+	Name         string       `json:"name"`
+	State        SessionState `json:"state"`
+	Finished     bool         `json:"finished"`
+	ReadByParent bool         `json:"readByParent"`
+}
+
+// SpawnRequest is a helper a session wants to start and the user has not
+// answered about.
+type SpawnRequest struct {
+	ID        string `json:"id"`
+	ParentID  string `json:"parentId"`
+	Parent    string `json:"parent"` // its name
+	ProjectID string `json:"projectId"`
+	Task      string `json:"task"`
+	Worktree  string `json:"worktree,omitempty"` // new branch
+	Model     string `json:"model,omitempty"`
+	Role      string `json:"role"`
+	Mode      string `json:"mode,omitempty"` // permission mode; empty is the user's setting
+}
+
+// TeamState answers team.tree and travels with team.changed.
+type TeamState struct {
+	Helpers []Helper       `json:"helpers"`
+	Pending []SpawnRequest `json:"pending"`
+}
+
+// ResultList answers team.results.
+type ResultList struct {
+	Results []Result `json:"results"`
+}
+
+// ApproveSpawnParams answers a SpawnRequest.
+type ApproveSpawnParams struct {
+	ID    string `json:"id"`
+	Allow bool   `json:"allow"`
+}
+
+// SpawnAskParams sets whether a project's spawns ask the user.
+type SpawnAskParams struct {
+	ProjectID string `json:"projectId"`
+	Ask       bool   `json:"ask"`
+}
+
+// CheckDef is one command a project's checks file lists.
+type CheckDef struct {
+	Name    string `json:"name"`
+	Command string `json:"command"`
+}
+
+// ChecksState answers checks.get. Runs holds the latest run of each check on
+// Commit, and nothing of any other commit. Hash names the file's content, and
+// checks.allow takes it back.
+type ChecksState struct {
+	Present bool       `json:"present"`
+	Problem string     `json:"problem,omitempty"` // why the file cannot be used
+	Hash    string     `json:"hash,omitempty"`
+	Allowed bool       `json:"allowed"`
+	Commit  string     `json:"commit"`
+	Dirty   bool       `json:"dirty"`
+	Checks  []CheckDef `json:"checks"`
+	Runs    []CheckRun `json:"runs"`
+}
+
+// CheckAllowParams lets the checks file with this hash run.
+type CheckAllowParams struct {
+	CheckoutParams
+	Hash string `json:"hash"`
+}
+
+// CheckOutputParams names the log of a run.
+type CheckOutputParams struct {
+	ProjectID string `json:"projectId"`
+	LogFile   string `json:"logFile"`
+}
+
+// CheckOutput is the end of a run's log.
+type CheckOutput struct {
+	Text      string `json:"text"`
+	Truncated bool   `json:"truncated"`
+}
+
+// ConflictFile is a file with an unresolved merge. Ours or Theirs is false when
+// that side deleted it.
+type ConflictFile struct {
+	Path   string `json:"path"`
+	Ours   bool   `json:"ours"`
+	Theirs bool   `json:"theirs"`
+}
+
+// ConflictList answers vcs.conflicts.
+type ConflictList struct {
+	Files []ConflictFile `json:"files"`
+}
+
+// ResolveParams marks a path resolved. Take is empty to stage the file as it
+// is, "ours", "theirs" or "delete".
+type ResolveParams struct {
+	CheckoutParams
+	Path string `json:"path"`
+	Take string `json:"take,omitempty"`
+}
+
+// RoleList answers the team.roles methods.
+type RoleList struct {
+	Roles []AgentRole `json:"roles"`
+}
+
+// MergeState answers vcs.mergePreview: what merging a checkout's branch into
+// the project's own checkout would take, and why it may not yet be done.
+type MergeState struct {
+	Branch     string `json:"branch"`
+	Commit     string `json:"commit"`
+	Subject    string `json:"subject"`
+	Into       string `json:"into"`
+	IntoCommit string `json:"intoCommit"`
+	Commits    int    `json:"commits"`
+	Files      int    `json:"files"`
+	Added      int    `json:"added"`
+	Removed    int    `json:"removed"`
+	Passed     int    `json:"passed"` // checks passed on Commit
+	Blocked    string `json:"blocked,omitempty"`
+	Diff       string `json:"diff"`
+	DiffCut    bool   `json:"diffCut,omitempty"`
+	// Conflicts are the files git cannot merge, found before merging.
+	Conflicts []string `json:"conflicts,omitempty"`
+}
+
+// MergeParams merges the commit the user was shown into the one shown.
+type MergeParams struct {
+	CheckoutParams
+	Commit     string `json:"commit"`
+	IntoCommit string `json:"intoCommit"`
+}
+
+// MergeResult is the merge commit, or the files left to resolve.
+type MergeResult struct {
+	Commit    string         `json:"commit,omitempty"`
+	Conflicts []ConflictFile `json:"conflicts,omitempty"`
+}

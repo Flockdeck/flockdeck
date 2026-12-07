@@ -1,0 +1,147 @@
+// Package account answers the remote.* methods: the remote switch, the relay
+// and what the relay says of the account.
+package account
+
+import (
+	"context"
+	"errors"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/trust"
+	"github.com/jmwri/flockdeck/ide/internal/tunnel"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// Tunnel is remote access as the running host has it.
+type Tunnel interface {
+	trust.Remote
+	Details(ctx context.Context) (tunnel.AccountInfo, error)
+	SetEmailPairing(ctx context.Context, mode string) error
+	Retry()
+}
+
+// Options are what the methods need of the host.
+type Options struct {
+	Tunnel Tunnel
+	// Local reports whether a call came from this computer.
+	Local  func(ctx context.Context) bool
+	Record func(ctx context.Context, action, target string)
+	// Disconnect drops remote connections and removes the relay's routes,
+	// while the relay can still be told.
+	Disconnect func(ctx context.Context)
+	Log        *log.Logger
+}
+
+// replyFirst is how long a device that turns remote access off is given to get
+// its answer before the tunnel it came through closes.
+var replyFirst = 500 * time.Millisecond
+
+var errAtTheMachine = api.Errorf(proto.CodeForbidden, "only this computer itself can do that")
+
+func state(ctx context.Context, o Options) proto.RemoteState {
+	st := o.Tunnel.Status()
+	out := proto.RemoteState{
+		Enabled: st.Enabled, Connected: st.Connected, Relay: st.Relay, ClientOrigin: st.ClientOrigin,
+		Error: st.Error, Local: o.Local(ctx),
+	}
+	if out.Relay == "" {
+		out.Relay = tunnel.DefaultRelay
+	}
+	a, err := o.Tunnel.Details(ctx)
+	switch {
+	case errors.Is(err, tunnel.ErrNotRegistered):
+	case err != nil:
+		out.AccountError = err.Error()
+	default:
+		out.Account = &proto.RelayAccount{
+			Email: a.Email, Plan: a.Plan, Subscribed: a.Subscribed, Desktops: a.Desktops, Devices: a.Devices,
+			SignIn: a.SignIn, EmailPairing: a.EmailPairing,
+		}
+	}
+	return out
+}
+
+type methods struct {
+	get          func(context.Context, *api.Conn, proto.Empty) (proto.RemoteState, error)
+	set          func(context.Context, *api.Conn, proto.RemoteSetParams) (proto.RemoteState, error)
+	emailPairing func(context.Context, *api.Conn, proto.EmailPairingParams) (proto.RemoteState, error)
+}
+
+// Register answers remote.get, remote.set and remote.emailPairing.
+func Register(srv *api.Server, o Options) {
+	m := handlers(o)
+	srv.Handle("remote.get", api.Func(m.get))
+	srv.Handle("remote.retry", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
+		o.Tunnel.Retry()
+		return proto.Empty{}, nil
+	}))
+	srv.Handle("remote.set", api.Func(m.set))
+	srv.Handle("remote.emailPairing", api.Func(m.emailPairing))
+}
+
+func handlers(o Options) methods {
+	return methods{
+		get: func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.RemoteState, error) {
+			return state(ctx, o), nil
+		},
+		set: func(ctx context.Context, _ *api.Conn, p proto.RemoteSetParams) (proto.RemoteState, error) {
+			st := o.Tunnel.Status()
+			local := o.Local(ctx)
+			if !p.Enabled {
+				o.Record(ctx, "remote off", "")
+				disable := func(ctx context.Context) error {
+					if o.Disconnect != nil {
+						o.Disconnect(ctx)
+					}
+					return o.Tunnel.Disable(ctx)
+				}
+				if local {
+					if err := disable(ctx); err != nil {
+						return proto.RemoteState{}, err
+					}
+					return state(ctx, o), nil
+				}
+				time.AfterFunc(replyFirst, func() {
+					if err := disable(context.Background()); err != nil {
+						o.Log.Printf("remote: turning remote access off: %v", err)
+					}
+				})
+				out := state(ctx, o)
+				out.Enabled, out.Connected = false, false
+				return out, nil
+			}
+			// Turning it on, or pointing it elsewhere, is for the machine itself.
+			if !local {
+				return proto.RemoteState{}, errAtTheMachine
+			}
+			if _, err := o.Tunnel.Enable(ctx, trust.EnableOptions{Relay: p.Relay, Join: strings.TrimSpace(p.Join), Invite: strings.TrimSpace(p.Invite)}); err != nil {
+				return proto.RemoteState{}, api.Errorf(proto.CodeUnavailable, "%v", err)
+			}
+			target := p.Relay
+			if target == "" {
+				target = st.Relay
+			}
+			o.Record(ctx, "remote on", target)
+			return state(ctx, o), nil
+		},
+		emailPairing: func(ctx context.Context, _ *api.Conn, p proto.EmailPairingParams) (proto.RemoteState, error) {
+			switch p.Mode {
+			case "off":
+			case "link+code", "link":
+				if !o.Local(ctx) {
+					return proto.RemoteState{}, errAtTheMachine
+				}
+			default:
+				return proto.RemoteState{}, api.Errorf(proto.CodeInvalid, "pairing by email is off, link+code or link")
+			}
+			if err := o.Tunnel.SetEmailPairing(ctx, p.Mode); err != nil {
+				return proto.RemoteState{}, api.Errorf(proto.CodeUnavailable, "%v", err)
+			}
+			o.Record(ctx, "email pairing", p.Mode)
+			return state(ctx, o), nil
+		},
+	}
+}

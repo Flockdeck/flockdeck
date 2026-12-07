@@ -168,7 +168,7 @@ func TestSponsorsAreNamesAndLinksOnly(t *testing.T) {
 	}
 }
 
-// GitHub's Sponsor button, the app's line, the site, the README and the help
+// GitHub's Sponsor button, the site, the README and the help
 // all send somebody to the one GitHub Sponsors account: the one
 // .github/FUNDING.yml names.
 func TestSponsorshipGoesToOneAccount(t *testing.T) {
@@ -189,7 +189,6 @@ func TestSponsorshipGoesToOneAccount(t *testing.T) {
 		t.Errorf("the site links %s, but FUNDING.yml names %s", sponsorURL, want)
 	}
 	for _, f := range []struct{ what, text, want string }{
-		{"the app's Settings", read("ui", "src", "shell", "links.js"), `export const SPONSOR_URL = "` + sponsorURL + `";`},
 		{"the README", read("README.md"), "(" + sponsorURL + ")"},
 		{"the help's Settings page", read("ui", "help", "pages", "settings.md"), "(" + sponsorURL + ")"},
 	} {

@@ -16,7 +16,10 @@ import (
 // the reason it is right to. The key is the file, relative to the module root,
 // and the function's name.
 var exempt = map[string]string{
-	"cli_update.go:relaunch": "it is the next Flockdeck, which has to come back the way this one was started",
+	"ide/build/pack/main.go:build":                    "a release tool run from a terminal, never shipped",
+	"ide/build/pack/main.go:winres":                   "a release tool run from a terminal, never shipped",
+	"ide/build/winres/main.go:main":                   "a build tool run from a terminal, never shipped",
+	"ide/cmd/flockdeck/restart_windows.go:startAgain": "the restarted host keeps the console it has, so that Ctrl+C still reaches it",
 }
 
 // Every console program Flockdeck starts in the background opens a terminal

@@ -1,0 +1,224 @@
+// What the language servers know, as the window holds it. The editor's buffers
+// are sent to the host as they change; errors come back as events.
+import { MaxLSPText, type LSPAction, type LSPDiagnostic, type LSPFileDiagnostics, type LSPLocation, type LSPPosition, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
+import { createStore, type Store } from "../../app/store.ts";
+import { fileKey, type Buffers, type FileRef } from "../../files/buffers.ts";
+import type { Transport } from "../../net/transport.ts";
+
+export interface FileProblems {
+  ref: FileRef;
+  language: string;
+  list: LSPDiagnostic[];
+}
+
+export interface Usages {
+  query: string;
+  checkout: string;
+  locations: LSPLocation[];
+  truncated: boolean;
+}
+
+export interface LspState {
+  /** By server key: project, checkout and language. */
+  servers: Record<string, LSPServer>;
+  /** By file key. */
+  problems: Record<string, FileProblems>;
+  usages: Usages | undefined;
+}
+
+const extensions = /\.(go|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
+
+export const hasServer = (path: string) => extensions.test(path);
+export const languageName = (language: string) => (language === "go" ? "Go" : "TypeScript");
+
+const serverKey = (s: { projectId: string; checkout?: string; language: string }) => `${s.projectId}\n${s.checkout ?? ""}\n${s.language}`;
+
+/** Where each line of text starts. Lines end as language servers count them. */
+function lineStarts(text: string): number[] {
+  const out = [0];
+  const ends = /\r\n|\r|\n/g;
+  while (ends.exec(text)) out.push(ends.lastIndex);
+  return out;
+}
+
+export function offsetOf(text: string, starts: number[], p: LSPPosition): number {
+  if (p.line >= starts.length) return text.length;
+  const from = starts[p.line]!;
+  let end = p.line + 1 < starts.length ? starts[p.line + 1]! : text.length;
+  while (end > from && (text[end - 1] === "\n" || text[end - 1] === "\r")) end--;
+  return Math.min(from + p.character, end);
+}
+
+/** The text with the edits made. They are all against the text as it was. */
+export function applyEdits(text: string, edits: LSPTextEdit[]): string {
+  const starts = lineStarts(text);
+  const at = edits
+    .map((e, i) => ({ from: offsetOf(text, starts, e.range.start), to: offsetOf(text, starts, e.range.end), text: e.newText, i }))
+    // Last first, and two insertions at one place stay in their order.
+    .sort((a, b) => b.from - a.from || b.i - a.i);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  for (const e of at) text = text.slice(0, e.from) + e.text.replace(/\r\n|\n/g, eol) + text.slice(e.to);
+  return text;
+}
+
+export class Lsp {
+  readonly store: Store<LspState> = createStore<LspState>({ servers: {}, problems: {}, usages: undefined });
+  #transport: Transport;
+  #buffers: Buffers;
+  #mayAsk: () => boolean;
+  #delay: number;
+  /** The text the host was last given, by file key. */
+  #sent = new Map<string, { ref: FileRef; text: string }>();
+  #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  #offs: (() => void)[];
+
+  constructor(transport: Transport, buffers: Buffers, mayAsk: () => boolean, delay = 300) {
+    this.#transport = transport;
+    this.#buffers = buffers;
+    this.#mayAsk = mayAsk;
+    this.#delay = delay;
+    this.#offs = [
+      buffers.store.subscribe(() => this.#follow()),
+      transport.on("lsp.status", (s) => this.#server(s)),
+      transport.on("lsp.diagnostics", (d) => this.#problems([d])),
+    ];
+  }
+
+  dispose(): void {
+    this.#timers.forEach((t) => clearTimeout(t));
+    this.#offs.forEach((off) => off());
+  }
+
+  /** A new connection knows nothing of what the last one was told. */
+  async load(projectId: string, checkout: string): Promise<void> {
+    this.#sent.clear();
+    this.store.set({ servers: {}, problems: {} });
+    try {
+      const r = await this.#transport.call("lsp.status", { projectId, checkout });
+      r.servers.forEach((s) => this.#server(s));
+      this.#problems(r.files);
+    } catch {
+      // A host without language servers has nothing to show.
+    }
+    this.#follow();
+  }
+
+  #server(s: LSPServer): void {
+    this.store.set((st) => ({ servers: { ...st.servers, [serverKey(s)]: s } }));
+  }
+
+  #problems(files: LSPFileDiagnostics[]): void {
+    if (files.length === 0) return;
+    this.store.set((st) => {
+      const problems = { ...st.problems };
+      for (const f of files) {
+        const ref = { projectId: f.projectId, checkout: f.checkout ?? "", path: f.path };
+        if (f.diagnostics.length === 0) delete problems[fileKey(ref)];
+        else problems[fileKey(ref)] = { ref, language: f.language, list: f.diagnostics };
+      }
+      return { problems };
+    });
+  }
+
+  server(ref: { projectId: string; checkout: string }, language: string): LSPServer | undefined {
+    return this.store.get().servers[serverKey({ ...ref, language })];
+  }
+
+  // Opens, changes and closes in the host as the buffers do.
+  #follow(): void {
+    const all = this.#buffers.store.get().all;
+    for (const [key, { ref }] of this.#sent) {
+      if (all[key]?.status === "ready") continue;
+      this.#sent.delete(key);
+      void this.#transport.call("lsp.close", ref).catch(() => {});
+    }
+    if (!this.#mayAsk()) return;
+    for (const [key, b] of Object.entries(all)) {
+      if (b.status !== "ready" || !hasServer(b.ref.path) || this.#sent.get(key)?.text === b.text) continue;
+      clearTimeout(this.#timers.get(key));
+      // A file just opened is sent at once; typing waits for a pause.
+      if (!this.#sent.has(key)) void this.flush(key);
+      else this.#timers.set(key, setTimeout(() => void this.flush(key), this.#delay));
+    }
+  }
+
+  /** Gives the host the buffer's text now, so an answer is about what is shown. */
+  async flush(key: string): Promise<void> {
+    clearTimeout(this.#timers.get(key));
+    const b = this.#buffers.get(key);
+    if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return;
+    if (this.#sent.get(key)?.text === b.text) return;
+    // A character is at most three bytes, so most files need no counting.
+    if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) return;
+    this.#sent.set(key, { ref: b.ref, text: b.text });
+    try {
+      const r = await this.#transport.call("lsp.sync", { ...b.ref, text: b.text });
+      if (r.server.language) this.#server(r.server);
+    } catch {
+      this.#sent.delete(key); // sent again with the next change
+    }
+  }
+
+  async #at(ref: FileRef, p: LSPPosition) {
+    await this.flush(fileKey(ref));
+    return { ...ref, line: p.line, character: p.character };
+  }
+
+  async hover(ref: FileRef, p: LSPPosition) {
+    return this.#transport.call("lsp.hover", await this.#at(ref, p));
+  }
+
+  async definition(ref: FileRef, p: LSPPosition) {
+    return this.#transport.call("lsp.definition", await this.#at(ref, p));
+  }
+
+  async usages(ref: FileRef, p: LSPPosition, query: string): Promise<Usages> {
+    const r = await this.#transport.call("lsp.references", await this.#at(ref, p));
+    const usages = { query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated };
+    this.store.set({ usages });
+    return usages;
+  }
+
+  async actions(ref: FileRef, from: LSPPosition, to: LSPPosition): Promise<LSPAction[]> {
+    await this.flush(fileKey(ref));
+    return (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
+  }
+
+  async symbols(projectId: string, checkout: string, query: string) {
+    return this.#transport.call("lsp.symbols", { projectId, checkout, query });
+  }
+
+  async restart(s: LSPServer): Promise<void> {
+    await this.#transport.call("lsp.restart", { projectId: s.projectId, checkout: s.checkout ?? "", language: s.language });
+    // The files are the host's already; it opens them again.
+  }
+
+  /**
+   * Makes a quick fix in the buffers, leaving them unsaved. Returns the files
+   * changed. Nothing is changed if one of them cannot be edited.
+   */
+  async apply(ref: FileRef, action: LSPAction): Promise<string[]> {
+    const targets = action.files.map((f) => ({ ref: { ...ref, path: f.path }, edits: f.edits }));
+    for (const t of targets) {
+      await this.#buffers.open(t.ref);
+      const b = this.#buffers.get(fileKey(t.ref));
+      if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
+    }
+    for (const t of targets) {
+      const key = fileKey(t.ref);
+      this.#buffers.replace(key, applyEdits(this.#buffers.get(key)!.text, t.edits));
+    }
+    return targets.map((t) => t.ref.path);
+  }
+}
+
+/** "TypeScript: 1 error" for each language with errors in this checkout. */
+export function errorCounts(problems: LspState["problems"], projectId: string, checkout: string): { language: string; errors: number }[] {
+  const counts: Record<string, number> = {};
+  for (const f of Object.values(problems)) {
+    if (f.ref.projectId !== projectId || f.ref.checkout !== checkout) continue;
+    const n = f.list.filter((d) => d.severity === 1).length;
+    if (n) counts[f.language] = (counts[f.language] ?? 0) + n;
+  }
+  return Object.entries(counts).sort().map(([language, errors]) => ({ language, errors }));
+}

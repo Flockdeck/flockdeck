@@ -1,0 +1,49 @@
+# The .deb and .rpm. Run from the repository root with VERSION (such as 0.1.0),
+# ARCH (amd64 or arm64) and BIN (the directory pack left the programs in).
+name: flockdeck-ide
+arch: "${ARCH}"
+platform: linux
+version: "${VERSION}"
+section: devel
+priority: optional
+maintainer: "Flockdeck <privacy@flockdeck.ai>"
+vendor: Flockdeck
+homepage: https://flockdeck.ai
+license: PolyForm Noncommercial 1.0.0
+description: |
+  An IDE for working with Claude Code, served by one host per user and used
+  from a browser. The host needs no screen.
+# The old app's package is called flockdeck and installs /usr/bin/flockdeck.
+conflicts:
+  - flockdeck
+contents:
+  - src: "${BIN}/flockdeck"
+    dst: /usr/bin/flockdeck
+    expand: true
+    file_info: { mode: 0755 }
+  - src: "${BIN}/flockdeck-app"
+    dst: /usr/bin/flockdeck-app
+    expand: true
+    file_info: { mode: 0755 }
+  - src: ide/build/linux/flockdeck.service
+    dst: /usr/lib/systemd/user/flockdeck.service
+    file_info: { mode: 0644 }
+  - src: ide/build/linux/flockdeck.desktop
+    dst: /usr/share/applications/flockdeck.desktop
+    file_info: { mode: 0644 }
+  - src: ide/build/appicon.png
+    dst: /usr/share/icons/hicolor/512x512/apps/flockdeck.png
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/doc/flockdeck-ide/LICENSE
+    file_info: { mode: 0644 }
+  - src: THIRD-PARTY-NOTICES.md
+    dst: /usr/share/doc/flockdeck-ide/THIRD-PARTY-NOTICES.md
+    file_info: { mode: 0644 }
+# Recommended, not required: only the desktop window needs them, and a machine
+# with no screen should not have to install them.
+overrides:
+  deb:
+    recommends: [libgtk-4-1, libwebkitgtk-6.0-4, git]
+  rpm:
+    recommends: [gtk4, webkitgtk6.0, git]

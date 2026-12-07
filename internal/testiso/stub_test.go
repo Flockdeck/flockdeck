@@ -4,31 +4,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
-	"github.com/jmwri/flockdeck/internal/agent"
 	"github.com/jmwri/flockdeck/internal/testiso/iso"
 )
-
-// Every agent the catalog launches by name has a stub, and nothing else does, so
-// an agent added to the catalog without one fails here and not on a developer's
-// machine, where the real one would start.
-func TestEveryCatalogAgentHasAStub(t *testing.T) {
-	var want []string
-	for _, spec := range agent.Builtins() {
-		if spec.Runner == agent.RunnerCLI && spec.Exe != "" {
-			want = append(want, spec.Exe)
-		}
-	}
-	slices.Sort(want)
-	got := slices.Clone(iso.StubNames)
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		t.Errorf("iso.StubNames = %v, the catalog's CLI agents are %v; update StubNames in internal/testiso/iso/stub.go", got, want)
-	}
-}
 
 // A plain test run resolves each agent's name to its stub, not to whatever is
 // installed. With the live agent tests switched on, the real binaries stay.

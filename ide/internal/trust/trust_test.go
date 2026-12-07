@@ -1,0 +1,611 @@
+package trust
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/secure"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+type fakeRelay struct {
+	mu         sync.Mutex
+	rendezvous string
+	routes     []Route
+}
+
+func (r *fakeRelay) OpenRendezvous(_ context.Context, hash string, _ time.Duration) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rendezvous = hash
+	return nil
+}
+
+func (r *fakeRelay) CloseRendezvous(context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rendezvous = ""
+	return nil
+}
+
+func (r *fakeRelay) SetRoutes(_ context.Context, routes []Route) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.routes = routes
+	return nil
+}
+
+func (r *fakeRelay) state() (string, int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.rendezvous, len(r.routes)
+}
+
+type fixture struct {
+	t     *testing.T
+	dir   string
+	s     *Store
+	relay *fakeRelay
+	id    *secure.Identity
+	host  *secure.Host
+}
+
+func identity(t *testing.T) *secure.Identity {
+	t.Helper()
+	signer, err := secure.NewSigner(secure.NewSeed())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := secure.NewIdentity(secure.NewSeed(), signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func setup(t *testing.T, change ...func(*Options)) *fixture {
+	t.Helper()
+	f := &fixture{t: t, dir: t.TempDir(), relay: &fakeRelay{}, id: identity(t)}
+	o := Options{Dir: f.dir, Machine: "build-01", Relay: f.relay}
+	for _, c := range change {
+		c(&o)
+	}
+	f.open(o)
+	return f
+}
+
+func (f *fixture) open(o Options) {
+	s := Open(o)
+	f.s = s
+	f.host = &secure.Host{Identity: f.id, Devices: s, Pairing: s.Pairing}
+	f.t.Cleanup(s.Close)
+}
+
+func pipe(t *testing.T) (net.Conn, net.Conn) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	d, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close(); h.Close() })
+	return d, h
+}
+
+// secretOf is the secret in a link.
+func secretOf(l Link) string { return strings.Split(l.URL, ".")[len(strings.Split(l.URL, "."))-2] }
+
+func (f *fixture) link() Link {
+	f.t.Helper()
+	l, err := f.s.StartPairing(context.Background(), "https://app.example", f.id.Fingerprint(), Shell)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return l
+}
+
+type pairing struct {
+	dev  *secure.Identity
+	c    *secure.Conn
+	done chan struct{}
+}
+
+// dialPair opens a pairing connection and serves it.
+func (f *fixture) dialPair() *pairing {
+	f.t.Helper()
+	p := &pairing{dev: identity(f.t), done: make(chan struct{})}
+	d, h := pipe(f.t)
+	go func() {
+		defer close(p.done)
+		conn, _, err := f.host.Accept(context.Background(), h)
+		if err == nil {
+			f.s.ServePairing(context.Background(), conn)
+		}
+	}()
+	c, err := secure.DialPair(context.Background(), d, p.dev, f.id.Fingerprint(), secure.Timing{})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	p.c = c
+	f.t.Cleanup(func() { c.Close() })
+	return p
+}
+
+func (p *pairing) send(t *testing.T, msg string) {
+	t.Helper()
+	if err := p.c.Write(context.Background(), []byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reply is the next message's one key, or "" once the host has closed.
+func (p *pairing) reply() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	b, err := p.c.Read(ctx)
+	if err != nil {
+		return ""
+	}
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(b, &m)
+	for k := range m {
+		return k
+	}
+	return ""
+}
+
+func request(secret, name string) string {
+	b, _ := json.Marshal(map[string]any{"pair": map[string]any{"secret": secret, "name": name}})
+	return string(b)
+}
+
+// paired pairs a device and returns it, still pending.
+func (f *fixture) paired(name string) (*pairing, Pending) {
+	f.t.Helper()
+	l := f.link()
+	p := f.dialPair()
+	p.send(f.t, request(secretOf(l), name))
+	if got := p.reply(); got != "pending" {
+		f.t.Fatalf("answered %q", got)
+	}
+	pending, err := f.s.PendingDevices(f.id.Public())
+	if err != nil || len(pending) != 1 {
+		f.t.Fatal(pending, err)
+	}
+	return p, pending[0]
+}
+
+// device pairs, verifies and gives a role.
+func (f *fixture) device(name string, role proto.Role) (*secure.Identity, string) {
+	f.t.Helper()
+	p, d := f.paired(name)
+	if _, err := f.s.Verify(context.Background(), d.Fingerprint, true, Shell); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.s.SetRole(d.ID, role, Shell); err != nil {
+		f.t.Fatal(err)
+	}
+	return p.dev, d.ID
+}
+
+// connect dials flockdeck/1 and returns both ends.
+func (f *fixture) connect(dev *secure.Identity) (device, host *secure.Conn, role proto.Role, err error) {
+	d, h := pipe(f.t)
+	type accepted struct {
+		c   *secure.Conn
+		err error
+	}
+	ch := make(chan accepted, 1)
+	go func() {
+		c, _, err := f.host.Accept(context.Background(), h)
+		if err != nil {
+			f.s.Refused(err)
+		}
+		ch <- accepted{c, err}
+	}()
+	device, role, err = secure.Dial(context.Background(), d, dev, f.id.Public(), secure.Timing{})
+	a := <-ch
+	if device != nil {
+		f.t.Cleanup(func() { device.Close() })
+	}
+	return device, a.c, role, err
+}
+
+func gone(c *secure.Conn) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := c.Read(ctx)
+	return err != nil && ctx.Err() == nil
+}
+
+func TestPairVerifyConnectRevoke(t *testing.T) {
+	f := setup(t)
+	p, d := f.paired("Work laptop")
+	if _, routes := f.relay.state(); routes != 1 {
+		t.Fatal("no route")
+	}
+	if want := secure.SafetyCode(f.id.Public(), p.dev.Public()); d.SafetyCode != want {
+		t.Fatal("safety code")
+	}
+	if _, _, _, err := f.connect(p.dev); !errors.Is(err, secure.ErrPending) {
+		t.Fatal("pending device:", err)
+	}
+	if _, err := f.s.Verify(context.Background(), "not it", true, Shell); !errors.Is(err, ErrChanged) {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Verify(context.Background(), d.Fingerprint, true, Shell); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.reply(); got != "verified" {
+		t.Fatalf("answered %q", got)
+	}
+	dc, hc, role, err := f.connect(p.dev)
+	if err != nil || role != proto.RoleWatch {
+		t.Fatal(role, err)
+	}
+	if _, err := f.s.Revoke(context.Background(), d.ID, Shell); err != nil {
+		t.Fatal(err)
+	}
+	if !gone(dc) {
+		t.Fatal("the live connection survived a revoke")
+	}
+	if !gone(hc) {
+		t.Fatal("the host end survived a revoke")
+	}
+	if _, routes := f.relay.state(); routes != 0 {
+		t.Error("the route stayed")
+	}
+	if _, _, _, err := f.connect(p.dev); err == nil {
+		t.Error("a revoked device connected")
+	}
+	entries, err := f.s.Audit().List(Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		seen[e.Action] = true
+	}
+	for _, a := range []string{ActionPairLink, ActionPair, ActionVerify, ActionConnect, ActionRevoke, ActionRefused} {
+		if !seen[a] {
+			t.Error("no audit line for", a)
+		}
+	}
+	all, _ := f.s.Audit().Download()
+	if strings.Contains(string(all), "token") {
+		t.Error("a token in the log")
+	}
+}
+
+func TestWrongReusedAndExpiredSecret(t *testing.T) {
+	f := setup(t)
+	l := f.link()
+	for range maxWrong {
+		p := f.dialPair()
+		p.send(t, request("AAAAAAAAAAAAAAAAAAAAAA", "x"))
+		if got := p.reply(); got != "" {
+			t.Fatalf("a wrong secret got %q", got)
+		}
+		<-p.done
+	}
+	if _, open := f.s.Pairing(); open {
+		t.Fatal("five wrong secrets left the link open")
+	}
+	if r, _ := f.relay.state(); r != "" {
+		t.Error("the rendezvous stayed")
+	}
+
+	// Two connections with the right secret at once.
+	l = f.link()
+	a, b := f.dialPair(), f.dialPair()
+	var wg sync.WaitGroup
+	got := make(chan string, 2)
+	for _, p := range []*pairing{a, b} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = p.c.Write(context.Background(), []byte(request(secretOf(l), "twin")))
+			got <- p.reply()
+		}()
+	}
+	wg.Wait()
+	if x, y := <-got, <-got; x+y != "pending" {
+		t.Fatalf("answered %q and %q", x, y)
+	}
+	if _, open := f.s.Pairing(); open {
+		t.Error("a used link is open")
+	}
+
+	f = setup(t, func(o *Options) { o.LinkTTL = 300 * time.Millisecond })
+	l = f.link()
+	p := f.dialPair()
+	time.Sleep(400 * time.Millisecond)
+	_ = p.c.Write(context.Background(), []byte(request(secretOf(l), "late")))
+	if got := p.reply(); got != "" {
+		t.Fatalf("an expired link answered %q", got)
+	}
+}
+
+func TestNewLinkRemovesPendingAndTimeoutAcrossRestart(t *testing.T) {
+	f := setup(t)
+	p, _ := f.paired("first")
+	f.link()
+	if list, _ := f.s.List(); len(list) != 0 {
+		t.Fatal("the pending device stayed", list)
+	}
+	if !gone(p.c) {
+		t.Error("its connection stayed")
+	}
+
+	o := Options{Dir: t.TempDir(), Machine: "build-01", Relay: f.relay, LinkTTL: 500 * time.Millisecond}
+	f.open(o)
+	f.paired("second")
+	f.s.mu.Lock()
+	hash := f.s.data.Devices[0].RouteHash
+	f.s.mu.Unlock()
+	f.s.Close()
+	f.open(o)
+	if r := f.s.Routes(); len(r) != 1 || r[0].Hash != hash {
+		t.Fatal("the route hash did not survive", r)
+	}
+	if list, _ := f.s.List(); len(list) != 1 || list[0].ExpiresAt.IsZero() {
+		t.Fatal("expiresAt did not survive", list)
+	}
+	f.s.Close()
+	time.Sleep(600 * time.Millisecond)
+	f.open(o)
+	if list, _ := f.s.List(); len(list) != 0 {
+		t.Fatal("expired across a restart, still listed", list)
+	}
+
+	// And without one.
+	f.s.SetRelay(f.relay)
+	q, _ := f.paired("third")
+	if !gone(q.c) {
+		t.Error("connection open past expiry")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for list, _ := f.s.List(); len(list) != 0; list, _ = f.s.List() {
+		if time.Now().After(deadline) {
+			t.Fatal("did not time out")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestMismatch(t *testing.T) {
+	f := setup(t)
+	p, _ := f.paired("Work laptop")
+	p.send(t, `{"abort":"mismatch"}`)
+	if got := p.reply(); got != "refused" {
+		t.Fatalf("answered %q", got)
+	}
+	<-p.done
+	if list, _ := f.s.List(); len(list) != 0 {
+		t.Fatal(list)
+	}
+}
+
+func TestVerifyNoAndOtherCallers(t *testing.T) {
+	f := setup(t)
+	_, watch := f.device("watcher", proto.RoleWatch)
+	p, d := f.paired("new")
+	ctx := context.Background()
+	if _, err := f.s.Verify(ctx, d.Fingerprint, true, watch); !errors.Is(err, ErrNotAllowed) {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Revoke(ctx, d.ID, watch); !errors.Is(err, ErrNotAllowed) {
+		t.Fatal(err)
+	}
+	if err := f.s.SetRole(watch, proto.RoleOwner, watch); !errors.Is(err, ErrNotAllowed) {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Verify(ctx, d.Fingerprint, false, Shell); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.reply(); got != "refused" {
+		t.Fatalf("answered %q", got)
+	}
+	if list, _ := f.s.List(); len(list) != 1 {
+		t.Fatal(list)
+	}
+}
+
+// added puts a verified device straight into the list.
+func (f *fixture) added(id string, role proto.Role, addedBy, verifiedBy string) {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	now := time.Now().UTC()
+	f.s.data.Devices = append(f.s.data.Devices, &device{ID: id, Name: id, Role: role, MLDSA: []byte(id),
+		AddedAt: now, VerifiedAt: now, AddedBy: addedBy, VerifiedBy: verifiedBy, RouteID: id})
+}
+
+func TestRevokeCascades(t *testing.T) {
+	f := setup(t)
+	_, owner := f.device("owner", proto.RoleOwner)
+	f.s.mu.Lock()
+	f.s.findLocked(owner).FirstSeen = time.Now().UTC()
+	f.s.mu.Unlock()
+	f.added("child", proto.RoleOwner, owner, Shell)
+	f.added("grandchild", proto.RoleWatch, Shell, "child")
+	f.added("fromShell", proto.RoleWatch, Shell, Shell)
+	if _, err := f.s.StartPairing(context.Background(), "https://app.example", f.id.Fingerprint(), Shell); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.s.Revoke(context.Background(), owner, Shell)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var removed, others []string
+	for _, d := range res.Removed {
+		removed = append(removed, d.Name)
+	}
+	for _, d := range res.Others {
+		others = append(others, d.Name)
+	}
+	if strings.Join(removed, ",") != "owner,child,grandchild" || strings.Join(others, ",") != "fromShell" {
+		t.Fatal(removed, others)
+	}
+	if _, open := f.s.Pairing(); open {
+		t.Error("revoking an Owner left the link open")
+	}
+}
+
+func TestDemotionCancelsTheOwnersLink(t *testing.T) {
+	f := setup(t)
+	_, owner := f.device("owner", proto.RoleOwner)
+	if _, err := f.s.StartPairing(context.Background(), "https://app.example", f.id.Fingerprint(), owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetRole(owner, proto.RoleWatch, Shell); err != nil {
+		t.Fatal(err)
+	}
+	if _, open := f.s.Pairing(); open {
+		t.Error("still open")
+	}
+}
+
+// A revoke or role change landing anywhere in a connect leaves no connection
+// with the old standing. Run under -race where there is a C compiler.
+func TestRevokeAndRoleRaceAConnect(t *testing.T) {
+	f := setup(t)
+	for i := range 12 {
+		dev, id := f.device("d", proto.RoleOwner)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			time.Sleep(time.Duration(i) * time.Millisecond)
+			if i%2 == 0 {
+				_, _ = f.s.Revoke(context.Background(), id, Shell)
+			} else {
+				_ = f.s.SetRole(id, proto.RoleWatch, Shell)
+			}
+		}()
+		dc, _, role, err := f.connect(dev)
+		<-done
+		if err == nil && (i%2 == 0 || role == proto.RoleOwner) && !gone(dc) {
+			t.Fatalf("round %d: a connection with role %q stayed", i, role)
+		}
+		_, _ = f.s.Revoke(context.Background(), id, Shell)
+	}
+}
+
+func TestOutsideEditAndUnreadableList(t *testing.T) {
+	f := setup(t)
+	dev, id := f.device("kept", proto.RoleWatch)
+	path := filepath.Join(f.dir, listFile)
+	if err := os.WriteFile(path, []byte(`{"devices":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := f.connect(dev); err != nil {
+		t.Fatal("an outside edit changed the running host:", err)
+	}
+	if b, _ := os.ReadFile(path); !strings.Contains(string(b), id) {
+		t.Error("the edit was not overwritten")
+	}
+
+	f.s.Close()
+	os.WriteFile(path, []byte("{broken"), 0o600)
+	f.open(Options{Dir: f.dir, Relay: f.relay})
+	if _, _, _, err := f.connect(dev); err == nil {
+		t.Error("admitted from an unreadable list")
+	}
+	if _, err := f.s.StartPairing(context.Background(), "https://a", f.id.Fingerprint(), Shell); !errors.Is(err, ErrUnreadable) {
+		t.Error(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "{broken" {
+		t.Error("overwritten")
+	}
+}
+
+func TestRevokeThatCannotBeSaved(t *testing.T) {
+	f := setup(t)
+	dev, id := f.device("d", proto.RoleOwner)
+	path := filepath.Join(f.dir, listFile)
+	// A folder in the list's place cannot be replaced by a file.
+	os.Remove(path)
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Revoke(context.Background(), id, Shell); !errors.Is(err, ErrNotSaved) {
+		t.Fatal(err)
+	}
+	if _, _, _, err := f.connect(dev); err == nil {
+		t.Error("admitted after the revoke")
+	}
+}
+
+func TestHostileNames(t *testing.T) {
+	for in, want := range map[string]string{
+		"a\x1b[31mb\r\n": "a[31mb", "x‮y​z": "xyz", "  ": "Unnamed device", strings.Repeat("é", 90): strings.Repeat("é", 64),
+	} {
+		if got := CleanName(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+	f := setup(t)
+	f.device("Same", proto.RoleWatch)
+	_, id := f.device("Same", proto.RoleWatch)
+	list, _ := f.s.List()
+	if list[1].ID != id || list[1].Name != "Same 2" {
+		t.Error(list[1].Name)
+	}
+}
+
+func TestAuditCountsAndRotates(t *testing.T) {
+	a := OpenAudit(t.TempDir(), nil)
+	for range 50 {
+		a.Repeated(Entry{Action: ActionRefused, Outcome: "unknown_key"})
+	}
+	a.Close()
+	got, err := a.List(Filter{})
+	if err != nil || len(got) != 2 || got[0].Count != 49 {
+		t.Fatal(got, err)
+	}
+	a.max = 300
+	for range 20 {
+		a.Write(Entry{Action: ActionRole, Outcome: OutcomeOK})
+	}
+	for _, p := range []string{a.Path(), a.Path() + ".1"} {
+		if fi, err := os.Stat(p); err != nil || fi.Size() > 300 {
+			t.Error(p, err)
+		}
+	}
+	if _, err := os.Stat(a.Path() + ".2"); err == nil {
+		t.Error("rotated twice")
+	}
+	if got, _ := a.List(Filter{Action: ActionRole, Limit: 3}); len(got) != 3 {
+		t.Error(len(got))
+	}
+}
+
+func TestNotices(t *testing.T) {
+	f := setup(t)
+	f.device("d", proto.RoleOwner)
+	n := f.s.Notices()
+	if len(n) != 3 || n[0].Kind != NoticePending || n[1].Kind != NoticeVerified || n[2].Kind != NoticeRole {
+		t.Fatal(n)
+	}
+	if err := f.s.SeeNotices([]string{n[0].ID}); err != nil || !f.s.Notices()[0].Seen || f.s.Notices()[1].Seen {
+		t.Fatal(err)
+	}
+}

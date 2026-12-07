@@ -1,0 +1,173 @@
+// Editor groups and their tabs, as plain values. At most three groups.
+
+export type Tab =
+  | { kind: "file"; path: string; checkout: string; line?: number; col?: number }
+  | { kind: "session"; sessionId: string }
+  | { kind: "sessionInfo"; sessionId: string }
+  | { kind: "newSession"; checkout?: string }
+  | { kind: "projects" }
+  | { kind: "signin" }
+  | { kind: "signinHelp" }
+  | { kind: "trees" }
+  | { kind: "team" }
+  | { kind: "review"; checkout: string }
+  | { kind: "merge"; checkout: string }
+  | { kind: "settings" }
+  | { kind: "log" }
+  | { kind: "diff"; path: string; checkout: string }
+  | { kind: "compare"; path: string; checkout: string }
+  | { kind: "conflict"; path: string; checkout: string };
+
+export interface Group {
+  tabs: Tab[];
+  active: number;
+}
+
+export interface Layout {
+  groups: Group[];
+  focused: number;
+  /** Relative widths of the groups. */
+  ratios: number[];
+}
+
+export const maxGroups = 3;
+
+export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], active: 0 }], focused: 0, ratios: [1] });
+
+export function tabId(t: Tab): string {
+  switch (t.kind) {
+    case "file":
+    case "diff":
+    case "compare":
+    case "conflict":
+      return `${t.kind}:${t.checkout}:${t.path}`;
+    case "review":
+    case "merge":
+      return `${t.kind}:${t.checkout}`;
+    case "session":
+    case "sessionInfo":
+      return `${t.kind}:${t.sessionId}`;
+    default:
+      return t.kind;
+  }
+}
+
+export const activeTab = (g: Group): Tab | undefined => g.tabs[g.active];
+
+export function find(l: Layout, id: string): { group: number; index: number } | undefined {
+  for (let group = 0; group < l.groups.length; group++) {
+    const index = l.groups[group]!.tabs.findIndex((t) => tabId(t) === id);
+    if (index >= 0) return { group, index };
+  }
+  return undefined;
+}
+
+const replace = (l: Layout, i: number, g: Group): Layout => ({ ...l, groups: l.groups.map((x, j) => (j === i ? g : x)) });
+
+export function focusTab(l: Layout, group: number, index: number): Layout {
+  return { ...replace(l, group, { ...l.groups[group]!, active: index }), focused: group };
+}
+
+// Sessions keep to one side and files to the other, when there is room.
+const side = (t: Tab): "session" | "file" =>
+  t.kind === "session" || t.kind === "sessionInfo" || t.kind === "newSession" || t.kind === "signin" ? "session" : "file";
+
+/** Opens a tab, or focuses it where it already is. */
+export function openTab(l: Layout, tab: Tab, allowed = maxGroups): Layout {
+  const at = find(l, tabId(tab));
+  if (at) {
+    const g = l.groups[at.group]!;
+    const tabs = g.tabs.map((t, i) => (i === at.index ? tab : t)); // a new line number wins
+    return { ...replace(l, at.group, { tabs, active: at.index }), focused: at.group };
+  }
+  const want = side(tab);
+  const holds = (g: Group) => g.tabs.length === 0 || side(activeTab(g)!) === want;
+  let target = holds(l.groups[l.focused]!) ? l.focused : l.groups.findIndex(holds);
+  if (target < 0) {
+    if (l.groups.length < Math.min(allowed, 2)) {
+      const group = { tabs: [tab], active: 0 };
+      const groups = want === "session" ? [group, ...l.groups] : [...l.groups, group];
+      return { groups, focused: want === "session" ? 0 : groups.length - 1, ratios: groups.map(() => 1) };
+    }
+    target = l.focused;
+  }
+  const g = l.groups[target]!;
+  const index = g.tabs.length === 0 ? 0 : g.active + 1;
+  const tabs = [...g.tabs.slice(0, index), tab, ...g.tabs.slice(index)];
+  return { ...replace(l, target, { tabs, active: index }), focused: target };
+}
+
+/** Removes empty groups, keeping at least one. */
+function tidy(l: Layout): Layout {
+  if (l.groups.every((g) => g.tabs.length > 0) || l.groups.length === 1) return l;
+  const keep = l.groups.map((g, i) => ({ g, i })).filter(({ g }) => g.tabs.length > 0);
+  if (keep.length === 0) return emptyLayout();
+  const before = keep.filter(({ i }) => i < l.focused).length;
+  return {
+    groups: keep.map((k) => k.g),
+    focused: Math.min(before, keep.length - 1),
+    ratios: keep.map((k) => l.ratios[k.i] ?? 1),
+  };
+}
+
+export function closeTab(l: Layout, id: string): Layout {
+  const at = find(l, id);
+  if (!at) return l;
+  const g = l.groups[at.group]!;
+  const tabs = g.tabs.filter((_, i) => i !== at.index);
+  const active = Math.max(0, g.active > at.index || g.active >= tabs.length ? g.active - 1 : g.active);
+  return tidy(replace(l, at.group, { tabs, active }));
+}
+
+/** Moves a tab into a new group to the right of its own. */
+export function splitRight(l: Layout, id: string): Layout {
+  const at = find(l, id);
+  if (!at || l.groups.length >= maxGroups) return l;
+  const g = l.groups[at.group]!;
+  if (g.tabs.length < 2) return l;
+  const tab = g.tabs[at.index]!;
+  const rest = g.tabs.filter((_, i) => i !== at.index);
+  const groups = [...l.groups];
+  groups.splice(at.group, 1, { tabs: rest, active: Math.max(0, at.index - 1) }, { tabs: [tab], active: 0 });
+  return { groups, focused: at.group + 1, ratios: groups.map(() => 1) };
+}
+
+/** The layout a narrow window draws: every tab in one group. */
+export function oneGroup(l: Layout): Layout {
+  if (l.groups.length === 1) return l;
+  const tabs = l.groups.flatMap((g) => g.tabs);
+  const current = activeTab(l.groups[l.focused]!);
+  const active = current ? tabs.findIndex((t) => tabId(t) === tabId(current)) : 0;
+  return { groups: [{ tabs, active: Math.max(0, active) }], focused: 0, ratios: [1] };
+}
+
+export type Width = "wide" | "full" | "medium" | "narrow" | "phone";
+
+export function widthClass(px: number): Width {
+  if (px >= 1920) return "wide";
+  if (px >= 1440) return "full";
+  if (px >= 1100) return "medium";
+  if (px >= 700) return "narrow";
+  return "phone";
+}
+
+export const groupsAllowed = (w: Width): number => (w === "wide" ? 3 : w === "full" || w === "medium" ? 2 : 1);
+
+export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+/** Restores a stored layout, or an empty one if it is not usable. */
+export function parseLayout(json: string | null): Layout {
+  try {
+    const l = JSON.parse(json ?? "") as Layout;
+    const ok = Array.isArray(l.groups) && l.groups.length > 0 && l.groups.length <= maxGroups &&
+      l.groups.every((g) => Array.isArray(g.tabs) && g.tabs.every((t) => typeof t.kind === "string"));
+    if (!ok) return emptyLayout();
+    return {
+      groups: l.groups.map((g) => ({ tabs: g.tabs, active: clamp(g.active | 0, 0, Math.max(0, g.tabs.length - 1)) })),
+      focused: clamp(l.focused | 0, 0, l.groups.length - 1),
+      ratios: l.groups.map((_, i) => l.ratios?.[i] || 1),
+    };
+  } catch {
+    return emptyLayout();
+  }
+}
