@@ -1107,7 +1107,7 @@ func buildUpdateStub(t *testing.T) []byte {
 func generateForUpdate(t *testing.T, program []byte) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseWithProgram(program)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseWithProgram(program), nil); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	return dir

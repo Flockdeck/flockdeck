@@ -389,7 +389,8 @@ flockdeck remote pair     <span class="c"># shows a QR code to scan</span></code
 <section class="band" id="install">
   <h2>Up and running in one line.</h2>
   <p>For Windows, macOS and Linux, on Intel and AMD (amd64) or ARM (arm64)
-     machines.</p>
+     machines.{{if .IDE}} The new Flockdeck IDE has its own downloads
+     <a href="#ide">below</a>.{{end}}</p>
   <!-- Both commands are in the markup. With scripting on, the tabs show the one
        for the visitor's own system; with it off, both are simply listed.
 
@@ -496,6 +497,52 @@ make package    <span class="c"># archives for all six platforms</span></code></
   <p class="aside">Press <kbd>F1</kbd> in the app for the full guide and keyboard
      shortcuts, or read it at <a href="https://docs.flockdeck.ai/">docs.flockdeck.ai</a>.</p>
 </section>
+{{with .IDE}}
+<!-- The IDE's downloads: one ide-v* release, named by sitegen's -ide-release.
+     These are GitHub pre-releases, never the latest and never on
+     dl.flockdeck.ai, so the buttons name the release's files by their full,
+     versioned names on GitHub, and the old app's buttons above are untouched. -->
+<section class="band" id="ide">
+  <h2>Try the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
+  <p>The Flockdeck IDE is the program that will replace the app above. Until
+     then it is released on its own: this is <code>{{ .Version }}</code>{{if .Candidate}},
+     a release candidate, so expect rough edges{{end}}. The app above does not
+     offer it as an update, and installing one does not change the other.</p>
+  <p>Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
+     before you start, and
+     <a href="https://docs.flockdeck.ai/ide/headless.html">Running on a machine with no screen</a>
+     to run it on a server and use it from a browser or your phone.</p>
+  {{range .Systems}}
+  <h3>{{ .Name }}</h3>
+  <ul class="downloads" aria-label="IDE downloads for {{ .Name }}">
+    {{- range .Files}}
+    <li><a class="button ghost ide-download" href="{{ $.IDE.Base }}/{{ .Name }}"><span aria-hidden="true">↓</span> {{ .Label }}</a></li>
+    {{- end}}
+  </ul>
+  {{- if eq .ID "windows"}}
+  <p class="aside">The installer and the program are not code-signed, so
+     SmartScreen may stop a copy downloaded in a browser. Choose More info, then
+     Run anyway.</p>
+  {{- else if eq .ID "macos"}}
+  <p class="aside">The program is not notarized by Apple, so Gatekeeper will
+     not open it the first time. Control-click it in Finder, choose Open, then
+     Open again. If macOS offers no Open button, allow it under System Settings
+     → Privacy &amp; Security → Open Anyway.</p>
+  {{- end}}
+  {{end}}
+  <p>Check a download against the release's
+     <a href="{{ .Base }}/checksums.txt">checksums.txt</a>, which
+     <a href="{{ .Base }}/checksums.txt.sig">checksums.txt.sig</a> signs with
+     the same release key as the app above.</p>
+  <details class="ide-sums">
+    <summary>SHA-256 of each file</summary>
+    <pre><code>{{range .Systems}}{{range .Files}}{{ .Sum }}  {{ .Name }}
+{{end}}{{end}}</code></pre>
+  </details>
+  <p class="aside">Older IDE releases, and every release of the app above, are on
+     <a href="{{ $.Repo }}/releases">GitHub</a>.</p>
+</section>
+{{end}}
 
 <section class="band" id="faq">
   <h2>Questions</h2>
