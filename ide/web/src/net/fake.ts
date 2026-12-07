@@ -67,6 +67,8 @@ export class FakeHost {
   branches = ["main"];
   branch = "main";
   head = "1111111";
+  /** The message of a merge under way, if there is one. */
+  merging: string | undefined;
   ahead = 0;
   behind = 0;
   earlier: { conversationId: string; title: string; updatedAt: string }[] = [];
@@ -296,6 +298,7 @@ export class FakeHost {
         },
         head: this.head,
         changes: this.changes.get(p.projectId) ?? [],
+        ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
       };
     };
     switch (method) {

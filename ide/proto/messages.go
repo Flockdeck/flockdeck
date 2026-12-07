@@ -277,6 +277,8 @@ type StatusResult struct {
 	Head     string   `json:"head"` // commit id, empty before the first commit
 	Changes  []Change `json:"changes"`
 	Merging  bool     `json:"merging,omitempty"` // a merge is under way
+	// MergeMessage is the message git prepared for the merge under way.
+	MergeMessage string `json:"mergeMessage,omitempty"`
 }
 
 // DiffParams asks for the diff of one path: HEAD to the working tree, or with

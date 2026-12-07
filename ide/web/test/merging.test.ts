@@ -22,6 +22,29 @@ test("the project's own checkout has no merge, and review tabs are told apart", 
   assert.equal(reviewTitle("C:\\work\\fix-login"), "fix-login diff");
 });
 
+test("a merge under way fills in git's message, once, so Commit is ready", async () => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect, { backoff: [0.01] }));
+  await settle();
+  app.store.set({ projectId: "p", checkout: "" });
+  host.merging = "Merge branch 'feat-a' into main";
+  await app.refreshStatus();
+  assert.equal(app.state.commitMessage, "Merge branch 'feat-a' into main");
+  // Cleared by hand while the same merge goes on, it stays cleared.
+  app.store.set({ commitMessage: "" });
+  await app.refreshStatus();
+  assert.equal(app.state.commitMessage, "");
+  // A message already written is not replaced.
+  host.merging = undefined;
+  await app.refreshStatus();
+  app.store.set({ commitMessage: "my words" });
+  host.merging = "Merge branch 'feat-b' into main";
+  await app.refreshStatus();
+  assert.equal(app.state.commitMessage, "my words");
+  app.dispose();
+  app.transport.close();
+});
+
 test("a merge resolved to our side, with nothing changed, can be committed", async () => {
   const host = new FakeHost();
   const app = new Controller(createClient(host.connect, { backoff: [0.01] }));

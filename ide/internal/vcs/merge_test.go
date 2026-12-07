@@ -64,6 +64,16 @@ func TestMergeLeavesAConflictToResolve(t *testing.T) {
 	if err != nil || len(res.Conflicts) != 1 || res.Conflicts[0].Path != "a.txt" {
 		t.Fatalf("%+v %v", res, err)
 	}
+	// The markers name the branch, not the commit it was merged at. Seen in
+	// the real Claude test.
+	if text := read(t, main, "a.txt"); !strings.Contains(text, ">>>>>>> side\n") || strings.Contains(text, s.Commit) {
+		t.Fatalf("markers:\n%s", text)
+	}
+	// The message is ready, so the merge can be committed without writing one.
+	st, err := Status(ctx, "", main)
+	if err != nil || !st.Merging || st.MergeMessage != "Merge branch 'side' into main" {
+		t.Fatalf("%+v %v", st, err)
+	}
 }
 
 func TestAResolvedMergeCanBeCommitted(t *testing.T) {

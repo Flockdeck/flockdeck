@@ -335,6 +335,10 @@ export class Controller {
       if (this.state.projectId === projectId && this.state.checkout === checkout) {
         const before = this.state.status;
         this.store.set({ status });
+        // Git's message for a merge that has just started, so Commit is ready.
+        // Only once: a message cleared by hand stays cleared.
+        const began = status.merging && !(typeof before === "object" && before.merging);
+        if (began && status.mergeMessage && !this.state.commitMessage.trim()) this.store.set({ commitMessage: status.mergeMessage });
         if (typeof before === "object") this.#closeStaleDiffs(checkout, before, status);
       }
     } catch (e) {

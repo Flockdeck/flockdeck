@@ -5,6 +5,8 @@ package vcs
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -122,6 +124,69 @@ func merging(ctx context.Context, dir string) bool {
 	return err == nil
 }
 
+// maxRename is the largest conflicted file whose markers are renamed.
+const maxRename = 8 << 20
+
+// nameTheirs puts the branch's name on the conflict markers that git, given a
+// commit id to merge, labelled with that id. It runs straight after the merge
+// wrote them, and touches only marker lines that are exactly git's.
+func nameTheirs(dir string, files []proto.ConflictFile, commit, branch string) {
+	if branch == "" || strings.ContainsAny(branch, "\r\n") {
+		return
+	}
+	old := ">>>>>>> " + commit
+	for _, f := range files {
+		if !f.Ours || !f.Theirs {
+			continue
+		}
+		path := filepath.Join(dir, filepath.FromSlash(f.Path))
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxRename {
+			continue
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		lines := strings.SplitAfter(string(b), "\n")
+		changed := false
+		for i, l := range lines {
+			body := strings.TrimRight(l, "\r\n")
+			if body == old {
+				lines[i] = ">>>>>>> " + branch + l[len(body):]
+				changed = true
+			}
+		}
+		if changed {
+			_ = os.WriteFile(path, []byte(strings.Join(lines, "")), info.Mode().Perm())
+		}
+	}
+}
+
+// mergeMessage is the message git prepared for the merge under way, without
+// its comment lines, or "" when there is none.
+func mergeMessage(ctx context.Context, dir string) string {
+	path, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--git-path", "MERGE_MSG")
+	if err != nil {
+		return ""
+	}
+	path = strings.TrimSpace(path)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil || len(b) > 64<<10 {
+		return ""
+	}
+	var lines []string
+	for _, l := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+		if !strings.HasPrefix(l, "#") {
+			lines = append(lines, l)
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
 // AbortMerge puts the checkout back as it was before the merge under way.
 func AbortMerge(ctx context.Context, dir string) error {
 	if _, err := repo(ctx, dir); err != nil {
@@ -149,9 +214,11 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 		return res, coded(proto.CodeConflict, s.Blocked)
 	}
 	message := "Merge branch '" + s.Branch + "' into " + s.Into
+	// Merged by commit id, so that what runs is what was shown.
 	err = gitx.WriteIndex(into, "", "merge", "--no-ff", "--no-edit", "-m", message, commit)
 	if err != nil {
 		if list, lerr := Conflicts(ctx, into); lerr == nil && len(list.Files) > 0 {
+			nameTheirs(into, list.Files, commit, s.Branch)
 			res.Conflicts = list.Files
 			return res, nil
 		}

@@ -814,6 +814,7 @@ export interface StatusResult {
   head: string;
   changes: Change[];
   merging?: boolean;
+  mergeMessage?: string;
 }
 
 export interface StreamResult {
