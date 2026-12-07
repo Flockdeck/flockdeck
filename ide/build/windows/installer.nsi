@@ -36,12 +36,14 @@ Section
     Abort "Could not write the programs. Quit Flockdeck (Settings, Updates, Quit) and run this again."
   File "..\..\..\LICENSE"
   File "..\..\..\THIRD-PARTY-NOTICES.md"
-  CreateShortcut "$SMPROGRAMS\Flockdeck.lnk" "$INSTDIR\flockdeck-app.exe"
+  ; The programs carry no icon resource: the shortcut and the Apps list use this.
+  File "icon.ico"
+  CreateShortcut "$SMPROGRAMS\Flockdeck.lnk" "$INSTDIR\flockdeck-app.exe" "" "$INSTDIR\icon.ico"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Flockdeck"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "Publisher" "Flockdeck"
-  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\flockdeck-app.exe"
+  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\icon.ico"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
@@ -57,6 +59,7 @@ Section "Uninstall"
   Delete "$INSTDIR\flockdeck-app.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.md"
+  Delete "$INSTDIR\icon.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Flockdeck.lnk"

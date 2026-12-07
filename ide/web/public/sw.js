@@ -5,7 +5,7 @@
 self.addEventListener("install", () => self.skipWaiting());
 
 self.addEventListener("push", (event) => {
-  event.waitUntil(self.registration.showNotification("Flockdeck", { body: "Something needs you", tag: "flockdeck-waiting" }));
+  event.waitUntil(self.registration.showNotification("Flockdeck", { body: "Something needs you", tag: "flockdeck-waiting", icon: "/icon-waiting-192.png" }));
 });
 
 self.addEventListener("notificationclick", (event) => {

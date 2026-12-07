@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"html"
 	"log"
 	"os"
@@ -15,6 +16,13 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 )
+
+// icon is the Flockdeck mark at 256 px, a copy of the old app's icon-256.png
+// (git tag old-app-final, ui/src). The executable carries no icon resource, so
+// on Windows the window and taskbar take this one.
+//
+//go:embed icon.png
+var icon []byte
 
 // version is set by the linker.
 var version = "dev"
@@ -37,6 +45,7 @@ func main() {
 	app := application.New(application.Options{
 		Name:        "Flockdeck",
 		Description: "Flockdeck " + version,
+		Icon:        icon,
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{

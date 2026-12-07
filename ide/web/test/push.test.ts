@@ -23,7 +23,7 @@ test("the service worker only shows notifications, with fixed text", async () =>
   // Whatever a push claims to carry is never read.
   const hostile = { text: () => "secret project", json: () => ({ title: "secret" }) };
   handlers.get("push")!({ data: hostile, waitUntil: () => {} });
-  assert.equal(JSON.stringify(shown), JSON.stringify([["Flockdeck", { body: "Something needs you", tag: "flockdeck-waiting" }]]));
+  assert.equal(JSON.stringify(shown), JSON.stringify([["Flockdeck", { body: "Something needs you", tag: "flockdeck-waiting", icon: "/icon-waiting-192.png" }]]));
 });
 
 test("the subscription and the worker go with the last machine", async () => {

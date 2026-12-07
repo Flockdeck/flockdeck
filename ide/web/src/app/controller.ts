@@ -9,6 +9,7 @@ import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting } from "../sessions/model.ts";
 import { createStore, type Store } from "./store.ts";
+import { followFavicon } from "./favicon.ts";
 import {
   activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId,
   widthClass, type Layout, type Tab, type Width,
@@ -160,7 +161,7 @@ export class Controller {
       }),
       transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.refreshStatusSoon()),
     );
-    this.#offs.push(this.#closeSettledCompares());
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store));
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 

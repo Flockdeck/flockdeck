@@ -37,6 +37,8 @@ export interface Notifier {
 
 export const title = "Flockdeck";
 export const body = "Something needs you";
+/** The mark with its waiting slot, as the service worker shows it. */
+export const icon = "/icon-waiting-192.png";
 
 export function browserNotifier(api: typeof Notification | undefined = globalThis.Notification): Notifier {
   return {
@@ -46,7 +48,7 @@ export function browserNotifier(api: typeof Notification | undefined = globalThi
       if (api?.permission !== "granted") return false;
       try {
         // One at a time: a later one replaces it.
-        const n = new api(title, { body, tag: "flockdeck-waiting" });
+        const n = new api(title, { body, icon, tag: "flockdeck-waiting" });
         n.onclick = () => {
           globalThis.focus?.();
           onClick?.();
