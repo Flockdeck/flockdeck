@@ -1,6 +1,6 @@
 // d-search: files, sessions, actions, text in files (G1) and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { LSPSymbol, SearchHit } from "../../../proto/ts/proto.ts";
+import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
 import { Placeholder, Segmented } from "../controls/index.ts";
 import { isMac, useApp, useAppState } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
@@ -10,7 +10,7 @@ import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { terminal } from "../term/terminals.ts";
-import { chips, lineQuery, rank, textSearch, type Chip, type SearchState } from "./search.ts";
+import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 
 interface Row {
   kind: "File" | "Symbol" | "Session" | "Action" | "Text" | "Line";
@@ -195,11 +195,11 @@ export function CommandBox() {
       return [...sessionRows(ordered), ...fileRows(recent)];
     }
     const wanted = (c: Chip) => chip === "Everything" || chip === c;
-    return [
-      ...(wanted("Sessions") ? sessionRows(rank(query, ordered, (s) => s.name, 10)) : []),
-      ...(wanted("Files") ? fileRows(rank(query, files ?? [], (p) => p, 30)) : []),
-      ...(wanted("Actions") ? rank(query, actions(app), (a) => a.label, chip === "Actions" ? 50 : 8) : []),
-    ];
+    return sections<Row>(query, [
+      ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
+      ...(wanted("Files") ? [{ items: files ?? [], text: (p: string) => p, rows: fileRows, limit: 30 }] : []),
+      ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
+    ]);
   };
   const list = rows();
   const selected = Math.min(at, Math.max(0, list.length - 1));

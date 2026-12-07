@@ -34,6 +34,31 @@ export function rank<T>(query: string, items: T[], text: (item: T) => string, li
     .map((x) => x.item);
 }
 
+/** One kind of result in the command box: what is searched, and the rows it makes. */
+export interface Section<T, R> {
+  items: T[];
+  text: (item: T) => string;
+  rows: (ranked: T[]) => R[];
+  limit?: number;
+}
+
+/**
+ * The rows of several kinds, each kind ranked on its own and the kinds in the
+ * order of their best match, so an action named by the query is not put below
+ * a session whose name only has its letters in order. Ties keep the order given.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function sections<R>(query: string, list: Section<any, R>[]): R[] {
+  return list
+    .map((s, i) => {
+      const ranked = rank(query, s.items, s.text, s.limit);
+      const best = ranked.length > 0 ? score(query, s.text(ranked[0])) ?? Infinity : Infinity;
+      return { rows: s.rows(ranked), best, i };
+    })
+    .sort((a, b) => a.best - b.best || a.i - b.i)
+    .flatMap((s) => s.rows);
+}
+
 /** ":42" goes to a line of the open file. */
 export const lineQuery = (q: string) => (/^:\d+$/.test(q) ? Number(q.slice(1)) : undefined);
 
