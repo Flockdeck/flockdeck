@@ -12,6 +12,10 @@
 // under content/self-hosting. This program only ever reads that directory;
 // it never writes into it.
 //
+// The IDE section is the same kind of hand-written Markdown, under
+// content/ide, for the new Flockdeck IDE. It is optional: a docs checkout
+// with no content/ide gets the two sections it had before.
+//
 // Usage, from a checkout of this repository, beside a checkout of
 // github.com/Flockdeck/flockdeck-docs:
 //
@@ -63,9 +67,35 @@ var selfHostOrder = []string{
 	"troubleshooting",
 }
 
+// ideOrder is the same list for the IDE pages under content/ide. That
+// directory's README.md is for readers of the repository and is not a page.
+var ideOrder = []string{
+	"install",
+	"first-run",
+	"headless",
+	"pairing",
+	"phone",
+	"language-servers",
+	"keys",
+	"settings",
+	"security",
+	"troubleshooting",
+}
+
+// The section titles, shown in the sidebar and above each page's title.
+const (
+	appTitle      = "Using Flockdeck"
+	selfHostTitle = "Self-hosting"
+	ideTitle      = "Flockdeck IDE (preview)"
+)
+
+// sectionDirs are the output folders a run writes pages into.
+var sectionDirs = []string{"app", "self-hosting", "ide"}
+
 func main() {
 	out := flag.String("out", "", "`directory` to write the docs site into (a checkout of flockdeck-docs)")
 	content := flag.String("content", "", "`directory` the self-hosting Markdown lives in (default: <out>/content/self-hosting)")
+	ideContent := flag.String("ide-content", "", "`directory` the IDE Markdown lives in, if it exists (default: <out>/content/ide)")
 	url := flag.String("url", defaultURL, "`address` the site is served from")
 	repo := flag.String("repo", defaultRepo, "`url` of this docs repository")
 	flag.Parse()
@@ -77,7 +107,10 @@ func main() {
 	if *content == "" {
 		*content = filepath.Join(*out, "content", "self-hosting")
 	}
-	if err := run(*out, *content, *url, *repo); err != nil {
+	if *ideContent == "" {
+		*ideContent = filepath.Join(*out, "content", "ide")
+	}
+	if err := run(*out, *content, *ideContent, *url, *repo); err != nil {
 		fmt.Fprintln(os.Stderr, "docgen:", err)
 		os.Exit(1)
 	}
@@ -88,8 +121,8 @@ type navItem struct {
 	Href, Title string
 }
 
-// navSection is one group of the sidebar: "Using Flockdeck" or
-// "Self-hosting".
+// navSection is one group of the sidebar: "Using Flockdeck", "Self-hosting"
+// or, when there are IDE pages, the IDE.
 type navSection struct {
 	Title string
 	Items []navItem
@@ -105,7 +138,7 @@ type page struct {
 	site
 	Nav         []navSection
 	Active      string // the sidebar href this page matches, e.g. "app/panes.html"
-	Section     string // "Using Flockdeck" or "Self-hosting", shown above the title
+	Section     string // the section's title, shown above the page's title
 	Title       string
 	Description string
 	Body        template.HTML
@@ -113,7 +146,7 @@ type page struct {
 
 func (p page) Canonical() string { return p.URL + "/" + p.Active }
 
-func run(out, contentDir, url, repo string) error {
+func run(out, contentDir, ideDir, url, repo string) error {
 	appPages, err := help.Pages()
 	if err != nil {
 		return fmt.Errorf("render the app's help pages: %w", err)
@@ -122,10 +155,33 @@ func run(out, contentDir, url, repo string) error {
 	if err != nil {
 		return fmt.Errorf("load self-hosting pages: %w", err)
 	}
+	var idePages []docPage
+	if _, err := os.Stat(ideDir); err == nil {
+		if idePages, err = loadSection(ideDir, "ideOrder", ideOrder); err != nil {
+			return fmt.Errorf("load IDE pages: %w", err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read %s: %w", ideDir, err)
+	}
 
-	nav := []navSection{
-		{Title: "Using Flockdeck", Items: navItems("app", appPagesAsDocs(appPages))},
-		{Title: "Self-hosting", Items: navItems("self-hosting", selfPages)},
+	sections := []struct {
+		dir   string
+		title string
+		pages []docPage
+	}{
+		{"app", appTitle, appPagesAsDocs(appPages)},
+		{"self-hosting", selfHostTitle, selfPages},
+	}
+	if len(idePages) > 0 {
+		sections = append(sections, struct {
+			dir   string
+			title string
+			pages []docPage
+		}{"ide", ideTitle, idePages})
+	}
+	var nav []navSection
+	for _, sec := range sections {
+		nav = append(nav, navSection{Title: sec.title, Items: navItems(sec.dir, sec.pages)})
 	}
 	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/")}
 
@@ -137,15 +193,8 @@ func run(out, contentDir, url, repo string) error {
 
 	files := map[string][]byte{}
 
-	// The two page sections, each rendered with the same page template.
-	for _, sec := range []struct {
-		dir   string
-		title string
-		pages []docPage
-	}{
-		{"app", "Using Flockdeck", appPagesAsDocs(appPages)},
-		{"self-hosting", "Self-hosting", selfPages},
-	} {
+	// The page sections, each rendered with the same page template.
+	for _, sec := range sections {
 		for _, p := range sec.pages {
 			href := sec.dir + "/" + p.slug + ".html"
 			body, err := render(layout, "page.html.tmpl", page{
@@ -218,15 +267,15 @@ func run(out, contentDir, url, repo string) error {
 		return err
 	}
 
-	fmt.Printf("wrote the docs site to %s: %d app pages, %d self-hosting pages\n", out, len(appPages), len(selfPages))
+	fmt.Printf("wrote the docs site to %s: %d app pages, %d self-hosting pages, %d IDE pages\n", out, len(appPages), len(selfPages), len(idePages))
 	return nil
 }
 
-// removeStalePages deletes the .html pages in the two section folders that
-// this run did not write, so a page that was renamed or removed stops being
+// removeStalePages deletes the .html pages in the section folders that this
+// run did not write, so a page that was renamed or removed stops being
 // served. Nothing outside those folders is touched.
 func removeStalePages(out string, written map[string][]byte) error {
-	for _, dir := range []string{"app", "self-hosting"} {
+	for _, dir := range sectionDirs {
 		entries, err := os.ReadDir(filepath.Join(out, dir))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -323,30 +372,39 @@ var selfHostMD = goldmark.New(
 	goldmark.WithRendererOptions(gmhtml.WithUnsafe()),
 )
 
-// loadSelfHosting reads every page in selfHostOrder from dir. A page listed
-// there with no file behind it is an error rather than a silently thin
-// contents list; a file in dir not listed there is the same, so a page
-// cannot be added and forgotten by the nav that is supposed to reach it.
+// loadSelfHosting reads every page in selfHostOrder from dir.
 func loadSelfHosting(dir string) ([]docPage, error) {
+	return loadSection(dir, "selfHostOrder", selfHostOrder)
+}
+
+// loadSection reads every page in order from dir; listName is the order's
+// name, for errors. A page listed there with no file behind it is an error
+// rather than a silently thin contents list; a file in dir not listed there
+// is the same, so a page cannot be added and forgotten by the nav that is
+// supposed to reach it. README.md is skipped: it describes the directory to
+// someone reading the repository. A link from one page to another written
+// as page.md, as it reads on GitHub, is pointed at page.html.
+func loadSection(dir, listName string, order []string) ([]docPage, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", dir, err)
 	}
 	present := map[string]bool{}
 	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") && e.Name() != "README.md" {
 			present[strings.TrimSuffix(e.Name(), ".md")] = true
 		}
 	}
 	for slug := range present {
-		if !contains(selfHostOrder, slug) {
-			return nil, fmt.Errorf("%s.md is in %s but not in selfHostOrder", slug, dir)
+		if !contains(order, slug) {
+			return nil, fmt.Errorf("%s.md is in %s but not in %s", slug, dir, listName)
 		}
 	}
-	out := make([]docPage, 0, len(selfHostOrder))
-	for _, slug := range selfHostOrder {
+	links := mdPageLinks(order)
+	out := make([]docPage, 0, len(order))
+	for _, slug := range order {
 		if !present[slug] {
-			return nil, fmt.Errorf("selfHostOrder names %s but %s/%s.md does not exist", slug, dir, slug)
+			return nil, fmt.Errorf("%s names %s but %s/%s.md does not exist", listName, slug, dir, slug)
 		}
 		src, err := os.ReadFile(filepath.Join(dir, slug+".md"))
 		if err != nil {
@@ -360,9 +418,20 @@ func loadSelfHosting(dir string) ([]docPage, error) {
 		if err := selfHostMD.Convert(lf(src), &b); err != nil {
 			return nil, fmt.Errorf("render %s.md: %w", slug, err)
 		}
-		out = append(out, docPage{slug: slug, title: title, summary: summary, html: ledeParagraph(b.String())})
+		html := links.ReplaceAllString(b.String(), `href="$1.html$2"`)
+		out = append(out, docPage{slug: slug, title: title, summary: summary, html: ledeParagraph(html)})
 	}
 	return out, nil
+}
+
+// mdPageLinks matches a link to one of a section's own pages by its Markdown
+// file name, with or without a #fragment.
+func mdPageLinks(order []string) *regexp.Regexp {
+	slugs := make([]string, len(order))
+	for i, s := range order {
+		slugs[i] = regexp.QuoteMeta(s)
+	}
+	return regexp.MustCompile(`href="(` + strings.Join(slugs, "|") + `)\.md(#[^"]*)?"`)
 }
 
 func contains(xs []string, x string) bool {
