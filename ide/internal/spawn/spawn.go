@@ -6,6 +6,7 @@ package spawn
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -61,6 +62,9 @@ type record struct {
 	Name     string `json:"name"`
 	Checkout string `json:"checkout"`
 	Base     string `json:"base"` // the commit it started from
+	// Dirty is what was already changed in a shared folder when the helper
+	// started: path to a hash of its content, empty for a deleted file.
+	Dirty map[string]string `json:"dirty,omitempty"`
 }
 
 type child struct {
@@ -237,7 +241,7 @@ func (t *Team) Event(s proto.Session, final string) {
 		c.finish++
 		c.FinishedAt = ""
 		t.bg.Add(1)
-		go t.finished(c, c.finish, final, c.Checkout, c.Base)
+		go t.finished(c, c.finish, final, c.Checkout, c.Base, c.Dirty)
 	case was == s.State && name == s.Name:
 		return
 	}
@@ -245,9 +249,13 @@ func (t *Team) Event(s proto.Session, final string) {
 }
 
 // finished stores a helper's answer with what it changed.
-func (t *Team) finished(c *child, finish int, final, checkout, base string) {
+func (t *Team) finished(c *child, finish int, final, checkout, base string, dirty map[string]string) {
 	defer t.bg.Done()
 	branch, commits, files := changes(checkout, base)
+	files = slices.DeleteFunc(files, func(name string) bool {
+		before, ok := dirty[name]
+		return ok && contentHash(checkout, name) == before
+	})
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if c.finish != finish {
@@ -287,6 +295,35 @@ func changes(dir, base string) (branch string, commits, files []string) {
 	}
 	files = append(files, lines("ls-files", "--others", "--exclude-standard")...)
 	return branch, commits, files
+}
+
+// dirtyAt is what is already changed in dir since base, with a hash of each
+// file's content, so that a helper sharing the folder is not given it.
+func dirtyAt(dir, base string) map[string]string {
+	_, _, files := changes(dir, base)
+	if len(files) == 0 {
+		return nil
+	}
+	dirty := make(map[string]string, len(files))
+	for _, name := range files {
+		dirty[name] = contentHash(dir, name)
+	}
+	return dirty
+}
+
+// contentHash is a hash of a file in dir named as git names it, or empty when
+// it cannot be read.
+func contentHash(dir, name string) string {
+	f, err := os.Open(filepath.Join(dir, filepath.FromSlash(name)))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Handover is what a session's next turn is told of the helpers that finished
@@ -393,6 +430,11 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		}
 	}
 	base, _ := gitx.ReadOnly(ctx, parent.Checkout, "rev-parse", "HEAD")
+	base = strings.TrimSpace(base)
+	var dirty map[string]string
+	if a.Worktree == "" {
+		dirty = dirtyAt(parent.Checkout, base)
+	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout},
 		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: 120, Rows: 32,
@@ -407,7 +449,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	c := &child{
 		record: record{
 			Result:   proto.Result{SessionID: s.ID, Commits: []string{}, Files: []string{}},
-			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: strings.TrimSpace(base),
+			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: base, Dirty: dirty,
 		},
 		state: s.State, lastEvent: t.now(),
 	}

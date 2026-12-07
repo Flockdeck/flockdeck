@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -334,5 +336,61 @@ func TestAHelperGetsTheModeItsParentIsInNow(t *testing.T) {
 	}
 	if got := f.started[len(f.started)-1].PermissionMode; got != "plan" {
 		t.Fatalf("mode %q", got)
+	}
+}
+
+// A helper that shares its parent's folder reports what changed while it ran,
+// not what another session had left uncommitted there before it started. Seen
+// in the real Claude test: a helper that only answered "banana" listed the
+// parent session's main.go and out.txt as its own changes.
+func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
+	root := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "-b", "main")
+	write("left.go", "package a\n")
+	write("edited.go", "package a\n")
+	write("gone.go", "package a\n")
+	git("add", "-A")
+	git("commit", "-qm", "init")
+	// Before the helper starts: another session's uncommitted work.
+	write("left.go", "package a // parent\n")
+	write("edited.go", "package a // parent\n")
+	write("parent.txt", "parent\n")
+	if err := os.Remove(filepath.Join(root, "gone.go")); err != nil {
+		t.Fatal(err)
+	}
+
+	team, _ := newTeam(t, t.TempDir(), true)
+	parent := lead
+	parent.Checkout = root
+	id, err := team.Spawn(context.Background(), parent, SpawnArgs{Task: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The helper changes a file the parent had changed, and adds one.
+	write("edited.go", "package a // helper\n")
+	write("helper.txt", "helper\n")
+	finish(team, id, "done")
+
+	r := team.Results("lead").Results
+	if len(r) != 1 {
+		t.Fatalf("%+v", r)
+	}
+	got := slices.Sorted(slices.Values(r[0].Files))
+	if want := []string{"edited.go", "helper.txt"}; !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
 	}
 }
