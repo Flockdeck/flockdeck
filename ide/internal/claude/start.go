@@ -375,6 +375,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)
+	go m.watchScreen(s, launchID, t)
 	return nil
 }
 

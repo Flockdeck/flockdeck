@@ -48,8 +48,13 @@ func (h hostTerminals) Start(s term.Spec) (Terminal, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t, nil
+	return hostTerm{t}, nil
 }
+
+// hostTerm is a host terminal whose output a session reads.
+type hostTerm struct{ *term.Term }
+
+func (h hostTerm) Output() OutputReader { return h.Attach() }
 
 // Hosted is the host's terminal manager as Terminals.
 func Hosted(m *term.Manager) Terminals { return hostTerminals{m} }
@@ -114,8 +119,9 @@ type Manager struct {
 	stats    sampler
 	requests []*request // oldest first; memory only
 
-	goos string
-	hold time.Duration
+	goos  string
+	hold  time.Duration
+	quiet time.Duration
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -127,7 +133,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: randomHex(32), goos: defaultGOOS(), hold: holdFor}
+	m := &Manager{o: o, hookToken: randomHex(32), goos: defaultGOOS(), hold: holdFor, quiet: quietFor}
 	b, err := os.ReadFile(m.savedPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
