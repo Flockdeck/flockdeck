@@ -222,6 +222,13 @@ export const layoutKey = (list: readonly PendingRequest[]): string => list.map((
 export const openCount = (requests: readonly PendingRequest[], sessionId: string): number =>
   requests.filter((r) => r.sessionId === sessionId && r.outcome === "open").length;
 
+/** The counter of each open card, by id, when more than one is open. Answered cards are not counted. */
+export function cardPositions(list: readonly PendingRequest[]): Map<string, string> {
+  const open = list.filter((r) => r.outcome === "open");
+  if (open.length < 2) return new Map();
+  return new Map(open.map((r, i) => [r.id, `${i + 1} of ${open.length}${i === 0 ? " waiting" : ""}`]));
+}
+
 export interface DialogChoice {
   key: string;
   label: string;

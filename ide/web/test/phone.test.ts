@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
+import { cardPositions } from "../src/phone/cards/model.ts";
 import { shortChoice } from "../src/phone/term/keys.ts";
 import assert from "node:assert/strict";
 import { createNav, tabs } from "../src/phone/app/nav.ts";
@@ -90,4 +91,12 @@ test("Claude's long choices are shortened for the buttons (p-keys)", () => {
   assert.equal(shortChoice("2. Yes, allow all edits during this session (shift+tab)"), "2. Yes, all edits this session");
   assert.equal(shortChoice("3. No, and tell Claude what to do differently (esc)"), "3. No (esc)");
   assert.equal(shortChoice("1. Yes"), "1. Yes");
+});
+
+test("the card counter counts only the cards still open", () => {
+  const r = (id: string, outcome: string) => ({ id, outcome }) as never;
+  // Seen in the real Claude test: one confirmed, one open, and the open one said "2 of 2".
+  assert.deepEqual([...cardPositions([r("a", "confirmed"), r("b", "open")])], []);
+  assert.deepEqual([...cardPositions([r("a", "confirmed"), r("b", "open"), r("c", "open")])], [["b", "1 of 2 waiting"], ["c", "2 of 2"]]);
+  assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
 });

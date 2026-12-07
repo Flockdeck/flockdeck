@@ -5,7 +5,7 @@ import type { Decision, PendingRequest, Session } from "../../../../proto/ts/pro
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import "./cards.css";
-import { card, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
+import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
 
 // How long the answer buttons are held after the cards move.
 const holdMs = 800;
@@ -21,6 +21,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   }
   const list = shown(requests, p.session.id, seen.current);
   const open = openCount(requests, p.session.id);
+  const positions = cardPositions(list);
   // A tap meant for one card must not land on the Allow that moved under it.
   const key = layoutKey(list);
   const was = useRef(key);
@@ -36,7 +37,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
   return (
     <div class="phone-page cards">
       {list.length === 0 && <p class="muted">Nothing here is waiting for an answer.</p>}
-      {list.map((r, i) => (
+      {list.map((r) => (
         <RequestCard
           key={r.id}
           moved={moved}
@@ -44,7 +45,7 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
           session={p.session}
           // The first one still open is drawn large and takes a reason.
           first={r.id === list.find((x) => x.outcome === "open")?.id}
-          position={list.length > 1 ? `${i + 1} of ${list.length}${i === 0 && open > 0 ? " waiting" : ""}` : undefined}
+          position={positions.get(r.id)}
         />
       ))}
       {app.watchOnly && <p class="muted">This device can only watch, so it cannot answer.</p>}
