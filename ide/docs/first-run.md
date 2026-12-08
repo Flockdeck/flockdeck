@@ -21,7 +21,7 @@ Releases are on GitHub, tagged `ide-v*`, and marked as pre-releases:
 <https://github.com/Flockdeck/flockdeck/releases>. The first is
 [ide-v0.1.0-rc.1](https://github.com/Flockdeck/flockdeck/releases/tag/ide-v0.1.0-rc.1).
 The download section of the site, <https://flockdeck.ai/#ide>, links the same
-files once it is published.
+files and lists each one's SHA-256.
 
 Download `checksums.txt` and one file for your system:
 
