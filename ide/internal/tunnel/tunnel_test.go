@@ -656,21 +656,40 @@ func TestIdleConnectionIsClosed(t *testing.T) {
 	eventually(t, "the idle close", func() bool { return isClosed(c) })
 }
 
+// Eight connections may wait for their handshake at once. The host takes a
+// connection's place when it starts on it, which can be after connect has
+// returned, so which of nine is refused is not fixed: exactly one is.
 func TestWaitingConnectionsAreLimited(t *testing.T) {
 	f := newFixture(t, nil)
 	f.start()
-	for range 8 {
-		f.relay.connect(`"routeId":"r1"`) // and says nothing
+	var conns []net.Conn
+	for range 9 {
+		conns = append(conns, f.relay.connect(`"routeId":"r1"`)) // and says nothing
 	}
-	raw := f.relay.connect(`"routeId":"r1"`)
-	raw.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, err := raw.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatal("the ninth was kept:", err)
+	busy := func() (n int) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, r := range f.refused {
+			if r == secure.ReasonBusy {
+				n++
+			}
+		}
+		return n
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.refused) == 0 || f.refused[0] != secure.ReasonBusy {
-		t.Fatal(f.refused)
+	eventually(t, "a busy refusal", func() bool { return busy() > 0 })
+	closed := 0
+	for _, c := range conns {
+		c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+			closed++
+		}
+	}
+	// On a slow enough run the eight may also reach the bind timeout; only
+	// the busy refusals count here.
+	if n := busy(); n != 1 || closed < 1 {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		t.Fatal("busy", n, "closed", closed, "refused", f.refused)
 	}
 }
 
