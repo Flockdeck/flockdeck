@@ -540,12 +540,23 @@ func (s *Store) noticeLocked(kind string, d *device, by string) {
 	}
 }
 
-// Notices are every notice kept, oldest first. Each client remembers what its
-// user has dismissed.
+// Notices are the notices kept, oldest first. Each client remembers what its
+// user has dismissed. A notice that a device is waiting to be verified is left
+// out once it no longer waits: it was verified, refused, revoked or expired,
+// and the notice would ask for something already settled.
 func (s *Store) Notices() []Notice {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]Notice{}, s.data.Notices...)
+	out := make([]Notice, 0, len(s.data.Notices))
+	for _, n := range s.data.Notices {
+		if n.Kind == NoticePending {
+			if d := s.findLocked(n.DeviceID); d == nil || d.verified() {
+				continue
+			}
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 // SeeNotices acknowledges at the shell the notices with these ids.
