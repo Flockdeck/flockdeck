@@ -205,6 +205,28 @@ func TestApplyReplacesTheWindowBesideTheHost(t *testing.T) {
 	}
 }
 
+// "The newest" is only ever a move forward. A release page that lists nothing
+// later than the running build, because the later releases were taken down or
+// hidden, must not have an install with no version named put an older one in.
+// A version named is a choice and is still installed.
+func TestTheNewestIsNotInstalledOverALaterBuild(t *testing.T) {
+	u, exe, _, restarts := setup(t, true)
+	u.o.Current = "ide-v1.2.0"
+	if err := u.Install(context.Background(), "", false); err == nil {
+		t.Fatal("installed ide-v1.1.0 over ide-v1.2.0")
+	}
+	if err := u.Apply(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(exe)
+	if s := u.State(); string(b) != "old program" || s.Staged != "" || s.Phase != PhaseIdle || s.Error == "" || restarts.Load() != 0 {
+		t.Errorf("program %q, state %+v", b, s)
+	}
+	if err := u.Install(context.Background(), "ide-v1.1.0", false); err != nil {
+		t.Fatal("a version named was refused:", err)
+	}
+}
+
 // A staged update that something else has overtaken must not put an older
 // program back at a later restart.
 func TestAStagedUpdateOfAnotherVersionIsDropped(t *testing.T) {

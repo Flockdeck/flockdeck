@@ -203,6 +203,13 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	}
 	u.mu.Lock()
 	if tag == "" {
+		// The newest is only taken as a move forward: a list with nothing
+		// later than this build, its later releases taken down, would
+		// otherwise put an older one in. A version named is a choice.
+		if !u.state.Available {
+			u.mu.Unlock()
+			return errors.New("there is no release later than this one")
+		}
 		tag = u.state.Latest
 	}
 	var rel *selfupdate.Release

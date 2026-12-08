@@ -2,18 +2,17 @@
 # Windows twice), so a pull request runs one Linux job, and Windows and macOS
 # run on the ready-to-merge label and on release tags. Nothing runs on branch
 # pushes.
+#
+# linux, other (windows-latest) and other (macos-latest) are required checks,
+# so every pull request has to report all three: there is no paths filter, and
+# without the label each "other" job runs one failing step on Linux that says
+# to add it. A skipped matrix job reports only "other", which would leave the
+# pull request blocked with no reason given.
 name: ide
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths:
-      - "ide/**"
-      - "internal/**"
-      - "cmd/**"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/ide.yml"
   push:
     tags: ["ide-v*"]
 
@@ -32,11 +31,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
@@ -60,19 +59,29 @@ jobs:
           go run ./ide/build/pack -version ide-v0.0.0 -os linux -arch amd64 -out dist
 
   other:
-    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')
+    if: github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    # Without the label the job only fails, which it can do on Linux; the
+    # check keeps the matrix name.
+    runs-on: ${{ (github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ready-to-merge')) && matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 30
+    env:
+      FULL: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ready-to-merge') }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - name: Label
+        if: env.FULL != 'true'
+        shell: bash
+        run: |
+          echo "::error::${{ matrix.os }} tests not run: add the ready-to-merge label to run them"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
