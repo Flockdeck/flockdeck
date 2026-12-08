@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +38,37 @@ func TestPushCallSendsOnlyTheEndpoint(t *testing.T) {
 	}
 	if _, err := (&Remote{}).Push(context.Background(), "x"); err != ErrDisabled {
 		t.Fatal(err)
+	}
+}
+
+func TestARefusedPushSaysWhyInPlainWords(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		code   string
+		want   string
+	}{
+		{http.StatusBadRequest, "bad_request", "does not send to this browser's push service"},
+		{http.StatusForbidden, "plan", "plan"},
+		{http.StatusBadGateway, "push_failed", "push service did not take"},
+		{http.StatusTooManyRequests, "", "could not send"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			_, _ = io.WriteString(w, `{"error":{"code":"`+c.code+`"}}`)
+		}))
+		base, _ := url.Parse(srv.URL + "/api/ide/v1/")
+		r := &Remote{host: &Host{base: base, client: srv.Client()}}
+		_, err := r.Push(context.Background(), "https://push.example/e")
+		srv.Close()
+		if err == nil {
+			t.Fatalf("%d: no error", c.status)
+		}
+		msg := err.Error()
+		if strings.Contains(msg, "tunnel:") || strings.Contains(msg, "host/push") || strings.Contains(msg, "POST") {
+			t.Errorf("%d: internal wording in %q", c.status, msg)
+		}
+		if !strings.Contains(msg, c.want) {
+			t.Errorf("%d: %q does not say %q", c.status, msg, c.want)
+		}
 	}
 }
