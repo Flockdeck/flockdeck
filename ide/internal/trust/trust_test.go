@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -602,10 +603,43 @@ func TestNotices(t *testing.T) {
 	f := setup(t)
 	f.device("d", proto.RoleOwner)
 	n := f.s.Notices()
-	if len(n) != 3 || n[0].Kind != NoticePending || n[1].Kind != NoticeVerified || n[2].Kind != NoticeRole {
+	// The pending notice went when the device was verified.
+	if len(n) != 2 || n[0].Kind != NoticeVerified || n[1].Kind != NoticeRole {
 		t.Fatal(n)
 	}
 	if err := f.s.SeeNotices([]string{n[0].ID}); err != nil || !f.s.Notices()[0].Seen || f.s.Notices()[1].Seen {
 		t.Fatal(err)
+	}
+}
+
+// A notice that a device is waiting to be verified lasts only while it waits:
+// shown after it was verified or refused, it asks for something already done.
+func TestAPendingNoticeLastsWhileTheDeviceWaits(t *testing.T) {
+	f := setup(t)
+	kinds := func() (k []string) {
+		for _, n := range f.s.Notices() {
+			k = append(k, n.Kind+":"+n.Device)
+		}
+		return k
+	}
+	_, yes := f.paired("yes")
+	if got := kinds(); !slices.Equal(got, []string{"pending:yes"}) {
+		t.Fatal(got)
+	}
+	if _, err := f.s.Verify(context.Background(), yes.Fingerprint, true, Shell); err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(); !slices.Equal(got, []string{"verified:yes"}) {
+		t.Fatal(got)
+	}
+	_, no := f.paired("no")
+	if got := kinds(); !slices.Equal(got, []string{"verified:yes", "pending:no"}) {
+		t.Fatal(got)
+	}
+	if _, err := f.s.Verify(context.Background(), no.Fingerprint, false, Shell); err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(); !slices.Equal(got, []string{"verified:yes"}) {
+		t.Fatal(got)
 	}
 }
