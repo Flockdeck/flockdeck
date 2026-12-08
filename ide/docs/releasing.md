@@ -18,11 +18,15 @@ make it a draft.
 ## Before remote access and push work
 
 The workflow deploys nothing. Until these are done, a released host cannot be
-reached through `https://remote.flockdeck.ai` and sends no push:
+reached through `https://remote.flockdeck.ai` and sends no push. Steps 1 and 2
+are done: relay v0.2.66 is live with
+`-ide-client-origin=https://app.flockdeck.ai`, and `/api/ide/v1/pair` upgrades
+for that origin. The image from step 4,
+`ghcr.io/flockdeck/flockdeck-ide-client:0.1.0`, is published. What is left is
+the DNS for `app.flockdeck.ai` and installing the client there, then step 5.
 
 1. In `flockdeck-relay`, push and merge the `ide-relay` branch. It adds
-   `/api/ide/v1/*`, which the host and client call, and exists only locally at
-   the time of writing.
+   `/api/ide/v1/*`, which the host and client call.
 2. Release and deploy the relay by its usual tag, image and Flux pin steps,
    with `ideClientOrigin: https://app.flockdeck.ai` in the chart values (flag
    `-ide-client-origin`). Push also needs the relay's VAPID keys.

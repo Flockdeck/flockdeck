@@ -12,10 +12,10 @@ or the console.
 
 Remote access also needs a relay that serves the IDE's tunnel and the browser
 client. The addresses built in are `https://remote.flockdeck.ai` and
-`https://app.flockdeck.ai`. The hosted browser client at `app.flockdeck.ai` is
-not live yet, so pairing links that point at it do not open, and the relay has
-not been checked end to end with the IDE. Until then, use
-[your own relay](#your-own-relay) for steps 4 to 7. A relay that wants a join
+`https://app.flockdeck.ai`. The relay at `remote.flockdeck.ai` serves the IDE
+tunnel; only the browser client at `app.flockdeck.ai` is not live yet, so
+pairing links that point at it do not open. Until it is, use
+[your own client](#your-own-relay) for steps 5 to 7. A relay that wants a join
 code or an invite is given one when you turn remote access on (see step 4).
 
 ## 1. Download and check
