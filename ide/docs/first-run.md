@@ -21,7 +21,7 @@ Releases are on GitHub, tagged `ide-v*`, and marked as pre-releases:
 <https://github.com/Flockdeck/flockdeck/releases>. The first is
 [ide-v0.1.0-rc.1](https://github.com/Flockdeck/flockdeck/releases/tag/ide-v0.1.0-rc.1).
 The download section of the site, <https://flockdeck.ai/#ide>, links the same
-files once it is published.
+files and lists each one's SHA-256.
 
 Download `checksums.txt` and one file for your system:
 
@@ -241,8 +241,9 @@ missing. It still runs; Go files get no language server.
 
 ## What does not work yet
 
-- Remote access and the phone on another device. They need the relay deployed
-  and the browser client hosted, and neither is done. The phone layout works
+- Remote access and the phone on another device. The relay at
+  `remote.flockdeck.ai` serves the IDE tunnel, but the browser client at
+  `app.flockdeck.ai` is not live yet. The phone layout works
   in a narrow window on this computer.
 - Linux and macOS. Nothing on this page has been run there.
 - Installers and updates. No installer or update has been run end to end.

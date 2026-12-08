@@ -5,19 +5,49 @@ a real Linux machine or under systemd. The script has been checked with
 shellcheck and run with `--no-service` and without systemd in a Debian
 container. Signing in to Claude with no browser has not been tried either.
 
-There is no release yet. You build the program yourself and copy it to the machine.
-The machine needs git and Claude Code 2.1.269 or later (2.1.336 for Allow and
-Deny), and you need a shell on it: SSH or the console.
+The current release is `ide-v0.1.0-rc.1`, a release candidate, published as a
+GitHub pre-release. Expect rough edges. The machine needs git and Claude Code
+2.1.269 or later (2.1.336 for Allow and Deny), and you need a shell on it: SSH
+or the console.
 
 Remote access also needs a relay that serves the IDE's tunnel and the browser
 client. The addresses built in are `https://remote.flockdeck.ai` and
-`https://app.flockdeck.ai`; neither has been checked to serve the IDE yet. A
-relay that wants a join code or an invite is given one when you turn remote
-access on (see step 4). See [your own relay](#your-own-relay).
+`https://app.flockdeck.ai`. The relay at `remote.flockdeck.ai` serves the IDE
+tunnel; only the browser client at `app.flockdeck.ai` is not live yet, so
+pairing links that point at it do not open. Until it is, use
+[your own client](#your-own-relay) for steps 5 to 7. A relay that wants a join
+code or an invite is given one when you turn remote access on (see step 4).
 
-## 1. Build and copy
+## 1. Download and check
 
-On a computer with Go and Node, in the repository:
+Releases are on <https://github.com/Flockdeck/flockdeck/releases>, tagged
+`ide-v*`. The download section of <https://flockdeck.ai/#ide> links the same
+files and lists each one's SHA-256. On the machine, download `checksums.txt`
+and the archive for its processor:
+
+| Machine | File |
+| --- | --- |
+| Linux, Intel or AMD | `flockdeck_ide-v0.1.0-rc.1_linux_amd64.tar.gz` |
+| Linux, Arm | `flockdeck_ide-v0.1.0-rc.1_linux_arm64.tar.gz` |
+
+```sh
+base=https://github.com/Flockdeck/flockdeck/releases/download/ide-v0.1.0-rc.1
+curl -fLO "$base/flockdeck_ide-v0.1.0-rc.1_linux_amd64.tar.gz"
+curl -fLO "$base/checksums.txt"
+sha256sum --ignore-missing -c checksums.txt
+```
+
+`sha256sum` prints the archive's name and `OK`. `checksums.txt.sig` is an
+Ed25519 signature of `checksums.txt`, made with the same release key as the
+old app's releases. Flockdeck's updater checks it before it installs an
+update; there are no steps here for checking it by hand.
+
+The `.deb` and `.rpm` packages install `/usr/bin/flockdeck` and a systemd user
+unit that runs it, and start nothing; see [first run](first-run.md#linux). The
+steps below use the archive.
+
+To build the program yourself instead, on a computer with Go and Node, in the
+repository:
 
 ```sh
 make web
@@ -26,22 +56,24 @@ scp flockdeck-linux ide/deploy/install.sh ide/deploy/flockdeck.service you@build
 ```
 
 Use `GOARCH=arm64` for an ARM machine. Without `make web` the program has no
-client in it, and its local page only says so.
+client in it, and its local page only says so. Then run
+`sh install.sh flockdeck-linux` in step 2.
 
 ## 2. Install
-
-A release's Linux archive holds `flockdeck`, `install.sh` and
-`flockdeck.service` together: unpack it and run `sh install.sh flockdeck`.
 
 On the machine, as the user who will own the sessions:
 
 ```sh
-sh install.sh flockdeck-linux
+mkdir flockdeck
+tar -xzf flockdeck_ide-v0.1.0-rc.1_linux_amd64.tar.gz -C flockdeck
+cd flockdeck
+sh install.sh flockdeck
 ```
 
-It copies the program to `~/.local/bin/flockdeck`, installs
-`~/.config/systemd/user/flockdeck.service`, starts it and tries to turn on
-lingering so that it runs with nobody logged in. It downloads nothing. A
+The archive holds `flockdeck`, `flockdeck-app` (the desktop window, not needed
+here), `install.sh` and `flockdeck.service`. `install.sh` copies the program
+to `~/.local/bin/flockdeck`, installs `~/.config/systemd/user/flockdeck.service`,
+starts it and tries to turn on lingering so that it runs with nobody logged in. It downloads nothing. A
 different program or unit already there is kept with `.old` added.
 `--no-service` installs the program only.
 
@@ -190,7 +222,8 @@ flockdeck remote enable --relay https://relay.example
 ```
 
 The relay address must be https, except on loopback. Pairing links point at
-`https://app.flockdeck.ai` unless you say where your client is:
+`https://app.flockdeck.ai`, which is not live yet, unless you say where your
+client is:
 
 ```sh
 flockdeck remote enable --client-origin https://app.relay.example
@@ -208,8 +241,9 @@ is a documented limit.
 
 ## Update and remove
 
-To update, copy a new build over and run `sh install.sh` again, then
-`systemctl --user restart flockdeck` when no session is busy.
+To update, download and check the new archive, unpack it and run
+`sh install.sh flockdeck` again, then `systemctl --user restart flockdeck` when
+no session is busy.
 
 To remove it:
 
