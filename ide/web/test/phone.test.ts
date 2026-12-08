@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { unreachableText } from "../src/phone/app/Offline.tsx";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
 import { shortChoice } from "../src/phone/term/keys.ts";
@@ -99,4 +100,14 @@ test("the card counter counts only the cards still open", () => {
   assert.deepEqual([...cardPositions([r("a", "confirmed"), r("b", "open")])], []);
   assert.deepEqual([...cardPositions([r("a", "confirmed"), r("b", "open"), r("c", "open")])], [["b", "1 of 2 waiting"], ["c", "2 of 2"]]);
   assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
+});
+
+test("a phone that the machine refused says it may have been revoked, not that the machine is off", () => {
+  const seen = new Date(2026, 11, 8, 19, 51);
+  const [title, text] = unreachableText("jim-pc", seen, true);
+  assert.equal(title, "jim-pc refused this device");
+  assert.equal(text, "It may have been revoked. Retrying meanwhile.");
+  const [offTitle, offText] = unreachableText("jim-pc", seen, false);
+  assert.equal(offTitle, "Cannot reach jim-pc");
+  assert.match(offText, /It may be off or without internet/);
 });
