@@ -58,15 +58,19 @@ export function granting(
         role: role ?? "",
         nonce: bytes(challenge.nonce),
       });
-      const got = (await credentials?.get({
-        publicKey: {
-          challenge: await crypto.subtle.digest("SHA-384", message),
-          allowCredentials: [{ type: "public-key", id: bytes(challenge.passkeyId) }],
-          userVerification: "required",
-          timeout: 60_000,
-        },
-      })) as PublicKeyCredential | null | undefined;
-      if (!got) throw new Error("no passkey answered");
+      const publicKey = {
+        challenge: await crypto.subtle.digest("SHA-384", message),
+        allowCredentials: [{ type: "public-key" as const, id: bytes(challenge.passkeyId) }],
+        userVerification: "required" as const,
+        timeout: 60_000,
+      };
+      let got: PublicKeyCredential | null | undefined;
+      try {
+        got = (await credentials?.get({ publicKey })) as PublicKeyCredential | null | undefined;
+      } catch (e) {
+        throw new Error(passkeyFailure(e));
+      }
+      if (!got) throw new Error(passkeyFailure(undefined));
       const a = got.response as AuthenticatorAssertionResponse;
       const text = (b: ArrayBuffer) => toBase64url(new Uint8Array(b));
       return {
@@ -79,4 +83,18 @@ export function granting(
       };
     },
   };
+}
+
+/**
+ * What to say when the passkey does not give a confirmation. The browser's own
+ * text names a specification and not what to do, so it is not shown.
+ * Cancelling, a timeout and a failed fingerprint or PIN all arrive as
+ * NotAllowedError, on purpose: the page may not tell them apart.
+ */
+export function passkeyFailure(e: unknown): string {
+  const name = e instanceof DOMException || e instanceof Error ? e.name : "";
+  if (e === undefined || name === "NotAllowedError" || name === "AbortError") {
+    return "The passkey did not confirm it was you: it was cancelled, took too long or was not recognised. Nothing was changed. Press Use passkey on this device to try again.";
+  }
+  return "This browser could not use the passkey this device was paired with. Nothing was changed. Try again; if it keeps failing, pair this device again.";
 }
