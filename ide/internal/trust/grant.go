@@ -8,13 +8,16 @@ package trust
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"time"
 
@@ -209,21 +212,47 @@ func checkAssertion(key *Passkey, origin string, grant, authData, clientData, si
 	if authData[32]&present == 0 || authData[32]&verified == 0 {
 		return "user_not_verified"
 	}
-	der, err := b64.DecodeString(key.PublicKey)
+	verify, err := passkeyVerifier(key)
 	if err != nil {
-		return "passkey_key"
-	}
-	parsed, err := x509.ParsePKIXPublicKey(der)
-	pub, ok := parsed.(*ecdsa.PublicKey)
-	if err != nil || !ok || pub.Curve != elliptic.P256() {
 		return "passkey_key"
 	}
 	cdHash := sha256.Sum256(clientData)
 	signed := sha256.Sum256(append(bytes.Clone(authData), cdHash[:]...))
-	if !ecdsa.VerifyASN1(pub, signed[:], sig) {
+	if !verify(signed[:], sig) {
 		return "passkey_signature"
 	}
 	return ""
+}
+
+// minRSABits is the smallest RS256 passkey taken.
+const minRSABits = 2048
+
+// passkeyVerifier checks signatures of a passkey's public key, the
+// SubjectPublicKeyInfo the browser gave at pairing: ES256 (an ECDSA P-256 key)
+// or RS256 (an RSA key, RSASSA-PKCS1-v1_5 with SHA-256), which some Windows
+// Hello authenticators offer alone. digest is SHA-256 of what was signed.
+func passkeyVerifier(key *Passkey) (func(digest, sig []byte) bool, error) {
+	der, err := b64.DecodeString(key.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return nil, err
+	}
+	switch pub := parsed.(type) {
+	case *ecdsa.PublicKey:
+		if pub.Curve != elliptic.P256() {
+			return nil, errors.New("an ECDSA passkey has to be on P-256")
+		}
+		return func(digest, sig []byte) bool { return ecdsa.VerifyASN1(pub, digest, sig) }, nil
+	case *rsa.PublicKey:
+		if pub.N.BitLen() < minRSABits {
+			return nil, fmt.Errorf("an RSA passkey has to be at least %d bits", minRSABits)
+		}
+		return func(digest, sig []byte) bool { return rsa.VerifyPKCS1v15(pub, crypto.SHA256, digest, sig) == nil }, nil
+	}
+	return nil, errors.New("not an ES256 or RS256 passkey")
 }
 
 func grantError(err error) error {

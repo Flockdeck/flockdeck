@@ -253,6 +253,8 @@ test("a passkey needs the user check, and its absence is allowed", async () => {
   assert.deepEqual(made, { id: "AQ", publicKey: "Ag" });
   assert.equal(asked!.authenticatorSelection!.userVerification, "required");
   assert.equal(asked!.rp.id, undefined);
+  // ES256 first; RS256 for the Windows Hello authenticators that offer only it.
+  assert.deepEqual(asked!.pubKeyCredParams.map((p) => p.alg), [-7, -257]);
   assert.equal(await enrolPasskey("x", { create: async () => Promise.reject(new Error("no")) }), undefined);
 });
 

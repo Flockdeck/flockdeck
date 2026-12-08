@@ -2,10 +2,12 @@ package trust
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/x509"
@@ -91,7 +93,7 @@ type granter struct {
 	id        string
 	seed      []byte
 	ed        ed25519.PrivateKey
-	passkey   *ecdsa.PrivateKey
+	passkey   crypto.Signer // *ecdsa.PrivateKey (ES256) or *rsa.PrivateKey (RS256)
 	identity  *secure.Identity
 	conn      *memConn
 	handshake secure.PublicKeys
@@ -124,6 +126,20 @@ func (g *grants) connect(ctx context.Context) *memConn {
 
 // pairKeyed pairs a device whose private keys the test holds.
 func (g *grants) pairKeyed(name string, withPasskey bool) *granter {
+	g.t.Helper()
+	if !withPasskey {
+		return g.pairWith(name, nil)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return g.pairWith(name, key)
+}
+
+// pairWith pairs a device whose passkey is key, or that has none when key is
+// nil.
+func (g *grants) pairWith(name string, key crypto.Signer) *granter {
 	t := g.t
 	t.Helper()
 	d := &granter{seed: secure.NewSeed()}
@@ -137,11 +153,9 @@ func (g *grants) pairKeyed(name string, withPasskey bool) *granter {
 		t.Fatal(err)
 	}
 	pair := map[string]any{"secret": secretOf(g.link()), "name": name}
-	if withPasskey {
-		if d.passkey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
-			t.Fatal(err)
-		}
-		der, err := x509.MarshalPKIXPublicKey(&d.passkey.PublicKey)
+	if key != nil {
+		d.passkey = key
+		der, err := x509.MarshalPKIXPublicKey(key.Public())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -229,7 +243,15 @@ func (g *grants) prove(d *granter, method, target string, role proto.Role, targe
 	if f.badPasskey {
 		signed[0] ^= 1
 	}
-	sig, err := ecdsa.SignASN1(rand.Reader, d.passkey, signed[:])
+	// What an authenticator signs for each algorithm: ES256 an ASN.1 ECDSA
+	// signature, RS256 RSASSA-PKCS1-v1_5, both over SHA-256.
+	var sig []byte
+	switch k := d.passkey.(type) {
+	case *ecdsa.PrivateKey:
+		sig, err = ecdsa.SignASN1(rand.Reader, k, signed[:])
+	case *rsa.PrivateKey:
+		sig, err = rsa.SignPKCS1v15(rand.Reader, k, crypto.SHA256, signed[:])
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,6 +482,62 @@ func TestRevokeRacingAGrant(t *testing.T) {
 		before := g.role(id)
 		if e := boss.conn.call(t, "devices.setRole", later, nil); !refused(e) || g.role(id) != before {
 			t.Fatal("after the revoke:", e)
+		}
+	}
+}
+
+func TestGrantWithAnRS256Passkey(t *testing.T) {
+	g := grantSetup(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boss := g.pairWith("Windows laptop", key)
+	fp := boss.identity.Fingerprint()
+	if _, err := g.s.Verify(context.Background(), b64.EncodeToString(fp[:]), true, Shell); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.s.SetRole(boss.id, proto.RoleOwner, Shell); err != nil {
+		t.Fatal(err)
+	}
+	boss.conn = g.connect(g.s.Context(context.Background(), boss.identity.Public()))
+	id, target := g.watcher()
+
+	raise := proto.SetRoleParams{ID: id, Role: proto.RoleOwner}
+	raise.Grant = g.prove(boss, "devices.setRole", id, proto.RoleOwner, target, forge{badPasskey: true})
+	if e := boss.conn.call(t, "devices.setRole", raise, nil); !refused(e) || g.role(id) != proto.RoleWatch {
+		t.Fatal("bad RS256 signature:", e)
+	}
+	raise.Grant = g.prove(boss, "devices.setRole", id, proto.RoleOwner, target, forge{})
+	if e := boss.conn.call(t, "devices.setRole", raise, nil); e != nil || g.role(id) != proto.RoleOwner {
+		t.Fatal(e)
+	}
+}
+
+func TestPasskeyKeysTheHostTakes(t *testing.T) {
+	spki := func(pub any) *Passkey {
+		der, err := x509.MarshalPKIXPublicKey(pub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &Passkey{ID: "k", PublicKey: b64.EncodeToString(der)}
+	}
+	es, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	es384, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	rs, _ := rsa.GenerateKey(rand.Reader, 2048)
+	weak, _ := rsa.GenerateKey(rand.Reader, 1024)
+	for _, c := range []struct {
+		name string
+		key  *Passkey
+		ok   bool
+	}{
+		{"ES256", spki(&es.PublicKey), true},
+		{"RS256 2048", spki(&rs.PublicKey), true},
+		{"P-384", spki(&es384.PublicKey), false},
+		{"RSA 1024", spki(&weak.PublicKey), false},
+	} {
+		if _, err := passkeyVerifier(c.key); (err == nil) != c.ok {
+			t.Errorf("%s: %v", c.name, err)
 		}
 	}
 }
