@@ -5,7 +5,7 @@ import { toBase64url } from "../net/remote/text.ts";
 
 export interface Passkey {
   id: string;
-  /** SubjectPublicKeyInfo of an ES256 key. */
+  /** SubjectPublicKeyInfo of an ES256 or RS256 key. */
   publicKey: string;
 }
 
@@ -19,7 +19,11 @@ export async function enrolPasskey(
         rp: { name: "Flockdeck" }, // the id is this page's own origin, never a value from the connection
         user: { id: crypto.getRandomValues(new Uint8Array(16)), name: deviceName, displayName: deviceName },
         challenge: crypto.getRandomValues(new Uint8Array(32)),
-        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        // ES256 first. Some Windows Hello authenticators offer only RS256.
+        pubKeyCredParams: [
+          { type: "public-key", alg: -7 },
+          { type: "public-key", alg: -257 },
+        ],
         authenticatorSelection: { userVerification: "required", residentKey: "discouraged" },
         attestation: "none",
         timeout: 60_000,
