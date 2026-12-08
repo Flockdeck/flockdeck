@@ -43,6 +43,22 @@ func (r *Remote) Push(ctx context.Context, endpoint string) (gone bool, err erro
 	return out.Gone, err
 }
 
+// pushRefusal says why the relay did not send a push, in words for the device
+// that asked: the push test shows this error as it is.
+func pushRefusal(status int) error {
+	switch status {
+	case http.StatusBadRequest:
+		return errors.New("the relay does not send to this browser's push service; turn push off and on again on that device")
+	case http.StatusForbidden:
+		return errors.New("push notifications are not part of this account's plan")
+	case http.StatusNotFound:
+		return errors.New("the relay does not send push notifications")
+	case http.StatusBadGateway:
+		return errors.New("the push service did not take the notification; try again later")
+	}
+	return fmt.Errorf("the relay could not send the notification (status %d); try again later", status)
+}
+
 // pushCall is call with an answer to read. Its error never holds the
 // credential or the endpoint.
 func (h *Host) pushCall(ctx context.Context, method string, body, into any) (int, error) {
@@ -66,11 +82,11 @@ func (h *Host) pushCall(ctx context.Context, method string, body, into any) (int
 	}
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return 0, errors.New("tunnel: the relay could not be reached")
+		return 0, errors.New("the relay could not be reached; check this computer's connection and try again")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return resp.StatusCode, fmt.Errorf("tunnel: %s host/push: the relay answered %d", method, resp.StatusCode)
+		return resp.StatusCode, pushRefusal(resp.StatusCode)
 	}
 	return resp.StatusCode, json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(into)
 }
