@@ -197,3 +197,36 @@ test("a grant is signed over the code that was shown", async () => {
   assert.equal((asked!.challenge as ArrayBuffer).byteLength, 48);
   assert.equal(proof.mldsaSignature, toBase64url(fill(2, 2)));
 });
+
+test("a passkey that does not confirm says so plainly, not in the browser's words", async () => {
+  const fill = (n: number, v: number): Bytes => new Uint8Array(n).fill(v);
+  const secure = {
+    publicKeys: () => ({ mldsa: fill(1, 1), ed25519: fill(1, 1), fingerprint: fill(48, 5) }),
+    grantMessage: () => fill(4, 1),
+  } as unknown as Secure;
+  const vault = { open: async () => fill(32, 3) } as unknown as Vault;
+  const machine = { id: toBase64url(fill(48, 7)), host: {}, seed: {}, edPublic: fill(32, 1) } as unknown as Machine;
+  const transport = {
+    call: async () => ({ nonce: toBase64url(fill(32, 6)), passkeyId: toBase64url(fill(4, 4)) }),
+  } as unknown as Transport;
+  const raw = "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.";
+  const failing = (e: unknown) => granting(secure, vault, machine, { get: async () => Promise.reject(e) });
+
+  for (const e of [new DOMException(raw, "NotAllowedError"), new DOMException("x", "AbortError")]) {
+    await assert.rejects(failing(e).prove(transport, "devices.startPairing"), (err: Error) => {
+      assert.doesNotMatch(err.message, /w3\.org|operation either/);
+      assert.match(err.message, /did not confirm/);
+      assert.match(err.message, /Nothing was changed/);
+      assert.match(err.message, /try again/i);
+      return true;
+    });
+  }
+  await assert.rejects(failing(new DOMException("weird", "InvalidStateError")).prove(transport, "devices.startPairing"), (err: Error) => {
+    assert.doesNotMatch(err.message, /weird/);
+    assert.match(err.message, /Nothing was changed/);
+    assert.match(err.message, /pair this device again/);
+    return true;
+  });
+  const none = granting(secure, vault, machine, { get: async () => null });
+  await assert.rejects(none.prove(transport, "devices.startPairing"), /did not confirm/);
+});
