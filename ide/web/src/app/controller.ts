@@ -4,7 +4,7 @@ import type { Change, PendingRequest, Project, Session, Settings, SettingsPatch,
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import { HostError, type ConnectionState, type Transport } from "../net/transport.ts";
-import { defaults } from "../settings/model.ts";
+import { defaults, importedProjectsText } from "../settings/model.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting } from "../sessions/model.ts";
@@ -215,7 +215,8 @@ export class Controller {
 
   async reload(): Promise<void> {
     await this.attempt(async () => {
-      const { projects } = await this.transport.call("projects.list", {});
+      const { projects, imported } = await this.transport.call("projects.list", {});
+      if (imported) this.store.set({ toast: { title: "Flockdeck", text: importedProjectsText(imported) } });
       const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });

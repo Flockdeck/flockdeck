@@ -20,6 +20,9 @@ type RemoteState struct {
 	Relay        string `json:"relay"`
 	ClientOrigin string `json:"clientOrigin"` // where the browser client is served
 	Error        string `json:"error,omitempty"`
+	// Imported is set while the account is the one the previous version of
+	// the app had, carried over on first run.
+	Imported bool `json:"imported,omitempty"`
 	// Verify is set while the relay waits for the person to verify an email
 	// before it makes an account.
 	Verify *RemoteVerify `json:"verify,omitempty"`

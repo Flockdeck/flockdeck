@@ -539,6 +539,7 @@ export interface Project {
 
 export interface ProjectList {
   projects: Project[];
+  imported?: number;
 }
 
 export interface ProjectOpenParams {
@@ -614,6 +615,7 @@ export interface RemoteState {
   relay: string;
   clientOrigin: string;
   error?: string;
+  imported?: boolean;
   verify?: RemoteVerify;
   local: boolean;
   account?: RelayAccount;

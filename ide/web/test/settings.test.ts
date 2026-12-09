@@ -6,7 +6,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountPage, accountRows, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
+import { accountPage, accountRows, importedNotice, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -75,6 +75,15 @@ test("the account rows are the relay's words, and nothing when it has none", () 
     ["Linked", "1 computer, 2 browsers"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
+});
+
+test("an imported account is named once, and says what to do next", () => {
+  assert.match(importedNotice, /^The account from the previous version was kept\. Devices paired with it must pair again\.$/);
+});
+
+test("carried-over projects are counted in the note", () => {
+  assert.match(importedProjectsText(1), /^1 project was brought over/);
+  assert.match(importedProjectsText(3), /^3 projects were brought over/);
 });
 
 test("the update screen says what a restart would lose", () => {

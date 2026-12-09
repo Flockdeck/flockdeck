@@ -168,6 +168,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1, nil
 	}
+	// The previous app's directory sits beside this one.
+	projects.ImportOld(filepath.Join(filepath.Dir(dir), "flockdeck"))
 	go files.Register(host, projects).Run(ctx)
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	prefs := settings.Register(host, projects)
