@@ -241,7 +241,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
           </Button>
         )}
         <span class="muted">
-          {owner ? "Shows a one-time link and QR code. " : ""}You can also run <code>flockdeck remote pair</code> on {app.machine}.
+          {owner ? "Shows a one-time link. " : ""}You can also run <code>flockdeck remote pair</code> on {app.machine}.
         </span>
       </div>
       {error && <Banner tone="error" title={error} />}

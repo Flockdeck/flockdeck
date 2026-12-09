@@ -46,6 +46,8 @@ type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; 
 export class Buffers {
   readonly store: Store<{ all: Record<string, Buffer> }> = createStore({ all: {} });
   #transport: Transport;
+  /** The editors' own state for each file held, so undo survives switching tabs. */
+  readonly editors = new Map<string, unknown>();
 
   constructor(transport: Transport) {
     this.#transport = transport;
@@ -110,6 +112,8 @@ export class Buffers {
   }
 
   forget(key: string): void {
+    this.editors.delete(key);
+    this.editors.delete(key + "\nconflict");
     this.store.set((s) => {
       const all = { ...s.all };
       delete all[key];

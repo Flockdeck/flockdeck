@@ -17,7 +17,6 @@ import { FileTree } from "../files/Tree.tsx";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
 import { LanguageStatus, ResultsDock } from "../editor/lsp/Results.tsx";
-import { forgetEditor } from "../editor/CodeEditor.tsx";
 import { FirstOpen, ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
 import { DevicesButton } from "../devices/Devices.tsx";
@@ -384,12 +383,6 @@ function EditorArea() {
   const area = useRef<HTMLElement>(null);
   const merged = groupsAllowed(width) === 1;
   const shown = merged ? oneGroup(layout) : layout;
-
-  // A closed file's undo history goes with it.
-  const open = useRef(new Set<string>());
-  const now = new Set(layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [fileKey(app.fileRef(t))] : [])));
-  for (const key of open.current) if (!now.has(key)) forgetEditor(key);
-  open.current = now;
 
   const drag = (i: number, delta: number) => {
     const total = area.current!.clientWidth;

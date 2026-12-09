@@ -2,7 +2,7 @@
 // working tree's branch.
 import { useEffect, useState } from "preact/hooks";
 import type { ChecksState, Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
-import { Loading } from "../../app/bits.tsx";
+import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
@@ -15,20 +15,20 @@ import { checksLine } from "./checksLine.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
-  const { status, projectId, conn } = useAppState();
+  const { status, statusError, projectId, conn } = useAppState();
   useEffect(() => {
     if (conn.status === "connected") void app.refreshStatus();
   }, [projectId, conn.status]);
 
   let body;
   if (!app.project) body = <Placeholder>No project is open.</Placeholder>;
-  else if (status === "nogitbinary") body = <Placeholder>git was not found on {app.machine}</Placeholder>;
   else if (status === "nogit") body = <Placeholder>This folder is not a git repository</Placeholder>;
-  else if (!status) body = <Loading text="Loading changes..." />;
+  else if (!status) body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={projectId} onOpen={p.onOpen} />;
   return (
     <div class="phone-review">
       <ProjectPick />
+      {typeof status === "object" && <StatusError />}
       {body}
       {typeof status === "object" && <Merges key={projectId} />}
     </div>

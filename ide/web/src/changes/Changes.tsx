@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
-import { Loading, ToolHeader } from "../app/bits.tsx";
+import { Loading, StatusError, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
@@ -14,7 +14,7 @@ import { checkoutName } from "../sessions/model.ts";
 
 export function ChangesTool() {
   const app = useApp();
-  const { status, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
+  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
 
@@ -24,14 +24,6 @@ export function ChangesTool() {
 
   const header = <ToolHeader title="Changes" />;
   if (!app.project) return header;
-  if (status === "nogitbinary") {
-    return (
-      <>
-        {header}
-        <Placeholder>git was not found on {app.machine}</Placeholder>
-      </>
-    );
-  }
   if (status === "nogit") {
     return (
       <>
@@ -47,7 +39,7 @@ export function ChangesTool() {
     return (
       <>
         {header}
-        <Loading text="Loading changes..." />
+        {statusError ? <StatusError /> : <Loading text="Loading changes..." />}
       </>
     );
   }
@@ -87,6 +79,7 @@ export function ChangesTool() {
     <>
       {header}
       <div class="tool-body changes-list">
+        <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
           <Card key={s.checkout}>
             <b class="is-waiting">Overlap: {s.files.map((f) => f.split("/").pop()).join(", ")}</b>

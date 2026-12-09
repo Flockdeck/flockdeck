@@ -1,9 +1,9 @@
 // Small pieces the views share.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Placeholder } from "../controls/index.ts";
+import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
-import { useDelayed } from "./ctx.ts";
+import { useApp, useAppState, useDelayed } from "./ctx.ts";
 
 export function Loading(p: { text: string }) {
   return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
@@ -164,4 +164,19 @@ export async function copy(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Why the git status could not be read, with another try. Nothing when it could. */
+export function StatusError() {
+  const app = useApp();
+  const { statusError } = useAppState();
+  if (!statusError) return null;
+  return (
+    <Banner tone="error" title="The changes could not be read">
+      <pre class="output">{statusError}</pre>
+      <Button small onClick={() => void app.refreshStatus()}>
+        Retry
+      </Button>
+    </Banner>
+  );
 }

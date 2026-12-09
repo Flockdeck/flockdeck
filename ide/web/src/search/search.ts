@@ -90,7 +90,12 @@ export function textSearch(
         const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
         rest = lines.pop()!;
         for (const line of lines) {
-          if (line && hits.length < MaxSearchResults) hits.push(JSON.parse(line) as SearchHit);
+          if (!line || hits.length >= MaxSearchResults) continue;
+          try {
+            hits.push(JSON.parse(line) as SearchHit);
+          } catch (e) {
+            console.error("A search result could not be read", e);
+          }
         }
         report("running");
       });

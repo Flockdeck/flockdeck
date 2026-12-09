@@ -237,11 +237,21 @@ export function terminal(app: Controller, id: string, kind: "claude" | "shell"):
   if (!held) {
     const map = new Map<string, Inner>();
     all.set(app, (held = map));
-    app.transport.watchState((s) => {
-      if (s.status !== "connected") return;
-      // The streams of the old connection are gone.
+    const clear = () => {
       map.forEach((t) => t.dispose());
       map.clear();
+    };
+    // The streams of the old connection are gone.
+    const unwatch = app.transport.watchState((s) => s.status === "connected" && clear());
+    app.onTerminalGone((gone) => {
+      if (gone !== undefined) {
+        map.get(gone)?.dispose();
+        map.delete(gone);
+        return;
+      }
+      unwatch();
+      clear();
+      all.delete(app);
     });
   }
   let t = held.get(id);

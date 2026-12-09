@@ -86,7 +86,12 @@ class Stream implements HostStream {
     const handler = this.#handler!;
     this.#delivery = this.#delivery.then(async () => {
       if (this.#failed) return;
-      await handler(chunk);
+      // A throw that escaped would reject every delivery after this one.
+      try {
+        await handler(chunk);
+      } catch (e) {
+        console.error("A stream handler failed", e);
+      }
       if (!this.#ended) this.send(windowFrame(this.id, chunk.length));
     });
   }

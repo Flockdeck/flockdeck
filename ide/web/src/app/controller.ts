@@ -44,7 +44,9 @@ export interface State {
   /** The working tree Files and Changes show. Empty means the project root. */
   checkout: string;
   sessions: Session[] | undefined;
-  status: StatusResult | "nogit" | "nogitbinary" | undefined;
+  status: StatusResult | "nogit" | undefined;
+  /** Why the last read of the status failed. */
+  statusError: string | undefined;
   layout: Layout;
   width: Width;
   tool: Tool | undefined;
@@ -94,7 +96,7 @@ export interface State {
 
 export type GitAction = "fetch" | "pull" | "push";
 
-const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), gitError: undefined, pushRejected: undefined });
+const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), statusError: undefined, gitError: undefined, pushRejected: undefined });
 
 export interface Storage {
   getItem(key: string): string | null;
@@ -123,6 +125,9 @@ export class Controller {
   #storage: Storage;
   #offs: (() => void)[] = [];
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
+  #termGone = new Set<(id?: string) => void>();
+  /** The host's settings have been read, so a change to them can be saved. */
+  #settingsRead = false;
 
   constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
     this.transport = transport;
@@ -147,7 +152,7 @@ export class Controller {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.store.set({ toast: { title: "Flockdeck", text: n.message } });
       }),
-      transport.on("settings.changed", (s) => this.#settings(s)),
+      transport.on("settings.changed", (s) => this.#hostSettings(s)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
       transport.on("request.opened", (r) => this.#request(r)),
@@ -171,6 +176,16 @@ export class Controller {
     clearTimeout(this.#statusTimer);
     this.lsp.dispose();
     this.#offs.forEach((off) => off());
+    this.#termGone.forEach((l) => l());
+  }
+
+  /** Called with a terminal's id once it is closed, and with none when the window is. */
+  onTerminalGone(listener: (id?: string) => void): void {
+    this.#termGone.add(listener);
+  }
+
+  #dropTerminal(id: string | undefined): void {
+    if (id) this.#termGone.forEach((l) => l(id));
   }
 
   get state(): State {
@@ -236,11 +251,13 @@ export class Controller {
         () => this.store.set({ usage: undefined }),
       );
       // Only an owner may read them; a watcher keeps the defaults.
-      if (!this.watchOnly) await this.transport.call("settings.get", {}).then((s) => this.#settings(s), () => {});
-      // A host without cards has none to list.
+      if (!this.watchOnly) await this.#readSettings();
       await this.transport.call("requests.list", {}).then(
         (r) => this.store.set({ requests: r.requests ?? [] }),
-        () => this.store.set({ requests: [] }),
+        (e) => {
+          this.store.set({ requests: [] });
+          this.#failed("Waiting permission requests could not be listed", e);
+        },
       );
       if (id !== this.state.projectId) this.#enter(id);
       else await this.#watchProject();
@@ -263,8 +280,10 @@ export class Controller {
   // An ended session leaves the list, and its tabs go with it. One whose
   // process stopped by itself stays listed, with its terminal.
   async #exited(id: string): Promise<void> {
+    const termId = this.state.sessions?.find((s) => s.id === id)?.termId;
     await this.loadSessions();
     if (!this.state.sessions || this.state.sessions.some((s) => s.id === id)) return;
+    this.#dropTerminal(termId);
     for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
   }
 
@@ -273,6 +292,8 @@ export class Controller {
     this.store.set((state) => ({
       sessions: old ? state.sessions!.map((x) => (x.id === s.id ? s : x)) : [...(state.sessions ?? []), s],
     }));
+    // A restarted session has a new terminal.
+    if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
     if (s.state === "waiting" && old?.state !== "waiting") {
       const visible = this.visibleSessions().includes(s.id);
       const { notify } = this.state;
@@ -332,7 +353,9 @@ export class Controller {
     await this.#loadShells(projectId ?? "");
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
-    if (!this.watchOnly) await this.transport.call("files.watch", { projectId, checkout }).catch(() => {});
+    if (!this.watchOnly) {
+      await this.transport.call("files.watch", { projectId, checkout }).catch((e) => this.#failed("Changes on disk will not show until the page is reloaded", e));
+    }
     await this.refreshStatus();
   }
 
@@ -348,7 +371,7 @@ export class Controller {
       const status = await this.transport.call("vcs.status", { projectId, checkout });
       if (this.state.projectId === projectId && this.state.checkout === checkout) {
         const before = this.state.status;
-        this.store.set({ status });
+        this.store.set({ status, statusError: undefined });
         // Git's message for a merge that has just started, so Commit is ready.
         // Only once: a message cleared by hand stays cleared.
         const began = status.merging && !(typeof before === "object" && before.merging);
@@ -357,10 +380,11 @@ export class Controller {
       }
     } catch (e) {
       const err = e as HostError;
-      const notRepo = err.code === "not_found" && /not a git/i.test(err.message);
-      if (err.code !== "git" && !notRepo) return;
-      const missing = /not found|not recognized|executable/i.test(err.message + (err.detail ?? ""));
-      this.store.set({ status: missing ? "nogitbinary" : "nogit" });
+      if (this.state.projectId !== projectId || this.state.checkout !== checkout) return;
+      if (err.code === "unavailable" && this.state.conn.status !== "connected") return; // the dialog says so
+      // A folder outside git is an answer, and only the host's words tell it from a missing project.
+      if (err.code === "not_found" && /not a git/i.test(err.message)) this.store.set({ status: "nogit", statusError: undefined });
+      else this.store.set({ statusError: err.detail ? `${err.message}\n${err.detail}` : err.message });
     }
   }
 
@@ -394,8 +418,26 @@ export class Controller {
     globalThis.document?.documentElement.style.setProperty("--bl", settings.accent);
   }
 
+  #hostSettings(settings: Settings): void {
+    this.#settingsRead = true;
+    this.#settings(settings);
+  }
+
+  async #readSettings(): Promise<void> {
+    await this.transport.call("settings.get", {}).then(
+      (s) => this.#hostSettings(s),
+      (e) => this.#failed("The settings could not be read, so changes to them are not saved", e),
+    );
+  }
+
   /** Applies a change at once, and puts the old value back if it is not saved. */
   async saveSettings(patch: SettingsPatch): Promise<boolean> {
+    // The change was made over the defaults on screen, not over the host's.
+    if (!this.#settingsRead) {
+      await this.#readSettings();
+      if (this.#settingsRead) this.store.set({ toast: { title: "Flockdeck", text: "The settings have been read now. Make the change again." } });
+      return false;
+    }
     const before = this.state.settings;
     this.#settings({ ...before, ...patch } as Settings);
     const ok = await this.attempt(async () => this.#settings(await this.transport.call("settings.set", patch)));
@@ -483,6 +525,13 @@ export class Controller {
     if (await this.git("pull")) await this.git("push");
   }
 
+  // Says what a call that went unanswered means for the person.
+  #failed(what: string, e: unknown): void {
+    const err = e as HostError;
+    if (err.code === "unavailable" && this.state.conn.status !== "connected") return; // the dialog says so
+    this.store.set({ toast: { title: "Flockdeck", text: `${what}: ${err.message}` } });
+  }
+
   /** Runs an action and says why it failed. Returns whether it succeeded. */
   async attempt(action: () => Promise<unknown>): Promise<boolean> {
     try {
@@ -566,6 +615,7 @@ export class Controller {
       const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
       if (signinTerm) {
         this.store.set({ signinTerm: undefined });
+        this.#dropTerminal(signinTerm);
         void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
       }
       this.setLayout(closeTab(this.state.layout, id));
@@ -644,7 +694,10 @@ export class Controller {
       };
       const end = async () => {
         for (const s of sessions) await this.transport.call("sessions.end", { id: s.id });
-        for (const t of terminals) await this.transport.call("term.close", { id: t.id });
+        for (const t of terminals) {
+          await this.transport.call("term.close", { id: t.id });
+          this.#dropTerminal(t.id);
+        }
         await remove();
         await this.loadSessions();
       };
@@ -726,13 +779,17 @@ export class Controller {
     if (open && this.state.dockTerms.length === 0) await this.openShell();
   }
 
-  async openShell(): Promise<void> {
-    if (this.readOnly) return;
+  /** Opens a shell in the dock and returns its id, or nothing if it did not open. */
+  async openShell(): Promise<string | undefined> {
+    if (this.readOnly) return undefined;
     const { projectId = "", checkout } = this.state;
+    let id: string | undefined;
     await this.attempt(async () => {
       const t = await this.transport.call("term.open", { projectId, checkout: projectId ? checkout : "", cols: 80, rows: 8 });
       this.store.set((s) => ({ dockTerms: [...s.dockTerms, t], dockActive: t.id }));
+      id = t.id;
     });
+    return id;
   }
 
   async closeShell(id: string): Promise<void> {
@@ -741,6 +798,7 @@ export class Controller {
       const dockTerms = s.dockTerms.filter((t) => t.id !== id);
       return { dockTerms, dockActive: s.dockActive === id ? dockTerms.at(-1)?.id : s.dockActive };
     });
+    this.#dropTerminal(id);
   }
 
   nextWaiting(step: 1 | -1): void {
