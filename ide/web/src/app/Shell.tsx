@@ -127,7 +127,7 @@ function Toolbar() {
   return (
     <header class="toolbar">
       <Logo />
-      <span class="sr">Flockdeck</span>
+      <h1 class="sr">Flockdeck</h1>
       {project && (
         <span onClickCapture={(e) => menu.open(e, projectMenu)}>
           <Chip>
@@ -223,6 +223,9 @@ function ToolWindow() {
         <Splitter
           axis="x"
           label="Tool window width"
+          now={px}
+          min={0}
+          max={innerWidth}
           onDrag={(d) => app.setSizes({ toolWidth: (app.state.toolWidth ?? auto) + d })}
           onReset={() => app.setSizes({ toolWidth: undefined })}
         />
@@ -414,7 +417,17 @@ function EditorArea() {
     <main class="groups" ref={area}>
       {shown.groups.map((g, i) => (
         <>
-          {i > 0 && <Splitter axis="x" label="Editor group width" onDrag={(d) => drag(i - 1, d)} />}
+          {i > 0 && (
+            <Splitter
+              axis="x"
+              label="Editor group width"
+              // The share of the editor area that the group on its left has.
+              now={(100 * (layout.ratios[i - 1] ?? 1)) / (layout.ratios.reduce((a, b) => a + b, 0) || 1)}
+              min={0}
+              max={100}
+              onDrag={(d) => drag(i - 1, d)}
+            />
+          )}
           <section
             class={i === shown.focused ? "group is-focused" : "group"}
             style={{ flexGrow: shown.ratios[i] ?? 1 }}
@@ -609,6 +622,9 @@ export function Shell() {
               <Splitter
                 axis="y"
                 label="Terminal height"
+                now={dockHeight}
+                min={96}
+                max={innerHeight * 0.6}
                 onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
               />
               <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>

@@ -1,7 +1,7 @@
 // d-search: files, sessions, actions, text in files (G1) and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
-import { Placeholder, Segmented } from "../controls/index.ts";
+import { Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { isMac, useApp, useAppState } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
@@ -211,6 +211,8 @@ export function CommandBox() {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    // The search is modal: Tab stays among its filters, and Esc still reaches it.
+    trapTab(e, box.current);
     if (e.key === "Escape") close();
     else if (e.key === "ArrowDown") setAt(Math.min(selected + 1, list.length - 1));
     else if (e.key === "ArrowUp") setAt(Math.max(selected - 1, 0));

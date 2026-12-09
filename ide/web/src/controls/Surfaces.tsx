@@ -14,7 +14,30 @@ export function Card(p: { tone?: "waiting" | "error"; children: ComponentChildre
   return <div class={p.tone ? "card card-" + p.tone : "card"}>{p.children}</div>;
 }
 
-const focusable = 'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex]:not([tabindex="-1"])';
+export const focusable = 'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Where a Tab press inside a modal dialog must go to keep focus in it: the
+ * element to focus, "none" when the dialog has nothing to focus (Tab is
+ * swallowed), or undefined when the browser's own move stays inside.
+ */
+export function tabTarget<T>(items: T[], active: unknown, root: unknown, shift: boolean): T | "none" | undefined {
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (first === undefined || last === undefined) return "none";
+  if (shift && (active === first || active === root || !items.includes(active as T))) return last;
+  if (!shift && (active === last || !items.includes(active as T))) return first;
+  return undefined;
+}
+
+/** Keeps a Tab press inside root. Call it from the dialog's keydown handler. */
+export function trapTab(e: KeyboardEvent, root: HTMLElement | null): void {
+  if (e.key !== "Tab" || !root) return;
+  const target = tabTarget([...root.querySelectorAll<HTMLElement>(focusable)], document.activeElement, root, e.shiftKey);
+  if (target === undefined) return;
+  e.preventDefault();
+  if (target !== "none") target.focus();
+}
 
 /**
  * A modal dialog. Focus is trapped in it, Esc cancels, and focus returns to
@@ -36,19 +59,7 @@ export function Dialog(p: { title: string; onCancel: () => void; actions: Compon
       p.onCancel();
       return;
     }
-    if (e.key !== "Tab" || !box.current) return;
-    const items = box.current.querySelectorAll<HTMLElement>(focusable);
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (!first || !last) {
-      e.preventDefault();
-    } else if (e.shiftKey && (document.activeElement === first || document.activeElement === box.current)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    trapTab(e, box.current);
   };
 
   return (
