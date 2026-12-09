@@ -14,6 +14,7 @@ import (
 
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 	"github.com/jmwri/flockdeck/internal/store"
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // The previous app's updater puts only the program in place, so a copy it
@@ -54,7 +55,9 @@ var loads = func(path string) error {
 	if runtime.GOOS != "linux" {
 		return nil
 	}
-	out, err := exec.Command("ldd", path).CombinedOutput()
+	cmd := exec.Command("ldd", path)
+	sysproc.NoWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil || bytes.Contains(out, []byte("not found")) {
 		return errors.New("a library the window needs is missing")
 	}
