@@ -91,10 +91,18 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+      # Windows runs this in 11 to 23 minutes. internal/gitx is the longest
+      # package at 6 to 7 minutes, with no single slow test: it starts git
+      # hundreds of times. go test stops a package at 10 minutes by default,
+      # which leaves gitx little room on a slow runner, so each package gets 15
+      # and a hang ends in a stack dump of the stuck test. The step limit is
+      # below the job's, so a hang is reported by the step and not as a job
+      # timeout.
       - name: Host
+        timeout-minutes: 25
         run: |
           go vet ./...
-          go test ./...
+          go test -timeout 15m ./...
           go build ./ide/cmd/flockdeck
       - name: Desktop window and release archives
         shell: bash
