@@ -498,17 +498,18 @@ make package    <span class="c"># archives for all six platforms</span></code></
      shortcuts, or read it at <a href="https://docs.flockdeck.ai/">docs.flockdeck.ai</a>.</p>
 </section>
 {{with .IDE}}
-<!-- The IDE's downloads: one ide-v* release, named by sitegen's -ide-release.
-     These are GitHub pre-releases, never the latest and never on
-     dl.flockdeck.ai, so the buttons name the release's files by their full,
-     versioned names on GitHub, and the old app's buttons above are untouched. -->
+<!-- The IDE's downloads: one release, named by sitegen's -ide-release. The
+     buttons name that release's files by their full, versioned names on
+     GitHub. -->
 <section class="band" id="ide">
-  <h2>Try the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else}} <span class="release-label">Pre-release</span>{{end}}</h2>
-  <p>The Flockdeck IDE is the program that will replace the app above. Until
-     then it is released on its own: this is <code>{{ .Version }}</code>{{if .Candidate}},
-     a release candidate, so expect rough edges{{else}},
-     a pre-release on GitHub, so expect rough edges{{end}}. The app above does not
-     offer it as an update, and installing one does not change the other.</p>
+  <h2>Download the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
+  <p>From version 1.0, Flockdeck is an IDE for Claude Code, in place of the
+     desktop app described above. This release is <code>{{ .Version }}</code>{{if .Prerelease}},
+     a pre-release, so expect rough edges{{end}}. It needs git and Claude Code
+     2.1.269 or later, and it does not have most of the desktop app's commands.
+     If you use that app, read
+     <a href="https://docs.flockdeck.ai/ide/updating.html">Updating from the desktop app</a>
+     first.</p>
   <p>Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
      before you start, and
      <a href="https://docs.flockdeck.ai/ide/headless.html">Running on a machine with no screen</a>
@@ -534,13 +535,13 @@ make package    <span class="c"># archives for all six platforms</span></code></
   <p>Check a download against the release's
      <a href="{{ .Base }}/checksums.txt">checksums.txt</a>, which
      <a href="{{ .Base }}/checksums.txt.sig">checksums.txt.sig</a> signs with
-     the same release key as the app above.</p>
+     the release key.</p>
   <details class="ide-sums">
     <summary>SHA-256 of each file</summary>
     <pre><code>{{range .Systems}}{{range .Files}}{{ .Sum }}  {{ .Name }}
 {{end}}{{end}}</code></pre>
   </details>
-  <p class="aside">Older IDE releases, and every release of the app above, are on
+  <p class="aside">Every release, the desktop app's included, is on
      <a href="{{ $.Repo }}/releases">GitHub</a>.</p>
 </section>
 {{end}}

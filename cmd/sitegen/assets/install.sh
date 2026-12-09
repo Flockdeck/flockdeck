@@ -7,11 +7,12 @@
 # from GitHub, which carries every release too, when that cannot be reached;
 # checks it against the SHA-256 written into this script below; and installs
 # it into a directory the user owns, which matters later: the application
-# updates itself in place, and it should never need a password to do it. On
-# Linux that is the one binary, in ~/.local/bin. On macOS it is a real,
-# double-clickable Flockdeck.app, in ~/Applications -- Dock/Spotlight/
-# Launchpad-visible the way any other installed application is, not only
-# reachable by typing its name at a shell.
+# updates itself in place, and it should never need a password to do it. A
+# release from v1.0.0 on carries two programs, flockdeck (the host) and
+# flockdeck-app (the window), and both go in ~/.local/bin, on Linux and on
+# macOS. A release before it is the old application: on Linux the one binary,
+# in ~/.local/bin, and on macOS a real, double-clickable Flockdeck.app, in
+# ~/Applications.
 #
 # With that pinned release checked and installed, if a newer one has been
 # published since this script's own site was generated -- dl.flockdeck.ai's
@@ -290,16 +291,28 @@ main() {
 	got=$(sha256 "$tmp/$archive")
 	[ "$got" = "$want" ] || die "$archive does not match its published checksum; nothing was installed"
 
-	# The archive carries an icon on Linux too, for the desktop entry below.
-	# macOS carries its own icon already, inside Flockdeck.app itself.
-	if [ "$os" = linux ]; then
+	# bundle: the old application's macOS Flockdeck.app. Anything else is
+	# programs, flockdeck and flockdeck-app, put in a directory like Linux's.
+	# The old application's Linux archive also carries an icon, for the
+	# desktop entry below, which the IDE's does not.
+	layout=programs
+	if [ "$os" = darwin ] && tar -tzf "$tmp/$archive" | grep -q '^\(\./\)\{0,1\}Flockdeck\.app/'; then
+		layout=bundle
+	fi
+	if [ "$layout" = bundle ]; then
+		tar -xzf "$tmp/$archive" -C "$tmp" Flockdeck.app || die "could not unpack $archive"
+	else
 		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck || die "could not unpack $archive"
+		# The window is not in a release from before it, and is not missed.
+		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck-app 2>/dev/null || true
 		# Releases from before the icon was added have no flockdeck.png; the
 		# desktop entry below is skipped when it is missing.
 		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck.png 2>/dev/null || true
-	else
-		# darwin: the only other os detect_os can name.
-		tar -xzf "$tmp/$archive" -C "$tmp" Flockdeck.app || die "could not unpack $archive"
+		# The old application put its macOS programs in ~/Applications, as an
+		# app. These are programs for PATH.
+		if [ "$os" = darwin ] && [ -z "${FLOCKDECK_INSTALL_DIR:-}" ]; then
+			dir="$(trim_slashes "$HOME")/.local/bin"
+		fi
 	fi
 
 	mkdir -p "$dir" || die "could not create $dir"
@@ -307,7 +320,7 @@ main() {
 	# otherwise leave this group- or world-writable, and it holds a program
 	# that updates and runs itself with this user's own privileges.
 	chmod 755 "$dir" || die "could not set permissions on $dir"
-	if [ "$os" = darwin ]; then
+	if [ "$layout" = bundle ]; then
 		# A directory can't be renamed over another the way replace() in
 		# internal/selfupdate swaps a single file (rename(2) refuses a
 		# non-empty destination), so this is not the same "write beside and
@@ -336,6 +349,15 @@ main() {
 			{ rm -f "$dir/.flockdeck.new"; die "could not write $dir/flockdeck"; }
 		exe="$dir/flockdeck"
 		say "installed $version to $exe"
+		# The window is put beside the host, the same way: `flockdeck` with
+		# no command opens it from there.
+		if [ -f "$tmp/flockdeck-app" ]; then
+			cp "$tmp/flockdeck-app" "$dir/.flockdeck-app.new" &&
+				chmod 755 "$dir/.flockdeck-app.new" &&
+				mv -f "$dir/.flockdeck-app.new" "$dir/flockdeck-app" ||
+				{ rm -f "$dir/.flockdeck-app.new"; die "could not write $dir/flockdeck-app"; }
+			say "installed the window to $dir/flockdeck-app"
+		fi
 	fi
 	if [ -n "${FLOCKDECK_VERSION:-}" ]; then
 		say "to stay on $version, set FLOCKDECK_UPDATE=off where Flockdeck runs; otherwise it updates itself to the latest"
@@ -396,7 +418,7 @@ main() {
 		fi
 	fi
 
-	if [ "$os" = darwin ]; then
+	if [ "$layout" = bundle ]; then
 		# A real .app, not a shell command: open it the way any other
 		# installed Mac application is opened, no terminal needed -- the
 		# whole point of shipping one instead of a bare binary.

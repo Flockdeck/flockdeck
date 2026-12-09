@@ -14,7 +14,7 @@ import (
 )
 
 // testIDEVersion is the IDE release the tests generate the site for.
-const testIDEVersion = "ide-v9.9.9-rc.1"
+const testIDEVersion = "v9.9.9-rc.1"
 
 // ideSums is a checksums.txt for version that gives every file the #ide
 // section offers, and the ones it does not, a SHA-256 of its own.
@@ -59,7 +59,7 @@ var ideLink = regexp.MustCompile(`(?s)<a\s[^>]*\bclass="[^"]*\bide-download\b[^"
 
 // The #ide section offers every Windows, macOS and Linux file it lists, each
 // by its full versioned name on the GitHub release, and nothing under
-// dl.flockdeck.ai's /latest/, which is the old app's.
+// dl.flockdeck.ai's /latest/.
 func TestIDESectionLinksEveryFileOnItsRelease(t *testing.T) {
 	_, page := home(t)
 	section := ideSection(t, page)
@@ -85,13 +85,13 @@ func TestIDESectionLinksEveryFileOnItsRelease(t *testing.T) {
 	if len(seen) != want {
 		t.Errorf("the #ide section links %d files, want %d", len(seen), want)
 	}
-	for _, suffix := range []string{"windows_installer.exe", "windows_amd64.zip", "darwin_arm64.zip", "darwin_amd64.zip", "linux_amd64.deb", "linux_arm64.rpm", "linux_amd64.tar.gz"} {
+	for _, suffix := range []string{"windows-installer.exe", "windows_amd64.zip", "darwin_arm64.zip", "darwin_amd64.zip", "linux_amd64.deb", "linux_arm64.rpm", "linux_amd64.tar.gz"} {
 		if !seen["flockdeck_"+testIDEVersion+"_"+suffix] {
 			t.Errorf("the #ide section does not offer %s", suffix)
 		}
 	}
 	if strings.Contains(section, "/latest/") {
-		t.Error("the #ide section links something under /latest/, which is the old app's")
+		t.Error("the #ide section links something under /latest/")
 	}
 }
 
@@ -107,8 +107,9 @@ func TestIDESectionSaysWhatToKnow(t *testing.T) {
 		`href="` + defaultRepo + `/releases/download/` + testIDEVersion + `/checksums.txt.sig"`,
 		`href="https://docs.flockdeck.ai/ide/first-run.html"`,
 		`href="https://docs.flockdeck.ai/ide/headless.html"`,
+		`href="https://docs.flockdeck.ai/ide/updating.html"`,
 		`href="` + defaultRepo + `/releases"`,
-		fmt.Sprintf("%064x  flockdeck_%s_windows_installer.exe", 1, testIDEVersion),
+		fmt.Sprintf("%064x  flockdeck_%s_windows-installer.exe", 1, testIDEVersion),
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the #ide section does not have %s", want)
@@ -159,9 +160,9 @@ func TestIDEReleaseLabel(t *testing.T) {
 		version        string
 		candidate, pre bool
 	}{
-		{"ide-v0.1.0-rc.1", true, true},
-		{"ide-v0.1.0-beta.2", false, true},
-		{"ide-v0.1.0", false, false},
+		{"v1.0.0-rc.1", true, true},
+		{"v1.1.0-beta.2", false, true},
+		{"v1.0.0", false, false},
 	} {
 		r := &ideRelease{Version: c.version}
 		if r.Candidate() != c.candidate || r.Prerelease() != c.pre {
@@ -183,7 +184,7 @@ func TestSitegenChecksTheIDEChecksums(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signed := []byte(ideSums("ide-v1.2.3-rc.1"))
+	signed := []byte(ideSums("v1.2.3-rc.1"))
 	for _, c := range []struct {
 		name      string
 		sums, sig []byte
@@ -204,7 +205,7 @@ func TestSitegenChecksTheIDEChecksums(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			ide, err := readIDERelease("ide-v1.2.3-rc.1", path, defaultRepo, []ed25519.PublicKey{pub})
+			ide, err := readIDERelease("v1.2.3-rc.1", path, defaultRepo, []ed25519.PublicKey{pub})
 			if c.ok && (err != nil || ide == nil) {
 				t.Errorf("readIDERelease gave %v, %v; want the release", ide, err)
 			}
@@ -217,16 +218,18 @@ func TestSitegenChecksTheIDEChecksums(t *testing.T) {
 	if ide, err := readIDERelease("", "", defaultRepo, nil); ide != nil || err != nil {
 		t.Errorf("with neither flag readIDERelease gave %v, %v; want nothing", ide, err)
 	}
-	for _, c := range []struct{ version, path string }{{"ide-v1.2.3", ""}, {"", "checksums.txt"}} {
+	for _, c := range []struct{ version, path string }{{"v1.2.3", ""}, {"", "checksums.txt"}} {
 		if _, err := readIDERelease(c.version, c.path, defaultRepo, nil); err == nil || !strings.Contains(err.Error(), "go together") {
 			t.Errorf("readIDERelease(%q, %q) = %v; want both asked for", c.version, c.path, err)
 		}
 	}
-	if _, err := parseIDERelease("v1.2.3", []byte(ideSums("v1.2.3")), defaultRepo); err == nil {
-		t.Error("an old-app tag was taken as an IDE release")
+	for _, tag := range []string{"v0.9.4", "ide-v0.1.3"} {
+		if _, err := parseIDERelease(tag, []byte(ideSums(tag)), defaultRepo); err == nil {
+			t.Errorf("%s was taken as an IDE release", tag)
+		}
 	}
-	short := strings.Join(strings.Split(ideSums("ide-v1.2.3"), "\n")[1:], "\n")
-	if _, err := parseIDERelease("ide-v1.2.3", []byte(short), defaultRepo); err == nil || !strings.Contains(err.Error(), "windows_installer.exe") {
+	short := strings.Join(strings.Split(ideSums("v1.2.3"), "\n")[1:], "\n")
+	if _, err := parseIDERelease("v1.2.3", []byte(short), defaultRepo); err == nil || !strings.Contains(err.Error(), "windows-installer.exe") {
 		t.Errorf("checksums missing the installer gave %v", err)
 	}
 }
