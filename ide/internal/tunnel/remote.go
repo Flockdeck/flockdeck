@@ -388,9 +388,14 @@ func (r *Remote) Account(ctx context.Context) (string, error) {
 	if !set.Enabled || set.Credential == "" {
 		return "", ErrDisabled
 	}
+	// Checked as the tunnel checks it, before the credential goes anywhere.
+	base, err := apiBase(set.Relay)
+	if err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, set.Relay+"/api/v1/host/account", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/api/v1/host/account"}).String(), nil)
 	if err != nil {
 		return "", err
 	}
