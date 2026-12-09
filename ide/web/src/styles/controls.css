@@ -335,6 +335,11 @@
 .banner-title {
   font-weight: 700;
 }
+/* The message takes a line of its own before it is squeezed beside the title. */
+.banner > .grow {
+  flex-basis: 240px;
+  overflow-wrap: anywhere;
+}
 
 .card {
   margin: var(--s-8);
