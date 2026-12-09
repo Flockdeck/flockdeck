@@ -1,5 +1,4 @@
-// The editor tab of a file (d-editor, s-error, x-file-errors) and its compare
-// view (x-compare).
+// The editor tab of a file and its compare view.
 import { useEffect, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";

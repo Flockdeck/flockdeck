@@ -20,8 +20,8 @@ export function Icon({ name }: { name: IconName }) {
 }
 
 // The Flockdeck mark: five agents flying in formation, the one at the point in
-// cyan. The same geometry as public/icon.svg, without its tile, in the colours
-// the old app drew it beside its name. Drawn 22 px tall.
+// cyan. The same geometry as public/icon.svg, without its tile. Drawn 22 px
+// tall.
 const flock = [[9, 5.5], [16, 10.75], [16, 21.25], [9, 26.5]];
 
 export function Logo() {

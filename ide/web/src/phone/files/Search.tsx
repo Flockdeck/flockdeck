@@ -1,4 +1,4 @@
-// p-files' search field and x-p-search: names and text, and a result opens the
+// The search field of Files: names and text, and a result opens the
 // file at its line.
 import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";

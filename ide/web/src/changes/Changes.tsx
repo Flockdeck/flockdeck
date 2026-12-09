@@ -1,5 +1,5 @@
-// d-changes: the changed files, commit, push, pull and fetch, and the side by
-// side diff. Review opens in a tab of its own.
+// The changed files, commit, push, pull and fetch, and the side by side diff.
+// Review opens in a tab of its own.
 import { useEffect, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";

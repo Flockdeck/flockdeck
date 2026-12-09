@@ -1,6 +1,5 @@
-// A host held in memory that speaks the real framing, so the client under test
-// is the whole client. Used by the tests, and by the dev server with ?fake
-// until the host's services exist. It is not part of the production build.
+// A host held in memory that speaks the real framing. Used by the tests and the
+// dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,

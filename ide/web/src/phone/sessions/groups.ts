@@ -1,4 +1,4 @@
-// p-list: the roster, ordered needs you, working, idle.
+// The roster, ordered needs you, working, idle.
 import type { PendingRequest, Session, Usage } from "../../../../proto/ts/proto.ts";
 import { stateLine } from "../../sessions/model.ts";
 
@@ -42,7 +42,7 @@ export function reason(s: Session, project: string, requests: readonly PendingRe
   return stateLine(s);
 }
 
-/** p-list's last line, or empty when the host has reported nothing. */
+/** The last line of the list, or empty when the host has reported nothing. */
 export function usageLine(u: Usage | undefined): string {
   const week = u?.windows.find((w) => w.name === "seven_day");
   const five = u?.windows.find((w) => w.name === "five_hour");

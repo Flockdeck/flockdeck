@@ -217,7 +217,7 @@ export function Devices({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The Devices page of settings (set-devices): the same list, in the page. */
+/** The Devices page of settings: the same list, in the page. */
 export function DevicesPage() {
   const devs = useDevices();
   const [asked, setAsked] = useState<Asked>();
@@ -301,7 +301,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
   );
 }
 
-/** The notices of section 6.5, and the way to the list. */
+/** The notices of ide/docs/channel.md section 6.5, and the way to the list. */
 export function DevicesButton() {
   const app = useApp();
   const { conn } = useAppState();

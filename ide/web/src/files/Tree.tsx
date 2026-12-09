@@ -1,5 +1,5 @@
-// The file tree (d-work) and its menu (G7: new file, new folder, rename,
-// delete). Folders are read when they are opened and again when files change.
+// The file tree and its menu (new file, new folder, rename, delete). Folders
+// are read when they are opened and again when files change.
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
@@ -14,7 +14,7 @@ import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
 
-// The two letter tag of a script file, as in the mockup.
+// The two letter tag of a script file.
 const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
 
 type Edit = { kind: "file" | "dir"; dir: string } | { kind: "rename"; path: string };
@@ -65,7 +65,7 @@ export function FileTree() {
   const [selected, setSelected] = useState<string>();
   const [edit, setEdit] = useState<Edit>();
   const menu = useMenu();
-  // Away from the machine a file can be taken as a download (x-menu-file).
+  // Away from the machine a file can be taken as a download.
   const remote = useContext(RemoteContext);
   const project = app.project;
   const root = `${projectId}\n${checkout}`;

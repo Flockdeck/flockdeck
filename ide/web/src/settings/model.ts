@@ -1,5 +1,5 @@
 // Settings as plain values: the defaults the window draws with before the host
-// has answered, and the shortcuts of section 4b with what may replace them.
+// has answered, and the shortcuts with what may replace them.
 import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 
 export const defaults: Settings = {
@@ -96,7 +96,7 @@ export function rebind(changed: Bindings, id: Shortcut, combo: string): Record<s
   return next;
 }
 
-/** The rows of the account, so that tests can read them without a page. */
+/** The rows of the account section. */
 export function accountRows(s: RemoteState): [string, string][] {
   const a = s.account;
   if (!a) return [];
@@ -161,7 +161,7 @@ export const cutoverNotice =
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
 
 /**
- * set-remote's "Join code for another desktop". A code is made on the relay's
+ * The "Join code for another desktop". A code is made on the relay's
  * page, which needs a browser paired with the relay and an account to add the
  * desktop to. A code to use is entered here, and only while remote access is
  * off on this machine: turning it on is when the host registers, and a host

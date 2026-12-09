@@ -1,4 +1,4 @@
-// Notices that a session is waiting (set-notify). The settings are this
+// Notices that a session is waiting. The settings are this
 // client's own. A browser notification carries fixed text only: it can show on
 // a locked screen, so it names no project, command or session.
 export interface NotifySettings {

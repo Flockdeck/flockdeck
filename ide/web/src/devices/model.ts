@@ -27,7 +27,7 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
 }
 
 /**
- * What the lost-connection dialog says while it retries (section 4.8). quit is
+ * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
  * set when this window quit the host, which stopped every session with it.
  */
 export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false): string {
@@ -46,7 +46,7 @@ interface Storage {
 
 const dismissed = "flockdeck.notices.dismissed";
 
-/** Each client shows a notice until its own user dismisses it (section 6.5). */
+/** Each client shows a notice until its own user dismisses it (ide/docs/channel.md section 6.5). */
 export function unseen(notices: readonly DeviceNotice[], storage: Storage): DeviceNotice[] {
   const seen = new Set(read(storage));
   return notices.filter((n) => !seen.has(n.id));

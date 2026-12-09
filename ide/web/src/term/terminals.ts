@@ -63,8 +63,7 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     allowProposedApi: true, // the search addon's match decorations
     theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
   });
-  // A finger drag scrolls the history. The element is the same one for the life
-  // of the terminal, so this is never stopped before dispose.
+  // Drag to scroll. The listeners go with the element.
   watchTouch(element, term);
   const fit = new FitAddon();
   const search = new SearchAddon();

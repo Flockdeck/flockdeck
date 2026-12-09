@@ -1,4 +1,4 @@
-// p-files: read a file and make a small edit. No code intelligence.
+// Read a file and make a small edit. No code intelligence.
 import { useEffect, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";

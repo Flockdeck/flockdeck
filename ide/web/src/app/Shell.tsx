@@ -456,7 +456,7 @@ function MergedTab({ tab, selected }: { tab: Tab; selected: boolean }) {
   return <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />;
 }
 
-/** s-offline: the host is not on the relay. Everything on it still works. */
+/** The host is not on the relay. Everything on it still works. */
 function Offline() {
   const app = useApp();
   const { relayDown } = useAppState();
@@ -588,6 +588,17 @@ export function Shell() {
   const hostTab = front === "projects" || front === "settings" || front === "log";
   // Signing in comes before there is a project to open.
   const signingIn = layout.groups.some((g) => g.tabs.some((t) => t.kind === "signin" || t.kind === "signinHelp"));
+  const handle = dockOpen && (
+    <Splitter
+      inside
+      axis="y"
+      label="Terminal height"
+      now={dockHeight}
+      min={96}
+      max={innerHeight * 0.6}
+      onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
+    />
+  );
   return (
     <div class="shell">
       <Toolbar />
@@ -614,21 +625,7 @@ export function Shell() {
           </div>
           {dockOpen && (
             <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
-              {/* The handle is inside the dock, a landmark. */}
-              {(() => {
-                const handle = (
-                  <Splitter
-                    inside
-                    axis="y"
-                    label="Terminal height"
-                    now={dockHeight}
-                    min={96}
-                    max={innerHeight * 0.6}
-                    onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
-                  />
-                );
-                return dockView === "terminal" ? <Dock>{handle}</Dock> : <ResultsDock>{handle}</ResultsDock>;
-              })()}
+              {dockView === "terminal" ? <Dock>{handle}</Dock> : <ResultsDock>{handle}</ResultsDock>}
             </div>
           )}
         </div>

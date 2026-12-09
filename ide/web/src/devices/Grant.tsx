@@ -1,4 +1,4 @@
-// b-grant: making a pairing link, verifying a device and raising its role. A
+// Making a pairing link, verifying a device and raising its role. A
 // remote device confirms each with its passkey; this computer needs none. The
 // box starts unticked, and nothing can be confirmed until it is ticked.
 import { useContext, useEffect, useState } from "preact/hooks";

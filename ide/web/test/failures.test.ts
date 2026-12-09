@@ -85,6 +85,22 @@ test("a closed shell, an ended session and a closed window drop their terminals"
   assert.deepEqual(gone, [shell, term, undefined]);
 });
 
+test("a confirmation that opens the next dialog does not close it", async () => {
+  const x = await window();
+  const s = x.host.addSession(x.project.id, "one");
+  await x.app.loadSessions();
+  await x.app.buffers.open({ projectId: x.project.id, checkout: "", path: "a.txt" });
+  const key = Object.keys(x.app.buffers.store.get().all)[0]!;
+  x.app.buffers.edit(key, "changed");
+  await x.app.closeProject(x.project.id);
+  const first = x.app.state.dialog;
+  assert.equal(first?.kind, "confirm", s.id);
+  if (first?.kind === "confirm") await first.run();
+  x.app.closeDialog(first);
+  assert.equal(x.app.state.dialog?.kind, "unsaved");
+  x.app.dispose();
+});
+
 test("a forgotten file drops its editors", async () => {
   const x = await window();
   x.app.buffers.editors.set("k", 1);

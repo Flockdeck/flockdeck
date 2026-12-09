@@ -1,4 +1,4 @@
-// The team of a project (d-team, x-team-start): who started whom, what a
+// The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
 import { useEffect, useState } from "preact/hooks";
 import type { AgentRole, Result, Session } from "../../../proto/ts/proto.ts";
@@ -61,7 +61,7 @@ function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
   return <StateDot state={node.finished && node.state === "exited" ? "finished" : s ? dot(s) : "failed"} />;
 }
 
-/** The "Team outline" tool window (d-team). Arrows move in it. */
+/** The "Team outline" tool window. Arrows move in it. */
 export function TeamTool() {
   const app = useApp();
   const { nodes, roleName, sessions } = useNodes();

@@ -1,4 +1,4 @@
-// The merge card and its confirmation (d-review, x-merge, p-review). The host
+// The merge card and its confirmation. The host
 // says whether the branch may be merged, and merges only the commits shown.
 import { useContext, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";

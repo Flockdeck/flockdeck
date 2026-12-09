@@ -1,4 +1,4 @@
-// p-new and x-p-resume.
+// Starting a session, or resuming one, on the phone.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentRole, EarlierConversation } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";

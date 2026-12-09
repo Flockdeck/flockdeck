@@ -1,4 +1,4 @@
-// Resolve a merge conflict (d-conflict): each side of one block, and the file
+// Resolve a merge conflict: each side of one block, and the file
 // itself, editable, below.
 import { useEffect, useState } from "preact/hooks";
 import type { ConflictFile } from "../../../proto/ts/proto.ts";

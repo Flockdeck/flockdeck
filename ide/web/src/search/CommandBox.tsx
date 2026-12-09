@@ -1,4 +1,4 @@
-// d-search: files, sessions, actions, text in files (G1) and find in terminal.
+// Files, sessions, actions, text in files and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
 import { Placeholder, Segmented, trapTab } from "../controls/index.ts";

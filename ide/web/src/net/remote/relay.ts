@@ -1,4 +1,4 @@
-// The relay's side of a tunnel (section 8): a WebSocket whose first message
+// The relay's side of a tunnel (ide/docs/channel.md section 8): a WebSocket whose first message
 // says where to go. After the relay answers ready, binary messages are one
 // byte stream.
 import type { Bytes } from "./secure.ts";

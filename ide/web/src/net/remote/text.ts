@@ -23,7 +23,7 @@ export function fromBase64url(text: string): Bytes | undefined {
 const hidden = /[^\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]|[\p{Default_Ignorable_Code_Point}\ufffd]/gu;
 
 /**
- * A machine or device name as section 5.4 cleans it: none of the characters
+ * A machine or device name as ide/docs/channel.md section 5.4 cleans it: none of the characters
  * above, and at most 64 characters.
  */
 export function cleanName(name: unknown, fallback = "unnamed machine"): string {

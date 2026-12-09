@@ -1,5 +1,5 @@
 // What the client needs from a connection to a host. The window talks only to
-// this, so the local socket, the sealed remote channel of milestone 1b and the
+// this, so the local socket, the sealed remote channel and the
 // fake host used in tests are interchangeable.
 import type { Code, Events, HelloResult, Methods } from "../../../proto/ts/proto.ts";
 

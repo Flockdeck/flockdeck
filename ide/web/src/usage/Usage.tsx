@@ -1,4 +1,4 @@
-// The usage chip and its popover (d-usage).
+// The usage chip and its popover.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Chip, Placeholder, Switch } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";

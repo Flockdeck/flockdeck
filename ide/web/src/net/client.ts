@@ -285,7 +285,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
         request(link, "hello", { major: Major, minor: Minor, clientVersion: options.clientVersion ?? "dev" }).then(
           (hello: HelloResult) => {
             if (!live()) return;
-            // The host chose it, and it is shown (section 5.4).
+            // The host chose it, and it is shown (ide/docs/channel.md section 5.4).
             hello.machine = cleanName(hello.machine);
             if (hello.major !== Major) return stop({ status: "outdated" });
             if (link === successor) return take(link, hello);

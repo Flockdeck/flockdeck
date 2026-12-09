@@ -1,6 +1,6 @@
-// set-remote, x-account and x-remote-off. The host shows status; the account,
+// Remote access and the account. The host shows status; the account,
 // billing, sign-on and join code pages are the relay's own and open in a new
-// tab. The join code row is set-remote's, in the Remote section.
+// tab. The join code row is in the Remote section.
 import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
@@ -161,7 +161,7 @@ export function Remote() {
         <>
           {accountRows(state).map(([k, v]) => (
             <Fragment key={k}>
-              {/* x-account puts the switch above single sign-on. */}
+              {/* The switch goes above single sign-on. */}
               {k === "Single sign-on" && account.emailPairing && (
                 <Select
                   label="Pair by email"

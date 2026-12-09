@@ -79,7 +79,7 @@ export function checkCounts(s: ChecksState): string {
     .join(", ");
 }
 
-/** The table of x-merge: exactly what will be merged, and from where. */
+/** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
   m: { commit: string; subject: string; passed: number; into: string; intoCommit: string },
   from: string,

@@ -1,4 +1,4 @@
-// Lines that differ from HEAD, marked as the mockup does. They move with edits
+// Lines that differ from HEAD, marked in the editor. They move with edits
 // until the next diff is read.
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";

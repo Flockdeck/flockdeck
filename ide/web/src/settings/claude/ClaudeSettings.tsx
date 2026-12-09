@@ -1,4 +1,4 @@
-// Claude and API keys (set-claude, x-add-key, x-del-key).
+// Claude and API keys.
 import { useEffect, useId, useState } from "preact/hooks";
 import type { ClaudeStatus, Key, Project } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Placeholder, Select, Switch } from "../../controls/index.ts";

@@ -1,4 +1,4 @@
-// d-new and x-new-errors: the form that starts a session.
+// The form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentRole, SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { Banner, Button, Input, Segmented, Select, TextArea } from "../../controls/index.ts";

@@ -1,4 +1,4 @@
-// p-term: the CLI itself, with a row of keys and a field to type in.
+// The CLI itself, with a row of keys and a field to type in.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
@@ -61,7 +61,7 @@ export function PhoneTerminal(p: { session: Session }) {
   };
 
   // With no card to answer, the dialog's own choices are offered as buttons
-  // that press its keys (p-keys).
+  // that press its keys.
   const asking = p.session.state === "waiting" && p.session.waitingFor === "permission" && openCount(requests, p.session.id) === 0;
   const timedOut = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "timedOut";
   const [choices, setChoices] = useState<DialogChoice[]>([]);

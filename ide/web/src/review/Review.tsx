@@ -1,5 +1,5 @@
-// d-review: the Review tool window (checks and the merge card), the branch's
-// diff and the "Merge confirm" tab. Also x-checks-trust.
+// The Review tool window (checks and the merge card), the branch's diff and the
+// "Merge confirm" tab.
 import { useState } from "preact/hooks";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";

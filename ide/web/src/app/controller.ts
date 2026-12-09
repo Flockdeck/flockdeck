@@ -1,5 +1,4 @@
-// The state of the window and everything that changes it. Components read the
-// store and call these methods; none of them talks to the socket for state.
+// Window state and the actions that change it.
 import type { Change, PendingRequest, Project, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
@@ -88,7 +87,7 @@ export interface State {
   unchecked: ReadonlySet<string>;
   gitBusy: GitAction | "commit" | undefined;
   gitError: string | undefined;
-  /** Why the host is not on the relay (s-offline); undefined while it is. */
+  /** Why the host is not on the relay; undefined while it is. */
   relayDown: "unreachable" | "refused" | undefined;
   /** This window quit the host. Cleared when a host answers again. */
   quit: boolean;
@@ -448,7 +447,7 @@ export class Controller {
   openSettings(page?: string): void {
     if (page) this.store.set({ settingsPage: page });
     this.open({ kind: "settings" });
-    // The settings design has no tool window; Files is the one open by default.
+    // Settings uses the full width, so close the default Files window.
     if (this.state.tool === "files") this.store.set({ tool: undefined });
   }
 
@@ -562,7 +561,7 @@ export class Controller {
     if (this.state.width === "narrow") this.store.set({ tool: undefined });
   }
 
-  /** The h-signin screen: the CLI's own sign-in in a terminal, and the steps. */
+  /** The CLI's own sign-in in a terminal, and the steps. */
   async signIn(): Promise<void> {
     this.open({ kind: "signinHelp" });
     this.open({ kind: "signin" });
@@ -705,8 +704,7 @@ export class Controller {
       const unsaved = async (then: () => Promise<void>) => {
         const keys = this.state.projectId === id ? this.buffers.dirty().map((b) => fileKey(b.ref)) : [];
         if (keys.length === 0) return then();
-        // After the dialog that asked has closed itself.
-        setTimeout(() => this.store.set({ dialog: { kind: "unsaved", keys, then: () => void this.attempt(then) } }));
+        this.store.set({ dialog: { kind: "unsaved", keys, then: () => void this.attempt(then) } });
       };
       if (sessions.length + terminals.length === 0) return unsaved(remove);
       const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
@@ -728,13 +726,18 @@ export class Controller {
 
   /* Tool window, dock and overlays */
 
-  /** The team outline beside the team's graph and roles (d-team). */
+  /** Closes this dialog, and not one that has since taken its place. */
+  closeDialog(dialog: State["dialog"]): void {
+    if (this.state.dialog === dialog) this.store.set({ dialog: undefined });
+  }
+
+  /** The team outline beside the team's graph and roles. */
   showTeam(): void {
     this.showTool("team", false);
     this.open({ kind: "team" });
   }
 
-  /** d-review: checks in the tool window, the branch's diff, and the merge beside it. */
+  /** Checks in the tool window, the branch's diff, and the merge beside it. */
   showReview(checkout: string): void {
     this.store.set({ reviewCheckout: checkout });
     const merge: Tab = { kind: "merge", checkout };

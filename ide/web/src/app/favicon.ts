@@ -1,7 +1,7 @@
 // The tab's icon shows the state of every session the window knows: the mark
 // with an amber slot when one waits for the user, a cyan slot while one works,
-// and a hollow grey slot when nothing runs. The three files are the old app's
-// (public/icon*.svg) and differ only in the slot.
+// and a hollow grey slot when nothing runs. The three files (public/icon*.svg)
+// differ only in the slot.
 import type { Session } from "../../../proto/ts/proto.ts";
 
 export type Mark = "waiting" | "working" | "idle";

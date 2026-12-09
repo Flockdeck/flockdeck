@@ -47,7 +47,6 @@ export interface Section<T, R> {
  * order of their best match, so an action named by the query is not put below
  * a session whose name only has its letters in order. Ties keep the order given.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function sections<R>(query: string, list: Section<any, R>[]): R[] {
   return list
     .map((s, i) => {

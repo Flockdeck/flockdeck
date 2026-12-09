@@ -1,4 +1,4 @@
-// set-audit: who did what to the devices of this machine, and a copy of it.
+// Who did what to the devices of this machine, and a copy of it.
 import { useEffect, useState } from "preact/hooks";
 import type { AuditEntry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";

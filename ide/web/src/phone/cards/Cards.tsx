@@ -1,4 +1,4 @@
-// The cards of one session (p-choices to p-late). An answer is "sent" until
+// The cards of one session. An answer is "sent" until
 // Claude's own events say more.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";

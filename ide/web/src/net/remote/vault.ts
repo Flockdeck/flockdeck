@@ -1,4 +1,4 @@
-// What a browser keeps about each machine (section 3): the pinned host keys,
+// What a browser keeps about each machine (ide/docs/channel.md section 3): the pinned host keys,
 // an Ed25519 key that cannot be exported, and the ML-DSA seed and route token
 // encrypted under an AES key that cannot be exported either. Nothing here goes
 // into localStorage, sessionStorage, a cookie or an address.

@@ -1,4 +1,4 @@
-// h-signin: the CLI's sign-in in a terminal, and the steps beside it. It needs
+// The CLI's sign-in in a terminal, and the steps beside it. It needs
 // no project and no browser on the machine.
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Button } from "../controls/index.ts";

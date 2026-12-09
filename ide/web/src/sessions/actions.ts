@@ -1,5 +1,4 @@
-// The session menu (x-menu-session) and its dialogs (x-end, x-restart-s,
-// x-rename), and attaching an image to a running session.
+// The session menu and its dialogs, and attaching an image to a running session.
 import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";

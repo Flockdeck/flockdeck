@@ -1,4 +1,4 @@
-// p-more: the devices, the notification settings, the update and the way out.
+// The devices, the notification settings, the update and the way out.
 import { useContext, useState } from "preact/hooks";
 import type { Device } from "../../../../proto/ts/proto.ts";
 import { useApp } from "../../app/ctx.ts";

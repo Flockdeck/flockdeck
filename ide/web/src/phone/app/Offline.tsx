@@ -1,4 +1,3 @@
-// x-p-connect and p-offline.
 import { useContext, useRef } from "preact/hooks";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";

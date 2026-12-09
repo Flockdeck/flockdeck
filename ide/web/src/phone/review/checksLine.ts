@@ -1,4 +1,4 @@
-// p-review's summary of the project's checks on the commit shown.
+// A summary of the project's checks on the commit shown.
 import type { ChecksState } from "../../../../proto/ts/proto.ts";
 
 export function checksLine(c: ChecksState | undefined): { title: string; note: string } | undefined {

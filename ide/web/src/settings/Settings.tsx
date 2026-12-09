@@ -1,4 +1,4 @@
-// set-general and its neighbours: a list of sections and the one chosen.
+// Settings: a list of sections and the one chosen.
 import { useApp, useAppState } from "../app/ctx.ts";
 import { pages } from "./pages.tsx";
 import "./settings.css";

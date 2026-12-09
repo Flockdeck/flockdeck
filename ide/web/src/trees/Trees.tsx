@@ -1,4 +1,4 @@
-// Worktrees and overlap (d-trees).
+// Worktrees and overlap.
 import { useEffect, useState } from "preact/hooks";
 import type { Overlap, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder } from "../controls/index.ts";
@@ -83,7 +83,7 @@ export function Trees() {
     });
 
   const problem = branch ? branchError(branch, list.worktrees.map((w) => w.branch)) : undefined;
-  // What a row shares with another working tree, in the words of d-trees.
+  // What a row shares with another working tree.
   const overlapText = (o: Overlap, path: string) => {
     const other = nameOf(o.a === path ? o.b : o.a);
     const files = o.conflicts ?? o.files;

@@ -1,5 +1,4 @@
-// What a card says about a pending request (p-choices, p-question, p-plan and
-// the end states). Pure, so it is tested without a browser. A card shows the
+// What a card says about a pending request. Pure, so it is tested without a browser. A card shows the
 // whole of what it asks to allow, or offers no Allow.
 import type { PendingRequest } from "../../../../proto/ts/proto.ts";
 
@@ -106,7 +105,7 @@ export function card(r: PendingRequest, checkout = ""): Card {
     const q = questions[0];
     const options = Array.isArray(q?.["options"]) ? (q["options"] as Record<string, unknown>[]) : [];
     const text = str(q?.["question"]);
-    // Several questions and multi-select were not tested against Claude.
+    // Only one single-select question can be answered from here.
     if (r.truncated || questions.length !== 1 || q?.["multiSelect"] === true || !text || options.length === 0 || options.some((o) => !str(o["label"]))) {
       return {
         title,
@@ -245,7 +244,7 @@ export interface DialogChoice {
 
 /**
  * The numbered choices of the dialog Claude draws, read from the terminal's
- * lines (p-keys). Anything not recognised gives none, and the key row remains.
+ * lines. Anything not recognised gives none, and the key row remains.
  */
 export function dialogChoices(lines: readonly string[]): DialogChoice[] {
   const text = lines.map((l) => l.replace(/^[\s│|]+|[\s│|]+$/g, ""));

@@ -1,5 +1,5 @@
 // The entry of the remote build. The relay's address is built in: neither the
-// link nor anything from the connection can name one (section 1).
+// link nor anything from the connection can name one (ide/docs/channel.md section 1).
 import { render } from "preact";
 import { relayTunnels } from "../net/remote/relay.ts";
 import { loadSecure } from "../net/remote/secure.ts";

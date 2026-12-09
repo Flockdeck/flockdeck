@@ -1,4 +1,4 @@
-// "Push to devices" of set-notify: this device's switch, and what each
+// "Push to devices": this device's switch, and what each
 // subscribed device is told about.
 import { useEffect, useState } from "preact/hooks";
 import type { PushKinds, PushStatus } from "../../../proto/ts/proto.ts";

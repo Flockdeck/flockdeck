@@ -1,4 +1,4 @@
-// x-compare: the disk's version on the left, the unsaved text on the right.
+// The disk's version on the left, the unsaved text on the right.
 import { useEffect, useRef } from "preact/hooks";
 import { EditorState } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";

@@ -1,4 +1,4 @@
-// The shortcuts of section 4b, as changed in the settings. A focused terminal
+// The shortcuts, as changed in the settings. A focused terminal
 // gets every key except the Alt shortcuts for tools, dock and waiting sessions.
 import { bindingOf, comboOf, shortcutList, type Bindings } from "../settings/model.ts";
 

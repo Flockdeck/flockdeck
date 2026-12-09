@@ -1,4 +1,4 @@
-// p-review and x-p-review-states: diff, commit, push, pull, and the merge of a
+// Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
 import { useEffect, useState } from "preact/hooks";
 import type { ChecksState, Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";

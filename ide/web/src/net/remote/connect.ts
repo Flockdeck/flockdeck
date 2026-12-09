@@ -5,7 +5,7 @@ import { RelayError, type OpenTunnel, type Tunnel } from "./relay.ts";
 import { codeOf, type Channel, type Dialing, type Secure } from "./secure.ts";
 import type { Machine, Vault } from "./vault.ts";
 
-/** What the last attempt ran into (section 4.8). */
+/** What the last attempt ran into (ide/docs/channel.md section 4.8). */
 export type Trouble = "unreachable" | "refused" | "pending" | "version" | "host_key" | undefined;
 
 export interface Remote {

@@ -1,4 +1,4 @@
-// Dialogs, the notification and the disconnected dialog (s-disconnected).
+// Dialogs, the notification and the disconnected dialog.
 import { bindingOf, comboLabel, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
@@ -8,6 +8,7 @@ import { isMac, useApp, useAppState } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
+import { isDirty } from "../files/buffers.ts";
 import { lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
@@ -15,6 +16,11 @@ import { NotificationsDialog } from "../notify/Notifications.tsx";
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // One confirmation may replace another in the same place.
+  useEffect(() => {
+    setBusy(false);
+    setError(undefined);
+  }, [d]);
   const run = async (action: () => Promise<void> = d.run) => {
     setBusy(true);
     setError(undefined);
@@ -100,7 +106,7 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
   );
 }
 
-/** x-close-dirty: also shown before switching away from a project. */
+/** Also shown before switching away from a project. */
 function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; close: () => void }) {
   const app = useApp();
   const all = useStore(app.buffers.store).all;
@@ -166,7 +172,7 @@ export function Dialogs() {
   const app = useApp();
   const { dialog: d, settings } = useAppState();
   if (!d) return null;
-  const close = () => app.store.set({ dialog: undefined });
+  const close = () => app.closeDialog(d);
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
   if (d.kind === "rename") return <Rename d={d} close={close} />;
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
@@ -198,7 +204,7 @@ export function Disconnected() {
   const [copied, setCopied] = useState<boolean>();
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState<string>();
-  // A restarted host refuses the old token. Stays set while an attempt is in flight.
+  // A restarted host refuses the old token.
   const refused = useRef(false);
   if (conn.status === "unauthorized") refused.current = true;
   else if (conn.status === "connected") refused.current = false;
@@ -214,8 +220,7 @@ export function Disconnected() {
     keepToken(token);
     app.transport.retryNow();
   };
-  const dirty = app.buffers.dirty().length;
-  void buffers;
+  const dirty = Object.values(buffers).filter(isDirty).length;
   return (
     <Dialog
       title={`Lost connection to ${app.machine}`}

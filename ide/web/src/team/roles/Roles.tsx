@@ -1,4 +1,4 @@
-// The roles table and the dialog that makes or changes one (x-role).
+// The roles table and the dialog that makes or changes one.
 import { useEffect, useState } from "preact/hooks";
 import type { AgentRole } from "../../../../proto/ts/proto.ts";
 import { Button, Checkbox, Dialog, Input, Select, TextArea } from "../../controls/index.ts";

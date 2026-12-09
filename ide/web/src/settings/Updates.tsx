@@ -1,4 +1,4 @@
-// set-updates, b-restart, x-update-states and x-quit. Nothing installs by
+// Updates, restart and quit. Nothing installs by
 // itself, and nothing is applied without a verified signature.
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../proto/ts/proto.ts";

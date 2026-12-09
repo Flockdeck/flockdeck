@@ -1,4 +1,4 @@
-// set-general and x-shortcut. Every change saves at once.
+// General settings and shortcuts. Every change saves at once.
 import { useEffect, useState } from "preact/hooks";
 import type { TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Select, Switch } from "../controls/index.ts";

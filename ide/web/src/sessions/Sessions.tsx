@@ -1,4 +1,4 @@
-// d-sessions and d-needs: the session list, earlier conversations, and who
+// The session list, earlier conversations, and who
 // needs you. Nothing here answers Claude.
 import { useEffect, useState } from "preact/hooks";
 import type { EarlierConversation, Session } from "../../../proto/ts/proto.ts";

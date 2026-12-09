@@ -1,4 +1,3 @@
-// set-notify.
 import { useState } from "preact/hooks";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Button, Dialog, Switch } from "../controls/index.ts";

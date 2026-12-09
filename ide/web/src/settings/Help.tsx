@@ -1,4 +1,4 @@
-// set-about: the help link, the version and the host's log.
+// The help link, the version and the host's log.
 import { useEffect, useState } from "preact/hooks";
 import type { HostStatus } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";

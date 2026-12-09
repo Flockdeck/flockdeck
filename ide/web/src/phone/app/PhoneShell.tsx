@@ -131,7 +131,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
         <PhoneTerminal key={open.id} session={open} />
       </>
     );
-  // p-files keeps the search field above the file; typing in it searches.
+  // Files keeps the search field above the file; typing in it searches.
   else if (file)
     body = (
       <>

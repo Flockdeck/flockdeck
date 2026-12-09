@@ -1,4 +1,4 @@
-// Errors, hover, definition, usages and quick fixes in the editor (d-editor).
+// Errors, hover, definition, usages and quick fixes in the editor.
 import { StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";

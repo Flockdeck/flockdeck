@@ -1,4 +1,4 @@
-// d-projects and s-empty: open a folder, switch, rename and close.
+// Open a folder, switch, rename and close.
 import { useState } from "preact/hooks";
 import { Button, Input } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";

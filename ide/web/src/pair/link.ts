@@ -1,4 +1,4 @@
-// The pairing link of section 5.1:
+// The pairing link of ide/docs/channel.md section 5.1:
 //   https://<client origin>/pair#1.<rendezvous>.<secret>.<fingerprint>
 import { fromBase64url } from "../net/remote/text.ts";
 import type { Bytes } from "../net/remote/secure.ts";

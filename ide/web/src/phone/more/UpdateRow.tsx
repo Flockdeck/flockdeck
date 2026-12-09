@@ -1,4 +1,4 @@
-// p-more's "Update and restart" row, shown when the machine has a newer
+// The "Update and restart" row, shown when the machine has a newer
 // version. The confirmation says what the desk's says.
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../../proto/ts/proto.ts";

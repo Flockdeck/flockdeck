@@ -1,4 +1,4 @@
-// A helper that needs your yes (x-spawn-ask). Refuse has the focus, so that
+// A helper that needs your yes. Refuse has the focus, so that
 // typing meant for a terminal cannot start one.
 import { useState } from "preact/hooks";
 import type { SpawnRequest } from "../../../proto/ts/proto.ts";
