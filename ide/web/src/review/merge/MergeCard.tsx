@@ -1,9 +1,10 @@
 // The merge card and its confirmation. The host
 // says whether the branch may be merged, and merges only the commits shown.
-import { useContext, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
+import { refocus } from "../../app/dockfocus.ts";
 import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
 import "../review.css";
@@ -13,11 +14,20 @@ const short = (commit: string) => commit.slice(0, 7);
 
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId, dialog } = useAppState();
   const { value: merge, error, setError, again: read } = useMerge(checkout);
   const [done, setDone] = useState<string>();
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
+  const card = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+
+  // The dialog hands focus back to the Merge button, which a merge disables.
+  useEffect(() => {
+    if (dialog || !asked.current) return;
+    asked.current = false;
+    refocus(card.current);
+  }, [dialog]);
 
   // Merging is the Owner's.
   if (app.watchOnly) return null;
@@ -27,6 +37,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
 
   const confirm = () => {
     const shown = merge;
+    asked.current = true;
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -64,7 +75,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
 
   return (
     <Card>
-      <div class="merge-card">
+      <div class="merge-card" ref={card} tabIndex={-1}>
         <b>Merge into {merge.into || "HEAD"}</b>
         {/* The desk has these in the Confirm merge tab. */}
         {app.state.width === "phone" && (
@@ -72,7 +83,8 @@ export function MergeCard({ checkout }: { checkout: string }) {
             Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
           </span>
         )}
-        {merge.blocked && <span>Blocked: {merge.blocked}</span>}
+        {/* After a merge there is nothing left to merge, which is no news. */}
+        {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
         {warning && <ErrorText as="span">{warning}</ErrorText>}
         {done && <span role="status">{done}</span>}
         {error && <ErrorText as="span">{error}</ErrorText>}

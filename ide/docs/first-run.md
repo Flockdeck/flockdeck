@@ -263,6 +263,21 @@ missing. It still runs; Go files get no language server.
 Claude Code may print a warning about a plugin prompt when a session starts.
 It comes from Claude, not Flockdeck.
 
+## Updates
+
+Once a day Flockdeck asks dl.flockdeck.ai whether there is a newer release, and
+GitHub if that fails. It tells you and installs nothing: use Settings, Updates,
+or `flockdeck update`. A download is checked against the release signature
+wherever it comes from.
+
+To stop the daily check, turn it off in Settings, Updates, or set
+`FLOCKDECK_UPDATE=off` for the host. The variable also stops the host fetching
+a missing desktop window. Check now, Install and `flockdeck update` still work.
+
+On Windows, a folder that held the old app (v0.9) may still have
+`flockdeck-chat.exe` beside `flockdeck.exe`. This version does not use it or
+remove it. You can delete it once no copy of the old app is running.
+
 ## Stop
 
 Settings, Updates, "Stop every session and quit", then Quit. The dialog says

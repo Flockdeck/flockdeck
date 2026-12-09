@@ -1,10 +1,12 @@
 // Package update finds, verifies and stages the IDE's releases, and runs the
 // restart that puts one in place.
 //
-// The IDE's releases are the GitHub releases of this repository tagged vX.Y.Z
-// from v1.0.0 on, and the earlier ones tagged ide-vX.Y.Z. The old app's tags
-// are v0.x, so a plain tag below v1.0.0 is not the IDE's. "Latest" is never
-// asked for: the list is read whole and ordered here.
+// The IDE's releases are tagged vX.Y.Z from v1.0.0 on, and ide-vX.Y.Z before
+// that. The old app's tags are v0.x, so a plain tag below v1.0.0 is not the
+// IDE's. As in the old app, the download site says which release is the latest
+// and serves it. GitHub holds the list of earlier versions and answers when the
+// site cannot. GitHub's "latest" is never asked for: the list is read whole and
+// ordered here.
 package update
 
 import (
@@ -62,7 +64,32 @@ func Newer(tag, current string) bool {
 	return ok && ok2 && selfupdate.Newer(a, b)
 }
 
-// releases returns the published releases of the IDE, newest first, without
+// siteTimeout bounds one read of the site, so that GitHub is still reached.
+const siteTimeout = 30 * time.Second
+
+// siteLatest is the release the download site names as the latest, its
+// manifest's signature checked.
+func siteLatest(ctx context.Context) (*selfupdate.Release, error) {
+	ctx, cancel := context.WithTimeout(ctx, siteTimeout)
+	defer cancel()
+	r, err := selfupdate.LatestFromSite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := version(r.Version); !ok {
+		return nil, fmt.Errorf("the download site names %s, which is not a release of this program", r.Version)
+	}
+	return r, nil
+}
+
+// siteRelease is the site's copy of one release.
+func siteRelease(ctx context.Context, tag string) (*selfupdate.Release, error) {
+	ctx, cancel := context.WithTimeout(ctx, siteTimeout)
+	defer cancel()
+	return selfupdate.FromSite(ctx, tag)
+}
+
+// releases returns the published releases of the IDE on GitHub, newest first, without
 // drafts and candidates.
 func releases(ctx context.Context, api string) ([]*selfupdate.Release, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -92,7 +119,12 @@ func releases(ctx context.Context, api string) ([]*selfupdate.Release, error) {
 		// its tag.
 		return !ok || r.Draft || strings.Contains(v, "-")
 	})
-	slices.SortStableFunc(out, func(a, b *selfupdate.Release) int {
+	newestFirst(out)
+	return out, nil
+}
+
+func newestFirst(list []*selfupdate.Release) {
+	slices.SortStableFunc(list, func(a, b *selfupdate.Release) int {
 		switch {
 		case Newer(a.Version, b.Version):
 			return -1
@@ -101,5 +133,4 @@ func releases(ctx context.Context, api string) ([]*selfupdate.Release, error) {
 		}
 		return 0
 	})
-	return out, nil
 }

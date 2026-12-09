@@ -21,8 +21,12 @@ import (
 // updated has no window beside it. The window of the same release is fetched
 // once, verified as an update is; until then the browser serves.
 
-// offEnv set to "off" stops downloads nobody asked for, as in the old app.
 const offEnv = "FLOCKDECK_UPDATE"
+
+// Off reports whether the environment has turned off what nobody asked for: the
+// daily check and the fetch of a missing window. As in the old app, asking by
+// "flockdeck update" or in Settings still works.
+func Off() bool { return strings.EqualFold(os.Getenv(offEnv), "off") }
 
 // lastTryFile holds when the window was last fetched for, and how it failed.
 const lastTryFile = "last-try"
@@ -32,7 +36,7 @@ const windowRetry = 24 * time.Hour
 // WindowDue reports whether the window may be fetched for now: not turned
 // off, and not tried in the last day. dir is the one given as Options.Dir.
 func WindowDue(dir string) bool {
-	if strings.EqualFold(os.Getenv(offEnv), "off") {
+	if Off() {
 		return false
 	}
 	b, err := os.ReadFile(filepath.Join(dir, lastTryFile))
@@ -102,13 +106,15 @@ func (u *Updater) fetchWindow(ctx context.Context, target string) error {
 	if err := writable(filepath.Dir(target)); err != nil {
 		return err
 	}
-	list, err := releases(ctx, u.o.api)
+	rel, err := siteRelease(ctx, u.o.Current)
 	if err != nil {
-		return err
-	}
-	rel := find(list, u.o.Current)
-	if rel == nil {
-		return errors.New("there is no release of this version")
+		list, err := releases(ctx, u.o.api)
+		if err != nil {
+			return err
+		}
+		if rel = find(list, u.o.Current); rel == nil {
+			return errors.New("there is no release of this version")
+		}
 	}
 	staged, err := selfupdate.StageChosen(ctx, rel, u.o.Dir)
 	if err != nil {

@@ -280,7 +280,12 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 	cancel()
 	if err != nil {
 		if resp == nil {
-			return 0, 0, err
+			// Settings shows what is returned, so Go's account of the dial goes
+			// to the log only.
+			if ctx.Err() == nil {
+				h.cfg.Log.Printf("tunnel: dialling the relay: %v", err)
+			}
+			return 0, 0, errors.New("the relay could not be reached")
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
 			return 0, 0, ErrCredential

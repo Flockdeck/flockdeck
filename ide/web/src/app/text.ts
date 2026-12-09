@@ -14,3 +14,6 @@ export const withDetail = (e: unknown) => {
 
 /** A release tag as people read it: "ide-v1.2.0" is "1.2.0". */
 export const versionName = (tag: string) => tag.replace(/^ide-v/, "");
+
+/** The host's reason, which starts in lower case with no full stop, made a sentence. */
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replace(/\.?$/, ".");

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { Splitter } from "../src/app/bits.tsx";
+import { refocus } from "../src/app/dockfocus.ts";
 import { tabTarget } from "../src/controls/Surfaces.tsx";
 
 const noop = () => {};
@@ -77,4 +78,24 @@ test("focus goes back to the control that had it, or else to the editor", () => 
   assert.equal(restoreTarget(null, b), b);
   assert.equal(restoreTarget(el(false), el(false)), undefined);
   assert.equal(restoreTarget(null, null), undefined);
+});
+
+test("lost focus goes to the first candidate that can take it, and focus in use stays put", () => {
+  const g = globalThis as any;
+  const taken: string[] = [];
+  const el = (name: string, disabled = false) => ({ isConnected: true, matches: () => disabled, focus: () => taken.push(name) }) as unknown as HTMLElement;
+  g.requestAnimationFrame = (f: () => void) => f();
+  g.document = { body: el("body"), querySelector: () => el("found") };
+  try {
+    g.document.activeElement = g.document.body;
+    refocus(g.document.body, el("gone-grey", true), ".next");
+    g.document.activeElement = el("elsewhere");
+    refocus(".next");
+    g.document.activeElement = el("just-greyed", true);
+    refocus(el("textarea"));
+    assert.deepEqual(taken, ["found", "textarea"]);
+  } finally {
+    delete g.document;
+    delete g.requestAnimationFrame;
+  }
 });

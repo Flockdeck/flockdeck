@@ -6,6 +6,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
+import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
 import { Row } from "./Row.tsx";
 import { accountPage, accountRows, importedNotice, joinCode } from "./model.ts";
@@ -86,9 +87,11 @@ export function Remote() {
           ? `Off: no device can reach ${app.machine} ${state.local ? "from outside" : "until someone turns it on there"}.`
           : state.connected
             ? "Connected to the relay."
-            : `Not connected to the relay${state.error ? `: ${state.error}` : "."}`}
+            : state.error
+              ? `Not connected. ${sentence(state.error)}`
+              : "Not connected to the relay."}
       </p>
-      {!state.enabled && !state.verify && state.error && <ErrorText as="p">{state.error}</ErrorText>}
+      {!state.enabled && !state.verify && state.error && <ErrorText as="p">{sentence(state.error)}</ErrorText>}
       {state.imported && <p class="muted">{importedNotice}</p>}
       {state.verify && (
         <div class="settings-rows">
@@ -152,7 +155,7 @@ export function Remote() {
       <h3>Account</h3>
       {state.accountError && (
         <>
-          <ErrorText as="p">{state.accountError}</ErrorText>
+          <ErrorText as="p">{sentence(state.accountError)}</ErrorText>
           <Button onClick={load}>Retry</Button>
         </>
       )}

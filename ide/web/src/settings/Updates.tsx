@@ -143,7 +143,9 @@ export function Updates() {
                 {asking.what === "install" ? "Update and restart" : "Restart"}
               </Button>
               {live.working + live.waiting > 0 && <Button onClick={() => go(true)}>Wait until idle</Button>}
-              <Button onClick={() => setAsking(undefined)}>Cancel</Button>
+              <Button initialFocus onClick={() => setAsking(undefined)}>
+                Cancel
+              </Button>
             </>
           }
         >

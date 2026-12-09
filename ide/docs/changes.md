@@ -6,6 +6,21 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## v1.0.1 (10 December 2026)
+
+Fixes to v1.0.0. See the [release notes](../../docs/releases/v1.0.1.md).
+
+- `FLOCKDECK_UPDATE=off` stops the daily check for a release, not only the
+  window download.
+- Updates are looked up on dl.flockdeck.ai first, then GitHub.
+- Focus stays on the page when a button disables itself; the Restart dialog
+  starts on Cancel.
+- A merge no longer shows a stale "nothing to merge" block.
+- The new-session button names the checkout the session will use.
+- A relay that cannot be reached is described plainly in Settings.
+- A worktree cannot be named `@`.
+- First-run notes say that the old app's `flockdeck-chat.exe` can be deleted.
+
 ## v1.0.0 (9 December 2026)
 
 The IDE becomes the next version of Flockdeck, after v0.9.4. Changes since

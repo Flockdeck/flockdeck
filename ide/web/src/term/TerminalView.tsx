@@ -5,7 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import { Button, Placeholder, Tab } from "../controls/index.ts";
 import { useApp, useAppState, useEpoch, useKeys } from "../app/ctx.ts";
 import { Loading } from "../app/bits.tsx";
-import { toggleDockWithFocus } from "../app/dockfocus.ts";
+import { refocus, toggleDockWithFocus } from "../app/dockfocus.ts";
 import { terminal } from "./terminals.ts";
 
 export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
@@ -57,7 +57,7 @@ export function Dock(p: { children?: ComponentChildren }) {
               selected={t.id === active?.id}
               focusedGroup
               onSelect={() => app.store.set({ dockActive: t.id })}
-              onClose={() => void app.closeShell(t.id)}
+              onClose={() => void app.closeShell(t.id).then(() => refocus(".dock [role=tab][aria-selected=true]", ".dock-head > button"))}
             />
           ))}
         </div>

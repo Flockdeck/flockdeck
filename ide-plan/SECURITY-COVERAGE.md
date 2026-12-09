@@ -47,10 +47,10 @@ Added in `ide/internal/tunnel/refusals_test.go`:
 Added in `ide/internal/push/refusals_test.go`:
 
 - `TestPushMethodsNeedADevice` (`push.go:223` `device`, was 0%): every `push.*` method is refused with no device; the machine itself cannot subscribe or unsubscribe; no push is sent.
+- `TestAWatchDeviceMayNotTouchAnothers` (`push.go` `target`): a Watch device is refused `push.set` and `push.test` on another device. The caller is marked by a `trust.Store` opened on a written `devices.json`, so nothing new is exported.
 
 Not covered, and why:
 
-- `push.go:240` (`target`): a Watch device acting on another device's push settings is refused. This is the one real hole left in push. A test needs a connection context for a paired device, which only `trust.Store.Context` makes, and that needs the full pairing fixture from the trust package. Making the test cheap would mean exporting a way to forge a caller context, which I did not want to add. Suggested: a test in `trust` or an integration test over the tunnel.
 - `relay.go:85` to `relay.go:146`: relay call retry and backoff, no auth decision.
 - `remote.go:280`, `remote.go:301`, `remote.go:310`: thin wrappers that pass through to the running host.
 
