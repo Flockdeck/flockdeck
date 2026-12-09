@@ -37,6 +37,8 @@ refused.
 
 The scripts are in `ide-plan/old-app-e2e/`. `$S` is a temp directory holding
 them, `$NEW` a worktree of this branch and `$OLD` a worktree at `v0.9.4`.
+First copy `stub-app.go.txt` to `$S/stub/main.go` and `repack.go.txt` to
+`$S/stub/repack.go`.
 
 ```sh
 # keys and overlays
