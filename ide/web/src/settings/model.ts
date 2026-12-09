@@ -173,3 +173,7 @@ export function joinCode(s: RemoteState): { create?: string; createReason?: stri
   const create = accountPage(s);
   return create ? { create, enter } : { createReason: "No relay is set", enter };
 }
+
+/** The host's reason, which starts in lower case with no full stop, made a sentence. */
+export const updateFailedText = (error: string) =>
+  `${error.charAt(0).toUpperCase()}${error.slice(1).replace(/\.?$/, ".")} Nothing was changed.`;

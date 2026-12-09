@@ -5,7 +5,7 @@ import type { UpdateStatus } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
-import { busyCounts, quitText, restartText, restartTitle, versionLine } from "./model.ts";
+import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
 import { versionName } from "../app/text.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
@@ -67,7 +67,7 @@ export function Updates() {
       {status.phase === "restarting" && <Banner tone="info" title="Restarting..." />}
       {status.error && (
         <Banner tone="error" title="Update failed">
-          {status.error} Nothing was changed.
+          {updateFailedText(status.error)}
         </Banner>
       )}
 

@@ -108,7 +108,7 @@ function Machines(p: {
   return (
     <main class="remote-page">
       <h1>Flockdeck</h1>
-      {p.badLink && <Banner tone="error" title="That pairing link is not whole. Make a new one." />}
+      {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>
