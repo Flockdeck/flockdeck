@@ -38,9 +38,12 @@ against a relay run on one computer (16 of 16 checks).
    `npm run hash:remote -- <the hashes file>` in `ide/web`.
 4. Build and push that image and install `deploy/helm/flockdeck-ide-client` at
    `app.flockdeck.ai` with `relayHost: remote.flockdeck.ai`, with credentials
-   separate from the relay's. The image has run live. The host chart in this
-   repository, `ide/deploy/helm/flockdeck-ide-host`, has not been run. It is not
-   known whether the client chart was used for the live install.
+   separate from the relay's. The live install did not use a Helm chart. It uses
+   plain Flux manifests in a private infrastructure repository (a Deployment,
+   Service, Ingress, NetworkPolicy, and an image repository and policy), with
+   the image pinned by Flux. The client chart in the relay repository, if there
+   is one, was not used. The host chart in this repository,
+   `ide/deploy/helm/flockdeck-ide-host`, has not been run.
 5. Check `/api/ide/v1/pair` on the relay answers, then pair a real device.
 
 The client now ships `manifest.webmanifest` and an icon, which an iPhone needs
