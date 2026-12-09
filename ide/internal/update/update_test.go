@@ -26,6 +26,9 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
+// feedTag is the tag of the release the fake feed signs and serves.
+var feedTag = "ide-v1.1.0"
+
 func program() string {
 	if runtime.GOOS == "windows" {
 		return "flockdeck.exe"
@@ -60,7 +63,7 @@ func archive(t *testing.T, content string) (name string, data []byte) {
 		w.Close()
 		g.Close()
 	}
-	return fmt.Sprintf("flockdeck_ide-v1.1.0_%s_%s%s", runtime.GOOS, runtime.GOARCH, ext), b.Bytes()
+	return fmt.Sprintf("flockdeck_%s_%s_%s%s", feedTag, runtime.GOOS, runtime.GOARCH, ext), b.Bytes()
 }
 
 // releaseHost serves a list holding one IDE release signed with key, among
@@ -85,11 +88,13 @@ func releaseHost(t *testing.T, key ed25519.PrivateKey) *httptest.Server {
 			assets = append(assets, map[string]any{"name": n, "browser_download_url": srv.URL + "/dl/" + n, "size": len(b)})
 		}
 		json.NewEncoder(w).Encode([]map[string]any{
-			{"tag_name": "v9.0.0"}, // the old app's
+			{"tag_name": "v0.9.4"}, // the old app's
+			{"tag_name": "v0.10.0"},
 			{"tag_name": "ide-v2.0.0", "draft": true},
 			{"tag_name": "ide-v1.9.0-rc.1", "prerelease": true},
+			{"tag_name": "v1.9.0-rc.1", "prerelease": true},
 			{"tag_name": "ide-v1.0.0", "prerelease": true}, // every IDE release is marked so
-			{"tag_name": "ide-v1.1.0", "assets": assets},
+			{"tag_name": feedTag, "assets": assets},
 		})
 	}))
 	t.Cleanup(srv.Close)
@@ -135,10 +140,67 @@ func TestOnlyIDETagsAreReleases(t *testing.T) {
 	if fmt.Sprint(s.Versions) != "[ide-v1.1.0 ide-v1.0.0]" || s.Latest != "ide-v1.1.0" || !s.Available {
 		t.Errorf("%+v", s)
 	}
-	for _, v := range []string{"v2.0.0", "dev", "ide-v1.0.0-3-gabcdef0", ""} {
+	for _, v := range []string{"v0.9.4", "dev", "ide-v1.0.0-3-gabcdef0", ""} {
 		if Newer("ide-v1.1.0", v) {
 			t.Errorf("a build %q would be updated", v)
 		}
+	}
+}
+
+// From v1.0.0 the IDE is released under a plain tag. A copy still on an ide-
+// tag is offered it, and the old app's v0.x tags are never offered.
+func TestPlainTagsFromV1AreReleases(t *testing.T) {
+	feedTag = "v1.1.0"
+	t.Cleanup(func() { feedTag = "ide-v1.1.0" })
+	u, exe, _, restarts := setup(t, true)
+	u.o.Current = "ide-v0.1.3"
+	if err := u.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if s := u.State(); fmt.Sprint(s.Versions) != "[v1.1.0 ide-v1.0.0]" || s.Latest != "v1.1.0" || !s.Available {
+		t.Errorf("%+v", s)
+	}
+	for _, c := range []struct {
+		tag, current string
+		newer        bool
+	}{
+		{"v1.0.0", "ide-v0.1.3", true},
+		{"v1.0.0", "v0.9.4", false}, // v0.9.4 is the old app, not a build to update
+		{"v1.0.1", "v1.0.0", true},
+		{"v1.0.0", "v1.0.0", false},
+		{"v1.0.0", "v1.0.1", false},
+		{"v1.10.0", "v1.9.0", true},
+		{"v1.0.0", "ide-v1.0.0", false},
+		{"v1.0.0-rc.1", "v0.9.4", false},
+		{"v0.9.4", "ide-v0.1.3", false}, // the old app's tag, higher than 0.1.3
+		{"v0.10.0", "ide-v0.1.3", false},
+		{"ide-v0.1.3", "ide-v0.1.2", true},
+		{"ide-v0.1.3", "v1.0.0", false},
+		{"v1.0.0", "dev", false},
+		{"v1.0.0", "v1.0.0-3-gabcdef0", false},
+		{"v1.0.0", "", false},
+	} {
+		if got := Newer(c.tag, c.current); got != c.newer {
+			t.Errorf("Newer(%q, %q) = %v, want %v", c.tag, c.current, got, c.newer)
+		}
+	}
+	if !u.Released() {
+		t.Error("ide-v0.1.3 is a release")
+	}
+	u.o.Current = "v1.0.0"
+	if !u.Released() {
+		t.Error("v1.0.0 is a release")
+	}
+	u.o.Current = "ide-v0.1.3"
+	if err := u.Install(context.Background(), "", false); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, func() bool { return restarts.Load() == 1 })
+	if err := u.Apply(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "new program" {
+		t.Errorf("program %q", b)
 	}
 }
 
