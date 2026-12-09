@@ -565,7 +565,7 @@ func toolsDir(t *testing.T, home string, extra ...string) string {
 		t.Fatal(err)
 	}
 	for _, name := range append([]string{"uname", "sysctl", "mktemp", "rm", "sed", "head", "cut", "awk",
-		"tar", "gzip", "sha256sum", "shasum", "mkdir", "cp", "chmod", "mv"}, extra...) {
+		"tar", "gzip", "grep", "sha256sum", "shasum", "mkdir", "cp", "chmod", "mv"}, extra...) {
 		if p, err := exec.LookPath(name); err == nil {
 			if err := os.Symlink(p, filepath.Join(tools, name)); err != nil {
 				t.Fatal(err)
