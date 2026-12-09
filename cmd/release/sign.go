@@ -161,8 +161,15 @@ func runSign(s signing) error {
 	files = append(files,
 		manifestFile(s, "checksums.txt", sums),
 		manifestFile(s, "checksums.txt.sig", sumsSig))
+	return writeManifest(s, key, pub, files, sumsSig)
+}
 
+// writeManifest writes what the old app's update path reads: the signed
+// manifest and latest.json, with checksums.txt.sig. All of it is checked as the
+// updater would check it before any of it is written.
+func writeManifest(s signing, key ed25519.PrivateKey, pub ed25519.PublicKey, files []selfupdate.ManifestFile, sumsSig []byte) error {
 	var notes []byte
+	var err error
 	if s.notes != "" {
 		if notes, err = os.ReadFile(s.notes); err != nil {
 			return err

@@ -211,22 +211,8 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 		return "", err
 	}
 	if set.Credential == "" {
-		// A join code is the account's own permission and needs no email.
-		if o.Join == "" {
-			if r.waiting(relayURL) {
-				return "", nil
-			}
-			start, ttl, err := startVerification(ctx, relayURL)
-			if err != nil {
-				return "", err
-			}
-			if start != nil {
-				r.awaitEmail(set, start, ttl, o.Invite)
-				return "", nil
-			}
-		}
 		var err error
-		if set.Credential, err = register(ctx, relayURL, r.name, o.Join, o.Invite, ""); err != nil {
+		if set.Credential, err = r.credential(ctx, set, o); err != nil || set.Credential == "" {
 			return "", err
 		}
 	} else if given {
@@ -238,6 +224,27 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 	}
 	r.halt()
 	return note, r.run(set)
+}
+
+// credential registers with set.Relay. It is empty, with no error, while the
+// relay waits for an email to be verified; the rest then happens by itself. The
+// caller holds op.
+func (r *Remote) credential(ctx context.Context, set settings, o EnableOptions) (string, error) {
+	// A join code is the account's own permission and needs no email.
+	if o.Join == "" {
+		if r.waiting(set.Relay) {
+			return "", nil
+		}
+		start, ttl, err := startVerification(ctx, set.Relay)
+		if err != nil {
+			return "", err
+		}
+		if start != nil {
+			r.awaitEmail(set, start, ttl, o.Invite)
+			return "", nil
+		}
+	}
+	return register(ctx, set.Relay, r.name, o.Join, o.Invite, "")
 }
 
 // Disable closes every remote connection and removes the routes at the relay.
