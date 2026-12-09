@@ -79,8 +79,10 @@ export function Remote() {
         disabled={app.readOnly || (!state.enabled && !state.local)}
         onChange={(on) => (on ? set(true) : setAsking("off"))}
       />
-      <p class="muted">
-        {!state.enabled
+      <p class="muted" aria-live="polite">
+        {state.verify
+          ? "Waiting for your email to be verified."
+          : !state.enabled
           ? `Off: no device can reach ${app.machine} ${state.local ? "from outside" : "until someone turns it on there"}.`
           : state.connected
             ? "Connected to the relay."
@@ -99,9 +101,10 @@ export function Remote() {
             </li>
             <li>Open the link the relay emails you.</li>
             <li>
-              Enter this confirmation code on the page that opens: <strong>{state.verify.matchCode}</strong>
+              Enter this confirmation code on the page that opens: <code class="verify-code">{state.verify.matchCode}</code>
             </li>
           </ol>
+          <p class="muted verify-url">Or copy this address: {state.verify.url}</p>
           <p class="muted">Waiting until {new Date(state.verify.expires).toLocaleTimeString()}. Your address goes to the relay and not to {app.machine}.</p>
           <div class="settings-actions">
             <Button disabledReason={state.local ? undefined : `Only ${app.machine} itself can cancel`} onClick={() => set(false)}>
