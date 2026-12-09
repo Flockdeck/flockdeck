@@ -106,3 +106,22 @@ func TestTheStateDirectoryIsRefused(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// files.read asks for a file's size before it reads it. That answer must not
+// tell a watching device which names exist in the state directory.
+func TestSizeRefusesTheStateDirectory(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "host.json"), []byte("token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	Protect(state)
+	defer Protect(filepath.Join(root, "nothing"))
+	for _, p := range []string{"state/host.json", "state/missing.json"} {
+		_, err := Size(root, p)
+		wantCode(t, err, proto.CodeForbidden)
+	}
+}

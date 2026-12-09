@@ -263,6 +263,9 @@ func Size(dir, p string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	if err := refuse(dir, c); err != nil {
+		return 0, err
+	}
 	var n int64
 	err = within(dir, func(root *os.Root) error {
 		fi, err := root.Stat(c)
