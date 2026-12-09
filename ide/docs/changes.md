@@ -62,8 +62,7 @@ These are known gaps, not decisions:
 - Pairing a real device through the live hosted client has not been done end
   to end. The pieces are tested, and the whole path on a phone is not.
 - The macOS and Linux builds, and the Windows installer, are built by the
-  release workflow. Nobody has run them as a user would, apart from the
-  Windows builds used in development.
+  release workflow but have not been run as a user would run them.
 - Windows binaries and the installer carry no Authenticode signature, so
   Windows SmartScreen will warn. `checksums.txt` is signed; check it.
 - On a relay that requires a verified email, a first machine cannot create an
