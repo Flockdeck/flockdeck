@@ -1,29 +1,16 @@
 # Running on a machine with no screen
 
-Linux is unproven. The install script and the systemd unit have not been run on
-a real Linux machine or under systemd. The script has been checked with
-shellcheck and run with `--no-service` and without systemd in a Debian
-container. Signing in to Claude with no browser has not been tried either.
-
 Use the [latest release](https://github.com/Flockdeck/flockdeck/releases/latest).
-Expect rough edges. The machine needs git and Claude Code
+Parts of this page have never been run on a real Linux machine: see
+[not tested yet](#not-tested-yet). The machine needs git and Claude Code
 2.1.269 or later (2.1.336 for Allow and Deny), and you need a shell on it: SSH
 or the console.
 
 Remote access also needs a relay that serves the IDE's tunnel and the browser
 client. The addresses built in are `https://remote.flockdeck.ai` and
-`https://app.flockdeck.ai`. The relay at `remote.flockdeck.ai` serves the IDE
-tunnel and accepts the WebSocket only from the origin
-`https://app.flockdeck.ai`, where the browser client is served. Both are live.
-A first `flockdeck remote enable` against the live relay creates an account
-only for a verified email, so the first run has you confirm an address you can
-read (see step 4). A relay that wants a join code or an invite is given one when you
-turn remote access on (see step 4).
-
-Pairing a real device through the live client has not been tried end to end.
-The same flow passed against a relay run on one computer
-(16 of 16 checks). If a step fails on the live pair, say so in an
-issue.
+`https://app.flockdeck.ai`. The relay accepts the tunnel's WebSocket only from
+the origin `https://app.flockdeck.ai`, where the browser client is served.
+Step 4 covers the email address, join code or invite a relay may ask for.
 
 ## 1. Download and check
 
@@ -135,8 +122,8 @@ flockdeck remote status
 `status` should say `connected`. It can take a moment after `enable`. Both
 commands print the account line, with the relay's masked email address.
 
-The first time, the live relay makes an account only for a verified email, and
-`enable` prints three steps and then waits:
+The first time, the live relay needs a verified email address to create an
+account, and `enable` prints three steps and then waits:
 
 1. Open the address it prints, on any computer with a browser, and type your
    email address there. The address goes to the relay and never to the host.
@@ -149,10 +136,6 @@ nothing. A
 second machine joins the same account with a join code instead and needs no
 email (see below). In the IDE's settings, the Remote section shows the same
 three steps while it waits.
-
-This registration flow was tested against a relay run on one computer with a
-fake mailer. It has not been run against `remote.flockdeck.ai`, so the first
-real run may meet a problem the test did not. If it does, say so in an issue.
 
 A relay that wants a join code or an invite reads it from the command's
 environment: `FLOCKDECK_REMOTE_JOIN` (a code from a machine already on your
@@ -215,8 +198,8 @@ password.
 ## In a container
 
 `ide/deploy/Dockerfile` builds a host image and `ide/deploy/helm/flockdeck-ide-host`
-installs it. Neither has been built or run yet. The image opens no port, so turn
-remote access on and pair from a shell in the container:
+installs it. The image opens no port, so turn remote access on and pair from a
+shell in the container:
 
 ```sh
 docker build -f ide/deploy/Dockerfile -t flockdeck-ide-host .
@@ -242,9 +225,6 @@ FLOCKDECK_RELAY=wss://relay.example npm run build:remote
 npm run -s hash:remote > hashes.txt
 npm run -s hash:remote -- hashes.txt   # after a second build: does it match?
 ```
-
-Two builds on one Windows machine matched. A match between two machines or
-operating systems is untested.
 
 ## Your own relay
 
@@ -284,3 +264,18 @@ rm ~/.config/systemd/user/flockdeck.service ~/.local/bin/flockdeck
 ```
 
 Device records and keys stay in `~/.config/flockdeck-ide` until you delete it.
+
+## Not tested yet
+
+- The install script and the systemd unit on a real Linux machine or under
+  systemd. The script passes shellcheck and has run with `--no-service` and
+  without systemd in a Debian container.
+- Signing in to Claude with no browser.
+- Pairing a real device through the live client at `app.flockdeck.ai`.
+- Registering against `remote.flockdeck.ai`. The flow has only run against a
+  local relay with a fake mailer.
+- Building and running the container image and the Helm chart.
+- Whether two machines or operating systems build the same browser client.
+  Two builds on one Windows machine matched.
+
+If a step fails, please report it in an issue.

@@ -116,8 +116,6 @@ The first IDE release. It replaces the old desktop app (#809); the notes list
 
 ## Not tested yet
 
-These are known gaps, not decisions:
-
 - Pairing a real device through the live hosted client has not been done end
   to end. The pieces are tested, and the whole path on a phone is not.
 - The macOS and Linux builds, and the Windows installer, are built by the

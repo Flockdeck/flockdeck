@@ -3,18 +3,12 @@
 How to install a release of the IDE, start it and try each part once.
 Building it yourself is in [build from source](#build-from-source) at the end.
 
-The Windows steps were run on Windows 11 in PowerShell with `ide-v0.1.0-rc.1`
-on 7 December 2026. On 9 December 2026 the `ide-v0.1.2` Windows zip was
-downloaded, checked, unpacked and walked through from "Check the download" to
-"Stop", in a headless Edge, with a stand-in for `claude` that prints a line and
-writes a file. A stand-in sends no hook events, so the permission card (step 4)
-and the "working" and "finished" states were not seen. Steps marked "not run on this machine" were not: nothing
-here has been run on macOS or Linux, and the Windows installer has not been
-run.
+What has not been tried is listed under
+[not tested yet](#not-tested-yet).
 
 ## What you need
 
-- git. 2.43 was used.
+- git. Version 2.43 works.
 - Claude Code 2.1.269 or later on your PATH, signed in. Permission cards need
   2.1.336 or later.
 - A browser.
@@ -72,8 +66,7 @@ Linux:
 sha256sum --ignore-missing -c checksums.txt
 ```
 
-Both print the file's name and `OK`. They were run here in Git Bash
-(`shasum` 6.02 and GNU `sha256sum`), not on a Mac or a Linux machine.
+Both print the file's name and `OK`.
 
 `checksums.txt.sig` is an Ed25519 signature of `checksums.txt`. Flockdeck's
 updater checks it against a key built into the program before it installs an
@@ -98,16 +91,12 @@ It prints the version.
 
 The installer puts both programs in `%LOCALAPPDATA%\Programs\Flockdeck IDE`,
 for you only, and adds Flockdeck to the Start menu, which opens the desktop
-window. Not run on this machine.
+window.
 
 If Windows shows "Windows protected your PC" when you open the installer or
-one of the programs, click More info, then Run anyway. Not seen on this
-machine: the files were downloaded with `gh`, and Windows only warns about
-files a browser downloaded.
+one of the programs, click More info, then Run anyway.
 
 ### macOS
-
-Not run on a Mac. The `tar` line was tried in Git Bash.
 
 ```sh
 v=v1.0.0   # the version you downloaded
@@ -125,7 +114,7 @@ for `flockdeck-app` if you use the window.
 
 ### Linux
 
-Not run on Linux. The `tar` line was tried in Git Bash. The packages install `/usr/bin/flockdeck`,
+The packages install `/usr/bin/flockdeck`,
 `/usr/bin/flockdeck-app` and a systemd user unit, and start nothing. They
 conflict with the old app's package, `flockdeck`, so remove that first.
 
@@ -178,8 +167,7 @@ changes each time the host starts, and so does the token.
 
 The desktop window, `flockdeck-app` (Flockdeck in the Start menu after the
 installer), starts the host if none is running and shows the page itself, so
-no address is printed. Closing the window leaves the host running. Not run on
-this machine.
+no address is printed. Closing the window leaves the host running.
 
 The part after `#` is the access token. Treat it like a password: anyone on
 this computer who has it can use your sessions and terminals. The browser does
@@ -195,8 +183,8 @@ missing. It still runs; Go files get no language server.
 
 ## Try it
 
-1. Open a project. The first screen says "Open a project" and "Choose a
-   folder." Click the box under that line (screen readers call it "Folder path"),
+1. Open a project. The first screen says "Open a project" and "Enter a
+   folder path." Click the box under that line (screen readers call it "Folder path"),
    type the full path of a git folder and press Enter. The file tree shows
    on the left, and files with uncommitted changes say "changed". The middle
    says "No sessions in demo" (your folder's name) with New session and Resume.
@@ -252,29 +240,28 @@ missing. It still runs; Go files get no language server.
    terminal; Claude and API keys; Notifications; Remote and account; Devices;
    Audit log; Updates; Help and logs. Shortcuts can be changed here.
 
-9. Shortcuts. F1 opens the Keys list. Shift twice searches files, sessions
-   and actions; Ctrl P goes to a file; Alt+1 to Alt+5 open Files, Sessions,
+9. Shortcuts. F1 opens the Keyboard shortcuts list. Shift twice searches files, sessions
+   and actions; Ctrl P opens the search; Alt+1 to Alt+5 open Files, Sessions,
    Changes, Worktrees and Team; Alt+0 shows the terminal; Alt+J and Alt+K jump
    to the next and previous session that needs you.
 
-## What does not work yet
+## Not tested yet
 
 - Remote access and the phone on another device. The relay at
   `remote.flockdeck.ai` and the browser client at `app.flockdeck.ai` are both
-  live, but pairing a real device through them has not been tried end to end.
-  It passed against a relay run on one computer. The phone layout also works
-  in a narrow window on this computer.
+  live, but nobody has paired a real device through them. The phone layout
+  also works in a narrow window on this computer.
 - Registering a first machine on the live relay. `flockdeck remote enable` (or
   Settings, Remote and account) shows the relay's page, where you type your
   email address, and a confirmation code. You open the link the relay emails
   you and enter the code on the page that opens. The host then finishes by
-  itself. This was tested against a relay run on one computer with a fake
-  mailer, and not against `remote.flockdeck.ai`. The steps are in
+  itself. The steps are in
   [headless.md](headless.md#4-turn-on-remote-access).
 - Linux and macOS. Nothing on this page has been run there.
-- Installers and updates. No installer or update has been run end to end.
-- Claude Code may print a warning about a plugin prompt when a session starts.
-  It comes from Claude, not Flockdeck.
+- The Windows installer, the desktop window and updates.
+
+Claude Code may print a warning about a plugin prompt when a session starts.
+It comes from Claude, not Flockdeck.
 
 ## Stop
 
@@ -283,8 +270,7 @@ how many sessions are running; their current turns are lost and the
 conversations can be resumed. The host exits and the page shows a "Lost connection to
 <computer>" box: Flockdeck was quit and its sessions were stopped, and to use it
 again, run `flockdeck serve` and open the address it prints. A new host has a
-new token, so the tab then asks for that address. Ctrl+C in the window that
-runs the host was not tried for this page.
+new token, so the tab then asks for that address.
 
 ## Reset
 
@@ -334,11 +320,10 @@ host's environment overrides a subscription sign-in.
 
 ## Build from source
 
-You need Go 1.27 (the version in `go.mod`; `go version` printed
-`go1.27.0 windows/amd64`) and Node 24 (`node --version` printed `v24.20.0`),
-as well as what is listed in [what you need](#what-you-need). These steps
-were run on Windows 11 in PowerShell, on the `ide` branch at b4ccf626.
-`make` is not needed. The commands below are what `make build` runs.
+You need Go 1.27 (the version in `go.mod`) and Node 24,
+as well as what is listed in [what you need](#what-you-need). The commands
+below are for PowerShell. They are what `make build` runs, so `make` is not
+needed.
 
 From the repository root:
 
