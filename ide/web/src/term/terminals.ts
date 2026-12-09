@@ -11,6 +11,7 @@ import type { Controller } from "../app/controller.ts";
 import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
 import { replayGate } from "./replay.ts";
+import { watchTouch } from "./touch.ts";
 
 export interface Held {
   id: string;
@@ -62,6 +63,9 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     allowProposedApi: true, // the search addon's match decorations
     theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
   });
+  // A finger drag scrolls the history. The element is the same one for the life
+  // of the terminal, so this is never stopped before dispose.
+  watchTouch(element, term);
   const fit = new FitAddon();
   const search = new SearchAddon();
   term.loadAddon(fit);

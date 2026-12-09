@@ -12,6 +12,8 @@
   overflow: hidden;
 }
 .phone-term-box .xterm-host {
+  /* The drag is the terminal's own: see term/touch.ts. */
+  touch-action: none;
   inset: var(--s-4) var(--s-6);
 }
 .phone-term-ended {
