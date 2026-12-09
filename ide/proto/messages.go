@@ -39,6 +39,10 @@ type ProjectParams struct {
 // ProjectList is the open and remembered projects.
 type ProjectList struct {
 	Projects []Project `json:"projects"`
+	// Imported is how many projects were carried over from the previous
+	// version of the app on first run. It is set for the first client to ask
+	// after that and not again.
+	Imported int `json:"imported,omitempty"`
 }
 
 // ProjectOpenParams opens the folder at Path.
