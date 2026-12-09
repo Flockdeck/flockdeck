@@ -36,9 +36,8 @@ against a relay run on one computer (16 of 16 checks).
    it before building the image: rebuild with
    `make web-remote RELAY=wss://remote.flockdeck.ai` at the same tag and run
    `npm run hash:remote -- <the hashes file>` in `ide/web`.
-4. Build and push that image and install `deploy/helm/flockdeck-ide-client` at
-   `app.flockdeck.ai` with `relayHost: remote.flockdeck.ai`, with credentials
-   separate from the relay's. The live install did not use a Helm chart. It uses
+4. Build and push that image and serve it at `app.flockdeck.ai`, with
+   credentials separate from the relay's. The live install did not use a Helm chart. It uses
    plain Flux manifests in a private infrastructure repository (a Deployment,
    Service, Ingress, NetworkPolicy, and an image repository and policy), with
    the image pinned by Flux. The client chart in the relay repository, if there
