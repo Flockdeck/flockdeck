@@ -503,10 +503,11 @@ make package    <span class="c"># archives for all six platforms</span></code></
      dl.flockdeck.ai, so the buttons name the release's files by their full,
      versioned names on GitHub, and the old app's buttons above are untouched. -->
 <section class="band" id="ide">
-  <h2>Try the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
+  <h2>Try the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else}} <span class="release-label">Pre-release</span>{{end}}</h2>
   <p>The Flockdeck IDE is the program that will replace the app above. Until
      then it is released on its own: this is <code>{{ .Version }}</code>{{if .Candidate}},
-     a release candidate, so expect rough edges{{end}}. The app above does not
+     a release candidate, so expect rough edges{{else}},
+     a pre-release on GitHub, so expect rough edges{{end}}. The app above does not
      offer it as an update, and installing one does not change the other.</p>
   <p>Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
      before you start, and
