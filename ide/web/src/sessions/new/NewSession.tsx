@@ -5,7 +5,7 @@ import { Banner, Button, Input, Segmented, Select, TextArea, ErrorText } from ".
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, imageTypes, models, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, imageTypes, models, setupURL, termSize } from "../model.ts";
 
 const modes = [
   { value: "", label: "Your setting" },
@@ -35,6 +35,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [showOutput, setShowOutput] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const worktree = git && where === "worktree" && !p.checkout;
+  // A shared session starts in the open checkout, which can be a worktree.
+  const open = checkout ? checkoutName({ checkout }) : app.project?.name;
 
   useEffect(() => {
     if (!projectId || app.readOnly) return;
@@ -154,7 +156,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
             onChange={setWhere}
             options={[
               { value: "worktree", label: "New worktree" },
-              { value: "shared", label: `${app.project?.name} (shared)` },
+              { value: "shared", label: `${open} (shared)` },
             ]}
           />
           <span class="muted hint">
