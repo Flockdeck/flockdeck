@@ -8,16 +8,17 @@ import { Shell } from "../app/Shell.tsx";
 import { widthClass } from "../app/layout.ts";
 import { createStore, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input } from "../controls/index.ts";
-import { SafetyCode } from "../devices/Code.tsx";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { createClient } from "../net/client.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
+import { SafetyCode } from "../devices/Code.tsx";
+import { HomeScreenHint } from "../phone/pair/hint.tsx";
+import { CodeStep } from "./CodeStep.tsx";
 import { parseFragment, parseLink, type PairLink } from "./link.ts";
 import { enrolPasskey } from "./passkey.ts";
-import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { Adaptive } from "../phone/app/PhoneShell.tsx";
 import { resumePairing, startPairing, type Pairing, type PairState } from "./pairing.ts";
 
@@ -192,23 +193,16 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
     case "creating":
       return page("Creating keys...", <Button onClick={p.onLeave}>Cancel</Button>);
     case "code":
-      // Neither button is the default and nothing takes the focus, so Enter
-      // chooses nothing.
       return page(
         `Pair with ${state.machine}`,
-        state.sameName && (
-          <Banner
-            tone="warning"
-            title={`You already have a machine called ${state.machine} with a different identity. This is a different machine, or someone pretending to be yours.`}
-          />
-        ),
-        <p>Check this matches {state.machine}.</p>,
-        <SafetyCode code={state.code} />,
-        <div class="remote-actions">
-          <Button variant="primary" onClick={() => void p.pairing.matches()}>It matches</Button>
-          <Button variant="danger" onClick={() => void p.pairing.doesNotMatch()}>It does not match</Button>
-        </div>,
-        <HomeScreenHint />,
+        <CodeStep
+          machine={state.machine}
+          code={<SafetyCode code={state.code} />}
+          footer={<HomeScreenHint />}
+          sameName={state.sameName}
+          onMatches={() => void p.pairing.matches()}
+          onDoesNotMatch={() => void p.pairing.doesNotMatch()}
+        />,
       );
     case "waiting":
       return page(
