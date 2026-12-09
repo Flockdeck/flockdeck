@@ -39,8 +39,6 @@ type Options struct {
 // its answer before the tunnel it came through closes.
 var replyFirst = 500 * time.Millisecond
 
-var errAtTheMachine = api.Errorf(proto.CodeForbidden, "only this computer itself can do that")
-
 func state(ctx context.Context, o Options) proto.RemoteState {
 	st := o.Tunnel.Status()
 	out := proto.RemoteState{
@@ -118,7 +116,7 @@ func handlers(o Options) methods {
 			}
 			// Turning it on, or pointing it elsewhere, is for the machine itself.
 			if !local {
-				return proto.RemoteState{}, errAtTheMachine
+				return proto.RemoteState{}, api.ErrAtThisComputer
 			}
 			if _, err := o.Tunnel.Enable(ctx, trust.EnableOptions{Relay: p.Relay, Join: strings.TrimSpace(p.Join), Invite: strings.TrimSpace(p.Invite)}); err != nil {
 				return proto.RemoteState{}, api.Errorf(proto.CodeUnavailable, "%v", err)
@@ -135,7 +133,7 @@ func handlers(o Options) methods {
 			case "off":
 			case "link+code", "link":
 				if !o.Local(ctx) {
-					return proto.RemoteState{}, errAtTheMachine
+					return proto.RemoteState{}, api.ErrAtThisComputer
 				}
 			default:
 				return proto.RemoteState{}, api.Errorf(proto.CodeInvalid, "pairing by email is off, link+code or link")

@@ -6,7 +6,6 @@ package checks
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/proctree"
@@ -91,7 +91,7 @@ func Open(stateDir string, broadcast func(string, any), logger *log.Logger) (*Ru
 		return nil, err
 	default:
 		if err := json.Unmarshal(data, &r.state); err != nil {
-			return nil, errors.New("checks/state.json is damaged: " + err.Error())
+			return nil, fmt.Errorf("checks/state.json is damaged: %w", err)
 		}
 	}
 	if r.state.Allowed == nil {
@@ -157,7 +157,7 @@ func list(dir string) (defs []proto.CheckDef, hash string, err error) {
 	for _, c := range body.Checks {
 		// What the user is shown must be what runs: one line each, with
 		// nothing that a screen hides.
-		if !visible(c.Name, 80) || !visible(c.Command, 2000) || seen[c.Name] {
+		if !shown(c.Name, 80) || !shown(c.Command, 2000) || seen[c.Name] {
 			return nil, hash, fmt.Errorf("%s: each check needs its own name and a command, each one line of visible characters", File)
 		}
 		seen[c.Name] = true
@@ -165,10 +165,9 @@ func list(dir string) (defs []proto.CheckDef, hash string, err error) {
 	return body.Checks, hash, nil
 }
 
-func visible(s string, max int) bool {
-	return strings.TrimSpace(s) != "" && len(s) <= max && strings.IndexFunc(s, func(r rune) bool {
-		return r < 0x20 || r >= 0x7f && r < 0xa0 || r >= 0x200b && r <= 0x200f || r >= 0x2028 && r <= 0x202e || r >= 0x2060 && r <= 0x206f || r == 0xfeff
-	}) < 0
+// shown reports whether s is a line that can be read in full before it is run.
+func shown(s string, max int) bool {
+	return strings.TrimSpace(s) != "" && len(s) <= max && !api.Hidden(s, "")
 }
 
 // head is the commit of a checkout and whether the folder differs from it. A
@@ -291,15 +290,11 @@ func (r *Runner) Run(ctx context.Context, projectID, dir string) error {
 	}
 	var ids []string
 	for _, d := range defs {
-		var b [8]byte
-		if _, err := rand.Read(b[:]); err != nil {
-			return err
-		}
-		id := hex.EncodeToString(b[:])
-		ids = append(ids, id)
+		log := id.New(8)
+		ids = append(ids, log)
 		r.state.Runs = append(r.state.Runs, run{File: hash, CheckRun: proto.CheckRun{
 			ProjectID: projectID, Commit: commit, Name: d.Name, Command: d.Command, Running: true,
-			StartedAt: time.Now().UTC().Format(time.RFC3339), LogFile: id,
+			StartedAt: time.Now().UTC().Format(time.RFC3339), LogFile: log,
 		}})
 	}
 	r.prune(projectID)

@@ -19,24 +19,23 @@ func TestLaunchArgs(t *testing.T) {
 	for _, c := range []struct {
 		args   []string
 		launch bool
-		dir    string
 		bad    bool
 	}{
-		{nil, true, "", false},
-		{[]string{"-C", "proj"}, true, "proj", false},
-		{[]string{"-C=proj"}, true, "proj", false},
-		{[]string{"--C", "proj"}, true, "proj", false},
-		{[]string{"-C"}, true, "", true},
-		{[]string{"-C="}, true, "", true},
-		{[]string{"-C", "proj", "serve"}, false, "", false},
-		{[]string{"serve"}, false, "", false},
-		{[]string{"nope"}, false, "", false},
-		{[]string{"-x"}, false, "", false},
-		{[]string{"--help"}, false, "", false},
+		{nil, true, false},
+		{[]string{"-C", "proj"}, true, false},
+		{[]string{"-C=proj"}, true, false},
+		{[]string{"--C", "proj"}, true, false},
+		{[]string{"-C"}, true, true},
+		{[]string{"-C="}, true, true},
+		{[]string{"-C", "proj", "serve"}, false, false},
+		{[]string{"serve"}, false, false},
+		{[]string{"nope"}, false, false},
+		{[]string{"-x"}, false, false},
+		{[]string{"--help"}, false, false},
 	} {
-		launch, dir, bad := launchArgs(c.args)
-		if launch != c.launch || dir != c.dir || (bad != nil) != c.bad {
-			t.Errorf("%v: got %v %q %v", c.args, launch, dir, bad)
+		launch, bad := launchArgs(c.args)
+		if launch != c.launch || (bad != nil) != c.bad {
+			t.Errorf("%v: got %v %v", c.args, launch, bad)
 		}
 	}
 }

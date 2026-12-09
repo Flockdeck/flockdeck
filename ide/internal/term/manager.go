@@ -2,11 +2,10 @@ package term
 
 import (
 	"cmp"
-	"crypto/rand"
-	"encoding/hex"
 	"slices"
 	"sync"
 
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -20,12 +19,6 @@ type Manager struct {
 
 // NewManager returns an empty Manager.
 func NewManager() *Manager { return &Manager{terms: map[string]*Term{}} }
-
-func newID() string {
-	var b [8]byte
-	rand.Read(b[:]) // never fails
-	return "t-" + hex.EncodeToString(b[:])
-}
 
 // Marker is set in the environment of every terminal the host starts.
 const Marker = "FLOCKDECK_IDE_TERMINAL"
@@ -43,7 +36,7 @@ func (m *Manager) PIDs() []int {
 
 // Start runs spec on a new terminal.
 func (m *Manager) Start(spec Spec) (*Term, error) {
-	t, err := start(newID(), spec)
+	t, err := start("t-"+id.New(8), spec)
 	if err != nil {
 		return nil, err
 	}

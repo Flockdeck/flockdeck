@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/aymanbagabas/go-pty"
-
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/proctree"
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 const (
@@ -140,7 +140,7 @@ func start(id string, spec Spec) (*Term, error) {
 	// program names in the folder, which is a checkout. Not for a shell the
 	// user types into.
 	if ext := filepath.Ext(exe); (strings.EqualFold(ext, ".cmd") || strings.EqualFold(ext, ".bat")) && !strings.EqualFold(filepath.Base(cmd.Path), "node.exe") {
-		cmd.Env = append(cmd.Env, "NoDefaultCurrentDirectoryInExePath=1")
+		cmd.Env = append(cmd.Env, sysproc.NoCwdSearch)
 	}
 	if err := cmd.Start(); err != nil {
 		p.Close()

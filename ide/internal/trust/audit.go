@@ -165,6 +165,13 @@ func (a *Audit) writeLocked(e Entry) {
 	}
 }
 
+// How many audit entries one listing returns, newest first.
+const (
+	defaultAuditList = 500
+	maxAuditList     = 5000
+	maxAuditSent     = 2000 // kept well inside one control message
+)
+
 // Filter picks entries. Empty fields match anything.
 type Filter struct {
 	Action   string `json:"action,omitempty"`
@@ -174,8 +181,8 @@ type Filter struct {
 
 // List is the newest entries that match, newest first.
 func (a *Audit) List(f Filter) ([]Entry, error) {
-	if f.Limit <= 0 || f.Limit > 5000 {
-		f.Limit = 500
+	if f.Limit <= 0 || f.Limit > maxAuditList {
+		f.Limit = defaultAuditList
 	}
 	data, err := a.Download()
 	if err != nil {

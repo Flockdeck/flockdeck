@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"math"
 	"os"
@@ -61,7 +62,7 @@ func Open(dir string, broadcast func(string, any)) (*Book, error) {
 		StatusLine bool `json:"statusLine"`
 	}
 	if err := json.Unmarshal(data, &saved); err != nil {
-		return nil, errors.New("usage.json is damaged: " + err.Error())
+		return nil, fmt.Errorf("usage.json is damaged: %w", err)
 	}
 	b.enabled = saved.StatusLine
 	return b, nil

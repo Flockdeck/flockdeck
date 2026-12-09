@@ -15,7 +15,7 @@ func (s *Store) isOwnerLocked(id string) bool {
 // cancelFromLocked ends the open link and the pending devices that match.
 func (s *Store) cancelFromLocked(linkBy func(string) bool) (closing []Channel, cancelled bool) {
 	if s.link != nil && linkBy(s.link.by) {
-		closing, _ = s.cancelLinkLocked()
+		closing = s.cancelLinkLocked()
 		cancelled = true
 	}
 	for _, d := range s.pendingLocked() {
@@ -93,7 +93,7 @@ const RevokeWarning = "Sessions and processes it started are still running, and 
 
 // Revoke removes a device and every device it added or verified (section 6.3).
 // With ErrNotSaved the removal has still happened in this host.
-func (s *Store) Revoke(ctx context.Context, id, by string) (Revoked, error) {
+func (s *Store) Revoke(id, by string) (Revoked, error) {
 	var res Revoked
 	s.mu.Lock()
 	err := s.usableLocked()
@@ -128,7 +128,7 @@ func (s *Store) Revoke(ctx context.Context, id, by string) (Revoked, error) {
 			c, did := s.cancelFromLocked(func(string) bool { return true })
 			closing, cancelled = append(closing, c...), cancelled || did
 		} else if s.link != nil && s.link.by == d.ID {
-			c, _ := s.cancelLinkLocked()
+			c := s.cancelLinkLocked()
 			closing, cancelled = append(closing, c...), true
 		}
 		for _, x := range s.data.Devices {
@@ -172,10 +172,10 @@ func (s *Store) Disconnect(ctx context.Context) {
 	for id := range s.live {
 		s.dropLocked(id)
 	}
-	closing, _ := s.cancelLinkLocked()
+	closing := s.cancelLinkLocked()
 	s.mu.Unlock()
 	closeAll(closing)
-	r := s.theRelay()
+	r := s.currentRelay()
 	if r == nil {
 		return
 	}

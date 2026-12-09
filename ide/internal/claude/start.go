@@ -3,18 +3,18 @@ package claude
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/vcs"
@@ -166,9 +166,7 @@ func (m *Manager) args(l launch) []string {
 
 // check refuses params that would not make the command line they seem to.
 func (m *Manager) check(p proto.SessionStartParams) error {
-	if p.Model != "" && (p.Model[0] == '-' || len(p.Model) > 100 || strings.IndexFunc(p.Model, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-._:/[]@", r)
-	}) >= 0) {
+	if !spawn.ValidModel(p.Model) {
 		return api.Errorf(proto.CodeInvalid, "that is not a model name")
 	}
 	if p.PermissionMode != "" && !slices.Contains(permissionModes, p.PermissionMode) {
@@ -209,7 +207,7 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 	}
 	words := []string{"claude"}
 	for _, a := range m.args(launch{id: "<new>", role: p.RoleID, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
-		if runtime.GOOS == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
+		if m.goos == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
 			words = append(words, a) // quoting would double every backslash
 			continue
 		}
@@ -242,7 +240,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "--version")
-	cmd.Env = append(os.Environ(), NoCwdSearch)
+	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
 	sysproc.NoWindow(cmd)
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
@@ -356,10 +354,10 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 			return err
 		}
 	}
-	launchID := randomHex(8)
-	env := environment(os.Environ(), runtime.GOOS, envToken+"="+m.hookToken, envLaunch+"="+launchID)
+	launchID := id.New(8)
+	env := environment(os.Environ(), m.goos, envToken+"="+m.hookToken, envLaunch+"="+launchID)
 	if m.o.Keys != nil {
-		env = override(env, runtime.GOOS, m.o.Keys(s.ProjectID))
+		env = override(env, m.goos, m.o.Keys(s.ProjectID))
 	}
 	t, err := m.o.Terminals.Start(term.Spec{
 		Dir:  s.Checkout,
@@ -444,7 +442,8 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if err != nil {
 		m.removeSettings(id)
 		if p.NewBranch != "" {
-			if e, ok := err.(*proto.Error); ok {
+			var e *proto.Error
+			if errors.As(err, &e) {
 				e.Detail += "\nThe worktree was kept at " + dir
 			}
 		}

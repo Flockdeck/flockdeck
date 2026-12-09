@@ -1,7 +1,6 @@
 package trust
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,7 +26,7 @@ func TestRevokeDeletesThePushSubscription(t *testing.T) {
 	if !strings.Contains(read(), "phone-endpoint") || len(f.s.PushDevices()) != 1 {
 		t.Fatal("not stored")
 	}
-	if _, err := f.s.Revoke(context.Background(), "phone", Shell); err != nil {
+	if _, err := f.s.Revoke("phone", Shell); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(read(), "phone-endpoint") || len(f.s.PushDevices()) != 0 {

@@ -7,6 +7,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -247,7 +248,7 @@ func (m *Manager) begin(s *server, program string, args []string) {
 	cmd.Dir = s.dir
 	// An npm shim runs a bare `node`, which cmd.exe would otherwise take from
 	// the checkout.
-	cmd.Env = append(os.Environ(), claude.NoCwdSearch)
+	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
 	sysproc.NoWindow(cmd)
 	// Pipes of our own: a process the server started may hold its output open
 	// after it has exited.
@@ -349,7 +350,7 @@ func (m *Manager) exited(s *server, gen int, err error, stderr string) {
 	ready := s.ready
 	defer closeOnce(ready)
 	if s.crashes > maxRestarts {
-		m.set(s, proto.LSPFailed, s.lang.command+" crashed three times and was not started again")
+		m.set(s, proto.LSPFailed, fmt.Sprintf("%s crashed %d times and was not started again", s.lang.command, s.crashes))
 		return
 	}
 	s.state = proto.LSPStopped

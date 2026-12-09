@@ -367,7 +367,6 @@ type NoticeKind string
 // Host notices.
 const (
 	NoticeOffline     NoticeKind = "offline"
-	NoticeDiskFull    NoticeKind = "diskFull"
 	NoticeUpdateReady NoticeKind = "updateReady"
 )
 

@@ -2,16 +2,20 @@ package trust
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
+
+// ErrLinkInTerminal refuses to print a pairing link where a session could read
+// it.
+var ErrLinkInTerminal = errors.New("pairing links are not shown in IDE terminals; run this over SSH or in a console outside the IDE")
 
 // ControlPath is where the running host serves the remote commands.
 const ControlPath = "/api/remote/"
@@ -164,7 +168,7 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		}
 		if q.PID <= 0 || (c.InTerminal != nil && c.InTerminal(q.PID)) {
 			s.audit.Repeated(Entry{DeviceID: Shell, Action: ActionRefused, Target: ActionPairLink, Outcome: "ide_terminal"})
-			return r, errors.New("a pairing link is not printed into an IDE terminal; use a shell outside the IDE (SSH or the console)")
+			return r, ErrLinkInTerminal
 		}
 		st := c.Remote.Status()
 		if !st.Enabled {
@@ -195,7 +199,7 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 	case "role":
 		return r, s.SetRole(q.ID, q.Role, Shell)
 	case "revoke":
-		res, err := s.Revoke(ctx, q.ID, Shell)
+		res, err := s.Revoke(q.ID, Shell)
 		if len(res.Removed) > 0 {
 			r.Revoked = &res
 		}
@@ -217,8 +221,7 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 // browser, which sends an Origin, is refused whatever it presents.
 func (c *Control) Handler(token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		given, _ := strings.CutPrefix(req.Header.Get("Authorization"), "Bearer ")
-		if req.Header.Get("Origin") != "" || token == "" || subtle.ConstantTimeCompare([]byte(given), []byte(token)) != 1 {
+		if req.Header.Get("Origin") != "" || !api.HasBearer(req, token) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}

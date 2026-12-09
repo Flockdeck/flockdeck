@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/update"
 )
@@ -24,7 +25,7 @@ func startFetchingApp(dir, self string) {
 		return
 	}
 	// The browser is open already; there is nothing to say if this fails.
-	_ = detached(self, fetchAppCommand)
+	_ = desk.Start(self, fetchAppCommand)
 }
 
 func fetchApp(ctx context.Context) int {

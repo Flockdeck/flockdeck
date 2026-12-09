@@ -10,6 +10,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -81,7 +82,7 @@ func (s *Store) Pairing() (time.Time, bool) {
 // pending device. origin is the client's, built in or set by whoever runs it,
 // never taken from the relay.
 func (s *Store) StartPairing(ctx context.Context, origin string, host secure.Fingerprint, by string) (Link, error) {
-	r := s.theRelay()
+	r := s.currentRelay()
 	if r == nil {
 		return Link{}, errors.New("remote access is off")
 	}
@@ -102,7 +103,7 @@ func (s *Store) StartPairing(ctx context.Context, origin string, host secure.Fin
 		s.mu.Unlock()
 		return Link{}, ErrFull
 	}
-	closing, removed := s.cancelLinkLocked()
+	closing, removed := s.cancelLinkLocked(), false
 	for _, d := range s.pendingLocked() {
 		closing = append(closing, s.removeLocked(d)...)
 		removed = true
@@ -147,13 +148,13 @@ func (s *Store) StartPairing(ctx context.Context, origin string, host secure.Fin
 
 // cancelLinkLocked ends the link and its pairing connections, which the caller
 // closes after unlocking. It removes no device.
-func (s *Store) cancelLinkLocked() (closing []Channel, removed bool) {
+func (s *Store) cancelLinkLocked() (closing []Channel) {
 	s.link = nil
 	for p := range s.pairs {
 		closing = append(closing, p.c)
 		delete(s.pairs, p)
 	}
-	return closing, false
+	return closing
 }
 
 func closeAll(cs []Channel) {
@@ -164,7 +165,7 @@ func closeAll(cs []Channel) {
 
 // closeRendezvous tells the relay, unless a new link has been made since.
 func (s *Store) closeRendezvous() {
-	r := s.theRelay()
+	r := s.currentRelay()
 	if r == nil {
 		return
 	}
@@ -358,7 +359,7 @@ func (s *Store) pair(p *pairConn, m pairRequest) (pendingReply, error) {
 		var closing []Channel
 		cancelled := p.l.wrong >= maxWrong
 		if cancelled {
-			closing, _ = s.cancelLinkLocked()
+			closing = s.cancelLinkLocked()
 		}
 		s.mu.Unlock()
 		if cancelled {
@@ -384,7 +385,7 @@ func (s *Store) pair(p *pairConn, m pairRequest) (pendingReply, error) {
 	}
 	token := random(32)
 	d := &device{
-		ID: randomID(), Name: s.uniqueNameLocked(CleanName(m.Pair.Name), ""), Role: proto.RoleWatch,
+		ID: id.New(8), Name: s.uniqueNameLocked(CleanName(m.Pair.Name), ""), Role: proto.RoleWatch,
 		MLDSA: bytes.Clone(peer.MLDSA), Ed25519: bytes.Clone(peer.Ed25519), Passkey: key,
 		AddedAt: time.Now().UTC(), ExpiresAt: p.l.expires.UTC(), AddedBy: p.l.by,
 		RouteID: b64.EncodeToString(random(16)), RouteHash: hashOf(token),

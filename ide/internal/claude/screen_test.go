@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -36,7 +37,7 @@ func (screenReader) Close() {}
 type screenTerms struct{ started []*screenTerm }
 
 func (f *screenTerms) Start(s term.Spec) (Terminal, error) {
-	t := &screenTerm{fakeTerm: &fakeTerm{id: randomHex(4), done: make(chan struct{}), spec: s}, out: make(chan []byte)}
+	t := &screenTerm{fakeTerm: &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}, out: make(chan []byte)}
 	f.started = append(f.started, t)
 	return t, nil
 }

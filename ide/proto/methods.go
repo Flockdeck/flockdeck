@@ -180,5 +180,5 @@ var Enums = []any{
 	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
 	[]EntryKind{KindFile, KindDir, KindSymlink},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
-	[]NoticeKind{NoticeOffline, NoticeDiskFull, NoticeUpdateReady},
+	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
 }

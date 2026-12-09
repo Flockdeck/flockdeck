@@ -271,7 +271,7 @@ func grantError(err error) error {
 func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 	srv.Handle("devices.keys", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.DeviceKeys, error) {
 		var res proto.DeviceKeys
-		if _, err := caller(ctx); err != nil {
+		if _, err := Caller(ctx); err != nil {
 			return res, err
 		}
 		s.mu.Lock()
@@ -284,7 +284,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 		return res, nil
 	}))
 	srv.Handle("devices.grantChallenge", api.Func(func(ctx context.Context, c *api.Conn, p proto.GrantChallengeParams) (proto.GrantChallenge, error) {
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return proto.GrantChallenge{}, err
 		}
@@ -296,7 +296,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 	}))
 	srv.Handle(methodStartPairing, api.Func(func(ctx context.Context, c *api.Conn, p proto.StartPairingParams) (proto.PairingLink, error) {
 		var res proto.PairingLink
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return res, err
 		}
@@ -315,7 +315,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 		return res, nil
 	}))
 	srv.Handle(methodVerify, api.Func(func(ctx context.Context, c *api.Conn, p proto.VerifyParams) (proto.Empty, error) {
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return proto.Empty{}, err
 		}
@@ -333,7 +333,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 		return proto.Empty{}, grantError(err)
 	}))
 	srv.Handle(methodSetRole, api.Func(func(ctx context.Context, c *api.Conn, p proto.SetRoleParams) (proto.Empty, error) {
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return proto.Empty{}, err
 		}

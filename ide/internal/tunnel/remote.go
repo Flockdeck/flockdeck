@@ -1,7 +1,6 @@
 package tunnel
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -77,7 +76,7 @@ type Remote struct {
 	done      chan struct{}
 	parent    context.Context
 
-	wait      *pending // a registration waiting on an email, nil when none
+	pending   *pending // a registration waiting on an email, nil when none
 	verifyErr error    // why the last wait ended without a registration
 }
 
@@ -222,7 +221,7 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 				return "", err
 			}
 			if start != nil {
-				r.wait4(set, start, ttl, o.Invite)
+				r.awaitEmail(set, start, ttl, o.Invite)
 				return "", nil
 			}
 		}
@@ -291,8 +290,8 @@ func (r *Remote) Status() RemoteStatus {
 	if r.host != nil {
 		s.Connected, err = r.host.Status()
 	}
-	if r.wait != nil {
-		v := r.wait.Verify
+	if r.pending != nil {
+		v := r.pending.Verify
 		s.Verify = &v
 	} else if err == nil && r.verifyErr != nil && !r.set.Enabled {
 		err = r.verifyErr
@@ -409,17 +408,7 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 	if verification != "" {
 		fields["verificationCode"] = verification
 	}
-	body, err := json.Marshal(fields)
-	if err != nil {
-		return "", err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, relayURL+"/api/v1/hosts", bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
+	resp, err := send(ctx, noRedirect, http.MethodPost, relayURL+"/api/v1/hosts", "", fields)
 	if err != nil {
 		return "", fmt.Errorf("tunnel: registering with the relay: %w", err)
 	}
@@ -442,24 +431,24 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 func (r *Remote) waiting(relayURL string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.wait != nil && r.set.Relay == relayURL
+	return r.pending != nil && r.set.Relay == relayURL
 }
 
 // cancelWait ends a registration waiting on an email. The caller holds op.
 func (r *Remote) cancelWait() {
 	r.mu.Lock()
-	w := r.wait
-	r.wait, r.verifyErr = nil, nil
+	w := r.pending
+	r.pending, r.verifyErr = nil, nil
 	r.mu.Unlock()
 	if w != nil {
 		w.cancel()
 	}
 }
 
-// wait4 starts waiting for the email of a registration the relay has started,
+// awaitEmail starts waiting for the email of a registration the relay has started,
 // and registers once it is verified. Until then nothing is saved: a host that
 // restarts, or is told to disable, starts over. The caller holds op.
-func (r *Remote) wait4(set settings, s *started, ttl time.Duration, invite string) {
+func (r *Remote) awaitEmail(set settings, s *started, ttl time.Duration, invite string) {
 	r.cancelWait()
 	r.mu.Lock()
 	parent := r.parent
@@ -467,7 +456,7 @@ func (r *Remote) wait4(set settings, s *started, ttl time.Duration, invite strin
 	ctx, cancel := context.WithTimeout(parent, ttl)
 	w := &pending{Verify: Verify{URL: s.VerifyURL, MatchCode: formatMatchCode(s.MatchCode), Expires: time.Now().Add(ttl)}, cancel: cancel}
 	r.mu.Lock()
-	r.wait = w
+	r.pending = w
 	// Status names the relay being waited on, as it does once saved.
 	r.set.Relay = set.Relay
 	r.mu.Unlock()
@@ -480,7 +469,7 @@ func (r *Remote) wait4(set settings, s *started, ttl time.Duration, invite strin
 		r.op.Lock()
 		defer r.op.Unlock()
 		r.mu.Lock()
-		current := r.wait == w
+		current := r.pending == w
 		r.mu.Unlock()
 		if !current || errors.Is(err, context.Canceled) {
 			return
@@ -493,7 +482,7 @@ func (r *Remote) wait4(set settings, s *started, ttl time.Duration, invite strin
 				set.Credential, set.Enabled = cred, true
 				if err = r.save(set); err == nil {
 					r.mu.Lock()
-					r.wait = nil
+					r.pending = nil
 					r.mu.Unlock()
 					r.halt()
 					if err = r.run(set); err != nil {
@@ -506,7 +495,7 @@ func (r *Remote) wait4(set settings, s *started, ttl time.Duration, invite strin
 			}
 		}
 		r.mu.Lock()
-		r.wait, r.verifyErr = nil, err
+		r.pending, r.verifyErr = nil, err
 		r.mu.Unlock()
 	}()
 }
@@ -520,34 +509,12 @@ func (r *Remote) Account(ctx context.Context) (string, error) {
 	if !set.Enabled || set.Credential == "" {
 		return "", ErrDisabled
 	}
-	// Checked as the tunnel checks it, before the credential goes anywhere.
-	base, err := apiBase(set.Relay)
-	if err != nil {
-		return "", err
-	}
 	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/api/v1/host/account"}).String(), nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Authorization", "Bearer "+set.Credential)
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
 	var answer struct {
 		Email string `json:"email"`
 	}
-	if resp.StatusCode == http.StatusUnauthorized {
-		return "", ErrCredential
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("tunnel: the relay did not say which account (%d)", resp.StatusCode)
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&answer); err != nil {
+	if err := r.relay(ctx, http.MethodGet, "host/account", nil, &answer); err != nil {
 		return "", err
 	}
 	if answer.Email == "" {

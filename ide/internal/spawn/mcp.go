@@ -4,16 +4,16 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
 	"io"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
 )
 
 // Path is where the host serves the tools.
@@ -40,8 +40,7 @@ type reply struct {
 // process, and the launch id which one.
 func (t *Team) Handler(token string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if r.Method != http.MethodPost || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+		if r.Method != http.MethodPost || !api.HasBearer(r, token) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
@@ -87,7 +86,7 @@ func (t *Team) tool(ctx context.Context, parentID string, c call, spawn func(Spa
 		if json.Unmarshal(c.Arguments, &a) != nil {
 			return "", bad
 		}
-		return t.Wait(ctx, parentID, a.IDs, time.Duration(max(0, min(a.Timeout, 3600)))*time.Second)
+		return t.Wait(ctx, parentID, a.IDs, time.Duration(max(0, min(a.Timeout, int(maxWait/time.Second))))*time.Second)
 	case "result":
 		var a struct {
 			ID string `json:"id"`
@@ -117,7 +116,7 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return 2
 	}
 	// The token must not leave this computer.
-	if !strings.HasPrefix(*endpoint, "http://127.0.0.1:") && !strings.HasPrefix(*endpoint, "http://[::1]:") {
+	if !api.LoopbackEndpoint(*endpoint) {
 		return 2
 	}
 	url := *endpoint + "?session=" + *session

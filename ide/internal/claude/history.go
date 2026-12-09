@@ -26,13 +26,9 @@ const (
 )
 
 func projectsDir() string {
-	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	dir := claudeHome()
 	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		dir = filepath.Join(home, ".claude")
+		return ""
 	}
 	return filepath.Join(dir, "projects")
 }

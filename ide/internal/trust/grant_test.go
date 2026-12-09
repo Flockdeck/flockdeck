@@ -287,7 +287,7 @@ func TestGrantRefusals(t *testing.T) {
 	}
 	// A revoked caller's unused nonces go with it.
 	proof = g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if _, err := g.s.Revoke(context.Background(), boss.id, Shell); err != nil {
+	if _, err := g.s.Revoke(boss.id, Shell); err != nil {
 		t.Fatal(err)
 	}
 	if e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id2, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
@@ -393,7 +393,7 @@ func TestRevokeRacingAGrant(t *testing.T) {
 		later := proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})}
 		revoked := make(chan error, 1)
 		go func() {
-			_, err := g.s.Revoke(context.Background(), boss.id, Shell)
+			_, err := g.s.Revoke(boss.id, Shell)
 			revoked <- err
 		}()
 		e := boss.conn.Call("devices.setRole", p, nil)

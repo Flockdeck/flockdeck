@@ -7,14 +7,15 @@ package claude
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -131,12 +133,12 @@ type Manager struct {
 // "unknown" and with no process.
 func New(o Options) (*Manager, error) {
 	if o.Log == nil {
-		o.Log = log.New(os.Stderr, "", log.LstdFlags)
+		o.Log = log.New(io.Discard, "", 0)
 	}
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: randomHex(32), goos: defaultGOOS(), hold: holdFor, quiet: quietFor, going: goingFor}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor}
 	b, err := os.ReadFile(m.savedPath())
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
@@ -146,7 +148,7 @@ func New(o Options) (*Manager, error) {
 	}
 	var saved []proto.Session
 	if err := json.Unmarshal(b, &saved); err != nil {
-		return nil, errors.New("sessions.json is damaged: " + err.Error())
+		return nil, fmt.Errorf("sessions.json is damaged: %w", err)
 	}
 	for _, s := range saved {
 		if !validID(s.ID) {
@@ -182,14 +184,6 @@ func (m *Manager) save() {
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339) }
-
-func randomHex(n int) string {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
-	}
-	return hex.EncodeToString(b)
-}
 
 // newID returns a version 4 UUID, which --session-id requires.
 func newID() string {

@@ -263,7 +263,7 @@ func TestPairVerifyConnectRevoke(t *testing.T) {
 	if err != nil || role != proto.RoleWatch {
 		t.Fatal(role, err)
 	}
-	if _, err := f.s.Revoke(context.Background(), d.ID, Shell); err != nil {
+	if _, err := f.s.Revoke(d.ID, Shell); err != nil {
 		t.Fatal(err)
 	}
 	if !gone(dc) {
@@ -414,7 +414,7 @@ func TestVerifyNoAndOtherCallers(t *testing.T) {
 	if _, err := f.s.Verify(ctx, d.Fingerprint, true, watch); !errors.Is(err, ErrNotAllowed) {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Revoke(ctx, d.ID, watch); !errors.Is(err, ErrNotAllowed) {
+	if _, err := f.s.Revoke(d.ID, watch); !errors.Is(err, ErrNotAllowed) {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Verify(ctx, d.Fingerprint, false, Shell); err != nil {
@@ -449,7 +449,7 @@ func TestRevokeCascades(t *testing.T) {
 	if _, err := f.s.StartPairing(context.Background(), "https://app.example", f.id.Fingerprint(), Shell); err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.s.Revoke(context.Background(), owner, Shell)
+	res, err := f.s.Revoke(owner, Shell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +493,7 @@ func TestRevokeAndRoleRaceAConnect(t *testing.T) {
 			defer close(done)
 			time.Sleep(time.Duration(i) * time.Millisecond)
 			if i%2 == 0 {
-				_, _ = f.s.Revoke(context.Background(), id, Shell)
+				_, _ = f.s.Revoke(id, Shell)
 			} else {
 				_ = f.s.SetRole(id, proto.RoleWatch, Shell)
 			}
@@ -503,7 +503,7 @@ func TestRevokeAndRoleRaceAConnect(t *testing.T) {
 		if err == nil && (i%2 == 0 || role == proto.RoleOwner) && !gone(dc) {
 			t.Fatalf("round %d: a connection with role %q stayed", i, role)
 		}
-		_, _ = f.s.Revoke(context.Background(), id, Shell)
+		_, _ = f.s.Revoke(id, Shell)
 	}
 }
 
@@ -544,7 +544,7 @@ func TestRevokeThatCannotBeSaved(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Revoke(context.Background(), id, Shell); !errors.Is(err, ErrNotSaved) {
+	if _, err := f.s.Revoke(id, Shell); !errors.Is(err, ErrNotSaved) {
 		t.Fatal(err)
 	}
 	if _, _, _, err := f.connect(dev); err == nil {

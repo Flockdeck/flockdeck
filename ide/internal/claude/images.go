@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -36,7 +36,7 @@ func (m *Manager) imagePath(p proto.AttachImageParams) (string, error) {
 		return '-'
 	}, strings.TrimSuffix(p.Name, filepath.Ext(p.Name)))
 	base = base[:min(len(base), 40)]
-	return filepath.Join(m.attachments(), randomHex(8), "image-"+base+ext), nil
+	return filepath.Join(m.attachments(), id.New(8), "image-"+base+ext), nil
 }
 
 func (m *Manager) isAttachment(path string) bool {
@@ -54,7 +54,7 @@ func saveImage(r io.Reader, path string, size int64) error {
 		return err
 	}
 	kind := http.DetectContentType(data)
-	if kind != imageTypes[filepath.Ext(path)] || !slices.Contains([]string{"image/png", "image/jpeg", "image/gif", "image/webp"}, kind) {
+	if kind != imageTypes[filepath.Ext(path)] {
 		return api.Errorf(proto.CodeInvalid, "that file is not the image its name says")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

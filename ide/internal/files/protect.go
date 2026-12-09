@@ -80,16 +80,7 @@ func Protected(path string) bool {
 	if !ok {
 		return true // too many links to know
 	}
-	for {
-		if fi, err := os.Stat(at); err == nil && os.SameFile(fi, state) {
-			return true
-		}
-		up := filepath.Dir(at)
-		if up == at {
-			return false
-		}
-		at = up
-	}
+	return under(at, state)
 }
 
 // holds reports whether the state directory is inside path, which then must not
@@ -108,8 +99,13 @@ func holds(path string) bool {
 	if !ok {
 		return false
 	}
+	return under(at, fi)
+}
+
+// under reports whether at, or a folder above it, is the file dir.
+func under(at string, dir os.FileInfo) bool {
 	for {
-		if x, err := os.Stat(at); err == nil && os.SameFile(x, fi) {
+		if fi, err := os.Stat(at); err == nil && os.SameFile(fi, dir) {
 			return true
 		}
 		up := filepath.Dir(at)

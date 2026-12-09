@@ -288,11 +288,16 @@ func (m *Manager) Hover(ctx context.Context, q proto.LSPPositionParams) (proto.L
 		if err := c.call(ctx, "textDocument/hover", s.at(p, "position", q.LSPPosition), &out); err != nil || out == nil {
 			return err
 		}
-		res = proto.LSPHover{Text: cut(hoverText(out.Contents), 8000), Range: out.Range}
+		res = proto.LSPHover{Text: cut(hoverText(out.Contents), maxHover), Range: out.Range}
 		return nil
 	})
 	return res, err
 }
+
+const (
+	maxHover       = 8000     // bytes of hover text passed on
+	maxPreviewRead = 16 << 20 // bytes of files read for one answer's previews
+)
 
 // previews reads the lines that locations point at, each file once.
 type previews struct {
@@ -321,7 +326,7 @@ func (v *previews) location(uri string, r proto.LSPRange) proto.LSPLocation {
 	lines, seen := v.lines[p]
 	if !seen {
 		text, open := v.docs[p]
-		if !open && v.read < 16<<20 {
+		if !open && v.read < maxPreviewRead {
 			if data, _, err := files.Read(v.s.dir, p); err == nil {
 				text = string(data)
 				v.read += len(data)

@@ -14,7 +14,6 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
-	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 // With no command the program starts the host if needed and opens the window,
@@ -24,28 +23,27 @@ import (
 // directory (also -C=dir and --C dir). -C <dir> is accepted so old shortcuts
 // still work; the directory is ignored. bad is a usage error for a -C without
 // one.
-func launchArgs(args []string) (launch bool, dir string, bad error) {
+func launchArgs(args []string) (launch bool, bad error) {
 	if len(args) == 0 {
-		return true, "", nil
+		return true, nil
 	}
-	flag, value, hasValue := strings.Cut(args[0], "=")
+	flag, dir, hasValue := strings.Cut(args[0], "=")
 	if flag != "-C" && flag != "--C" {
-		return false, "", nil
+		return false, nil
 	}
 	switch {
 	case hasValue && len(args) == 1:
-		dir = value
 	case !hasValue && len(args) == 2:
 		dir = args[1]
 	case !hasValue && len(args) == 1:
-		return true, "", errors.New("-C needs a directory")
+		dir = ""
 	default:
-		return false, "", nil
+		return false, nil
 	}
 	if dir == "" {
-		return true, "", errors.New("-C needs a directory")
+		return true, errors.New("-C needs a directory")
 	}
-	return true, dir, nil
+	return true, nil
 }
 
 // launcher holds what launching touches outside this process, so that tests
@@ -70,7 +68,7 @@ const noOpenEnv = "FLOCKDECK_NO_OPEN"
 func realLauncher() launcher {
 	l := launcher{
 		dir: state.Dir, exe: os.Executable, lookPath: exec.LookPath,
-		startApp:  func(app string) error { return detached(app) },
+		startApp:  func(app string) error { return desk.Start(app) },
 		startHost: func(self string) error { return desk.Serve(desk.HostProgram(self)) },
 		browse:    openBrowser,
 		fetchApp:  startFetchingApp,
@@ -148,15 +146,4 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		l.fetchApp(dir, self)
 	}
 	return 0
-}
-
-// detached starts program so that it outlives this process, with no console.
-func detached(program string, args ...string) error {
-	cmd := exec.Command(program, args...)
-	desk.Detach(cmd)
-	sysproc.NoWindow(cmd)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
 }

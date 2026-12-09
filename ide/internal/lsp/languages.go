@@ -104,8 +104,8 @@ func inside(dir, path string) bool {
 // the repository brought.
 func tsserver(program string) string {
 	dir := filepath.Dir(program)
-	if real, err := filepath.EvalSymlinks(program); err == nil {
-		program = real
+	if resolved, err := filepath.EvalSymlinks(program); err == nil {
+		program = resolved
 	}
 	for _, p := range []string{
 		filepath.Join(dir, "node_modules", "typescript", "lib"),              // npm -g on Windows

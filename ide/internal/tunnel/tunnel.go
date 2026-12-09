@@ -144,10 +144,9 @@ func New(cfg Config) (*Host, error) {
 		pairing = nil
 	}
 	return &Host{
-		cfg:  cfg,
-		base: base,
-		// A redirect would take the credential somewhere that was not chosen.
-		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		cfg:    cfg,
+		base:   base,
+		client: noRedirect,
 		secure: &secure.Host{Identity: id, Devices: cfg.Devices, Pairing: pairing, Timing: cfg.Timing},
 		wait: func(ctx context.Context, d time.Duration) bool {
 			t := time.NewTimer(d)
@@ -286,7 +285,7 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 		if resp.StatusCode == http.StatusUnauthorized {
 			return 0, 0, ErrCredential
 		}
-		return 0, after(resp), fmt.Errorf("tunnel: the relay answered %s", resp.Status)
+		return 0, retryAfterOf(resp), fmt.Errorf("tunnel: the relay answered %s", resp.Status)
 	}
 	defer ws.CloseNow()
 	ws.SetReadLimit(maxControlText)
@@ -433,7 +432,7 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 		return
 	}
 	peer := c.Peer()
-	t := &remote{conn: c}
+	t := &apiConn{conn: c}
 	sctx := live
 	if h.cfg.Context != nil {
 		sctx = h.cfg.Context(live, peer)
@@ -444,12 +443,15 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 	}
 }
 
-// remote is an accepted connection as the API sees it.
-type remote struct {
+// writeLimit bounds one message to a device that has stopped reading.
+const writeLimit = 30 * time.Second
+
+// apiConn is an accepted connection as the API sees it.
+type apiConn struct {
 	conn *secure.Conn
 }
 
-func (r *remote) Read(ctx context.Context) ([]byte, error) {
+func (r *apiConn) Read(ctx context.Context) ([]byte, error) {
 	msg, err := r.conn.Read(ctx)
 	if err != nil {
 		return nil, err
@@ -461,10 +463,10 @@ func (r *remote) Read(ctx context.Context) ([]byte, error) {
 	return msg, nil
 }
 
-func (r *remote) Write(ctx context.Context, msg []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+func (r *apiConn) Write(ctx context.Context, msg []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, writeLimit)
 	defer cancel()
 	return r.conn.Write(ctx, msg)
 }
 
-func (r *remote) Close() error { return r.conn.Close() }
+func (r *apiConn) Close() error { return r.conn.Close() }

@@ -212,7 +212,7 @@ func validEndpoint(e string) bool {
 	return false
 }
 
-func (s *Service) theRelay() Relay {
+func (s *Service) currentRelay() Relay {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.relay
@@ -259,7 +259,7 @@ func Register(srv *api.Server, s *Service) {
 		if by != trust.Shell {
 			res.Self = by
 		}
-		if r := s.theRelay(); r != nil {
+		if r := s.currentRelay(); r != nil {
 			// With remote access off or the relay away there is no key.
 			if res.Key, err = r.PushKey(ctx); err != nil {
 				s.log.Printf("push: %v", err)

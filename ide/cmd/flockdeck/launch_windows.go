@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
@@ -11,11 +10,7 @@ import (
 )
 
 func openBrowser(url string) error {
-	root := os.Getenv("SystemRoot")
-	if root == "" {
-		root = `C:\Windows`
-	}
-	cmd := exec.Command(filepath.Join(root, "System32", "rundll32.exe"), "url.dll,FileProtocolHandler", url)
+	cmd := exec.Command(filepath.Join(sysproc.SystemRoot(), "System32", "rundll32.exe"), "url.dll,FileProtocolHandler", url)
 	sysproc.NoWindow(cmd)
 	return cmd.Run()
 }

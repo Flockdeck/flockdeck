@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -55,7 +56,7 @@ func (f *fakeTerms) Start(s term.Spec) (Terminal, error) {
 	if f.fail != nil {
 		return nil, f.fail
 	}
-	t := &fakeTerm{id: randomHex(4), done: make(chan struct{}), spec: s}
+	t := &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}
 	f.started = append(f.started, t)
 	return t, nil
 }

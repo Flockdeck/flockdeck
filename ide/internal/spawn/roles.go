@@ -1,10 +1,9 @@
 package spawn
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
 )
@@ -45,7 +45,7 @@ func OpenRoles(dir string) (*Roles, error) {
 		return nil, err
 	}
 	if err := json.Unmarshal(data, &r.list); err != nil {
-		return nil, errors.New("roles.json is damaged: " + err.Error())
+		return nil, fmt.Errorf("roles.json is damaged: %w", err)
 	}
 	return r, nil
 }
@@ -87,8 +87,8 @@ func (r *Roles) Find(idOrName string) (proto.AgentRole, bool) {
 	return r.list[i], true
 }
 
-// validModel says whether a string can be a model's name, or is empty.
-func validModel(m string) bool {
+// ValidModel says whether a string can be a model's name, or is empty.
+func ValidModel(m string) bool {
 	return len(m) <= 100 && !strings.HasPrefix(m, "-") && strings.IndexFunc(m, func(c rune) bool {
 		return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("-._:/[]@", c)
 	}) < 0
@@ -101,7 +101,7 @@ func (r *Roles) Save(x proto.AgentRole) error {
 	switch {
 	case x.Name == "" || len(x.Name) > 40 || strings.IndexFunc(x.Name, unicode.IsControl) >= 0:
 		return api.Errorf(proto.CodeInvalid, "a name is 1 to 40 characters on one line")
-	case !validModel(x.Model):
+	case !ValidModel(x.Model):
 		return api.Errorf(proto.CodeInvalid, "that is not a model name")
 	case len(x.Briefing) > maxBriefing || strings.ContainsRune(x.Briefing, 0):
 		return api.Errorf(proto.CodeInvalid, "a briefing is at most %d KB", maxBriefing>>10)
@@ -118,18 +118,14 @@ func (r *Roles) Save(x proto.AgentRole) error {
 		if len(list) >= maxRoles {
 			return api.Errorf(proto.CodeInvalid, "there are too many roles")
 		}
-		var b [8]byte
-		if _, err := rand.Read(b[:]); err != nil {
-			return err
-		}
-		x.ID = hex.EncodeToString(b[:])
+		x.ID = id.New(8)
 		list = append(list, x)
 	} else if i := slices.IndexFunc(list, func(o proto.AgentRole) bool { return o.ID == x.ID }); i >= 0 {
 		list[i] = x
 	} else {
 		return api.Errorf(proto.CodeNotFound, "that role is gone")
 	}
-	return r.store(list)
+	return r.save(list)
 }
 
 // Delete removes a role. Sessions already running keep their briefing.
@@ -140,11 +136,11 @@ func (r *Roles) Delete(id string) error {
 	if i < 0 {
 		return api.Errorf(proto.CodeNotFound, "that role is gone")
 	}
-	return r.store(slices.Delete(slices.Clone(r.list), i, i+1))
+	return r.save(slices.Delete(slices.Clone(r.list), i, i+1))
 }
 
-// store writes list and keeps it only if that worked. The caller holds r.mu.
-func (r *Roles) store(list []proto.AgentRole) error {
+// save writes list and keeps it only if that worked. The caller holds r.mu.
+func (r *Roles) save(list []proto.AgentRole) error {
 	data, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
 		return err
