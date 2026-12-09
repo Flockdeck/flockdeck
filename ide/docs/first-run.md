@@ -242,8 +242,9 @@ missing. It still runs; Go files get no language server.
 ## What does not work yet
 
 - Remote access and the phone on another device. The relay at
-  `remote.flockdeck.ai` serves the IDE tunnel, but the browser client at
-  `app.flockdeck.ai` is not live yet. The phone layout works
+  `remote.flockdeck.ai` and the browser client at `app.flockdeck.ai` are both
+  live, but pairing a real device through them has not been tried end to end.
+  It passed against a relay run on one computer. The phone layout also works
   in a narrow window on this computer.
 - Linux and macOS. Nothing on this page has been run there.
 - Installers and updates. No installer or update has been run end to end.
