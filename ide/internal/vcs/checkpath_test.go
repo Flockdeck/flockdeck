@@ -42,7 +42,7 @@ func TestNewWorktreeRefusesBadBranchNames(t *testing.T) {
 	work, _ := repos(t)
 	for _, b := range []string{
 		"", "-b", "--detach", "-x", "--orphan=x", "a b", "a..b", "a~1", "a^", "a:b", "a?b", "a*b", "a[b", "a\\b",
-		"@{", "a.lock", "/a", "a/", "a//b", ".a", "a\nb", "a\x00b", "HEAD:x",
+		"@", "@{", "a.lock", "/a", "a/", "a//b", ".a", "a\nb", "a\x00b", "HEAD:x",
 	} {
 		_, err := NewWorktree(ctx, work, b)
 		if err == nil {

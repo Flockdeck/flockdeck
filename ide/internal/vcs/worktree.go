@@ -15,8 +15,9 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 		return "", err
 	}
 	// check-ref-format refuses what git cannot hold; a leading dash would be
-	// read as a flag.
-	if branch == "" || branch[0] == '-' {
+	// read as a flag, and "@" alone as HEAD, which check-ref-format allows
+	// under refs/heads/.
+	if branch == "" || branch == "@" || branch[0] == '-' {
 		return "", coded(proto.CodeInvalid, "that is not a branch name")
 	}
 	if _, err := gitx.ReadOnly(ctx, dir, "check-ref-format", "refs/heads/"+branch); err != nil {
