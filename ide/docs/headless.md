@@ -78,9 +78,10 @@ sh install.sh flockdeck
 ```
 
 The archive holds `flockdeck`, `flockdeck-app` (the desktop window, not needed
-here), `install.sh` and `flockdeck.service`. `install.sh` copies the program
-to `~/.local/bin/flockdeck`, installs `~/.config/systemd/user/flockdeck.service`,
-starts it and tries to turn on lingering so that it runs with nobody logged in. It downloads nothing. A
+here), `install.sh`, `flockdeck.service`, `LICENSE` and `THIRD-PARTY-NOTICES.md`.
+`install.sh` copies the program to `~/.local/bin/flockdeck`, installs
+`flockdeck.service` in `~/.config/systemd/user` (`$XDG_CONFIG_HOME/systemd/user`
+if that is set), starts it and tries to turn on lingering so that it runs with nobody logged in. It downloads nothing. A
 different program or unit already there is kept with `.old` added.
 `--no-service` installs the program only.
 
@@ -138,8 +139,9 @@ The first time, the live relay makes an account only for a verified email, and
 2. Open the link the relay emails you.
 3. Enter the confirmation code `enable` printed, on the page that opens.
 
-`enable` finishes by itself once the relay has verified the address. The
-registration lasts about 30 minutes. Ctrl+C cancels it and registers nothing. A
+`enable` finishes by itself once the relay has verified the address. It prints
+the time it waits until, which the relay sets. Ctrl+C cancels it and registers
+nothing. A
 second machine joins the same account with a join code instead and needs no
 email (see below). In the IDE's settings, the Remote section shows the same
 three steps while it waits.
@@ -178,8 +180,8 @@ minutes. Name the device. It shows a 40 digit safety code.
 flockdeck remote verify
 ```
 
-Compare the two codes. Answer `y` only if every digit matches; anything else
-refuses the device and removes it. A verified device can watch. To let it type,
+Compare the two codes. `verify` needs a terminal for its input. Answer `y` only
+if every digit matches; anything else refuses the device and removes it. A verified device can watch. To let it type,
 write and commit:
 
 ```sh
@@ -187,8 +189,8 @@ flockdeck remote role "Work laptop" owner
 ```
 
 Pairing, verifying and roles are shell commands because nothing is trusted until
-someone with access to the machine says so. `pair`, `verify` and `role` refuse
-to run inside Claude Code. `flockdeck remote list` shows the devices and
+someone with access to the machine says so. `pair`, `verify`, `role`, `notices --seen` and
+`enable --client-origin` refuse to run inside Claude Code. `flockdeck remote list` shows the devices and
 `flockdeck remote revoke <device>` removes one.
 
 ## 7. Sign in to Claude
