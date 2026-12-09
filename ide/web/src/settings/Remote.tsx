@@ -88,6 +88,7 @@ export function Remote() {
             ? "Connected to the relay."
             : `Not connected to the relay${state.error ? `: ${state.error}` : "."}`}
       </p>
+      {!state.enabled && !state.verify && state.error && <p class="field-error">{state.error}</p>}
       {state.imported && <p class="muted">{importedNotice}</p>}
       {state.verify && (
         <div class="settings-rows">

@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -184,7 +185,7 @@ func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error 
 		return ErrNotReleased
 	}
 	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
-		return errors.New("this copy cannot be replaced; update it the way it was installed")
+		return fmt.Errorf("this copy cannot be replaced; update it the way it was installed: %w", err)
 	}
 	if err := u.begin(PhaseInstalling); err != nil {
 		return err

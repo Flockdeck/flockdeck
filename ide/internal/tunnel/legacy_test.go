@@ -153,7 +153,9 @@ func TestImportSkipsWhatIsNotUsable(t *testing.T) {
 			if _, ok := lf.saved(t); ok {
 				t.Fatal("something was saved")
 			}
-			if st := r.Status(); st.Enabled || st.Imported || st.Error != "" {
+			// Only a token that could not be kept is something to show.
+			unusable := name == "a bad relay" || name == "a relay path" || name == "plain http"
+			if st := r.Status(); st.Enabled || st.Imported || (st.Error != "") != unusable {
 				t.Fatalf("status %+v", st)
 			}
 			if _, err := secure.LoadHostIdentity(lf.state); err == nil {
@@ -205,5 +207,58 @@ func TestNoLegacyDirMeansNoImport(t *testing.T) {
 	NewRemote(lf.cfg, "build-01")
 	if _, ok := lf.saved(t); ok {
 		t.Fatal("imported with no directory to read")
+	}
+}
+
+// breakIdentity leaves host keys that cannot be loaded, so the import fails.
+func breakIdentity(t *testing.T, stateDir string) {
+	t.Helper()
+	dir := filepath.Join(stateDir, "identity")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mldsa.seed"), []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFailedImportIsLoggedAndShown(t *testing.T) {
+	lf := newLegacy(t, `{"relay":"RELAY","token":"`+credential+`"}`)
+	breakIdentity(t, lf.state)
+	r := NewRemote(lf.cfg, "build-01")
+	t.Cleanup(r.Close)
+	st := r.Status()
+	if !strings.Contains(st.Error, "previous version") || strings.Contains(st.Error, credential) {
+		t.Fatalf("status %+v", st)
+	}
+	if !strings.Contains(lf.logs.String(), "previous version") || strings.Contains(lf.logs.String(), credential) {
+		t.Fatal("log:", lf.logs.String())
+	}
+
+	// Neither switch may write a settings file that would end the retries or
+	// register a second account in place of the old one.
+	if err := r.Disable(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Enable(context.Background(), EnableOptions{}); err == nil || !strings.Contains(err.Error(), "previous version") {
+		t.Fatal("enable:", err)
+	}
+	if _, ok := lf.saved(t); ok {
+		t.Fatal("a settings file was written")
+	}
+
+	// Once the cause is gone, turning it on carries the account over.
+	if err := os.RemoveAll(filepath.Join(lf.state, "identity")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Enable(context.Background(), EnableOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	set, ok := lf.saved(t)
+	if !ok || set.Credential != credential || !set.Imported || !set.Enabled {
+		t.Fatalf("saved %+v %v", set, ok)
+	}
+	if st := r.Status(); strings.Contains(st.Error, "previous version") {
+		t.Fatalf("status %+v", st)
 	}
 }

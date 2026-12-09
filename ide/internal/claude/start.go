@@ -173,8 +173,11 @@ func (m *Manager) check(p proto.SessionStartParams) error {
 	if p.PermissionMode != "" && !slices.Contains(permissionModes, p.PermissionMode) {
 		return api.Errorf(proto.CodeInvalid, "that is not a permission mode")
 	}
-	if len(p.Prompt) > maxPrompt || strings.ContainsRune(p.Prompt, 0) {
+	if len(p.Prompt) > maxPrompt {
 		return api.Errorf(proto.CodeInvalid, "the prompt is over %d KB", maxPrompt>>10)
+	}
+	if strings.ContainsRune(p.Prompt, 0) {
+		return api.Errorf(proto.CodeInvalid, "the prompt holds a NUL character")
 	}
 	if p.Name != "" && p.Name != shorten(p.Name) {
 		return api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line", maxName)

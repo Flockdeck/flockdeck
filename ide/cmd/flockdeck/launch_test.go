@@ -139,7 +139,7 @@ func TestLaunchSaysWhenNoHostStartsOrTheBrowserFails(t *testing.T) {
 	state.WriteHost(f.dir, state.HostInfo{Addr: strings.TrimPrefix(srv.URL, "http://"), Token: "secret-token"})
 	f.l.browse = func(string) error { return errors.New("no browser") }
 	errOut.Reset()
-	if code := f.l.launch(context.Background(), &errOut); code != 1 || strings.Contains(errOut.String(), "secret-token") {
+	if code := f.l.launch(context.Background(), &errOut); code != 1 || strings.Contains(errOut.String(), "secret-token") || !strings.Contains(errOut.String(), srv.URL) {
 		t.Errorf("exit %d, %q", code, errOut.String())
 	}
 }

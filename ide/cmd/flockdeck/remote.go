@@ -216,6 +216,9 @@ func overHTTP(info state.HostInfo) func(context.Context, string, trust.Request) 
 func (c *remoteCmd) status(st *trust.RemoteStatus) {
 	if st == nil || !st.Enabled {
 		fmt.Fprintln(c.out, "Remote access is off, or the host is not running.")
+		if st != nil && st.Error != "" {
+			fmt.Fprintln(c.out, st.Error)
+		}
 		return
 	}
 	connected := "not connected"

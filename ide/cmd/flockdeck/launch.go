@@ -140,12 +140,12 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		return 1
 	}
 	if err := l.browse(url); err != nil {
-		// The page is still there: say where, without the token, which a
-		// log or a terminal others can read should not hold.
-		fmt.Fprintln(stderr, "flockdeck: could not open the browser:", err)
+		// The token is left off: others may read this terminal or its log.
+		page, _, _ := strings.Cut(url, "#")
+		fmt.Fprintf(stderr, "flockdeck: could not open the browser: %v\nFlockdeck is running at %s\n", err, page)
 		return 1
 	}
-	// Reached with a window installed only when nothing is to be opened.
+	// No window is installed, so fetch one for next time.
 	if !l.noApp && l.fetchApp != nil {
 		l.fetchApp(dir, self)
 	}

@@ -610,3 +610,15 @@ func TestTheModeTheSessionIsInNowIsKept(t *testing.T) {
 		}
 	}
 }
+
+func TestAPromptIsRefusedForTheRightReason(t *testing.T) {
+	f := newFixture(t)
+	for prompt, want := range map[string]string{
+		"a\x00b":                         "NUL",
+		strings.Repeat("a", maxPrompt+1): "over",
+	} {
+		if _, err := f.Preview(proto.SessionStartParams{Prompt: prompt}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q, got %v", want, err)
+		}
+	}
+}

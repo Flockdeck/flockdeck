@@ -69,10 +69,13 @@ type Remote struct {
 	mu      sync.Mutex
 	set     settings
 	loadErr error // remote.json is there and cannot be read
-	host    *Host // nil when not running
-	stop    context.CancelFunc
-	done    chan struct{}
-	parent  context.Context
+	// importErr is why the previous version's account was not carried over,
+	// while there is no remote.json to replace it.
+	importErr error
+	host      *Host // nil when not running
+	stop      context.CancelFunc
+	done      chan struct{}
+	parent    context.Context
 
 	wait      *pending // a registration waiting on an email, nil when none
 	verifyErr error    // why the last wait ended without a registration
@@ -144,10 +147,21 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.mu.Lock()
-	set, host, loadErr := r.set, r.host, r.loadErr
+	set, host, loadErr, importErr := r.set, r.host, r.loadErr, r.importErr
 	r.mu.Unlock()
 	if loadErr != nil {
 		return "", fmt.Errorf("tunnel: %s: %w", remoteFile, loadErr)
+	}
+	// Registering now would make a second account in place of the old one, so
+	// it takes a relay, join code or invite to do that.
+	if importErr != nil && o.Relay == "" && o.Join == "" && o.Invite == "" {
+		r.importLegacy()
+		r.mu.Lock()
+		set, importErr = r.set, r.importErr
+		r.mu.Unlock()
+		if importErr != nil {
+			return "", importErr
+		}
 	}
 	relayURL := strings.TrimSuffix(o.Relay, "/")
 	if relayURL == "" {
@@ -234,10 +248,14 @@ func (r *Remote) Disable(ctx context.Context) error {
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.mu.Lock()
-	set := r.set
+	set, importErr := r.set, r.importErr
 	r.mu.Unlock()
 	set.Enabled = false
 	r.cancelWait()
+	if importErr != nil {
+		// Off already. A settings file would end the import's retries.
+		return nil
+	}
 	host := r.halt()
 	if host != nil {
 		if _, last := host.Status(); errors.Is(last, ErrCredential) {
@@ -267,6 +285,9 @@ func (r *Remote) Status() RemoteStatus {
 		s.ClientOrigin = DefaultClientOrigin
 	}
 	err := r.loadErr
+	if err == nil {
+		err = r.importErr
+	}
 	if r.host != nil {
 		s.Connected, err = r.host.Status()
 	}
@@ -368,7 +389,7 @@ func (r *Remote) save(set settings) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.set = set
+	r.set, r.importErr = set, nil
 	return nil
 }
 

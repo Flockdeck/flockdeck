@@ -9,7 +9,9 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -334,5 +336,14 @@ func TestTheUpdateCommand(t *testing.T) {
 	o.Current = "dev"
 	if err := Command(context.Background(), o, false, "", &out); err != ErrNotReleased {
 		t.Errorf("a dev build: %v", err)
+	}
+}
+
+func TestInstallSaysWhyTheProgramCannotBeReplaced(t *testing.T) {
+	u, _, _, _ := setup(t, true)
+	u.o.Exe = filepath.Join(t.TempDir(), "gone", program())
+	err := u.Install(context.Background(), "", false)
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "cannot be replaced") {
+		t.Fatal(err)
 	}
 }
