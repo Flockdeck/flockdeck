@@ -7,7 +7,7 @@ from another device through a relay. The host needs no screen.
 ## Status
 
 Pre-release. Releases are tagged `ide-v*` and published as GitHub
-pre-releases, never as latest. The current one is `ide-v0.1.2`.
+pre-releases, never as latest. The current one is `ide-v0.1.3`.
 
 What has been run: the Windows 11 zip, start to finish in PowerShell, and the
 test suites on Linux, Windows and macOS in CI.

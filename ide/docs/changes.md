@@ -1,9 +1,24 @@
 # What each IDE release contains
 
-Four releases exist so far: `ide-v0.1.0-rc.1`, `ide-v0.1.0`, `ide-v0.1.1` and
-`ide-v0.1.2`. All four are GitHub pre-releases. The lists follow the merged pull requests
+Five releases exist so far: `ide-v0.1.0-rc.1`, `ide-v0.1.0`, `ide-v0.1.1`,
+`ide-v0.1.2` and `ide-v0.1.3`. All five are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
+
+## ide-v0.1.3 (9 December 2026)
+
+- Files: asking for a file's size no longer tells a device which names exist
+  in the IDE's state directory, because `files.Size` now refuses that
+  directory like the other file calls do (#838). A folder spelled `.GIT` is
+  now treated as git's folder on Windows and macOS, in the file tree, the
+  watcher and the file list, and `files.reveal` refuses the state directory and
+  `.git` (#840).
+- Settings rows wrap in narrow panes (#835).
+- Docs: `first-run.md` and `headless.md` were checked against the code and
+  corrected (#839), and seven wording gaps found by running the Windows zip on
+  a clean machine were fixed (#840). `ide/README.md` is new (#836), and the docs
+  now point at `ide-v0.1.2` (#834).
+- Build: the Windows and macOS Host step has its own timeouts (#837).
 
 ## ide-v0.1.2 (9 December 2026)
 
