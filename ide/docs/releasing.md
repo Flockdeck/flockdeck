@@ -38,7 +38,9 @@ against a relay run on one computer (16 of 16 checks).
    `npm run hash:remote -- <the hashes file>` in `ide/web`.
 4. Build and push that image and install `deploy/helm/flockdeck-ide-client` at
    `app.flockdeck.ai` with `relayHost: remote.flockdeck.ai`, with credentials
-   separate from the relay's.
+   separate from the relay's. The image has run live. The host chart in this
+   repository, `ide/deploy/helm/flockdeck-ide-host`, has not been run, and I did
+   not check whether the client chart was used for the live install.
 5. Check `/api/ide/v1/pair` on the relay answers, then pair a real device.
 
 The client now ships `manifest.webmanifest` and an icon, which an iPhone needs
