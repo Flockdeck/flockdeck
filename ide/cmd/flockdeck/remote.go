@@ -93,7 +93,8 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return 1
 	}
 
-	// Speed bumps against accidents, not a boundary (section 6.5).
+	// This stops accidents. It is not a security boundary (ide/docs/channel.md,
+	// section 6.5).
 	if op == "pair" || op == "verify" || op == "role" || (op == "notices" && *seen) || (op == "enable" && *origin != "") {
 		for _, name := range claudeMarkers {
 			if os.Getenv(name) != "" {

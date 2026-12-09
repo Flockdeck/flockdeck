@@ -2,7 +2,7 @@
 # Installs a Flockdeck binary that was copied to this machine by hand, the
 # desktop window (flockdeck-app) when it sits beside it, and a systemd user
 # unit that runs "flockdeck serve". It downloads nothing.
-# Unproven on a real Linux machine. See ide/docs/headless.md.
+# See ide/docs/headless.md.
 set -eu
 
 usage() {

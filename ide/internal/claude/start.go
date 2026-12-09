@@ -95,7 +95,8 @@ func (m *Manager) writeSettings(id, dir string, cards, spawns bool) error {
 		}
 		hooks[event] = []matcher{{Hooks: []hook{h}}}
 	}
-	// A speed bump against Claude giving a device access to this machine.
+	// Stops Claude giving a device access to this machine by accident. It is
+	// not a security boundary.
 	permissions := map[string]any{"deny": []string{"Bash(flockdeck remote *)", "PowerShell(flockdeck remote *)"}}
 	if spawns {
 		// The host asks the user itself before it starts a helper.

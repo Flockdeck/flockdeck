@@ -14,8 +14,7 @@ func revealCommand(path string, _ bool) *exec.Cmd {
 	// Explorer reads its own command line: the quotes go round the path only.
 	// A Windows name cannot hold a quote.
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + path + `"`}
-	// Explorer has no console, so this changes nothing; it is here so that no
-	// process starts without it (internal/sysproc's guard).
+	// internal/sysproc's guard requires this on every command.
 	sysproc.NoWindow(cmd)
 	return cmd
 }

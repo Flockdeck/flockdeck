@@ -1,4 +1,4 @@
-// Package settings holds the host's settings (7.5) and answers settings.get and
+// Package settings holds the host's settings and answers settings.get and
 // settings.set. They are kept under "settings" in config.json.
 package settings
 

@@ -1,7 +1,6 @@
 // Package keys keeps the API keys a project's sessions are started with. A key
 // goes in and never comes back out: clients see only its name and a masked
-// form. Any process of the same user can read keys.json, Claude included, which
-// is documented rather than prevented.
+// form. Any process of the same user can read keys.json, Claude included.
 package keys
 
 import (

@@ -26,6 +26,34 @@ newer release.
 Tags `ide-v*` still run `.github/workflows/ide-release.yml`, which publishes a
 GitHub pre-release only. Releases before v1.0.0 were made that way.
 
+## Signing keys
+
+The primary key is made by Terraform (`svc/flockdeck-site/release.tf` in the
+infrastructure repository), which writes the private half into the release
+workflow's `FLOCKDECK_SIGNING_KEY` secret. `go run ./cmd/release -keygen <file>`
+makes one by hand, to try the pipeline with or to keep away from Terraform.
+Signing is a step after the build and comes before the release is published,
+because the updater also checks `checksums.txt.sig` on GitHub's copy.
+
+Every installed copy also trusts a standby key (`releaseKeyStandby` in
+`internal/selfupdate`). `go run ./cmd/release -keygen -standby <file>` makes
+it. Its private half stays offline: never in the repository secret, Terraform
+or any other system.
+
+If the primary key is lost or compromised:
+
+1. Sign the fixing release with the standby, by putting its private half in
+   `FLOCKDECK_SIGNING_KEY` for that run alone (not as the repository secret).
+   Installed copies already trust it.
+2. Make a new standby with `-keygen -standby` and keep its file offline. The
+   one just used is spent.
+3. Cut a release that carries the new pair, the replacement primary in
+   `releaseKey` and the new standby's public half in `releaseKeyStandby`,
+   signed with the old standby.
+4. Once that release has shipped, remove the old primary's public half from
+   `releaseKey`. A copy that never updates past that release goes on trusting
+   the old key.
+
 ## Before remote access and push work
 
 The workflow deploys nothing. Steps 1 to 4 are done: relay v0.2.66 is live at

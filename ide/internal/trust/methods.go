@@ -73,8 +73,9 @@ func wire(d Info, host secure.PublicKeys) proto.Device {
 	return p
 }
 
-// Register adds the devices methods of 1b to srv; RegisterGrants adds the rest. host gives the host's public
-// keys, and is empty before remote access was ever enabled.
+// Register adds the devices methods to srv, except those RegisterGrants adds.
+// host gives the host's public keys, and is empty before remote access was ever
+// enabled.
 func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 	wireAll := func(in []Info) []proto.Device {
 		keys := host()

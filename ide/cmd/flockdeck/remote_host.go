@@ -19,16 +19,10 @@ import (
 	"github.com/jmwri/flockdeck/internal/proctree"
 )
 
-// newRemote makes the tunnel's side of the running host. It is nil until the
-// tunnel is wired in, and the commands that need it then say so.
-// ctx is the host's lifetime; the returned function ends every tunnel.
-var newRemote func(ctx context.Context, dir string, store *trust.Store, srv *api.Server, logger *log.Logger) (trust.Remote, func())
-
 // serveRemote adds the device list to the running host: the devices methods and
 // the endpoint of the remote commands. The caller runs the returned function
 // before it closes the store.
 func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, mux *http.ServeMux, terms *term.Manager, pushes *push.Service, logger *log.Logger) (stop func()) {
-	stop = func() {}
 	store.OnChange(func() { srv.Broadcast("device.changed", proto.Device{SafetyCode: []string{}}) })
 	identity := func() (*secure.Identity, error) { return secure.LoadHostIdentity(dir) }
 	trust.Register(srv, store, func() secure.PublicKeys {
@@ -45,15 +39,13 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 		Store: store, Identity: identity,
 		InTerminal: func(pid int) bool { return descends(pid, terms.PIDs(), proctree.Parents()) },
 	}
-	if newRemote != nil {
-		control.Remote, stop = newRemote(ctx, dir, store, srv, logger)
-		if r, ok := control.Remote.(push.Relay); ok {
-			pushes.SetRelay(r)
-		}
-		if t, ok := control.Remote.(account.Tunnel); ok {
-			account.Register(srv, account.Options{Tunnel: t, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger})
-			go watchRelay(ctx, t.Status, srv.Broadcast, relayCheck)
-		}
+	control.Remote, stop = newRemote(ctx, dir, store, srv, logger)
+	if r, ok := control.Remote.(push.Relay); ok {
+		pushes.SetRelay(r)
+	}
+	if t, ok := control.Remote.(account.Tunnel); ok {
+		account.Register(srv, account.Options{Tunnel: t, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger})
+		go watchRelay(ctx, t.Status, srv.Broadcast, relayCheck)
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{
 		Host: func() secure.PublicKeys {
@@ -84,9 +76,9 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 
 const relayCheck = 5 * time.Second
 
-// watchRelay tells open windows while the relay cannot be reached or has
-// refused this machine (s-offline). It never sends the error's text. It says so again on each check, so a window opened later hears it too, and
-// sends an empty message once when it is over.
+// watchRelay tells open windows when the relay is unreachable or refuses this
+// machine, without the error text. It repeats on each check and sends an empty
+// message once it is over.
 func watchRelay(ctx context.Context, status func() trust.RemoteStatus, send func(string, any), every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()

@@ -69,7 +69,7 @@ func formatMatchCode(code string) string {
 	return code[:4] + "-" + code[4:]
 }
 
-// call is one request to the relay's registration API. It returns the status
+// callRegistration is one request to the relay's registration API. It returns the status
 // and the relay's own words for an error, and decodes a 2xx answer into out.
 // bearer is the poll code, for the calls that take one.
 func callRegistration(ctx context.Context, method, relayURL, path, bearer string, body, out any) (status int, header http.Header, err error) {
@@ -152,9 +152,9 @@ func startVerification(ctx context.Context, relayURL string) (*started, time.Dur
 	return &s, ttl, nil
 }
 
-// await polls until the relay says the email is verified. gone is true when
-// the relay no longer has the registration.
-func awaitVerified(ctx context.Context, relayURL, code string) (err error) {
+// awaitVerified polls until the relay says the email is verified, or returns
+// errGone.
+func awaitVerified(ctx context.Context, relayURL, code string) error {
 	tick := time.NewTicker(verifyPollInterval)
 	defer tick.Stop()
 	for {

@@ -58,8 +58,8 @@ type request struct {
 	done bool
 }
 
-// offersCards reports whether sessions of this claude get cards. Linux and
-// macOS stay off until hook behaviour there has been tested.
+// offersCards reports whether sessions of this claude get cards: on Windows
+// only, from cardsVersion.
 func (m *Manager) offersCards() bool {
 	m.version.Lock()
 	defer m.version.Unlock()
@@ -474,7 +474,7 @@ func (r *request) decision(p proto.RequestAnswerParams) ([]byte, proto.Outcome, 
 }
 
 // answered is a question's input with the choice filled in. Several questions
-// and multi-select were not tested, so they are left to the terminal.
+// and multi-select are answered in the terminal.
 func answered(input json.RawMessage, choice string) (json.RawMessage, bool) {
 	var q struct {
 		Questions []struct {

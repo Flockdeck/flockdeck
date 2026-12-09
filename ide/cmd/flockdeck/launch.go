@@ -17,15 +17,13 @@ import (
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
-// Launcher mode: what running the program with no command does. The old
-// app's shortcuts, its PATH entry and its relaunch after an update all start
-// "flockdeck" or "flockdeck -C <dir>" and expect a window, so that is what
-// they get: the host is started when none runs for this user, and then the
-// window (flockdeck-app) or, without one, the browser is opened on it.
+// With no command the program starts the host if needed and opens the window,
+// or the browser. The old app's shortcuts and relaunch rely on this.
 
 // launchArgs tells whether args ask for the launcher: none, or only -C with a
-// directory (also -C=dir and --C dir). The directory is accepted for the old
-// callers' sake and not used yet. bad is a usage error for a -C without one.
+// directory (also -C=dir and --C dir). -C <dir> is accepted so old shortcuts
+// still work; the directory is ignored. bad is a usage error for a -C without
+// one.
 func launchArgs(args []string) (launch bool, dir string, bad error) {
 	if len(args) == 0 {
 		return true, "", nil

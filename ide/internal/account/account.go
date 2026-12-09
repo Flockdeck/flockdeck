@@ -73,7 +73,7 @@ type methods struct {
 	emailPairing func(context.Context, *api.Conn, proto.EmailPairingParams) (proto.RemoteState, error)
 }
 
-// Register answers remote.get, remote.set and remote.emailPairing.
+// Register answers the remote.* methods.
 func Register(srv *api.Server, o Options) {
 	m := handlers(o)
 	srv.Handle("remote.get", api.Func(m.get))

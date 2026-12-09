@@ -168,7 +168,8 @@ func removeWinres() {
 	}
 }
 
-// programs are the files that keep an execute bit.
+// mode is the file mode in an archive: programs and scripts keep the execute
+// bit.
 func mode(path string) int64 {
 	if filepath.Ext(path) == ".sh" {
 		return 0o755

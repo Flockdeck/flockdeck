@@ -11,7 +11,7 @@ import (
 )
 
 // fetchAppCommand is run by the launcher, in a process of its own so that it
-// outlives it. Nobody reads what it says.
+// outlives it.
 const fetchAppCommand = "fetch-app"
 
 // windowDir is where the window is staged and the last try recorded.

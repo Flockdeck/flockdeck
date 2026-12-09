@@ -1,6 +1,5 @@
-# systemd user unit for the Flockdeck IDE host. Unproven: it has not been run
-# under systemd. Change it with "systemctl --user edit flockdeck", which a
-# reinstall leaves alone.
+# systemd user unit for the Flockdeck IDE host. Change it with
+# "systemctl --user edit flockdeck", which a reinstall leaves alone.
 [Unit]
 Description=Flockdeck IDE host
 StartLimitIntervalSec=60

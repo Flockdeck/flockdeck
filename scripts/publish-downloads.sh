@@ -13,29 +13,11 @@
 # as well as in the workflow: against a local MinIO to try it, or to finish a
 # release whose workflow stopped part way.
 #
-# The order is the point of it. A release's files go up first, under its
-# version, a path nothing refers to yet: the archives, checksums.txt and its
-# signature, and the signed manifest.json the updater reads. One is read back
-# through the public address. Then /latest/, for the site's download buttons,
-# and last latest.json, which names the latest version and is the one file
-# every updater asks for first, so that a release switches over in one step
-# and never names files that are not there yet. A pre-release, such as
-# v1.4.0-rc.1, goes up under its version and moves nothing: it is never the
-# latest, here or on GitHub. Nor does a release older than the one latest.json
-# already names -- a fix to an older line cut after a newer release, or an
-# older tag published again -- which leaves latest.json and /latest/ naming
-# the newer one.
-#
-# Nothing is purged from the CDN, so this needs no DigitalOcean API token.
-# What is under a version never changes, and is cached for a year. latest.json
-# and /latest/ tell a browser a minute. The CDN's edge keeps a file for the
-# longer of its own max-age and the CDN's TTL, terrawost's digitalocean_cdn
-# "ttl", now 60, and serves one that asks for less with the TTL as its max-age.
-# So latest.json and /latest/ can name the release before for up to about a
-# minute. That holds an update back and does no harm:
-# latest.json is not signed, and needs neither a signature nor a purge,
-# because all it does is name a version, whose own signed manifest the
-# updater checks before believing any of it.
+# Upload order: the files under the version first (archives, checksums.txt, the
+# signed manifest.json), one of them read back through the public address, then
+# /latest/, and latest.json last. A pre-release, or a version older than the one
+# latest.json names, moves neither /latest/ nor latest.json. A path under a
+# version never changes and is cached for a year.
 #
 # Read from the environment:
 #

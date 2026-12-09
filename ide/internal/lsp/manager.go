@@ -25,7 +25,7 @@ import (
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
-// Options configures a Manager. Zero values are the product's.
+// Options configures a Manager. A zero field takes the default noted beside it.
 type Options struct {
 	// Resolve is the directory of a checkout, or an error for one that is not
 	// open.

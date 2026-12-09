@@ -2,8 +2,8 @@ package trust
 
 // Grants from an Owner device (section 6.4). A local connection holds the host
 // token and needs no proof. A device re-confirms each grant with its passkey
-// and signs it with both identity keys. These are speed bumps against
-// accidents, not a boundary (section 6.5).
+// and signs it with both identity keys. This stops accidents. It is not a
+// security boundary (ide/docs/channel.md, section 6.5).
 
 import (
 	"bytes"

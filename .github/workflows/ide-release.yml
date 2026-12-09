@@ -1,11 +1,7 @@
 name: ide-release
 
-# A tag ide-v* builds every package and the remote browser client, signs the
-# checksums and publishes a GitHub release. It is always marked a pre-release
-# and never latest: installed copies of the old app pass over both, and their
-# picker would otherwise offer this program (same asset names, same key). The
-# IDE's own updater reads pre-release marked releases; a candidate is told by
-# its tag. See ide/docs/releasing.md.
+# A tag ide-v* publishes a signed GitHub release, always a pre-release and never
+# latest, so that the old app does not offer it. See ide/docs/releasing.md.
 on:
   push:
     tags: ["ide-v*"]

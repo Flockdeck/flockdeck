@@ -182,8 +182,7 @@ func (s *Service) Wait() { s.wg.Wait() }
 // A name allows the host itself and any host under it. The relay keeps the
 // same list (defaultPushServices in its push.go) and refuses anything else
 // when a subscription reaches it; checking here as well means a paired device
-// cannot get an arbitrary URL stored or forwarded by this host. The test
-// names each service, so a change here shows up in review.
+// cannot get an arbitrary URL stored or forwarded by this host.
 var pushServices = []string{
 	"fcm.googleapis.com",        // Chrome, and the browsers built on it
 	"android.googleapis.com",    // Chrome's older endpoints
