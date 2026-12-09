@@ -26,7 +26,7 @@ export function NotificationSettings() {
     <>
       <Switch label="Notice in this window when a session is waiting" checked={notify.inApp} onChange={(inApp) => app.setNotify({ inApp })} />
       <Switch label="Browser notification" checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />
-      {permission === "denied" && <p class="muted">Allow notifications in the browser.</p>}
+      {permission === "denied" && <p class="muted">Notifications are blocked. Allow them in your browser settings.</p>}
       {permission === "unsupported" && <p class="muted">{cannot}</p>}
       {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
       {said && <p role="status">{said}</p>}

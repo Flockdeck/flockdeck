@@ -47,7 +47,7 @@ export function PushDevices() {
         await app.transport.call("push.unsubscribe", {});
         return unsubscribe(browser, app.machine, localStorage);
       }
-      if ((await app.notifier.ask()) !== "granted") throw new Error("Allow notifications in the browser.");
+      if ((await app.notifier.ask()) !== "granted") throw new Error("Notifications are blocked. Allow them in your browser settings.");
       const endpoint = await subscribe(browser, status.key, app.machine, localStorage);
       await app.transport.call("push.subscribe", { endpoint, kinds: defaults });
     });
