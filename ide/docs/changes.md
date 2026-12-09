@@ -6,7 +6,7 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## v1.0.0
+## v1.0.0 (9 December 2026)
 
 The IDE becomes the next version of Flockdeck, after v0.9.4. Changes since
 `ide-v0.1.3`:
