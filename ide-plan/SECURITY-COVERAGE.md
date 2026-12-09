@@ -31,3 +31,27 @@ Still uncovered, judged low risk:
 - `pairing.go:455` to `pairing.go:506`: error paths of `Verify` after the caller check, which is covered.
 
 No bug found in this group.
+
+## ide/internal/tunnel and ide/internal/push
+
+tunnel was 82.2%, now 86.6%. push was 66.9%, now 82.4%.
+
+Already covered before this work, so left alone: the control-channel limits (`TestWaitingConnectionsAreLimited`, `TestTooManyOrBadTunnels`), a relay that says something false (`TestWhatTheRelaySaysDecidesNothing`), frames outside TLS (`TestFrameOutsideTLSIsNotActedOn`), a refused credential (`TestRefusedCredentialStops`), idle connections, and revoke dropping a live connection. Pairing nonce and replay checks live in trust, covered above.
+
+Added in `ide/internal/tunnel/refusals_test.go`:
+
+- `TestAPIBaseRefusals`: relay URL table (plain http to a non-loopback host, `127.0.0.1.evil.example`, userinfo, path, query, fragment, no scheme, newline). `apiBase` (`tunnel.go:106`) is what stops the credential going to the wrong place. `TestRelayURL` covered a few of these.
+- `TestValidTunnelID` (`tunnel.go:356`): the id goes into a request path, so `../`, `/`, `?`, `#`, `%2f`, NUL, newline, non-ASCII and 129 characters are refused.
+- `TestAccountCallKeepsTheCredential` (`account.go:26` `Details`, was 31.8%, `account.go:71` `relay`, was 46.7%): a redirect is not followed on GET or PUT (the second server is never called), a plain-http relay is refused before any request, 401 is `ErrCredential`, the credential is not in any error, relay error text and account fields lose control characters and are capped.
+
+Added in `ide/internal/push/refusals_test.go`:
+
+- `TestPushMethodsNeedADevice` (`push.go:223` `device`, was 0%): every `push.*` method is refused with no device; the machine itself cannot subscribe or unsubscribe; no push is sent.
+
+Not covered, and why:
+
+- `push.go:240` (`target`): a Watch device acting on another device's push settings is refused. This is the one real hole left in push. A test needs a connection context for a paired device, which only `trust.Store.Context` makes, and that needs the full pairing fixture from the trust package. Making the test cheap would mean exporting a way to forge a caller context, which I did not want to add. Suggested: a test in `trust` or an integration test over the tunnel.
+- `relay.go:85` to `relay.go:146`: relay call retry and backoff, no auth decision.
+- `remote.go:280`, `remote.go:301`, `remote.go:310`: thin wrappers that pass through to the running host.
+
+No bug found in this group.
