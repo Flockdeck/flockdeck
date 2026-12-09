@@ -1,11 +1,12 @@
 // Worktrees and overlap.
 import { useEffect, useState } from "preact/hooks";
 import type { Overlap, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
-import { Button, Card, Placeholder } from "../controls/index.ts";
+import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
 import { shared, sharedText, sharedTitle, stateText } from "./model.ts";
+import { baseOf } from "../files/ops.ts";
 
 export function Trees() {
   const app = useApp();
@@ -14,7 +15,7 @@ export function Trees() {
   const [branch, setBranch] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
 
   const askList = useLatest();
   const read = async () => {
@@ -90,10 +91,10 @@ export function Trees() {
   const overlapText = (o: Overlap, path: string) => {
     const other = nameOf(o.a === path ? o.b : o.a);
     const files = o.conflicts ?? o.files;
-    const what = files.length === 1 ? files[0]!.split("/").pop() : `${files.length} files`;
+    const what = files.length === 1 ? baseOf(files[0]!) : `${files.length} files`;
     return o.conflicts ? `will conflict with ${other} in ${what}` : `${what} shared with ${other}`;
   };
-  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map((f) => f.split("/").pop()) ?? [];
+  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map(baseOf) ?? [];
 
   return (
     <div class="page">
@@ -194,11 +195,11 @@ export function Trees() {
           </Button>
         )}
       </div>
-      {problem && <div class="field-error">{problem}</div>}
+      {problem && <ErrorText>{problem}</ErrorText>}
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </div>
   );

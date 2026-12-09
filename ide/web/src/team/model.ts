@@ -1,5 +1,6 @@
 // The tree of a project's team: who started whom.
 import type { Helper, Session, SessionState } from "../../../proto/ts/proto.ts";
+import { plural } from "../app/text.ts";
 
 export interface Node {
   id: string;
@@ -49,6 +50,6 @@ export function tree(sessions: Session[], helpers: Helper[], projectId: string):
 
 export function nodeLine(n: Node, role: string | undefined): string {
   const state = n.finished && n.state === "exited" ? "finished" : n.state;
-  const waiting = n.unread ? `${n.unread} ${n.unread === 1 ? "result" : "results"} waiting to be read` : "";
+  const waiting = n.unread ? `${plural(n.unread, "result")} waiting to be read` : "";
   return [role, waiting || state].filter(Boolean).join(", ");
 }

@@ -7,7 +7,7 @@ import { App } from "../app/ctx.ts";
 import { Shell } from "../app/Shell.tsx";
 import { widthClass } from "../app/layout.ts";
 import { createStore, useStore, type Store } from "../app/store.ts";
-import { Banner, Button, Input } from "../controls/index.ts";
+import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { createClient } from "../net/client.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
@@ -259,8 +259,10 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
   const grant = useMemo(() => granting(remote.secure, remote.vault, machine), [machine.id]);
   const { is } = useStore(live.trouble);
   const { conn, everConnected } = useStore(live.app.store);
+  const [asking, setAsking] = useState<{ title: string; text: string; action: string; run: () => void }>();
   const leave = () => {
-    if (live.app.buffers.dirty().length === 0 || confirm("Unsaved text will be lost. Leave this machine?")) onLeave();
+    if (live.app.buffers.dirty().length === 0) onLeave();
+    else setAsking({ title: "Leave this machine?", text: "Unsaved text will be lost.", action: "Leave", run: onLeave });
   };
   const name = machine.name;
   const stop = is === "host_key";
@@ -273,6 +275,24 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
         : is === "pending"
           ? [`Waiting to be verified on ${name}.`, "Run flockdeck remote verify there."]
           : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, conn.status === "disconnected" ? "" : "Setting up encryption."];
+  const ask = asking && (
+    <Dialog
+      title={asking.title}
+      onCancel={() => setAsking(undefined)}
+      actions={
+        <>
+          <Button variant="primary-danger" onClick={() => (setAsking(undefined), asking.run())}>
+            {asking.action}
+          </Button>
+          <Button initialFocus onClick={() => setAsking(undefined)}>
+            Cancel
+          </Button>
+        </>
+      }
+    >
+      <p>{asking.text}</p>
+    </Dialog>
+  );
   const screen = (
     <main class="remote-page">
       <h1>{title}</h1>
@@ -284,7 +304,9 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
           // Its stored keys name a machine that has changed.
           <Button
             variant="danger"
-            onClick={() => confirm(`Forget ${name}? You will need a new pairing link.`) && void remote.vault.forget(machine.id).then(leave)}
+            onClick={() =>
+              setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void remote.vault.forget(machine.id).then(leave) })
+            }
           >
             Forget this machine
           </Button>
@@ -295,13 +317,20 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
   );
   // On a phone the companion draws its own connecting and unreachable screens.
   const plain = (is === undefined || is === "unreachable") && widthClass(innerWidth) === "phone";
-  if (!everConnected && !plain) return screen;
+  if (!everConnected && !plain)
+    return (
+      <>
+        {screen}
+        {ask}
+      </>
+    );
   return (
     <App.Provider value={live.app}>
       <RemoteContext.Provider value={{ leave, refused: is === "refused", granting: grant }}>
         <Adaptive desk={() => <Shell />} />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}
+        {ask}
       </RemoteContext.Provider>
     </App.Provider>
   );

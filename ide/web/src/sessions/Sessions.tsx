@@ -7,6 +7,9 @@ import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { resume, sessionMenu } from "./actions.ts";
 import { ago, checkoutName, dot, needsLine, stateLine, waiting } from "./model.ts";
+import { day } from "../app/time.ts";
+import { readOnlyReason } from "../app/text.ts";
+import { arrowFocus } from "../app/arrows.ts";
 
 export function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
   const app = useApp();
@@ -23,8 +26,7 @@ export function SessionRow(p: { session: Session; selected?: boolean; onOpen: ()
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
-        const rows = [...document.querySelectorAll<HTMLElement>(".session-row")];
-        rows[rows.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+        arrowFocus(e.key, document.querySelectorAll<HTMLElement>(".session-row"), e.currentTarget);
       }}
     >
       <StateDot state={dot(s)} />
@@ -56,9 +58,9 @@ function Earlier() {
         <div class="earlier" key={c.conversationId}>
           <div class="grow">
             <div class="list-title">{c.title}</div>
-            <div class="list-line">{new Date(c.updatedAt).toLocaleDateString([], { day: "numeric", month: "short" })}</div>
+            <div class="list-line">{day(new Date(c.updatedAt))}</div>
           </div>
-          <Button small disabledReason={app.readOnly ? "Not available while read only" : undefined} onClick={() => void resume(app, projectId!, c.conversationId)}>
+          <Button small disabledReason={app.whyReadOnly} onClick={() => void resume(app, projectId!, c.conversationId)}>
             Resume
           </Button>
         </div>
@@ -120,7 +122,7 @@ export function SessionsTool() {
       <div class="tool-foot tool-foot-ruled">
         <Button
           variant="primary"
-          disabledReason={app.readOnly ? "Not available while read only" : !app.project ? "No project is open" : undefined}
+          disabledReason={app.readOnly ? readOnlyReason : !app.project ? "No project is open" : undefined}
           onClick={() => app.open({ kind: "newSession" })}
         >
           New session

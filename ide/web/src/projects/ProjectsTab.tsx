@@ -20,9 +20,9 @@ export function OpenFolder(p: { label: string }) {
   return (
     <form class="open-folder" onSubmit={submit}>
       <Input label={p.label} value={path} onInput={setPath} error={error} disabled={app.readOnly} />
-      <button type="submit" class="btn btn-primary" disabled={busy || app.readOnly}>
-        {busy ? "Opening..." : "Open"}
-      </button>
+      <Button submit variant="primary" disabled={app.readOnly} busyLabel={busy ? "Opening..." : undefined}>
+        Open
+      </Button>
     </form>
   );
 }

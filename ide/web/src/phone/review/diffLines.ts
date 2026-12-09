@@ -1,22 +1,19 @@
-export interface DiffLine {
+import { diffPieces } from "../../changes/diff.ts";
+export interface SignedLine {
   /** A change is told by its sign, not by colour alone. */
   sign: "+" | "−" | " " | "@";
   text: string;
 }
 
 /** The lines of a unified diff, without the file headings. */
-export function diffLines(diff: string): DiffLine[] {
-  const out: DiffLine[] = [];
-  let inHunk = false;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("@@")) {
-      inHunk = true;
-      out.push({ sign: "@", text: line });
-    } else if (line.startsWith("diff ")) inHunk = false;
-    else if (inHunk && /^[-+ ]/.test(line)) out.push({ sign: line[0] === "-" ? "−" : (line[0] as "+" | " "), text: line.slice(1) });
+export function diffLines(diff: string): SignedLine[] {
+  const out: SignedLine[] = [];
+  for (const p of diffPieces(diff)) {
+    if (p.kind === "hunk") out.push({ sign: "@", text: p.line });
+    else if (p.kind !== "file") out.push({ sign: p.kind === "-" ? "−" : p.kind, text: p.text });
   }
   return out;
 }
 
-export const counts = (lines: DiffLine[]): string =>
+export const counts = (lines: SignedLine[]): string =>
   `+${lines.filter((l) => l.sign === "+").length} −${lines.filter((l) => l.sign === "−").length}`;

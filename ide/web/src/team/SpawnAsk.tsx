@@ -24,9 +24,9 @@ function Ask({ ask }: { ask: SpawnRequest }) {
           <Button variant="primary" disabledReason={why} onClick={() => void answer(true)}>
             Start helper
           </Button>
-          <button type="button" class="btn" data-initial-focus disabled={sending} onClick={() => void answer(false)}>
+          <Button initialFocus disabled={sending} onClick={() => void answer(false)}>
             Refuse
-          </button>
+          </Button>
         </>
       }
     >

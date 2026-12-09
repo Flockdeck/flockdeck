@@ -3,6 +3,7 @@ import { StateEffect, StateField, type EditorState, type Extension, type Range, 
 import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { LSPAction, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
+import { arrowFocus } from "../../app/arrows.ts";
 
 /** What the editor asks of the window. */
 export interface Intelligence {
@@ -124,9 +125,7 @@ function fixMenu(pos: number, list: LSPAction[], on: Intelligence): Tooltip {
       }
       dom.onkeydown = (e) => {
         const items = [...dom.querySelectorAll("button")];
-        const i = items.indexOf(document.activeElement as HTMLButtonElement);
-        if (e.key === "ArrowDown") items[(i + 1) % items.length]?.focus();
-        else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]?.focus();
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowFocus(e.key, items, document.activeElement, true);
         else if (e.key === "Escape" || e.key === "Tab") shut();
         else return;
         e.preventDefault();

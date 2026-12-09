@@ -3,7 +3,7 @@ import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import { writeAll } from "../net/transport.ts";
-import { imageError } from "./model.ts";
+import { imageError, imageTypes } from "./model.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -84,7 +84,7 @@ export async function attachToSession(app: Controller, s: Session, file: File): 
 function pickImage(app: Controller, s: Session): void {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/png,image/jpeg,image/gif,image/webp";
+  input.accept = imageTypes.join();
   input.onchange = () => input.files?.[0] && void attachToSession(app, s, input.files[0]);
   input.click();
 }

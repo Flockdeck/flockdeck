@@ -9,7 +9,7 @@ import "../term/term.css";
 import "../start/start.css";
 import "../files/files.css";
 import "../review/review.css";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppState, useWindow } from "../../app/ctx.ts";
 import { Cutover } from "../../app/Cutover.tsx";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
@@ -29,6 +29,7 @@ import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
+import { baseOf } from "../../files/ops.ts";
 
 export interface PhoneProps {
   /** Leaves the companion for the desktop client. */
@@ -41,18 +42,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 
-  useEffect(() => {
-    const onResize = () => app.resize(innerWidth);
-    const onLeave = (e: BeforeUnloadEvent) => {
-      if (app.buffers.dirty().length > 0) e.preventDefault();
-    };
-    addEventListener("resize", onResize);
-    addEventListener("beforeunload", onLeave);
-    return () => {
-      removeEventListener("resize", onResize);
-      removeEventListener("beforeunload", onLeave);
-    };
-  }, []);
+  useWindow(app);
 
   const open = screen?.kind === "session" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // A session's project is the one Review and Files then show.
@@ -155,7 +145,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? file?.path.split("/").pop() ?? rootTitle()) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (file && baseOf(file.path)) ?? rootTitle()) : app.machine} offline={lost.current}>
       <ViewOnly />
       <Cutover />
       {body}

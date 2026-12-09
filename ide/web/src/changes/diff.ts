@@ -14,11 +14,38 @@ export interface Row {
   hunk?: string;
 }
 
-export function sideBySide(diff: string): Row[] {
-  const rows: Row[] = [];
+export type DiffPiece =
+  /** A "diff ..." line, which ends the hunks of the file before it. */
+  | { kind: "file"; line: string }
+  | { kind: "hunk"; line: string; old: number; now: number }
+  /** A line of a hunk, with its number in the old and the new file. */
+  | { kind: " " | "+" | "-"; text: string; old: number; now: number };
+
+/** A unified diff, line by line. Headings other than "diff" and "@@" are left out. */
+export function* diffPieces(diff: string): Generator<DiffPiece> {
   let old = 0;
   let now = 0;
   let inHunk = false;
+  for (const line of diff.split("\n")) {
+    const head = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (head) {
+      inHunk = true;
+      old = Number(head[1]);
+      now = Number(head[2]);
+      yield { kind: "hunk", line, old, now };
+    } else if (line.startsWith("diff ")) {
+      inHunk = false;
+      yield { kind: "file", line };
+    } else if (inHunk && (line[0] === " " || line[0] === "+" || line[0] === "-")) {
+      yield { kind: line[0], text: line.slice(1), old, now };
+      if (line[0] !== "+") old++;
+      if (line[0] !== "-") now++;
+    }
+  }
+}
+
+export function sideBySide(diff: string): Row[] {
+  const rows: Row[] = [];
   let removed: Cell[] = [];
   let added: Cell[] = [];
   const flush = () => {
@@ -26,26 +53,13 @@ export function sideBySide(diff: string): Row[] {
     removed = [];
     added = [];
   };
-  for (const line of diff.split("\n")) {
-    const head = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(line);
-    if (head) {
+  for (const p of diffPieces(diff)) {
+    if (p.kind === "-") removed.push({ line: p.old, text: p.text, changed: true });
+    else if (p.kind === "+") added.push({ line: p.now, text: p.text, changed: true });
+    else {
       flush();
-      inHunk = true;
-      old = Number(head[1]);
-      now = Number(head[2]);
-      rows.push({ hunk: line });
-    } else if (!inHunk) {
-      continue;
-    } else if (line.startsWith("-")) {
-      removed.push({ line: old++, text: line.slice(1), changed: true });
-    } else if (line.startsWith("+")) {
-      added.push({ line: now++, text: line.slice(1), changed: true });
-    } else if (line.startsWith(" ")) {
-      flush();
-      rows.push({ left: { line: old++, text: line.slice(1), changed: false }, right: { line: now++, text: line.slice(1), changed: false } });
-    } else if (line.startsWith("diff ")) {
-      flush();
-      inHunk = false;
+      if (p.kind === "hunk") rows.push({ hunk: p.line });
+      else if (p.kind === " ") rows.push({ left: { line: p.old, text: p.text, changed: false }, right: { line: p.now, text: p.text, changed: false } });
     }
   }
   flush();

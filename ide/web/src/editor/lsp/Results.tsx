@@ -5,6 +5,7 @@ import { useApp, useAppState } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
 import { fileKey } from "../../files/buffers.ts";
+import { plural } from "../../app/text.ts";
 
 function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
   const app = useApp();
@@ -39,7 +40,6 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
   const { dockView } = useAppState();
   const { mine, count, usages } = useProblems();
   const files = new Set(usages?.locations.map((l) => l.path)).size;
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
     <section class="dock" aria-label="Results">
       {p.children}
@@ -95,7 +95,7 @@ export function LanguageStatus() {
       ))}
       {counts.map((c) => (
         <button key={c.language} type="button" class="status-item" onClick={() => app.showResults("problems")}>
-          {languageName(c.language)}: {c.errors} error{c.errors === 1 ? "" : "s"}
+          {languageName(c.language)}: {plural(c.errors, "error")}
         </button>
       ))}
     </>

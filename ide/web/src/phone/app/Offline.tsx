@@ -2,9 +2,10 @@ import { useContext, useRef } from "preact/hooks";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
+import { clock } from "../../app/time.ts";
 
 export const lastSeenLine = (seen: Date | undefined) =>
-  (seen ? `Last seen ${seen.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. ` : "") +
+  (seen ? `Last seen ${clock(seen)}. ` : "") +
   "It may be off or without internet. Its sessions may still be running.";
 
 /** The title and line of the unreachable screen. refused: the machine turned

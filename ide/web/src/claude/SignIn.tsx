@@ -10,7 +10,7 @@ export function SignInTerminal() {
   if (signinTerm) return <TerminalView key={signinTerm} id={signinTerm} kind="shell" />;
   return (
     <div class="centre">
-      <Button variant="primary" disabledReason={app.readOnly ? "Not available while read only" : undefined} onClick={() => void app.signIn()}>
+      <Button variant="primary" disabledReason={app.whyReadOnly} onClick={() => void app.signIn()}>
         Start sign-in
       </Button>
     </div>

@@ -2,7 +2,7 @@
 // finished helper answered, the roles, and starting a team.
 import { useEffect, useState } from "preact/hooks";
 import type { AgentRole, Result, Session } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, TextArea } from "../controls/index.ts";
+import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot } from "../sessions/model.ts";
@@ -10,6 +10,7 @@ import { Roles } from "./roles/Roles.tsx";
 import { nodeLine, tree, type Node } from "./model.ts";
 import { useTeam } from "./state.ts";
 import "./team.css";
+import { arrowFocus } from "../app/arrows.ts";
 
 function Results({ node }: { node: Node }) {
   const app = useApp();
@@ -67,15 +68,10 @@ function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
 export function TeamTool() {
   const app = useApp();
   const { nodes, roleName, sessions } = useNodes();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const arrows = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-line")];
-    const next = items[items.indexOf(e.target as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1)];
-    if (next) {
-      e.preventDefault();
-      next.focus();
-    }
+    const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-line");
+    if (arrowFocus(e.key, items, e.target)) e.preventDefault();
   };
   return (
     <>
@@ -122,7 +118,7 @@ export function TeamTab() {
   const [task, setTask] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
 
   const manager = roles.find((r) => r.maySpawn && r.name === "manager") ?? roles.find((r) => r.maySpawn);
   const chosen = nodes.find((n) => n.id === picked);
@@ -143,13 +139,8 @@ export function TeamTab() {
   };
 
   const arrows = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-node")];
-    const next = items[items.indexOf(e.target as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1)];
-    if (next) {
-      e.preventDefault();
-      next.focus();
-    }
+    const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-node");
+    if (arrowFocus(e.key, items, e.target)) e.preventDefault();
   };
 
   return (
@@ -202,9 +193,9 @@ export function TeamTab() {
               </Button>
             </div>
             {error && (
-              <div class="field-error" role="alert">
+              <ErrorText>
                 {error}
-              </div>
+              </ErrorText>
             )}
           </div>
         )}

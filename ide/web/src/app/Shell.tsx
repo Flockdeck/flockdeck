@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
-import { isMac, useApp, useAppState } from "./ctx.ts";
+import { isMac, useApp, useAppState, useWindow } from "./ctx.ts";
 import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
@@ -27,7 +27,7 @@ import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
-import { waiting } from "../sessions/model.ts";
+import { waiting, checkoutName } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
@@ -40,6 +40,7 @@ import { Dock } from "../term/TerminalView.tsx";
 import { LogTab } from "../settings/Help.tsx";
 import { SettingsTab } from "../settings/Settings.tsx";
 import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+import { plural } from "./text.ts";
 
 /** The keys an action has now, as written on screen. */
 function useKeys() {
@@ -49,6 +50,7 @@ function useKeys() {
 
 function useShortcuts() {
   const app = useApp();
+  useWindow(app);
   useEffect(() => {
     const twice = doubleShift();
     const mac = isMac();
@@ -82,17 +84,9 @@ function useShortcuts() {
       else if (action.tool === "team") app.showTeam();
       else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
     };
-    const onResize = () => app.resize(innerWidth);
-    const onLeave = (e: BeforeUnloadEvent) => {
-      if (app.buffers.dirty().length > 0) e.preventDefault();
-    };
     window.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", onResize);
-    window.addEventListener("beforeunload", onLeave);
     return () => {
       window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("beforeunload", onLeave);
     };
   }, []);
 }
@@ -107,7 +101,7 @@ function Toolbar() {
   const projectMenu: MenuItem[] = [
     ...projects.map((p) => {
       const n = (app.state.sessions ?? []).filter((s) => s.projectId === p.id && s.state !== "exited").length;
-      const hint = p.id === projectId ? "current" : n ? `${n} session${n === 1 ? "" : "s"}` : undefined;
+      const hint = p.id === projectId ? "current" : n ? plural(n, "session") : undefined;
       return { label: p.name, hint, run: () => app.switchProject(p.id) };
     }),
     { label: "Open folder...", run: () => app.open({ kind: "projects" }), separated: true },
@@ -121,7 +115,7 @@ function Toolbar() {
           { label: "Worktrees...", run: () => app.open({ kind: "trees" }) },
           // Other checkouts are the ones sessions work in. It never runs git checkout.
           ...[...new Set((app.state.sessions ?? []).filter((s) => s.projectId === projectId && s.checkout && s.checkout !== project?.root).map((s) => s.checkout))].map(
-            (path) => ({ label: baseOf(path.replaceAll("\\", "/")), run: () => app.setCheckout(path) }),
+            (path) => ({ label: checkoutName({ checkout: path }), run: () => app.setCheckout(path) }),
           ),
         ]
       : [];
@@ -364,7 +358,7 @@ function NoSessions() {
       <div class="actions">
         <Button
           variant="primary"
-          disabledReason={app.readOnly ? "Not available while read only" : undefined}
+          disabledReason={app.whyReadOnly}
           onClick={() => app.open({ kind: "newSession" })}
         >
           New session
@@ -507,7 +501,6 @@ function StatusBar() {
   const conflicts = typeof status === "object" ? status.changes.filter((c) => c.conflict).length : 0;
   const small = width === "narrow" || width === "phone";
   const wide = width === "wide" || width === "full";
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
     <footer class="statusbar">
       {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}

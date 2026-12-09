@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, TreeRow } from "../controls/index.ts";
+import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copy, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { closeTab, tabId } from "../app/layout.ts";
@@ -47,9 +47,9 @@ function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone
         onBlur={() => !error && void p.onDone()}
       />
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </div>
   );

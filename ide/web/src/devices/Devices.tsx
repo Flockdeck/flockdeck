@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
-import { Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
+import { Banner, Button, Dialog, Input, Placeholder, ErrorText } from "../controls/index.ts";
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
@@ -83,9 +83,9 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
     setBusy(false);
   };
   const failed = error && (
-    <div class="field-error" role="alert">
+    <ErrorText>
       {error}
-    </div>
+    </ErrorText>
   );
 
   if (asked.kind === "link" || asked.kind === "owner" || asked.kind === "verify") {

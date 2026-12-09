@@ -11,6 +11,7 @@ import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { terminal } from "../term/terminals.ts";
 import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { baseOf } from "../files/ops.ts";
 
 interface Row {
   kind: "File" | "Symbol" | "Session" | "Action" | "Text" | "Line";
@@ -190,7 +191,7 @@ export function CommandBox() {
     const sessionRows = (list: typeof sessions): Row[] =>
       list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));
     const fileRows = (list: string[]): Row[] =>
-      list.map((p) => ({ kind: "File", label: p.slice(p.lastIndexOf("/") + 1), detail: p.slice(0, Math.max(0, p.lastIndexOf("/"))), run: () => app.openFile(p) }));
+      list.map((p) => ({ kind: "File", label: baseOf(p), detail: p.slice(0, Math.max(0, p.lastIndexOf("/"))), run: () => app.openFile(p) }));
     const ordered = [...waiting(sessions), ...sessions.filter((s) => dot(s) !== "waiting")];
     if (query === "" && chip === "Everything") {
       const recent = app.state.layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [t.path] : []));

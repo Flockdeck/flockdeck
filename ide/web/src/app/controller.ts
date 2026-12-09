@@ -13,6 +13,8 @@ import {
   activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId,
   widthClass, type Layout, type Tab, type Width,
 } from "./layout.ts";
+import { plural, withDetail, readOnlyReason } from "./text.ts";
+import type { Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
 
@@ -96,11 +98,6 @@ export interface State {
 export type GitAction = "fetch" | "pull" | "push";
 
 const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), statusError: undefined, gitError: undefined, pushRejected: undefined });
-
-export interface Storage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
 
 export const memoryStorage = (): Storage => {
   const m = new Map<string, string>();
@@ -194,6 +191,11 @@ export class Controller {
   get readOnly(): boolean {
     const c = this.state.conn;
     return c.status !== "connected" || c.hello.role !== "owner";
+  }
+
+  /** Why a button that changes something is disabled, or nothing. */
+  get whyReadOnly(): string | undefined {
+    return this.readOnly ? readOnlyReason : undefined;
   }
 
   get watchOnly(): boolean {
@@ -467,7 +469,7 @@ export class Controller {
       if (what !== "fetch" && here()) this.store.set({ pushRejected: undefined });
     } catch (e) {
       const err = e as HostError;
-      const text = err.detail ? `${err.message}\n${err.detail}` : err.message;
+      const text = withDetail(err);
       if (!here()) this.say(err.message);
       else if (what === "push" && err.code === "conflict" && err.detail) {
         const risk = err.detail;
@@ -707,7 +709,7 @@ export class Controller {
         this.store.set({ dialog: { kind: "unsaved", keys, then: () => void this.attempt(then) } });
       };
       if (sessions.length + terminals.length === 0) return unsaved(remove);
-      const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
+      const count = (n: number, one: string) => (n ? plural(n, one) : "");
       const what = [count(sessions.length, "Claude session"), count(terminals.length, "shell")].filter(Boolean).join(" and ");
       const name = this.state.projects?.find((p) => p.id === id)?.name ?? "the project";
       this.store.set({

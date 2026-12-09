@@ -11,6 +11,8 @@ import { revertText, sideBySide, type Cell } from "./diff.ts";
 
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
+import { aheadBehind } from "../app/text.ts";
+import { baseOf } from "../files/ops.ts";
 
 export function ChangesTool() {
   const app = useApp();
@@ -47,7 +49,7 @@ export function ChangesTool() {
   const base = { projectId: app.project.id, checkout };
   const changes = status.changes;
   const checked = changes.filter((c) => !off.has(c.path));
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
 
   const unsaved = checked.filter((c) => {
     const b = app.buffers.get(fileKey({ ...base, path: c.path }));
@@ -72,8 +74,7 @@ export function ChangesTool() {
   };
 
   const branch = status.checkout.branch;
-  const { ahead, behind } = status.checkout;
-  const position = [ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
+  const position = aheadBehind(status.checkout);
 
   return (
     <>
@@ -82,7 +83,7 @@ export function ChangesTool() {
         <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
           <Card key={s.checkout}>
-            <b class="is-waiting">Overlap: {s.files.map((f) => f.split("/").pop()).join(", ")}</b>
+            <b class="is-waiting">Overlap: {s.files.map(baseOf).join(", ")}</b>
             <span>
               {s.sessions.length === 2 ? "Two" : s.sessions.length} sessions edited {s.files.length === 1 ? "it" : "them"} in {checkoutName(s)}.
             </span>
@@ -156,7 +157,7 @@ export function ChangesTool() {
                 aria-label={`Show diff of ${c.path}`}
                 onClick={() => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout })}
               >
-                {c.path.split("/").pop()}
+                {baseOf(c.path)}
               </button>
               <span class={c.conflict ? "list-line is-bad" : "list-line"}>
                 {c.conflict

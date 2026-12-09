@@ -2,7 +2,7 @@
 // "Merge confirm" tab.
 import { useState } from "preact/hooks";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder } from "../controls/index.ts";
+import { Button, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
@@ -28,7 +28,7 @@ function Checks({ checkout }: { checkout: string }) {
   const { projectId } = useAppState();
   const { value: checks, error, setError, again } = useChecks(checkout);
   const [shown, setShown] = useState<{ name: string; output: CheckOutput }>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const at = { projectId: projectId!, checkout };
 
   if (!checks) return error ? <div class="review-pad field-error">{error}</div> : <Loading text="Loading checks..." />;
@@ -72,7 +72,7 @@ function Checks({ checkout }: { checkout: string }) {
   return (
     <div class="review-pad">
       <h3 class="review-heading">Checks</h3>
-      {checks.problem && <div class="field-error">{checks.problem}</div>}
+      {checks.problem && <ErrorText>{checks.problem}</ErrorText>}
       {!checks.problem && checks.checks.length === 0 && <Placeholder>No checks for this project</Placeholder>}
       {checks.checks.map((c) => {
         const r = runOf(checks, c.name);
@@ -106,9 +106,9 @@ function Checks({ checkout }: { checkout: string }) {
       )}
       {checks.dirty && <span class="muted">There are uncommitted changes.</span>}
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
       {shown && (
         <>

@@ -11,6 +11,8 @@ import { attachToSession, end, rename, restart, resume, sessionMenu } from "./ac
 import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
 import { headLine } from "../usage/model.ts";
+import { day } from "../app/time.ts";
+import { readOnlyReason } from "../app/text.ts";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppState();
@@ -51,7 +53,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <Button
             small
             variant="link"
-            disabledReason={app.readOnly ? "Not available while read only" : s.state === "exited" ? "The session has exited" : undefined}
+            disabledReason={app.readOnly ? readOnlyReason : s.state === "exited" ? "The session has exited" : undefined}
             onClick={() => picker.current?.click()}
           >
             Attach image
@@ -75,7 +77,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
         // A session kept across a host restart has no process until restarted.
         <div class="centre">
           <span class="muted">This session is not running. The conversation is saved.</span>
-          <Button variant="primary" disabledReason={app.readOnly ? "Not available while read only" : undefined} onClick={() => restart(app, s)}>
+          <Button variant="primary" disabledReason={app.whyReadOnly} onClick={() => restart(app, s)}>
             Restart (resumes)
           </Button>
         </div>
@@ -83,7 +85,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
       {s.state === "exited" && (
         <Banner tone="error" title="Claude exited">
           <span>The conversation is saved. The running turn is lost.</span>
-          <Button small disabledReason={app.readOnly ? "Not available while read only" : undefined} onClick={() => restart(app, s)}>
+          <Button small disabledReason={app.whyReadOnly} onClick={() => restart(app, s)}>
             Resume
           </Button>
           <Button small onClick={() => app.close(tabId({ kind: "session", sessionId }))}>
@@ -109,7 +111,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
   const usage = stats?.find((x) => x.id === sessionId);
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const rows: [string, string][] = [
     ["State", stateLine(s)],
     ["Background work", s.background > 0 ? String(s.background) : "none"],
@@ -165,7 +167,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
               <tr key={c.conversationId}>
                 <td>{c.title}</td>
                 <td>{projects.find((p) => p.id === s.projectId)?.name}</td>
-                <td>{new Date(c.updatedAt).toLocaleDateString([], { day: "numeric", month: "short" })}</td>
+                <td>{day(new Date(c.updatedAt))}</td>
                 <td>
                   <Button small disabledReason={why} onClick={() => void resume(app, s.projectId, c.conversationId)}>
                     Resume

@@ -4,11 +4,12 @@
 import { useContext, useEffect, useState } from "preact/hooks";
 import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
-import { Button, Checkbox, Dialog } from "../controls/index.ts";
+import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
 import { grantReady, deviceName } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
+import { copy } from "../app/bits.tsx";
 
 export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
 
@@ -84,10 +85,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         <p class="devices-link">{link.url}</p>
         <Button
           onClick={() =>
-            void navigator.clipboard.writeText(link.url).then(
-              () => setLink({ ...link, copied: true }),
-              () => setError("The browser did not allow copying."),
-            )
+            void copy(link.url).then((ok) => (ok ? setLink({ ...link, copied: true }) : setError("The browser did not allow copying.")))
           }
         >
           {link.copied ? "Copied" : "Copy"}
@@ -153,9 +151,9 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         </>
       )}
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
       <p class="muted">
         Logged with time and device. Revoke any time in Devices. A full device can already open a shell on {app.machine}, so this guards against

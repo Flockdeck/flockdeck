@@ -6,6 +6,7 @@ import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.t
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, versionLine } from "./model.ts";
+import { versionName, readOnlyReason } from "../app/text.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
 
@@ -35,7 +36,7 @@ export function Updates() {
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";
-  const readOnly = app.readOnly ? "Not available while read only" : busy ? "Wait for the step under way" : undefined;
+  const readOnly = app.readOnly ? readOnlyReason : busy ? "Wait for the step under way" : undefined;
   const chosen = version || status.latest || "";
   const go = (whenIdle: boolean) => {
     const a = asking!;
@@ -83,7 +84,7 @@ export function Updates() {
           <select class="input" aria-label="Install a version" value={chosen} onInput={(e) => setVersion(e.currentTarget.value)}>
             {status.versions.map((v) => (
               <option key={v} value={v}>
-                {v.replace("ide-v", "")}
+                {versionName(v)}
               </option>
             ))}
           </select>

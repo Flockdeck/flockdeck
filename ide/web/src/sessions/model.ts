@@ -1,5 +1,7 @@
 // What a session list says about sessions.
 import type { Session, SessionStats } from "../../../proto/ts/proto.ts";
+import { plural } from "../app/text.ts";
+import { clock } from "../app/time.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
 
@@ -9,7 +11,7 @@ export function dot(s: Session): Dot {
   return s.state;
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const time = (iso: string) => clock(new Date(iso));
 
 const kinds = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper" };
 
@@ -37,7 +39,7 @@ export type Stats = SessionStats;
 
 export function processLine(s: Stats): string {
   const cpu = s.cpuPercent === undefined ? "" : `CPU ${Math.round(s.cpuPercent)}%, `;
-  return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${s.processes} ${s.processes === 1 ? "process" : "processes"}`;
+  return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${plural(s.processes, "process", "processes")}`;
 }
 
 export const checkoutName = (s: Pick<Session, "checkout">) => s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
@@ -85,3 +87,16 @@ export function imageError(file: { name: string; type: string; size: number }, l
   if (imageTypes.includes(file.type) && file.size <= limit) return undefined;
   return `${file.name}: only PNG, JPEG, GIF and WebP up to ${limit >> 20} MB`;
 }
+
+export const models = [
+  { value: "", label: "Claude's own default" },
+  { value: "opus", label: "opus" },
+  { value: "sonnet", label: "sonnet" },
+  { value: "haiku", label: "haiku" },
+];
+
+/** The models to choose from, with the one already set even if it is not listed. */
+export const modelOptions = (current = "") => (models.some((m) => m.value === current) ? models : [...models, { value: current, label: current }]);
+
+/** How to install Claude Code. */
+export const setupURL = "https://code.claude.com/docs/en/setup";

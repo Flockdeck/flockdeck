@@ -1,18 +1,13 @@
 // The form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentRole, SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { Banner, Button, Input, Segmented, Select, TextArea } from "../../controls/index.ts";
+import { Banner, Button, Input, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, imageTypes } from "../model.ts";
+import { branchError, imageTypes, models, setupURL } from "../model.ts";
+import { readOnlyReason } from "../../app/text.ts";
 
-export const models = [
-  { value: "", label: "Claude's own default" },
-  { value: "opus", label: "opus" },
-  { value: "sonnet", label: "sonnet" },
-  { value: "haiku", label: "haiku" },
-];
 const modes = [
   { value: "", label: "Your setting" },
   { value: "default", label: "default" },
@@ -89,7 +84,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, worktree, branch, images]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
-  const why = app.readOnly ? "Not available while read only" : bad;
+  const why = app.readOnly ? readOnlyReason : bad;
 
   const start = async () => {
     if (why || starting) return;
@@ -141,7 +136,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
           )}
           {showOutput && <pre class="output">{failure.detail}</pre>}
           {failure.code === "claude" && (
-            <a class="link" href="https://docs.claude.com/en/docs/claude-code/setup" target="_blank" rel="noreferrer">
+            <a class="link" href={setupURL} target="_blank" rel="noreferrer">
               How to install and sign in
             </a>
           )}
@@ -206,7 +201,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
           }}
         />
       </div>
-      {imageProblem && <span class="field-error">{imageProblem}</span>}
+      {imageProblem && <ErrorText as="span">{imageProblem}</ErrorText>}
       {command && (
         <div class="field">
           <span class="field-label">Runs</span>
@@ -214,9 +209,9 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </div>
       )}
       <div class="actions">
-        <button type="submit" class="btn btn-primary" disabled={starting || why !== undefined}>
-          {starting ? "Starting..." : "Start session"}
-        </button>
+        <Button submit variant="primary" disabled={why !== undefined} busyLabel={starting ? "Starting..." : undefined}>
+          Start session
+        </Button>
         <Button onClick={() => app.open({ kind: "team" })}>Start a team instead</Button>
         {why && <span class="muted">{why}</span>}
       </div>

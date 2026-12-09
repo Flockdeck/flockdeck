@@ -4,7 +4,7 @@
 import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Dialog, Input, Placeholder, Select, Switch } from "../controls/index.ts";
+import { Banner, Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { Devices } from "../devices/Devices.tsx";
 import { Row } from "./Row.tsx";
@@ -55,7 +55,7 @@ export function Remote() {
   if (!state) {
     return failed ? (
       <>
-        <p class="field-error">{failed}</p>
+        <ErrorText as="p">{failed}</ErrorText>
         <Button onClick={load}>Retry</Button>
       </>
     ) : (
@@ -88,7 +88,7 @@ export function Remote() {
             ? "Connected to the relay."
             : `Not connected to the relay${state.error ? `: ${state.error}` : "."}`}
       </p>
-      {!state.enabled && !state.verify && state.error && <p class="field-error">{state.error}</p>}
+      {!state.enabled && !state.verify && state.error && <ErrorText as="p">{state.error}</ErrorText>}
       {state.imported && <p class="muted">{importedNotice}</p>}
       {state.verify && (
         <div class="settings-rows">
@@ -152,7 +152,7 @@ export function Remote() {
       <h3>Account</h3>
       {state.accountError && (
         <>
-          <p class="field-error">{state.accountError}</p>
+          <ErrorText as="p">{state.accountError}</ErrorText>
           <Button onClick={load}>Retry</Button>
         </>
       )}

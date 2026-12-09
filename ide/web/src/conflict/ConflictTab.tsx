@@ -11,6 +11,7 @@ import { CodeEditor } from "../editor/CodeEditor.tsx";
 import { fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, keep } from "./model.ts";
 import "./conflict.css";
+import { baseOf } from "../files/ops.ts";
 
 export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
   const app = useApp();
@@ -22,7 +23,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const [at, setAt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const params = { projectId: projectId!, checkout: tab.checkout };
 
   const askConflicts = useLatest();
@@ -124,7 +125,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     <div class="file-tab">
       <Banner tone="error" title="Merge conflict">
         <span>
-          {tab.path.split("/").pop()} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}.` : " No markers are left."}
+          {baseOf(tab.path)} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}.` : " No markers are left."}
         </span>
         {found.length > 1 && (
           <>

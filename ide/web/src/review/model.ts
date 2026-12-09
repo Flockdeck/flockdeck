@@ -1,4 +1,5 @@
 import type { CheckRun, ChecksState, MergeState } from "../../../proto/ts/proto.ts";
+import { diffPieces } from "../changes/diff.ts";
 
 export type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -39,30 +40,16 @@ export interface DiffFile {
 export function branchFiles(diff: string): DiffFile[] {
   const files: DiffFile[] = [];
   let file: DiffFile | undefined;
-  let old = 0;
-  let now = 0;
-  let inHunk = false;
-  for (const line of diff.split("\n")) {
-    const head = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
-    if (line.startsWith("diff --git ")) {
-      inHunk = false;
-      file = { path: line.slice(line.lastIndexOf(" b/") + 3), lines: [] };
+  for (const p of diffPieces(diff)) {
+    if (p.kind === "file") {
+      if (!p.line.startsWith("diff --git ")) continue;
+      file = { path: p.line.slice(p.line.lastIndexOf(" b/") + 3), lines: [] };
       files.push(file);
-    } else if (head) {
+    } else if (p.kind === "hunk") {
       if (!file) files.push((file = { path: "", lines: [] }));
       if (file.lines.length > 0) file.lines.push(null);
-      inHunk = true;
-      old = Number(head[1]);
-      now = Number(head[2]);
-    } else if (!inHunk) {
-      continue;
-    } else if (line.startsWith("+")) {
-      file!.lines.push({ line: now++, sign: "+", text: line.slice(1) });
-    } else if (line.startsWith("-")) {
-      file!.lines.push({ line: old++, sign: "-", text: line.slice(1) });
-    } else if (line.startsWith(" ")) {
-      old++;
-      file!.lines.push({ line: now++, sign: " ", text: line.slice(1) });
+    } else {
+      file!.lines.push({ line: p.kind === "-" ? p.old : p.now, sign: p.kind, text: p.text });
     }
   }
   return files;

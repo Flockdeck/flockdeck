@@ -11,8 +11,9 @@ import { NotificationSettings } from "../../notify/Notifications.tsx";
 import { StateDot } from "../../app/bits.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
 import "./more.css";
+import { day } from "../../app/time.ts";
 
-const seen = (at: string | undefined) => (at ? new Date(at).toLocaleDateString([], { day: "numeric", month: "short" }) : "never");
+const seen = (at: string | undefined) => (at ? day(new Date(at)) : "never");
 
 const describe = (d: Device, self: string | undefined) =>
   [d.id === self ? "this device" : "", d.pending ? "not verified" : d.role, d.pending ? "" : d.connected ? "now" : seen(d.lastSeen)]

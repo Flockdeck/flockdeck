@@ -1,11 +1,12 @@
 // Claude and API keys.
 import { useEffect, useId, useState } from "preact/hooks";
 import type { ClaudeStatus, Key, Project } from "../../../../proto/ts/proto.ts";
-import { Button, Dialog, Input, Placeholder, Select, Switch } from "../../controls/index.ts";
+import { Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Row } from "../Row.tsx";
-import { models } from "../../sessions/new/NewSession.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
+import { modelOptions, setupURL } from "../../sessions/model.ts";
+import { signInCommand } from "../../app/controller.ts";
 
 function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void }) {
   const app = useApp();
@@ -56,9 +57,9 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
       />
       <span class="muted">Stored on {app.machine}. It is not shown again.</span>
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </Dialog>
   );
@@ -71,7 +72,7 @@ export function ClaudeSettings() {
   const [keys, setKeys] = useState<Key[]>();
   const [adding, setAdding] = useState<{ replace?: Key }>();
   const [error, setError] = useState<string>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const project = projects.find((x) => x.id === projectId);
 
   useEffect(() => {
@@ -125,7 +126,7 @@ export function ClaudeSettings() {
           <Select
             label={`${project.name} model`}
             value={project.model ?? ""}
-            options={models.some((m) => m.value === (project.model ?? "")) ? models : [...models, { value: project.model!, label: project.model! }]}
+            options={modelOptions(project.model)}
             onInput={(m) => void setModel(m)}
             disabled={app.readOnly}
           />
@@ -142,7 +143,7 @@ export function ClaudeSettings() {
         label={`Claude Code on ${app.machine}`}
         help={
           status?.installed && (
-            <Button variant="link" disabledReason={why} onClick={() => void run("claude auth login")}>
+            <Button variant="link" disabledReason={why} onClick={() => void run(signInCommand)}>
               {status.signedIn === false ? "Sign in" : "Sign in again"}
             </Button>
           )
@@ -151,7 +152,7 @@ export function ClaudeSettings() {
         {status?.installed && <span class={"dot dot-" + (status.signedIn === false ? "failed" : "finished")} aria-hidden="true" />}
         <span>{status ? statusText(status) : "checking..."}</span>
         {status && !status.installed && (
-          <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer">
+          <a href={setupURL} target="_blank" rel="noreferrer">
             Install Claude Code
           </a>
         )}
@@ -203,9 +204,9 @@ export function ClaudeSettings() {
       </div>
       <span class="muted">A key set here overrides a subscription sign-in. Keys are never shown again after saving.</span>
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
       {adding && (
         <KeyDialog

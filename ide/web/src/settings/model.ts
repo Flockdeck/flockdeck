@@ -1,6 +1,7 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
 import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+import { plural, versionName } from "../app/text.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
@@ -100,22 +101,20 @@ export function rebind(changed: Bindings, id: Shortcut, combo: string): Record<s
 export function accountRows(s: RemoteState): [string, string][] {
   const a = s.account;
   if (!a) return [];
-  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return [
     ["Account", a.email ?? ""],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
     ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
-    ["Linked", `${count(a.desktops, "computer")}, ${count(a.devices, "browser")}`],
+    ["Linked", `${plural(a.desktops, "computer")}, ${plural(a.devices, "browser")}`],
   ];
 }
 
-const plain = (v: string) => v.replace(/^ide-v/, "");
 const sessions = (n: number) => (n === 1 ? "1 session is" : `${n} sessions are`);
 
 export function versionLine(s: UpdateStatus): string {
-  const current = plain(s.current);
-  if (s.staged && s.staged !== s.current) return `${current}, ${plain(s.staged)} goes in at the next restart`;
-  if (s.available && s.latest) return `${current}, ${plain(s.latest)} available`;
+  const current = versionName(s.current);
+  if (s.staged && s.staged !== s.current) return `${current}, ${versionName(s.staged)} goes in at the next restart`;
+  if (s.available && s.latest) return `${current}, ${versionName(s.latest)} available`;
   if (!s.checkedAt) return current;
   return s.latest ? `${current}, latest` : `${current}, no releases yet`;
 }
@@ -130,7 +129,7 @@ export function busyCounts(list: readonly Pick<Session, "state">[]): Busy {
 
 /** The restart dialog's title. It names Flockdeck, so it does not read as restarting the computer. */
 export const restartTitle = (machine: string, version?: string) =>
-  version ? `Update Flockdeck on ${machine} to ${plain(version)} and restart?` : `Restart Flockdeck on ${machine}?`;
+  version ? `Update Flockdeck on ${machine} to ${versionName(version)} and restart?` : `Restart Flockdeck on ${machine}?`;
 
 export function restartText(b: Busy): string {
   if (b.open === 0) return "No session is open.";

@@ -3,14 +3,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
-import { Button } from "../../controls/index.ts";
+import { Button, ErrorText } from "../../controls/index.ts";
 import "./cards.css";
 import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
+import { clock } from "../../app/time.ts";
 
 // How long the answer buttons are held after the cards move.
 const holdMs = 800;
 
-const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const now = () => clock(new Date(), true);
 
 export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void }) {
   const app = useApp();
@@ -163,9 +164,9 @@ function RequestCard(p: { moved: boolean; first: boolean; request: PendingReques
         </>
       )}
       {error && (
-        <p class="field-error" role="alert">
+        <ErrorText as="p">
           {error}
-        </p>
+        </ErrorText>
       )}
     </section>
   );

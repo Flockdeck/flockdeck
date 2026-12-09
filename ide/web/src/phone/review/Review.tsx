@@ -12,6 +12,8 @@ import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
 import { stateText } from "../../trees/model.ts";
 import { checksLine } from "./checksLine.ts";
+import { aheadBehind, readOnlyReason } from "../../app/text.ts";
+import { baseOf } from "../../files/ops.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
@@ -113,10 +115,10 @@ function Changes(p: { onOpen: (path: string) => void }) {
 
   if (!s) return null;
   const checked = s.changes.filter((c) => !unchecked.has(c.path));
-  const { ahead, behind, branch } = s.checkout;
-  const position = [ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
+  const { branch } = s.checkout;
+  const position = aheadBehind(s.checkout);
   const busy = (what: typeof gitBusy, label: string) => (gitBusy === what ? label : undefined);
-  const other = (what: typeof gitBusy) => (app.readOnly ? "Not available while read only" : gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined);
+  const other = (what: typeof gitBusy) => (app.readOnly ? readOnlyReason : gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined);
 
   const toggle = (path: string, on: boolean) => {
     const next = new Set(unchecked);
@@ -147,7 +149,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
               {!app.watchOnly && <Checkbox label={c.path} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
               <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
                 <span class="phone-change-name">
-                  <b>{c.path.split("/").pop()}</b>
+                  <b>{baseOf(c.path)}</b>
                   <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : lines && counts(lines))}</span>
                 </span>
               </button>
@@ -176,7 +178,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
           <b role="alert">Push rejected</b>
           <pre class="output">{pushRejected}</pre>
           <Button
-            disabledReason={app.readOnly ? "Not available while read only" : undefined}
+            disabledReason={app.whyReadOnly}
             busyLabel={gitBusy === "pull" ? "Pulling..." : gitBusy === "push" ? "Pushing..." : undefined}
             onClick={() => void app.pullThenPush()}
           >

@@ -34,7 +34,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   const app = useApp();
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
-  const disabledReason = app.readOnly ? "Not available while read only" : undefined;
+  const disabledReason = app.whyReadOnly;
   return (
     <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
@@ -142,7 +142,7 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   return (
     <Button
       small
-      disabledReason={app.readOnly ? "Not available while read only" : undefined}
+      disabledReason={app.whyReadOnly}
       onClick={() => void app.attempt(async () => saveToBrowser(baseOf(tab.path), await download(app.transport, app.fileRef(tab))))}
     >
       Download

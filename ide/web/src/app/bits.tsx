@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
 import { useApp, useAppState, useDelayed } from "./ctx.ts";
+import { arrowFocus } from "./arrows.ts";
 
 export function Loading(p: { text: string }) {
   return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
@@ -60,9 +61,7 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   }, []);
   const onKeyDown = (e: KeyboardEvent) => {
     const items = [...box.current!.querySelectorAll<HTMLElement>("button:enabled")];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "ArrowDown") items[(i + 1) % items.length]?.focus();
-    else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]?.focus();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowFocus(e.key, items, document.activeElement, true);
     else if (e.key === "Escape" || e.key === "Tab") onClose();
     else return;
     e.preventDefault();

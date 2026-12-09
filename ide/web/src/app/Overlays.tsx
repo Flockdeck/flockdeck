@@ -3,7 +3,7 @@ import { Fragment } from "preact";
 import { bindingOf, comboLabel, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
-import { Button, Dialog, Input } from "../controls/index.ts";
+import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { copy } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
@@ -67,9 +67,9 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
       )}
       {d.note && <div class="confirm-text muted">{d.note}</div>}
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </Dialog>
   );
@@ -139,7 +139,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
           <Button
             variant="primary"
             busyLabel={busy ? "Saving..." : undefined}
-            disabledReason={app.readOnly ? "Not available while read only" : undefined}
+            disabledReason={app.whyReadOnly}
             onClick={() => void save()}
           >
             Save
@@ -155,9 +155,9 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
     >
       <div>Your changes to {names} are not saved.</div>
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </Dialog>
   );

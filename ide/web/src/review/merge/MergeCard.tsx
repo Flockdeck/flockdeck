@@ -2,11 +2,12 @@
 // says whether the branch may be merged, and merges only the commits shown.
 import { useContext, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import { Button, Card, Placeholder } from "../../controls/index.ts";
+import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
 import "../review.css";
+import { readOnlyReason } from "../../app/text.ts";
 
 const short = (commit: string) => commit.slice(0, 7);
 
@@ -20,7 +21,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
 
   // Merging is the Owner's.
   if (app.watchOnly) return null;
-  if (!merge) return error ? <div class="field-error">{error}</div> : <Placeholder>Loading...</Placeholder>;
+  if (!merge) return error ? <ErrorText>{error}</ErrorText> : <Placeholder>Loading...</Placeholder>;
   if (selfMerge(merge)) return null;
   const warning = conflictWarning(merge);
 
@@ -74,18 +75,18 @@ export function MergeCard({ checkout }: { checkout: string }) {
         )}
         {merge.blocked && <span>Blocked: {merge.blocked}</span>}
         {warning && (
-          <span class="field-error" role="alert">
+          <ErrorText as="span">
             {warning}
-          </span>
+          </ErrorText>
         )}
         {done && <span role="status">{done}</span>}
         {error && (
-          <span class="field-error" role="alert">
+          <ErrorText as="span">
             {error}
-          </span>
+          </ErrorText>
         )}
         <div class="actions">
-          <Button variant="primary" disabledReason={app.readOnly ? "Not available while read only" : merge.blocked} onClick={confirm}>
+          <Button variant="primary" disabledReason={app.readOnly ? readOnlyReason : merge.blocked} onClick={confirm}>
             Approve merge
           </Button>
         </div>
