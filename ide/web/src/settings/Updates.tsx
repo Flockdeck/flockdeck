@@ -118,7 +118,7 @@ export function Updates() {
                 window.close();
                 // A browser ignores this for a tab the page did not open. If it
                 // closed, this never runs.
-                setTimeout(() => app.store.set({ toast: { title: "Flockdeck", text: "Close this tab yourself. Sessions keep running." } }), 300);
+                setTimeout(() => app.say("Close this tab yourself. Sessions keep running."), 300);
               }}
             >
               Close window, keep sessions running

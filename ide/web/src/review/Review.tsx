@@ -9,6 +9,8 @@ import { MergeCard } from "./merge/MergeCard.tsx";
 import { branchFiles, checkCounts, runOf, selfMerge, status } from "./model.ts";
 import { useChecks, useMerge } from "./use.ts";
 import "./review.css";
+import { useContext } from "preact/hooks";
+import { RemoteContext } from "../devices/Remote.tsx";
 
 export function ReviewTool() {
   const app = useApp();
@@ -168,6 +170,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
 }
 
 export function MergeTab({ checkout }: { checkout: string }) {
+  const remote = useContext(RemoteContext);
   const app = useApp();
   const { value: merge, error } = useMerge(checkout);
   const { value: checks } = useChecks(checkout);
@@ -189,7 +192,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
         <dt>Checks</dt>
         <dd>{checks ? checkCounts(checks) : "..."}</dd>
         <dt>Confirmed by</dt>
-        <dd>you, at {import.meta.env?.VITE_RELAY ? "this device" : "this computer"}</dd>
+        <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>
       <p class="muted">You are asked again at the moment of merging, with the exact commit shown.</p>
     </div>

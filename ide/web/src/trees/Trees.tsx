@@ -3,7 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { Overlap, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
 import { shared, sharedText, sharedTitle, stateText } from "./model.ts";
 
@@ -16,12 +16,15 @@ export function Trees() {
   const [error, setError] = useState<string>();
   const why = app.readOnly ? "Not available while read only" : undefined;
 
+  const askList = useLatest();
   const read = async () => {
     if (!projectId || app.watchOnly) return;
+    const wanted = askList();
     try {
-      setList(await app.transport.call("vcs.worktrees.list", { projectId }));
+      const found = await app.transport.call("vcs.worktrees.list", { projectId });
+      if (wanted()) setList(found);
     } catch (e) {
-      setError((e as Error).message);
+      if (wanted()) setError((e as Error).message);
     }
   };
   useEffect(() => {

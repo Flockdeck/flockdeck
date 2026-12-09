@@ -149,7 +149,7 @@ export class Controller {
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("host.notice", (n) => {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
-        else if (n.kind === "updateReady") this.store.set({ toast: { title: "Flockdeck", text: n.message } });
+        else if (n.kind === "updateReady") this.say(n.message);
       }),
       transport.on("settings.changed", (s) => this.#hostSettings(s)),
       transport.on("session.changed", (s) => this.#session(s)),
@@ -240,7 +240,7 @@ export class Controller {
     await this.attempt(async () => {
       const { projects, imported, cutover } = await this.transport.call("projects.list", {});
       this.store.set({ cutover: cutover === true });
-      if (imported) this.store.set({ toast: { title: "Flockdeck", text: importedProjectsText(imported) } });
+      if (imported) this.say(importedProjectsText(imported));
       const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
@@ -434,7 +434,7 @@ export class Controller {
     // The change was made over the defaults on screen, not over the host's.
     if (!this.#settingsRead) {
       await this.#readSettings();
-      if (this.#settingsRead) this.store.set({ toast: { title: "Flockdeck", text: "The settings have been read now. Make the change again." } });
+      if (this.#settingsRead) this.say("The settings have been read now. Make the change again.");
       return false;
     }
     const before = this.state.settings;
@@ -468,7 +468,7 @@ export class Controller {
     } catch (e) {
       const err = e as HostError;
       const text = err.detail ? `${err.message}\n${err.detail}` : err.message;
-      if (!here()) this.store.set({ toast: { title: "Flockdeck", text: err.message } });
+      if (!here()) this.say(err.message);
       else if (what === "push" && err.code === "conflict" && err.detail) {
         const risk = err.detail;
         this.store.set({
@@ -528,7 +528,7 @@ export class Controller {
   #failed(what: string, e: unknown): void {
     const err = e as HostError;
     if (err.code === "unavailable" && this.state.conn.status !== "connected") return; // the dialog says so
-    this.store.set({ toast: { title: "Flockdeck", text: `${what}: ${err.message}` } });
+    this.say(`${what}: ${err.message}`);
   }
 
   /** Runs an action and says why it failed. Returns whether it succeeded. */
@@ -543,7 +543,7 @@ export class Controller {
         err.code === "forbidden" ? "This device can only watch"
         : err.code === "internal" ? `Something went wrong on ${this.machine}${err.detail ? ` (${err.detail})` : ""}`
         : err.message;
-      this.store.set({ toast: { title: "Flockdeck", text } });
+      this.say(text);
       return false;
     }
   }
@@ -580,7 +580,7 @@ export class Controller {
   openSession(sessionId: string): void {
     const s = this.state.sessions?.find((x) => x.id === sessionId);
     if (s && this.state.projects && !this.state.projects.some((p) => p.id === s.projectId)) {
-      this.store.set({ toast: { title: "Flockdeck", text: `Open the project folder again to reach ${s.name}.` } });
+      this.say(`Open the project folder again to reach ${s.name}.`);
       return;
     }
     const tab: Tab = { kind: "session", sessionId };
@@ -725,6 +725,11 @@ export class Controller {
   }
 
   /* Tool window, dock and overlays */
+
+  /** A notice from the app itself. */
+  say(text: string): void {
+    this.store.set({ toast: { title: "Flockdeck", text } });
+  }
 
   /** Closes this dialog, and not one that has since taken its place. */
   closeDialog(dialog: State["dialog"]): void {

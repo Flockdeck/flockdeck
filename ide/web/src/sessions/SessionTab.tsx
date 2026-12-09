@@ -1,4 +1,5 @@
 // A session tab (the real CLI, with a header above it) and Session info.
+import { Fragment } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Session } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
@@ -123,10 +124,10 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
       <h2 class="page-title">{s.name}</h2>
       <dl class="facts facts-ruled">
         {rows.map(([k, v]) => (
-          <>
+          <Fragment key={k}>
             <dt>{k}</dt>
             <dd>{v}</dd>
-          </>
+          </Fragment>
         ))}
       </dl>
       <div class="actions">

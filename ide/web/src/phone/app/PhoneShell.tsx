@@ -131,26 +131,20 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
         <PhoneTerminal key={open.id} session={open} />
       </>
     );
-  // Files keeps the search field above the file; typing in it searches.
-  else if (file)
+  // Files keeps the search field above the file, and typing in it searches. It
+  // is the same Search either way, so the field keeps the focus.
+  else if (file || tab === "files")
     body = (
-      <>
-        <div class="phone-file-search">
-          <input
-            class="input"
-            type="search"
-            aria-label="Search files and text"
-            placeholder="Search files and text"
-            onInput={(e) => (setQuery(e.currentTarget.value), nav.set({ screen: undefined }))}
-          />
-        </div>
-        <File key={file.path} path={file.path} line={file.line} />
-      </>
+      <Search
+        query={query}
+        onQuery={(q) => (setQuery(q), file && nav.set({ screen: undefined }))}
+        onOpen={openFile}
+        file={file && <File key={file.path} path={file.path} line={file.line} />}
+      />
     );
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;
-  else if (tab === "files") body = <Search query={query} onQuery={setQuery} onOpen={openFile} />;
   else body = <More onFullIde={onFullIde} />;
 
   // Sessions is headed by the machine, Review by the folder it shows.

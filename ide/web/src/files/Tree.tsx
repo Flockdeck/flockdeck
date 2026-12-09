@@ -70,23 +70,32 @@ export function FileTree() {
   const project = app.project;
   const root = `${projectId}\n${checkout}`;
 
-  useEffect(() => {
-    setDirs({});
-    setOpen(new Set([""]));
-    setEdit(undefined);
-  }, [root]);
-
+  const shown = useRef<string | undefined>(undefined);
   const load = (dir: string) => {
     if (!projectId) return;
     app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
       (r) => {
+        if (shown.current !== root) return;
         setDirs((d) => ({ ...d, [dir]: r.entries }));
-        if ((r as { truncated?: boolean }).truncated) setTruncated((t) => new Set(t).add(dir));
+        setTruncated((t) => {
+          const next = new Set(t);
+          if (r.truncated) next.add(dir);
+          else next.delete(dir);
+          return next;
+        });
       },
-      (e: Error) => setDirs((d) => ({ ...d, [dir]: { error: e.message } })),
+      (e: Error) => shown.current === root && setDirs((d) => ({ ...d, [dir]: { error: e.message } })),
     );
   };
-  useEffect(() => open.forEach(load), [root, treeTick]);
+  useEffect(() => {
+    if (shown.current === root) return open.forEach(load);
+    shown.current = root;
+    setDirs({});
+    setOpen(new Set([""]));
+    setTruncated(new Set());
+    setEdit(undefined);
+    load("");
+  }, [root, treeTick]);
 
   if (!project) return <ToolHeader title="Files" />;
 
@@ -197,7 +206,7 @@ export function FileTree() {
         ? [
             { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
-            { label: "Copy path", run: () => void copy(path), separated: true },
+            { label: "Copy path", run: () => void copy(path).then((ok) => ok || app.say("The path could not be copied")), separated: true },
           ]
         : []),
       ...(!remote && entry

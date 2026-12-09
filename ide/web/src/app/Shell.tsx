@@ -1,4 +1,5 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
+import { Fragment } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
@@ -110,7 +111,6 @@ function Toolbar() {
       return { label: p.name, hint, run: () => app.switchProject(p.id) };
     }),
     { label: "Open folder...", run: () => app.open({ kind: "projects" }), separated: true },
-    { label: "All projects", run: () => app.open({ kind: "projects" }) },
     { label: "Team and roles...", run: () => app.open({ kind: "team" }) },
     { label: "Claude and API keys...", run: () => app.openSettings("claude") },
   ];
@@ -410,7 +410,7 @@ function EditorArea() {
   return (
     <main class="groups" ref={area}>
       {shown.groups.map((g, i) => (
-        <>
+        <Fragment key={i}>
           {i > 0 && (
             <Splitter
               axis="x"
@@ -443,7 +443,7 @@ function EditorArea() {
             )}
             <div class="group-body">{body(g)}</div>
           </section>
-        </>
+        </Fragment>
       ))}
     </main>
   );

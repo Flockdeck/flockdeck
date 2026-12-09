@@ -1,4 +1,5 @@
 // Dialogs, the notification and the disconnected dialog.
+import { Fragment } from "preact";
 import { bindingOf, comboLabel, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
@@ -186,10 +187,10 @@ export function Dialogs() {
       </Button>
       <dl class="facts">
         {shortcuts(settings.shortcuts, isMac()).map(([k, v]) => (
-          <>
+          <Fragment key={k}>
             <dt>{k}</dt>
             <dd>{v}</dd>
-          </>
+          </Fragment>
         ))}
       </dl>
     </Dialog>

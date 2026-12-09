@@ -34,12 +34,13 @@ interface Inner extends Held {
   dispose(): void;
 }
 
-const decorations: ISearchOptions["decorations"] = {
+// Read at each search, as the accent is a setting. --bl holds the chosen one.
+const decorations = (accent: string): ISearchOptions["decorations"] => ({
   matchBackground: "#33405f",
-  activeMatchBackground: "#5b83ff",
-  matchOverviewRuler: "#5b83ff",
+  activeMatchBackground: accent,
+  matchOverviewRuler: accent,
   activeMatchColorOverviewRuler: "#ffffff",
-};
+});
 
 function options({ terminal: t }: Settings) {
   return {
@@ -200,8 +201,9 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       sendSize();
     },
     find(query, back) {
-      if (back) search.findPrevious(query, { decorations });
-      else search.findNext(query, { decorations });
+      const found = { decorations: decorations(token("--bl")) };
+      if (back) search.findPrevious(query, found);
+      else search.findNext(query, found);
     },
     onMatches(listener) {
       const d = search.onDidChangeResults((r) => listener(r.resultIndex, r.resultCount));

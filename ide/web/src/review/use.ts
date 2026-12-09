@@ -1,19 +1,23 @@
 // What the review views read. Each reads it again after a check or a commit.
 import { useEffect, useState } from "preact/hooks";
 import type { ChecksState, MergeState } from "../../../proto/ts/proto.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 
 function useReading<T>(checkout: string, skip: boolean, read: (at: { projectId: string; checkout: string }) => Promise<T>) {
   const app = useApp();
   const { projectId, conn, status } = useAppState();
   const [value, setValue] = useState<T>();
   const [error, setError] = useState<string>();
+  const ask = useLatest();
   const again = async () => {
+    const wanted = ask();
     try {
-      setValue(await read({ projectId: projectId!, checkout }));
+      const found = await read({ projectId: projectId!, checkout });
+      if (!wanted()) return;
+      setValue(() => found);
       setError(undefined);
     } catch (e) {
-      setError((e as Error).message);
+      if (wanted()) setError((e as Error).message);
     }
   };
   useEffect(() => {

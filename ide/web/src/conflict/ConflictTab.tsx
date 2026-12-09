@@ -4,7 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { ConflictFile } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/CodeEditor.tsx";
@@ -25,11 +25,13 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const why = app.readOnly ? "Not available while read only" : undefined;
   const params = { projectId: projectId!, checkout: tab.checkout };
 
+  const askConflicts = useLatest();
   useEffect(() => {
     if (conn.status !== "connected") return;
+    const wanted = askConflicts();
     app.transport.call("vcs.conflicts", params).then(
-      (r) => setFile(r.files.find((f) => f.path === tab.path) ?? "none"),
-      (e: Error) => setError(e.message),
+      (r) => wanted() && setFile(r.files.find((f) => f.path === tab.path) ?? "none"),
+      (e: Error) => wanted() && setError(e.message),
     );
     void app.buffers.open(ref);
     // Read again with git status: an aborted merge leaves nothing to resolve.

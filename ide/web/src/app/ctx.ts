@@ -1,6 +1,7 @@
 import { createContext } from "preact";
-import { useContext, useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useMemo, useState } from "preact/hooks";
 import type { Controller, State } from "./controller.ts";
+import { latest } from "./latest.ts";
 import { useStore } from "./store.ts";
 
 export const App = createContext<Controller>(null as unknown as Controller);
@@ -15,6 +16,13 @@ export function useDelayed(ms = 300): boolean {
     return () => clearTimeout(t);
   }, [ms]);
   return late;
+}
+
+/** Drops the late replies of a view's requests: see latest(). */
+export function useLatest(): () => () => boolean {
+  const requests = useMemo(latest, []);
+  useEffect(() => requests.end, [requests]);
+  return requests.ask;
 }
 
 export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);

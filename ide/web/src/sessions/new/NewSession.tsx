@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentRole, SessionStartParams } from "../../../../proto/ts/proto.ts";
 import { Banner, Button, Input, Segmented, Select, TextArea } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
-import { closeTab, openTab } from "../../app/layout.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
 import { branchError, imageTypes } from "../model.ts";
@@ -87,7 +86,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, name, prompt, model, roleId, mode, worktree, branch, images]);
+  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, worktree, branch, images]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.readOnly ? "Not available while read only" : bad;
@@ -99,8 +98,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
     try {
       const s = await app.transport.call("sessions.start", params());
       await app.loadSessions();
-      const layout = closeTab(app.state.layout, "newSession");
-      app.setLayout(openTab(layout, { kind: "session", sessionId: s.id }));
+      app.close("newSession");
+      app.open({ kind: "session", sessionId: s.id });
     } catch (e) {
       const err = e as HostError;
       // A failed launch keeps the worktree; its output names it.
@@ -109,7 +108,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
     }
   };
 
-  const attach = async (files: FileList) => {
+  const attach = async (files: File[]) => {
     setImageProblem(undefined);
     for (const f of files) {
       try {
@@ -200,7 +199,10 @@ export function NewSession(p: { checkout?: string | undefined }) {
           multiple
           accept={imageTypes.join(",")}
           onChange={(e) => {
-            if (e.currentTarget.files) void attach(e.currentTarget.files);
+            // Copied before the field is cleared, so the same file can be picked again.
+            const picked = [...(e.currentTarget.files ?? [])];
+            e.currentTarget.value = "";
+            void attach(picked);
           }}
         />
       </div>

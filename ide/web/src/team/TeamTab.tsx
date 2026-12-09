@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { AgentRole, Result, Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TextArea } from "../controls/index.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot } from "../sessions/model.ts";
 import { Roles } from "./roles/Roles.tsx";
@@ -15,10 +15,12 @@ function Results({ node }: { node: Node }) {
   const app = useApp();
   const [results, setResults] = useState<Result[]>();
   const team = useTeam();
+  const ask = useLatest();
   useEffect(() => {
+    const wanted = ask();
     app.transport.call("team.results", { id: node.id }).then(
-      (r) => setResults(r.results),
-      () => setResults([]),
+      (r) => wanted() && setResults(r.results),
+      () => wanted() && setResults([]),
     );
   }, [node.id, team]);
   if (!results?.length) return null;

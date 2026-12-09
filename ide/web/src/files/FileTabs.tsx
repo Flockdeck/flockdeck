@@ -47,7 +47,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
         </Button>
       )}
       {why && (
-        <Button small onClick={() => void copy(p.buffer.text)}>
+        <Button small onClick={() => void copy(p.buffer.text).then((ok) => app.say(ok ? "Your text was copied" : "Your text could not be copied. Select it in the editor and copy it before you discard it"))}>
           Copy my text
         </Button>
       )}
@@ -77,7 +77,6 @@ function Crumbs(p: { path: string; symbol?: string }) {
 
 /** What the editor of one file asks the language server, and what happens then. */
 export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
-  const say = (text: string) => app.store.set({ toast: { title: "Flockdeck", text } });
   return {
     async hover(at) {
       // A server that is absent or still starting has no hover, and says nothing.
@@ -91,8 +90,8 @@ export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     definition(at) {
       void app.attempt(async () => {
         const [to] = (await app.lsp.definition(ref, at)).locations;
-        if (!to) return say("No definition found");
-        if (to.external) return say(`The definition is outside the project: ${to.path}`);
+        if (!to) return app.say("No definition found");
+        if (to.external) return app.say(`The definition is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
       });
     },

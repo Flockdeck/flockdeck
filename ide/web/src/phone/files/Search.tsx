@@ -1,15 +1,22 @@
 // The search field of Files: names and text, and a result opens the
 // file at its line.
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppState, useLatest } from "../../app/ctx.ts";
 import { Placeholder } from "../../controls/index.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { useStore } from "../../app/store.ts";
 import { rank, textSearch, type SearchState } from "../../search/search.ts";
 import { ProjectPick } from "./ProjectPick.tsx";
 
-export function Search(p: { query: string; onQuery: (q: string) => void; onOpen: (path: string, line?: number) => void }) {
+export function Search(p: {
+  query: string;
+  onQuery: (q: string) => void;
+  onOpen: (path: string, line?: number) => void;
+  /** An open file, shown under the field in place of the results. */
+  file?: ComponentChildren;
+}) {
   const app = useApp();
   const { projectId, treeTick, conn } = useAppState();
   const buffers = useStore(app.buffers.store).all;
@@ -17,11 +24,13 @@ export function Search(p: { query: string; onQuery: (q: string) => void; onOpen:
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();
 
+  const askNames = useLatest();
   useEffect(() => {
     if (!projectId || conn.status !== "connected") return;
+    const wanted = askNames();
     app.transport.call("files.names", { projectId, checkout: "" }).then(
-      (r) => setNames(r.paths),
-      () => setNames([]),
+      (r) => wanted() && setNames(r.paths),
+      () => wanted() && setNames([]),
     );
   }, [projectId, treeTick, conn.status]);
 
@@ -52,7 +61,7 @@ export function Search(p: { query: string; onQuery: (q: string) => void; onOpen:
   return (
     <div class="phone-search">
       <div class="phone-search-head">
-        <ProjectPick />
+        {!p.file && <ProjectPick />}
         <input
           class="input"
           type="search"
@@ -63,23 +72,27 @@ export function Search(p: { query: string; onQuery: (q: string) => void; onOpen:
           onInput={(e) => p.onQuery(e.currentTarget.value)}
         />
       </div>
-      {!projectId && <Placeholder>No project is open.</Placeholder>}
-      {!query && unsaved.map((b) => file(b.ref.path, "unsaved changes"))}
-      {!query && matches.filter((n) => !unsaved.some((b) => fileKey(b.ref) === fileKey({ projectId: projectId!, checkout: "", path: n }))).map((n) => file(n))}
-      {query && (
+      {p.file || (
         <>
-          {matches.map((n) => file(n))}
-          {current?.hits.map((h) => (
-            <button key={`${h.path}:${h.line}`} type="button" class="phone-result" onClick={() => p.onOpen(h.path, h.line)}>
-              <span class="muted">
-                {h.path}:{h.line}
-              </span>
-              <code>{h.text.trim().slice(0, 200)}</code>
-            </button>
-          ))}
-          {state === "running" && <Placeholder>Searching...</Placeholder>}
-          {state === "done" && current?.hits.length === 0 && matches.length === 0 && <Placeholder>No matches</Placeholder>}
-          {typeof state === "object" && <Placeholder>{state.error}</Placeholder>}
+          {!projectId && <Placeholder>No project is open.</Placeholder>}
+          {!query && unsaved.map((b) => file(b.ref.path, "unsaved changes"))}
+          {!query && matches.filter((n) => !unsaved.some((b) => fileKey(b.ref) === fileKey({ projectId: projectId!, checkout: "", path: n }))).map((n) => file(n))}
+          {query && (
+            <>
+              {matches.map((n) => file(n))}
+              {current?.hits.map((h) => (
+                <button key={`${h.path}:${h.line}`} type="button" class="phone-result" onClick={() => p.onOpen(h.path, h.line)}>
+                  <span class="muted">
+                    {h.path}:{h.line}
+                  </span>
+                  <code>{h.text.trim().slice(0, 200)}</code>
+                </button>
+              ))}
+              {state === "running" && <Placeholder>Searching...</Placeholder>}
+              {state === "done" && current?.hits.length === 0 && matches.length === 0 && <Placeholder>No matches</Placeholder>}
+              {typeof state === "object" && <Placeholder>{state.error}</Placeholder>}
+            </>
+          )}
         </>
       )}
     </div>

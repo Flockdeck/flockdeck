@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { ChecksState, Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppState, useLatest } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
@@ -41,14 +41,22 @@ function Merges() {
   const { projectId, conn } = useAppState();
   const [trees, setTrees] = useState<Worktree[]>([]);
   const [checks, setChecks] = useState<ChecksState>();
+  const askChecks = useLatest();
+  const askTrees = useLatest();
   useEffect(() => {
     if (conn.status !== "connected" || app.watchOnly) return;
-    const read = () =>
-      void app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).then(setChecks, () => setChecks(undefined));
+    const read = () => {
+      const wanted = askChecks();
+      void app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).then(
+        (r) => wanted() && setChecks(r),
+        () => wanted() && setChecks(undefined),
+      );
+    };
     read();
+    const wanted = askTrees();
     app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
-      (r) => setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
-      () => setTrees([]),
+      (r) => wanted() && setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
+      () => wanted() && setTrees([]),
     );
     return app.transport.on("check.changed", (r) => r.projectId === projectId && read());
   }, [conn.status]);

@@ -4,6 +4,7 @@ import { Button, Placeholder, Tab } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
+import { fileKey } from "../../files/buffers.ts";
 
 function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
   const app = useApp();
@@ -66,7 +67,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
               {plural(usages.locations.length, "usage")} in {plural(files, "file")}
             </div>
             {usages.locations.map((l) => (
-              <Row path={l.path} checkout={usages.checkout} line={l.range.start.line} col={l.range.start.character} text={l.preview} external={l.external} />
+              <Row key={`${l.path}:${l.range.start.line}:${l.range.start.character}`} path={l.path} checkout={usages.checkout} line={l.range.start.line} col={l.range.start.character} text={l.preview} external={l.external} />
             ))}
           </>
         )}
@@ -75,7 +76,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
           mine.flatMap((f) =>
             f.list
               .filter((d) => d.severity <= 2)
-              .map((d) => <Row path={f.ref.path} checkout={f.ref.checkout} line={d.range.start.line} col={d.range.start.character} text={d.message} />),
+              .map((d) => <Row key={`${fileKey(f.ref)}:${d.range.start.line}:${d.range.start.character}:${d.message}`} path={f.ref.path} checkout={f.ref.checkout} line={d.range.start.line} col={d.range.start.character} text={d.message} />),
           )}
       </div>
     </section>
@@ -88,12 +89,12 @@ export function LanguageStatus() {
   return (
     <>
       {broken.map((s) => (
-        <button type="button" class="status-item is-bad" title={s.message} onClick={() => void app.attempt(() => app.lsp.restart(s))}>
+        <button key={`${s.server}:${s.projectId}`} type="button" class="status-item is-bad" title={s.message} onClick={() => void app.attempt(() => app.lsp.restart(s))}>
           {s.server} stopped. Restart
         </button>
       ))}
       {counts.map((c) => (
-        <button type="button" class="status-item" onClick={() => app.showResults("problems")}>
+        <button key={c.language} type="button" class="status-item" onClick={() => app.showResults("problems")}>
           {languageName(c.language)}: {c.errors} error{c.errors === 1 ? "" : "s"}
         </button>
       ))}

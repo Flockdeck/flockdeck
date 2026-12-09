@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
 import { Placeholder, Segmented, trapTab } from "../controls/index.ts";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppState, useLatest } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
 import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
@@ -115,11 +115,13 @@ export function CommandBox() {
     };
   }, []);
 
+  const askNames = useLatest();
   useEffect(() => {
+    const wanted = askNames();
     if (!projectId) return;
     app.transport.call("files.names", { projectId, checkout }).then(
-      (r) => setFiles(r.paths),
-      (e: Error) => setFileError(e.message),
+      (r) => wanted() && setFiles(r.paths),
+      (e: Error) => wanted() && setFileError(e.message),
     );
   }, [projectId, checkout]);
 
