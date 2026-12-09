@@ -153,6 +153,10 @@ export const importedNotice = "The account from the previous version was kept. D
 export const importedProjectsText = (n: number): string =>
   `${n === 1 ? "1 project was" : `${n} projects were`} brought over from the previous version. Nothing in the old app's folder was changed.`;
 
+/** Said on a machine that had the previous version of the app, until dismissed. */
+export const cutoverNotice =
+  "The msg, inbox, task and baton commands are not in this version. The team commands are still in v0.9.4, where FLOCKDECK_UPDATE=off stops updates.";
+
 /** Where the relay's own account and billing pages are. */
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
 

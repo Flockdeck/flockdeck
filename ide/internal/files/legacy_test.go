@@ -134,3 +134,67 @@ func TestImportOldProjectsSkipsWhatIsNotUsable(t *testing.T) {
 		t.Fatal("imported")
 	}
 }
+
+func TestTheCutoverNoticeIsDueUntilDismissed(t *testing.T) {
+	root := t.TempDir()
+	for name, c := range map[string]struct {
+		projects []legacyProject
+		remote   bool
+		due      bool
+	}{
+		"projects":               {projects: []legacyProject{{Root: root, LastUsed: time.Now()}}, due: true},
+		"an account only":        {remote: true, due: true},
+		"projects that are gone": {projects: []legacyProject{{Root: filepath.Join(root, "gone")}}, due: true},
+		"no previous app at all": {due: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ide, oldDir := importFixture(t, c.projects)
+			if c.remote {
+				if err := os.WriteFile(filepath.Join(oldDir, "remote.json"), []byte("{}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			open := func() *Projects {
+				p, err := OpenProjects(ide)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.ImportOld(oldDir)
+				return p
+			}
+			if p := open(); p.Cutover() != c.due {
+				t.Fatalf("first run: due %v", p.Cutover())
+			}
+			p := open()
+			if p.Cutover() != c.due {
+				t.Fatalf("not yet dismissed: due %v", p.Cutover())
+			}
+			if err := p.DismissCutover(); err != nil {
+				t.Fatal(err)
+			}
+			if p.Cutover() || open().Cutover() {
+				t.Error("said again after it was dismissed")
+			}
+		})
+	}
+}
+
+// A list that could not be filled the first time is still tried again.
+func TestTheCutoverNoticeDoesNotStopALaterImport(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "drive")
+	ide, oldDir := importFixture(t, []legacyProject{{Root: root, LastUsed: time.Now()}})
+	for _, want := range []int{0, 1} {
+		if want == 1 {
+			if err := os.Mkdir(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p, err := OpenProjects(ide)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := p.ImportOld(oldDir); n != want || !p.Cutover() {
+			t.Fatalf("imported %d, due %v", n, p.Cutover())
+		}
+	}
+}

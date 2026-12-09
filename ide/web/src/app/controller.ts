@@ -62,6 +62,8 @@ export interface State {
   command: { chip: string; find?: boolean } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
+  /** The notice about the previous version of the app is due. */
+  cutover: boolean;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
@@ -135,7 +137,7 @@ export class Controller {
       tool: width === "narrow" || width === "phone" ? undefined : "files",
       reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
-      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined, cutover: false,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
     });
@@ -213,9 +215,17 @@ export class Controller {
     void this.reload();
   }
 
+  async dismissCutover(): Promise<void> {
+    await this.attempt(async () => {
+      await this.transport.call("projects.dismissCutover", {});
+      this.store.set({ cutover: false });
+    });
+  }
+
   async reload(): Promise<void> {
     await this.attempt(async () => {
-      const { projects, imported } = await this.transport.call("projects.list", {});
+      const { projects, imported, cutover } = await this.transport.call("projects.list", {});
+      this.store.set({ cutover: cutover === true });
       if (imported) this.store.set({ toast: { title: "Flockdeck", text: importedProjectsText(imported) } });
       const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;

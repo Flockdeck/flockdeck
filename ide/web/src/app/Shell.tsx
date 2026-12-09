@@ -4,6 +4,7 @@ import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabContro
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
+import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
 import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab } from "./layout.ts";
@@ -600,6 +601,7 @@ export function Shell() {
       <Sealed />
       <ViewOnly />
       <Offline />
+      <Cutover />
       <div class="middle">
         <Stripe />
         <div class="work">

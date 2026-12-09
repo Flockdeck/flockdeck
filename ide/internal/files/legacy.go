@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // maxImported is how many of the previous app's projects are carried over: the
@@ -24,6 +27,47 @@ type oldProject struct {
 	LastUsed time.Time `json:"lastUsed"`
 	Name     string    `json:"name"`
 	Archived bool      `json:"archived"`
+}
+
+// cutoverFile is beside config.json from the first run on a machine that had
+// the previous app: "due" until the notice about it is dismissed. It is a file
+// of its own so that config.json is still written only once there is something
+// to keep in it.
+const (
+	cutoverFile = "cutover-notice"
+	cutoverDue  = "due"
+	cutoverRead = "read"
+)
+
+func (p *Projects) cutoverPath() string { return filepath.Join(filepath.Dir(p.path), cutoverFile) }
+
+// noteOldApp keeps that there is something to tell, if the previous app left
+// anything in oldDir.
+func (p *Projects) noteOldApp(oldDir string) {
+	if _, err := os.Stat(p.cutoverPath()); !errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	for _, name := range []string{"projects.json", "remote.json"} {
+		if _, err := os.Stat(filepath.Join(oldDir, name)); err == nil {
+			// A notice that cannot be kept is one that is not shown.
+			_ = store.WriteAtomic(p.cutoverPath(), []byte(cutoverDue))
+			return
+		}
+	}
+}
+
+// Cutover reports whether the notice about the previous app is still due.
+func (p *Projects) Cutover() bool {
+	b, err := os.ReadFile(p.cutoverPath())
+	return err == nil && string(b) == cutoverDue
+}
+
+// DismissCutover records that the notice has been read.
+func (p *Projects) DismissCutover() error {
+	if !p.Cutover() {
+		return nil
+	}
+	return store.WriteAtomic(p.cutoverPath(), []byte(cutoverRead))
 }
 
 // ImportOld adds the projects the previous version of the app remembered, once.
@@ -44,6 +88,7 @@ func (p *Projects) ImportOld(oldDir string) int {
 	if _, ok := p.all["closedProjects"]; ok {
 		return 0
 	}
+	p.noteOldApp(oldDir)
 	b, err := os.ReadFile(filepath.Join(oldDir, "projects.json"))
 	if err != nil {
 		return 0
