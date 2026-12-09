@@ -306,3 +306,33 @@ func TestAStagedUpdateOfAnotherVersionIsDropped(t *testing.T) {
 		t.Fatal("kept", s.Staged)
 	}
 }
+
+func TestTheUpdateCommand(t *testing.T) {
+	u, exe, _, _ := setup(t, true)
+	o := Options{Dir: t.TempDir(), Current: "ide-v1.0.0", Exe: exe, api: u.o.api}
+	content := func() string { b, _ := os.ReadFile(exe); return string(b) }
+
+	var out strings.Builder
+	if err := Command(context.Background(), o, true, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "ide-v1.1.0 is available") || content() != "old program" {
+		t.Errorf("check: %q, program %q", out.String(), content())
+	}
+	out.Reset()
+	if err := Command(context.Background(), o, false, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Updated to Flockdeck ide-v1.1.0") || content() != "new program" {
+		t.Errorf("update: %q, program %q", out.String(), content())
+	}
+	out.Reset()
+	o.Current = "ide-v1.1.0"
+	if err := Command(context.Background(), o, false, "", &out); err != nil || !strings.Contains(out.String(), "is up to date") {
+		t.Errorf("a second run: %v %q", err, out.String())
+	}
+	o.Current = "dev"
+	if err := Command(context.Background(), o, false, "", &out); err != ErrNotReleased {
+		t.Errorf("a dev build: %v", err)
+	}
+}

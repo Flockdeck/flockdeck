@@ -178,7 +178,7 @@ func (u *Updater) check(ctx context.Context) error {
 // newest. Nothing is changed unless the signature and checksum are right.
 func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error {
 	if !u.Released() {
-		return errors.New("this build is not from a release, so it does not update itself")
+		return ErrNotReleased
 	}
 	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
 		return errors.New("this copy cannot be replaced; update it the way it was installed")

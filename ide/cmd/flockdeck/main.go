@@ -49,6 +49,7 @@ const usage = `usage: flockdeck [-C <dir>] | <command>
   hook                         receive a Claude Code hook event
   mcp                          serve a session the tools to start helpers
   remote <enable|disable|status|pair|verify|role|revoke|list|notices>
+  update [-check] [-version <tag>]
   version
 `
 
@@ -92,12 +93,17 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 0
 	case "remote":
 		return remote(ctx, args[1:], stdin, stdout, stderr)
+	case "update":
+		return updateCommand(ctx, args[1:], stdout, stderr)
 	case "version":
 		fmt.Fprintln(stdout, version)
 		return 0
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
+	}
+	if removed[args[0]] {
+		return notHere(args[0], stderr)
 	}
 	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
 	return 2
