@@ -1,15 +1,18 @@
 #!/bin/sh
-# Installs a Flockdeck binary that was copied to this machine by hand, and a
-# systemd user unit that runs "flockdeck serve". It downloads nothing.
+# Installs a Flockdeck binary that was copied to this machine by hand, the
+# desktop window (flockdeck-app) when it sits beside it, and a systemd user
+# unit that runs "flockdeck serve". It downloads nothing.
 # Unproven on a real Linux machine. See ide/docs/headless.md.
 set -eu
 
 usage() {
 	cat <<'USAGE'
-usage: install.sh [--no-service] BINARY
+usage: install.sh [--no-service] [--no-app] BINARY
 
   BINARY        the flockdeck program built for this machine
-  --no-service  install the program only
+  --no-service  do not install or start the systemd user unit
+  --no-app      do not install flockdeck-app, which is installed when it is
+                in the same directory as BINARY
 
 flockdeck.service must be in the same directory as this script.
 USAGE
@@ -21,10 +24,12 @@ die() {
 }
 
 service=yes
+app=yes
 binary=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--no-service) service=no ;;
+	--no-app) app=no ;;
 	-h | --help)
 		usage
 		exit 0
@@ -73,6 +78,23 @@ if [ -f "$dest" ] && ! cmp -s "$new" "$dest"; then
 fi
 mv -f -- "$new" "$dest"
 echo "installed flockdeck $version to $dest"
+
+# The window goes beside the host: "flockdeck" with no command starts it from
+# there. A machine with no screen has no use for it (--no-app).
+window=$(dirname -- "$binary")/flockdeck-app
+if [ "$app" = yes ] && [ -f "$window" ]; then
+	appdest=$bindir/flockdeck-app
+	appnew=$(mktemp "$bindir/.flockdeck-app.XXXXXX")
+	trap 'rm -f "$new" "$appnew"' EXIT
+	cp -- "$window" "$appnew"
+	chmod 755 "$appnew"
+	if [ -f "$appdest" ] && ! cmp -s "$appnew" "$appdest"; then
+		mv -f -- "$appdest" "$appdest.old"
+		echo "kept the window that was there as $appdest.old"
+	fi
+	mv -f -- "$appnew" "$appdest"
+	echo "installed flockdeck-app to $appdest"
+fi
 
 case ":$PATH:" in
 *":$bindir:"*) ;;
