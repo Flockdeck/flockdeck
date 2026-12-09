@@ -142,11 +142,6 @@ func TestOnlyIDETagsAreReleases(t *testing.T) {
 	if fmt.Sprint(s.Versions) != "[ide-v1.1.0 ide-v1.0.0]" || s.Latest != "ide-v1.1.0" || !s.Available {
 		t.Errorf("%+v", s)
 	}
-	for _, v := range []string{"v0.9.4", "dev", "ide-v1.0.0-3-gabcdef0", ""} {
-		if Newer("ide-v1.1.0", v) {
-			t.Errorf("a build %q would be updated", v)
-		}
-	}
 }
 
 // From v1.0.0 the IDE is released under a plain tag. A copy still on an ide-

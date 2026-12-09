@@ -4,31 +4,22 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
+var git = gittest.Run
+
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
 var ctx = context.Background()
-
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
 
 func write(t *testing.T, dir, name, text string) {
 	t.Helper()
@@ -143,9 +134,10 @@ func TestStatusAndDiff(t *testing.T) {
 	}
 }
 
+// Diff and Revert check their paths; TestCheckPathTable has the full list.
 func TestPathsMayNotLeaveTheCheckout(t *testing.T) {
 	work, _ := repos(t)
-	for _, p := range []string{"", ".", "..", "../x", "a/../../x", "/etc/passwd", `a\b`, ".git/config", "x/.GIT/config", ".git./config", "a//b"} {
+	for _, p := range []string{"../x", "/etc/passwd", ".git/config"} {
 		_, err := Diff(ctx, work, p, false)
 		code(t, err, proto.CodeInvalid)
 		code(t, Revert(ctx, work, []string{p}), proto.CodeInvalid)

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -17,10 +16,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
+
+var git = gittest.Run
 
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
@@ -256,10 +258,6 @@ func TestSettingsAndCommandLine(t *testing.T) {
 			t.Errorf("%s was written to", dir)
 		}
 	}
-	env := environment([]string{"CLAUDECODE=1", "PATH=x", envToken + "=old"}, "linux")
-	if !slices.Equal(env, []string{"PATH=x", "TERM=xterm-256color", "COLORTERM=truecolor"}) {
-		t.Errorf("env %v", env)
-	}
 	for _, bad := range []proto.SessionStartParams{
 		{Model: "--dangerously-skip-permissions"}, {PermissionMode: "nope"}, {Images: []string{f.root}}, {Name: "a\nb"},
 	} {
@@ -346,15 +344,6 @@ func TestResumeAndEarlier(t *testing.T) {
 	}
 	if list, _ := f.Earlier("p"); len(list.Conversations) != 0 {
 		t.Errorf("an open conversation is listed as earlier: %+v", list)
-	}
-}
-
-func git(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
-	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v %s", args, err, out)
 	}
 }
 
@@ -481,6 +470,10 @@ func TestEnvironmentDropsTheOuterSession(t *testing.T) {
 	kept := []string{
 		"ANTHROPIC_API_KEY=k", "ANTHROPIC_BASE_URL=u", "CLAUDE_CONFIG_DIR=d",
 		"CLAUDE_CODE_OAUTH_TOKEN=o", "CLAUDE_CODE_USE_BEDROCK=1",
+	}
+	env := environment([]string{"CLAUDECODE=1", "PATH=x", envToken + "=old"}, "linux")
+	if !slices.Equal(env, []string{"PATH=x", "TERM=xterm-256color", "COLORTERM=truecolor"}) {
+		t.Errorf("env %v", env)
 	}
 	base := slices.Clone(kept)
 	for _, name := range inherited {

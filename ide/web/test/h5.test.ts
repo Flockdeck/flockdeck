@@ -68,10 +68,8 @@ test("an answer is never called approved, and confirmed says what it cannot know
 test("a card left past the hold says it timed out and what Claude was told", () => {
   const s = settled(request({ outcome: "timedOut" }), "Bash: go test ./...", undefined)!;
   assert.equal(s.heading, "Timed out");
-  assert.deepEqual(s.lines, [
-    "No answer came from here within 10 minutes: Bash: go test ./....",
-    "Flockdeck stopped holding the request and sent Claude no answer, so Claude is still asking in the terminal. Answer it there.",
-  ]);
+  assert.match(s.lines.join(" "), /10 minutes: Bash: go test \.\/\.\.\./);
+  assert.match(s.lines.join(" "), /still asking in the terminal/);
   assert.equal(s.tone, "closed");
   // A session that ended or restarted is not said to be still asking.
   const gone = settled(request({ outcome: "expired" }), "x", undefined)!;

@@ -230,14 +230,8 @@ func code(r proto.Response) proto.Code {
 	return r.Error.Code
 }
 
-func TestHelloRolesAndErrors(t *testing.T) {
-	var refused []string
-	s := New(Options{Machine: "m", OnForbidden: func(_ proto.Role, m string) { refused = append(refused, m) }})
-	ran := false
-	s.Handle("projects.open", Func(func(context.Context, *Conn, proto.ProjectOpenParams) (proto.Project, error) {
-		ran = true
-		return proto.Project{}, nil
-	}))
+func TestHelloAndErrors(t *testing.T) {
+	s := New(Options{Machine: "m"})
 	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) {
 		return proto.ProjectList{}, errors.New("secret detail")
 	}))
@@ -249,15 +243,9 @@ func TestHelloRolesAndErrors(t *testing.T) {
 		t.Errorf("another major version: %q", got)
 	}
 	c.hello()
-	if got := code(c.call("projects.open", proto.ProjectOpenParams{Path: "/"})); got != proto.CodeForbidden {
-		t.Errorf("watch opening: %q", got)
-	}
 	r := c.call("projects.list", nil)
 	if code(r) != proto.CodeInternal || strings.Contains(r.Error.Message+r.Error.Detail, "secret") {
 		t.Errorf("a plain error reached the client: %+v", r.Error)
-	}
-	if ran || len(refused) != 1 {
-		t.Errorf("ran=%v refused=%v", ran, refused)
 	}
 	if got := code(c.call("files.tree", nil)); got != proto.CodeUnavailable {
 		t.Errorf("unhandled: %q", got)

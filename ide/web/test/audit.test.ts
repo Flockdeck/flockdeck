@@ -17,7 +17,10 @@ test("the filter matches who and what", () => {
 });
 
 test("an older line shows its day", () => {
-  assert.match(whenText(line.time, new Date("2026-12-05T10:00:00Z")), /3/);
+  const at = new Date(line.time);
+  const text = whenText(line.time, new Date("2026-12-05T10:00:00Z"));
+  assert.match(text, new RegExp(`\\b${at.getDate()}\\b`));
+  assert.ok(text.includes(at.toLocaleDateString([], { month: "short" })), text);
 });
 
 test("a grant can be revoked from its line only when the name means one device", () => {

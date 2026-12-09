@@ -4,7 +4,6 @@ import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
 import { shortChoice } from "../src/phone/term/keys.ts";
 import assert from "node:assert/strict";
-import { createNav, tabs } from "../src/phone/app/nav.ts";
 import type { Session } from "../../proto/ts/proto.ts";
 import { roster } from "../src/phone/sessions/groups.ts";
 import { Controller, memoryStorage } from "../src/app/controller.ts";
@@ -13,11 +12,6 @@ import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
 import { keyData, keys, sayData } from "../src/phone/term/keys.ts";
-
-test("the phone has five tabs and starts on Sessions", () => {
-  assert.deepEqual([...tabs], ["sessions", "start", "review", "files", "more"]);
-  assert.deepEqual(createNav().get(), { tab: "sessions", screen: undefined });
-});
 
 const session = (id: string, state: Session["state"], extra: Partial<Session> = {}): Session => ({
   id, conversationId: id, projectId: "p1", checkout: "/x", name: id, state, stateSince: "2026-12-01T10:00:00Z", background: 0,

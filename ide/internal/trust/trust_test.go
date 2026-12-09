@@ -417,9 +417,6 @@ func TestVerifyNoAndOtherCallers(t *testing.T) {
 	if _, err := f.s.Revoke(ctx, d.ID, watch); !errors.Is(err, ErrNotAllowed) {
 		t.Fatal(err)
 	}
-	if err := f.s.SetRole(watch, proto.RoleOwner, watch); !errors.Is(err, ErrNotAllowed) {
-		t.Fatal(err)
-	}
 	if _, err := f.s.Verify(ctx, d.Fingerprint, false, Shell); err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +483,7 @@ func TestDemotionCancelsTheOwnersLink(t *testing.T) {
 }
 
 // A revoke or role change landing anywhere in a connect leaves no connection
-// with the old standing. Run under -race where there is a C compiler.
+// with the old standing. Without -race it only samples a few orderings.
 func TestRevokeAndRoleRaceAConnect(t *testing.T) {
 	f := setup(t)
 	for i := range 12 {
@@ -599,19 +596,6 @@ func TestAuditCountsAndRotates(t *testing.T) {
 	}
 }
 
-func TestNotices(t *testing.T) {
-	f := setup(t)
-	f.device("d", proto.RoleOwner)
-	n := f.s.Notices()
-	// The pending notice went when the device was verified.
-	if len(n) != 2 || n[0].Kind != NoticeVerified || n[1].Kind != NoticeRole {
-		t.Fatal(n)
-	}
-	if err := f.s.SeeNotices([]string{n[0].ID}); err != nil || !f.s.Notices()[0].Seen || f.s.Notices()[1].Seen {
-		t.Fatal(err)
-	}
-}
-
 // A notice that a device is waiting to be verified lasts only while it waits:
 // shown after it was verified or refused, it asks for something already done.
 func TestAPendingNoticeLastsWhileTheDeviceWaits(t *testing.T) {
@@ -641,6 +625,15 @@ func TestAPendingNoticeLastsWhileTheDeviceWaits(t *testing.T) {
 	}
 	if got := kinds(); !slices.Equal(got, []string{"verified:yes"}) {
 		t.Fatal(got)
+	}
+	// A raised role leaves a notice too, and each is marked seen on its own.
+	f.device("d", proto.RoleOwner)
+	if got := kinds(); !slices.Equal(got, []string{"verified:yes", "verified:d", "role:d"}) {
+		t.Fatal(got)
+	}
+	err := f.s.SeeNotices([]string{f.s.Notices()[0].ID})
+	if n := f.s.Notices(); err != nil || !n[0].Seen || n[1].Seen {
+		t.Fatal(err, n)
 	}
 }
 

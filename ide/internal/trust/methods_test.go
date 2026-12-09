@@ -21,7 +21,7 @@ func TestDevicesMethodsNeedACaller(t *testing.T) {
 			continue
 		}
 		n++
-		if e := anon.call(t, m.Name, nil, nil); !refused(e) {
+		if e := anon.Call(m.Name, nil, nil); !refused(e) {
 			t.Errorf("%s without a device: %v", m.Name, e)
 		}
 	}
@@ -44,7 +44,7 @@ func TestShellGetsNoGrantChallenge(t *testing.T) {
 	if !IsLocal(Local(context.Background())) {
 		t.Fatal("Local is not local")
 	}
-	e := shell.call(t, "devices.grantChallenge", proto.GrantChallengeParams{Method: "devices.setRole"}, nil)
+	e := shell.Call("devices.grantChallenge", proto.GrantChallengeParams{Method: "devices.setRole"}, nil)
 	if e == nil || e.Code != proto.CodeInvalid {
 		t.Fatal(e)
 	}

@@ -174,6 +174,7 @@ func TestBackoff(t *testing.T) {
 	within(2 * time.Second)
 }
 
+// The numbers come from ide/docs/channel.md, 4.3 and 4.6.
 func TestTimingDefaults(t *testing.T) {
 	got := Timing{}.withDefaults()
 	want := Timing{Keepalive: 30 * time.Second, Idle: 90 * time.Second, MaxAge: time.Hour, MaxBytes: 1 << 30,

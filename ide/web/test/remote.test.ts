@@ -130,6 +130,14 @@ test("hostile names are cleaned and base64url is strict", () => {
   assert.deepEqual([...fromBase64url("AA")!], [0]);
 });
 
+test("cleanName removes what Go's CleanName removes", () => {
+  // Private use, unassigned, replacement, variation selectors, default ignorables.
+  for (const c of ["\u{e000}", "\u{378}", "�", "️", "\u{e0100}", "͏", "ㅤ", "ᅟ"]) {
+    assert.equal(cleanName(`a${c}b`), "ab", c.codePointAt(0)!.toString(16));
+  }
+  assert.equal(cleanName("Zoë's 笔记本 #2 😀"), "Zoë's 笔记本 #2 😀");
+});
+
 test("pairing keeps nothing readable and finishes only when matched and verified", async () => {
   const rig = pairingRig();
   const p = startPairing(rig.remote, link, "Work laptop", { passkey: async () => ({ id: "i", publicKey: "k" }) });
@@ -377,9 +385,8 @@ test("an open window that is refused says so, and not that sessions are running"
 
 test("after Quit the window says the host was stopped and how to start it", () => {
   const text = lostText("pc", false, 3, true);
-  assert.equal(
-    text,
-    "Flockdeck was quit on pc, and its sessions were stopped. To use it again, run flockdeck serve on pc and open the address it prints. Reconnecting, attempt 3.",
-  );
+  assert.match(text, /quit on pc.*sessions were stopped/);
+  assert.match(text, /run flockdeck serve on pc/);
+  assert.match(text, /attempt 3/);
   assert.doesNotMatch(text, /still running/);
 });

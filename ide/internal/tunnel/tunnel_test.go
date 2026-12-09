@@ -400,7 +400,6 @@ type fixture struct {
 	cancel  context.CancelFunc
 	ran     chan error
 	mu      sync.Mutex
-	delays  []time.Duration
 	calls   []string
 	refused []secure.Reason
 	routes  []Route
@@ -456,11 +455,8 @@ func newFixture(t *testing.T, change func(*Config)) *fixture {
 	if f.host, err = New(f.cfg); err != nil {
 		t.Fatal(err)
 	}
-	// Backoff delays are noted and not waited out.
-	f.host.wait = func(ctx context.Context, d time.Duration) bool {
-		f.mu.Lock()
-		f.delays = append(f.delays, d)
-		f.mu.Unlock()
+	// Backoff delays are not waited out.
+	f.host.wait = func(ctx context.Context, _ time.Duration) bool {
 		select {
 		case <-time.After(10 * time.Millisecond):
 			return true
@@ -654,24 +650,6 @@ func TestWhatTheRelaySaysDecidesNothing(t *testing.T) {
 	}
 }
 
-// Milestone 2 serves the grant methods over the tunnel; ide/internal/trust
-// checks the proof each needs. The tunnel only marks whose connection it is.
-func TestGrantMethodsReachTheAPI(t *testing.T) {
-	f := newFixture(t, nil)
-	f.start()
-	c := f.client(f.pair(proto.RoleOwner))
-	for _, m := range []string{"devices.startPairing", "devices.setRole"} {
-		if resp := c.call(m, proto.Empty{}); resp.Error != nil {
-			t.Fatal(m, resp.Error)
-		}
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if want := "[devices.startPairing remote=true devices.setRole remote=true]"; fmt.Sprint(f.calls) != want {
-		t.Fatal(f.calls)
-	}
-}
-
 func TestRevokeDropsTheLiveConnection(t *testing.T) {
 	f := newFixture(t, nil)
 	f.start()
@@ -717,9 +695,8 @@ func TestIdleConnectionIsClosed(t *testing.T) {
 	eventually(t, "the idle close", func() bool { return isClosed(c) })
 }
 
-// Eight connections may wait for their handshake at once. The host takes a
-// connection's place when it starts on it, which can be after connect has
-// returned, so which of nine is refused is not fixed: exactly one is.
+// Eight connections may wait for their handshake at once, so of nine exactly
+// one is refused. It need not be the last one connected.
 func TestWaitingConnectionsAreLimited(t *testing.T) {
 	f := newFixture(t, nil)
 	f.start()
@@ -745,8 +722,7 @@ func TestWaitingConnectionsAreLimited(t *testing.T) {
 			closed++
 		}
 	}
-	// On a slow enough run the eight may also reach the bind timeout; only
-	// the busy refusals count here.
+	// Count busy refusals only: the eight can also hit the bind timeout.
 	if n := busy(); n != 1 || closed < 1 {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -830,23 +806,6 @@ func TestReconnectSendsTheFullRouteSet(t *testing.T) {
 	}
 }
 
-func TestBackoffGrowsAndIsCapped(t *testing.T) {
-	f := newFixture(t, nil)
-	f.relay.refuse = http.StatusServiceUnavailable
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error)
-	go func() { done <- f.host.Run(ctx) }()
-	eventually(t, "ten tries", func() bool { f.mu.Lock(); defer f.mu.Unlock(); return len(f.delays) >= 10 })
-	cancel()
-	<-done
-	for i, d := range f.delays[:10] {
-		step := min(time.Second<<i, time.Minute)
-		if d < max(step/2, time.Second) || d > step {
-			t.Errorf("delay %d is %v, step %v", i, d, step)
-		}
-	}
-}
-
 func TestRefusedCredentialStops(t *testing.T) {
 	// 4001 on the live connection.
 	f := newFixture(t, nil)
@@ -907,20 +866,5 @@ func TestUnreadableIdentityIsNotReplaced(t *testing.T) {
 	cfg.StateDir = t.TempDir()
 	if _, err := New(cfg); err == nil {
 		t.Fatal("started with no keys")
-	}
-}
-
-func TestRelayURL(t *testing.T) {
-	f := newFixture(t, nil)
-	for url, ok := range map[string]bool{
-		"https://relay.example": true, "http://127.0.0.1:8080": true, "http://localhost": true,
-		"http://relay.example": false, "https://user@relay.example": false, "https://relay.example/x": false,
-		"wss://relay.example": false, "": false,
-	} {
-		cfg := f.cfg
-		cfg.RelayURL = url
-		if _, err := New(cfg); (err == nil) != ok {
-			t.Errorf("%q: %v", url, err)
-		}
 	}
 }

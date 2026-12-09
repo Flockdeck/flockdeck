@@ -17,89 +17,62 @@ import (
 )
 
 // The private key goes to its file and nowhere else, readable by its owner
-// alone; the one thing printed is the public key, which is exactly the file's
-// key's public half. A key already there is never written over.
+// alone, and only the public half is printed. A key already there is never
+// written over. The standby's hints say to keep it offline and never name the
+// repository secret.
 func TestKeygenPrintsOnlyThePublicKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "release.key")
-	var stdout, stderr bytes.Buffer
-	if err := runKeygen(path, false, &stdout, &stderr); err != nil {
-		t.Fatalf("runKeygen: %v", err)
-	}
-	file, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := selfupdate.ParseSigningKey(string(file))
-	if err != nil {
-		t.Fatalf("the key file does not read back: %v", err)
-	}
-	want := selfupdate.EncodePublicKey(key.Public().(ed25519.PublicKey)) + "\n"
-	if stdout.String() != want {
-		t.Errorf("stdout = %q, want the public key alone, %q", stdout.String(), want)
-	}
-	secret := strings.TrimSpace(string(file))
-	if strings.Contains(stdout.String()+stderr.String(), secret) {
-		t.Error("the private key was printed")
-	}
-	if !strings.Contains(stderr.String(), signingKeyEnv) || !strings.Contains(stderr.String(), "releasekey.go") {
-		t.Errorf("stderr = %q, want it to say where each half goes", stderr.String())
-	}
-	if runtime.GOOS != "windows" {
-		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
-			t.Errorf("the key file is mode %v, want 0600", fi.Mode().Perm())
-		}
-	}
+	for name, c := range map[string]struct {
+		standby     bool
+		says, never []string
+	}{
+		"primary": {false, []string{signingKeyEnv, "releasekey.go"}, nil},
+		"standby": {true, []string{"releaseKeyStandby", "offline"}, []string{signingKeyEnv}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "release.key")
+			var stdout, stderr bytes.Buffer
+			if err := runKeygen(path, c.standby, &stdout, &stderr); err != nil {
+				t.Fatalf("runKeygen: %v", err)
+			}
+			file, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key, err := selfupdate.ParseSigningKey(string(file))
+			if err != nil {
+				t.Fatalf("the key file does not read back: %v", err)
+			}
+			want := selfupdate.EncodePublicKey(key.Public().(ed25519.PublicKey)) + "\n"
+			if stdout.String() != want {
+				t.Errorf("stdout = %q, want the public key alone, %q", stdout.String(), want)
+			}
+			secret := strings.TrimSpace(string(file))
+			if strings.Contains(stdout.String()+stderr.String(), secret) {
+				t.Error("the private key was printed")
+			}
+			for _, w := range c.says {
+				if !strings.Contains(stderr.String(), w) {
+					t.Errorf("stderr = %q, want it to say %q", stderr.String(), w)
+				}
+			}
+			for _, w := range c.never {
+				if strings.Contains(stderr.String(), w) {
+					t.Errorf("stderr = %q, want it not to say %q", stderr.String(), w)
+				}
+			}
+			if runtime.GOOS != "windows" {
+				if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+					t.Errorf("the key file is mode %v, want 0600", fi.Mode().Perm())
+				}
+			}
 
-	if err := runKeygen(path, false, &stdout, &stderr); err == nil {
-		t.Fatal("runKeygen wrote over an existing key")
-	}
-	if again, _ := os.ReadFile(path); !bytes.Equal(again, file) {
-		t.Error("the existing key was changed")
-	}
-}
-
-// -keygen -standby writes and prints exactly as the primary does, but its
-// stderr hints say to keep the file offline only, never as a repository
-// secret, and name releaseKeyStandby instead of releaseKey.
-func TestKeygenStandbyPrintsOnlyThePublicKeyAndHintsAtOfflineStorage(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "standby.key")
-	var stdout, stderr bytes.Buffer
-	if err := runKeygen(path, true, &stdout, &stderr); err != nil {
-		t.Fatalf("runKeygen: %v", err)
-	}
-	file, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := selfupdate.ParseSigningKey(string(file))
-	if err != nil {
-		t.Fatalf("the key file does not read back: %v", err)
-	}
-	want := selfupdate.EncodePublicKey(key.Public().(ed25519.PublicKey)) + "\n"
-	if stdout.String() != want {
-		t.Errorf("stdout = %q, want the public key alone, %q", stdout.String(), want)
-	}
-	secret := strings.TrimSpace(string(file))
-	if strings.Contains(stdout.String()+stderr.String(), secret) {
-		t.Error("the private key was printed")
-	}
-	if !strings.Contains(stderr.String(), "releaseKeyStandby") || strings.Contains(stderr.String(), signingKeyEnv) {
-		t.Errorf("stderr = %q, want it to name releaseKeyStandby and never %s", stderr.String(), signingKeyEnv)
-	}
-	if !strings.Contains(stderr.String(), "offline") {
-		t.Errorf("stderr = %q, want it to say to keep the file offline", stderr.String())
-	}
-	if runtime.GOOS != "windows" {
-		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
-			t.Errorf("the key file is mode %v, want 0600", fi.Mode().Perm())
-		}
-	}
-
-	if err := runKeygen(path, true, &stdout, &stderr); err == nil {
-		t.Fatal("runKeygen wrote over an existing key")
-	}
-	if again, _ := os.ReadFile(path); !bytes.Equal(again, file) {
-		t.Error("the existing key was changed")
+			if err := runKeygen(path, c.standby, &stdout, &stderr); err == nil {
+				t.Fatal("runKeygen wrote over an existing key")
+			}
+			if again, _ := os.ReadFile(path); !bytes.Equal(again, file) {
+				t.Error("the existing key was changed")
+			}
+		})
 	}
 }
 
@@ -140,46 +113,17 @@ func testSigning(t *testing.T, out string) (signing, ed25519.PublicKey) {
 	}, pub
 }
 
-// Notes with quotes, a backslash, a newline and non-ASCII text come out of the
-// signed manifest as they went in.
-func TestSignKeepsAwkwardNotesIntact(t *testing.T) {
-	want := "# Flockdeck v9.9.9\n\nThe \"Fan out\" row is gone; C:\\Users\\x stays.\n\n- caf\u00e9, \u65e5\u672c\u8a9e, \u2192 done"
-	out := fakeRelease(t, "v9.9.9")
-	notes := filepath.Join(t.TempDir(), "notes.md")
-	if err := os.WriteFile(notes, []byte(want+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	s, pub := testSigning(t, out)
-	s.notes = notes
-	if err := runSign(s); err != nil {
-		t.Fatalf("runSign: %v", err)
-	}
-	mdata, err := os.ReadFile(filepath.Join(out, "manifest.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	msig, err := os.ReadFile(filepath.Join(out, "manifest.json.sig"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := selfupdate.CheckManifest([]ed25519.PublicKey{pub}, mdata, msig)
-	if err != nil {
-		t.Fatalf("the updater refuses the manifest: %v", err)
-	}
-	if m.Notes != want {
-		t.Errorf("notes = %q, want %q", m.Notes, want)
-	}
-}
-
 // What -sign writes is exactly what the updater accepts: a manifest signed by
 // the key, listing every archive, checksums.txt and its signature with the
 // site's URL, SHA-256 and size of each; a checksums.txt.sig that is the key's
 // signature of checksums.txt as built; and a latest.json naming the version
-// and nothing else.
+// and nothing else. Notes with quotes, a backslash, a newline and non-ASCII
+// text come out as they went in.
 func TestSignWritesWhatTheUpdaterAccepts(t *testing.T) {
+	awkward := "# Flockdeck v9.9.9\n\nThe \"Fan out\" row is gone; C:\\Users\\x stays.\n\n- caf\u00e9, \u65e5\u672c\u8a9e, \u2192 done"
 	out := fakeRelease(t, "v9.9.9")
 	notes := filepath.Join(t.TempDir(), "notes.md")
-	if err := os.WriteFile(notes, []byte("## What changed\n\n- things\n"), 0o644); err != nil {
+	if err := os.WriteFile(notes, []byte(awkward+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	s, pub := testSigning(t, out)
@@ -204,7 +148,7 @@ func TestSignWritesWhatTheUpdaterAccepts(t *testing.T) {
 		t.Fatalf("the updater refuses the manifest: %v", err)
 	}
 	if m.Version != "v9.9.9" || m.NotesURL != "https://github.com/"+selfupdate.Repo+"/releases/tag/v9.9.9" ||
-		m.Notes != "## What changed\n\n- things" || !m.Date.Equal(time.Date(2026, 9, 12, 9, 30, 0, 0, time.UTC)) {
+		m.Notes != awkward || !m.Date.Equal(time.Date(2026, 9, 12, 9, 30, 0, 0, time.UTC)) {
 		t.Errorf("manifest.json = %+v", m)
 	}
 	if len(m.Files) != len(platforms)+2 {
@@ -221,21 +165,6 @@ func TestSignWritesWhatTheUpdaterAccepts(t *testing.T) {
 		if f.SHA256 != sha256Bytes(data) || f.Size != int64(len(data)) {
 			t.Errorf("%s is listed as %s, %d bytes; it is %s, %d", f.Name, f.SHA256, f.Size, sha256Bytes(data), len(data))
 		}
-	}
-}
-
-// A key the updater does not hold is refused, so nothing is ever published
-// that every installed copy would reject: while the placeholder is in place
-// that is any key at all.
-func TestSignRefusesAKeyTheUpdaterDoesNotHold(t *testing.T) {
-	s, _ := testSigning(t, fakeRelease(t, "v9.9.9"))
-	s.anyKey = false
-	err := runSign(s)
-	if err == nil || !strings.Contains(err.Error(), "releasekey.go") {
-		t.Fatalf("runSign with a stranger's key = %v, want it refused for want of the key in releasekey.go", err)
-	}
-	if _, err := os.Stat(filepath.Join(s.out, "manifest.json")); err == nil {
-		t.Error("manifest.json was written all the same")
 	}
 }
 
@@ -279,6 +208,9 @@ func TestSignAcceptsEitherCompiledKeyAndRefusesAThird(t *testing.T) {
 			if !c.ok {
 				if err == nil || !strings.Contains(err.Error(), "releasekey.go") {
 					t.Errorf("runSign with %s = %v, want it refused for matching neither compiled key", c.name, err)
+				}
+				if _, err := os.Stat(filepath.Join(out, "manifest.json")); err == nil {
+					t.Error("manifest.json was written all the same")
 				}
 			}
 		})

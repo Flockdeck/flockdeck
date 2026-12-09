@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
@@ -6,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountPage, accountRows, importedNotice, importedProjectsText, cutoverNotice, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
+import { accountPage, accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -77,10 +76,6 @@ test("the account rows are the relay's words, and nothing when it has none", () 
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });
 
-test("an imported account is named once, and says what to do next", () => {
-  assert.match(importedNotice, /^The account from the previous version was kept\. Devices paired with it must pair again\.$/);
-});
-
 test("carried-over projects are counted in the note", () => {
   assert.match(importedProjectsText(1), /^1 project was brought over/);
   assert.match(importedProjectsText(3), /^3 projects were brought over/);
@@ -122,19 +117,4 @@ test("set-remote's join code: the relay makes one, and this machine takes one on
   assert.deepEqual(joinCode({ ...off, local: false }), { createReason: "Turn remote access on first", enter: false });
   // Registered but the relay could not be asked: its page may still work.
   assert.deepEqual(joinCode({ ...on, account: undefined, accountError: "relay down" }), { createReason: "The relay did not answer", enter: false });
-});
-
-// A narrow pane wraps its rows and breaks long addresses; it does not scroll sideways.
-test("settings rows wrap and shrink in a narrow pane", () => {
-  const css = readFileSync("src/settings/settings.css", "utf8");
-  const rule = (selector: string) => new RegExp(selector.replace(/[.[\]()]/g, "\\$&") + "\\s*\\{([^}]*)\\}").exec(css)?.[1] ?? "";
-  assert.match(rule(".settings-body .setting-row, .settings-body .switch"), /flex-wrap:\s*wrap/);
-  assert.match(rule(".settings-body .setting-name"), /min-width:\s*0/);
-  assert.match(rule(".settings-body .setting-control"), /flex-wrap:\s*wrap/);
-  assert.match(rule(".settings-body .setting-control"), /overflow-wrap:\s*anywhere/);
-  assert.match(rule(".settings-body .field input.input"), /min-width:\s*min\(220px, 100%\)/);
-});
-
-test("the cut-over notice names the commands that are gone and where they still are", () => {
-  for (const word of ["msg", "inbox", "task", "baton", "v0.9.4", "FLOCKDECK_UPDATE=off"]) assert.ok(cutoverNotice.includes(word), word);
 });

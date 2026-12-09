@@ -32,17 +32,6 @@ func verifiedRemote(t *testing.T, change func(*relay)) (*Remote, *relay, string)
 	return r, f.relay, cfg.StateDir
 }
 
-func waitFor(t *testing.T, what string, ok func() bool) {
-	t.Helper()
-	for i := 0; i < 400; i++ {
-		if ok() {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatal("timed out waiting for " + what)
-}
-
 func TestVerifiedEmailRegistration(t *testing.T) {
 	r, rel, dir := verifiedRemote(t, nil)
 	if _, err := r.Enable(context.Background(), EnableOptions{Relay: rel.srv.URL}); err != nil {
@@ -68,7 +57,7 @@ func TestVerifiedEmailRegistration(t *testing.T) {
 	rel.mu.Lock()
 	rel.verified = true
 	rel.mu.Unlock()
-	waitFor(t, "registration", func() bool { return r.Status().Enabled && r.Status().Verify == nil })
+	eventually(t, "registration", func() bool { return r.Status().Enabled && r.Status().Verify == nil })
 	rel.mu.Lock()
 	defer rel.mu.Unlock()
 	if rel.registered != 1 || rel.starts != 1 || rel.sawCode != pollCode {
@@ -111,7 +100,7 @@ func TestVerifiedEmailExpires(t *testing.T) {
 	if _, err := r.Enable(context.Background(), EnableOptions{Relay: rel.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "expiry", func() bool { return r.Status().Verify == nil })
+	eventually(t, "expiry", func() bool { return r.Status().Verify == nil })
 	if st := r.Status(); st.Enabled || !strings.Contains(st.Error, "expired") {
 		t.Fatalf("%+v", st)
 	}
@@ -129,7 +118,7 @@ func TestVerifiedEmailRegistrationGone(t *testing.T) {
 	if _, err := r.Enable(context.Background(), EnableOptions{Relay: rel.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the end of the wait", func() bool { return r.Status().Verify == nil })
+	eventually(t, "the end of the wait", func() bool { return r.Status().Verify == nil })
 	if st := r.Status(); !strings.Contains(st.Error, "no longer has this registration") {
 		t.Fatalf("%+v", st)
 	}

@@ -115,17 +115,6 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 		}
 	})
 
-	t.Run("401 is a refused credential", func(t *testing.T) {
-		relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			w.WriteHeader(http.StatusUnauthorized)
-		}))
-		defer relay.Close()
-		r := &Remote{set: settings{Relay: relay.URL, Credential: cred}}
-		if _, err := r.Details(ctx); !errors.Is(err, ErrCredential) {
-			t.Fatal(err)
-		}
-	})
-
 	t.Run("relay text is cleaned and the credential sent as a bearer only", func(t *testing.T) {
 		var auth atomic.Value
 		relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

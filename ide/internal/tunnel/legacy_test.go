@@ -194,11 +194,10 @@ func TestImportHappensOnce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(lf.old, remoteFile), []byte(`{"relay":"RELAY","token":"another"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r = NewRemote(lf.cfg, "build-01")
+	NewRemote(lf.cfg, "build-01")
 	if set, _ := lf.saved(t); set.Credential != credential || set.Enabled {
 		t.Fatalf("%+v", set)
 	}
-	_ = r
 }
 
 func TestNoLegacyDirMeansNoImport(t *testing.T) {

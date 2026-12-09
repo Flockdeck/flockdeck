@@ -139,8 +139,7 @@ func TestReplayedSpikeLogs(t *testing.T) {
 		{"allow", []proto.Outcome{confirmed}, proto.StateFinished},
 		{"deny", []proto.Outcome{denied}, proto.StateFinished},
 		{"terminal_allow", []proto.Outcome{unused}, proto.StateFinished}, // desk first, then a late deny
-		{"terminal_no", []proto.Outcome{unused}, proto.StateUnknown},     // No, then a late allow
-		{"terminal_deny", []proto.Outcome{unused}, proto.StateUnknown},   // Esc, then a late allow
+		{"terminal_no", []proto.Outcome{unused}, proto.StateUnknown},     // No or Esc, then a late allow
 		{"timeout", []proto.Outcome{unused}, proto.StateFinished},
 		{"two", []proto.Outcome{confirmed, denied}, proto.StateFinished},
 		{"tworead", []proto.Outcome{desk, confirmed}, proto.StateFinished},

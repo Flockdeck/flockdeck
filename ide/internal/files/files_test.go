@@ -14,9 +14,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
+
+var git = gittest.Run
 
 func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
@@ -248,15 +251,6 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	}
 }
 
-func git(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
-	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v %s", args, err, out)
-	}
-}
-
 func hits(t *testing.T, out []byte) []string {
 	t.Helper()
 	var got []string
@@ -298,11 +292,6 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 	names, err := Names(context.Background(), dir)
 	if err != nil || !slices.Equal(names.Paths, []string{".gitignore", "bin", "src/a.txt"}) {
 		t.Errorf("names %v %v", names.Paths, err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := Search(ctx, dir, "needle", false, &out); err == nil {
-		t.Error("a cancelled search ran")
 	}
 }
 

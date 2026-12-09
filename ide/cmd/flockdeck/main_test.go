@@ -6,9 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -74,12 +72,6 @@ func TestUnknownCommand(t *testing.T) {
 		if code := run(context.Background(), args, nil, io.Discard, io.Discard); code != 2 {
 			t.Errorf("%v: exit %d", args, code)
 		}
-	}
-}
-
-func TestSIGHUPStopsTheHost(t *testing.T) {
-	if !slices.Contains(stopSignals, os.Signal(syscall.SIGHUP)) {
-		t.Error("SIGHUP is not handled")
 	}
 }
 

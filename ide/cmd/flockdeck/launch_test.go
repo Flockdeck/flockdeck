@@ -30,7 +30,6 @@ func TestLaunchArgs(t *testing.T) {
 		{[]string{"-C="}, true, "", true},
 		{[]string{"-C", "proj", "serve"}, false, "", false},
 		{[]string{"serve"}, false, "", false},
-		{[]string{"-C", "proj", "serve"}, false, "", false},
 		{[]string{"nope"}, false, "", false},
 		{[]string{"-x"}, false, "", false},
 		{[]string{"--help"}, false, "", false},
