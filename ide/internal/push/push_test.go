@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -62,7 +63,7 @@ func (f *fakeDevices) SetPush(id string, sub *trust.PushSub) error {
 
 func (f *fakeDevices) IsOwner(string) bool { return false }
 
-const endpoint = "https://push.example/abc"
+const endpoint = "https://fcm.googleapis.com/fcm/send/abc"
 
 func service(kinds proto.PushKinds) (*Service, *fakeRelay, *fakeDevices, *time.Time) {
 	devices := &fakeDevices{subs: map[string]trust.PushSub{"phone": {Endpoint: endpoint, Kinds: kinds}}}
@@ -125,10 +126,61 @@ func TestGoneSubscriptionIsDropped(t *testing.T) {
 	}
 }
 
+// A subscription stored before the allowlist, or put in the trust file by
+// hand, is not forwarded to the relay.
+func TestStoredBadEndpointIsNotForwarded(t *testing.T) {
+	s, relay, devices, _ := service(proto.PushKinds{Waiting: true})
+	devices.subs["phone"] = trust.PushSub{Endpoint: "https://push.example.com.evil.test/abc", Kinds: proto.PushKinds{Waiting: true}}
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	if relay.count() != 0 {
+		t.Fatalf("sent %v", relay.got)
+	}
+}
+
 func TestEndpoints(t *testing.T) {
-	for e, want := range map[string]bool{endpoint: true, "http://push.example/a": false, "https://u@push.example/a": false, "https://push.example/a b": false, "": false} {
+	for e, want := range map[string]bool{
+		"http://push.example/a": false, "https://u@push.example/a": false, "https://push.example/a b": false, "": false,
+		// The services browsers subscribe with, each with a real-looking shape.
+		"https://fcm.googleapis.com/fcm/send/abc":                true,
+		"https://android.googleapis.com/gcm/send/abc":            true,
+		"https://updates.push.services.mozilla.com/wpush/v2/abc": true,
+		"https://push.services.mozilla.com/wpush/v2/abc":         true,
+		"https://web.push.apple.com/abc":                         true,
+		"https://push.apple.com/abc":                             true,
+		"https://wns2-par02p.notify.windows.com/w/?token=abc":    true,
+		"https://FCM.googleapis.com/fcm/send/abc":                true,
+		"https://fcm.googleapis.com:443/fcm/send/abc":            true,
+		// Lookalikes and tricks.
+		"https://push.example/abc":                                      false,
+		"https://fcm.googleapis.com.evil.test/abc":                      false,
+		"https://push.example.com.evil.test/abc":                        false,
+		"https://evilfcm.googleapis.com/abc":                            false,
+		"https://xnotify.windows.com/abc":                               false,
+		"https://evil.test/fcm.googleapis.com":                          false,
+		"https://evil.test/?u=https://fcm.googleapis.com/":              false,
+		"https://evil.test#@fcm.googleapis.com/":                        false,
+		"https://fcm.googleapis.com@evil.test/abc":                      false,
+		"https://fcm.googleapis.com:pw@evil.test/abc":                   false,
+		"https://evil.test@fcm.googleapis.com/abc":                      false,
+		"http://fcm.googleapis.com/abc":                                 false,
+		"https://fcm.googleapis.com:8443/abc":                           false,
+		"https://fcm.googleapis.com:80/abc":                             false,
+		"https://fcm.googleapis.com:/abc":                               false,
+		"https://127.0.0.1/abc":                                         false,
+		"https://[::1]/abc":                                             false,
+		"https://[::ffff:142.250.0.1]/abc":                              false,
+		"https://142.250.0.1/abc":                                       false,
+		"https://2130706433/abc":                                        false,
+		"https://fcm.googleapis.com./abc":                               false,
+		"https://fcm.googleapis.com\\@evil.test/abc":                    false,
+		"https:fcm.googleapis.com/abc":                                  false,
+		"https:///fcm.googleapis.com/abc":                               false,
+		"HTTPS://fcm.googleapis.com/abc":                                true,
+		"https://" + strings.Repeat("a", 1100) + ".fcm.googleapis.com/": false,
+	} {
 		if validEndpoint(e) != want {
-			t.Errorf("%q", e)
+			t.Errorf("%q: want %v", e, want)
 		}
 	}
 }
