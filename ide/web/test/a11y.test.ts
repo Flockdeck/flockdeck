@@ -91,7 +91,9 @@ test("lost focus goes to the first candidate that can take it, and focus in use 
     refocus(g.document.body, el("gone-grey", true), ".next");
     g.document.activeElement = el("elsewhere");
     refocus(".next");
-    assert.deepEqual(taken, ["found"]);
+    g.document.activeElement = el("just-greyed", true);
+    refocus(el("textarea"));
+    assert.deepEqual(taken, ["found", "textarea"]);
   } finally {
     delete g.document;
     delete g.requestAnimationFrame;

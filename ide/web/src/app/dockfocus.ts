@@ -20,7 +20,9 @@ export function restoreTarget<T extends Target>(before: T | null | undefined, fa
  */
 export function refocus(...candidates: (HTMLElement | string | null | undefined)[]): void {
   requestAnimationFrame(() => {
-    if (document.activeElement && document.activeElement !== document.body) return;
+    // A button just disabled can still be the active element in this frame.
+    const at = document.activeElement;
+    if (at && at !== document.body && !at.matches(":disabled")) return;
     for (const c of candidates) {
       const el = typeof c === "string" ? document.querySelector<HTMLElement>(c) : c;
       if (!el?.isConnected || el === document.body || el.matches(":disabled")) continue;
