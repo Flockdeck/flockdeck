@@ -65,7 +65,7 @@ func marked(dir, path string) (bool, error) {
 	name := filepath.FromSlash(path)
 	fi, err := root.Lstat(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, coded(proto.CodeConflict, path+" is not there; choose to delete it")
+		return false, coded(proto.CodeConflict, path+" no longer exists; choose Delete")
 	}
 	if err != nil || !fi.Mode().IsRegular() {
 		return false, err
@@ -131,7 +131,7 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 	case "delete":
 		args = []string{"rm", "--force", "--quiet", "--"}
 	default:
-		return coded(proto.CodeInvalid, "that is not a way to resolve a conflict")
+		return coded(proto.CodeInvalid, "unknown conflict resolution")
 	}
 	return gitFailed(gitx.WriteIndex(dir, "", append(args, literal(path))...))
 }

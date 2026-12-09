@@ -247,7 +247,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	version := strings.TrimSpace(string(out))
 	if version == "" {
 		m.o.Log.Printf("claude: --version: %v", err)
-		return "", api.Errorf(proto.CodeClaude, "Claude Code did not say its version")
+		return "", api.Errorf(proto.CodeClaude, "could not read Claude Code's version")
 	}
 	if !atLeast(version, minVersion) {
 		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %d.%d.%d or later is needed",

@@ -414,7 +414,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	}
 	// What the user is shown must be what runs.
 	if api.Hidden(a.Task, "\n\r\t") || api.Hidden(a.Worktree, "") || len(a.Worktree) > 200 {
-		return "", errors.New("the task or branch name holds characters a screen would hide")
+		return "", errors.New("the task or branch name contains invisible characters")
 	}
 	if !ValidModel(a.Model) {
 		return "", errors.New("that is not a model name")
@@ -498,7 +498,7 @@ func (t *Team) reserve(parentID string) error {
 	}
 	switch {
 	case depth >= maxDepth:
-		return fmt.Errorf("helpers go %d deep and no further", maxDepth)
+		return fmt.Errorf("helpers can only be nested %d deep", maxDepth)
 	case mine >= maxChildren:
 		return fmt.Errorf("%d helpers of this session are running, which is the limit; the user can end one", maxChildren)
 	case all >= maxAll:

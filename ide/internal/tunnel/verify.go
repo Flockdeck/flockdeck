@@ -108,18 +108,18 @@ func startVerification(ctx context.Context, relayURL string) (*started, time.Dur
 	case status == http.StatusNotFound:
 		return nil, 0, nil
 	case err != nil && status == 0:
-		return nil, 0, fmt.Errorf("tunnel: starting a registration: %w", err)
+		return nil, 0, fmt.Errorf("starting a registration: %w", err)
 	case err != nil:
 		msg := err.Error()
 		if msg == "" {
 			msg = http.StatusText(status)
 		}
-		return nil, 0, fmt.Errorf("tunnel: the relay would not start a registration (%d): %s", status, msg)
+		return nil, 0, fmt.Errorf("the relay would not start a registration (%d): %s", status, msg)
 	}
 	u, perr := url.Parse(s.VerifyURL)
 	if s.Code == "" || perr != nil || u.Host == "" || u.User != nil || strings.ContainsFunc(s.VerifyURL, func(r rune) bool { return r <= ' ' || r >= 0x7f }) ||
 		(u.Scheme != "https" && !(u.Scheme == "http" && api.LoopbackHost(hostPort(u)))) {
-		return nil, 0, errors.New("tunnel: the relay started a registration but sent back no usable code or page")
+		return nil, 0, errors.New("the relay started a registration but sent back no usable code or page")
 	}
 	// The expiry is by the relay's clock, and is waited for by this one's.
 	ttl := time.Until(s.ExpiresAt)

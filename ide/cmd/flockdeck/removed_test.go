@@ -17,7 +17,7 @@ func TestTheOldAppsCommandsSayTheyAreNotHere(t *testing.T) {
 		code := run(context.Background(), []string{verb, "send", "-x"}, strings.NewReader(""), &out, &errOut)
 		said := errOut.String()
 		if code != 2 || out.Len() != 0 || strings.Contains(said, "unknown command") ||
-			!strings.Contains(said, strconv.Quote(verb)+" is not in this version of Flockdeck yet") ||
+			!strings.Contains(said, strconv.Quote(verb)+" was removed in Flockdeck 1.0") ||
 			!strings.Contains(said, "https://docs.flockdeck.ai/ide/") {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q", verb, code, out.String(), said)
 		}

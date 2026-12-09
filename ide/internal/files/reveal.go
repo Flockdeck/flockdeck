@@ -20,7 +20,7 @@ func RegisterReveal(srv *api.Server, p *Projects, local func(context.Context) bo
 func reveal(p *Projects, local func(context.Context) bool, show func(string, bool) error) func(context.Context, *api.Conn, proto.PathParams) (proto.Empty, error) {
 	return func(ctx context.Context, _ *api.Conn, q proto.PathParams) (proto.Empty, error) {
 		if !local(ctx) {
-			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "only this computer can open its own folders")
+			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "folders can only be opened from this computer")
 		}
 		root, err := p.Checkout(q.CheckoutParams)
 		if err != nil {

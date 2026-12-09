@@ -361,7 +361,7 @@ func TestNewBranchMakesAWorktreeAndKeepsItWhenTheStartFails(t *testing.T) {
 
 	_, err := f.Start(context.Background(), proto.SessionStartParams{NewBranch: "taken"})
 	var e *proto.Error
-	if !errors.As(err, &e) || e.Message != "A branch with this name exists" {
+	if !errors.As(err, &e) || e.Message != "a branch with this name already exists" {
 		t.Errorf("an existing branch: %v", err)
 	}
 	s := f.start(t, proto.SessionStartParams{NewBranch: "retry"})

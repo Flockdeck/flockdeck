@@ -243,7 +243,7 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 		return res, err
 	}
 	if s.Commit != commit || s.IntoCommit != intoCommit {
-		return res, coded(proto.CodeConflict, "a branch moved since you were asked; look again")
+		return res, coded(proto.CodeConflict, "the branch has new commits; review it again")
 	}
 	if s.Blocked != "" {
 		return res, coded(proto.CodeConflict, s.Blocked)

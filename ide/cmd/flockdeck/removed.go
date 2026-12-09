@@ -19,7 +19,7 @@ var removed = map[string]bool{
 const releaseNotes = "https://github.com/Flockdeck/flockdeck/releases/tag/v1.0.0"
 
 func notHere(verb string, stderr io.Writer) int {
-	fmt.Fprintf(stderr, "flockdeck: %q is not in this version of Flockdeck yet.\n"+
+	fmt.Fprintf(stderr, "flockdeck: %q was removed in Flockdeck 1.0.\n"+
 		"Why: %s\nDocs: https://docs.flockdeck.ai/ide/\n", verb, releaseNotes)
 	return 2
 }

@@ -104,7 +104,7 @@ func (s *Store) Set(n, projectID, value string) error {
 	value = strings.TrimSpace(value)
 	switch {
 	case !name.MatchString(n):
-		return api.Errorf(proto.CodeInvalid, "a name is ANTHROPIC_ or CLAUDE_CODE_ followed by capitals, digits and _")
+		return api.Errorf(proto.CodeInvalid, "the name must start with ANTHROPIC_ or CLAUDE_CODE_, then use capitals, digits or _")
 	case value == "" || len(value) > maxValue || strings.IndexFunc(value, unicode.IsControl) >= 0:
 		return api.Errorf(proto.CodeInvalid, "a key is one line of at most %d KB", maxValue>>10)
 	}

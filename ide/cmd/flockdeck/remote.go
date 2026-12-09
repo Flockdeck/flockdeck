@@ -35,7 +35,7 @@ const remoteUsage = `usage: flockdeck remote <command>
   role <device> <owner|watch>
   revoke <device>               remove a device and those it added
   list                          the paired devices
-  notices [--seen]              what changed; --seen acknowledges
+  notices [--seen]              recent device changes; --seen marks them read
 `
 
 // claudeMarkers are set in the environment Claude Code gives what it runs.
@@ -271,7 +271,7 @@ func (c *remoteCmd) status(st *trust.RemoteStatus) {
 // and never here. Interrupting the command cancels the registration.
 func (c *remoteCmd) verifyEmail(ctx context.Context, st *trust.RemoteStatus, step time.Duration) (*trust.RemoteStatus, error) {
 	v := st.Verify
-	fmt.Fprintf(c.out, "This relay makes an account only for a verified email address.\n\n"+
+	fmt.Fprintf(c.out, "This relay needs a verified email address to create an account.\n\n"+
 		"  1. Open %s and enter your email address.\n"+
 		"  2. Open the link the relay emails you.\n"+
 		"  3. Enter this confirmation code on the page that opens: %s\n\n"+
@@ -340,7 +340,7 @@ func (c *remoteCmd) pair(ctx context.Context) error {
 			fmt.Fprint(c.out, code)
 		}
 	}
-	fmt.Fprintf(c.out, "Open on your phone or laptop. Works once, 10 minutes.\n\n%s\n\nThen run: flockdeck remote verify\n", r.Link.URL)
+	fmt.Fprintf(c.out, "Open this on your phone or laptop. It works once and expires in 10 minutes.\n\n%s\n\nThen run: flockdeck remote verify\n", r.Link.URL)
 	return nil
 }
 
@@ -374,7 +374,7 @@ func (c *remoteCmd) verify(ctx context.Context, name string) error {
 		for _, p := range r.Pending {
 			fmt.Fprintf(c.out, "waiting: %q (%s)\n", p.Name, p.ID)
 		}
-		return errors.New("name one of the waiting devices")
+		return errors.New("say which device, by name or id")
 	}
 	p := found[0]
 	fmt.Fprintf(c.out, "%q, paired %s (%s ago)\nSafety code\n", p.Name, p.AddedAt.Local().Format("15:04:05"), time.Since(p.AddedAt).Round(time.Second))
@@ -431,12 +431,12 @@ func (c *remoteCmd) find(ctx context.Context, name string) (trust.Info, error) {
 		}
 	}
 	c.list(devices)
-	return trust.Info{}, errors.New("name one of these devices")
+	return trust.Info{}, errors.New("say which device, by name or id")
 }
 
 func (c *remoteCmd) role(ctx context.Context, name string, role proto.Role) error {
 	if role != proto.RoleOwner && role != proto.RoleWatch {
-		return errors.New("the role is owner or watch")
+		return errors.New("the role must be owner or watch")
 	}
 	d, err := c.find(ctx, name)
 	if err != nil {
@@ -459,7 +459,7 @@ func (c *remoteCmd) revoke(ctx context.Context, name string) error {
 		return err
 	}
 	if len(others) > 0 {
-		fmt.Fprintf(c.out, "\nAdded, verified or raised since %s was first seen:\n", d.Name)
+		fmt.Fprintf(c.out, "\nAdded, verified or made Owner since %s first connected:\n", d.Name)
 		c.list(others)
 		if !c.terminal {
 			fmt.Fprintln(c.out, "Revoke any you do not trust with: flockdeck remote revoke <device>")

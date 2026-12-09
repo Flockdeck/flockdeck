@@ -74,7 +74,7 @@ func main() {
 	case *sums:
 		err = runSums(*out)
 	default:
-		err = errors.New("say what to do: -keygen, -sums or -sign")
+		err = errors.New("pass one of -keygen, -sums or -sign")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)

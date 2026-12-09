@@ -111,7 +111,7 @@ func (r *Roles) Save(x proto.AgentRole) error {
 	list := slices.Clone(r.list)
 	for _, other := range list {
 		if other.ID != x.ID && strings.EqualFold(other.Name, x.Name) {
-			return api.Errorf(proto.CodeConflict, "a role has that name")
+			return api.Errorf(proto.CodeConflict, "a role with that name already exists")
 		}
 	}
 	if x.ID == "" {

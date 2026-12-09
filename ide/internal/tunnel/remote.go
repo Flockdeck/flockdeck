@@ -109,7 +109,7 @@ func (r *Remote) Start(ctx context.Context) error {
 	set, err := r.set, r.loadErr
 	r.mu.Unlock()
 	if err != nil {
-		return fmt.Errorf("tunnel: %s: %w", remoteFile, err)
+		return fmt.Errorf("%s: %w", remoteFile, err)
 	}
 	if !set.Enabled {
 		return nil
@@ -132,7 +132,7 @@ func checkOrigin(s string) (string, error) {
 	local := err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
 	if err != nil || u.Host == "" || !(u.Scheme == "https" || u.Scheme == "http" && local) ||
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || s != strings.ToLower(s) {
-		return "", errors.New("tunnel: the client origin is https:// and a host in lower case, and nothing else")
+		return "", errors.New("the client origin must be https:// followed by a lower-case host")
 	}
 	return s, nil
 }
@@ -149,7 +149,7 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 	set, host, loadErr, importErr := r.set, r.host, r.loadErr, r.importErr
 	r.mu.Unlock()
 	if loadErr != nil {
-		return "", fmt.Errorf("tunnel: %s: %w", remoteFile, loadErr)
+		return "", fmt.Errorf("%s: %w", remoteFile, loadErr)
 	}
 	// Registering now would make a second account in place of the old one, so
 	// it takes a relay, join code or invite to do that.
@@ -417,7 +417,7 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 	}
 	resp, err := send(ctx, noRedirect, http.MethodPost, relayURL+"/api/v1/hosts", "", fields)
 	if err != nil {
-		return "", fmt.Errorf("tunnel: registering with the relay: %w", err)
+		return "", fmt.Errorf("registering with the relay: %w", err)
 	}
 	defer resp.Body.Close()
 	var answer struct {
@@ -426,10 +426,10 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 	}
 	derr := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&answer)
 	if resp.StatusCode != http.StatusCreated {
-		return "", fmt.Errorf("tunnel: the relay would not register this machine (%d): %s", resp.StatusCode, printable(answer.Error))
+		return "", fmt.Errorf("the relay would not register this machine (%d): %s", resp.StatusCode, printable(answer.Error))
 	}
 	if derr != nil || answer.Token == "" {
-		return "", errors.New("tunnel: the relay's answer to registering holds no credential")
+		return "", errors.New("the relay registered this computer but sent no credential")
 	}
 	return answer.Token, nil
 }

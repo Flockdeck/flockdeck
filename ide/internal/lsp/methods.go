@@ -102,7 +102,7 @@ func (m *Manager) document(q proto.PathParams) (*server, string, error) {
 		return nil, "", err
 	}
 	if files.InGit(s.dir, p) {
-		return nil, "", api.Errorf(proto.CodeInvalid, "git's own files have no code intelligence")
+		return nil, "", api.Errorf(proto.CodeInvalid, "code intelligence does not work inside .git")
 	}
 	return s, p, nil
 }

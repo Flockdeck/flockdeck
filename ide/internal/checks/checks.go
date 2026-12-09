@@ -268,7 +268,7 @@ func (r *Runner) Run(ctx context.Context, projectID, dir string) error {
 		return err
 	}
 	if dirty {
-		return api.Errorf(proto.CodeConflict, "commit or revert the changes first: a result counts for a commit")
+		return api.Errorf(proto.CodeConflict, "commit or revert your changes first; results are recorded per commit")
 	}
 	defs, hash, err := list(dir)
 	if err != nil {

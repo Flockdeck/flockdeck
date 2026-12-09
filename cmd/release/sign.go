@@ -66,7 +66,7 @@ func runKeygen(path string, standby bool, stdout, stderr io.Writer) error {
 	if standby {
 		fmt.Fprintf(stderr, "release: the private key is in %s, %s. Keep this file\n", path, keyAccess)
 		fmt.Fprintf(stderr, "release: offline only: never store it as a repository secret or in Terraform, since\n")
-		fmt.Fprintf(stderr, "release: that is exactly what the standby guards against losing. Copy it somewhere\n")
+		fmt.Fprintf(stderr, "release: it is the spare for when the stored key is lost or leaked. Copy it somewhere\n")
 		fmt.Fprintf(stderr, "release: offline, then delete the file from this machine.\n")
 		fmt.Fprintf(stderr, "release: the public key, printed above, goes in releaseKeyStandby in internal/selfupdate/releasekey.go.\n")
 		return nil

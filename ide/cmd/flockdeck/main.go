@@ -48,7 +48,7 @@ const usage = `usage: flockdeck [-C <dir>] | <command>
   (no command)                 open Flockdeck, starting the host if needed
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
-  mcp                          serve a session the tools to start helpers
+  mcp                          give a Claude session the tools to start helpers
   remote <enable|disable|status|pair|verify|role|revoke|list|notices>
   update [-check] [-version <tag>]
   version

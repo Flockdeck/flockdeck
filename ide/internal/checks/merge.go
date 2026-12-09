@@ -19,7 +19,7 @@ func (r *Runner) Gate(ctx context.Context, projectID, from, into, commit string)
 		return "", 0, err
 	}
 	if s.Commit != commit {
-		return "The branch moved; look again.", 0, nil
+		return "The branch has new commits; review it again.", 0, nil
 	}
 	runs := map[string]proto.CheckRun{}
 	for _, x := range s.Runs {
@@ -50,7 +50,7 @@ func (r *Runner) Gate(ctx context.Context, projectID, from, into, commit string)
 		case !ok:
 			return c.Name + " has not run on this commit.", passed, nil
 		case x.Running:
-			return c.Name + " still running.", passed, nil
+			return c.Name + " is still running.", passed, nil
 		case x.Exit != 0:
 			return c.Name + " failed.", passed, nil
 		}
@@ -81,7 +81,7 @@ func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoC
 	case err != nil:
 		return proto.MergeResult{}, err
 	case s.Commit != commit || s.IntoCommit != intoCommit:
-		return proto.MergeResult{}, api.Errorf(proto.CodeConflict, "a branch moved since you were asked; look again")
+		return proto.MergeResult{}, api.Errorf(proto.CodeConflict, "the branch has new commits; review it again")
 	case s.Blocked != "":
 		return proto.MergeResult{}, api.Errorf(proto.CodeConflict, "%s", s.Blocked)
 	}

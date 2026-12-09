@@ -79,7 +79,7 @@ func (h *Host) RemoveRoutes(ctx context.Context) error {
 // link is given out.
 func (h *Host) OpenRendezvous(ctx context.Context, hash string, ttl time.Duration) error {
 	if ttl <= 0 || ttl > maxRendezvous {
-		return errors.New("tunnel: a rendezvous lasts at most 10 minutes")
+		return errors.New("a rendezvous lasts at most 10 minutes")
 	}
 	_, err := h.call(ctx, http.MethodPut, "host/rendezvous", map[string]any{
 		"hash": hash, "ttlSeconds": max(1, int(ttl/time.Second)),
@@ -146,7 +146,7 @@ func (h *Host) call(ctx context.Context, method, path string, body any) (retryAf
 		} `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&e)
-	return retryAfterOf(resp), fmt.Errorf("tunnel: %s %s: the relay answered %d %q", method, path, resp.StatusCode, e.Error.Code)
+	return retryAfterOf(resp), fmt.Errorf("%s %s: the relay answered %d %q", method, path, resp.StatusCode, e.Error.Code)
 }
 
 // retryAfterOf is a 429's Retry-After, at most five minutes.

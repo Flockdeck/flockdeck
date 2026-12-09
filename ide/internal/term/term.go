@@ -96,7 +96,7 @@ func start(id string, spec Spec) (*Term, error) {
 		return nil, invalid("no folder was named for the terminal")
 	}
 	if fi, err := os.Stat(spec.Dir); errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.IsDir()) {
-		return nil, &proto.Error{Code: proto.CodeNotFound, Message: "the folder " + spec.Dir + " is not there"}
+		return nil, &proto.Error{Code: proto.CodeNotFound, Message: "the folder " + spec.Dir + " does not exist"}
 	}
 	argv := spec.Argv
 	if len(argv) == 0 {
@@ -274,7 +274,7 @@ func (t *Term) Input(p []byte) error {
 	t.inMu.Lock()
 	defer t.inMu.Unlock()
 	if len(t.queued)+len(p) > maxInput {
-		return &proto.Error{Code: proto.CodeTooLarge, Message: t.title + " is not reading what is typed"}
+		return &proto.Error{Code: proto.CodeTooLarge, Message: t.title + " has stopped accepting input"}
 	}
 	t.queued = append(t.queued, p...)
 	if !t.writing {

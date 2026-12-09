@@ -209,7 +209,7 @@ func Receive(r io.Reader, size int64) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(data)) != size {
-		return nil, api.Errorf(proto.CodeInvalid, "the upload is not the size it was announced as")
+		return nil, api.Errorf(proto.CodeInvalid, "the upload size does not match")
 	}
 	return data, nil
 }

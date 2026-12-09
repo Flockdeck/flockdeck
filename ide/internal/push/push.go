@@ -158,7 +158,7 @@ var errGone = errors.New("the browser's subscription has ended; turn push on aga
 
 func (s *Service) send(ctx context.Context, relay Relay, d trust.PushDevice) error {
 	if !validEndpoint(d.Sub.Endpoint) {
-		return errors.New("push: not sending to an endpoint that is not a known push service")
+		return errors.New("not sending to an endpoint that is not a known push service")
 	}
 	gone, err := relay.Push(ctx, d.Sub.Endpoint)
 	if err != nil || !gone {
@@ -238,14 +238,14 @@ func (s *Service) target(ctx context.Context, id string) (trust.PushDevice, erro
 		return trust.PushDevice{}, err
 	}
 	if by != trust.Shell && by != id && !s.devices.IsOwner(by) {
-		return trust.PushDevice{}, api.Errorf(proto.CodeForbidden, "a watching device changes only its own notifications")
+		return trust.PushDevice{}, api.Errorf(proto.CodeForbidden, "a watch-only device can only change its own notifications")
 	}
 	for _, d := range s.devices.PushDevices() {
 		if d.ID == id {
 			return d, nil
 		}
 	}
-	return trust.PushDevice{}, api.Errorf(proto.CodeNotFound, "that device does not take push notifications")
+	return trust.PushDevice{}, api.Errorf(proto.CodeNotFound, "that device has not turned on push notifications")
 }
 
 // Register adds the push methods to srv.

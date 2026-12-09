@@ -88,7 +88,7 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 		}
 		// A verified device starts as Watch.
 		if role != proto.RoleOwner && role != proto.RoleWatch || method == methodVerify && role != proto.RoleWatch {
-			return none, api.Errorf(proto.CodeInvalid, "that is not a role this method gives")
+			return none, api.Errorf(proto.CodeInvalid, "that role cannot be given here")
 		}
 		fp := d.keys().Fingerprint()
 		c.target = fp[:]
@@ -97,7 +97,7 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 	}
 	key := s.findLocked(by).Passkey
 	if key == nil {
-		return none, api.Errorf(proto.CodeForbidden, "this device paired without a passkey, so it cannot grant. Do this at the machine.")
+		return none, api.Errorf(proto.CodeForbidden, "this device paired without a passkey, so it cannot approve this. Do it on the computer itself.")
 	}
 	held := 0
 	for k, x := range s.nonces {
