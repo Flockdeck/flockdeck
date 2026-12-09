@@ -44,6 +44,13 @@ export function Remote() {
   };
   const load = () => run(() => app.transport.call("remote.get", {}));
   useEffect(load, []);
+  // While the relay waits for an email to be verified, look again until it is.
+  const verifying = !!state?.verify;
+  useEffect(() => {
+    if (!verifying) return;
+    const t = setInterval(() => app.transport.call("remote.get", {}).then(take, () => {}), 2000);
+    return () => clearInterval(t);
+  }, [verifying]);
 
   if (!state) {
     return failed ? (
@@ -79,6 +86,30 @@ export function Remote() {
             ? "Connected to the relay."
             : `Not connected to the relay${state.error ? `: ${state.error}` : "."}`}
       </p>
+      {state.verify && (
+        <div class="settings-rows">
+          <p>This relay makes an account only for a verified email address.</p>
+          <ol>
+            <li>
+              Open{" "}
+              <a href={state.verify.url} target="_blank" rel="noreferrer">
+                the relay's page
+              </a>{" "}
+              and enter your email address.
+            </li>
+            <li>Open the link the relay emails you.</li>
+            <li>
+              Enter this confirmation code on the page that opens: <strong>{state.verify.matchCode}</strong>
+            </li>
+          </ol>
+          <p class="muted">Waiting until {new Date(state.verify.expires).toLocaleTimeString()}. Your address goes to the relay and not to {app.machine}.</p>
+          <div class="settings-actions">
+            <Button disabledReason={state.local ? undefined : `Only ${app.machine} itself can cancel`} onClick={() => set(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
       <Input label="Relay" value={relay} onInput={setRelay} disabled={readOnly || !state.local} />
       <p class="muted">{state.local ? "Changing it re-pairs every device." : `Only ${app.machine} itself can change it.`}</p>
       {state.local && relay.trim() !== state.relay && (

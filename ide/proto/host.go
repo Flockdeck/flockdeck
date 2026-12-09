@@ -20,6 +20,9 @@ type RemoteState struct {
 	Relay        string `json:"relay"`
 	ClientOrigin string `json:"clientOrigin"` // where the browser client is served
 	Error        string `json:"error,omitempty"`
+	// Verify is set while the relay waits for the person to verify an email
+	// before it makes an account.
+	Verify *RemoteVerify `json:"verify,omitempty"`
 	// Local means this connection is on the computer itself, so it may turn
 	// remote access on and change the relay.
 	Local bool `json:"local"`
@@ -27,6 +30,14 @@ type RemoteState struct {
 	// could not be asked; AccountError then says why.
 	Account      *RelayAccount `json:"account,omitempty"`
 	AccountError string        `json:"accountError,omitempty"`
+}
+
+// RemoteVerify is a registration waiting on an email. The address is typed on
+// the relay's page and never reaches the host.
+type RemoteVerify struct {
+	URL       string `json:"url"`       // the relay's page to open
+	MatchCode string `json:"matchCode"` // what to enter on the page the emailed link opens
+	Expires   string `json:"expires"`   // RFC 3339
 }
 
 // RelayAccount is what the relay says of this host's account.

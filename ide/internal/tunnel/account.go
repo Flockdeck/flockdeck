@@ -106,6 +106,9 @@ func (r *Remote) relay(ctx context.Context, method, path string, body, answer an
 	}
 	defer resp.Body.Close()
 	data := io.LimitReader(resp.Body, 64<<10)
+	if resp.StatusCode == http.StatusUnauthorized {
+		return ErrCredential
+	}
 	if resp.StatusCode/100 != 2 {
 		var e struct {
 			Error string `json:"error"`

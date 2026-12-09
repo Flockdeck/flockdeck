@@ -47,6 +47,9 @@ func state(ctx context.Context, o Options) proto.RemoteState {
 		Enabled: st.Enabled, Connected: st.Connected, Relay: st.Relay, ClientOrigin: st.ClientOrigin,
 		Error: st.Error, Local: o.Local(ctx),
 	}
+	if st.Verify != nil {
+		out.Verify = &proto.RemoteVerify{URL: st.Verify.URL, MatchCode: st.Verify.MatchCode, Expires: st.Verify.Expires.Format(time.RFC3339)}
+	}
 	if out.Relay == "" {
 		out.Relay = tunnel.DefaultRelay
 	}

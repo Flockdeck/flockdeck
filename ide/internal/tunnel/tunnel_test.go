@@ -26,7 +26,10 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-const credential = "host-credential"
+const (
+	credential = "host-credential"
+	pollCode   = "poll-code-1234"
+)
 
 // relay is section 8 as far as a host sees it, kept in memory. It records what
 // it copies.
@@ -49,6 +52,16 @@ type relay struct {
 	registered int
 	noRegister string // why registering is refused, "" to accept
 	asked      string // the last registration's body
+
+	// A relay that wants a verified email (magiclink.go in the relay).
+	needVerified bool
+	verified     bool
+	startStatus  int           // status for register/start, 0 to accept
+	pollStatus   int           // status for register/status, 0 to answer
+	startTTL     time.Duration // how long a registration lasts, 0 for an hour
+	starts       int
+	polls        int
+	sawCode      string // the verification code a registration sent
 }
 
 func newRelay(t *testing.T) *relay {
@@ -99,11 +112,59 @@ func newRelay(t *testing.T) *relay {
 		r.rendezvous = ""
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("POST /api/v1/register/start", func(w http.ResponseWriter, req *http.Request) {
+		var body struct{ MatchCode bool }
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.starts++
+		switch {
+		case !r.needVerified:
+			w.WriteHeader(http.StatusNotFound)
+		case r.startStatus != 0:
+			w.WriteHeader(r.startStatus)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "slow down, said the relay"})
+		case !body.MatchCode:
+			w.WriteHeader(http.StatusConflict)
+		default:
+			ttl := r.startTTL
+			if ttl == 0 {
+				ttl = time.Hour
+			}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": pollCode, "verifyUrl": r.srv.URL + "/auth/verify#" + pollCode,
+				"expiresAt": time.Now().Add(ttl), "matchCode": "ABCD1234"})
+		}
+	})
+	mux.HandleFunc("GET /api/v1/register/status", func(w http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.polls++
+		if req.Header.Get("Authorization") != "Bearer "+pollCode {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.pollStatus != 0 {
+			w.WriteHeader(r.pollStatus)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"verified": r.verified, "expiresAt": time.Now().Add(time.Hour)})
+	})
 	mux.HandleFunc("POST /api/v1/hosts", func(w http.ResponseWriter, req *http.Request) {
 		body, _ := io.ReadAll(req.Body)
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.asked = string(body)
+		var asked struct {
+			Join, VerificationCode string
+		}
+		_ = json.Unmarshal(body, &asked)
+		r.sawCode = asked.VerificationCode
+		if r.needVerified && asked.Join == "" && asked.VerificationCode != pollCode {
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "this relay needs a verified email to create an account"})
+			return
+		}
 		if r.noRegister != "" {
 			w.WriteHeader(http.StatusForbidden)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": r.noRegister})

@@ -120,7 +120,12 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		var r trust.Reply
 		if r, err = c.do(ctx, op, trust.Request{Relay: *relay, Origin: *origin,
 			Join: os.Getenv("FLOCKDECK_REMOTE_JOIN"), Invite: os.Getenv("FLOCKDECK_REMOTE_INVITE")}); err == nil {
-			c.status(c.settled(ctx, r.Status, 250*time.Millisecond))
+			if r.Status != nil && r.Status.Verify != nil {
+				r.Status, err = c.verifyEmail(ctx, r.Status, 2*time.Second)
+			}
+			if err == nil {
+				c.status(c.settled(ctx, r.Status, 250*time.Millisecond))
+			}
 		}
 	case "disable":
 		if _, err = c.do(ctx, op, trust.Request{}); err == nil {
@@ -229,6 +234,45 @@ func (c *remoteCmd) status(st *trust.RemoteStatus) {
 	}
 	if st.Refused {
 		fmt.Fprintln(c.out, "The relay refused this machine. Run: flockdeck remote disable, then flockdeck remote enable")
+	}
+}
+
+// verifyEmail is the wait for a relay that makes an account only for a
+// verified email. The address is typed on the relay's page, in a browser,
+// and never here. Interrupting the command cancels the registration.
+func (c *remoteCmd) verifyEmail(ctx context.Context, st *trust.RemoteStatus, step time.Duration) (*trust.RemoteStatus, error) {
+	v := st.Verify
+	fmt.Fprintf(c.out, "This relay makes an account only for a verified email address.\n\n"+
+		"  1. Open %s and enter your email address.\n"+
+		"  2. Open the link the relay emails you.\n"+
+		"  3. Enter this confirmation code on the page that opens: %s\n\n"+
+		"Waiting until %s. Press Ctrl+C to cancel.\n", v.URL, v.MatchCode, v.Expires.Local().Format("15:04"))
+	for {
+		select {
+		case <-ctx.Done():
+			// The command is ending, so the cancel cannot wait on the same context.
+			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			_, _ = c.do(cctx, "disable", trust.Request{})
+			cancel()
+			return nil, errors.New("cancelled; nothing was registered")
+		case <-time.After(step):
+		}
+		r, err := c.do(ctx, "status", trust.Request{})
+		if err != nil {
+			return nil, err
+		}
+		if r.Status == nil || r.Status.Verify != nil {
+			continue
+		}
+		if !r.Status.Enabled {
+			msg := "the registration ended without an account"
+			if r.Status.Error != "" {
+				msg = r.Status.Error
+			}
+			return nil, errors.New(msg)
+		}
+		fmt.Fprintln(c.out, "Email verified.")
+		return r.Status, nil
 	}
 }
 

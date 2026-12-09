@@ -16,8 +16,8 @@ client. The addresses built in are `https://remote.flockdeck.ai` and
 tunnel and accepts the WebSocket only from the origin
 `https://app.flockdeck.ai`, where the browser client is served. Both are live.
 A first `flockdeck remote enable` against the live relay creates an account
-only for a verified email, so it emails you a link and you need an address you
-can read. A relay that wants a join code or an invite is given one when you
+only for a verified email, so the first run has you confirm an address you can
+read (see step 4). A relay that wants a join code or an invite is given one when you
 turn remote access on (see step 4).
 
 Pairing a real device through the live client has not been tried end to end.
@@ -129,6 +129,20 @@ flockdeck remote status
 
 `status` should say `connected`. It can take a moment after `enable`. Both
 commands print the account line, with the relay's masked email address.
+
+The first time, the live relay makes an account only for a verified email, and
+`enable` prints three steps and then waits:
+
+1. Open the address it prints, on any computer with a browser, and type your
+   email address there. The address goes to the relay and never to the host.
+2. Open the link the relay emails you.
+3. Enter the confirmation code `enable` printed, on the page that opens.
+
+`enable` finishes by itself once the relay has verified the address. The
+registration lasts about 30 minutes. Ctrl+C cancels it and registers nothing. A
+second machine joins the same account with a join code instead and needs no
+email (see below). In the IDE's settings, the Remote section shows the same
+three steps while it waits.
 
 A relay that wants a join code or an invite reads it from the command's
 environment: `FLOCKDECK_REMOTE_JOIN` (a code from a machine already on your

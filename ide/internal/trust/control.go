@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -23,9 +24,20 @@ type RemoteStatus struct {
 	ClientOrigin string `json:"clientOrigin,omitempty"`
 	Error        string `json:"error,omitempty"`
 	Refused      bool   `json:"refused,omitempty"`
+	// Verify is set while a registration waits for the person to verify
+	// their email.
+	Verify *Verify `json:"verify,omitempty"`
 	// Account and Note are filled for the commands that print them.
 	Account string `json:"account,omitempty"`
 	Note    string `json:"note,omitempty"`
+}
+
+// Verify is the page to open and the code to enter while a registration
+// waits on an email.
+type Verify struct {
+	URL       string    `json:"url"`
+	MatchCode string    `json:"matchCode"`
+	Expires   time.Time `json:"expires"`
 }
 
 // EnableOptions is what "remote enable" may be given. An empty field keeps
