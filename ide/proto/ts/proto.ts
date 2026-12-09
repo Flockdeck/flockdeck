@@ -539,6 +539,8 @@ export interface Project {
 
 export interface ProjectList {
   projects: Project[];
+  imported?: number;
+  cutover?: boolean;
 }
 
 export interface ProjectOpenParams {
@@ -614,6 +616,7 @@ export interface RemoteState {
   relay: string;
   clientOrigin: string;
   error?: string;
+  imported?: boolean;
   verify?: RemoteVerify;
   local: boolean;
   account?: RelayAccount;
@@ -951,6 +954,7 @@ export interface Methods {
   "projects.open": { params: ProjectOpenParams; result: Project };
   "projects.rename": { params: RenameParams; result: Project };
   "projects.close": { params: IDParams; result: Empty };
+  "projects.dismissCutover": { params: Empty; result: Empty };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -1081,6 +1085,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.open": "owner",
   "projects.rename": "owner",
   "projects.close": "owner",
+  "projects.dismissCutover": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",

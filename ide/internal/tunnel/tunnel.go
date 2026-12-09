@@ -54,6 +54,10 @@ type Config struct {
 	RelayURL   string
 	Credential string // the host credential from registration
 	StateDir   string // holds identity/, which must already exist
+	// LegacyDir is the previous app's state directory. NewRemote reads its
+	// remote.json once, when StateDir has none, to keep that account. Empty
+	// means never.
+	LegacyDir string
 
 	Devices secure.Devices
 	// Routes is the whole current route set. It is called each time the set is

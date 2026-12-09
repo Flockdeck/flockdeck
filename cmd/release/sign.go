@@ -146,8 +146,8 @@ type signing struct {
 // wrote back through the updater's own checks before leaving it, so that
 // nothing it writes is something every installed copy would refuse.
 func runSign(s signing) error {
-	// The IDE's tags are ide-vX.Y.Z. Its releases are read from GitHub alone,
-	// by checksums.txt and its signature, and are never on the download site.
+	// Tags ide-vX.Y.Z, the IDE's before v1.0.0, are read from GitHub alone, by
+	// checksums.txt and its signature, and are never on the download site.
 	plain, ide := strings.CutPrefix(s.version, "ide-")
 	if !selfupdate.Parseable(plain) {
 		return fmt.Errorf("-sign needs -version with the release's tag, such as v1.4.0, not %q", s.version)

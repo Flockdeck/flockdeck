@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -17,7 +18,7 @@ type theTunnel struct{ *tunnel.Remote }
 
 func (t theTunnel) Status() trust.RemoteStatus {
 	s := t.Remote.Status()
-	out := trust.RemoteStatus{Enabled: s.Enabled, Connected: s.Connected, Relay: s.Relay, ClientOrigin: s.ClientOrigin, Error: s.Error, Refused: s.Refused}
+	out := trust.RemoteStatus{Enabled: s.Enabled, Connected: s.Connected, Relay: s.Relay, ClientOrigin: s.ClientOrigin, Error: s.Error, Refused: s.Refused, Imported: s.Imported}
 	if s.Verify != nil {
 		out.Verify = &trust.Verify{URL: s.Verify.URL, MatchCode: s.Verify.MatchCode, Expires: s.Verify.Expires}
 	}
@@ -51,7 +52,9 @@ func init() {
 			machine = "this computer"
 		}
 		r := tunnel.NewRemote(tunnel.Config{
-			StateDir: dir, API: srv, Devices: store,
+			StateDir: dir, API: srv,
+			// The previous app's directory sits beside this one.
+			LegacyDir: filepath.Join(filepath.Dir(dir), "flockdeck"), Devices: store,
 			Pairing:   store.Pairing,
 			Pair:      func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
 			Routes:    func() []tunnel.Route { return tunnelRoutes(store.Routes()) },

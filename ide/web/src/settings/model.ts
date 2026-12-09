@@ -146,6 +146,17 @@ export function restartText(b: Busy): string {
 export const quitText = (open: number): string =>
   open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
+/** Shown while the account in use is the one the previous version of the app had. */
+export const importedNotice = "The account from the previous version was kept. Devices paired with it must pair again.";
+
+/** Said once, when the host has carried projects over from the previous version of the app. */
+export const importedProjectsText = (n: number): string =>
+  `${n === 1 ? "1 project was" : `${n} projects were`} brought over from the previous version. Nothing in the old app's folder was changed.`;
+
+/** Said on a machine that had the previous version of the app, until dismissed. */
+export const cutoverNotice =
+  "The msg, inbox, task and baton commands are not in this version. The team commands are still in v0.9.4, where FLOCKDECK_UPDATE=off stops updates.";
+
 /** Where the relay's own account and billing pages are. */
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
 

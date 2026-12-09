@@ -145,7 +145,9 @@ cd flockdeck
 ./install.sh --no-service ./flockdeck
 ```
 
-`install.sh` copies the host to `~/.local/bin/flockdeck`. Without
+`install.sh` copies the host to `~/.local/bin/flockdeck`, and
+`flockdeck-app` beside it when the archive holds one; `--no-app` skips the
+window. Without
 `--no-service` it also installs and starts the systemd user unit, which keeps
 the address line out of the journal; for that, see
 [a machine with no screen](headless.md). The desktop window needs GTK 4 and

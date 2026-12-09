@@ -1,4 +1,4 @@
-# The .deb and .rpm. Run from the repository root with VERSION (such as 0.1.0),
+# The .deb and .rpm. Run from the repository root with VERSION (the tag without its v, such as 1.0.0 or 1.0.0-rc.1),
 # ARCH (amd64 or arm64) and BIN (the directory pack left the programs in).
 name: flockdeck-ide
 arch: "${ARCH}"

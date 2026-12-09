@@ -1,8 +1,10 @@
 // Package update finds, verifies and stages the IDE's releases, and runs the
 // restart that puts one in place.
 //
-// The IDE's releases are the GitHub releases of this repository tagged ide-v*.
-// "Latest" is never asked for: it names the old app's releases (7.7).
+// The IDE's releases are the GitHub releases of this repository tagged vX.Y.Z
+// from v1.0.0 on, and the earlier ones tagged ide-vX.Y.Z. The old app's tags
+// are v0.x, so a plain tag below v1.0.0 is not the IDE's. "Latest" is never
+// asked for: the list is read whole and ordered here.
 package update
 
 import (
@@ -12,23 +14,42 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
-// TagPrefix starts the tag of every release of the IDE.
+// TagPrefix starts the tag of the IDE's releases before v1.0.0.
 const TagPrefix = "ide-"
+
+// firstPlainMajor is the first major version whose tags carry no prefix. The
+// old app's releases are v0.9.4 and before, and are not to be offered to an
+// IDE as an update.
+const firstPlainMajor = 1
+
+var plainMajor = regexp.MustCompile(`^v([0-9]+)\.`)
 
 const githubAPI = "https://api.github.com"
 
-// version returns the vX.Y.Z of an IDE tag, if it is one.
+// version returns the vX.Y.Z of an IDE tag, if it is one: ide-vX.Y.Z, or
+// vX.Y.Z with X at least 1.
 func version(tag string) (string, bool) {
-	v, ok := strings.CutPrefix(tag, TagPrefix)
-	if !ok || !strings.HasPrefix(v, "v") || !selfupdate.Parseable(v) {
+	v, prefixed := strings.CutPrefix(tag, TagPrefix)
+	if !strings.HasPrefix(v, "v") || !selfupdate.Parseable(v) {
 		return "", false
+	}
+	if !prefixed {
+		m := plainMajor.FindStringSubmatch(v)
+		if m == nil {
+			return "", false
+		}
+		if major, err := strconv.Atoi(m[1]); err != nil || major < firstPlainMajor {
+			return "", false
+		}
 	}
 	return v, true
 }

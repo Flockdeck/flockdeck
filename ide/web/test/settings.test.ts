@@ -6,7 +6,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountPage, accountRows, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
+import { accountPage, accountRows, importedNotice, importedProjectsText, cutoverNotice, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -77,6 +77,15 @@ test("the account rows are the relay's words, and nothing when it has none", () 
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });
 
+test("an imported account is named once, and says what to do next", () => {
+  assert.match(importedNotice, /^The account from the previous version was kept\. Devices paired with it must pair again\.$/);
+});
+
+test("carried-over projects are counted in the note", () => {
+  assert.match(importedProjectsText(1), /^1 project was brought over/);
+  assert.match(importedProjectsText(3), /^3 projects were brought over/);
+});
+
 test("the update screen says what a restart would lose", () => {
   const s = { current: "ide-v0.10.2", versions: [], available: true, latest: "ide-v0.11.0", checkedAt: "x", phase: "idle", working: 1, open: 5, local: true };
   assert.equal(versionLine(s), "0.10.2, 0.11.0 available");
@@ -124,4 +133,8 @@ test("settings rows wrap and shrink in a narrow pane", () => {
   assert.match(rule(".settings-body .setting-control"), /flex-wrap:\s*wrap/);
   assert.match(rule(".settings-body .setting-control"), /overflow-wrap:\s*anywhere/);
   assert.match(rule(".settings-body .field input.input"), /min-width:\s*min\(220px, 100%\)/);
+});
+
+test("the cut-over notice names the commands that are gone and where they still are", () => {
+  for (const word of ["msg", "inbox", "task", "baton", "v0.9.4", "FLOCKDECK_UPDATE=off"]) assert.ok(cutoverNotice.includes(word), word);
 });

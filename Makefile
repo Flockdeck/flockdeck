@@ -1,6 +1,6 @@
 # The client is built into ide/internal/webui/dist, which the host embeds, so
 # build it first.
-VERSION ?= $(shell git describe --tags --match 'ide-v*' --always --dirty 2>/dev/null || echo dev)
+VERSION ?= $(shell git describe --tags --match 'v[1-9]*' --match 'ide-v*' --always --dirty 2>/dev/null || echo dev)
 BINARY  := flockdeck$(if $(filter windows,$(shell go env GOOS)),.exe,)
 GOOS    := $(shell go env GOOS)
 GOARCH  := $(shell go env GOARCH)

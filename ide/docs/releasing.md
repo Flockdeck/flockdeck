@@ -1,19 +1,30 @@
-# Releasing the IDE, and what remote access needs deployed
+# Releasing Flockdeck, and what remote access needs deployed
 
-A tag `ide-v*` runs `.github/workflows/ide-release.yml`. It publishes the
-packages for each platform, `checksums.txt` and its signature, and the remote
-browser client (`flockdeck_<tag>_web.tar.gz`) with its hashes
-(`flockdeck_<tag>_web_hashes.txt`).
+A tag `v1.0.0` or later runs `.github/workflows/release.yml`. It publishes the
+packages for each platform, `checksums.txt` and its signature, the signed
+`manifest.json`, and the remote browser client (`flockdeck_<tag>_web.tar.gz`)
+with its hashes (`flockdeck_<tag>_web_hashes.txt`), to GitHub and to
+dl.flockdeck.ai. Installed copies of the old app (v0.9.x) update to it.
 
-## Release marks
+Before pushing a plain tag, commit `docs/releases/<tag>.md`. It becomes the
+GitHub release's text and the notes in the update prompt, and the workflow
+refuses the tag without it.
 
-Every IDE release is published as a GitHub pre-release and never as latest.
-Installed copies of the old app skip pre-releases when they list versions to
-move to, and they cannot be changed after the fact, so this is what keeps them
-from being offered the IDE. Do not take the mark off by hand. The IDE's own
-updater reads these releases anyway. It treats a tag with a `-` suffix
-(`ide-v1.0.0-rc.1`) as a candidate, and to withdraw a release you delete it or
-make it a draft.
+## Candidates and withdrawing
+
+A tag with a suffix (`v1.0.0-rc.1`) is a candidate: a GitHub pre-release,
+uploaded to `dl.flockdeck.ai/<tag>/`, that moves neither `latest.json` nor
+`/latest/` nor GitHub's latest release. A plain tag becomes the latest only if
+no higher plain version is published.
+
+To withdraw a release, delete it or make it a draft on GitHub, and put
+`latest.json` and `/latest/` on the download site back by hand: the publish
+script never moves them to an older version. A copy that has staged the
+release and not applied it discards it. A copy that has applied it needs a
+newer release.
+
+Tags `ide-v*` still run `.github/workflows/ide-release.yml`, which publishes a
+GitHub pre-release only. Releases before v1.0.0 were made that way.
 
 ## Before remote access and push work
 

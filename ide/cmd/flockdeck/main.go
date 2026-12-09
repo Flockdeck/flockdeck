@@ -42,12 +42,14 @@ import (
 // version is set by the linker.
 var version = "dev"
 
-const usage = `usage: flockdeck <command>
+const usage = `usage: flockdeck [-C <dir>] | <command>
 
+  (no command)                 open Flockdeck, starting the host if needed
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
   mcp                          serve a session the tools to start helpers
   remote <enable|disable|status|pair|verify|role|revoke|list|notices>
+  update [-check] [-version <tag>]
   version
 `
 
@@ -62,9 +64,12 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
+	if launch, _, bad := launchArgs(args); bad != nil {
+		fmt.Fprintf(stderr, "flockdeck: %v\n%s", bad, usage)
 		return 2
+	} else if launch {
+		dropOwnConsole()
+		return realLauncher().launch(ctx, stderr)
 	}
 	switch args[0] {
 	case "serve":
@@ -88,12 +93,19 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 0
 	case "remote":
 		return remote(ctx, args[1:], stdin, stdout, stderr)
+	case "update":
+		return updateCommand(ctx, args[1:], stdout, stderr)
+	case fetchAppCommand:
+		return fetchApp(ctx)
 	case "version":
 		fmt.Fprintln(stdout, version)
 		return 0
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
+	}
+	if removed[args[0]] {
+		return notHere(args[0], stderr)
 	}
 	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
 	return 2
@@ -164,6 +176,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1, nil
 	}
+	// The previous app's directory sits beside this one.
+	projects.ImportOld(filepath.Join(filepath.Dir(dir), "flockdeck"))
 	go files.Register(host, projects).Run(ctx)
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	prefs := settings.Register(host, projects)

@@ -40,6 +40,9 @@ type settings struct {
 	Relay        string `json:"relay"`
 	Credential   string `json:"credential"`
 	ClientOrigin string `json:"clientOrigin,omitempty"`
+	// Imported says the credential came from the previous version's
+	// remote.json. It is kept until the credential is replaced.
+	Imported bool `json:"imported,omitempty"`
 }
 
 // RemoteStatus is what "remote status" shows.
@@ -47,6 +50,9 @@ type RemoteStatus struct {
 	Enabled, Connected         bool
 	Relay, ClientOrigin, Error string
 	Refused                    bool // the relay no longer accepts the credential
+	// Imported is true while the account in use is the one the previous
+	// version of the app had.
+	Imported bool
 	// Verify is set while a registration waits for the person to verify
 	// their email.
 	Verify *Verify
@@ -80,6 +86,7 @@ func NewRemote(cfg Config, name string) *Remote {
 	b, err := os.ReadFile(filepath.Join(cfg.StateDir, remoteFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		r.importLegacy()
 	case err != nil:
 		r.loadErr = err
 	default:
@@ -179,7 +186,7 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 		return "", err
 	}
 	if relayURL != set.Relay || refused {
-		set.Credential = ""
+		set.Credential, set.Imported = "", false
 	}
 	set.Relay, set.ClientOrigin = relayURL, origin
 	// Checks the URL before anything is sent to it.
@@ -234,7 +241,7 @@ func (r *Remote) Disable(ctx context.Context) error {
 	host := r.halt()
 	if host != nil {
 		if _, last := host.Status(); errors.Is(last, ErrCredential) {
-			set.Credential = ""
+			set.Credential, set.Imported = "", false
 		} else if err := host.RemoveRoutes(ctx); err != nil {
 			// What the relay still holds opens tunnels that nothing answers.
 			host.cfg.Log.Printf("tunnel: the relay still has the routes: %v", err)
@@ -255,7 +262,7 @@ func (r *Remote) Close() {
 func (r *Remote) Status() RemoteStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := RemoteStatus{Enabled: r.set.Enabled, Relay: r.set.Relay, ClientOrigin: r.set.ClientOrigin}
+	s := RemoteStatus{Enabled: r.set.Enabled, Relay: r.set.Relay, ClientOrigin: r.set.ClientOrigin, Imported: r.set.Imported && r.set.Credential != ""}
 	if s.ClientOrigin == "" {
 		s.ClientOrigin = DefaultClientOrigin
 	}

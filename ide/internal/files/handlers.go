@@ -15,7 +15,10 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 	w := NewWatcher(func(e proto.FilesChanged) { srv.Broadcast("files.changed", e) })
 
 	srv.Handle("projects.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProjectList, error) {
-		return proto.ProjectList{Projects: p.List()}, nil
+		return proto.ProjectList{Projects: p.List(), Imported: p.TakeImported(), Cutover: p.Cutover()}, nil
+	}))
+	srv.Handle("projects.dismissCutover", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
+		return proto.Empty{}, p.DismissCutover()
 	}))
 	srv.Handle("projects.open", api.Func(func(_ context.Context, _ *api.Conn, q proto.ProjectOpenParams) (proto.Project, error) {
 		return p.Open(q.Path)

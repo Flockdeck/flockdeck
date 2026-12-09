@@ -1,0 +1,215 @@
+name: release
+
+# A tag v1.2.3 releases Flockdeck: every package and the remote browser client,
+# signed, on GitHub and on dl.flockdeck.ai, which is where installed copies
+# (v0.9.x included) look for updates first. A tag with a suffix, v1.2.3-rc.1,
+# is a candidate: a GitHub pre-release, uploaded under its own version on the
+# site, that never moves latest.json, /latest/ or GitHub's latest release.
+# The build is the same as ide-release.yml's, which stays for ide-v* tags.
+# See ide/docs/releasing.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  # What can be refused is refused here, before anything is built.
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Check the tag is a version
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::$TAG is not a version the updater can read; tag v1.2.3, or v1.2.3-rc.1 for a candidate"
+            exit 1
+          fi
+          # v0.x is the old app's line, and the IDE's updater passes it over.
+          case "$TAG" in
+            v0.*) echo "::error::$TAG is the old app's version line; this workflow releases v1.0.0 and later"; exit 1 ;;
+          esac
+      - name: Check the release notes exist
+        run: |
+          case "$TAG" in *-*) exit 0 ;; esac
+          if [ ! -s "docs/releases/$TAG.md" ]; then
+            echo "::error::docs/releases/$TAG.md is missing or empty; write it before pushing the tag"
+            exit 1
+          fi
+
+  test:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24 }
+      - run: make web
+      - run: go vet ./... && go test -p 1 ./...
+      - run: npm run typecheck && npm test
+        working-directory: ide/web
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, goos: linux, arches: amd64 }
+          - { os: ubuntu-24.04-arm, goos: linux, arches: arm64 }
+          - { os: windows-latest, goos: windows, arches: amd64 arm64 }
+          - { os: macos-latest, goos: darwin, arches: amd64 arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Nothing cached goes into what is signed.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24 }
+      - name: Install GTK and WebKitGTK
+        if: matrix.goos == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Build the client
+        run: make web
+      - name: Build and pack
+        env:
+          ARCHES: ${{ matrix.arches }}
+        run: |
+          for arch in $ARCHES; do
+            if [ "${{ matrix.goos }}" = darwin ]; then
+              clang_arch=$([ "$arch" = amd64 ] && echo x86_64 || echo arm64)
+              export CGO_CFLAGS="-arch $clang_arch" CGO_LDFLAGS="-arch $clang_arch"
+            fi
+            go run ./ide/build/pack -version "$TAG" -os "${{ matrix.goos }}" -arch "$arch" -out dist
+          done
+      # pack writes each .exe's icon and version with go-winres
+      # (ide/build/winres). A program without them names no original file.
+      - name: Check the Windows resources
+        if: matrix.goos == 'windows'
+        shell: pwsh
+        run: |
+          $want = "${env:TAG}" -replace '^v(\d+\.\d+\.\d+).*$', '$1.0'
+          foreach ($exe in Get-ChildItem dist/bin/windows_*/*.exe) {
+            $info = $exe.VersionInfo
+            if ($info.OriginalFilename -ne $exe.Name -or $info.FileVersion -ne $want) {
+              Write-Error "$($exe.FullName): OriginalFilename '$($info.OriginalFilename)', FileVersion '$($info.FileVersion)', want $want"
+              exit 1
+            }
+          }
+      # nfpm writes v1.0.0-rc.1 as 1.0.0~rc.1, which sorts before 1.0.0.
+      - name: Build the .deb and .rpm
+        if: matrix.goos == 'linux'
+        env:
+          ARCH: ${{ matrix.arches }}
+        run: |
+          export VERSION="${TAG#v}" BIN="dist/bin/linux_$ARCH"
+          for kind in deb rpm; do
+            go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0 package \
+              -f ide/build/linux/nfpm.yaml -p "$kind" -t "dist/flockdeck_${TAG}_linux_${ARCH}.${kind}"
+          done
+      # "windows-installer", with a hyphen, as every v release has named it:
+      # the site's download button asks for /latest/flockdeck_windows-installer.exe.
+      - name: Build the Windows installer
+        if: matrix.goos == 'windows'
+        run: |
+          # An exact version: the installer it builds is signed with the rest.
+          choco install nsis.install --version=3.13.0 -y --no-progress
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          # NSIS's File wants backslashes.
+          root="$(pwd -W | tr '/' '\\')"
+          version="${TAG#v}"
+          makensis -DVERSION="${version%%-*}" -DDIST="$root\\dist" \
+            -DOUT="$root\\dist\\flockdeck_${TAG}_windows-installer.exe" ide/build/windows/installer.nsi
+      - run: rm -rf dist/bin
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
+  # The browser client that reaches a host through the relay, and the hashes
+  # anyone can check what is served against. A job of its own, so that no npm
+  # package runs where the signing key is.
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      FLOCKDECK_RELAY: wss://remote.flockdeck.ai
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24 }
+      - name: Build the remote client
+        run: make web-remote RELAY="$FLOCKDECK_RELAY"
+      - name: Pack it with its hashes
+        run: |
+          mkdir dist
+          (cd ide/web && npm run -s hash:remote) > "dist/flockdeck_${TAG}_web_hashes.txt"
+          tar -czf "dist/flockdeck_${TAG}_web.tar.gz" -C ide/web/dist-remote .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist-web
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: [build, web]
+    runs-on: ubuntu-latest
+    # Holds the signing key and the download bucket's credentials. Its
+    # deployment rules must allow v* tags.
+    environment: release
+    # One release at a time: two at once would each read the latest before
+    # either had moved it.
+    concurrency: { group: release, cancel-in-progress: false }
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { pattern: dist-*, path: dist, merge-multiple: true }
+      # Signed before anything is published, so that a missing key stops the
+      # run with nothing out. The notes go into the manifest and into the
+      # GitHub release.
+      - name: Checksum and sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUT: ${{ runner.temp }}/notes.md
+          FLOCKDECK_SIGNING_KEY: ${{ secrets.FLOCKDECK_SIGNING_KEY }}
+        run: |
+          sh .github/scripts/release-notes.sh
+          go run ./cmd/release -sums -out dist
+          go run ./cmd/release -sign -version "$TAG" -out dist -notes "$OUT"
+      # GitHub before the site: a run that stops below has still made a
+      # release, which installed copies read when the site fails.
+      - name: Publish on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh .github/scripts/publish-github.sh "$TAG" dist "$RUNNER_TEMP/notes.md"
+      # The script refuses a missing secret by name, moves latest.json and
+      # /latest/ only for a full release newer than the one there, and uploads
+      # a candidate under its own version only.
+      - name: Publish to dl.flockdeck.ai
+        env:
+          DO_SPACES_KEY: ${{ secrets.DO_SPACES_KEY }}
+          DO_SPACES_SECRET: ${{ secrets.DO_SPACES_SECRET }}
+          DO_SPACES_BUCKET: ${{ secrets.DO_SPACES_BUCKET }}
+          DO_SPACES_REGION: ${{ secrets.DO_SPACES_REGION }}
+        run: sh scripts/publish-downloads.sh "$TAG" dist
