@@ -19,7 +19,7 @@ import (
 // full, versioned names instead, and shows each file's SHA-256 from its signed
 // checksums.txt.
 //
-//	go run ./cmd/sitegen ... -ide-release ide-v0.1.1 -ide-checksums ide-checksums.txt
+//	go run ./cmd/sitegen ... -ide-release ide-v0.1.2 -ide-checksums ide-checksums.txt
 //
 // Both flags are optional together: without them the page has no #ide section.
 
@@ -117,7 +117,7 @@ func readIDERelease(version, path, repo string, keys []ed25519.PublicKey) (*ideR
 // the #ide section offers a SHA-256.
 func parseIDERelease(version string, sums []byte, repo string) (*ideRelease, error) {
 	if !ideVersion.MatchString(version) {
-		return nil, fmt.Errorf("-ide-release %q is not an IDE release's tag, such as ide-v0.1.1", version)
+		return nil, fmt.Errorf("-ide-release %q is not an IDE release's tag, such as ide-v0.1.2", version)
 	}
 	got := map[string]string{}
 	for _, line := range strings.Split(string(lf(sums)), "\n") {

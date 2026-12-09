@@ -1,9 +1,25 @@
 # What each IDE release contains
 
-Three releases exist so far: `ide-v0.1.0-rc.1`, `ide-v0.1.0` and `ide-v0.1.1`.
-All three are GitHub pre-releases. The lists follow the merged pull requests
+Four releases exist so far: `ide-v0.1.0-rc.1`, `ide-v0.1.0`, `ide-v0.1.1` and
+`ide-v0.1.2`. All four are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
+
+## ide-v0.1.2 (9 December 2026)
+
+- Remote access: `flockdeck remote enable` (and Settings) can now register on
+  a relay that makes an account only for a verified email. It prints the
+  relay's page and a confirmation code, waits while you confirm the address,
+  and registers once the relay has verified it (#833). This was tested against
+  a relay run on one computer with a fake mailer, not against
+  `remote.flockdeck.ai`.
+- A 401 from the relay's account calls is reported as a refused credential,
+  as it already was on the tunnel (#833).
+- Account: the relay's URL is checked before the credential is sent to it
+  (#831).
+- Push: the host checks a device's push endpoint against the known push
+  services before it sends anything there (#830).
+- Docs: this list (#832), and the docs now point at `ide-v0.1.1` (#829).
 
 ## ide-v0.1.1 (9 December 2026)
 

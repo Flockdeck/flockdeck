@@ -5,7 +5,7 @@ a real Linux machine or under systemd. The script has been checked with
 shellcheck and run with `--no-service` and without systemd in a Debian
 container. Signing in to Claude with no browser has not been tried either.
 
-The current release is `ide-v0.1.1`, published as a
+The current release is `ide-v0.1.2`, published as a
 GitHub pre-release. Expect rough edges. The machine needs git and Claude Code
 2.1.269 or later (2.1.336 for Allow and Deny), and you need a shell on it: SSH
 or the console.
@@ -34,12 +34,12 @@ and the archive for its processor:
 
 | Machine | File |
 | --- | --- |
-| Linux, Intel or AMD | `flockdeck_ide-v0.1.1_linux_amd64.tar.gz` |
-| Linux, Arm | `flockdeck_ide-v0.1.1_linux_arm64.tar.gz` |
+| Linux, Intel or AMD | `flockdeck_ide-v0.1.2_linux_amd64.tar.gz` |
+| Linux, Arm | `flockdeck_ide-v0.1.2_linux_arm64.tar.gz` |
 
 ```sh
-base=https://github.com/Flockdeck/flockdeck/releases/download/ide-v0.1.1
-curl -fLO "$base/flockdeck_ide-v0.1.1_linux_amd64.tar.gz"
+base=https://github.com/Flockdeck/flockdeck/releases/download/ide-v0.1.2
+curl -fLO "$base/flockdeck_ide-v0.1.2_linux_amd64.tar.gz"
 curl -fLO "$base/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
 ```
@@ -72,7 +72,7 @@ On the machine, as the user who will own the sessions:
 
 ```sh
 mkdir flockdeck
-tar -xzf flockdeck_ide-v0.1.1_linux_amd64.tar.gz -C flockdeck
+tar -xzf flockdeck_ide-v0.1.2_linux_amd64.tar.gz -C flockdeck
 cd flockdeck
 sh install.sh flockdeck
 ```
@@ -143,6 +143,10 @@ registration lasts about 30 minutes. Ctrl+C cancels it and registers nothing. A
 second machine joins the same account with a join code instead and needs no
 email (see below). In the IDE's settings, the Remote section shows the same
 three steps while it waits.
+
+This registration flow was tested against a relay run on one computer with a
+fake mailer. It has not been run against `remote.flockdeck.ai`, so the first
+real run may meet a problem the test did not. If it does, say so in an issue.
 
 A relay that wants a join code or an invite reads it from the command's
 environment: `FLOCKDECK_REMOTE_JOIN` (a code from a machine already on your
