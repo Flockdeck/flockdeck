@@ -40,10 +40,8 @@ die() { printf 'publish-downloads: %s\n' "$*" >&2; exit 1; }
 version=$1
 dist=${2:-dist}
 
-case "$version" in
-	v[0-9]*.[0-9]*.[0-9]*) ;;
-	*) die "$version is not a release version such as v1.4.0" ;;
-esac
+printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' ||
+	die "$version is not a release version such as v1.4.0"
 pre=
 case "$version" in *-*) pre=1 ;; esac
 

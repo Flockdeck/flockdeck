@@ -166,7 +166,7 @@ jobs:
           # --latest=false has been lost on the way before, so it is said again.
           id=$(gh release view "$TAG" --json databaseId --jq .databaseId)
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f make_latest=false >/dev/null
-          after=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+          after=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           case "$after" in
             ide-*) echo "::error::$after is marked latest; mark $before latest again now"; exit 1 ;;
           esac

@@ -61,7 +61,7 @@ repository:
 ```sh
 make web
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o flockdeck-linux ./ide/cmd/flockdeck
-scp flockdeck-linux ide/deploy/install.sh ide/deploy/flockdeck.service you@build-01:
+scp flockdeck-linux ide/deploy/install.sh ide/build/linux/flockdeck.service you@build-01:
 ```
 
 Use `GOARCH=arm64` for an ARM machine. Without `make web` the program has no

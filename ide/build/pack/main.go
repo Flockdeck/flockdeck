@@ -114,7 +114,7 @@ func run(t target) error {
 	// What a headless install needs beside the program.
 	switch t.os {
 	case "linux":
-		files = append(files, "ide/deploy/install.sh", "ide/deploy/flockdeck.service")
+		files = append(files, "ide/deploy/install.sh", "ide/build/linux/flockdeck.service")
 	case "darwin":
 		files = append(files, "ide/build/darwin/ai.flockdeck.host.plist")
 	}
