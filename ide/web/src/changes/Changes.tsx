@@ -6,6 +6,7 @@ import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.t
 import { Loading, StatusError, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
+import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { revertText, sideBySide, type Cell } from "./diff.ts";
 
@@ -57,7 +58,10 @@ export function ChangesTool() {
   });
 
   const commit = async () => {
-    if (!why) await app.commit(checked);
+    if (why) return;
+    await app.commit(checked);
+    // The button is disabled once the message is cleared.
+    refocus(".commit textarea");
   };
 
   const revert = (c: Change) => {

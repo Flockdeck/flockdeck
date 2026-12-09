@@ -5,6 +5,7 @@ import { Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { isMac, useApp, useAppState, useLatest } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
+import { refocus } from "../app/dockfocus.ts";
 import { bindingOf, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
@@ -116,8 +117,11 @@ export function CommandBox() {
 
   useEffect(() => {
     if (!command?.find) field.current?.focus();
+    // What opened the search can be gone: "Find in terminal" in a session menu
+    // closes with the menu.
     return () => {
-      if (document.activeElement === document.body) opener?.focus();
+      const found = findTarget(app)?.id;
+      refocus(opener, found && `[data-terminal="${found}"] textarea`, "main.groups [role=tab][aria-selected=true]");
     };
   }, []);
 

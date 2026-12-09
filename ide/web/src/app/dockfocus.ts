@@ -13,6 +13,22 @@ export function restoreTarget<T extends Target>(before: T | null | undefined, fa
   return fallback?.isConnected ? fallback : undefined;
 }
 
+/**
+ * After the control in use has gone from the page or been disabled, which drops
+ * the focus on the body, gives it to the first of these that can take it. Waits
+ * a frame, so that the page has been redrawn.
+ */
+export function refocus(...candidates: (HTMLElement | string | null | undefined)[]): void {
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    for (const c of candidates) {
+      const el = typeof c === "string" ? document.querySelector<HTMLElement>(c) : c;
+      if (!el?.isConnected || el === document.body || el.matches(":disabled")) continue;
+      return el.focus();
+    }
+  });
+}
+
 let before: HTMLElement | null = null;
 
 /** Shows or hides the terminal dock, moving focus into the terminal when it opens and out of it when it closes. */
