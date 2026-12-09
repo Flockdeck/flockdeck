@@ -1,9 +1,11 @@
 // A terminal on screen, and the terminal dock with its shell tabs.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import { Button, Placeholder, Tab } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Loading } from "../app/bits.tsx";
+import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { terminal } from "./terminals.ts";
 
 export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
@@ -42,12 +44,13 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   );
 }
 
-export function Dock() {
+export function Dock(p: { children?: ComponentChildren }) {
   const app = useApp();
   const { dockTerms, dockActive } = useAppState();
   const active = dockTerms.find((t) => t.id === dockActive) ?? dockTerms[0];
   return (
     <section class="dock" aria-label="Terminal">
+      {p.children}
       <div class="dock-head">
         <h2>Terminal</h2>
         <div class="tabs" role="tablist">
@@ -69,7 +72,7 @@ export function Dock() {
         <Button small variant="link" onClick={() => app.store.set({ command: { chip: "Everything", find: true } })}>
           Find in terminal
         </Button>
-        <button type="button" class="icon-btn" aria-label="Hide terminal (Alt+0)" onClick={() => app.setSizes({ dockOpen: false })}>
+        <button type="button" class="icon-btn" aria-label="Hide terminal (Alt+0)" onClick={() => void toggleDockWithFocus(app)}>
           ×
         </button>
       </div>

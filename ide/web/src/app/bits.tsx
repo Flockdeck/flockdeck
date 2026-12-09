@@ -113,6 +113,8 @@ export function useMenu() {
 export function Splitter(p: {
   axis: "x" | "y";
   label: string;
+  /** Set to put the handle inside the pane at that edge, so that a landmark holds it. */
+  inside?: boolean;
   now: number;
   min: number;
   max: number;
@@ -123,7 +125,7 @@ export function Splitter(p: {
   const pos = (e: PointerEvent) => (p.axis === "x" ? e.clientX : e.clientY);
   return (
     <div
-      class={"split split-" + p.axis}
+      class={"split split-" + p.axis + (p.inside ? " split-inside" : "")}
       role="separator"
       tabIndex={0}
       aria-label={p.label}

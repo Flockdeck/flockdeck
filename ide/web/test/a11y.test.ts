@@ -42,3 +42,39 @@ test("focus that is outside the dialog's controls is brought back in", () => {
 test("a dialog with nothing to focus swallows Tab", () => {
   assert.equal(tabTarget([], "root", "root", false), "none");
 });
+
+import { h as hh } from "preact";
+import { Tab, closesTab } from "../src/controls/Rows.tsx";
+import { restoreTarget } from "../src/app/dockfocus.ts";
+
+test("a tab closes on Delete or a middle click, and on nothing else", () => {
+  assert.equal(closesTab({ key: "Delete" }), true);
+  assert.equal(closesTab({ button: 1 }), true);
+  assert.equal(closesTab({ key: "Enter" }), false);
+  assert.equal(closesTab({ button: 0 }), false);
+  assert.equal(closesTab({ button: 2 }), false);
+});
+
+test("a tab's close button is out of the accessibility tree and the Tab order, and the tab names its key", () => {
+  const html = render(hh(Tab, { title: "main.go", selected: true, onClose() {} }));
+  assert.match(html, /<button type="button" aria-hidden="true" tabindex="-1">/);
+  assert.doesNotMatch(html, /aria-label="Close/);
+  assert.match(html, /role="tab"[^>]*aria-keyshortcuts="Delete"/);
+});
+
+test("a tab with nothing to close has no close button and no shortcut", () => {
+  const html = render(hh(Tab, { title: "Usages", selected: false }));
+  assert.doesNotMatch(html, /aria-hidden/);
+  assert.doesNotMatch(html, /aria-keyshortcuts/);
+});
+
+test("focus goes back to the control that had it, or else to the editor", () => {
+  const el = (isConnected: boolean) => ({ isConnected, focus() {} });
+  const a = el(true);
+  const b = el(true);
+  assert.equal(restoreTarget(a, b), a);
+  assert.equal(restoreTarget(el(false), b), b);
+  assert.equal(restoreTarget(null, b), b);
+  assert.equal(restoreTarget(el(false), el(false)), undefined);
+  assert.equal(restoreTarget(null, null), undefined);
+});

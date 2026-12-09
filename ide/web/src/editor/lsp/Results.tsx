@@ -1,4 +1,5 @@
 // The dock's Find usages and Problems views, and the status bar's language items.
+import type { ComponentChildren } from "preact";
 import { Button, Placeholder, Tab } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
@@ -32,7 +33,7 @@ function useProblems() {
   return { mine, count, usages, broken, counts: errorCounts(problems, projectId, checkout) };
 }
 
-export function ResultsDock() {
+export function ResultsDock(p: { children?: ComponentChildren }) {
   const app = useApp();
   const { dockView } = useAppState();
   const { mine, count, usages } = useProblems();
@@ -40,6 +41,7 @@ export function ResultsDock() {
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
     <section class="dock" aria-label="Results">
+      {p.children}
       <div class="dock-head">
         <h2>{dockView === "usages" ? "Find usages" : "Problems"}</h2>
         <div class="tabs" role="tablist">
