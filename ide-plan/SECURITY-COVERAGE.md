@@ -19,7 +19,7 @@ Added in `ide/internal/trust/methods_test.go`:
 - `TestAdmitRefusals`: unknown key and a stored role that is neither Owner nor Watch (`store.go:349`, `store.go:357`).
 - `TestIsOwnerOnlyForVerifiedOwners` (`push.go:62`, was 0%), `TestForbiddenIsAudited` (`store.go:436`, was 0%), `TestRenameUnknownDevice`.
 
-Coverage: api 84.6% to 85%+, trust 72.7% to 76%+ (statement coverage is a poor measure here; the branches above are the point).
+Coverage: api 84.6% to 86.2%, trust 72.7% to 76.6% (statement coverage is a poor measure here; the branches above are the point).
 
 Already covered, so left alone: every forged-grant case (origin, type, relying party, UP/UV flags, three signatures, other connection, other target, other method, expiry, revoked caller) in `TestGrantRefusals`; replay and the audit count in `TestGrantRaisesARoleOnceWithProof` and `TestGrantRefusalsAreCounted`.
 
