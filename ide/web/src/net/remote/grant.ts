@@ -6,7 +6,7 @@ import type { Bytes, Secure } from "./secure.ts";
 import { fromBase64url, toBase64url } from "./text.ts";
 import type { Machine, Vault } from "./vault.ts";
 
-export type GrantMethod = "devices.startPairing" | "devices.verify" | "devices.setRole";
+type GrantMethod = "devices.startPairing" | "devices.verify" | "devices.setRole";
 
 /** The device a grant is about, as this page worked it out from its keys. */
 export interface Target {
@@ -91,7 +91,7 @@ export function granting(
  * Cancelling, a timeout and a failed fingerprint or PIN all arrive as
  * NotAllowedError, on purpose: the page may not tell them apart.
  */
-export function passkeyFailure(e: unknown): string {
+function passkeyFailure(e: unknown): string {
   const name = e instanceof DOMException || e instanceof Error ? e.name : "";
   if (e === undefined || name === "NotAllowedError" || name === "AbortError") {
     return "The passkey did not confirm it was you: it was cancelled, took too long or was not recognised. Nothing was changed. Press Use passkey on this device to try again.";

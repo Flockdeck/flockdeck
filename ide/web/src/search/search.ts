@@ -6,7 +6,7 @@ export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "
 export type Chip = (typeof chips)[number];
 
 /** Lower is better; undefined does not match. Letters must appear in order. */
-export function score(query: string, text: string): number | undefined {
+function score(query: string, text: string): number | undefined {
   const q = query.toLowerCase();
   const t = text.toLowerCase();
   if (q === "") return 0;
@@ -61,7 +61,7 @@ export function sections<R>(query: string, list: Section<any, R>[]): R[] {
 /** ":42" goes to a line of the open file. */
 export const lineQuery = (q: string) => (/^:\d+$/.test(q) ? Number(q.slice(1)) : undefined);
 
-export interface TextSearch {
+interface TextSearch {
   cancel(): void;
 }
 

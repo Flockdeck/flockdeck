@@ -11,7 +11,7 @@ import { day } from "../app/time.ts";
 import { readOnlyReason } from "../app/text.ts";
 import { arrowFocus } from "../app/arrows.ts";
 
-export function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
+function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
   const app = useApp();
   const s = p.session;
   const parent = app.state.sessions?.find((x) => x.id === s.parentId);

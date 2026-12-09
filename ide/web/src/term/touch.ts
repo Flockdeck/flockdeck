@@ -4,7 +4,7 @@
 import type { Terminal as Xterm } from "@xterm/xterm";
 
 /** A finger has to move this far (px) before it counts as a drag, not a tap. */
-export const slop = 8;
+const slop = 8;
 
 /** The whole rows a finger has moved since `last`, and the y to count from next. */
 export function dragRows(last: number, y: number, rowHeight: number): { rows: number; last: number } {

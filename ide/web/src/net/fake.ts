@@ -9,7 +9,7 @@ import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
 
-export interface FakeFile {
+interface FakeFile {
   text: string;
   version: number;
 }

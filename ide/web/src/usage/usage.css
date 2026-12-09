@@ -15,8 +15,8 @@
   text-align: left;
   background: var(--pn);
   border: 1px solid var(--pop);
-  border-radius: 8px;
-  box-shadow: 0 16px 44px #000b;
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-pop);
 }
 
 .usage-limit {

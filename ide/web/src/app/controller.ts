@@ -95,7 +95,7 @@ export interface State {
   quit: boolean;
 }
 
-export type GitAction = "fetch" | "pull" | "push";
+type GitAction = "fetch" | "pull" | "push";
 
 const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), statusError: undefined, gitError: undefined, pushRejected: undefined });
 

@@ -29,7 +29,7 @@ type Screen =
   | { at: "machine"; machine: Machine };
 
 /** A pairing link's fragment as it arrives in the address. */
-export type Incoming = Store<{ fragment: string | undefined }>;
+type Incoming = Store<{ fragment: string | undefined }>;
 
 export const incomingLinks = (fragment: string | undefined): Incoming => createStore<{ fragment: string | undefined }>({ fragment });
 

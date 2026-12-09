@@ -76,7 +76,7 @@ function Crumbs(p: { path: string; symbol?: string }) {
 }
 
 /** What the editor of one file asks the language server, and what happens then. */
-export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
+function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
   return {
     async hover(at) {
       // A server that is absent or still starting has no hover, and says nothing.

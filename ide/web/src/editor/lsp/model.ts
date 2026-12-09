@@ -5,7 +5,7 @@ import { createStore, type Store } from "../../app/store.ts";
 import { fileKey, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
 
-export interface FileProblems {
+interface FileProblems {
   ref: FileRef;
   language: string;
   list: LSPDiagnostic[];
@@ -18,7 +18,7 @@ export interface Usages {
   truncated: boolean;
 }
 
-export interface LspState {
+interface LspState {
   /** By server key: project, checkout and language. */
   servers: Record<string, LSPServer>;
   /** By file key. */
@@ -41,7 +41,7 @@ function lineStarts(text: string): number[] {
   return out;
 }
 
-export function offsetOf(text: string, starts: number[], p: LSPPosition): number {
+function offsetOf(text: string, starts: number[], p: LSPPosition): number {
   if (p.line >= starts.length) return text.length;
   const from = starts[p.line]!;
   let end = p.line + 1 < starts.length ? starts[p.line + 1]! : text.length;

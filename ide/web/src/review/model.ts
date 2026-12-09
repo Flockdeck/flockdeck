@@ -1,7 +1,7 @@
 import type { CheckRun, ChecksState, MergeState } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
 
-export type CheckStatus = "not run" | "running" | "passed" | "failed";
+type CheckStatus = "not run" | "running" | "passed" | "failed";
 
 export function status(run: CheckRun | undefined): CheckStatus {
   if (!run) return "not run";
@@ -23,14 +23,14 @@ export function conflictWarning(m: MergeState): string | undefined {
 
 export const reviewTitle = (checkout: string) => (checkout ? `${checkout.replaceAll("\\", "/").split("/").filter(Boolean).pop()} diff` : "Branch diff");
 
-export interface DiffLine {
+interface DiffLine {
   /** The line's number in the new file, or in the old one for a removed line. */
   line: number;
   sign: " " | "+" | "-";
   text: string;
 }
 
-export interface DiffFile {
+interface DiffFile {
   path: string;
   /** Hunks in order; a null between two of them. */
   lines: (DiffLine | null)[];

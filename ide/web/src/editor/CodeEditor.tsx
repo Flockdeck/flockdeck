@@ -71,7 +71,7 @@ interface Kept {
   box: Box;
 }
 
-export interface CodeEditorProps {
+interface CodeEditorProps {
   id: string;
   path: string;
   text: string;

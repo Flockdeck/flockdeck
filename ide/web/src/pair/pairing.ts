@@ -18,7 +18,7 @@ export type PairState =
   | { step: "wrongHost" }
   | { step: "outdated" };
 
-export interface PairOptions {
+interface PairOptions {
   passkey?: (deviceName: string) => Promise<Passkey | undefined>;
   /** Between attempts to learn the answer once the pairing connection is gone. */
   pollMs?: number;

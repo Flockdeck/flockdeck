@@ -29,7 +29,7 @@ export interface Dialing {
   channel: Promise<Channel>;
 }
 
-export interface DialOptions {
+interface DialOptions {
   seed: Bytes;
   ed25519Public: Bytes;
   sign(message: Bytes): Promise<ArrayBuffer>;

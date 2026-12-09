@@ -1,5 +1,5 @@
 import { diffPieces } from "../../changes/diff.ts";
-export interface SignedLine {
+interface SignedLine {
   /** A change is told by its sign, not by colour alone. */
   sign: "+" | "−" | " " | "@";
   text: string;

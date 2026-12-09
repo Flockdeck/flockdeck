@@ -11,7 +11,7 @@ export interface FileRef {
   path: string;
 }
 
-export interface Disk {
+interface Disk {
   /** undefined when the file was deleted. */
   text: string | undefined;
   version: string;

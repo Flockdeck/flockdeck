@@ -5,7 +5,7 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 
-export function OpenFolder(p: { label: string }) {
+function OpenFolder(p: { label: string }) {
   const app = useApp();
   const [path, setPath] = useState("");
   const [error, setError] = useState<string>();

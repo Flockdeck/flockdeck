@@ -4,7 +4,7 @@ import { Button } from "../../controls/index.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { clock } from "../../app/time.ts";
 
-export const lastSeenLine = (seen: Date | undefined) =>
+const lastSeenLine = (seen: Date | undefined) =>
   (seen ? `Last seen ${clock(seen)}. ` : "") +
   "It may be off or without internet. Its sessions may still be running.";
 

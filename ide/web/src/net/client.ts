@@ -24,7 +24,7 @@ export interface Socket {
 
 export type Connect = (handlers: SocketHandlers) => Socket;
 
-export interface ClientOptions {
+interface ClientOptions {
   clientVersion?: string;
   /** Seconds to wait before each reconnect attempt; the last one repeats. */
   backoff?: number[] | Delays;

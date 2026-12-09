@@ -162,8 +162,7 @@ p {
   padding: 0 var(--s-8) 0 var(--s-10);
   background: var(--pn);
 }
-.tool-head h2,
-.dock-head h2 {
+.tool-head h2 {
   font-size: var(--fs-2);
 }
 .tool-bar,
@@ -224,12 +223,6 @@ p {
   overflow-y: hidden;
   /* A scrollbar would cover the tabs. The wheel and focus still scroll. */
   scrollbar-width: none;
-}
-.tab button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
 }
 .tab-title {
   max-width: 180px;
@@ -297,8 +290,6 @@ p {
   flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.session-usage {
   font-size: var(--fs-label);
 }
 .session-line .btn {
@@ -612,7 +603,6 @@ button.status-item.is-bad {
 .card .btn {
   margin-top: var(--s-6);
 }
-.card-waiting .card-waiting .btn,
 .card-waiting > .btn:first-of-type {
   background: var(--on-y);
   color: #ffffff;
@@ -635,11 +625,7 @@ button.status-item.is-bad {
 .card:not(.card-waiting) > .needs-line {
   color: var(--mu);
 }
-.card:not(.card-waiting) > .btn {
-  display: flex;
-  width: max-content;
-}
-.card-waiting > .btn {
+.card > .btn {
   display: flex;
   width: max-content;
 }
@@ -731,9 +717,6 @@ button.status-item.is-bad {
   min-height: var(--target);
   padding: 0 var(--s-12);
   white-space: nowrap;
-}
-.scrim {
-  z-index: 10;
 }
 .command {
   position: absolute;
@@ -884,7 +867,7 @@ button.status-item.is-offscreen {
   padding: 0 var(--s-8);
   border-left: 3px solid var(--mu);
   color: var(--mu);
-  font-family: var(--display, inherit);
+  font-family: inherit;
   font-size: var(--fs-2);
   white-space: pre-wrap;
 }

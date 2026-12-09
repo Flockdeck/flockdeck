@@ -1,5 +1,5 @@
 import { readOnlyReason } from "../../app/text.ts";
-export interface StartState {
+interface StartState {
   readOnly: boolean;
   projectId: string | undefined;
   uploading: boolean;

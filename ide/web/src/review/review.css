@@ -4,10 +4,6 @@
   gap: 8px;
 }
 
-.check-command {
-  overflow-wrap: anywhere;
-}
-
 .check-dot {
   width: 10px;
   height: 10px;

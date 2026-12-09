@@ -9,7 +9,7 @@ export const visible = (s: string): string =>
 // A run of this many blank lines or more is collapsed.
 const blanks = 3;
 
-export type Piece = { text: string } | { blank: number };
+type Piece = { text: string } | { blank: number };
 
 /** Text with its long runs of blank lines counted, so they cannot push the rest out of sight. */
 export function pieces(text: string): Piece[] {
@@ -49,13 +49,13 @@ export interface Line {
   text: string;
 }
 
-export interface Part {
+interface Part {
   label?: string;
   text?: string;
   lines?: Line[];
 }
 
-export interface Choice {
+interface Choice {
   /** Sent back exactly as the host gave it. */
   value: string;
   label: string;
@@ -154,7 +154,7 @@ export function card(r: PendingRequest, checkout = ""): Card {
   return { title, parts, canAllow: true };
 }
 
-export interface Settled {
+interface Settled {
   heading: string;
   lines: string[];
   tone: "waiting" | "closed";

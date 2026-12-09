@@ -39,7 +39,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
 export const bindingOf = (id: Shortcut, changed: Bindings): string =>
   changed[id] ?? shortcutList.find((s) => s.id === id)!.keys;
 
-export interface Pressed {
+interface Pressed {
   code: string;
   altKey: boolean;
   ctrlKey: boolean;
@@ -120,7 +120,7 @@ export function versionLine(s: UpdateStatus): string {
 }
 
 /** What a restart would stop, counted from the live session list. */
-export type Busy = { open: number; working: number; waiting: number };
+type Busy = { open: number; working: number; waiting: number };
 
 export function busyCounts(list: readonly Pick<Session, "state">[]): Busy {
   const count = (...states: Session["state"][]) => list.filter((s) => states.includes(s.state)).length;

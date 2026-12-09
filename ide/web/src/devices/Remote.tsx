@@ -8,7 +8,7 @@ import type { Granting } from "../net/remote/grant.ts";
 export const sealedText =
   "Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.";
 
-export interface RemoteInfo {
+interface RemoteInfo {
   /** Back to the list of machines. */
   leave(): void;
   /** The machine refused the last attempt to reconnect. */

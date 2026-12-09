@@ -42,7 +42,7 @@ export function useDevices() {
   return { list, devices: list?.devices ?? [], error, after, owner, load, revoked };
 }
 
-export type Devs = ReturnType<typeof useDevices>;
+type Devs = ReturnType<typeof useDevices>;
 
 /** What the last revoke could not undo, and what else it offers to remove. */
 export function AfterRevoke({ devs, onRevoke }: { devs: Devs; onRevoke: (d: Device) => void }) {

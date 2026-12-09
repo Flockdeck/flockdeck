@@ -1,7 +1,7 @@
 // xterm measures a character cell when a terminal opens. A web font the page
 // has not used yet is still loading then, so the cell is the fallback font's
 // and the grid does not fit its box once the real one is drawn.
-export interface FontOptions {
+interface FontOptions {
   fontFamily?: string;
   fontSize?: number;
 }

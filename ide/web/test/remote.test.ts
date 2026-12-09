@@ -7,11 +7,26 @@ import { remoteConnect, type Remote, type Trouble } from "../src/net/remote/conn
 import { RelayError, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
 import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
-import { createVault, hostId, memoryKeyValue, type Machine } from "../src/net/remote/vault.ts";
+import { createVault, hostId, type KeyValue, type Machine } from "../src/net/remote/vault.ts";
 import { parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
 import { cascade, dismiss, lostText, unseen } from "../src/devices/model.ts";
+
+function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
+  const data = new Map<string, unknown>();
+  return {
+    data,
+    get: async (s, k) => data.get(s + "/" + k),
+    all: async (s) => [...data].filter(([k]) => k.startsWith(s + "/")).map(([, v]) => v),
+    put: async (s, k, v) => void data.set(s + "/" + k, v),
+    async add(s, k, v) {
+      if (!data.has(s + "/" + k)) data.set(s + "/" + k, v);
+      return data.get(s + "/" + k);
+    },
+    delete: async (s, k) => void data.delete(s + "/" + k),
+  };
+}
 
 const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const dec = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b));

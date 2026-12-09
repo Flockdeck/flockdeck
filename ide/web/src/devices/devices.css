@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: repeat(4, max-content);
   gap: 4px 14px;
-  font: 700 22px/30px "Red Hat Mono", monospace;
+  font: 700 var(--fs-safety) / var(--lh-safety) var(--mono);
 }
 @media (max-width: 600px) {
   .safety-code {

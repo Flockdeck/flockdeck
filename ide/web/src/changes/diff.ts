@@ -14,7 +14,7 @@ export interface Row {
   hunk?: string;
 }
 
-export type DiffPiece =
+type DiffPiece =
   /** A "diff ..." line, which ends the hunks of the file before it. */
   | { kind: "file"; line: string }
   | { kind: "hunk"; line: string; old: number; now: number }
@@ -66,7 +66,7 @@ export function sideBySide(diff: string): Row[] {
   return rows;
 }
 
-export const untracked = (c: Change) => c.index === "?" || c.worktree === "?";
+const untracked = (c: Change) => c.index === "?" || c.worktree === "?";
 
 /** The word shown beside a changed file in the tree. */
 export const changeWord = (c: Change) => (c.conflict ? "conflict" : "changed");

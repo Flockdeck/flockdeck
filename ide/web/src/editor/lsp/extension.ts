@@ -16,12 +16,12 @@ export interface Intelligence {
   apply(action: LSPAction): void;
 }
 
-export const posAt = (doc: Text, offset: number): LSPPosition => {
+const posAt = (doc: Text, offset: number): LSPPosition => {
   const line = doc.lineAt(offset);
   return { line: line.number - 1, character: offset - line.from };
 };
 
-export const offsetIn = (doc: Text, p: LSPPosition): number => {
+const offsetIn = (doc: Text, p: LSPPosition): number => {
   if (p.line >= doc.lines) return doc.length;
   const line = doc.line(p.line + 1);
   return Math.min(line.from + p.character, line.to);

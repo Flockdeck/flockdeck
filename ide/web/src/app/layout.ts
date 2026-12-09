@@ -30,7 +30,7 @@ export interface Layout {
   ratios: number[];
 }
 
-export const maxGroups = 3;
+const maxGroups = 3;
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], active: 0 }], focused: 0, ratios: [1] });
 

@@ -31,7 +31,7 @@ import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import { baseOf } from "../../files/ops.ts";
 
-export interface PhoneProps {
+interface PhoneProps {
   /** Leaves the companion for the desktop client. */
   onFullIde: () => void;
 }
