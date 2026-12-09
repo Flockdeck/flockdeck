@@ -1,9 +1,37 @@
 # What each IDE release contains
 
-Five releases exist so far: `ide-v0.1.0-rc.1`, `ide-v0.1.0`, `ide-v0.1.1`,
-`ide-v0.1.2` and `ide-v0.1.3`. All five are GitHub pre-releases. The lists follow the merged pull requests
+Releases are tagged `v*` from `v1.0.0`. The five before it were tagged
+`ide-v0.1.0-rc.1`, `ide-v0.1.0`, `ide-v0.1.1`, `ide-v0.1.2` and `ide-v0.1.3`,
+and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
+
+## v1.0.0
+
+The IDE becomes the next version of Flockdeck, after v0.9.4. Changes since
+`ide-v0.1.3`:
+
+- Releases are tagged `v*`, and the updater offers them to copies of the old
+  app and of the earlier IDE releases (#848).
+- Launcher: `flockdeck` with no command, or with `-C <dir>`, starts the host if
+  needed and opens the window or the browser (#848).
+- An update from the old app brings across the remote access account and up to
+  10 recent projects. The old app's folder is only read (#848).
+- The old app's agent commands say that they are gone, and the window shows a
+  notice once after updating (#848).
+- A copy with no desktop window downloads the one for its release, checks its
+  signature and checksum, and uses it from the next start (#848).
+- More tests of what the host refuses (#848).
+- Fixes: a failed write could truncate a conflicted file; a failed account
+  import was silent; the window now shows failures of git status, settings,
+  permission requests and file watching.
+
+Before you update:
+
+- Phones and other paired devices have to pair again.
+- `msg`, `inbox`, `task` and `baton` are not in this version. If your agents
+  coordinate with them, stay on v0.9.4 and set `FLOCKDECK_UPDATE=off` before it
+  updates. See the [release notes](../../docs/releases/v1.0.0.md).
 
 ## ide-v0.1.3 (9 December 2026)
 

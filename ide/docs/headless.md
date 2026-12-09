@@ -5,8 +5,8 @@ a real Linux machine or under systemd. The script has been checked with
 shellcheck and run with `--no-service` and without systemd in a Debian
 container. Signing in to Claude with no browser has not been tried either.
 
-The current release is `ide-v0.1.3`, published as a
-GitHub pre-release. Expect rough edges. The machine needs git and Claude Code
+Use the [latest release](https://github.com/Flockdeck/flockdeck/releases/latest).
+Expect rough edges. The machine needs git and Claude Code
 2.1.269 or later (2.1.336 for Allow and Deny), and you need a shell on it: SSH
 or the console.
 
@@ -28,18 +28,20 @@ issue.
 ## 1. Download and check
 
 Releases are on <https://github.com/Flockdeck/flockdeck/releases>, tagged
-`ide-v*`. The download section of <https://flockdeck.ai/#ide> links the same
+`v*`. In the names below, `<version>` is the release's tag, such as `v1.0.0`.
+The download section of <https://flockdeck.ai/#ide> links the same
 files and lists each one's SHA-256. On the machine, download `checksums.txt`
 and the archive for its processor:
 
 | Machine | File |
 | --- | --- |
-| Linux, Intel or AMD | `flockdeck_ide-v0.1.3_linux_amd64.tar.gz` |
-| Linux, Arm | `flockdeck_ide-v0.1.3_linux_arm64.tar.gz` |
+| Linux, Intel or AMD | `flockdeck_<version>_linux_amd64.tar.gz` |
+| Linux, Arm | `flockdeck_<version>_linux_arm64.tar.gz` |
 
 ```sh
-base=https://github.com/Flockdeck/flockdeck/releases/download/ide-v0.1.3
-curl -fLO "$base/flockdeck_ide-v0.1.3_linux_amd64.tar.gz"
+v=v1.0.0   # the version to install
+base=https://github.com/Flockdeck/flockdeck/releases/download/$v
+curl -fLO "$base/flockdeck_${v}_linux_amd64.tar.gz"
 curl -fLO "$base/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
 ```
@@ -72,7 +74,7 @@ On the machine, as the user who will own the sessions:
 
 ```sh
 mkdir flockdeck
-tar -xzf flockdeck_ide-v0.1.3_linux_amd64.tar.gz -C flockdeck
+tar -xzf flockdeck_${v}_linux_amd64.tar.gz -C flockdeck
 cd flockdeck
 sh install.sh --no-app flockdeck
 ```

@@ -21,24 +21,23 @@ run.
 
 ## Download
 
-Releases are on GitHub, tagged `ide-v*`, and marked as pre-releases:
-<https://github.com/Flockdeck/flockdeck/releases>. The current one is
-[ide-v0.1.3](https://github.com/Flockdeck/flockdeck/releases/tag/ide-v0.1.3).
-The download section of the site, <https://flockdeck.ai/#ide>, links the same
+Releases are on GitHub, tagged `v*`:
+<https://github.com/Flockdeck/flockdeck/releases/latest>. In the names below,
+`<version>` is the release's tag, such as `v1.0.0`. The download section of the site, <https://flockdeck.ai/#ide>, links the same
 files and lists each one's SHA-256.
 
 Download `checksums.txt` and one file for your system:
 
 | System | File |
 | --- | --- |
-| Windows, Intel or AMD | `flockdeck_ide-v0.1.3_windows_amd64.zip` |
-| Windows on Arm | `flockdeck_ide-v0.1.3_windows_arm64.zip` |
-| Windows, installer for either | `flockdeck_ide-v0.1.3_windows_installer.exe` |
-| macOS, Apple silicon | `flockdeck_ide-v0.1.3_darwin_arm64.tar.gz` (or `.zip`) |
-| macOS, Intel | `flockdeck_ide-v0.1.3_darwin_amd64.tar.gz` (or `.zip`) |
-| Debian, Ubuntu | `flockdeck_ide-v0.1.3_linux_amd64.deb` (`arm64` for Arm) |
-| Fedora, RHEL | `flockdeck_ide-v0.1.3_linux_amd64.rpm` (`arm64` for Arm) |
-| Other Linux | `flockdeck_ide-v0.1.3_linux_amd64.tar.gz` (`arm64` for Arm) |
+| Windows, Intel or AMD | `flockdeck_<version>_windows_amd64.zip` |
+| Windows on Arm | `flockdeck_<version>_windows_arm64.zip` |
+| Windows, installer for either | `flockdeck_<version>_windows-installer.exe` |
+| macOS, Apple silicon | `flockdeck_<version>_darwin_arm64.tar.gz` (or `.zip`) |
+| macOS, Intel | `flockdeck_<version>_darwin_amd64.tar.gz` (or `.zip`) |
+| Debian, Ubuntu | `flockdeck_<version>_linux_amd64.deb` (`arm64` for Arm) |
+| Fedora, RHEL | `flockdeck_<version>_linux_amd64.rpm` (`arm64` for Arm) |
+| Other Linux | `flockdeck_<version>_linux_amd64.tar.gz` (`arm64` for Arm) |
 
 Each holds the two programs `flockdeck`, the host, and `flockdeck-app`, a
 desktop window onto it, with the licence files. The Linux archive also holds the
@@ -53,7 +52,8 @@ with its line in `checksums.txt`.
 Windows, in PowerShell:
 
 ```powershell
-$f = 'flockdeck_ide-v0.1.3_windows_amd64.zip'
+$v = 'v1.0.0'   # the version you downloaded
+$f = "flockdeck_${v}_windows_amd64.zip"
 $want = ((Select-String -SimpleMatch $f checksums.txt).Line -split '\s+')[0]
 (Get-FileHash $f -Algorithm SHA256).Hash -eq $want
 ```
@@ -89,12 +89,12 @@ you open them.
 The zip has no folder inside it, so unpack it into one:
 
 ```powershell
-Expand-Archive flockdeck_ide-v0.1.3_windows_amd64.zip -DestinationPath flockdeck
+Expand-Archive "flockdeck_${v}_windows_amd64.zip" -DestinationPath flockdeck
 cd flockdeck
 .\flockdeck.exe version
 ```
 
-It prints `ide-v0.1.3`.
+It prints the version.
 
 The installer puts both programs in `%LOCALAPPDATA%\Programs\Flockdeck IDE`,
 for you only, and adds Flockdeck to the Start menu, which opens the desktop
@@ -110,8 +110,9 @@ files a browser downloaded.
 Not run on a Mac. The `tar` line was tried in Git Bash.
 
 ```sh
+v=v1.0.0   # the version you downloaded
 mkdir flockdeck
-tar -xzf flockdeck_ide-v0.1.3_darwin_arm64.tar.gz -C flockdeck
+tar -xzf flockdeck_${v}_darwin_arm64.tar.gz -C flockdeck
 cd flockdeck
 ./flockdeck version
 ```
@@ -129,18 +130,21 @@ Not run on Linux. The `tar` line was tried in Git Bash. The packages install `/u
 conflict with the old app's package, `flockdeck`, so remove that first.
 
 ```sh
-sudo apt install ./flockdeck_ide-v0.1.3_linux_amd64.deb
+v=v1.0.0   # the version you downloaded
+sudo apt install ./flockdeck_${v}_linux_amd64.deb
 ```
 
 ```sh
-sudo dnf install ./flockdeck_ide-v0.1.3_linux_amd64.rpm
+v=v1.0.0   # the version you downloaded
+sudo dnf install ./flockdeck_${v}_linux_amd64.rpm
 ```
 
 From the tar.gz:
 
 ```sh
+v=v1.0.0   # the version you downloaded
 mkdir flockdeck
-tar -xzf flockdeck_ide-v0.1.3_linux_amd64.tar.gz -C flockdeck
+tar -xzf flockdeck_${v}_linux_amd64.tar.gz -C flockdeck
 cd flockdeck
 ./install.sh --no-service ./flockdeck
 ```
@@ -294,7 +298,8 @@ Remove-Item -Recurse -Force "$env:APPDATA\flockdeck-ide"
 
 Worktree folders are not in it; remove them in Worktrees or with
 `git worktree remove`. Claude's own settings and sign-in are not touched. The
-old desktop app's folder is separate and the IDE does not read it.
+IDE reads the old desktop app's folder once, to import your remote account and
+recent projects, and never writes to it.
 
 ## Troubleshooting
 

@@ -3,5 +3,4 @@ name: flockdeck-ide-host
 description: A headless Flockdeck IDE host, reached through the relay.
 type: application
 version: 0.1.0
-appVersion: "0.1.0"
 home: https://flockdeck.ai

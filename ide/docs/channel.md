@@ -1,6 +1,6 @@
 # Remote channel specification
 
-Version 3, 5 December 2026, amended after the G1 reviews. The first did not pass version 1. This covers remote access to a Flockdeck host: the encrypted channel, pairing, revocation and the relay API the channel runs over. None of it is built. Gate G1 (a separate security review) must pass this before `internal/secure`, `internal/trust`, `internal/tunnel` or the relay work starts.
+This specifies remote access to a Flockdeck host: the encrypted channel, pairing, revocation and the relay API.
 
 "Must" marks a requirement that a test has to cover. Sizes are in bytes.
 
@@ -72,7 +72,7 @@ Browsers accept `TLS_CHACHA20_POLY1305_SHA256` only. Go's AES in WebAssembly is 
 - A compromised host, device operating system or browser.
 - Hiding who talks to whom, or when. Records are padded to 1 024 bytes (4.3), which hides small sizes but not timing or volume.
 - Availability against the relay.
-- Constant-time behaviour in WebAssembly. Go does not promise it there. The G1 reviewer is asked to judge the exposure to timing from other pages or processes on the device.
+- Constant-time behaviour in WebAssembly. Go does not promise it there. How exposed this is to timing from other pages or processes on the device has not been settled.
 - Push notifications, which cannot be post-quantum. They have no content at all (8.8). The push service and the relay learn when a device was notified.
 - Independent assurance. The reviews are internal.
 
@@ -579,19 +579,12 @@ Push (task H5): the relay is given an endpoint and nothing else; the post it mak
 
 Relay and hosting (task R3): the end-to-end test inspects the bytes the relay saw and finds no plaintext; each limit in 8.6; a replaced route set closes streams; a wrong `Origin` is refused; the client's response headers are those in 8.7.
 
-## 10. Known from spike P2, and not
+## 10. Tested and not tested
 
 Passed on one Windows PC over loopback with Go 1.27.0: TLS 1.3 with `SecP384r1MLKEM1024`, mutual ML-DSA-87 certificates and Ed25519 signatures over the exporter and certificate hashes, in Chrome 157, Edge 158, Playwright's Firefox 155 and Playwright's WebKit 26.6. The module is 9.6 MB raw and 1.9 MB with Brotli. A handshake is about 28 KB.
 
-Not tested: a non-extractable Ed25519 key kept in IndexedDB and used for the binding, WebAuthn, the padded framing, real Safari or Firefox, any phone, a real network or relay, background and resume, browser key storage, long transfers, Linux hosts.
+There is no record that these have been tested: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
 
-## 11. Settled at the first G1 review, and left to judge
+## 11. Open question
 
-Settled: the client is on separate static hosting (8.7); AES-128 is allowed native to native, and the host's record of a device's kind waits for milestone 5; browser key storage is acceptable with the non-extractable Ed25519 key and ChaCha20-Poly1305 only.
-
-Still for review:
-
-1. Constant-time behaviour of ML-DSA and ML-KEM in WebAssembly.
-2. The re-confirmation and grant message in 6.4, given the limits in 6.5.
-3. Fresh keys are met by replacing the connection and re-attaching terminals; interrupted file transfers restart instead of resuming.
-4. Milestone 2: whether a push-only service worker is acceptable (8.7).
+Constant-time behaviour of ML-DSA and ML-KEM in WebAssembly (section 2).

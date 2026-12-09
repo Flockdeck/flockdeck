@@ -6,8 +6,9 @@
 #
 #   scripts/publish-downloads.sh v1.4.0 [dist]
 #
-# dist is what `go run ./cmd/release -version v1.4.0 -out dist` built and
-# `go run ./cmd/release -sign -version v1.4.0 -out dist` signed. It needs only
+# dist holds the archives `go run ./ide/build/pack -version v1.4.0 -os <os>
+# -arch <arch> -out dist` built for each platform, signed by
+# `go run ./cmd/release -sign -version v1.4.0 -out dist`. This needs only
 # the aws CLI and curl, and any S3-compatible store will do, so it runs by hand
 # as well as in the workflow: against a local MinIO to try it, or to finish a
 # release whose workflow stopped part way.
@@ -87,7 +88,7 @@ sha256() {
 # What is about to be published is checked against its own checksums.txt
 # first: the archives, once uploaded, are cached for a year.
 set -- "$dist"/flockdeck_"$version"_*
-[ -e "$1" ] || die "$dist holds no archives of $version; build them with: go run ./cmd/release -version $version -out $dist"
+[ -e "$1" ] || die "$dist holds no archives of $version; build them with: go run ./ide/build/pack -version $version -os <os> -arch <arch> -out $dist"
 for f in checksums.txt checksums.txt.sig manifest.json manifest.json.sig latest.json; do
 	[ -f "$dist/$f" ] || die "$dist/$f is missing; sign the release with: go run ./cmd/release -sign -version $version -out $dist"
 done
