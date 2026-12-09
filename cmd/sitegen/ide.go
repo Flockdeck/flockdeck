@@ -19,7 +19,7 @@ import (
 // full, versioned names instead, and shows each file's SHA-256 from its signed
 // checksums.txt.
 //
-//	go run ./cmd/sitegen ... -ide-release ide-v0.1.0-rc.1 -ide-checksums ide-checksums.txt
+//	go run ./cmd/sitegen ... -ide-release ide-v0.1.0 -ide-checksums ide-checksums.txt
 //
 // Both flags are optional together: without them the page has no #ide section.
 
