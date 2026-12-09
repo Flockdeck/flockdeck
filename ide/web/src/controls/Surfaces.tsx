@@ -52,6 +52,11 @@ export function Dialog(p: { title: string; onCancel: () => void; actions: Compon
     (el?.querySelector<HTMLElement>("[data-initial-focus]") ?? el?.querySelector<HTMLElement>(focusable) ?? el)?.focus();
     return () => opener?.focus();
   }, []);
+  // A focused button that turns busy loses the focus to the page, where Tab
+  // and Esc no longer reach the dialog.
+  useEffect(() => {
+    if (document.activeElement === document.body) box.current?.focus();
+  });
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
