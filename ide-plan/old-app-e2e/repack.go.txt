@@ -1,0 +1,39 @@
+//go:build ignore
+
+// repack copies a pack zip, replacing flockdeck-app.exe with the stub.
+package main
+
+import (
+	"archive/zip"
+	"os"
+)
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func main() {
+	in, err := zip.OpenReader(os.Args[1])
+	must(err)
+	out, err := os.Create(os.Args[2])
+	must(err)
+	w := zip.NewWriter(out)
+	for _, f := range in.File {
+		if f.Name != "flockdeck-app.exe" {
+			must(w.Copy(f))
+			continue
+		}
+		data, err := os.ReadFile(os.Args[3])
+		must(err)
+		h := &zip.FileHeader{Name: f.Name, Method: zip.Deflate}
+		h.SetMode(0o755)
+		e, err := w.CreateHeader(h)
+		must(err)
+		_, err = e.Write(data)
+		must(err)
+	}
+	must(w.Close())
+	must(out.Close())
+}
