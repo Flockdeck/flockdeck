@@ -103,10 +103,10 @@ func (u Updates) handlers(current string) map[string]api.Handler {
 }
 
 // Daily checks for a release once a day while enabled says so, and tells ready
-// of each new one. It never installs. A build that is not of a release asks
-// nothing of the network.
+// of each new one. It never installs. A build that is not of a release, or one
+// with updates off in the environment, asks nothing of the network.
 func Daily(ctx context.Context, u *update.Updater, enabled func() bool, ready func(version string)) {
-	if !u.Released() {
+	if !u.Released() || update.Off() {
 		return
 	}
 	told := ""
@@ -118,7 +118,7 @@ func Daily(ctx context.Context, u *update.Updater, enabled func() bool, ready fu
 		case <-next:
 		}
 		next = time.After(24 * time.Hour)
-		if !enabled() || u.Check(ctx) != nil {
+		if !enabled() || u.CheckLatest(ctx) != nil {
 			continue
 		}
 		if s := u.State(); s.Available && s.Latest != told {

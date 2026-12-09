@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -249,6 +250,28 @@ func latestFromSite(ctx context.Context) (*Release, error) {
 		return nil, fmt.Errorf("%s names %s, a pre-release, which is never the latest", pointerName, version)
 	}
 	return releaseFromSite(ctx, version)
+}
+
+// LatestFromSite and FromSite are the two reads above without the GitHub
+// fallback, for the IDE: its tags are not GitHub's "latest", so it has a
+// fallback of its own.
+func LatestFromSite(ctx context.Context) (*Release, error) { return latestFromSite(ctx) }
+
+// FromSite is the site's release of one version.
+func FromSite(ctx context.Context, version string) (*Release, error) {
+	return releaseFromSite(ctx, version)
+}
+
+// SetSiteForTest points the download site somewhere else until the returned
+// func puts it back, so that another package's tests do not reach the real one.
+// It panics outside a test binary, as TrustKeysForTest does.
+func SetSiteForTest(url string) func() {
+	if !testing.Testing() {
+		panic("selfupdate: SetSiteForTest is for tests only")
+	}
+	old := siteURL
+	siteURL = url
+	return func() { siteURL = old }
 }
 
 // releaseFromSite reads one version's manifest from the site directly, rather

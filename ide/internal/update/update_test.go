@@ -26,7 +26,11 @@ import (
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+func TestMain(m *testing.M) {
+	// No test may ask the real download site. The ones about the site serve one.
+	selfupdate.SetSiteForTest("http://127.0.0.1:1")
+	os.Exit(testiso.Main(m))
+}
 
 // feedTag is the tag of the release the fake feed signs and serves.
 var feedTag = "ide-v1.1.0"

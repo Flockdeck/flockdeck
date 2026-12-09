@@ -150,31 +150,57 @@ func (u *Updater) end(err error) error {
 	return err
 }
 
-// Check reads the release list.
-func (u *Updater) Check(ctx context.Context) error {
+// Check reads the latest release and the list of the others, for somebody who
+// asked.
+func (u *Updater) Check(ctx context.Context) error { return u.checkAs(ctx, true) }
+
+// CheckLatest is the check nobody asked for. It asks only the download site,
+// which has no limit on how often, and GitHub if the site fails.
+func (u *Updater) CheckLatest(ctx context.Context) error { return u.checkAs(ctx, false) }
+
+func (u *Updater) checkAs(ctx context.Context, all bool) error {
 	if err := u.begin(PhaseChecking); err != nil {
 		return err
 	}
-	return u.end(u.check(ctx))
+	return u.end(u.check(ctx, all))
 }
 
-func (u *Updater) check(ctx context.Context) error {
-	list, err := releases(ctx, u.o.api)
-	if err != nil {
-		return err
+func (u *Updater) check(ctx context.Context, all bool) error {
+	latest, siteErr := siteLatest(ctx)
+	if siteErr != nil && u.o.Log != nil {
+		u.o.Log.Printf("update: the download site: %v; using GitHub instead", siteErr)
+	}
+	var list []*selfupdate.Release
+	var listErr error
+	if all || siteErr != nil {
+		list, listErr = releases(ctx, u.o.api)
+		if listErr != nil && siteErr != nil {
+			return listErr
+		}
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if siteErr == nil {
+		// With no new list, the versions already known are kept.
+		if !all || listErr != nil {
+			list = slices.Clone(u.releases)
+		}
+		list = slices.DeleteFunc(list, func(r *selfupdate.Release) bool { return r.Version == latest.Version })
+		list = append(list, latest)
+		newestFirst(list)
+	}
 	u.releases = list
 	s := &u.state
 	s.CheckedAt, s.Versions, s.Latest, s.Available = time.Now(), []string{}, "", false
 	for _, r := range list[:min(len(list), maxVersions)] {
 		s.Versions = append(s.Versions, r.Version)
 	}
-	if len(list) > 0 {
+	if siteErr == nil {
+		s.Latest = latest.Version
+	} else if len(list) > 0 {
 		s.Latest = list[0].Version
-		s.Available = Newer(s.Latest, u.o.Current)
 	}
+	s.Available = Newer(s.Latest, u.o.Current)
 	return nil
 }
 
@@ -201,7 +227,7 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	if err := requireKey(); err != nil {
 		return err
 	}
-	if err := u.check(ctx); err != nil {
+	if err := u.check(ctx, true); err != nil {
 		return err
 	}
 	u.mu.Lock()
@@ -219,6 +245,10 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	u.mu.Unlock()
 	if rel == nil {
 		return errors.New("there is no release of that version")
+	}
+	// A version that is listed is downloaded from the site where it has it.
+	if r, err := siteRelease(ctx, rel.Version); err == nil {
+		rel = r
 	}
 	if _, err := selfupdate.StageChosen(ctx, rel, u.o.Dir); err != nil {
 		return err

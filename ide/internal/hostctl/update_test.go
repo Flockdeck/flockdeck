@@ -57,3 +57,21 @@ func TestOnlyThisComputerQuitsTheHost(t *testing.T) {
 		t.Error("recorded", recorded)
 	}
 }
+
+// With updates off in the environment the daily check never starts. A build of
+// a release would otherwise wait here for its first one.
+func TestDailyHonoursTheOffSwitch(t *testing.T) {
+	t.Setenv("FLOCKDECK_UPDATE", "Off")
+	done := make(chan struct{})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go func() {
+		defer close(done)
+		Daily(ctx, update.New(update.Options{Current: "v1.0.0"}), func() bool { return true }, nil)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Error("the daily check is running")
+	}
+}
