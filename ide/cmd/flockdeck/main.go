@@ -95,6 +95,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return remote(ctx, args[1:], stdin, stdout, stderr)
 	case "update":
 		return updateCommand(ctx, args[1:], stdout, stderr)
+	case fetchAppCommand:
+		return fetchApp(ctx)
 	case "version":
 		fmt.Fprintln(stdout, version)
 		return 0

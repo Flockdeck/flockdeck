@@ -89,6 +89,9 @@ func New(o Options) *Updater {
 		o.Changed = func() {}
 	}
 	u := &Updater{o: o, state: State{Phase: PhaseIdle}}
+	if o.Dir == "" {
+		return u
+	}
 	if p, ok := selfupdate.Load(o.Dir); ok {
 		// Staged by another version than this one: something else has changed
 		// the program since, and applying it could move backwards.

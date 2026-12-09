@@ -171,3 +171,40 @@ func TestNoOpenEnvOpensNothing(t *testing.T) {
 func writeHost(dir, addr string) error {
 	return state.WriteHost(dir, state.HostInfo{Addr: addr, Token: "tok"})
 }
+
+// The window is fetched for only when the browser stood in for it.
+func TestLaunchFetchesAMissingWindow(t *testing.T) {
+	page := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(page.Close)
+	for _, c := range []struct {
+		name        string
+		app, noOpen bool
+		want        int
+	}{
+		{name: "no window", want: 1},
+		{name: "a window", app: true},
+		{name: "nothing to be opened", noOpen: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake(t)
+			if c.app {
+				f.addApp(t)
+			}
+			if err := state.WriteHost(f.dir, state.HostInfo{Addr: page.Listener.Addr().String(), Token: "t"}); err != nil {
+				t.Fatal(err)
+			}
+			fetched := 0
+			f.l.noApp = c.noOpen
+			f.l.startHost = func(string) error { return nil }
+			f.l.fetchApp = func(dir, self string) {
+				fetched++
+				if dir != f.dir || filepath.Dir(self) != f.bin {
+					t.Errorf("fetching with %q and %q", dir, self)
+				}
+			}
+			if code := f.l.launch(context.Background(), io.Discard); code != 0 || fetched != c.want {
+				t.Errorf("exit %d, fetched %d times", code, fetched)
+			}
+		})
+	}
+}

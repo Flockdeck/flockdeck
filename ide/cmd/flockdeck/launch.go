@@ -59,6 +59,7 @@ type launcher struct {
 	startApp  func(path string) error      // starts the window, detached
 	startHost func(self string) error      // starts the host, detached
 	browse    func(url string) error       // opens the default browser
+	fetchApp  func(dir, self string)       // gets a missing window for next time
 	wait      time.Duration                // how long to wait for a host
 	noApp     bool                         // do not look for the window
 }
@@ -71,9 +72,10 @@ const noOpenEnv = "FLOCKDECK_NO_OPEN"
 func realLauncher() launcher {
 	l := launcher{
 		dir: state.Dir, exe: os.Executable, lookPath: exec.LookPath,
-		startApp:  detached,
+		startApp:  func(app string) error { return detached(app) },
 		startHost: func(self string) error { return desk.Serve(desk.HostProgram(self)) },
 		browse:    openBrowser,
+		fetchApp:  startFetchingApp,
 		wait:      20 * time.Second,
 	}
 	if os.Getenv(noOpenEnv) != "" {
@@ -143,12 +145,16 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck: could not open the browser:", err)
 		return 1
 	}
+	// Reached with a window installed only when nothing is to be opened.
+	if !l.noApp && l.fetchApp != nil {
+		l.fetchApp(dir, self)
+	}
 	return 0
 }
 
 // detached starts program so that it outlives this process, with no console.
-func detached(program string) error {
-	cmd := exec.Command(program)
+func detached(program string, args ...string) error {
+	cmd := exec.Command(program, args...)
 	desk.Detach(cmd)
 	sysproc.NoWindow(cmd)
 	if err := cmd.Start(); err != nil {
