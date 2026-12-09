@@ -1066,3 +1066,24 @@ button.status-item.is-offscreen {
 .menu-item.is-bad {
   color: var(--bad);
 }
+
+/* A handle inside a landmark (the tool window or the dock), on the pane's edge
+   that faces the work area, so that no content lies outside a landmark. */
+.tool,
+.dock {
+  position: relative;
+}
+.split-inside {
+  position: absolute;
+  z-index: 2;
+}
+.split-x.split-inside {
+  top: 0;
+  right: 0;
+  bottom: 0;
+}
+.split-y.split-inside {
+  top: 0;
+  right: 0;
+  left: 0;
+}

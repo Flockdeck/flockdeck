@@ -1,0 +1,43 @@
+// Where focus goes when the terminal dock is shown or hidden from the keyboard
+// or its stripe button: into the terminal, and back out to where it was.
+import type { Controller } from "./controller.ts";
+
+interface Target {
+  isConnected: boolean;
+  focus(): void;
+}
+
+/** The element to give focus back to: the one that had it, if it is still on the page, else the fallback. */
+export function restoreTarget<T extends Target>(before: T | null | undefined, fallback: T | null | undefined): T | undefined {
+  if (before?.isConnected) return before;
+  return fallback?.isConnected ? fallback : undefined;
+}
+
+let before: HTMLElement | null = null;
+
+/** Shows or hides the terminal dock, moving focus into the terminal when it opens and out of it when it closes. */
+export async function toggleDockWithFocus(app: Controller): Promise<void> {
+  const { dockOpen, dockView } = app.state;
+  const opening = !dockOpen || dockView !== "terminal";
+  const active = document.activeElement as HTMLElement | null;
+  const inDock = !!active?.closest(".dock");
+  if (opening && active && !inDock) before = active;
+  await app.toggleDock();
+  if (opening) return void focusTerminal();
+  // Hidden: the element that was focused is gone from the page when it was in the dock.
+  if (inDock || !document.activeElement || document.activeElement === document.body) {
+    const editor = document.querySelector<HTMLElement>("main.groups [role=tab][aria-selected=true], main.groups [contenteditable=true]");
+    restoreTarget(before, editor)?.focus();
+  }
+}
+
+/** The terminal's input exists a moment after the dock opens: wait for it, for up to a second. */
+function focusTerminal(): void {
+  const stop = performance.now() + 1000;
+  const look = () => {
+    const input = document.querySelector<HTMLElement>(".dock textarea.xterm-helper-textarea");
+    if (input) return input.focus();
+    if (performance.now() < stop) requestAnimationFrame(look);
+  };
+  look();
+}

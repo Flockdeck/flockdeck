@@ -105,17 +105,34 @@ export function useMenu() {
   };
 }
 
-/** A drag handle between two panes. Arrow keys move it too. */
-export function Splitter(p: { axis: "x" | "y"; label: string; onDrag: (delta: number) => void; onReset?: () => void }) {
+/**
+ * A drag handle between two panes. Arrow keys move it too. A focusable
+ * separator has to say where it is, so that a screen reader can announce it:
+ * now is the size it sets, between min and max.
+ */
+export function Splitter(p: {
+  axis: "x" | "y";
+  label: string;
+  /** Set to put the handle inside the pane at that edge, so that a landmark holds it. */
+  inside?: boolean;
+  now: number;
+  min: number;
+  max: number;
+  onDrag: (delta: number) => void;
+  onReset?: () => void;
+}) {
   const last = useRef<number>(undefined);
   const pos = (e: PointerEvent) => (p.axis === "x" ? e.clientX : e.clientY);
   return (
     <div
-      class={"split split-" + p.axis}
+      class={"split split-" + p.axis + (p.inside ? " split-inside" : "")}
       role="separator"
       tabIndex={0}
       aria-label={p.label}
       aria-orientation={p.axis === "x" ? "vertical" : "horizontal"}
+      aria-valuenow={Math.round(p.now)}
+      aria-valuemin={Math.round(p.min)}
+      aria-valuemax={Math.round(Math.max(p.max, p.now))}
       onPointerDown={(e) => {
         e.preventDefault();
         last.current = pos(e);

@@ -1,6 +1,7 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
+import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
@@ -70,7 +71,7 @@ function useShortcuts() {
       e.preventDefault();
       e.stopPropagation();
       if (action.type === "commandBox") app.store.set({ command: { chip: "Everything" } });
-      else if (action.type === "dock") void app.toggleDock();
+      else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
       else if (action.type === "save") {
@@ -127,7 +128,7 @@ function Toolbar() {
   return (
     <header class="toolbar">
       <Logo />
-      <span class="sr">Flockdeck</span>
+      <h1 class="sr">Flockdeck</h1>
       {project && (
         <span onClickCapture={(e) => menu.open(e, projectMenu)}>
           <Chip>
@@ -181,7 +182,7 @@ function Stripe() {
       <StripeButton icon="team" name="Team" shortcut={keys("team")} active={front === "team" || tool === "team"} onClick={() => app.showTeam()} />
       <span class="grow" />
       <StripeButton icon="settings" name="Settings" active={front === "settings"} onClick={() => app.openSettings()} />
-      <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && dockView === "terminal"} onClick={() => void app.toggleDock()} />
+      <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && dockView === "terminal"} onClick={() => void toggleDockWithFocus(app)} />
     </nav>
   );
 }
@@ -210,24 +211,26 @@ function ToolWindow() {
   const auto = width === "medium" ? 220 : tool === "changes" || tool === "review" ? 300 : tool === "sessions" ? 320 : 262;
   const px = toolWidth ?? auto;
   return (
-    <>
-      <aside class={narrow ? "tool is-over" : "tool"} style={{ width: `${px}px` }} ref={box}>
-        {tool === "files" && <FileTree />}
-        {tool === "sessions" && <SessionsTool />}
-        {tool === "needs" && <NeedsYou />}
-        {tool === "changes" && <ChangesTool />}
-        {tool === "review" && <ReviewTool />}
-        {tool === "team" && <TeamTool />}
-      </aside>
+    <aside class={narrow ? "tool is-over" : "tool"} style={{ width: `${px}px` }} ref={box}>
+      {tool === "files" && <FileTree />}
+      {tool === "sessions" && <SessionsTool />}
+      {tool === "needs" && <NeedsYou />}
+      {tool === "changes" && <ChangesTool />}
+      {tool === "review" && <ReviewTool />}
+      {tool === "team" && <TeamTool />}
       {!narrow && (
         <Splitter
+          inside
           axis="x"
           label="Tool window width"
+          now={px}
+          min={0}
+          max={innerWidth}
           onDrag={(d) => app.setSizes({ toolWidth: (app.state.toolWidth ?? auto) + d })}
           onReset={() => app.setSizes({ toolWidth: undefined })}
         />
       )}
-    </>
+    </aside>
   );
 }
 
@@ -414,7 +417,17 @@ function EditorArea() {
     <main class="groups" ref={area}>
       {shown.groups.map((g, i) => (
         <>
-          {i > 0 && <Splitter axis="x" label="Editor group width" onDrag={(d) => drag(i - 1, d)} />}
+          {i > 0 && (
+            <Splitter
+              axis="x"
+              label="Editor group width"
+              // The share of the editor area that the group on its left has.
+              now={(100 * (layout.ratios[i - 1] ?? 1)) / (layout.ratios.reduce((a, b) => a + b, 0) || 1)}
+              min={0}
+              max={100}
+              onDrag={(d) => drag(i - 1, d)}
+            />
+          )}
           <section
             class={i === shown.focused ? "group is-focused" : "group"}
             style={{ flexGrow: shown.ratios[i] ?? 1 }}
@@ -605,16 +618,23 @@ export function Shell() {
             )}
           </div>
           {dockOpen && (
-            <>
-              <Splitter
-                axis="y"
-                label="Terminal height"
-                onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
-              />
-              <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
-                {dockView === "terminal" ? <Dock /> : <ResultsDock />}
-              </div>
-            </>
+            <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
+              {/* The handle is inside the dock, a landmark. */}
+              {(() => {
+                const handle = (
+                  <Splitter
+                    inside
+                    axis="y"
+                    label="Terminal height"
+                    now={dockHeight}
+                    min={96}
+                    max={innerHeight * 0.6}
+                    onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
+                  />
+                );
+                return dockView === "terminal" ? <Dock>{handle}</Dock> : <ResultsDock>{handle}</ResultsDock>;
+              })()}
+            </div>
           )}
         </div>
       </div>
