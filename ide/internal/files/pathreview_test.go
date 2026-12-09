@@ -1,0 +1,58 @@
+package files
+
+import (
+	"runtime"
+	"testing"
+)
+
+// The inputs the T373 path review tried against clean and cleanChange. Each is a
+// path a client could send; none may name anything outside the project or git's
+// own files.
+func TestCleanRefusesWhatTheReviewTried(t *testing.T) {
+	everywhere := []string{
+		"../x", "a/../../x", "/etc/passwd", `..\x`, "x\x00y", "..", "../",
+		"//server/share/x", `\\server\share\x`, `\\?\C:\Windows\win.ini`, "a\\b",
+	}
+	windows := []string{
+		"C:/Windows/win.ini", "C:", "c:foo", "a.txt:stream", "a.txt::$DATA", ".git::$INDEX_ALLOCATION",
+		"sub/a.txt:stream", "NUL", "nul", "con", "CONIN$", "CONOUT$", "COM1", "LPT1", "COM\u00b9", "sub/nul",
+	}
+	bad := everywhere
+	if runtime.GOOS == "windows" {
+		bad = append(bad, windows...)
+	}
+	for _, p := range bad {
+		if c, err := clean(p); err == nil {
+			t.Errorf("clean(%q) = %q, want a refusal", p, c)
+		}
+	}
+	for _, p := range []string{"a.txt", "sub/a.txt", "a/./b", "", ".", ".gitignore", "a/.github/x"} {
+		if _, err := clean(p); err != nil {
+			t.Errorf("clean(%q): %v", p, err)
+		}
+	}
+}
+
+// Changing anything of git's own is refused in every spelling Windows and
+// macOS treat as the same name.
+func TestCleanChangeRefusesGitsOwnFiles(t *testing.T) {
+	for _, p := range []string{
+		".git", ".GIT/config", ".Git/hooks/pre-commit", "a/.git/config", "a/.GIT", ".git./config",
+		".git /config", ".git.", ".git...", "git~1/config", "GIT~1", "a/./../.git/config", ".git/",
+		".git/hooks/../config",
+	} {
+		if c, err := cleanChange(p); err == nil {
+			t.Errorf("cleanChange(%q) = %q, want a refusal", p, c)
+		}
+	}
+	for _, p := range []string{"", ".", "./", "a/.."} {
+		if c, err := cleanChange(p); err == nil {
+			t.Errorf("cleanChange(%q) = %q: the project itself may not be changed", p, c)
+		}
+	}
+	for _, p := range []string{"a.txt", ".gitignore", ".gitattributes", "x/.github/workflows/ci.yml", "git/x", "git~2", "not.git/x"} {
+		if _, err := cleanChange(p); err != nil {
+			t.Errorf("cleanChange(%q): %v", p, err)
+		}
+	}
+}

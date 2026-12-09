@@ -55,3 +55,17 @@ Not covered, and why:
 - `remote.go:280`, `remote.go:301`, `remote.go:310`: thin wrappers that pass through to the running host.
 
 No bug found in this group.
+
+## ide/internal/files and ide/internal/vcs
+
+files was 73% before and is 73.2% now (the new tests are table tests over two small functions); vcs is 74.9%. The review in `ide-plan/PATH-REVIEW.md` ran its inputs as throwaway tests. Most were already kept (`.GIT` spellings, junctions, state directory, NUL byte, `..` forms). What was not kept:
+
+- `ide/internal/files/pathreview_test.go`: `clean` and `cleanChange` against the review's table. Everywhere: `..` forms, absolute, UNC, `\\?\`, backslash, NUL. On Windows only: drive paths (`C:`, `c:foo`), alternate data streams (`a.txt:stream`, `a.txt::$DATA`, `.git::$INDEX_ALLOCATION`), device names (`NUL`, `CONIN$`, `COM1`, `LPT1`, `COM¹`, `sub/nul`). `cleanChange`: every spelling of `.git` and `git~1` (case, trailing dots and spaces, `./..` forms), and that the project folder itself cannot be changed. Also checks that ordinary names such as `.gitignore` and `.github` are not refused.
+- `ide/internal/vcs/checkpath_test.go`: `checkPath` against the same kind of table, plus a leading dash (`-rf`, `--help`) staying a literal name; `NewWorktree` against branch names git would read as options or cannot hold (`-b`, `--detach`, `--orphan=x`, spaces, `..`, `~`, `^`, `:`, `?`, `*`, `[`, `.lock`, newline, NUL). It also checks that no worktree was made.
+
+Findings:
+
+- `NewWorktree` accepts the branch name `@`. It checks `refs/heads/@` with `check-ref-format`, which allows it, where `git branch @` and `check-ref-format --branch @` refuse. The branch is made. `@` is git's shorthand for HEAD, so a branch with that name is confusing, but no path or argument is affected. Low. Fix would be to use `check-ref-format --branch`. Not changed here; the test leaves `@` out.
+- `vcs.checkPath` accepts a trailing slash (`a/`) on purpose, for folders.
+
+Not covered: `git~1` in `checkPath` (the review argues it has no effect, since paths must appear in `git status`), junction tests on a machine that cannot make them (they skip), and HFS+ ignorable code points.
