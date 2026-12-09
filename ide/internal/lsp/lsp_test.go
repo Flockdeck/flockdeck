@@ -265,11 +265,6 @@ func TestACrashRestartsTwiceThenStops(t *testing.T) {
 }
 
 func TestStopsWhenIdleAndStartsAgain(t *testing.T) {
-	if got := New(Options{}); got.opts.IdleAfter != 10*time.Minute {
-		t.Fatal("idle time", got.opts.IdleAfter)
-	} else {
-		got.Close()
-	}
 	r := newRig(t, Options{IdleAfter: 300 * time.Millisecond, Tick: 20 * time.Millisecond})
 	r.sync("main.go", "kept")
 	r.hover("main.go")

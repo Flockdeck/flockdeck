@@ -5,7 +5,7 @@
 # It downloads the release archive for this machine from dl.flockdeck.ai, or
 # from GitHub, which carries every release too, when that cannot be reached;
 # checks it against the SHA-256 written into this script below; and puts
-# flockdeck.exe in
+# flockdeck.exe, and flockdeck-app.exe when the release has it (v1.0.0 on), in
 # %LOCALAPPDATA%\Programs\flockdeck. That is a directory the user owns, which
 # matters later: the application updates itself in place, and it should never
 # need elevation to do it. The directory is added to the user's PATH, and the
@@ -194,8 +194,10 @@ function Install-Flockdeck {
         # flockdeck-chat.exe is the console twin Claude Code's hook and status
         # line commands run, because flockdeck.exe itself gets no console there. Releases before it
         # have none, so it goes in when the archive has one and is not missed
-        # when it does not. The archive's checksum covers both.
-        foreach ($name in 'flockdeck.exe', 'flockdeck-chat.exe') {
+        # when it does not. flockdeck-app.exe, the window, is in the same
+        # position for releases before v1.0.0, and "flockdeck" with no command
+        # opens it from beside the host. The archive's checksum covers all.
+        foreach ($name in 'flockdeck.exe', 'flockdeck-chat.exe', 'flockdeck-app.exe') {
             $from = Join-Path $unpacked $name
             if (-not (Test-Path $from)) { continue }
             $to = Join-Path $dir $name
@@ -306,7 +308,9 @@ function Install-Flockdeck {
     try {
         $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Flockdeck.lnk'
         $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-        $shortcut.TargetPath = $dest
+        # The window when there is one, else the program, which opens it.
+        $window = Join-Path $dir 'flockdeck-app.exe'
+        $shortcut.TargetPath = if (Test-Path $window) { $window } else { $dest }
         $shortcut.WorkingDirectory = $env:USERPROFILE
         $shortcut.Save()
         Write-Host 'flockdeck: added Flockdeck to the Start menu'

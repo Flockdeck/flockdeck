@@ -6,12 +6,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 	"github.com/jmwri/flockdeck/ide/internal/update"
 )
 
 // fetchAppCommand is run by the launcher, in a process of its own so that it
-// outlives it. Nobody reads what it says.
+// outlives it.
 const fetchAppCommand = "fetch-app"
 
 // windowDir is where the window is staged and the last try recorded.
@@ -24,7 +25,7 @@ func startFetchingApp(dir, self string) {
 		return
 	}
 	// The browser is open already; there is nothing to say if this fails.
-	_ = detached(self, fetchAppCommand)
+	_ = desk.Start(self, fetchAppCommand)
 }
 
 func fetchApp(ctx context.Context) int {

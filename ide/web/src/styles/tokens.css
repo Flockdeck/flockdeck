@@ -1,5 +1,4 @@
-/* Design tokens. One dark theme. Where the mockup failed contrast, the value
-   here is the replacement. */
+/* Design tokens. One dark theme. */
 :root {
   color-scheme: dark;
 
@@ -29,9 +28,7 @@
   --term: #d6d6d2;
   --str: #b7d9a8;
   --com: #83868e;
-  --dim: #858893; /* on --tty only */
   --add: #16261d;
-  --add-term: #16301f;
   --del: #33191a;
   --cur: #272a34;
   --frame: #4a4e58; /* disabled borders */
@@ -42,8 +39,6 @@
   --on-bl: #0b0c10;
   --on-y: #141414;
   --remote: #bcd0ff;
-  --err-bg: #2a1b1b;
-  --err-tx: #ffb3a8;
   --toast: #2d3038;
 
   --ui: Archivo, "Segoe UI", sans-serif;
@@ -53,7 +48,6 @@
   --lh-body: 18px;
   --fs-code: 12.5px;
   --lh-code: 19px;
-  --lh-term: 18px;
   --fs-2: 12px;
   --fs-label: 11.5px;
   --fs-min: 11px; /* floor on desktop */
@@ -83,7 +77,6 @@
 
   --shadow-pop: 0 16px 44px #000b;
   --shadow-toast: 0 12px 30px #000a;
-  --shadow-hover: 0 8px 24px #0009;
   --scrim: #0007;
 
   --target: 24px; /* smallest clickable box on desktop */
@@ -91,8 +84,6 @@
 
   --h-toolbar: 40px;
   --w-stripe: 38px;
-  --w-tool: 262px;
   --h-tabs: 30px;
-  --h-dock: 160px;
   --h-status: 24px;
 }

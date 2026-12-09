@@ -37,7 +37,7 @@ const (
 
 // ErrCredential is Run's answer when the relay no longer accepts the host's
 // credential. It is not retried.
-var ErrCredential = errors.New("tunnel: the relay no longer accepts this machine's credential")
+var ErrCredential = errors.New("the relay no longer accepts this machine's credential")
 
 // Route is one device's permission to reach this host through the relay
 // (section 8.4). Hash is base64url, without padding, of the SHA-384 of the
@@ -110,13 +110,13 @@ type Host struct {
 func apiBase(relay string) (*url.URL, error) {
 	u, err := url.Parse(relay)
 	if err != nil {
-		return nil, fmt.Errorf("tunnel: relay URL: %w", err)
+		return nil, fmt.Errorf("relay URL: %w", err)
 	}
 	if u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
-		return nil, errors.New("tunnel: the relay URL must be a scheme and a host, and nothing else")
+		return nil, errors.New("the relay URL must look like https://relay.example.com, with no path")
 	}
 	if u.Scheme != "https" && !(u.Scheme == "http" && api.LoopbackHost(hostPort(u))) {
-		return nil, errors.New("tunnel: the relay URL must be https://")
+		return nil, errors.New("the relay URL must be https://")
 	}
 	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: basePath}, nil
 }
@@ -130,11 +130,11 @@ func New(cfg Config) (*Host, error) {
 		return nil, err
 	}
 	if cfg.Credential == "" || cfg.Devices == nil || cfg.Routes == nil || cfg.API == nil {
-		return nil, errors.New("tunnel: Credential, Devices, Routes and API are required")
+		return nil, errors.New("Credential, Devices, Routes and API are required")
 	}
 	id, err := secure.LoadHostIdentity(cfg.StateDir)
 	if err != nil {
-		return nil, fmt.Errorf("tunnel: remote access cannot start: %w", err)
+		return nil, fmt.Errorf("remote access cannot start: %w", err)
 	}
 	if cfg.Log == nil {
 		cfg.Log = log.New(io.Discard, "", 0)
@@ -144,10 +144,9 @@ func New(cfg Config) (*Host, error) {
 		pairing = nil
 	}
 	return &Host{
-		cfg:  cfg,
-		base: base,
-		// A redirect would take the credential somewhere that was not chosen.
-		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		cfg:    cfg,
+		base:   base,
+		client: noRedirect,
 		secure: &secure.Host{Identity: id, Devices: cfg.Devices, Pairing: pairing, Timing: cfg.Timing},
 		wait: func(ctx context.Context, d time.Duration) bool {
 			t := time.NewTimer(d)
@@ -286,7 +285,7 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 		if resp.StatusCode == http.StatusUnauthorized {
 			return 0, 0, ErrCredential
 		}
-		return 0, after(resp), fmt.Errorf("tunnel: the relay answered %s", resp.Status)
+		return 0, retryAfterOf(resp), fmt.Errorf("the relay answered %s", resp.Status)
 	}
 	defer ws.CloseNow()
 	ws.SetReadLimit(maxControlText)
@@ -330,7 +329,7 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 			Tunnel string `json:"tunnel"`
 		}
 		if typ != websocket.MessageText || json.Unmarshal(data, &msg) != nil {
-			return time.Since(started), 0, errors.New("tunnel: the relay sent something that is not a message")
+			return time.Since(started), 0, errors.New("the relay sent something that is not a message")
 		}
 		if !validTunnelID(msg.Tunnel) {
 			continue
@@ -433,7 +432,7 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 		return
 	}
 	peer := c.Peer()
-	t := &remote{conn: c}
+	t := &apiConn{conn: c}
 	sctx := live
 	if h.cfg.Context != nil {
 		sctx = h.cfg.Context(live, peer)
@@ -444,12 +443,15 @@ func (h *Host) serve(ctx context.Context, ws *websocket.Conn) {
 	}
 }
 
-// remote is an accepted connection as the API sees it.
-type remote struct {
+// writeLimit bounds one message to a device that has stopped reading.
+const writeLimit = 30 * time.Second
+
+// apiConn is an accepted connection as the API sees it.
+type apiConn struct {
 	conn *secure.Conn
 }
 
-func (r *remote) Read(ctx context.Context) ([]byte, error) {
+func (r *apiConn) Read(ctx context.Context) ([]byte, error) {
 	msg, err := r.conn.Read(ctx)
 	if err != nil {
 		return nil, err
@@ -461,10 +463,10 @@ func (r *remote) Read(ctx context.Context) ([]byte, error) {
 	return msg, nil
 }
 
-func (r *remote) Write(ctx context.Context, msg []byte) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+func (r *apiConn) Write(ctx context.Context, msg []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, writeLimit)
 	defer cancel()
 	return r.conn.Write(ctx, msg)
 }
 
-func (r *remote) Close() error { return r.conn.Close() }
+func (r *apiConn) Close() error { return r.conn.Close() }

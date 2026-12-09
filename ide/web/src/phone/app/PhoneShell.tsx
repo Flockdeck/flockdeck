@@ -9,7 +9,7 @@ import "../term/term.css";
 import "../start/start.css";
 import "../files/files.css";
 import "../review/review.css";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppState, useWindow } from "../../app/ctx.ts";
 import { Cutover } from "../../app/Cutover.tsx";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
@@ -29,8 +29,9 @@ import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
+import { baseOf } from "../../files/ops.ts";
 
-export interface PhoneProps {
+interface PhoneProps {
   /** Leaves the companion for the desktop client. */
   onFullIde: () => void;
 }
@@ -41,18 +42,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 
-  useEffect(() => {
-    const onResize = () => app.resize(innerWidth);
-    const onLeave = (e: BeforeUnloadEvent) => {
-      if (app.buffers.dirty().length > 0) e.preventDefault();
-    };
-    addEventListener("resize", onResize);
-    addEventListener("beforeunload", onLeave);
-    return () => {
-      removeEventListener("resize", onResize);
-      removeEventListener("beforeunload", onLeave);
-    };
-  }, []);
+  useWindow(app);
 
   const open = screen?.kind === "session" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   // A session's project is the one Review and Files then show.
@@ -104,7 +94,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
         <div class="phone-page">
           <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
           <p>
-            {conn.status === "outdated" ? "The machine speaks a newer protocol." : "Open the new address Flockdeck printed on the machine."}
+            {conn.status === "outdated" ? "The machine runs a newer version." : "Open the new address Flockdeck printed on the machine."}
           </p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
@@ -131,26 +121,20 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
         <PhoneTerminal key={open.id} session={open} />
       </>
     );
-  // p-files keeps the search field above the file; typing in it searches.
-  else if (file)
+  // Files keeps the search field above the file, and typing in it searches. It
+  // is the same Search either way, so the field keeps the focus.
+  else if (file || tab === "files")
     body = (
-      <>
-        <div class="phone-file-search">
-          <input
-            class="input"
-            type="search"
-            aria-label="Search files and text"
-            placeholder="Search files and text"
-            onInput={(e) => (setQuery(e.currentTarget.value), nav.set({ screen: undefined }))}
-          />
-        </div>
-        <File key={file.path} path={file.path} line={file.line} />
-      </>
+      <Search
+        query={query}
+        onQuery={(q) => (setQuery(q), file && nav.set({ screen: undefined }))}
+        onOpen={openFile}
+        file={file && <File key={file.path} path={file.path} line={file.line} />}
+      />
     );
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;
-  else if (tab === "files") body = <Search query={query} onQuery={setQuery} onOpen={openFile} />;
   else body = <More onFullIde={onFullIde} />;
 
   // Sessions is headed by the machine, Review by the folder it shows.
@@ -161,7 +145,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? file?.path.split("/").pop() ?? rootTitle()) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (file && baseOf(file.path)) ?? rootTitle()) : app.machine} offline={lost.current}>
       <ViewOnly />
       <Cutover />
       {body}
@@ -179,7 +163,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
   return (
     <div class="phone">
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
-        <span>{p.offline ? "offline" : remote ? "sealed" : "this network"}</span>
+        <span>{p.offline ? "offline" : remote ? "encrypted" : "local network"}</span>
       </div>
       <header class="phone-head">
         {!screen && <Logo />}

@@ -30,7 +30,7 @@ export interface Layout {
   ratios: number[];
 }
 
-export const maxGroups = 3;
+const maxGroups = 3;
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], active: 0 }], focused: 0, ratios: [1] });
 
@@ -142,6 +142,9 @@ export function oneGroup(l: Layout): Layout {
 }
 
 export type Width = "wide" | "full" | "medium" | "narrow" | "phone";
+
+/** Where there is room for one editor group and no tool window beside it. */
+export const isSmall = (width: Width) => width === "narrow" || width === "phone";
 
 export function widthClass(px: number): Width {
   if (px >= 1920) return "wide";

@@ -1,7 +1,6 @@
 package tunnel
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,23 +63,7 @@ func pushRefusal(status int) error {
 func (h *Host) pushCall(ctx context.Context, method string, body, into any) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	var rd io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return 0, err
-		}
-		rd = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, h.base.String()+"host/push", rd)
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Authorization", "Bearer "+h.cfg.Credential)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := h.client.Do(req)
+	resp, err := send(ctx, h.client, method, h.base.String()+"host/push", h.cfg.Credential, body)
 	if err != nil {
 		return 0, errors.New("the relay could not be reached; check this computer's connection and try again")
 	}

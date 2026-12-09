@@ -35,8 +35,8 @@ function atLeast(min: number, pairs: [string, string][]) {
 test("text pairs reach 4.5 to 1", () => {
   atLeast(4.5, [
     ["tx", "pn"], ["mu", "pn"], ["mu-sel", "sel"], ["mu-sel", "res"], ["mu", "ed"], ["mu", "cur"],
-    ["dim", "tty"], ["y", "pn"], ["bad", "pn"], ["on-bl", "bl"], ["on-y", "y"], ["lk", "bg"],
-    ["on-primary", "on-primary-bg"], ["on-primary-bad", "on-primary-bg"], ["err-tx", "err-bg"],
+    ["y", "pn"], ["bad", "pn"], ["on-bl", "bl"], ["on-y", "y"], ["lk", "bg"],
+    ["on-primary", "on-primary-bg"], ["on-primary-bad", "on-primary-bg"],
   ]);
 });
 

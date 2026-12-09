@@ -5,6 +5,9 @@ package vcs
 
 import (
 	"context"
+	"crypto/rand"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -78,11 +81,8 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Added, s.Removed = s.Added+a, s.Removed+r
 		}
 	}
-	diff, err := gitx.ReadOnlyCapped(ctx, from, maxMergeDiff, "diff", "--no-color", "--no-ext-diff", "--no-textconv", span, "--")
-	if err != nil {
-		s.DiffCut = true
-	} else {
-		s.Diff = string(diff)
+	if s.Diff, s.DiffCut, err = mergeDiff(ctx, from, span, maxMergeDiff); err != nil {
+		return s, err
 	}
 	if s.Blocked == "" {
 		changed, err := line(ctx, into, "status", "--porcelain", "--untracked-files=no")
@@ -97,6 +97,18 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 		s.Conflicts = predicted(ctx, into, s.IntoCommit, s.Commit)
 	}
 	return s, nil
+}
+
+// mergeDiff is the patch for span, or cut when it is over limit bytes.
+func mergeDiff(ctx context.Context, dir, span string, limit int) (diff string, cut bool, err error) {
+	diff, err = gitx.ReadOnlyCapped(ctx, dir, limit, "diff", "--no-color", "--no-ext-diff", "--no-textconv", span, "--")
+	switch {
+	case errors.Is(err, gitx.ErrTooLarge):
+		return "", true, nil
+	case err != nil:
+		return "", false, gitFailed(err)
+	}
+	return diff, false, nil
 }
 
 // predicted are the files git would leave conflicted if theirs were merged into
@@ -129,22 +141,29 @@ const maxRename = 8 << 20
 
 // nameTheirs puts the branch's name on the conflict markers that git, given a
 // commit id to merge, labelled with that id. It runs straight after the merge
-// wrote them, and touches only marker lines that are exactly git's.
+// wrote them, and touches only marker lines that are exactly git's. A file that
+// cannot be replaced keeps git's markers, which name the commit.
 func nameTheirs(dir string, files []proto.ConflictFile, commit, branch string) {
 	if branch == "" || strings.ContainsAny(branch, "\r\n") {
 		return
 	}
+	// A root refuses a path that a linked folder takes out of the checkout.
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
 	old := ">>>>>>> " + commit
 	for _, f := range files {
 		if !f.Ours || !f.Theirs {
 			continue
 		}
-		path := filepath.Join(dir, filepath.FromSlash(f.Path))
-		info, err := os.Lstat(path)
+		name := filepath.FromSlash(f.Path)
+		info, err := root.Lstat(name)
 		if err != nil || !info.Mode().IsRegular() || info.Size() > maxRename {
 			continue
 		}
-		b, err := os.ReadFile(path)
+		b, err := root.ReadFile(name)
 		if err != nil {
 			continue
 		}
@@ -158,9 +177,25 @@ func nameTheirs(dir string, files []proto.ConflictFile, commit, branch string) {
 			}
 		}
 		if changed {
-			_ = os.WriteFile(path, []byte(strings.Join(lines, "")), info.Mode().Perm())
+			_ = replaceFile(root, name, []byte(strings.Join(lines, "")), info.Mode().Perm())
 		}
 	}
+}
+
+// replaceFile writes data beside name and renames it over name, so that name
+// holds the old contents or the new ones and never part of either.
+func replaceFile(root *os.Root, name string, data []byte, mode fs.FileMode) error {
+	tmp := name + ".tmp-" + rand.Text()
+	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(tmp) // nothing to remove after the rename
+	_, err = f.Write(data)
+	if err := errors.Join(err, f.Chmod(mode), f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return root.Rename(tmp, name)
 }
 
 // mergeMessage is the message git prepared for the merge under way, without
@@ -208,7 +243,7 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 		return res, err
 	}
 	if s.Commit != commit || s.IntoCommit != intoCommit {
-		return res, coded(proto.CodeConflict, "a branch moved since you were asked; look again")
+		return res, coded(proto.CodeConflict, "the branch has new commits; review it again")
 	}
 	if s.Blocked != "" {
 		return res, coded(proto.CodeConflict, s.Blocked)

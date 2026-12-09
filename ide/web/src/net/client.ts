@@ -24,7 +24,7 @@ export interface Socket {
 
 export type Connect = (handlers: SocketHandlers) => Socket;
 
-export interface ClientOptions {
+interface ClientOptions {
   clientVersion?: string;
   /** Seconds to wait before each reconnect attempt; the last one repeats. */
   backoff?: number[] | Delays;
@@ -86,7 +86,12 @@ class Stream implements HostStream {
     const handler = this.#handler!;
     this.#delivery = this.#delivery.then(async () => {
       if (this.#failed) return;
-      await handler(chunk);
+      // A throw that escaped would reject every delivery after this one.
+      try {
+        await handler(chunk);
+      } catch (e) {
+        console.error("A stream handler failed", e);
+      }
       if (!this.#ended) this.send(windowFrame(this.id, chunk.length));
     });
   }
@@ -280,7 +285,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
         request(link, "hello", { major: Major, minor: Minor, clientVersion: options.clientVersion ?? "dev" }).then(
           (hello: HelloResult) => {
             if (!live()) return;
-            // The host chose it, and it is shown (section 5.4).
+            // The host chose it, and it is shown (ide/docs/channel.md section 5.4).
             hello.machine = cleanName(hello.machine);
             if (hello.major !== Major) return stop({ status: "outdated" });
             if (link === successor) return take(link, hello);

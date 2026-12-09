@@ -1,4 +1,4 @@
-// p-more's "Update and restart" row, shown when the machine has a newer
+// The "Update and restart" row, shown when the machine has a newer
 // version. The confirmation says what the desk's says.
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../../proto/ts/proto.ts";
@@ -6,8 +6,15 @@ import { StateDot } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Dialog } from "../../controls/index.ts";
 import { busyCounts, restartText, restartTitle } from "../../settings/model.ts";
+import { versionName } from "../../app/text.ts";
 
-const plain = (v: string) => v.replace("ide-v", "");
+const phases: Record<string, string> = {
+  checking: "Checking...",
+  waiting: "Waiting for sessions to be idle...",
+  installing: "Installing...",
+  restarting: "Restarting...",
+};
+
 
 export function UpdateRow() {
   const app = useApp();
@@ -31,7 +38,7 @@ export function UpdateRow() {
         <StateDot state="finished" />
         <span class="phone-row-text">
           <b>Update and restart</b>
-          <span class="muted">{busy ? `${status.phase}...` : `${plain(version)} available`}</span>
+          <span class="muted">{busy ? (phases[status.phase] ?? "Working...") : `${versionName(version)} available`}</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>

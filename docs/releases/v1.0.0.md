@@ -24,7 +24,7 @@ The old app's folder is only read. Nothing in it is changed or deleted, and the 
 
 `flockdeck msg`, `inbox`, `task`, `baton`, `spawn`, `team`, `close`, `pane-name`, `peer-name`, `recordings`, `agents`, `keys`, `knowledge`, `wake` and `helpers` are not in this version. Each one says so and exits with code 2. Some may come back later; no date is set.
 
-In their place, for some of them:
+Some have replacements:
 
 - A session whose role may start helpers has the `spawn`, `wait` and `result` tools. A helper's answer goes back to the session that started it. There are no messages between other sessions and no task board.
 - Roles and API keys are set in the app.
@@ -39,4 +39,4 @@ On Linux, a copy installed from the old `.deb` or `.rpm` cannot update itself. R
 
 ## Not tested
 
-The update from an installed v0.9.4 to this release has not been run from start to finish. Neither have installs on macOS or Linux. The programs are not code signed, so Windows and macOS may warn when you first open one.
+The update from a real v0.9.4 build to this release was run from start to finish against a test copy of the update feed, not the live one. Installs on macOS and Linux have not been run. The programs are not code signed, so Windows and macOS may warn when you first open one.

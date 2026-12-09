@@ -1,6 +1,7 @@
 // The device list's rules, apart from how it is drawn.
 import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
+import { type Storage, readStrings } from "../app/storage.ts";
 
 /** Names were chosen by whoever paired, so they are cleaned before showing. */
 export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name, "unnamed device");
@@ -27,7 +28,7 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
 }
 
 /**
- * What the lost-connection dialog says while it retries (section 4.8). quit is
+ * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
  * set when this window quit the host, which stopped every session with it.
  */
 export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false): string {
@@ -39,30 +40,16 @@ export function lostText(machine: string, refused: boolean, attempt: number | un
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }
 
-interface Storage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
 const dismissed = "flockdeck.notices.dismissed";
 
-/** Each client shows a notice until its own user dismisses it (section 6.5). */
+/** Each client shows a notice until its own user dismisses it (ide/docs/channel.md section 6.5). */
 export function unseen(notices: readonly DeviceNotice[], storage: Storage): DeviceNotice[] {
-  const seen = new Set(read(storage));
+  const seen = new Set(readStrings(storage, dismissed));
   return notices.filter((n) => !seen.has(n.id));
 }
 
 export function dismiss(id: string, storage: Storage): void {
-  storage.setItem(dismissed, JSON.stringify([...read(storage), id].slice(-500)));
-}
-
-function read(storage: Storage): string[] {
-  try {
-    const v: unknown = JSON.parse(storage.getItem(dismissed) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
+  storage.setItem(dismissed, JSON.stringify([...readStrings(storage, dismissed), id].slice(-500)));
 }
 
 export function noticeText(n: DeviceNotice, devices: readonly Device[]): string {

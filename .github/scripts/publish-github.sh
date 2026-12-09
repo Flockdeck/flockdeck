@@ -62,8 +62,8 @@ else
 		--latest=$latest ${pre:+--prerelease}
 fi
 
-# gh release create has lost --latest=false on the way before, so it is said
-# again by the release's id, and then checked.
+# gh release create can drop --latest=false, so set it again by release id and
+# check it.
 id=$(gh release view "$tag" --json databaseId --jq .databaseId)
 case $id in "" | *[!0-9]*) die "could not find $tag's release id" ;; esac
 gh api -X PATCH "repos/$repo/releases/$id" -f make_latest=$latest >/dev/null

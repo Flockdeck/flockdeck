@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 
-export interface ButtonProps {
+interface ButtonProps {
   variant?: "primary" | "secondary" | "danger" | "primary-danger" | "link";
   small?: boolean;
   /** Why the button cannot be used. Setting it disables the button. */
@@ -8,6 +8,10 @@ export interface ButtonProps {
   /** The label while the action runs, such as "Fetching...". Setting it disables the button. */
   busyLabel?: string;
   onClick?: () => void;
+  /** Disabled with no reason to show. */
+  disabled?: boolean;
+  /** Sends the form it is in. */
+  submit?: boolean;
   /** Takes the focus when the dialog holding it opens. */
   initialFocus?: boolean;
   children: ComponentChildren;
@@ -24,9 +28,9 @@ const classes = {
 export function Button(p: ButtonProps) {
   return (
     <button
-      type="button"
+      type={p.submit ? "submit" : "button"}
       class={classes[p.variant ?? "secondary"] + (p.small ? " btn-small" : "")}
-      disabled={p.disabledReason !== undefined || p.busyLabel !== undefined}
+      disabled={p.disabled || p.disabledReason !== undefined || p.busyLabel !== undefined}
       title={p.disabledReason}
       aria-busy={p.busyLabel !== undefined ? true : undefined}
       data-initial-focus={p.initialFocus}

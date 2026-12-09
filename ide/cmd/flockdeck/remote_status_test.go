@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -77,5 +78,16 @@ func TestEnableOnARelayThatVerifiesEmail(t *testing.T) {
 	cancel()
 	if _, err := c.verifyEmail(ctx, &trust.RemoteStatus{Verify: v}, time.Hour); err == nil || len(ops) != 1 || ops[0] != "disable" {
 		t.Fatal(err, ops)
+	}
+}
+
+// A status the host could not give is an error, not "off".
+func TestStatusThatFailedPrintsNoState(t *testing.T) {
+	var out strings.Builder
+	c := &remoteCmd{out: &out, do: func(context.Context, string, trust.Request) (trust.Reply, error) {
+		return trust.Reply{}, errors.New("the running host did not answer")
+	}}
+	if err := c.run(context.Background(), "status", nil, trust.Request{}, false); err == nil || out.Len() != 0 {
+		t.Fatalf("%v, printed %q", err, out.String())
 	}
 }

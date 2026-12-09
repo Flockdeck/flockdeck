@@ -1,8 +1,6 @@
 package files
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -12,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
 )
@@ -113,10 +112,6 @@ func (p *Projects) ImportOld(oldDir string) int {
 		if slices.ContainsFunc(list, func(x proto.Project) bool { return sameDir(x.Root, root) }) {
 			continue
 		}
-		var id [8]byte
-		if _, err := rand.Read(id[:]); err != nil {
-			return 0
-		}
 		name := strings.TrimSpace(o.Name)
 		if name == "" || len(name) > maxProjectName || strings.ContainsAny(name, "\r\n\t") {
 			name = filepath.Base(root)
@@ -125,7 +120,7 @@ func (p *Projects) ImportOld(oldDir string) int {
 		if opened.IsZero() {
 			opened = time.Now()
 		}
-		list = append(list, proto.Project{ID: hex.EncodeToString(id[:]), Name: name, Root: root, OpenedAt: opened.UTC().Format(time.RFC3339)})
+		list = append(list, proto.Project{ID: id.New(8), Name: name, Root: root, OpenedAt: opened.UTC().Format(time.RFC3339)})
 	}
 	if len(list) == 0 {
 		return 0

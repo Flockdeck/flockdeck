@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/aymanbagabas/go-pty"
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 func shell() []string {
@@ -54,7 +55,7 @@ func command(p pty.Pty, exe string, args []string) (*pty.Cmd, error) {
 	}
 	cmd := p.Command(os.Getenv("COMSPEC"))
 	if cmd.Path == "" {
-		cmd.Path = filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+		cmd.Path = filepath.Join(sysproc.SystemRoot(), "System32", "cmd.exe")
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `cmd.exe /d /s /v:off /c "` + strings.Join(words, " ") + `"`}
 	return cmd, nil

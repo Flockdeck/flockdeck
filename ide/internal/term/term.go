@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/aymanbagabas/go-pty"
-
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/proctree"
+	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
 const (
@@ -96,7 +96,7 @@ func start(id string, spec Spec) (*Term, error) {
 		return nil, invalid("no folder was named for the terminal")
 	}
 	if fi, err := os.Stat(spec.Dir); errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.IsDir()) {
-		return nil, &proto.Error{Code: proto.CodeNotFound, Message: "the folder " + spec.Dir + " is not there"}
+		return nil, &proto.Error{Code: proto.CodeNotFound, Message: "the folder " + spec.Dir + " does not exist"}
 	}
 	argv := spec.Argv
 	if len(argv) == 0 {
@@ -140,7 +140,7 @@ func start(id string, spec Spec) (*Term, error) {
 	// program names in the folder, which is a checkout. Not for a shell the
 	// user types into.
 	if ext := filepath.Ext(exe); (strings.EqualFold(ext, ".cmd") || strings.EqualFold(ext, ".bat")) && !strings.EqualFold(filepath.Base(cmd.Path), "node.exe") {
-		cmd.Env = append(cmd.Env, "NoDefaultCurrentDirectoryInExePath=1")
+		cmd.Env = append(cmd.Env, sysproc.NoCwdSearch)
 	}
 	if err := cmd.Start(); err != nil {
 		p.Close()
@@ -274,7 +274,7 @@ func (t *Term) Input(p []byte) error {
 	t.inMu.Lock()
 	defer t.inMu.Unlock()
 	if len(t.queued)+len(p) > maxInput {
-		return &proto.Error{Code: proto.CodeTooLarge, Message: t.title + " is not reading what is typed"}
+		return &proto.Error{Code: proto.CodeTooLarge, Message: t.title + " has stopped accepting input"}
 	}
 	t.queued = append(t.queued, p...)
 	if !t.writing {

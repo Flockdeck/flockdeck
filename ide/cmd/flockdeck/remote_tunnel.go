@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"log"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -45,29 +43,24 @@ func tunnelRoutes(in []trust.Route) []tunnel.Route {
 	return out
 }
 
-func init() {
-	newRemote = func(ctx context.Context, dir string, store *trust.Store, srv *api.Server, logger *log.Logger) (trust.Remote, func()) {
-		machine, err := os.Hostname()
-		if err != nil {
-			machine = "this computer"
-		}
-		r := tunnel.NewRemote(tunnel.Config{
-			StateDir: dir, API: srv,
-			// The previous app's directory sits beside this one.
-			LegacyDir: filepath.Join(filepath.Dir(dir), "flockdeck"), Devices: store,
-			Pairing:   store.Pairing,
-			Pair:      func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
-			Routes:    func() []tunnel.Route { return tunnelRoutes(store.Routes()) },
-			Context:   store.Context,
-			OnRefused: store.Refused,
-			Log:       logger,
-		}, machine)
-		t := theTunnel{r}
-		store.SetRelay(t)
-		// A tunnel that cannot start leaves the local IDE as it is.
-		if err := r.Start(ctx); err != nil {
-			logger.Print(err)
-		}
-		return t, r.Close
+// newRemote makes the tunnel's side of the running host. ctx is the host's
+// lifetime; the returned function ends every tunnel.
+func newRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, logger *log.Logger) (trust.Remote, func()) {
+	r := tunnel.NewRemote(tunnel.Config{
+		StateDir: dir, API: srv,
+		LegacyDir: oldAppDir(dir), Devices: store,
+		Pairing:   store.Pairing,
+		Pair:      func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
+		Routes:    func() []tunnel.Route { return tunnelRoutes(store.Routes()) },
+		Context:   store.Context,
+		OnRefused: store.Refused,
+		Log:       logger,
+	}, machineName())
+	t := theTunnel{r}
+	store.SetRelay(t)
+	// A tunnel that cannot start leaves the local IDE as it is.
+	if err := r.Start(ctx); err != nil {
+		logger.Print(err)
 	}
+	return t, r.Close
 }

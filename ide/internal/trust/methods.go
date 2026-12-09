@@ -38,16 +38,14 @@ func (s *Store) Record(ctx context.Context, action, target string) {
 	s.audit.Write(Entry{DeviceID: by, Action: action, Target: target, Outcome: OutcomeOK})
 }
 
-func caller(ctx context.Context) (string, error) {
+// Caller is the device of a connection, or Shell for one on this computer.
+func Caller(ctx context.Context) (string, error) {
 	id, _ := ctx.Value(callerKey{}).(string)
 	if id == "" {
 		return "", api.Errorf(proto.CodeForbidden, "this connection has no device")
 	}
 	return id, nil
 }
-
-// Caller is the device of a connection, or Shell for one on this computer.
-func Caller(ctx context.Context) (string, error) { return caller(ctx) }
 
 func apiError(err error) error {
 	switch {
@@ -73,8 +71,9 @@ func wire(d Info, host secure.PublicKeys) proto.Device {
 	return p
 }
 
-// Register adds the devices methods of 1b to srv; RegisterGrants adds the rest. host gives the host's public
-// keys, and is empty before remote access was ever enabled.
+// Register adds the devices methods to srv, except those RegisterGrants adds.
+// host gives the host's public keys, and is empty before remote access was ever
+// enabled.
 func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 	wireAll := func(in []Info) []proto.Device {
 		keys := host()
@@ -86,7 +85,7 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 	}
 	srv.Handle("devices.list", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.DeviceList, error) {
 		res := proto.DeviceList{Notices: []proto.DeviceNotice{}}
-		self, err := caller(ctx)
+		self, err := Caller(ctx)
 		if err != nil {
 			return res, err
 		}
@@ -101,19 +100,19 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 		return res, nil
 	}))
 	srv.Handle("devices.rename", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RenameParams) (proto.Empty, error) {
-		if _, err := caller(ctx); err != nil {
+		if _, err := Caller(ctx); err != nil {
 			return proto.Empty{}, err
 		}
 		return proto.Empty{}, apiError(s.Rename(p.ID, p.Name))
 	}))
 	srv.Handle("devices.revoke", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.RevokeResult, error) {
 		var res proto.RevokeResult
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return res, err
 		}
 		// A device that revokes itself must still have the revoke finish.
-		out, err := s.Revoke(context.WithoutCancel(ctx), p.ID, by)
+		out, err := s.Revoke(p.ID, by)
 		res.NotSaved = errors.Is(err, ErrNotSaved)
 		if err != nil && !res.NotSaved {
 			return res, apiError(err)
@@ -123,12 +122,11 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 	}))
 	srv.Handle("devices.audit", api.Func(func(ctx context.Context, _ *api.Conn, p proto.AuditParams) (proto.AuditList, error) {
 		res := proto.AuditList{Entries: []proto.AuditEntry{}}
-		if _, err := caller(ctx); err != nil {
+		if _, err := Caller(ctx); err != nil {
 			return res, err
 		}
-		// Kept well inside one control message.
-		if p.Limit <= 0 || p.Limit > 2000 {
-			p.Limit = 500
+		if p.Limit <= 0 || p.Limit > maxAuditSent {
+			p.Limit = defaultAuditList
 		}
 		entries, err := s.audit.List(Filter{Action: p.Action, DeviceID: p.DeviceID, Limit: p.Limit})
 		for _, e := range entries {
@@ -137,7 +135,7 @@ func Register(srv *api.Server, s *Store, host func() secure.PublicKeys) {
 		return res, err
 	}))
 	srv.Handle("devices.auditDownload", api.Func(func(ctx context.Context, c *api.Conn, _ proto.Empty) (proto.StreamResult, error) {
-		if _, err := caller(ctx); err != nil {
+		if _, err := Caller(ctx); err != nil {
 			return proto.StreamResult{}, err
 		}
 		data, err := s.audit.Download()

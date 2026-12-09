@@ -1,6 +1,6 @@
-// The passkey enrolled at pairing (section 5.2 step 6). Grants only arrive in
-// milestone 2, and a passkey cannot be added later, so one is made whenever
-// the browser can. Without one the device pairs and cannot grant.
+// The passkey enrolled at pairing (ide/docs/channel.md, section 5.2 step 6). One
+// cannot be added later, so make one whenever the browser can. Without one the
+// device pairs but cannot grant.
 import { toBase64url } from "../net/remote/text.ts";
 
 export interface Passkey {

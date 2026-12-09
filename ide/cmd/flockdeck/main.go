@@ -20,6 +20,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/checks"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
+	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/hostctl"
 	"github.com/jmwri/flockdeck/ide/internal/hostlog"
@@ -47,7 +48,7 @@ const usage = `usage: flockdeck [-C <dir>] | <command>
   (no command)                 open Flockdeck, starting the host if needed
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
-  mcp                          serve a session the tools to start helpers
+  mcp                          give a Claude session the tools to start helpers
   remote <enable|disable|status|pair|verify|role|revoke|list|notices>
   update [-check] [-version <tag>]
   version
@@ -64,7 +65,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if launch, _, bad := launchArgs(args); bad != nil {
+	if launch, bad := launchArgs(args); bad != nil {
 		fmt.Fprintf(stderr, "flockdeck: %v\n%s", bad, usage)
 		return 2
 	} else if launch {
@@ -120,10 +121,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err := fs.Parse(args); err != nil {
 		return 2, nil
 	}
-	dir, err := state.Dir()
-	if err != nil {
+	fail := func(err error) (int, func() error) {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1, nil
+	}
+	dir, err := state.Dir()
+	if err != nil {
+		return fail(err)
 	}
 	// Held before anything is read from the state directory, and let go after
 	// everything else has stopped.
@@ -137,8 +141,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return 1, nil
 	}
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	defer release()
 	kept, restarted := takeHandover(dir)
@@ -149,14 +152,10 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer end()
 	ln, err := listenLoopback(*addr)
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	defer ln.Close()
-	machine, err := os.Hostname()
-	if err != nil {
-		machine = "this computer"
-	}
+	machine := machineName()
 	logOut := stderr
 	hostLog, err := hostlog.Open(dir)
 	if err != nil {
@@ -173,11 +172,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	files.Protect(dir)
 	projects, err := files.OpenProjects(dir)
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
-	// The previous app's directory sits beside this one.
-	projects.ImportOld(filepath.Join(filepath.Dir(dir), "flockdeck"))
+	projects.ImportOld(oldAppDir(dir))
 	go files.Register(host, projects).Run(ctx)
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	prefs := settings.Register(host, projects)
@@ -191,40 +188,34 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	lsp.Register(host, servers)
 	runner, err := checks.Open(dir, host.Broadcast, logger)
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	defer runner.Close()
 	checks.Register(host, runner, projects.Checkout, devices.Record)
 	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record)
 	self, err := os.Executable()
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	pushes := push.New(devices, logger)
 	push.Register(host, pushes)
 	book, err := meter.Open(dir, host.Broadcast)
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	meter.Register(host, book)
 	apiKeys, err := keys.Open(dir)
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	keys.Register(host, apiKeys, func(id string) error { _, err := projects.Get(id); return err }, devices.Record)
 	roles, err := spawn.OpenRoles(dir)
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger})
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	sessions, err := claude.New(claude.Options{
 		Team:     team,
@@ -235,8 +226,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Broadcast: func(event string, data any) { host.Broadcast(event, data); pushes.Observe(event, data) },
 	})
 	if err != nil {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	claude.Register(host, sessions)
 	team.Bind(sessions)
@@ -301,10 +291,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err := state.WriteHost(dir, state.HostInfo{Addr: ln.Addr().String(), Port: ln.Addr().(*net.TCPAddr).Port, Token: host.Token()}); err != nil {
 		srv.Close()
 		<-done
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
-	fmt.Fprintf(stdout, "Flockdeck is at %s\n", pageURL(ln.Addr().String(), host.Token()))
+	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
 	select {
 	case err = <-done:
 	case <-ctx.Done():
@@ -314,8 +303,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		<-done
 	}
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		fmt.Fprintln(stderr, "flockdeck:", err)
-		return 1, nil
+		return fail(err)
 	}
 	if err == nil && restart.Load() {
 		next := handover{Addr: ln.Addr().String(), Token: host.Token()}
@@ -333,11 +321,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	return 0, again
 }
 
-// pageURL is the address to open. The token goes in the fragment, which the
-// browser never sends in a request.
-func pageURL(addr, token string) string {
-	return fmt.Sprintf("http://%s/#%s=%s", addr, proto.TokenFragment, token)
+func machineName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return "this computer"
+	}
+	return name
 }
+
+// oldAppDir is the previous app's directory, which sits beside this one.
+func oldAppDir(dir string) string { return filepath.Join(filepath.Dir(dir), "flockdeck") }
 
 // listenLoopback refuses any address that another machine could reach. The
 // host opens no network port; remote access dials out.

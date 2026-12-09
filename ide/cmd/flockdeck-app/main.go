@@ -17,9 +17,8 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/state"
 )
 
-// icon is the Flockdeck mark at 256 px, a copy of the old app's icon-256.png
-// (git tag old-app-final, ui/src). The executable carries no icon resource, so
-// on Windows the window and taskbar take this one.
+// icon is the Flockdeck mark at 256 px. A build without ide/build/winres has no
+// icon resource, so the window and taskbar take this one.
 //
 //go:embed icon.png
 var icon []byte

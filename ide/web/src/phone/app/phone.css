@@ -12,7 +12,7 @@
 .phone-status {
   display: flex;
   justify-content: flex-end;
-  padding: var(--s-6) var(--s-24, 24px);
+  padding: var(--s-6) var(--s-24);
   color: var(--mu);
   font-size: 12px;
 }
@@ -24,7 +24,7 @@
   align-items: center;
   gap: var(--s-8);
   min-height: var(--target-phone);
-  padding: 0 var(--s-14, 14px);
+  padding: 0 var(--s-14);
   border-bottom: 1px solid var(--ln);
 }
 .phone-head h1 {
@@ -98,7 +98,7 @@
   font-size: 16px;
   min-height: var(--target-phone);
 }
-/* Every phone confirmation is a bottom sheet (x-p-revoke). */
+/* Every phone confirmation is a bottom sheet. */
 .phone .scrim {
   display: flex;
   align-items: flex-end;
@@ -143,7 +143,7 @@
   background: var(--ed);
   text-align: center;
 }
-/* A confirmation sheet's buttons are the width of the sheet (x-p-revoke). */
+/* A confirmation sheet's buttons are the width of the sheet. */
 .phone .dialog-actions {
   flex-direction: column;
 }

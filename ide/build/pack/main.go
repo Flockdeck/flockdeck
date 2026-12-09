@@ -114,7 +114,7 @@ func run(t target) error {
 	// What a headless install needs beside the program.
 	switch t.os {
 	case "linux":
-		files = append(files, "ide/deploy/install.sh", "ide/deploy/flockdeck.service")
+		files = append(files, "ide/deploy/install.sh", "ide/build/linux/flockdeck.service")
 	case "darwin":
 		files = append(files, "ide/build/darwin/ai.flockdeck.host.plist")
 	}
@@ -168,7 +168,8 @@ func removeWinres() {
 	}
 }
 
-// programs are the files that keep an execute bit.
+// mode is the file mode in an archive: programs and scripts keep the execute
+// bit.
 func mode(path string) int64 {
 	if filepath.Ext(path) == ".sh" {
 		return 0o755

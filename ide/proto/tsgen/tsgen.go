@@ -58,25 +58,25 @@ func Generate() ([]byte, error) {
 
 	var methods, events strings.Builder
 	for _, m := range proto.Methods {
-		params, err := g.optional(m.Params)
+		params, err := g.typ(reflect.TypeOf(m.Params))
 		if err != nil {
 			return nil, fmt.Errorf("%s params: %w", m.Name, err)
 		}
-		result, err := g.optional(m.Result)
+		result, err := g.typ(reflect.TypeOf(m.Result))
 		if err != nil {
 			return nil, fmt.Errorf("%s result: %w", m.Name, err)
 		}
 		fmt.Fprintf(&methods, "  %q: { params: %s; result: %s };\n", m.Name, params, result)
 	}
 	for _, e := range proto.Events {
-		data, err := g.optional(e.Data)
+		data, err := g.typ(reflect.TypeOf(e.Data))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", e.Name, err)
 		}
 		fmt.Fprintf(&events, "  %q: %s;\n", e.Name, data)
 	}
 	for _, t := range proto.Types {
-		if _, err := g.optional(t); err != nil {
+		if _, err := g.typ(reflect.TypeOf(t)); err != nil {
 			return nil, err
 		}
 	}
@@ -99,13 +99,6 @@ func Generate() ([]byte, error) {
 	}
 	b.WriteString("};\n")
 	return []byte(b.String()), nil
-}
-
-func (g *generator) optional(v any) (string, error) {
-	if v == nil {
-		return "unknown", nil
-	}
-	return g.typ(reflect.TypeOf(v))
 }
 
 func (g *generator) typ(t reflect.Type) (string, error) {

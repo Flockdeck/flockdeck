@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -331,31 +331,39 @@ func TestNothingLeftIsNotWaitedFor(t *testing.T) {
 	}
 }
 
-func TestAHelperGetsItsParentsModeAndAReadableTask(t *testing.T) {
+func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 	team, f := newTeam(t, t.TempDir(), true)
-	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "tidy ‮ up"}); err == nil {
+	if _, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "tidy \u202e up"}); err == nil {
 		t.Fatal("a task with hidden characters")
 	}
-	planning := lead
-	planning.PermissionMode = "plan"
-	if _, err := team.Spawn(context.Background(), planning, SpawnArgs{Task: "one\ntwo"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.started[len(f.started)-1].PermissionMode; got != "plan" {
-		t.Fatalf("mode %q", got)
-	}
-}
-
-// A bypass session switched to plan starts no bypass helpers.
-func TestAHelperGetsTheModeItsParentIsInNow(t *testing.T) {
-	team, f := newTeam(t, t.TempDir(), true)
-	switched := lead
-	switched.PermissionMode, switched.Mode = "bypassPermissions", "plan"
-	if _, err := team.Spawn(context.Background(), switched, SpawnArgs{Task: "look"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.started[len(f.started)-1].PermissionMode; got != "plan" {
-		t.Fatalf("mode %q", got)
+	for _, c := range []struct {
+		name                          string
+		startedIn, nowIn, runs, asked string
+		wantMode, wantModel           string
+	}{
+		{name: "mode", startedIn: "plan", wantMode: "plan"},
+		// A bypass session switched to plan starts no bypass helpers.
+		{name: "mode now", startedIn: "bypassPermissions", nowIn: "plan", wantMode: "plan"},
+		// Seen with the real Claude: a helper asked for with no model, of a
+		// role with none, ran on Claude's default and not its parent's.
+		{name: "parent's model", runs: "haiku", wantModel: "haiku"},
+		{name: "chosen model", runs: "haiku", asked: "sonnet", wantModel: "sonnet"},
+	} {
+		parent := lead
+		if c.startedIn != "" {
+			parent.PermissionMode = c.startedIn
+		}
+		if c.nowIn != "" {
+			parent.Mode = c.nowIn
+		}
+		parent.Model = c.runs
+		if _, err := team.Spawn(context.Background(), parent, SpawnArgs{Task: "one\ntwo", Model: c.asked}); err != nil {
+			t.Fatal(c.name, err)
+		}
+		got := f.started[len(f.started)-1]
+		if c.wantMode != "" && got.PermissionMode != c.wantMode || c.wantModel != "" && got.Model != c.wantModel {
+			t.Errorf("%s: mode %q, model %q", c.name, got.PermissionMode, got.Model)
+		}
 	}
 }
 
@@ -367,11 +375,7 @@ func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
 	root := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
-		cmd.Dir = root
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, out)
-		}
+		gittest.Run(t, root, args...)
 	}
 	write := func(name, text string) {
 		t.Helper()
@@ -412,25 +416,5 @@ func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
 	got := slices.Sorted(slices.Values(r[0].Files))
 	if want := []string{"edited.go", "helper.txt"}; !slices.Equal(got, want) {
 		t.Errorf("files %v, want %v", got, want)
-	}
-}
-
-// A helper asked for with no model, of a role with none, runs on the model its
-// parent runs on, not Claude's default. Seen in the real Claude test.
-func TestAHelperWithNoModelTakesItsParents(t *testing.T) {
-	team, f := newTeam(t, t.TempDir(), true)
-	cheap := lead
-	cheap.Model = "haiku"
-	if _, err := team.Spawn(context.Background(), cheap, SpawnArgs{Task: "look"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.started[len(f.started)-1].Model; got != "haiku" {
-		t.Fatalf("model %q", got)
-	}
-	if _, err := team.Spawn(context.Background(), cheap, SpawnArgs{Task: "look", Model: "sonnet"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.started[len(f.started)-1].Model; got != "sonnet" {
-		t.Fatalf("chosen model %q", got)
 	}
 }

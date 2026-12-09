@@ -1,11 +1,11 @@
-// x-p-connect and p-offline.
 import { useContext, useRef } from "preact/hooks";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
+import { clock } from "../../app/time.ts";
 
-export const lastSeenLine = (seen: Date | undefined) =>
-  (seen ? `Last seen ${seen.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. ` : "") +
+const lastSeenLine = (seen: Date | undefined) =>
+  (seen ? `Last seen ${clock(seen)}. ` : "") +
   "It may be off or without internet. Its sessions may still be running.";
 
 /** The title and line of the unreachable screen. refused: the machine turned
@@ -13,7 +13,7 @@ export const lastSeenLine = (seen: Date | undefined) =>
  * may be off would send its user looking in the wrong place. */
 export function unreachableText(machine: string, seen: Date | undefined, refused: boolean): [string, string] {
   return refused
-    ? [`${machine} refused this device`, "It may have been revoked. Retrying meanwhile."]
+    ? [`${machine} refused this device`, "It may have been revoked. Still retrying."]
     : [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }
 
@@ -39,7 +39,7 @@ export function Unreachable() {
       <h2>{title}</h2>
       <p class="muted">{text}</p>
       <Button variant="primary" busyLabel={trying ? "Trying..." : undefined} onClick={() => app.transport.retryNow()}>
-        Try again
+        Retry
       </Button>
     </div>
   );

@@ -1,10 +1,9 @@
-// The session menu (x-menu-session) and its dialogs (x-end, x-restart-s,
-// x-rename), and attaching an image to a running session.
+// The session menu and its dialogs, and attaching an image to a running session.
 import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import { writeAll } from "../net/transport.ts";
-import { imageError } from "./model.ts";
+import { imageError, imageTypes, termSize } from "./model.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -57,7 +56,7 @@ export function rename(app: Controller, s: Session): void {
 
 export async function resume(app: Controller, projectId: string, conversationId: string): Promise<void> {
   await app.attempt(async () => {
-    const s = await app.transport.call("sessions.resume", { projectId, conversationId, cols: 80, rows: 24 });
+    const s = await app.transport.call("sessions.resume", { projectId, conversationId, ...termSize });
     await app.loadSessions();
     app.openSession(s.id);
   });
@@ -85,7 +84,7 @@ export async function attachToSession(app: Controller, s: Session, file: File): 
 function pickImage(app: Controller, s: Session): void {
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/png,image/jpeg,image/gif,image/webp";
+  input.accept = imageTypes.join();
   input.onchange = () => input.files?.[0] && void attachToSession(app, s, input.files[0]);
   input.click();
 }
@@ -95,7 +94,7 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
   const exited = s.state === "exited";
   return [
     { label: "Rename...", run: () => rename(app, s), disabled },
-    { label: exited ? "Resume" : "Restart (resumes)", run: () => restart(app, s), disabled },
+    { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || exited },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },

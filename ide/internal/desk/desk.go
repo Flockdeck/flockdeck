@@ -37,7 +37,13 @@ func URL(dir string) (string, bool) {
 		return "", false
 	}
 	resp.Body.Close()
-	return fmt.Sprintf("http://%s/#%s=%s", info.Addr, proto.TokenFragment, info.Token), true
+	return PageURL(info.Addr, info.Token), true
+}
+
+// PageURL is the address to open. The token goes in the fragment, which the
+// browser never sends in a request.
+func PageURL(addr, token string) string {
+	return fmt.Sprintf("http://%s/#%s=%s", addr, proto.TokenFragment, token)
 }
 
 // HostProgram is the host beside this program.
@@ -70,10 +76,12 @@ func Open(ctx context.Context, dir string, start func() error) (string, error) {
 	}
 }
 
-// Serve is the command that runs the host from the window: no console window,
-// and not ended with its parent.
-func Serve(program string) error {
-	cmd := exec.Command(program, "serve")
+// Serve starts the host so that it stays when this process ends.
+func Serve(program string) error { return Start(program, "serve") }
+
+// Start runs program with no console window, not ended with its parent.
+func Start(program string, args ...string) error {
+	cmd := exec.Command(program, args...)
 	Detach(cmd)
 	sysproc.NoWindow(cmd)
 	if err := cmd.Start(); err != nil {

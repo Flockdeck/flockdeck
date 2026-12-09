@@ -1,9 +1,9 @@
-// The roles table and the dialog that makes or changes one (x-role).
+// The roles table and the dialog that makes or changes one.
 import { useEffect, useState } from "preact/hooks";
 import type { AgentRole } from "../../../../proto/ts/proto.ts";
-import { Button, Checkbox, Dialog, Input, Select, TextArea } from "../../controls/index.ts";
+import { Button, Checkbox, Dialog, Input, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
-import { models } from "../../sessions/new/NewSession.tsx";
+import { modelOptions } from "../../sessions/model.ts";
 
 const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
 
@@ -37,7 +37,6 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
     });
     p.done();
   };
-  const options = models.some((m) => m.value === (role.model ?? "")) ? models : [...models, { value: role.model!, label: role.model! }];
   return (
     <Dialog
       title={p.role.id ? "Edit role" : "New role"}
@@ -61,8 +60,8 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
       }
     >
       <Input label="Name" value={role.name} onInput={(name) => set({ name })} error={error} />
-      <Select label="Model" value={role.model ?? ""} options={options} onInput={(model) => set({ model: model || undefined })} />
-      <Checkbox label="May spawn" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
+      <Select label="Model" value={role.model ?? ""} options={modelOptions(role.model)} onInput={(model) => set({ model: model || undefined })} />
+      <Checkbox label="Can start helpers" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
       <TextArea label="Briefing" value={role.briefing} onInput={(briefing) => set({ briefing })} />
     </Dialog>
   );
@@ -74,7 +73,7 @@ export function Roles() {
   const [roles, setRoles] = useState<AgentRole[]>();
   const [editing, setEditing] = useState<AgentRole>();
   const [error, setError] = useState<string>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   useEffect(() => {
     if (conn.status !== "connected" || app.watchOnly) return;
     app.transport.call("team.roles.list", {}).then(
@@ -86,14 +85,14 @@ export function Roles() {
   return (
     <>
       <b>Roles</b>
-      {error && <div class="field-error">{error}</div>}
+      {error && <ErrorText>{error}</ErrorText>}
       {!!roles?.length && (
         <table class="table">
           <thead>
             <tr>
               <th>Role</th>
               <th>Model</th>
-              <th>May spawn</th>
+              <th>Can start helpers</th>
               <th>Briefing</th>
               <th>
                 <span class="sr">Actions</span>

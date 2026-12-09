@@ -30,7 +30,7 @@ export type Outcome = "open" | "sent" | "confirmed" | "deniedSent" | "answeredAt
 export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
-export type NoticeKind = "offline" | "diskFull" | "updateReady";
+export type NoticeKind = "offline" | "updateReady";
 
 export interface AgentRole {
   id: string;

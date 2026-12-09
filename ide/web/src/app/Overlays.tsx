@@ -1,20 +1,28 @@
-// Dialogs, the notification and the disconnected dialog (s-disconnected).
+// Dialogs, the notification and the disconnected dialog.
+import { Fragment } from "preact";
 import { bindingOf, comboLabel, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
-import { Button, Dialog, Input } from "../controls/index.ts";
+import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
 import { copy } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
+import { isDirty } from "../files/buffers.ts";
 import { lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
+import { plural } from "./text.ts";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  // One confirmation may replace another in the same place.
+  useEffect(() => {
+    setBusy(false);
+    setError(undefined);
+  }, [d]);
   const run = async (action: () => Promise<void> = d.run) => {
     setBusy(true);
     setError(undefined);
@@ -60,9 +68,9 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
       )}
       {d.note && <div class="confirm-text muted">{d.note}</div>}
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </Dialog>
   );
@@ -86,7 +94,7 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
       onCancel={close}
       actions={
         <>
-          <Button variant="primary" disabledReason={name.trim() ? undefined : "Type a name"} onClick={() => void run()}>
+          <Button variant="primary" disabledReason={name.trim() ? undefined : "Enter a name"} onClick={() => void run()}>
             Rename
           </Button>
           <Button onClick={close}>Cancel</Button>
@@ -100,7 +108,7 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
   );
 }
 
-/** x-close-dirty: also shown before switching away from a project. */
+/** Also shown before switching away from a project. */
 function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; close: () => void }) {
   const app = useApp();
   const all = useStore(app.buffers.store).all;
@@ -116,7 +124,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
     for (const key of d.keys) {
       if (!(await app.buffers.save(key))) {
         const b = app.buffers.get(key);
-        setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose.` : (b?.saveError ?? "Not saved"));
+        setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose which version to keep.` : (b?.saveError ?? "Not saved"));
         setBusy(false);
         return;
       }
@@ -132,13 +140,13 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
           <Button
             variant="primary"
             busyLabel={busy ? "Saving..." : undefined}
-            disabledReason={app.readOnly ? "Not available while read only" : undefined}
+            disabledReason={app.whyReadOnly}
             onClick={() => void save()}
           >
             Save
           </Button>
           <Button variant="danger" onClick={done}>
-            Do not save
+            Don't save
           </Button>
           <Button initialFocus onClick={close}>
             Cancel
@@ -148,9 +156,9 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
     >
       <div>Your changes to {names} are not saved.</div>
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </Dialog>
   );
@@ -159,19 +167,19 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
 const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Shift twice", "Files, sessions and actions"],
   ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed), mac), x.label]),
-  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit, in the message; start, in New session"],
+  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, or start from New session"],
 ];
 
 export function Dialogs() {
   const app = useApp();
   const { dialog: d, settings } = useAppState();
   if (!d) return null;
-  const close = () => app.store.set({ dialog: undefined });
+  const close = () => app.closeDialog(d);
   if (d.kind === "confirm") return <Confirm d={d} close={close} />;
   if (d.kind === "rename") return <Rename d={d} close={close} />;
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
   return (
-    <Dialog title="Keys" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
+    <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <Button variant="link" onClick={() => (close(), void app.signIn())}>
         Sign in to Claude
       </Button>
@@ -180,10 +188,10 @@ export function Dialogs() {
       </Button>
       <dl class="facts">
         {shortcuts(settings.shortcuts, isMac()).map(([k, v]) => (
-          <>
+          <Fragment key={k}>
             <dt>{k}</dt>
             <dd>{v}</dd>
-          </>
+          </Fragment>
         ))}
       </dl>
     </Dialog>
@@ -198,7 +206,7 @@ export function Disconnected() {
   const [copied, setCopied] = useState<boolean>();
   const [address, setAddress] = useState("");
   const [addressError, setAddressError] = useState<string>();
-  // A restarted host refuses the old token. Stays set while an attempt is in flight.
+  // A restarted host refuses the old token.
   const refused = useRef(false);
   if (conn.status === "unauthorized") refused.current = true;
   else if (conn.status === "connected") refused.current = false;
@@ -207,15 +215,14 @@ export function Disconnected() {
   const connect = () => {
     const token = tokenIn(address, location.origin);
     if (!token) {
-      setAddressError(`Paste the whole address, starting ${location.origin}/. For another address, copy your unsaved text first.`);
+      setAddressError(`Paste the full address, starting ${location.origin}/. If the address has changed, copy your unsaved text first.`);
       return;
     }
     setAddressError(undefined);
     keepToken(token);
     app.transport.retryNow();
   };
-  const dirty = app.buffers.dirty().length;
-  void buffers;
+  const dirty = Object.values(buffers).filter(isDirty).length;
   return (
     <Dialog
       title={`Lost connection to ${app.machine}`}
@@ -227,7 +234,7 @@ export function Disconnected() {
             busyLabel={conn.status === "connecting" ? "Retrying..." : undefined}
             onClick={refused.current ? connect : () => app.transport.retryNow()}
           >
-            {refused.current ? "Connect" : "Retry now"}
+            {refused.current ? "Connect" : "Retry"}
           </Button>
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
         </>
@@ -235,7 +242,7 @@ export function Disconnected() {
     >
       {refused.current ? (
         <form onSubmit={(e) => (e.preventDefault(), connect())}>
-          <p>Flockdeck was restarted there and this window's key no longer works. Paste the new address it printed.</p>
+          <p>Flockdeck was restarted on that machine and this window's key no longer works. Paste the new address it printed.</p>
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
@@ -244,7 +251,7 @@ export function Disconnected() {
       {dirty > 0 && (
         <div>
           <b>
-            {dirty} {dirty === 1 ? "file" : "files"} with unsaved text {dirty === 1 ? "is" : "are"} held in this window. Do not close it.
+            This window holds unsaved changes in {plural(dirty, "file")}. Don't close it.
           </b>
         </div>
       )}
@@ -252,6 +259,9 @@ export function Disconnected() {
     </Dialog>
   );
 }
+
+// How long a notice stays up, in milliseconds.
+const toastTime = 8000;
 
 /** onOpen replaces how a toast's session is opened. */
 export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
@@ -265,7 +275,7 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
   };
   useEffect(() => {
     if (!toast || held) return;
-    const t = setTimeout(close, 8000);
+    const t = setTimeout(close, toastTime);
     return () => clearTimeout(t);
   }, [toast, held]);
   return (

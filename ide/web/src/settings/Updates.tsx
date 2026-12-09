@@ -1,11 +1,12 @@
-// set-updates, b-restart, x-update-states and x-quit. Nothing installs by
+// Updates, restart and quit. Nothing installs by
 // itself, and nothing is applied without a verified signature.
 import { useEffect, useState } from "preact/hooks";
 import type { UpdateStatus } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
-import { busyCounts, quitText, restartText, restartTitle, versionLine } from "./model.ts";
+import { busyCounts, quitText, restartText, restartTitle, updateFailedText, versionLine } from "./model.ts";
+import { versionName } from "../app/text.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
 
@@ -35,7 +36,7 @@ export function Updates() {
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";
-  const readOnly = app.readOnly ? "Not available while read only" : busy ? "Wait for the step under way" : undefined;
+  const readOnly = app.whyReadOnly ?? (busy ? "Wait for the current step to finish" : undefined);
   const chosen = version || status.latest || "";
   const go = (whenIdle: boolean) => {
     const a = asking!;
@@ -66,7 +67,7 @@ export function Updates() {
       {status.phase === "restarting" && <Banner tone="info" title="Restarting..." />}
       {status.error && (
         <Banner tone="error" title="Update failed">
-          {status.error} Nothing was changed.
+          {updateFailedText(status.error)}
         </Banner>
       )}
 
@@ -83,7 +84,7 @@ export function Updates() {
           <select class="input" aria-label="Install a version" value={chosen} onInput={(e) => setVersion(e.currentTarget.value)}>
             {status.versions.map((v) => (
               <option key={v} value={v}>
-                {v.replace("ide-v", "")}
+                {versionName(v)}
               </option>
             ))}
           </select>
@@ -110,7 +111,7 @@ export function Updates() {
 
       {local && (
         <>
-          <h3>At this computer only</h3>
+          <h3>This computer</h3>
           <Row label="Detach">
             <Button
               small
@@ -118,13 +119,13 @@ export function Updates() {
                 window.close();
                 // A browser ignores this for a tab the page did not open. If it
                 // closed, this never runs.
-                setTimeout(() => app.store.set({ toast: { title: "Flockdeck", text: "Close this tab yourself. Sessions keep running." } }), 300);
+                setTimeout(() => app.say("Close this tab yourself. Sessions keep running."), 300);
               }}
             >
               Close window, keep sessions running
             </Button>
           </Row>
-          <Row label="Quit" help="Not offered from other devices.">
+          <Row label="Quit">
             <Button small variant="danger" onClick={() => setAsking({ what: "quit" })}>
               Stop every session and quit
             </Button>

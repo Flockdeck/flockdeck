@@ -158,7 +158,7 @@ var errGone = errors.New("the browser's subscription has ended; turn push on aga
 
 func (s *Service) send(ctx context.Context, relay Relay, d trust.PushDevice) error {
 	if !validEndpoint(d.Sub.Endpoint) {
-		return errors.New("push: not sending to an endpoint that is not a known push service")
+		return errors.New("not sending to an endpoint that is not a known push service")
 	}
 	gone, err := relay.Push(ctx, d.Sub.Endpoint)
 	if err != nil || !gone {
@@ -182,8 +182,7 @@ func (s *Service) Wait() { s.wg.Wait() }
 // A name allows the host itself and any host under it. The relay keeps the
 // same list (defaultPushServices in its push.go) and refuses anything else
 // when a subscription reaches it; checking here as well means a paired device
-// cannot get an arbitrary URL stored or forwarded by this host. The test
-// names each service, so a change here shows up in review.
+// cannot get an arbitrary URL stored or forwarded by this host.
 var pushServices = []string{
 	"fcm.googleapis.com",        // Chrome, and the browsers built on it
 	"android.googleapis.com",    // Chrome's older endpoints
@@ -213,7 +212,7 @@ func validEndpoint(e string) bool {
 	return false
 }
 
-func (s *Service) theRelay() Relay {
+func (s *Service) currentRelay() Relay {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.relay
@@ -239,14 +238,14 @@ func (s *Service) target(ctx context.Context, id string) (trust.PushDevice, erro
 		return trust.PushDevice{}, err
 	}
 	if by != trust.Shell && by != id && !s.devices.IsOwner(by) {
-		return trust.PushDevice{}, api.Errorf(proto.CodeForbidden, "a watching device changes only its own notifications")
+		return trust.PushDevice{}, api.Errorf(proto.CodeForbidden, "a watch-only device can only change its own notifications")
 	}
 	for _, d := range s.devices.PushDevices() {
 		if d.ID == id {
 			return d, nil
 		}
 	}
-	return trust.PushDevice{}, api.Errorf(proto.CodeNotFound, "that device does not take push notifications")
+	return trust.PushDevice{}, api.Errorf(proto.CodeNotFound, "that device has not turned on push notifications")
 }
 
 // Register adds the push methods to srv.
@@ -260,7 +259,7 @@ func Register(srv *api.Server, s *Service) {
 		if by != trust.Shell {
 			res.Self = by
 		}
-		if r := s.theRelay(); r != nil {
+		if r := s.currentRelay(); r != nil {
 			// With remote access off or the relay away there is no key.
 			if res.Key, err = r.PushKey(ctx); err != nil {
 				s.log.Printf("push: %v", err)

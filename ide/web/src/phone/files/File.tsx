@@ -1,4 +1,4 @@
-// p-files: read a file and make a small edit. No code intelligence.
+// Read a file and make a small edit. No code intelligence.
 import { useEffect, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
@@ -8,6 +8,7 @@ import { CodeEditor } from "../../editor/CodeEditor.tsx";
 import { Compare } from "../../editor/Compare.tsx";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { Changed } from "../../files/FileTabs.tsx";
+import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 
 export function File(p: { path: string; line?: number | undefined }) {
   const app = useApp();
@@ -23,7 +24,7 @@ export function File(p: { path: string; line?: number | undefined }) {
 
   if (!buffer || buffer.status === "loading") return <Loading text="Opening..." />;
   if (buffer.status === "binary") return <Placeholder>This file is not text</Placeholder>;
-  if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is 5 MB.</Placeholder>;
+  if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
   if (buffer.status === "error") return <Banner tone="error" title="Cannot open file">{buffer.error}</Banner>;
 
   const tab = { path: p.path, checkout: "" };
@@ -52,12 +53,12 @@ export function File(p: { path: string; line?: number | undefined }) {
           <Button
             variant="primary"
             busyLabel={buffer.saving ? "Saving..." : undefined}
-            disabledReason={app.readOnly ? "Not available while read only" : buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed"}
+            disabledReason={app.whyReadOnly ?? (buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed")}
             onClick={() => void app.buffers.save(key)}
           >
             Save
           </Button>
-          <span class="muted">Warns if Claude changed it meanwhile.</span>
+          <span class="muted">You are warned if the file changed on disk.</span>
         </div>
       )}
     </div>

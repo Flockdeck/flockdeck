@@ -1,5 +1,6 @@
 // What the window says about usage.
 import type { SessionUsage, Usage, UsageWindow } from "../../../proto/ts/proto.ts";
+import { clock } from "../app/time.ts";
 
 const names: Record<string, string> = { five_hour: "5 hour limit", seven_day: "Weekly limit" };
 
@@ -9,7 +10,7 @@ export function resets(at: number | undefined, now = new Date()): string {
   if (!at) return "";
   const when = new Date(at * 1000);
   return when.toDateString() === now.toDateString()
-    ? `resets ${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    ? `resets ${clock(when)}`
     : `resets ${when.toLocaleDateString([], { weekday: "long" })}`;
 }
 
@@ -21,9 +22,11 @@ export function chipText(u: Usage | undefined, short: boolean): string {
   return parts.length ? parts.join(" · ") : "Usage";
 }
 
+export const totalCost = (u: Usage | undefined) => u?.sessions.reduce((sum, s) => sum + (s.costUsd ?? 0), 0) ?? 0;
+
 /** What the sessions have cost together, for the toolbar chip. */
 export function spent(u: Usage | undefined): string {
-  const total = u?.sessions.reduce((sum, s) => sum + (s.costUsd ?? 0), 0) ?? 0;
+  const total = totalCost(u);
   return total > 0 ? `~$${total.toFixed(2)}` : "";
 }
 

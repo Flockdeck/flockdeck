@@ -1,9 +1,9 @@
-// d-changes: the changed files, commit, push, pull and fetch, and the side by
-// side diff. Review opens in a tab of its own.
+// The changed files, commit, push, pull and fetch, and the side by side diff.
+// Review opens in a tab of its own.
 import { useEffect, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
-import { Loading, ToolHeader } from "../app/bits.tsx";
+import { Loading, StatusError, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
@@ -11,10 +11,12 @@ import { revertText, sideBySide, type Cell } from "./diff.ts";
 
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
+import { aheadBehind, plural } from "../app/text.ts";
+import { baseOf } from "../files/ops.ts";
 
 export function ChangesTool() {
   const app = useApp();
-  const { status, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
+  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
 
@@ -24,21 +26,13 @@ export function ChangesTool() {
 
   const header = <ToolHeader title="Changes" />;
   if (!app.project) return header;
-  if (status === "nogitbinary") {
-    return (
-      <>
-        {header}
-        <Placeholder>git was not found on {app.machine}</Placeholder>
-      </>
-    );
-  }
   if (status === "nogit") {
     return (
       <>
         {header}
         <div class="empty">
           <b>This folder is not a git repository</b>
-          <p class="muted">Changes, worktrees and review need git. Files, editor and Claude work.</p>
+          <p class="muted">Changes, worktrees and review need git. Files, the editor and Claude still work.</p>
         </div>
       </>
     );
@@ -47,7 +41,7 @@ export function ChangesTool() {
     return (
       <>
         {header}
-        <Loading text="Loading changes..." />
+        {statusError ? <StatusError /> : <Loading text="Loading changes..." />}
       </>
     );
   }
@@ -55,7 +49,7 @@ export function ChangesTool() {
   const base = { projectId: app.project.id, checkout };
   const changes = status.changes;
   const checked = changes.filter((c) => !off.has(c.path));
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
 
   const unsaved = checked.filter((c) => {
     const b = app.buffers.get(fileKey({ ...base, path: c.path }));
@@ -80,16 +74,16 @@ export function ChangesTool() {
   };
 
   const branch = status.checkout.branch;
-  const { ahead, behind } = status.checkout;
-  const position = [ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
+  const position = aheadBehind(status.checkout);
 
   return (
     <>
       {header}
       <div class="tool-body changes-list">
+        <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
           <Card key={s.checkout}>
-            <b class="is-waiting">Overlap: {s.files.map((f) => f.split("/").pop()).join(", ")}</b>
+            <b class="is-waiting">Overlap: {s.files.map(baseOf).join(", ")}</b>
             <span>
               {s.sessions.length === 2 ? "Two" : s.sessions.length} sessions edited {s.files.length === 1 ? "it" : "them"} in {checkoutName(s)}.
             </span>
@@ -114,7 +108,7 @@ export function ChangesTool() {
         )}
         {status.merging && (
           <Card tone="waiting">
-            <b>Merge under way</b>
+            <b>Merge in progress</b>
             <span>Resolve any conflicts and commit, or abort to put {branch} back as it was.</span>
             <Button
               small
@@ -163,14 +157,14 @@ export function ChangesTool() {
                 aria-label={`Show diff of ${c.path}`}
                 onClick={() => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout })}
               >
-                {c.path.split("/").pop()}
+                {baseOf(c.path)}
               </button>
               <span class={c.conflict ? "list-line is-bad" : "list-line"}>
                 {c.conflict
                   ? "conflict"
                   : sessions
                       .filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path && s.filesTouched?.includes(c.path)).map((s) => s.name).join(", ") ||
-                    "no session reported it"}
+                    "no session recorded"}
               </span>
             </div>
             <Button small variant="link" disabledReason={why} onClick={() => revert(c)}>
@@ -195,7 +189,7 @@ export function ChangesTool() {
             }
           }}
         />
-        {unsaved.length > 0 && <span class="muted">{unsaved.length} checked file(s) have unsaved edits that will not be committed.</span>}
+        {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
         {error && (
           <pre class="output is-bad" role="alert">
             {error}
@@ -288,7 +282,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
           ),
         )}
       </div>
-      {diff.truncated && <Placeholder>The diff is cut short.</Placeholder>}
+      {diff.truncated && <Placeholder>Diff truncated.</Placeholder>}
     </div>
   );
 }

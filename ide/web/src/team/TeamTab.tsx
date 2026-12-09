@@ -1,24 +1,31 @@
-// The team of a project (d-team, x-team-start): who started whom, what a
+// The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
 import { useEffect, useState } from "preact/hooks";
 import type { AgentRole, Result, Session } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, TextArea } from "../controls/index.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
+import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
-import { dot } from "../sessions/model.ts";
+import { dot, termSize } from "../sessions/model.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { nodeLine, tree, type Node } from "./model.ts";
 import { useTeam } from "./state.ts";
 import "./team.css";
+import { arrowFocus } from "../app/arrows.ts";
+import { plural } from "../app/text.ts";
+
+// The role a team starts with, if the project has one of this name.
+const managerRole = "manager";
 
 function Results({ node }: { node: Node }) {
   const app = useApp();
   const [results, setResults] = useState<Result[]>();
   const team = useTeam();
+  const ask = useLatest();
   useEffect(() => {
+    const wanted = ask();
     app.transport.call("team.results", { id: node.id }).then(
-      (r) => setResults(r.results),
-      () => setResults([]),
+      (r) => wanted() && setResults(r.results),
+      () => wanted() && setResults([]),
     );
   }, [node.id, team]);
   if (!results?.length) return null;
@@ -28,7 +35,7 @@ function Results({ node }: { node: Node }) {
       {results.map((r) => (
         <div class="team-result" key={r.sessionId}>
           <div class="muted">
-            {[r.branch, `${r.commits.length} commits`, `${r.files.length} files`, r.readByParent ? "" : "waiting to be read"].filter(Boolean).join(", ")}
+            {[r.branch, plural(r.commits.length, "commit"), plural(r.files.length, "file"), r.readByParent ? "" : "waiting to be read"].filter(Boolean).join(", ")}
           </div>
           <pre class="output">{r.finalMessage || "No final answer."}</pre>
         </div>
@@ -61,23 +68,18 @@ function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
   return <StateDot state={node.finished && node.state === "exited" ? "finished" : s ? dot(s) : "failed"} />;
 }
 
-/** The "Team outline" tool window (d-team). Arrows move in it. */
+/** The Team tool window. Arrows move in it. */
 export function TeamTool() {
   const app = useApp();
   const { nodes, roleName, sessions } = useNodes();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const arrows = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-line")];
-    const next = items[items.indexOf(e.target as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1)];
-    if (next) {
-      e.preventDefault();
-      next.focus();
-    }
+    const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-line");
+    if (arrowFocus(e.key, items, e.target)) e.preventDefault();
   };
   return (
     <>
-      <ToolHeader title="Team outline" />
+      <ToolHeader title="Team" />
       <div class="tool-body" onKeyDown={arrows}>
         {nodes.length === 0 && <Placeholder>No helpers yet</Placeholder>}
         {nodes.map((n) => (
@@ -96,7 +98,7 @@ export function TeamTool() {
       </div>
       <div class="tool-foot tool-foot-ruled">
         <Button variant="primary" disabledReason={why} onClick={() => app.open({ kind: "newSession" })}>
-          Spawn a session
+          New session
         </Button>
         {!app.watchOnly && (
           <Button
@@ -120,9 +122,9 @@ export function TeamTab() {
   const [task, setTask] = useState("");
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
 
-  const manager = roles.find((r) => r.maySpawn && r.name === "manager") ?? roles.find((r) => r.maySpawn);
+  const manager = roles.find((r) => r.maySpawn && r.name === managerRole) ?? roles.find((r) => r.maySpawn);
   const chosen = nodes.find((n) => n.id === picked);
   // Results are under the session that started the helper.
   const withResults = chosen ?? nodes[0];
@@ -131,7 +133,7 @@ export function TeamTab() {
     setStarting(true);
     setError(undefined);
     try {
-      const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, cols: 80, rows: 24 });
+      const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, ...termSize });
       setTask("");
       app.openSession(s.id);
     } catch (e) {
@@ -141,13 +143,8 @@ export function TeamTab() {
   };
 
   const arrows = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-node")];
-    const next = items[items.indexOf(e.target as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1)];
-    if (next) {
-      e.preventDefault();
-      next.focus();
-    }
+    const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-node");
+    if (arrowFocus(e.key, items, e.target)) e.preventDefault();
   };
 
   return (
@@ -189,20 +186,20 @@ export function TeamTab() {
         {!app.watchOnly && (
           <div class="team-start">
             <b>Start a team</b>
-            <TextArea label="Describe the work for the manager to split up." value={task} onInput={setTask} />
+            <TextArea label="Describe the work for the manager to split up" value={task} onInput={setTask} />
             <div class="actions">
               <Button
                 variant="primary"
-                disabledReason={why ?? (starting ? "Starting..." : !manager ? "No role may spawn" : !task.trim() ? "Describe the work" : undefined)}
+                disabledReason={why ?? (starting ? "Starting..." : !manager ? "No role can start helpers" : !task.trim() ? "Describe the work" : undefined)}
                 onClick={() => void start()}
               >
                 {starting ? "Starting..." : "Start manager session"}
               </Button>
             </div>
             {error && (
-              <div class="field-error" role="alert">
+              <ErrorText>
                 {error}
-              </div>
+              </ErrorText>
             )}
           </div>
         )}

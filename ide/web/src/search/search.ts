@@ -6,7 +6,7 @@ export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "
 export type Chip = (typeof chips)[number];
 
 /** Lower is better; undefined does not match. Letters must appear in order. */
-export function score(query: string, text: string): number | undefined {
+function score(query: string, text: string): number | undefined {
   const q = query.toLowerCase();
   const t = text.toLowerCase();
   if (q === "") return 0;
@@ -47,7 +47,6 @@ export interface Section<T, R> {
  * order of their best match, so an action named by the query is not put below
  * a session whose name only has its letters in order. Ties keep the order given.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function sections<R>(query: string, list: Section<any, R>[]): R[] {
   return list
     .map((s, i) => {
@@ -62,7 +61,7 @@ export function sections<R>(query: string, list: Section<any, R>[]): R[] {
 /** ":42" goes to a line of the open file. */
 export const lineQuery = (q: string) => (/^:\d+$/.test(q) ? Number(q.slice(1)) : undefined);
 
-export interface TextSearch {
+interface TextSearch {
   cancel(): void;
 }
 
@@ -90,7 +89,12 @@ export function textSearch(
         const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
         rest = lines.pop()!;
         for (const line of lines) {
-          if (line && hits.length < MaxSearchResults) hits.push(JSON.parse(line) as SearchHit);
+          if (!line || hits.length >= MaxSearchResults) continue;
+          try {
+            hits.push(JSON.parse(line) as SearchHit);
+          } catch (e) {
+            console.error("A search result could not be read", e);
+          }
         }
         report("running");
       });

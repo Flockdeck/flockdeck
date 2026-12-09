@@ -1,18 +1,13 @@
-// p-new and x-p-resume.
+// Starting a session, or resuming one, on the phone.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentRole, EarlierConversation } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
-import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea } from "../../controls/index.ts";
-import { HostError } from "../../net/transport.ts";
+import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { upload } from "../../sessions/actions.ts";
-import { branchError, imageTypes } from "../../sessions/model.ts";
-import { models } from "../../sessions/new/NewSession.tsx";
+import { branchError, imageTypes, models, termSize } from "../../sessions/model.ts";
 import { startBlocked, suggestBranch } from "./rules.ts";
-
-const why = (e: unknown) => {
-  const err = e as HostError;
-  return err.detail ? `${err.message}\n${err.detail}` : err.message;
-};
+import { withDetail } from "../../app/text.ts";
+import { day } from "../../app/time.ts";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -114,13 +109,12 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         newBranch: newBranch ? branch : undefined,
         images: images.length ? images.map((i) => i.path) : undefined,
         // The terminal screen sets the real size.
-        cols: 80,
-        rows: 24,
+        ...termSize,
       });
       await app.loadSessions();
       p.onStarted(s.id);
     } catch (e) {
-      setError(why(e));
+      setError(withDetail(e));
       setStarting(false);
     }
   };
@@ -158,7 +152,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         </div>
       ))}
       {uploading > 0 && <p class="muted" role="status">Uploading...</p>}
-      {imageError && <span class="field-error">{imageError}</span>}
+      {imageError && <ErrorText as="span">{imageError}</ErrorText>}
       <Select label="Model" value={model} options={models} onInput={setModel} />
       {roles.length > 0 && (
         <Select label="Role" value={role} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
@@ -190,7 +184,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     if (!projectId || conn.status !== "connected") return;
     app.transport.call("sessions.listEarlier", { projectId }).then(
       (r) => setList(r.conversations),
-      (e: unknown) => setError(why(e)),
+      (e: unknown) => setError(withDetail(e)),
     );
   }, [projectId, conn.status]);
 
@@ -198,11 +192,11 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     setBusy(conversationId);
     setError(undefined);
     try {
-      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, cols: 80, rows: 24 });
+      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, ...termSize });
       await app.loadSessions();
       p.onStarted(s.id);
     } catch (e) {
-      setError(why(e));
+      setError(withDetail(e));
       setBusy(undefined);
     }
   };
@@ -220,7 +214,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
       {list?.map((c) => (
         <div class="phone-earlier" key={c.conversationId}>
           <span>
-            {c.title}, {new Date(c.updatedAt).toLocaleDateString([], { day: "numeric", month: "short" })}
+            {c.title}, {day(new Date(c.updatedAt))}
           </span>
           <Button
             busyLabel={busy === c.conversationId ? "Resuming..." : undefined}

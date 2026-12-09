@@ -35,7 +35,7 @@ const remoteUsage = `usage: flockdeck remote <command>
   role <device> <owner|watch>
   revoke <device>               remove a device and those it added
   list                          the paired devices
-  notices [--seen]              what changed; --seen acknowledges
+  notices [--seen]              recent device changes; --seen marks them read
 `
 
 // claudeMarkers are set in the environment Claude Code gives what it runs.
@@ -93,20 +93,14 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return 1
 	}
 
-	// Speed bumps against accidents, not a boundary (section 6.5).
-	if op == "pair" || op == "verify" || op == "role" || (op == "notices" && *seen) || (op == "enable" && *origin != "") {
-		for _, name := range claudeMarkers {
-			if os.Getenv(name) != "" {
-				return fail(fmt.Errorf("remote %s does not run inside Claude Code (%s is set)", op, name))
-			}
-		}
-	}
-	if op == "pair" && os.Getenv(term.Marker) != "" {
-		return fail(errors.New("a pairing link is not printed into an IDE terminal; use a shell outside the IDE (SSH or the console)"))
+	seenSet := op == "notices" && *seen
+	originSet := op == "enable" && *origin != ""
+	if err := refuseHere(op, seenSet || originSet); err != nil {
+		return fail(err)
 	}
 	terminal := isTerminal(stdin)
 	if op == "verify" && !terminal {
-		return fail(errors.New("verify asks a question, so it needs a terminal as its input"))
+		return fail(errors.New("verify needs an interactive terminal"))
 	}
 
 	do, release, err := reach()
@@ -115,46 +109,78 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	}
 	defer release()
 	c := &remoteCmd{in: bufio.NewReader(stdin), terminal: terminal, qr: showsQR(stdout), out: stdout, do: do}
-	switch op {
-	case "enable":
-		var r trust.Reply
-		if r, err = c.do(ctx, op, trust.Request{Relay: *relay, Origin: *origin,
-			Join: os.Getenv("FLOCKDECK_REMOTE_JOIN"), Invite: os.Getenv("FLOCKDECK_REMOTE_INVITE")}); err == nil {
-			if r.Status != nil && r.Status.Verify != nil {
-				r.Status, err = c.verifyEmail(ctx, r.Status, 2*time.Second)
-			}
-			if err == nil {
-				c.status(c.settled(ctx, r.Status, 250*time.Millisecond))
-			}
-		}
-	case "disable":
-		if _, err = c.do(ctx, op, trust.Request{}); err == nil {
-			fmt.Fprintln(stdout, "Remote access is off. Paired devices are kept.")
-		}
-	case "status":
-		var r trust.Reply
-		r, err = c.do(ctx, op, trust.Request{})
-		c.status(r.Status)
-	case "pair":
-		err = c.pair(ctx)
-	case "verify":
-		err = c.verify(ctx, strings.Join(rest, ""))
-	case "role":
-		err = c.role(ctx, rest[0], proto.Role(strings.ToLower(rest[1])))
-	case "revoke":
-		err = c.revoke(ctx, strings.Join(rest, ""))
-	case "list":
-		var devices []trust.Info
-		if devices, err = c.devices(ctx); err == nil {
-			c.list(devices)
-		}
-	case "notices":
-		err = c.notices(ctx, *seen)
+	q := trust.Request{}
+	if op == "enable" {
+		q = trust.Request{Relay: *relay, Origin: *origin,
+			Join: os.Getenv("FLOCKDECK_REMOTE_JOIN"), Invite: os.Getenv("FLOCKDECK_REMOTE_INVITE")}
 	}
-	if err != nil {
+	if err := c.run(ctx, op, rest, q, seenSet); err != nil {
 		return fail(err)
 	}
 	return 0
+}
+
+// refuseHere keeps the commands that grant access out of Claude Code and the
+// pairing link out of IDE terminals. This stops accidents. It is not a security
+// boundary (ide/docs/channel.md, section 6.5). grants is set for a flag that
+// makes an otherwise harmless command grant something.
+func refuseHere(op string, grants bool) error {
+	if op == "pair" || op == "verify" || op == "role" || grants {
+		for _, name := range claudeMarkers {
+			if os.Getenv(name) != "" {
+				return fmt.Errorf("remote %s cannot be run inside Claude Code (%s is set)", op, name)
+			}
+		}
+	}
+	if op == "pair" && os.Getenv(term.Marker) != "" {
+		return trust.ErrLinkInTerminal
+	}
+	return nil
+}
+
+// run does one remote command. q is what enable sends, and seen is notices'
+// --seen.
+func (c *remoteCmd) run(ctx context.Context, op string, rest []string, q trust.Request, seen bool) error {
+	switch op {
+	case "enable":
+		r, err := c.do(ctx, op, q)
+		if err == nil && r.Status != nil && r.Status.Verify != nil {
+			r.Status, err = c.verifyEmail(ctx, r.Status, 2*time.Second)
+		}
+		if err == nil {
+			c.status(c.settled(ctx, r.Status, 250*time.Millisecond))
+		}
+		return err
+	case "disable":
+		_, err := c.do(ctx, op, q)
+		if err == nil {
+			fmt.Fprintln(c.out, "Remote access is off. Paired devices are kept.")
+		}
+		return err
+	case "status":
+		r, err := c.do(ctx, op, q)
+		if err == nil {
+			c.status(r.Status)
+		}
+		return err
+	case "pair":
+		return c.pair(ctx)
+	case "verify":
+		return c.verify(ctx, strings.Join(rest, ""))
+	case "role":
+		return c.role(ctx, rest[0], proto.Role(strings.ToLower(rest[1])))
+	case "revoke":
+		return c.revoke(ctx, strings.Join(rest, ""))
+	case "list":
+		devices, err := c.devices(ctx)
+		if err == nil {
+			c.list(devices)
+		}
+		return err
+	case "notices":
+		return c.notices(ctx, seen)
+	}
+	return nil
 }
 
 // reach finds who does the commands: the running host through its local API,
@@ -216,6 +242,9 @@ func overHTTP(info state.HostInfo) func(context.Context, string, trust.Request) 
 func (c *remoteCmd) status(st *trust.RemoteStatus) {
 	if st == nil || !st.Enabled {
 		fmt.Fprintln(c.out, "Remote access is off, or the host is not running.")
+		if st != nil && st.Error != "" {
+			fmt.Fprintln(c.out, st.Error)
+		}
 		return
 	}
 	connected := "not connected"
@@ -242,7 +271,7 @@ func (c *remoteCmd) status(st *trust.RemoteStatus) {
 // and never here. Interrupting the command cancels the registration.
 func (c *remoteCmd) verifyEmail(ctx context.Context, st *trust.RemoteStatus, step time.Duration) (*trust.RemoteStatus, error) {
 	v := st.Verify
-	fmt.Fprintf(c.out, "This relay makes an account only for a verified email address.\n\n"+
+	fmt.Fprintf(c.out, "This relay needs a verified email address to create an account.\n\n"+
 		"  1. Open %s and enter your email address.\n"+
 		"  2. Open the link the relay emails you.\n"+
 		"  3. Enter this confirmation code on the page that opens: %s\n\n"+
@@ -311,7 +340,7 @@ func (c *remoteCmd) pair(ctx context.Context) error {
 			fmt.Fprint(c.out, code)
 		}
 	}
-	fmt.Fprintf(c.out, "Open on your phone or laptop. Works once, 10 minutes.\n\n%s\n\nThen run: flockdeck remote verify\n", r.Link.URL)
+	fmt.Fprintf(c.out, "Open this on your phone or laptop. It works once and expires in 10 minutes.\n\n%s\n\nThen run: flockdeck remote verify\n", r.Link.URL)
 	return nil
 }
 
@@ -345,7 +374,7 @@ func (c *remoteCmd) verify(ctx context.Context, name string) error {
 		for _, p := range r.Pending {
 			fmt.Fprintf(c.out, "waiting: %q (%s)\n", p.Name, p.ID)
 		}
-		return errors.New("name one of the waiting devices")
+		return errors.New("say which device, by name or id")
 	}
 	p := found[0]
 	fmt.Fprintf(c.out, "%q, paired %s (%s ago)\nSafety code\n", p.Name, p.AddedAt.Local().Format("15:04:05"), time.Since(p.AddedAt).Round(time.Second))
@@ -402,12 +431,12 @@ func (c *remoteCmd) find(ctx context.Context, name string) (trust.Info, error) {
 		}
 	}
 	c.list(devices)
-	return trust.Info{}, errors.New("name one of these devices")
+	return trust.Info{}, errors.New("say which device, by name or id")
 }
 
 func (c *remoteCmd) role(ctx context.Context, name string, role proto.Role) error {
 	if role != proto.RoleOwner && role != proto.RoleWatch {
-		return errors.New("the role is owner or watch")
+		return errors.New("the role must be owner or watch")
 	}
 	d, err := c.find(ctx, name)
 	if err != nil {
@@ -430,7 +459,7 @@ func (c *remoteCmd) revoke(ctx context.Context, name string) error {
 		return err
 	}
 	if len(others) > 0 {
-		fmt.Fprintf(c.out, "\nAdded, verified or raised since %s was first seen:\n", d.Name)
+		fmt.Fprintf(c.out, "\nAdded, verified or made Owner since %s first connected:\n", d.Name)
 		c.list(others)
 		if !c.terminal {
 			fmt.Fprintln(c.out, "Revoke any you do not trust with: flockdeck remote revoke <device>")

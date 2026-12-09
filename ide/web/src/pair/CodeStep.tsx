@@ -6,7 +6,7 @@ import { Checkbox } from "../controls/Toggle.tsx";
 
 export function CodeStep(p: {
   machine: string;
-  /** The safety code as shown, and what follows the buttons. Passed in so this file has no styles of its own. */
+  /** The safety code as shown, and what follows the buttons. */
   code: ComponentChildren;
   footer?: ComponentChildren;
   sameName: boolean;

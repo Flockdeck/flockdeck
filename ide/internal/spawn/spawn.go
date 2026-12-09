@@ -5,7 +5,6 @@ package spawn
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,9 +18,9 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -45,6 +44,8 @@ const (
 	// "unknown": Esc sends no event.
 	quiet   = 10 * time.Minute
 	maxWait = 9 * time.Minute
+	// A helper has no window yet, so its terminal starts at this size.
+	helperCols, helperRows = 120, 32
 )
 
 // Sessions is what spawn needs of the session manager.
@@ -412,10 +413,10 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 		a.Model = parent.Model
 	}
 	// What the user is shown must be what runs.
-	if hidden(a.Task, "\n\r\t") || hidden(a.Worktree, "") || len(a.Worktree) > 200 {
-		return "", errors.New("the task or branch name holds characters a screen would hide")
+	if api.Hidden(a.Task, "\n\r\t") || api.Hidden(a.Worktree, "") || len(a.Worktree) > 200 {
+		return "", errors.New("the task or branch name contains invisible characters")
 	}
-	if !validModel(a.Model) {
+	if !ValidModel(a.Model) {
 		return "", errors.New("that is not a model name")
 	}
 	project, err := t.project(parent.ProjectID)
@@ -443,7 +444,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout},
-		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: 120, Rows: 32,
+		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: helperCols, Rows: helperRows,
 		// A helper may do no more unasked than the session that started it.
 		PermissionMode: modeNow(parent),
 	}, parent.ID)
@@ -474,14 +475,6 @@ func modeNow(s proto.Session) string {
 	return s.PermissionMode
 }
 
-// hidden says whether s holds a character that is not seen, other than those
-// allowed.
-func hidden(s, allowed string) bool {
-	return strings.IndexFunc(s, func(r rune) bool {
-		return !strings.ContainsRune(allowed, r) && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029 || r >= 0xe0000 && r <= 0xe007f)
-	}) >= 0
-}
-
 // reserve counts a helper about to start against the limits.
 func (t *Team) reserve(parentID string) error {
 	running := t.running()
@@ -505,7 +498,7 @@ func (t *Team) reserve(parentID string) error {
 	}
 	switch {
 	case depth >= maxDepth:
-		return fmt.Errorf("helpers go %d deep and no further", maxDepth)
+		return fmt.Errorf("helpers can only be nested %d deep", maxDepth)
 	case mine >= maxChildren:
 		return fmt.Errorf("%d helpers of this session are running, which is the limit; the user can end one", maxChildren)
 	case all >= maxAll:
@@ -529,13 +522,9 @@ func (t *Team) running() map[string]bool {
 
 // approve asks the user, and refuses when nobody answers in time.
 func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) error {
-	var id [8]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return err
-	}
 	q := &ask{
 		SpawnRequest: proto.SpawnRequest{
-			ID: hex.EncodeToString(id[:]), ParentID: parent.ID, Parent: parent.Name, ProjectID: parent.ProjectID,
+			ID: id.New(8), ParentID: parent.ID, Parent: parent.Name, ProjectID: parent.ProjectID,
 			Task: a.Task, Worktree: a.Worktree, Model: a.Model, Role: a.Role, Mode: modeNow(parent),
 		},
 		answer: make(chan bool, 1),

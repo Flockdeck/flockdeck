@@ -1,11 +1,8 @@
 name: release
 
-# A tag v1.2.3 releases Flockdeck: every package and the remote browser client,
-# signed, on GitHub and on dl.flockdeck.ai, which is where installed copies
-# (v0.9.x included) look for updates first. A tag with a suffix, v1.2.3-rc.1,
-# is a candidate: a GitHub pre-release, uploaded under its own version on the
-# site, that never moves latest.json, /latest/ or GitHub's latest release.
-# The build is the same as ide-release.yml's, which stays for ide-v* tags.
+# A tag v1.2.3 publishes a signed release to GitHub and dl.flockdeck.ai, where
+# installed copies look first. A tag with a suffix, v1.2.3-rc.1, is a
+# pre-release that never moves latest.json, /latest/ or GitHub's latest.
 # See ide/docs/releasing.md.
 on:
   push:

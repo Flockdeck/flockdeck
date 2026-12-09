@@ -1,6 +1,5 @@
-// A host held in memory that speaks the real framing, so the client under test
-// is the whole client. Used by the tests, and by the dev server with ?fake
-// until the host's services exist. It is not part of the production build.
+// A host held in memory that speaks the real framing. Used by the tests and the
+// dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
@@ -10,7 +9,7 @@ import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
 
-export interface FakeFile {
+interface FakeFile {
   text: string;
   version: number;
 }
@@ -499,7 +498,7 @@ export class FakeHost {
       case "team.roles.list":
         return { roles: this.roles };
       case "team.roles.save": {
-        if (this.roles.some((r) => r.id !== p.id && r.name === p.name)) throw new HostError("conflict", "a role has that name");
+        if (this.roles.some((r) => r.id !== p.id && r.name === p.name)) throw new HostError("conflict", "a role with that name already exists");
         const saved = { ...p, id: p.id || "r" + this.#nextId++ };
         this.roles = p.id ? this.roles.map((r) => (r.id === p.id ? saved : r)) : [...this.roles, saved];
         return { roles: this.roles };
@@ -536,7 +535,7 @@ export class FakeHost {
       case "sessions.list":
         return { sessions: this.sessions };
       case "sessions.start": {
-        if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "A branch with this name exists");
+        if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "a branch with this name already exists");
         if (p.newBranch) this.branches.push(p.newBranch);
         return this.addSession(p.projectId, p.name || p.prompt?.slice(0, 40) || "New session", {
           state: p.prompt ? "working" : "idle", model: p.model, permissionMode: p.permissionMode,

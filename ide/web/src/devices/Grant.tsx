@@ -1,14 +1,15 @@
-// b-grant: making a pairing link, verifying a device and raising its role. A
+// Making a pairing link, verifying a device and raising its role. A
 // remote device confirms each with its passkey; this computer needs none. The
 // box starts unticked, and nothing can be confirmed until it is ticked.
 import { useContext, useEffect, useState } from "preact/hooks";
 import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
-import { Button, Checkbox, Dialog } from "../controls/index.ts";
+import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
 import { grantReady, deviceName } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
+import { copy } from "../app/bits.tsx";
 
 export type GrantAsk = { kind: "owner" | "verify"; device: Device } | { kind: "link" };
 
@@ -80,14 +81,11 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   if (link) {
     return (
       <Dialog key="link" title="Pairing link" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
-        <p>Open on your phone or laptop. Works once, 10 minutes. Then verify the device here.</p>
+        <p>Open this link on your phone or laptop. It works once and expires in 10 minutes. Then verify the device here.</p>
         <p class="devices-link">{link.url}</p>
         <Button
           onClick={() =>
-            void navigator.clipboard.writeText(link.url).then(
-              () => setLink({ ...link, copied: true }),
-              () => setError("The browser did not allow copying."),
-            )
+            void copy(link.url).then((ok) => (ok ? setLink({ ...link, copied: true }) : setError("The browser did not allow copying.")))
           }
         >
           {link.copied ? "Copied" : "Copy"}
@@ -110,7 +108,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
           <Button
             variant="primary"
             busyLabel={busy === "grant" ? "Granting..." : undefined}
-            disabledReason={ready.grant ? undefined : "Confirm first"}
+            disabledReason={ready.grant ? undefined : "Tick the box and use your passkey first"}
             onClick={() => void grant()}
           >
             {action}
@@ -130,7 +128,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
       {ask.kind === "verify" && <p>It will be able to watch.</p>}
       {device && (
         <>
-          <p>Safety code on that device must read</p>
+          <p>That device must show this safety code:</p>
           {target ? <SafetyCode code={target.code} /> : <p class="muted">Loading...</p>}
           <Checkbox
             label="The codes match"
@@ -153,13 +151,12 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         </>
       )}
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
       <p class="muted">
-        Logged with time and device. Revoke any time in Devices. A full device can already open a shell on {app.machine}, so this guards against
-        accidents more than against a thief with your unlocked device.
+        This is logged. You can revoke the device in Devices.
       </p>
     </Dialog>
   );

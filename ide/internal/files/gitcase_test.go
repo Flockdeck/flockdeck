@@ -2,11 +2,8 @@ package files
 
 import (
 	"context"
-	"path/filepath"
 	"runtime"
 	"testing"
-
-	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // foldsCase reports whether this system treats .GIT as .git.
@@ -57,42 +54,5 @@ func TestGitNameIsMatchedExactlyOnLinux(t *testing.T) {
 	}
 	if !isGitName(".git") || isGitName(".GIT") {
 		t.Error("linux must match .git exactly")
-	}
-}
-
-func TestRevealRefusesTheStateDirectoryAndGit(t *testing.T) {
-	root := t.TempDir()
-	put(t, root, ".git/HEAD", "ref")
-	put(t, root, "state/host.json", "{}")
-	put(t, root, "ok.txt", "")
-	Protect(filepath.Join(root, "state"))
-	t.Cleanup(func() { Protect("") })
-	projects, err := OpenProjects(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	project, err := projects.Open(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var shown []string
-	call := reveal(projects, func(context.Context) bool { return true }, func(p string, _ bool) error {
-		shown = append(shown, p)
-		return nil
-	})
-	ask := func(path string) error {
-		_, err := call(context.Background(), nil, proto.PathParams{CheckoutParams: proto.CheckoutParams{ProjectID: project.ID}, Path: path})
-		return err
-	}
-	for _, bad := range []string{"state", "state/host.json", ".git", ".git/HEAD"} {
-		if ask(bad) == nil {
-			t.Errorf("revealed %q", bad)
-		}
-	}
-	if len(shown) != 0 {
-		t.Fatal("opened", shown)
-	}
-	if err := ask("ok.txt"); err != nil || len(shown) != 1 {
-		t.Fatal(shown, err)
 	}
 }

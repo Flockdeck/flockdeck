@@ -2,12 +2,11 @@ package push
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -16,37 +15,8 @@ import (
 // that calls a method on it.
 func connectAs(t *testing.T, srv *api.Server, base context.Context, role proto.Role) func(method string, params any) *proto.Error {
 	t.Helper()
-	p := pipe{make(chan []byte), make(chan []byte, 64)}
-	ctx, cancel := context.WithTimeout(base, 30*time.Second)
-	t.Cleanup(cancel)
-	go srv.ServeConn(ctx, p, role)
-	var id uint64
-	call := func(method string, params any) *proto.Error {
-		id++
-		raw, _ := json.Marshal(params)
-		req, _ := json.Marshal(proto.Request{ID: id, Method: method, Params: raw})
-		b, _ := proto.Frame{Type: proto.FrameControl, Payload: req}.Encode()
-		p.in <- b
-		for {
-			select {
-			case b := <-p.out:
-				f, err := proto.Decode(b)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var res proto.Response
-				if f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &res) == nil && res.ID == id {
-					return res.Error
-				}
-			case <-ctx.Done():
-				t.Fatal("timed out")
-			}
-		}
-	}
-	if err := call("hello", proto.HelloParams{Major: proto.Major}); err != nil {
-		t.Fatal(err)
-	}
-	return call
+	c := apitest.Connect(t, srv, base, role)
+	return func(method string, params any) *proto.Error { return c.Call(method, params, nil) }
 }
 
 // A connection with no device, even an Owner one, may not use any push method.

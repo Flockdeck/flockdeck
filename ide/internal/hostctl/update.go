@@ -93,7 +93,7 @@ func (u Updates) handlers(current string) map[string]api.Handler {
 	})
 	m["host.quit"] = api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.Empty, error) {
 		if !u.Local(ctx) {
-			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "only this computer itself can do that")
+			return proto.Empty{}, api.ErrAtThisComputer
 		}
 		u.Record(ctx, "quit", "")
 		time.AfterFunc(300*time.Millisecond, u.Quit)

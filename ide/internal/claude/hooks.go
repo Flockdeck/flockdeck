@@ -3,7 +3,6 @@ package claude
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"flag"
 	"io"
@@ -11,10 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -60,17 +58,6 @@ type input struct {
 	NotebookPath string `json:"notebook_path"`
 }
 
-func capped(s string) string {
-	if len(s) <= maxString {
-		return s
-	}
-	n := maxString
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
-}
-
 // parse reads a payload and keeps only capped strings of it.
 func parse(payload []byte) (Event, error) {
 	var e Event
@@ -86,7 +73,7 @@ func parse(payload []byte) (Event, error) {
 	e.rawInput = whole.ToolInput
 	for _, s := range []*string{&e.Name, &e.SessionID, &e.Source, &e.Trigger, &e.Prompt, &e.ToolName,
 		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID, &e.PermissionMode} {
-		*s = capped(*s)
+		*s = api.Clip(*s, maxString)
 	}
 	return e, nil
 }
@@ -122,90 +109,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	if e.AgentID == "" && slices.Contains(permissionModes, e.PermissionMode) {
 		s.Mode = e.PermissionMode
 	}
-	wait := func(kind proto.WaitKind, tool string) {
-		s.setState(proto.StateWaiting)
-		s.WaitingFor, s.Tool = kind, tool
-	}
-	working := func(tool string) {
-		s.setState(proto.StateWorking)
-		s.Tool, s.stopped = tool, false
-	}
-	rest := func(state proto.SessionState) {
-		s.setState(state)
-		s.Tool = ""
-	}
-
-	switch e.Name {
-	case "SessionStart":
-		// It also follows a compaction, which may be in the middle of a turn.
-		if e.Source != "compact" {
-			rest(proto.StateIdle)
-		}
-		if validID(e.SessionID) {
-			s.ConversationID = e.SessionID
-		}
-	case "UserPromptSubmit":
-		working("")
-		s.final = ""
-		if !s.named && shorten(e.Prompt) != "" {
-			s.Name, s.named = shorten(e.Prompt), true
-		}
-	case "PreToolUse":
-		switch kind := waitKind(e.ToolName); kind {
-		case proto.WaitPermission:
-			working(e.ToolName)
-		default:
-			wait(kind, e.ToolName)
-		}
-	case "PermissionRequest":
-		wait(waitKind(e.ToolName), e.ToolName)
-	case "Notification":
-		// Only confirms a wait; idle_prompt changes nothing.
-		if e.Notification == "permission_prompt" && s.State != proto.StateWaiting {
-			wait(waitKind(s.Tool), s.Tool)
-		}
-	case "PostToolUse":
-		working("")
-		switch e.ToolName {
-		case "Edit", "Write", "MultiEdit", "NotebookEdit":
-			s.touch(e.ToolInput.FilePath)
-			s.touch(e.ToolInput.NotebookPath)
-		}
-	case "PostToolUseFailure":
-		if e.Interrupted {
-			rest(proto.StateIdle)
-		} else {
-			working("")
-		}
-	case "PermissionDenied":
-		working("")
-	case "Stop", "StopFailure":
-		s.stopped = true
-		if e.LastMessage != "" {
-			s.final = e.LastMessage
-		}
-		s.stopBackground(e)
-		if s.Background == 0 {
-			rest(proto.StateFinished)
-		} else {
-			rest(proto.StateIdle)
-		}
-	case "SubagentStart", "SubagentStop":
-		s.subagent(e)
-		// The last piece of background work of a finished turn.
-		if s.stopped && s.State == proto.StateIdle && s.Background == 0 {
-			rest(proto.StateFinished)
-		}
-	case "PreCompact":
-		if e.Trigger == "manual" {
-			working("")
-		}
-	case "PostCompact":
-		if e.Trigger == "manual" {
-			rest(proto.StateIdle)
-		}
-	default:
-		// SessionEnd among them: only the process exiting means exited.
+	if !s.follow(e) {
 		return s
 	}
 	switch e.Name {
@@ -215,11 +119,11 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	// Another call may run while one still waits to be answered, unless the
 	// screen showed the desk answered it.
 	if r := m.openRequest(s.ID); r != nil && s.State != proto.StateWaiting && !s.deskRan {
-		wait(r.Kind, r.ToolName)
+		s.wait(r.Kind, r.ToolName)
 	}
 	// The spawn tool's call is still being asked about.
 	if s.asking > 0 && s.State == proto.StateWorking {
-		wait(proto.WaitSpawn, s.Tool)
+		s.wait(proto.WaitSpawn, s.Tool)
 	}
 	after := s.view()
 	if after.ConversationID != before.ConversationID || after.Name != before.Name ||
@@ -231,6 +135,100 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		m.changed(s)
 	}
 	return s
+}
+
+func (s *session) wait(kind proto.WaitKind, tool string) {
+	s.setState(proto.StateWaiting)
+	s.WaitingFor, s.Tool = kind, tool
+}
+
+func (s *session) working(tool string) {
+	s.setState(proto.StateWorking)
+	s.Tool, s.stopped = tool, false
+}
+
+func (s *session) rest(state proto.SessionState) {
+	s.setState(state)
+	s.Tool = ""
+}
+
+// follow moves the session's state as a hook event says. It is false for an
+// event that says nothing about it.
+func (s *session) follow(e Event) bool {
+	switch e.Name {
+	case "SessionStart":
+		// It also follows a compaction, which may be in the middle of a turn.
+		if e.Source != "compact" {
+			s.rest(proto.StateIdle)
+		}
+		if validID(e.SessionID) {
+			s.ConversationID = e.SessionID
+		}
+	case "UserPromptSubmit":
+		s.working("")
+		s.final = ""
+		if !s.named && shorten(e.Prompt) != "" {
+			s.Name, s.named = shorten(e.Prompt), true
+		}
+	case "PreToolUse":
+		switch kind := waitKind(e.ToolName); kind {
+		case proto.WaitPermission:
+			s.working(e.ToolName)
+		default:
+			s.wait(kind, e.ToolName)
+		}
+	case "PermissionRequest":
+		s.wait(waitKind(e.ToolName), e.ToolName)
+	case "Notification":
+		// Only confirms a wait; idle_prompt changes nothing.
+		if e.Notification == "permission_prompt" && s.State != proto.StateWaiting {
+			s.wait(waitKind(s.Tool), s.Tool)
+		}
+	case "PostToolUse":
+		s.working("")
+		switch e.ToolName {
+		case "Edit", "Write", "MultiEdit", "NotebookEdit":
+			s.touch(e.ToolInput.FilePath)
+			s.touch(e.ToolInput.NotebookPath)
+		}
+	case "PostToolUseFailure":
+		if e.Interrupted {
+			s.rest(proto.StateIdle)
+		} else {
+			s.working("")
+		}
+	case "PermissionDenied":
+		s.working("")
+	case "Stop", "StopFailure":
+		s.stopped = true
+		if e.LastMessage != "" {
+			s.final = e.LastMessage
+		}
+		s.stopBackground(e)
+		if s.Background == 0 {
+			s.rest(proto.StateFinished)
+		} else {
+			s.rest(proto.StateIdle)
+		}
+	case "SubagentStart", "SubagentStop":
+		s.subagent(e)
+		// The last piece of background work of a finished turn.
+		if s.stopped && s.State == proto.StateIdle && s.Background == 0 {
+			s.rest(proto.StateFinished)
+		}
+	case "PreCompact":
+		if e.Trigger == "manual" {
+			s.working("")
+		}
+	case "PostCompact":
+		if e.Trigger == "manual" {
+			s.rest(proto.StateIdle)
+		}
+	default:
+		// SessionEnd among them: only the process exiting means exited.
+		return false
+	}
+	return true
 }
 
 func same(a, b proto.Session) bool {
@@ -255,8 +253,7 @@ func (s *session) touch(path string) {
 
 // ServeHTTP receives events posted by `flockdeck hook`.
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if r.Method != http.MethodPost || subtle.ConstantTimeCompare([]byte(token), []byte(m.hookToken)) != 1 {
+	if r.Method != http.MethodPost || !api.HasBearer(r, m.hookToken) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -307,7 +304,7 @@ func RunHook(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	id := fs.String("session", "", "")
 	hold := fs.Bool("hold", false, "")
 	token, launchID := os.Getenv(envToken), os.Getenv(envLaunch)
-	if fs.Parse(args) != nil || !validID(*id) || token == "" || !strings.HasPrefix(*endpoint, "http://127.0.0.1:") && !strings.HasPrefix(*endpoint, "http://[::1]:") {
+	if fs.Parse(args) != nil || !validID(*id) || token == "" || !api.LoopbackEndpoint(*endpoint) {
 		return
 	}
 	limit, url := 3*time.Second, *endpoint+"?session="+*id

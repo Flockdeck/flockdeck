@@ -2,6 +2,7 @@
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
+import { useApp } from "../app/ctx.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -59,16 +60,18 @@ const theme = EditorView.theme(
 
 export const look: Extension = [theme, syntaxHighlighting(highlight)];
 
-// The state of a file's editor is kept while its tab is open, so undo and the
-// cursor survive switching tabs. The listener is looked up through a box, so a
-// kept state reports to whichever component shows it now.
+// The state of a file's editor is kept in the buffers while the file is held,
+// so undo and the cursor survive switching tabs. The listener is looked up
+// through a box, so a kept state reports to whichever component shows it now.
 interface Box {
   current: CodeEditorProps;
 }
-const kept = new Map<string, { state: EditorState; box: Box }>();
-export const forgetEditor = (id: string) => void kept.delete(id);
+interface Kept {
+  state: EditorState;
+  box: Box;
+}
 
-export interface CodeEditorProps {
+interface CodeEditorProps {
   id: string;
   path: string;
   text: string;
@@ -128,13 +131,14 @@ function create(box: Box): EditorState {
 }
 
 export function CodeEditor(props: CodeEditorProps) {
+  const { buffers } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const latest = useRef<Box>({ current: props });
   latest.current.current = props;
 
   useEffect(() => {
-    const old = kept.get(props.id);
+    const old = buffers.editors.get(props.id) as Kept | undefined;
     // A kept state is only good if it still holds the buffer's text.
     const usable = old && old.state.sliceDoc() === props.text;
     const box = usable ? old.box : latest.current;
@@ -144,7 +148,8 @@ export function CodeEditor(props: CodeEditorProps) {
     view.current = v;
     v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
     return () => {
-      kept.set(props.id, { state: v.state, box });
+      // Not for a file that was closed, which is why the editor is going.
+      if (buffers.get(props.id.split("\n")[0]!)) buffers.editors.set(props.id, { state: v.state, box });
       v.destroy();
     };
   }, [props.id]);

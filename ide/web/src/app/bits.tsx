@@ -1,9 +1,10 @@
 // Small pieces the views share.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Placeholder } from "../controls/index.ts";
+import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
-import { useDelayed } from "./ctx.ts";
+import { useApp, useAppState, useDelayed } from "./ctx.ts";
+import { arrowFocus } from "./arrows.ts";
 
 export function Loading(p: { text: string }) {
   return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
@@ -60,9 +61,7 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   }, []);
   const onKeyDown = (e: KeyboardEvent) => {
     const items = [...box.current!.querySelectorAll<HTMLElement>("button:enabled")];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "ArrowDown") items[(i + 1) % items.length]?.focus();
-    else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]?.focus();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowFocus(e.key, items, document.activeElement, true);
     else if (e.key === "Escape" || e.key === "Tab") onClose();
     else return;
     e.preventDefault();
@@ -164,4 +163,19 @@ export async function copy(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Why the git status could not be read, with another try. Nothing when it could. */
+export function StatusError() {
+  const app = useApp();
+  const { statusError } = useAppState();
+  if (!statusError) return null;
+  return (
+    <Banner tone="error" title="The changes could not be read">
+      <pre class="output">{statusError}</pre>
+      <Button small onClick={() => void app.refreshStatus()}>
+        Retry
+      </Button>
+    </Banner>
+  );
 }

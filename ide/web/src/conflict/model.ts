@@ -1,6 +1,6 @@
 // The conflicts git marked in a file's text.
 
-export interface Hunk {
+interface Hunk {
   /** Offsets of the whole marked block in the text, end exclusive. */
   start: number;
   end: number;

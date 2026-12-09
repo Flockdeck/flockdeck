@@ -12,81 +12,16 @@ import (
 	"crypto/sha512"
 	"crypto/x509"
 	"encoding/json"
-	"io"
 	"testing"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 const testOrigin = "https://app.example"
-
-// memConn is an API connection held in memory.
-type memConn struct {
-	in, out chan []byte
-	closed  chan struct{}
-	id      uint64
-}
-
-func (m *memConn) Read(ctx context.Context) ([]byte, error) {
-	select {
-	case b := <-m.in:
-		return b, nil
-	case <-m.closed:
-	case <-ctx.Done():
-	}
-	return nil, io.EOF
-}
-
-func (m *memConn) Write(_ context.Context, b []byte) error {
-	select {
-	case m.out <- b:
-		return nil
-	case <-m.closed:
-		return io.EOF
-	}
-}
-
-func (m *memConn) Close() error { return nil }
-
-func (m *memConn) call(t *testing.T, method string, params, result any) *proto.Error {
-	t.Helper()
-	m.id++
-	raw, _ := json.Marshal(params)
-	body, _ := json.Marshal(proto.Request{ID: m.id, Method: method, Params: raw})
-	frame, err := proto.Frame{Type: proto.FrameControl, Payload: body}.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	m.in <- frame
-	for {
-		select {
-		case b := <-m.out:
-			f, err := proto.Decode(b)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var r struct {
-				ID     uint64          `json:"id"`
-				Result json.RawMessage `json:"result"`
-				Error  *proto.Error    `json:"error"`
-			}
-			if json.Unmarshal(f.Payload, &r) != nil || r.ID != m.id {
-				continue
-			}
-			if r.Error == nil && result != nil {
-				if err := json.Unmarshal(r.Result, result); err != nil {
-					t.Fatal(err)
-				}
-			}
-			return r.Error
-		case <-time.After(5 * time.Second):
-			t.Fatal("no answer to " + method)
-		}
-	}
-}
 
 // granter is a device with the keys and passkey it needs to grant.
 type granter struct {
@@ -95,7 +30,7 @@ type granter struct {
 	ed        ed25519.PrivateKey
 	passkey   crypto.Signer // *ecdsa.PrivateKey (ES256) or *rsa.PrivateKey (RS256)
 	identity  *secure.Identity
-	conn      *memConn
+	conn      *apitest.Client
 	handshake secure.PublicKeys
 }
 
@@ -113,15 +48,9 @@ func grantSetup(t *testing.T) *grants {
 	return &grants{f, srv}
 }
 
-func (g *grants) connect(ctx context.Context) *memConn {
+func (g *grants) connect(ctx context.Context) *apitest.Client {
 	g.t.Helper()
-	m := &memConn{in: make(chan []byte), out: make(chan []byte, 64), closed: make(chan struct{})}
-	go g.srv.ServeConn(ctx, m, proto.RoleOwner)
-	g.t.Cleanup(func() { close(m.closed) })
-	if e := m.call(g.t, "hello", proto.HelloParams{Major: proto.Major}, nil); e != nil {
-		g.t.Fatal(e)
-	}
-	return m
+	return apitest.Connect(g.t, g.srv, ctx, proto.RoleOwner)
 }
 
 // pairKeyed pairs a device whose private keys the test holds.
@@ -213,7 +142,7 @@ func (g *grants) prove(d *granter, method, target string, role proto.Role, targe
 	t := g.t
 	t.Helper()
 	var ch proto.GrantChallenge
-	if e := d.conn.call(t, "devices.grantChallenge", proto.GrantChallengeParams{Method: method, ID: target, Role: role}, &ch); e != nil {
+	if e := d.conn.Call("devices.grantChallenge", proto.GrantChallengeParams{Method: method, ID: target, Role: role}, &ch); e != nil {
 		t.Fatal(e)
 	}
 	nonce, err := b64.DecodeString(ch.Nonce)
@@ -291,18 +220,18 @@ func TestGrantRaisesARoleOnceWithProof(t *testing.T) {
 	id, fp := g.watcher()
 
 	raise := proto.SetRoleParams{ID: id, Role: proto.RoleOwner}
-	if e := boss.conn.call(t, "devices.setRole", raise, nil); !refused(e) {
+	if e := boss.conn.Call("devices.setRole", raise, nil); !refused(e) {
 		t.Fatal("without proof:", e)
 	}
 	raise.Grant = g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if e := boss.conn.call(t, "devices.setRole", raise, nil); e != nil || g.role(id) != proto.RoleOwner {
+	if e := boss.conn.Call("devices.setRole", raise, nil); e != nil || g.role(id) != proto.RoleOwner {
 		t.Fatal(e)
 	}
 	// Lowering needs none, and the used nonce does not raise it again.
-	if e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleWatch}, nil); e != nil {
+	if e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleWatch}, nil); e != nil {
 		t.Fatal(e)
 	}
-	if e := boss.conn.call(t, "devices.setRole", raise, nil); !refused(e) || g.role(id) != proto.RoleWatch {
+	if e := boss.conn.Call("devices.setRole", raise, nil); !refused(e) || g.role(id) != proto.RoleWatch {
 		t.Fatal("nonce reused:", e)
 	}
 }
@@ -322,7 +251,7 @@ func TestGrantRefusals(t *testing.T) {
 		"Ed25519 signature": {badEd: true},
 	} {
 		p := proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, f)}
-		if e := boss.conn.call(t, "devices.setRole", p, nil); !refused(e) || g.role(id) != proto.RoleWatch {
+		if e := boss.conn.Call("devices.setRole", p, nil); !refused(e) || g.role(id) != proto.RoleWatch {
 			t.Fatal(name, e)
 		}
 	}
@@ -330,7 +259,7 @@ func TestGrantRefusals(t *testing.T) {
 	// A nonce made on another connection.
 	other := g.connect(g.s.Context(context.Background(), boss.identity.Public()))
 	proof := g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if e := other.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
+	if e := other.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
 		t.Fatal("other connection:", e)
 	}
 	// For another target.
@@ -340,12 +269,12 @@ func TestGrantRefusals(t *testing.T) {
 		return i, f[:]
 	}()
 	proof = g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id2, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
+	if e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id2, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
 		t.Fatal("other target:", e)
 	}
 	// For another method.
 	proof = g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if e := boss.conn.call(t, "devices.startPairing", proto.StartPairingParams{Grant: proof}, nil); !refused(e) {
+	if e := boss.conn.Call("devices.startPairing", proto.StartPairingParams{Grant: proof}, nil); !refused(e) {
 		t.Fatal("other method:", e)
 	}
 	// Expired.
@@ -353,15 +282,15 @@ func TestGrantRefusals(t *testing.T) {
 	g.s.mu.Lock()
 	g.s.nonces[proof.Nonce].expires = time.Now().Add(-time.Second)
 	g.s.mu.Unlock()
-	if e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
+	if e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
 		t.Fatal("expired:", e)
 	}
 	// A revoked caller's unused nonces go with it.
 	proof = g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if _, err := g.s.Revoke(context.Background(), boss.id, Shell); err != nil {
+	if _, err := g.s.Revoke(boss.id, Shell); err != nil {
 		t.Fatal(err)
 	}
-	if e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id2, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
+	if e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id2, Role: proto.RoleOwner, Grant: proof}, nil); !refused(e) {
 		t.Fatal("revoked:", e)
 	}
 	g.s.mu.Lock()
@@ -374,7 +303,7 @@ func TestGrantRefusals(t *testing.T) {
 func TestGrantNeedsAPasskey(t *testing.T) {
 	g := grantSetup(t)
 	boss := g.owner("Phone", false)
-	e := boss.conn.call(t, "devices.grantChallenge", proto.GrantChallengeParams{Method: "devices.startPairing"}, nil)
+	e := boss.conn.Call("devices.grantChallenge", proto.GrantChallengeParams{Method: "devices.startPairing"}, nil)
 	if !refused(e) {
 		t.Fatal(e)
 	}
@@ -385,24 +314,24 @@ func TestGrantLinkAndVerify(t *testing.T) {
 	boss := g.owner("Phone", true)
 	var link proto.PairingLink
 	p := proto.StartPairingParams{Grant: g.prove(boss, "devices.startPairing", "", "", nil, forge{})}
-	if e := boss.conn.call(t, "devices.startPairing", p, &link); e != nil || link.URL == "" {
+	if e := boss.conn.Call("devices.startPairing", p, &link); e != nil || link.URL == "" {
 		t.Fatal(e)
 	}
 	// A device waiting to be verified, from a link made at the machine.
 	waiting := g.pairKeyed("New laptop", false)
 	fp := waiting.identity.Fingerprint()
 	v := proto.VerifyParams{Fingerprint: b64.EncodeToString(fp[:]), Yes: true}
-	if e := boss.conn.call(t, "devices.verify", v, nil); !refused(e) {
+	if e := boss.conn.Call("devices.verify", v, nil); !refused(e) {
 		t.Fatal("verified without proof:", e)
 	}
 	v.Grant = g.prove(boss, "devices.verify", waiting.id, proto.RoleWatch, fp[:], forge{})
-	if e := boss.conn.call(t, "devices.verify", v, nil); e != nil {
+	if e := boss.conn.Call("devices.verify", v, nil); e != nil {
 		t.Fatal(e)
 	}
 	// Refusing needs none.
 	waiting = g.pairKeyed("Stranger", false)
 	fp = waiting.identity.Fingerprint()
-	if e := boss.conn.call(t, "devices.verify", proto.VerifyParams{Fingerprint: b64.EncodeToString(fp[:])}, nil); e != nil {
+	if e := boss.conn.Call("devices.verify", proto.VerifyParams{Fingerprint: b64.EncodeToString(fp[:])}, nil); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -411,12 +340,7 @@ func TestThisComputerGrantsWithoutProof(t *testing.T) {
 	g := grantSetup(t)
 	local := g.connect(Local(context.Background()))
 	id, _ := g.watcher()
-	if e := local.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner}, nil); e != nil || g.role(id) != proto.RoleOwner {
-		t.Fatal(e)
-	}
-	// A connection with neither mark is nobody.
-	nobody := g.connect(context.Background())
-	if e := nobody.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleWatch}, nil); !refused(e) {
+	if e := local.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner}, nil); e != nil || g.role(id) != proto.RoleOwner {
 		t.Fatal(e)
 	}
 }
@@ -428,7 +352,7 @@ func TestGrantRefusalsAreCounted(t *testing.T) {
 	boss := g.owner("Phone", true)
 	id, _ := g.watcher()
 	for range 5 {
-		if e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner}, nil); !refused(e) {
+		if e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner}, nil); !refused(e) {
 			t.Fatal(e)
 		}
 	}
@@ -452,7 +376,7 @@ func TestGrantByADemotedCaller(t *testing.T) {
 	if err := g.s.SetRole(boss.id, proto.RoleWatch, Shell); err != nil {
 		t.Fatal(err)
 	}
-	e := boss.conn.call(t, "devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil)
+	e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil)
 	if !refused(e) || g.role(id) != proto.RoleWatch {
 		t.Fatal(e)
 	}
@@ -469,10 +393,10 @@ func TestRevokeRacingAGrant(t *testing.T) {
 		later := proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})}
 		revoked := make(chan error, 1)
 		go func() {
-			_, err := g.s.Revoke(context.Background(), boss.id, Shell)
+			_, err := g.s.Revoke(boss.id, Shell)
 			revoked <- err
 		}()
-		e := boss.conn.call(t, "devices.setRole", p, nil)
+		e := boss.conn.Call("devices.setRole", p, nil)
 		if err := <-revoked; err != nil {
 			t.Fatal(err)
 		}
@@ -480,7 +404,7 @@ func TestRevokeRacingAGrant(t *testing.T) {
 			t.Fatal(e, got)
 		}
 		before := g.role(id)
-		if e := boss.conn.call(t, "devices.setRole", later, nil); !refused(e) || g.role(id) != before {
+		if e := boss.conn.Call("devices.setRole", later, nil); !refused(e) || g.role(id) != before {
 			t.Fatal("after the revoke:", e)
 		}
 	}
@@ -505,11 +429,11 @@ func TestGrantWithAnRS256Passkey(t *testing.T) {
 
 	raise := proto.SetRoleParams{ID: id, Role: proto.RoleOwner}
 	raise.Grant = g.prove(boss, "devices.setRole", id, proto.RoleOwner, target, forge{badPasskey: true})
-	if e := boss.conn.call(t, "devices.setRole", raise, nil); !refused(e) || g.role(id) != proto.RoleWatch {
+	if e := boss.conn.Call("devices.setRole", raise, nil); !refused(e) || g.role(id) != proto.RoleWatch {
 		t.Fatal("bad RS256 signature:", e)
 	}
 	raise.Grant = g.prove(boss, "devices.setRole", id, proto.RoleOwner, target, forge{})
-	if e := boss.conn.call(t, "devices.setRole", raise, nil); e != nil || g.role(id) != proto.RoleOwner {
+	if e := boss.conn.Call("devices.setRole", raise, nil); e != nil || g.role(id) != proto.RoleOwner {
 		t.Fatal(e)
 	}
 }

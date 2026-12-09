@@ -1,7 +1,6 @@
 package tunnel
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,7 +68,7 @@ func formatMatchCode(code string) string {
 	return code[:4] + "-" + code[4:]
 }
 
-// call is one request to the relay's registration API. It returns the status
+// callRegistration is one request to the relay's registration API. It returns the status
 // and the relay's own words for an error, and decodes a 2xx answer into out.
 // bearer is the poll code, for the calls that take one.
 func callRegistration(ctx context.Context, method, relayURL, path, bearer string, body, out any) (status int, header http.Header, err error) {
@@ -79,26 +78,7 @@ func callRegistration(ctx context.Context, method, relayURL, path, bearer string
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	var in io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return 0, nil, err
-		}
-		in = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/api/v1/" + path}).String(), in)
-	if err != nil {
-		return 0, nil, err
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if bearer != "" {
-		req.Header.Set("Authorization", "Bearer "+bearer)
-	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
+	resp, err := send(ctx, noRedirect, method, (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/api/v1/" + path}).String(), bearer, body)
 	if err != nil {
 		return 0, nil, errors.New("the relay could not be reached")
 	}
@@ -128,18 +108,18 @@ func startVerification(ctx context.Context, relayURL string) (*started, time.Dur
 	case status == http.StatusNotFound:
 		return nil, 0, nil
 	case err != nil && status == 0:
-		return nil, 0, fmt.Errorf("tunnel: starting a registration: %w", err)
+		return nil, 0, fmt.Errorf("starting a registration: %w", err)
 	case err != nil:
 		msg := err.Error()
 		if msg == "" {
 			msg = http.StatusText(status)
 		}
-		return nil, 0, fmt.Errorf("tunnel: the relay would not start a registration (%d): %s", status, msg)
+		return nil, 0, fmt.Errorf("the relay would not start a registration (%d): %s", status, msg)
 	}
 	u, perr := url.Parse(s.VerifyURL)
 	if s.Code == "" || perr != nil || u.Host == "" || u.User != nil || strings.ContainsFunc(s.VerifyURL, func(r rune) bool { return r <= ' ' || r >= 0x7f }) ||
 		(u.Scheme != "https" && !(u.Scheme == "http" && api.LoopbackHost(hostPort(u)))) {
-		return nil, 0, errors.New("tunnel: the relay started a registration but sent back no usable code or page")
+		return nil, 0, errors.New("the relay started a registration but sent back no usable code or page")
 	}
 	// The expiry is by the relay's clock, and is waited for by this one's.
 	ttl := time.Until(s.ExpiresAt)
@@ -152,9 +132,9 @@ func startVerification(ctx context.Context, relayURL string) (*started, time.Dur
 	return &s, ttl, nil
 }
 
-// await polls until the relay says the email is verified. gone is true when
-// the relay no longer has the registration.
-func awaitVerified(ctx context.Context, relayURL, code string) (err error) {
+// awaitVerified polls until the relay says the email is verified, or returns
+// errGone.
+func awaitVerified(ctx context.Context, relayURL, code string) error {
 	tick := time.NewTicker(verifyPollInterval)
 	defer tick.Stop()
 	for {

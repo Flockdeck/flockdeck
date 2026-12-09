@@ -1,7 +1,7 @@
 package proto
 
 // Method describes one request. Params and Result are zero values of the types
-// carried; both are nil for a method whose task has not defined them yet.
+// carried.
 type Method struct {
 	Name   string
 	Need   Role
@@ -141,8 +141,7 @@ var Methods = []Method{
 	owner("host.logsDownload", Empty{}, StreamResult{}),
 }
 
-// Event describes one notification. Data is nil when its type is not defined
-// yet.
+// Event describes one notification.
 type Event struct {
 	Name string
 	Data any
@@ -181,5 +180,5 @@ var Enums = []any{
 	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
 	[]EntryKind{KindFile, KindDir, KindSymlink},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
-	[]NoticeKind{NoticeOffline, NoticeDiskFull, NoticeUpdateReady},
+	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
 }

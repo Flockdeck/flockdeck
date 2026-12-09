@@ -1,4 +1,4 @@
-export interface StartState {
+interface StartState {
   readOnly: boolean;
   projectId: string | undefined;
   uploading: boolean;
@@ -8,7 +8,7 @@ export interface StartState {
 
 /** Why Start cannot be pressed, or undefined. */
 export function startBlocked(s: StartState): string | undefined {
-  if (s.readOnly) return "Not available while read only";
+  if (s.readOnly) return "Not connected";
   if (!s.projectId) return "Open a project on the machine first";
   if (s.uploading) return "Waiting for the photo to upload";
   return s.branchError;

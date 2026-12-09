@@ -1,4 +1,4 @@
-// One shared component for each control. Nothing else draws its own.
+// Shared controls.
 export * from "./Button.tsx";
 export * from "./Buttons.tsx";
 export * from "./Field.tsx";

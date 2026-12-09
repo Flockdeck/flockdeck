@@ -19,45 +19,9 @@ import (
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
-// A release is signed so that the updater can trust what it downloads from
-// dl.flockdeck.ai, which is a bucket and a CDN rather than GitHub. The key is
-// Ed25519, and its public half is compiled into internal/selfupdate.
-// Terraform makes it (svc/flockdeck-site/release.tf in terrawost) and writes
-// the private half into the release workflow's FLOCKDECK_SIGNING_KEY secret,
-// so it is in no file anybody holds. -keygen makes one by hand instead, to try
-// the pipeline with, or for a key kept away from Terraform.
-//
-// Signing is a step of its own, after the build, rather than part of it: the
-// build runs on every developer's machine through `make package`, where there
-// is no key. In the workflow it comes before the release is published
-// anywhere, because the updater holds a release it reads from GitHub to
-// checksums.txt.sig as well, so GitHub's copy has to carry it. The site's
-// other secrets are needed only after GitHub's copy is published, so a
-// missing one of those costs the site's copy and never GitHub's.
-//
-// A second, standby keypair (internal/selfupdate/releaseKeyStandby) is
-// trusted by every installed copy alongside the primary, but its private half
-// is never in FLOCKDECK_SIGNING_KEY, in Terraform, or in any other system:
-// `go run ./cmd/release -keygen -standby <file>` makes it, and the file goes
-// straight offline, with whoever holds it, and nowhere a build or a workflow
-// can reach. It exists for one emergency:
-//
-// If the primary key is ever lost or compromised:
-//
-//  1. Sign the release that fixes this with the standby, by putting its
-//     private half in FLOCKDECK_SIGNING_KEY for that run alone (never as the
-//     repository secret): every copy already installed still trusts it, since
-//     it was compiled in as releaseKeyStandby well before today.
-//  2. Make a new standby (-keygen -standby), and keep its file offline as
-//     before; the one just used is spent.
-//  3. Rotate: cut a release that carries the new pair, the compromised
-//     primary's replacement in releaseKey and the new standby's public half in
-//     releaseKeyStandby, signed with the standby key from step 1.
-//  4. Revoke the old primary: once the rotated release has shipped, take its
-//     public half out of releaseKey (back to the placeholder, or the new
-//     key). This only stops the old key being trusted by a copy that updates
-//     past the rotated release; one that never updates again goes on trusting
-//     whatever it already held, compromised key included.
+// Releases are signed with Ed25519. The public keys are compiled into
+// internal/selfupdate; a standby key, kept offline, can sign if the primary is
+// lost. See ide/docs/releasing.md.
 
 // signingKeyEnv holds the signing key: the PKCS#8 PEM Terraform writes there,
 // or the base64 seed -keygen writes to its file.
@@ -102,7 +66,7 @@ func runKeygen(path string, standby bool, stdout, stderr io.Writer) error {
 	if standby {
 		fmt.Fprintf(stderr, "release: the private key is in %s, %s. Keep this file\n", path, keyAccess)
 		fmt.Fprintf(stderr, "release: offline only: never store it as a repository secret or in Terraform, since\n")
-		fmt.Fprintf(stderr, "release: that is exactly what the standby guards against losing. Copy it somewhere\n")
+		fmt.Fprintf(stderr, "release: it is the spare for when the stored key is lost or leaked. Copy it somewhere\n")
 		fmt.Fprintf(stderr, "release: offline, then delete the file from this machine.\n")
 		fmt.Fprintf(stderr, "release: the public key, printed above, goes in releaseKeyStandby in internal/selfupdate/releasekey.go.\n")
 		return nil
@@ -197,8 +161,15 @@ func runSign(s signing) error {
 	files = append(files,
 		manifestFile(s, "checksums.txt", sums),
 		manifestFile(s, "checksums.txt.sig", sumsSig))
+	return writeManifest(s, key, pub, files, sumsSig)
+}
 
+// writeManifest writes what the old app's update path reads: the signed
+// manifest and latest.json, with checksums.txt.sig. All of it is checked as the
+// updater would check it before any of it is written.
+func writeManifest(s signing, key ed25519.PrivateKey, pub ed25519.PublicKey, files []selfupdate.ManifestFile, sumsSig []byte) error {
 	var notes []byte
+	var err error
 	if s.notes != "" {
 		if notes, err = os.ReadFile(s.notes); err != nil {
 			return err

@@ -1,6 +1,6 @@
 # Remote channel specification
 
-Version 3, 5 December 2026, amended after the G1 reviews. The first did not pass version 1. This covers remote access to a Flockdeck host: the encrypted channel, pairing, revocation and the relay API the channel runs over. None of it is built. Gate G1 (a separate security review) must pass this before `internal/secure`, `internal/trust`, `internal/tunnel` or the relay work starts.
+This specifies remote access to a Flockdeck host: the encrypted channel, pairing, revocation and the relay API.
 
 "Must" marks a requirement that a test has to cover. Sizes are in bytes.
 
@@ -14,7 +14,7 @@ Version 3, 5 December 2026, amended after the G1 reviews. The first did not pass
 | Web host | Static hosting for the browser client, separate from the relay and with separate credentials | Delivering the code the browser runs |
 | Shell user | Someone with a shell on the host as the host's user | Pairing, verifying, roles, revoking |
 
-A verified device with the Owner role is the owner. It may pair, verify and raise roles remotely, after a fresh re-confirmation (6.4). This was the user's decision of 4 December and replaces the 3 December rule that self-grants stay at the machine.
+A verified device with the Owner role is the owner. It may pair, verify and raise roles remotely, after a fresh re-confirmation (6.4).
 
 The device is the TLS client and the host is the TLS server. TLS runs end to end between them. The relay holds no channel keys.
 
@@ -55,15 +55,15 @@ Whoever serves the web client can change it, and a changed client can do anythin
 
 The safety code does not protect against hostile delivered code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the user the safety code of those keys, which matches what the host shows.
 
-Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes. Any text that says traffic is sealed must carry both sentences:
+Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes. Any text that says traffic is encrypted must carry both sentences:
 
-> Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.
+> Terminal, file and git traffic is encrypted end to end. This page's code comes from our web server, so whoever controls that server could change it.
 
 A native client that carries its own code closes this for the machine it runs on.
 
 ### AES-128
 
-Go does not let a program choose TLS 1.3 cipher suites. Two native Go ends with AES hardware negotiate `TLS_AES_128_GCM_SHA256` (spike P2). The decision of 5 December: that suite is allowed when both ends are native programs. The cost: against a quantum attacker the margin of a native-to-native session rests on AES-128 under Grover's algorithm, which is lower than the rest of the design.
+Go does not let a program choose TLS 1.3 cipher suites. Two native Go ends with AES hardware negotiate `TLS_AES_128_GCM_SHA256`. That suite is allowed when both ends are native programs. The cost: against a quantum attacker the margin of a native-to-native session rests on AES-128 under Grover's algorithm, which is lower than the rest of the design.
 
 Browsers accept `TLS_CHACHA20_POLY1305_SHA256` only. Go's AES in WebAssembly is the table-based `aes_generic.go`, whose timing depends on the key.
 
@@ -72,7 +72,7 @@ Browsers accept `TLS_CHACHA20_POLY1305_SHA256` only. Go's AES in WebAssembly is 
 - A compromised host, device operating system or browser.
 - Hiding who talks to whom, or when. Records are padded to 1 024 bytes (4.3), which hides small sizes but not timing or volume.
 - Availability against the relay.
-- Constant-time behaviour in WebAssembly. Go does not promise it there. The G1 reviewer is asked to judge the exposure to timing from other pages or processes on the device.
+- Constant-time behaviour in WebAssembly. Go does not promise it there. How exposed this is to timing from other pages or processes on the device has not been settled.
 - Push notifications, which cannot be post-quantum. They have no content at all (8.8). The push service and the relay learn when a device was notified.
 - Independent assurance. The reviews are internal.
 
@@ -131,7 +131,7 @@ Both ends must close the connection unless all of these hold:
 
 Go calls `VerifyConnection` before it has checked the peer's `CertificateVerify`, on the server (`handshake_server_tls13.go`) and on the client (`handshake_client_tls13.go`). At that point the peer has shown a certificate and has not proved it holds the key, and certificates are not secret. So `VerifyConnection` may only return an error. It must not record a device as seen, add it to any list, pin anything, reset a limit or log a success. State is touched only after the handshake has completed and the Ed25519 binding (4.4) has verified. A refusal logged earlier names the key as claimed.
 
-The WebAssembly build enforces rule 3 itself and does not depend on the host. Until the first native client (milestone 5) the host does not record a device's kind and accepts any of the three suites; that record, and the host refusing AES from a browser, are decided then.
+The WebAssembly build enforces rule 3 itself and does not depend on the host. There is no native client yet, so the host does not record a device's kind and accepts any of the three suites. Whether to record it, and to refuse AES from a browser, is decided with the first native client.
 
 The device checks the host certificate before it sends its own, so a wrong host learns nothing about the device. In TLS 1.3 the device's handshake finishes before the host has checked the device. The device must not treat the connection as accepted until it has the host's binding and status messages.
 
@@ -186,7 +186,7 @@ After the binding, on `flockdeck/1`, the host sends one of:
 | `{"status":"ready","role":"owner"\|"watch"}` | API frames may follow in both directions |
 | `{"status":"pending"}` | Paired, not yet verified. The host closes |
 
-The host must neither send an API frame nor act on one before it has verified the device binding and sent `ready`. Verified state and role are read from the device list at admission, under the lock that revoke takes (6.2), never from anything noted during the handshake. From there the protocol is `ide/proto`, starting with `hello`. The role is attached to the connection by the host from its device list and checked on every method. In 1b grant methods are refused on a tunnel connection; from milestone 2 they are served there and need the re-confirmation in 6.4 (see 6.4).
+The host must neither send an API frame nor act on one before it has verified the device binding and sent `ready`. Verified state and role are read from the device list at admission, under the lock that revoke takes (6.2), never from anything noted during the handshake. From there the protocol is `ide/proto`, starting with `hello`. The role is attached to the connection by the host from its device list and checked on every method. Grant methods are served on a tunnel connection and need the re-confirmation in 6.4.
 
 ### 4.6 Limits before a device is accepted
 
@@ -250,10 +250,10 @@ A Watch device can read terminal output, including replayed scrollback, so neith
 3. The host accepts any ML-DSA-87 device certificate on this ALPN, and only while a link is open. Rules 1 to 5 of 4.2 apply. The device cannot check the host key yet.
 4. Binding (4.4), both messages carrying the Ed25519 public key.
 5. The device computes the fingerprint from the host's certificate key and Ed25519 key and compares it with the one in the link. If they differ it stops: "This is not the machine you paired with". The secret has not been sent.
-6. The device sends `{"pair":{"secret":"…","name":"…","passkey":{"id":"…","publicKey":"…"}}}`. `passkey` is a WebAuthn credential for the client origin and relying party id (section 1), made with user verification required. A 1b client enrols one at pairing whenever the browser can, although grants only arrive in milestone 2, because a passkey cannot be added later (6.4). The field may be absent; a device paired without one cannot grant.
+6. The device sends `{"pair":{"secret":"…","name":"…","passkey":{"id":"…","publicKey":"…"}}}`. `passkey` is a WebAuthn credential for the client origin and relying party id (section 1), made with user verification required. A client enrols one at pairing whenever the browser can, because a passkey cannot be added later (6.4). The field may be absent; a device paired without one cannot grant.
 7. The host compares the secret in constant time. In one step under one lock it checks that the link is open and unexpired and marks it used, so two connections with the right secret cannot both succeed. It then stores the device as unverified with its public keys, passkey, `addedAt` and `expiresAt`, registers a relay route (8.4), and replies `{"pending":{"routeId":"…","routeToken":"…","machine":"build-01","expiresAt":"…"}}`. The device sanitises `machine` as in 5.4 before it shows, stores or compares it. A wrong secret closes the connection, and five wrong secrets cancel the link.
 8. The device computes the safety code (5.3) from its own keys and the host keys it has just checked, never from a value the host sends, and shows it with "It matches" and "It does not match". Neither button is the default and Enter does not choose one.
-9. The owner compares the code and answers, at the shell (5.4) or, from milestone 2, on an Owner device (6.4).
+9. The owner compares the code and answers, at the shell (5.4) or on an Owner device (6.4).
 10. The host sends `{"verified":{"role":"watch"}}` or `{"refused":{}}` on the pairing connection and closes it. If that connection has dropped, the device learns the same by connecting on `flockdeck/1`.
 11. The device uses the connection for work only when the user has chosen "It matches" and the host has verified it. It then connects on `flockdeck/1`.
 
@@ -295,7 +295,7 @@ The default is no. Anything but `y` refuses the device, removes it and writes an
 - `verify` refuses to run when its input is not a terminal, and takes no flag that answers for the user.
 - `pair`, `verify` and `role` refuse to run when `CLAUDECODE` or `CLAUDE_CODE_ENTRYPOINT` is set (6.5).
 
-A verified device starts as Watch. `flockdeck remote role "Work laptop" owner` raises it, or from milestone 2 an Owner device does (6.4).
+A verified device starts as Watch. `flockdeck remote role "Work laptop" owner` raises it, or an Owner device does (6.4).
 
 The device name is chosen by the other side, so it is hostile input. The host removes control, format and bidirectional characters and trims it to 64 characters before it is stored, printed or logged, and gives a duplicate a numbered suffix. The machine name the host sends is hostile input to a client in the same way: the client removes the same characters and applies the same limit.
 
@@ -310,12 +310,12 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 | b-link title | "Pair with build-01" and "Name this device" |
 | b-link code | "Safety code. Check it matches the one on build-01." |
 | b-link buttons | "It matches", "It does not match" |
-| b-link waiting | "Waiting to be verified for build-01. Run flockdeck remote verify there." From milestone 2, add "Or approve from an Owner device." |
+| b-link waiting | "Waiting to be verified for build-01. Run flockdeck remote verify there." Followed by "Or approve from an Owner device." |
 | b-link failed | "Pairing failed. The link expired or the machine refused this device. Run flockdeck remote pair on build-01 for a new link." |
 | Mismatch after yes | "build-01 may already trust a device with these codes. On build-01, run flockdeck remote revoke and choose Work laptop." |
 | Same name, new identity | "You already have a machine called build-01 with a different identity. This is a different machine, or someone pretending to be yours." |
 | Changed host key | "This is not the machine you paired with. The identity key of build-01 changed. Nothing was sent." |
-| h-pair | "Open on your phone or laptop. Works once, 10 minutes." |
+| h-pair | "Open this link on your phone or laptop. It works once and expires in 10 minutes." |
 | h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" |
 
 The link in the mockup (`/pair#8K2M-QH7D`) is a sample and is too short to carry a secret and a SHA-384 fingerprint. The real link is the one in 5.1.
@@ -364,7 +364,7 @@ The host's identity does not rotate in version 1. Replacing it means deleting `i
 
 ### 6.4 Grants from an Owner device
 
-From milestone 2 an Owner device may call these over the tunnel:
+An Owner device may call these over the tunnel:
 
 | Method | Does |
 |---|---|
@@ -373,8 +373,6 @@ From milestone 2 an Owner device may call these over the tunnel:
 | `devices.setRole` | Changes a role |
 
 Making a link, verifying and raising a role need a fresh re-confirmation each time. Refusing, lowering a role and revoking do not. Lowering an Owner's role cancels its open link and pending device (6.3).
-
-In 1b the tunnel refused these three. Milestone 2 serves them over the tunnel with the steps below.
 
 | Method | Params | Needs proof |
 |---|---|---|
@@ -400,7 +398,7 @@ Before it verifies a device, an Owner client shows the pending device's 40 digit
 4. The device signs `grant` with both identity keys and sends the method with the nonce, the assertion and both signatures.
 5. The host verifies the type (`webauthn.get`), challenge, origin, relying party hash, user present and user verified flags and the passkey signature (ES256), then both identity signatures. It then takes the revoke lock, reads the caller's role again and applies the grant in the same hold, so a revoke or role change lands wholly before or wholly after it. Any failure refuses the call, uses up the nonce and writes an audit line.
 
-A passkey is enrolled only at pairing (5.2 step 6), by 1b clients too. A connected device cannot add or replace one. The passkey signature is classical; it shows that a person was there, and the identity signatures and the channel carry the post-quantum protection. A local connection (loopback with the host token) needs no re-confirmation.
+A passkey is enrolled only at pairing (5.2 step 6). A connected device cannot add or replace one. The passkey signature is classical; it shows that a person was there, and the identity signatures and the channel carry the post-quantum protection. A local connection (loopback with the host token) needs no re-confirmation.
 
 ### 6.5 Notices and speed bumps
 
@@ -489,7 +487,7 @@ The relay limits, per source address (and per IPv6 network) and per host: rendez
 
 ### 8.7 The browser client's hosting
 
-The client is static files on its own hosting, with its own credentials and deployment, and is not served by the relay (build plan, "The weak point: delivered code"). Its origin is used for nothing else, makes no third-party requests, serves `.wasm` as `application/wasm`, and sends at least:
+The client is static files on its own hosting, with its own credentials and deployment, and is not served by the relay, so that the relay cannot change the code a browser runs. Its origin is used for nothing else, makes no third-party requests, serves `.wasm` as `application/wasm`, and sends at least:
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
@@ -531,7 +529,7 @@ The endpoint is a capability held by the device, the host and, for the length of
 
 ## 9. Tests this requires
 
-Channel (task R2), each refusal with its own test:
+Channel, each refusal with its own test:
 
 - TLS 1.2; another group; each AES suite in the WebAssembly client.
 - Empty ALPN, at each end; an unknown ALPN.
@@ -544,7 +542,7 @@ Channel (task R2), each refusal with its own test:
 - Native against native and native against WebAssembly succeed.
 - Fuzzing of the record and frame parsers for a fixed short time.
 
-Pairing and trust (task R4):
+Pairing and trust:
 
 - Expired, reused and wrong secret; five wrong secrets; two connections with the right secret at once; fingerprint mismatch (secret not sent).
 - A new link removes older pending devices; a pending device times out, also across a restart.
@@ -558,7 +556,7 @@ Pairing and trust (task R4):
 - A Watch device cannot type into or resize a terminal, write files, commit or run any other writing method, or call any `devices` method except `devices.list`.
 - A hostile machine name is sanitised by the client; audit causes are reason codes only.
 
-Tunnel (task R5):
+Tunnel:
 
 - No API frame is sent or accepted outside the end-to-end TLS.
 - After a host restart it reconnects and sends its full route set; backoff as in 8.2.
@@ -569,29 +567,22 @@ Tunnel (task R5):
 - A revoke drops the device's live connection.
 - The client origin and relying party id are unchanged by anything the relay sends.
 
-Grants (milestone 2): no re-confirmation; nonce reused, expired, from another connection or for another target; user verified flag unset; wrong origin; either identity signature wrong; a Watch or just-revoked caller; a device with no passkey; a revoke racing the grant; success over a tunnel. The client cannot start the passkey prompt with "The codes match" unticked.
+Grants: no re-confirmation; nonce reused, expired, from another connection or for another target; user verified flag unset; wrong origin; either identity signature wrong; a Watch or just-revoked caller; a device with no passkey; a revoke racing the grant; success over a tunnel. The client cannot start the passkey prompt with "The codes match" unticked.
 
-Client (task R6): a link does not replace a stored pin; the same-name warning; the Ed25519 key is not extractable; the route token is stored only encrypted; an ALPN refusal deletes nothing; a passkey is enrolled at pairing; "It does not match" after `verified` shows the revoke instruction.
+Client: a link does not replace a stored pin; the same-name warning; the Ed25519 key is not extractable; the route token is stored only encrypted; an ALPN refusal deletes nothing; a passkey is enrolled at pairing; "It does not match" after `verified` shows the revoke instruction.
 
 A test vector for the fingerprint, the safety code, the binding message and the grant message is checked by both the native and WebAssembly builds.
 
-Push (task H5): the relay is given an endpoint and nothing else; the post it makes is empty; a revoke removes the subscription from `devices.json`; a gone subscription is dropped; the service worker has no fetch handler or cache and shows the fixed text.
+Push: the relay is given an endpoint and nothing else; the post it makes is empty; a revoke removes the subscription from `devices.json`; a gone subscription is dropped; the service worker has no fetch handler or cache and shows the fixed text.
 
-Relay and hosting (task R3): the end-to-end test inspects the bytes the relay saw and finds no plaintext; each limit in 8.6; a replaced route set closes streams; a wrong `Origin` is refused; the client's response headers are those in 8.7.
+Relay and hosting: the end-to-end test inspects the bytes the relay saw and finds no plaintext; each limit in 8.6; a replaced route set closes streams; a wrong `Origin` is refused; the client's response headers are those in 8.7.
 
-## 10. Known from spike P2, and not
+## 10. Tested and not tested
 
 Passed on one Windows PC over loopback with Go 1.27.0: TLS 1.3 with `SecP384r1MLKEM1024`, mutual ML-DSA-87 certificates and Ed25519 signatures over the exporter and certificate hashes, in Chrome 157, Edge 158, Playwright's Firefox 155 and Playwright's WebKit 26.6. The module is 9.6 MB raw and 1.9 MB with Brotli. A handshake is about 28 KB.
 
-Not tested: a non-extractable Ed25519 key kept in IndexedDB and used for the binding, WebAuthn, the padded framing, real Safari or Firefox, any phone, a real network or relay, background and resume, browser key storage, long transfers, Linux hosts.
+There is no record that these have been tested: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
 
-## 11. Settled at the first G1 review, and left to judge
+## 11. Open question
 
-Settled: the client is on separate static hosting (8.7); AES-128 is allowed native to native, and the host's record of a device's kind waits for milestone 5; browser key storage is acceptable with the non-extractable Ed25519 key and ChaCha20-Poly1305 only.
-
-Still for review:
-
-1. Constant-time behaviour of ML-DSA and ML-KEM in WebAssembly.
-2. The re-confirmation and grant message in 6.4, given the limits in 6.5.
-3. Fresh keys are met by replacing the connection and re-attaching terminals; interrupted file transfers restart instead of resuming.
-4. Milestone 2: whether a push-only service worker is acceptable (8.7).
+Constant-time behaviour of ML-DSA and ML-KEM in WebAssembly (section 2).

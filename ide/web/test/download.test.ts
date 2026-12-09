@@ -8,7 +8,7 @@ test("a download is the file's bytes", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.txt": "hello" });
   const t = createClient(host.connect);
-  await new Promise((r) => setTimeout(r, 30));
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
   const bytes = await download(t, { projectId: p.id, checkout: "", path: "a.txt" });
   assert.equal(new TextDecoder().decode(bytes), "hello");
   t.close();

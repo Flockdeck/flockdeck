@@ -16,22 +16,13 @@ export function TreeRow(p: { depth: number; selected?: boolean; expanded?: boole
   );
 }
 
-/** A list row: a bold title and up to two muted lines. */
-export function ListRow(p: { title: string; lines?: string[]; selected?: boolean; onClick?: () => void }) {
+/** Something that went wrong, said where it happened. */
+export function ErrorText(p: { as?: "div" | "span" | "p"; children: ComponentChildren }) {
+  const As = p.as ?? "div";
   return (
-    <button
-      type="button"
-      class={"row list-row" + (p.selected ? " is-selected" : "")}
-      aria-current={p.selected ? "true" : undefined}
-      onClick={p.onClick}
-    >
-      <span class="list-title">{p.title}</span>
-      {p.lines?.map((line, i) => (
-        <span key={i} class="list-line">
-          {line}
-        </span>
-      ))}
-    </button>
+    <As class="field-error" role="alert">
+      {p.children}
+    </As>
   );
 }
 

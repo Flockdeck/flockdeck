@@ -1,5 +1,7 @@
 // What the audit log page says about a line of the log.
 import type { AuditEntry, Device } from "../../../proto/ts/proto.ts";
+import { versionName } from "../app/text.ts";
+import { clock, day } from "../app/time.ts";
 
 export const actions = [
   { value: "", label: "All events" },
@@ -11,8 +13,8 @@ export const actions = [
   { value: "connect", label: "Connections" },
   { value: "refused", label: "Refused" },
   { value: "expire", label: "Expiry" },
-  { value: "enable", label: "Remote turned on" },
-  { value: "disable", label: "Remote turned off" },
+  { value: "enable", label: "Remote access turned on" },
+  { value: "disable", label: "Remote access turned off" },
   { value: "merge", label: "Merges" },
   { value: "restart", label: "Restarts" },
 ];
@@ -28,12 +30,12 @@ export function whatText(e: AuditEntry): string {
     connect: `${t} connected`,
     refused: `Refused: ${t}`,
     expire: `${t} expired`,
-    enable: "Turned Remote on",
-    disable: "Turned Remote off",
-    "remote on": `Turned Remote on (${t})`,
-    "remote off": "Turned Remote off",
+    enable: "Turned remote access on",
+    disable: "Turned remote access off",
+    "remote on": `Turned remote access on (${t})`,
+    "remote off": "Turned remote access off",
     "email pairing": `Set pairing by email to ${t === "link+code" ? "a link and a code" : t === "link" ? "a link" : "off"}`,
-    update: `Updated Flockdeck to ${t.replace("ide-v", "")}`,
+    update: `Updated Flockdeck to ${versionName(t)}`,
     restart: "Restarted Flockdeck",
     quit: "Quit Flockdeck",
     merge: t.replace(/^([0-9a-f]{7})[0-9a-f]* into (.*)$/, "Merged commit $1 into $2"),
@@ -54,8 +56,8 @@ export function whenText(iso: string, now = new Date()): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return iso;
   return at.toDateString() === now.toDateString()
-    ? at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : at.toLocaleDateString([], { day: "numeric", month: "short" });
+    ? clock(at)
+    : day(at);
 }
 
 export function matches(e: AuditEntry, who: string, filter: string): boolean {

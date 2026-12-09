@@ -54,6 +54,17 @@ func tree(pid int, kids map[int][]int, read func(int) (procMetric, bool)) map[in
 	return out
 }
 
+// children maps each running process to the processes it started.
+func children() map[int][]int {
+	kids := map[int][]int{}
+	for pid, parent := range proctree.Parents() {
+		if parent > 0 && parent != pid {
+			kids[parent] = append(kids[parent], pid)
+		}
+	}
+	return kids
+}
+
 // Stats is what each running session's process tree is using.
 func (m *Manager) Stats() proto.SessionStatsList {
 	running := map[string]int{}
@@ -69,12 +80,7 @@ func (m *Manager) Stats() proto.SessionStatsList {
 	if since < minSample && m.stats.last != nil {
 		return proto.SessionStatsList{Stats: m.stats.last}
 	}
-	kids := map[int][]int{}
-	for pid, parent := range proctree.Parents() {
-		if parent > 0 && parent != pid {
-			kids[parent] = append(kids[parent], pid)
-		}
-	}
+	kids := children()
 	seen := map[int]procMetric{}
 	list := []proto.SessionStats{}
 	for id, pid := range running {

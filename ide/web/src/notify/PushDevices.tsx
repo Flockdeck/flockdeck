@@ -1,4 +1,4 @@
-// "Push to devices" of set-notify: this device's switch, and what each
+// "Push to devices": this device's switch, and what each
 // subscribed device is told about.
 import { useEffect, useState } from "preact/hooks";
 import type { PushKinds, PushStatus } from "../../../proto/ts/proto.ts";
@@ -47,7 +47,7 @@ export function PushDevices() {
         await app.transport.call("push.unsubscribe", {});
         return unsubscribe(browser, app.machine, localStorage);
       }
-      if ((await app.notifier.ask()) !== "granted") throw new Error("Allow notifications in the browser.");
+      if ((await app.notifier.ask()) !== "granted") throw new Error("Notifications are blocked. Allow them in your browser settings.");
       const endpoint = await subscribe(browser, status.key, app.machine, localStorage);
       await app.transport.call("push.subscribe", { endpoint, kinds: defaults });
     });
@@ -58,8 +58,8 @@ export function PushDevices() {
       {status.self && (
         <Switch label="Push to this device" checked={mine} saving={busy} disabled={!mine && (!status.key || !browser)} onChange={(v) => void here(v)} />
       )}
-      {status.self && !browser && <p class="muted">This browser cannot take push notifications.</p>}
-      {!status.key && <p class="muted">Push needs remote access, and a relay that sends it.</p>}
+      {status.self && !browser && <p class="muted">This browser does not support push notifications.</p>}
+      {!status.key && <p class="muted">Push needs remote access and a relay that supports it.</p>}
       {status.devices.length > 0 && (
         <table class="push-devices">
           <thead>

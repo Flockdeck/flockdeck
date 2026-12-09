@@ -1,5 +1,4 @@
-// The editor tab of a file (d-editor, s-error, x-file-errors) and its compare
-// view (x-compare).
+// The editor tab of a file and its compare view.
 import { useEffect, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";
@@ -15,6 +14,7 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
+import { MaxFileSize } from "../../../proto/ts/proto.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -35,7 +35,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   const app = useApp();
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
-  const disabledReason = app.readOnly ? "Not available while read only" : undefined;
+  const disabledReason = app.whyReadOnly;
   return (
     <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
@@ -48,7 +48,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
         </Button>
       )}
       {why && (
-        <Button small onClick={() => void copy(p.buffer.text)}>
+        <Button small onClick={() => void copy(p.buffer.text).then((ok) => app.say(ok ? "Your text was copied" : "Your text could not be copied. Select it in the editor and copy it before you discard it"))}>
           Copy my text
         </Button>
       )}
@@ -57,10 +57,10 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
         disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
         onClick={() => void app.buffers.keepMine(p.tabKey)}
       >
-        Keep mine
+        Keep yours
       </Button>
       <Button small onClick={() => app.buffers.takeTheirs(p.tabKey)}>
-        {gone ? "Discard my text" : "Take theirs"}
+        {gone ? "Discard my text" : "Use disk version"}
       </Button>
     </Banner>
   );
@@ -77,8 +77,7 @@ function Crumbs(p: { path: string; symbol?: string }) {
 }
 
 /** What the editor of one file asks the language server, and what happens then. */
-export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
-  const say = (text: string) => app.store.set({ toast: { title: "Flockdeck", text } });
+function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
   return {
     async hover(at) {
       // A server that is absent or still starting has no hover, and says nothing.
@@ -92,8 +91,8 @@ export function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     definition(at) {
       void app.attempt(async () => {
         const [to] = (await app.lsp.definition(ref, at)).locations;
-        if (!to) return say("No definition found");
-        if (to.external) return say(`The definition is outside the project: ${to.path}`);
+        if (!to) return app.say("No definition found");
+        if (to.external) return app.say(`The definition is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
       });
     },
@@ -144,7 +143,7 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   return (
     <Button
       small
-      disabledReason={app.readOnly ? "Not available while read only" : undefined}
+      disabledReason={app.whyReadOnly}
       onClick={() => void app.attempt(async () => saveToBrowser(baseOf(tab.path), await download(app.transport, app.fileRef(tab))))}
     >
       Download
@@ -175,7 +174,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
     body = (
       <div class="centre">
         <b>Too large to edit</b>
-        <span class="muted">The limit is 5 MB.</span>
+        <span class="muted">The limit is {MaxFileSize >> 20} MB.</span>
         <DownloadFile tab={tab} />
       </div>
     );

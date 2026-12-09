@@ -1,11 +1,11 @@
-// d-projects and s-empty: open a folder, switch, rename and close.
+// Open a folder, switch, rename and close.
 import { useState } from "preact/hooks";
 import { Button, Input } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 
-export function OpenFolder(p: { label: string }) {
+function OpenFolder(p: { label: string }) {
   const app = useApp();
   const [path, setPath] = useState("");
   const [error, setError] = useState<string>();
@@ -20,9 +20,9 @@ export function OpenFolder(p: { label: string }) {
   return (
     <form class="open-folder" onSubmit={submit}>
       <Input label={p.label} value={path} onInput={setPath} error={error} disabled={app.readOnly} />
-      <button type="submit" class="btn btn-primary" disabled={busy || app.readOnly}>
-        {busy ? "Opening..." : "Open"}
-      </button>
+      <Button submit variant="primary" disabled={app.readOnly} busyLabel={busy ? "Opening..." : undefined}>
+        Open
+      </Button>
     </form>
   );
 }
@@ -96,7 +96,7 @@ export function FirstOpen() {
   return (
     <div class="centre first-open">
       <h1>Open a project</h1>
-      <p class="muted">Choose a folder.</p>
+      <p class="muted">Enter a folder path.</p>
       <OpenFolder label="Folder path" />
       <Button variant="link" onClick={() => void app.signIn()}>
         Sign in to Claude

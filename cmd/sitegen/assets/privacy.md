@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 23 October 2026*
+*Last updated: 9 December 2026*
 
 Flockdeck is made by Jim Wright, an individual based in the United Kingdom.
 This policy explains what personal data is involved when you use the
@@ -188,6 +188,31 @@ Flockdeck also starts programs you choose, such as Claude Code, Codex or
 Gemini CLI, and opens its window in a browser already installed on your
 computer. Those programs make their own connections under their own terms and
 privacy policies. Flockdeck does not control them.
+
+## Flockdeck 1.0
+
+Version 1.0 replaces the desktop app described above. It runs a host on your
+computer, which you use from its window or a browser. It keeps what it needs
+in a folder of its own, `flockdeck-ide`, in your configuration folder:
+
+- the projects you have opened, your settings and roles, and any API keys you
+  give it;
+- its list of Claude Code sessions, pictures you attach to a prompt, the
+  answers helpers return, the results of checks, usage figures and the host's
+  log;
+- a record of the running host, with its local address and the token that
+  address asks for;
+- the devices you have paired, their public keys, and a log of their activity;
+- updates it has downloaded and not yet installed;
+- if you turn on Flockdeck Remote, the relay's address, the token this computer
+  signs in to it with, and this computer's encryption keys.
+
+When it first starts, if the desktop app had Flockdeck Remote set up, version
+1.0 copies the relay's address and that token from the desktop app's folder
+into its own. You keep your relay account, plan and subscription without
+signing up again. It also reads the desktop app's list of recent projects and
+adds up to 10 of them. It changes and deletes nothing in the desktop app's
+folder.
 
 ## The relay (Flockdeck Remote)
 

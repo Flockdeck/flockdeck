@@ -4,10 +4,9 @@
 package files
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -55,16 +55,16 @@ func OpenProjects(dir string) (*Projects, error) {
 		return nil, err
 	}
 	if err := json.Unmarshal(b, &p.all); err != nil {
-		return nil, errors.New("config.json is damaged: " + err.Error())
+		return nil, fmt.Errorf("config.json is damaged: %w", err)
 	}
 	if raw, ok := p.all["projects"]; ok {
 		if err := json.Unmarshal(raw, &p.list); err != nil {
-			return nil, errors.New("config.json is damaged: " + err.Error())
+			return nil, fmt.Errorf("config.json is damaged: %w", err)
 		}
 	}
 	if raw, ok := p.all["closedProjects"]; ok {
 		if err := json.Unmarshal(raw, &p.closed); err != nil {
-			return nil, errors.New("config.json is damaged: " + err.Error())
+			return nil, fmt.Errorf("config.json is damaged: %w", err)
 		}
 	}
 	if p.list == nil {
@@ -188,12 +188,8 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 		}
 		return x, nil
 	}
-	var id [8]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return proto.Project{}, err
-	}
 	x := proto.Project{
-		ID: hex.EncodeToString(id[:]), Name: filepath.Base(root), Root: root,
+		ID: id.New(8), Name: filepath.Base(root), Root: root,
 		OpenedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	return x, p.save(append(slices.Clone(p.list), x))

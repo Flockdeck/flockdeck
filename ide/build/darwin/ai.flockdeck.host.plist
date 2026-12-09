@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Launch agent for the host. Unproven: it has not been run on a Mac.
+<!-- Launch agent for the host.
      Copy to ~/Library/LaunchAgents, change HOME_DIR to your home directory,
      put flockdeck in HOME_DIR/.local/bin, then
      launchctl load ~/Library/LaunchAgents/ai.flockdeck.host.plist -->

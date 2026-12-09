@@ -9,21 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+var git = gittest.Run
 
-func git(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
 func write(t *testing.T, dir, name, text string) {
 	t.Helper()
@@ -241,20 +234,14 @@ func TestFilesOutsideTheCommitStopAPass(t *testing.T) {
 		t.Fatal("an untracked file did not count")
 	}
 	commit(t, dir, "two")
-	git(t, dir, "update-index", "--assume-unchanged", "conftest.py")
-	write(t, dir, "conftest.py", "y")
-	if s, _ := r.Get(ctx, "p", dir); !s.Dirty {
-		t.Fatal("an assumed-unchanged file did not count")
-	}
-}
-
-func TestAFileGitIsToldToSkipStopsAPass(t *testing.T) {
-	dir := repo(t, two)
-	write(t, dir, "a.txt", "a")
-	commit(t, dir, "two")
-	git(t, dir, "update-index", "--skip-worktree", "a.txt")
-	write(t, dir, "a.txt", "changed")
-	if _, dirty, err := head(context.Background(), dir); err != nil || !dirty {
-		t.Fatal(dirty, err)
+	// Nor does telling git to look away from a file hide a change to it.
+	for _, flag := range []string{"--assume-unchanged", "--skip-worktree"} {
+		git(t, dir, "update-index", flag, "conftest.py")
+		write(t, dir, "conftest.py", flag)
+		if s, _ := r.Get(ctx, "p", dir); !s.Dirty {
+			t.Fatalf("a change to a file under %s did not count", flag)
+		}
+		git(t, dir, "update-index", "--no-"+flag[2:], "conftest.py")
+		write(t, dir, "conftest.py", "x")
 	}
 }

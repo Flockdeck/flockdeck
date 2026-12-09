@@ -3,7 +3,7 @@
 import { createStore, type Store } from "../../app/store.ts";
 
 export const tabs = ["sessions", "start", "review", "files", "more"] as const;
-export type PhoneTab = (typeof tabs)[number];
+type PhoneTab = (typeof tabs)[number];
 
 export const tabNames: Record<PhoneTab, string> = { sessions: "Sessions", start: "Start", review: "Review", files: "Files", more: "More" };
 

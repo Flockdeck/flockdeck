@@ -1,4 +1,4 @@
-// p-more: the devices, the notification settings, the update and the way out.
+// The devices, the notification settings, the update and the way out.
 import { useContext, useState } from "preact/hooks";
 import type { Device } from "../../../../proto/ts/proto.ts";
 import { useApp } from "../../app/ctx.ts";
@@ -11,8 +11,9 @@ import { NotificationSettings } from "../../notify/Notifications.tsx";
 import { StateDot } from "../../app/bits.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
 import "./more.css";
+import { day } from "../../app/time.ts";
 
-const seen = (at: string | undefined) => (at ? new Date(at).toLocaleDateString([], { day: "numeric", month: "short" }) : "never");
+const seen = (at: string | undefined) => (at ? day(new Date(at)) : "never");
 
 const describe = (d: Device, self: string | undefined) =>
   [d.id === self ? "this device" : "", d.pending ? "not verified" : d.role, d.pending ? "" : d.connected ? "now" : seen(d.lastSeen)]
@@ -74,7 +75,7 @@ export function More(p: { onFullIde: () => void }) {
         <StateDot state="idle" />
         <span class="phone-row-text">
           <b>Open the full IDE</b>
-          <span class="muted">not designed for narrow screens</span>
+          <span class="muted">made for wider screens</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>

@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -207,6 +206,3 @@ func excerpt(line []byte, at int) string {
 	}
 	return strings.ToValidUTF8(string(line[start:end]), "�")
 }
-
-// isCancel reports whether err is a search being stopped by its client.
-func isCancel(err error) bool { return errors.Is(err, context.Canceled) }

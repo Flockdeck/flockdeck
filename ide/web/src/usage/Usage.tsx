@@ -1,4 +1,4 @@
-// The usage chip and its popover (d-usage).
+// The usage chip and its popover.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Chip, Placeholder, Switch } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
@@ -65,7 +65,7 @@ function Popover({ close }: { close: () => void }) {
                   <td class="ellipsis">{s.name}</td>
                   <td>{context(u) || "-"}</td>
                   <td>{cost(u) || "-"}</td>
-                  <td>{p?.cpuPercent === undefined ? "-" : `${p.cpuPercent}%`}</td>
+                  <td>{p?.cpuPercent === undefined ? "-" : `${Math.round(p.cpuPercent)}%`}</td>
                   <td>{p ? `${Math.round(p.memory / (1 << 20))} MB` : "-"}</td>
                 </tr>
               );

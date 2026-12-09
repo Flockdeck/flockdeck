@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
@@ -11,21 +10,15 @@ import (
 )
 
 func openBrowser(url string) error {
-	root := os.Getenv("SystemRoot")
-	if root == "" {
-		root = `C:\Windows`
-	}
-	cmd := exec.Command(filepath.Join(root, "System32", "rundll32.exe"), "url.dll,FileProtocolHandler", url)
+	cmd := exec.Command(filepath.Join(sysproc.SystemRoot(), "System32", "rundll32.exe"), "url.dll,FileProtocolHandler", url)
 	sysproc.NoWindow(cmd)
 	return cmd.Run()
 }
 
 // dropOwnConsole closes the console window when this process is the only one
 // using it, which is what a double-clicked shortcut or the old app's relaunch
-// gives. Started from a terminal the console is shared and stays. The window
-// can show for a moment before this runs: the program is a console program
-// so that serve and the commands print, and a program of the other kind
-// would need a console twin for every command.
+// gives. Started from a terminal the console is shared and stays. It can show
+// for a moment first, because serve and the commands need a console program.
 func dropOwnConsole() {
 	k := syscall.NewLazyDLL("kernel32.dll")
 	var pids [2]uint32

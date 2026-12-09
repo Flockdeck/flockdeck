@@ -1,16 +1,17 @@
-// Resolve a merge conflict (d-conflict): each side of one block, and the file
+// Resolve a merge conflict: each side of one block, and the file
 // itself, editable, below.
 import { useEffect, useState } from "preact/hooks";
 import type { ConflictFile } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/CodeEditor.tsx";
 import { fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, keep } from "./model.ts";
 import "./conflict.css";
+import { baseOf } from "../files/ops.ts";
 
 export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
   const app = useApp();
@@ -22,14 +23,16 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const [at, setAt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const params = { projectId: projectId!, checkout: tab.checkout };
 
+  const askConflicts = useLatest();
   useEffect(() => {
     if (conn.status !== "connected") return;
+    const wanted = askConflicts();
     app.transport.call("vcs.conflicts", params).then(
-      (r) => setFile(r.files.find((f) => f.path === tab.path) ?? "none"),
-      (e: Error) => setError(e.message),
+      (r) => wanted() && setFile(r.files.find((f) => f.path === tab.path) ?? "none"),
+      (e: Error) => wanted() && setError(e.message),
     );
     void app.buffers.open(ref);
     // Read again with git status: an aborted merge leaves nothing to resolve.
@@ -61,7 +64,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       dialog: {
         kind: "confirm",
         title: `Delete ${tab.path}?`,
-        text: "Resolves the conflict by removing the file from the merge, changes from both sides included.",
+        text: "Deletes the file, with changes from both sides, and resolves the conflict.",
         action: "Delete the file",
         busy: "Deleting...",
         danger: true,
@@ -92,7 +95,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
         <div class="centre">
           <b>{tab.path}</b>
           <span>
-            {!file.ours ? "You deleted this file and theirs changed it." : !file.theirs ? "Theirs deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
+            {!file.ours ? "You deleted this file and they changed it." : !file.theirs ? "They deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
           </span>
           <div class="actions">
             {file.ours && (
@@ -122,7 +125,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     <div class="file-tab">
       <Banner tone="error" title="Merge conflict">
         <span>
-          {tab.path.split("/").pop()} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}.` : " No markers are left."}
+          {baseOf(tab.path)} changed on both sides.{hunk ? ` ${n + 1} of ${found.length}.` : " No markers are left."}
         </span>
         {found.length > 1 && (
           <>

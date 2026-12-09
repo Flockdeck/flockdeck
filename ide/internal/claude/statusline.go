@@ -9,7 +9,6 @@ package claude
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -24,6 +23,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
@@ -163,8 +163,7 @@ func gitBash() string {
 
 // StatusLine is the receiver at StatusLinePath.
 func (m *Manager) StatusLine(w http.ResponseWriter, r *http.Request) {
-	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if r.Method != http.MethodPost || subtle.ConstantTimeCompare([]byte(token), []byte(m.hookToken)) != 1 {
+	if r.Method != http.MethodPost || !api.HasBearer(r, m.hookToken) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -203,7 +202,7 @@ func RunStatusLine(ctx context.Context, args []string, stdin io.Reader, stdout, 
 		return 0
 	}
 	token := os.Getenv(envToken)
-	if validID(*id) && token != "" && (strings.HasPrefix(*endpoint, "http://127.0.0.1:") || strings.HasPrefix(*endpoint, "http://[::1]:")) {
+	if validID(*id) && token != "" && api.LoopbackEndpoint(*endpoint) {
 		post(ctx, *endpoint+"?session="+*id, token, os.Getenv(envLaunch), payload)
 	}
 	command, err := base64.RawURLEncoding.DecodeString(*then)

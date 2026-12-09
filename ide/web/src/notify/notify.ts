@@ -1,4 +1,5 @@
-// Notices that a session is waiting (set-notify). The settings are this
+import type { Storage } from "../app/storage.ts";
+// Notices that a session is waiting. The settings are this
 // client's own. A browser notification carries fixed text only: it can show on
 // a locked screen, so it names no project, command or session.
 export interface NotifySettings {
@@ -6,11 +7,6 @@ export interface NotifySettings {
   inApp: boolean;
   /** The browser's own notification. */
   browser: boolean;
-}
-
-interface Storage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
 }
 
 const key = "flockdeck.notify";

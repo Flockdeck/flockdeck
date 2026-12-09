@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
-import { Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
+import { Banner, Button, Dialog, Input, Placeholder, ErrorText } from "../controls/index.ts";
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
@@ -42,7 +42,7 @@ export function useDevices() {
   return { list, devices: list?.devices ?? [], error, after, owner, load, revoked };
 }
 
-export type Devs = ReturnType<typeof useDevices>;
+type Devs = ReturnType<typeof useDevices>;
 
 /** What the last revoke could not undo, and what else it offers to remove. */
 export function AfterRevoke({ devs, onRevoke }: { devs: Devs; onRevoke: (d: Device) => void }) {
@@ -83,9 +83,9 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
     setBusy(false);
   };
   const failed = error && (
-    <div class="field-error" role="alert">
+    <ErrorText>
       {error}
-    </div>
+    </ErrorText>
   );
 
   if (asked.kind === "link" || asked.kind === "owner" || asked.kind === "verify") {
@@ -141,7 +141,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
           </>
         }
       >
-        <div>It is disconnected and comes back able only to look.</div>
+        <div>It disconnects and reconnects as watch only.</div>
         {d.id === devs.list?.self && <div>This is the device you are using.</div>}
         {failed}
       </Dialog>
@@ -160,7 +160,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
         onCancel={cancel}
         actions={
           <>
-            <Button variant="primary" disabledReason={name ? undefined : "A name is needed"} busyLabel={busy ? "Renaming..." : undefined} onClick={save}>
+            <Button variant="primary" disabledReason={name ? undefined : "Enter a name"} busyLabel={busy ? "Renaming..." : undefined} onClick={save}>
               Rename
             </Button>
             <Button onClick={cancel}>Cancel</Button>
@@ -175,7 +175,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
   }
 
   return (
-    <Dialog key="code" title={`Safety code of ${deviceName(d)}`} onCancel={cancel} actions={<Button onClick={cancel}>Close</Button>}>
+    <Dialog key="code" title={`Safety code for ${deviceName(d)}`} onCancel={cancel} actions={<Button onClick={cancel}>Close</Button>}>
       <SafetyCode code={d.safetyCode} />
     </Dialog>
   );
@@ -217,7 +217,7 @@ export function Devices({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The Devices page of settings (set-devices): the same list, in the page. */
+/** The Devices page of settings: the same list, in the page. */
 export function DevicesPage() {
   const devs = useDevices();
   const [asked, setAsked] = useState<Asked>();
@@ -241,7 +241,7 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
           </Button>
         )}
         <span class="muted">
-          {owner ? "Shows a one-time link and QR code. " : ""}You can also run <code>flockdeck remote pair</code> on {app.machine}.
+          {owner ? "Shows a one-time link. " : ""}You can also run <code>flockdeck remote pair</code> on {app.machine}.
         </span>
       </div>
       {error && <Banner tone="error" title={error} />}
@@ -296,12 +296,12 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
           </tbody>
         </table>
       )}
-      {owner && devices.length > 0 && <Banner tone="warning" title="Raising a role or verifying asks you again" />}
+      {owner && devices.length > 0 && <p class="muted">Verifying a device or making it an owner asks you to confirm.</p>}
     </div>
   );
 }
 
-/** The notices of section 6.5, and the way to the list. */
+/** The notices of ide/docs/channel.md section 6.5, and the way to the list. */
 export function DevicesButton() {
   const app = useApp();
   const { conn } = useAppState();

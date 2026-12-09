@@ -1,13 +1,14 @@
 // The window: toolbar, stripe, tool window, editor groups, dock and status bar.
+import { Fragment } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
-import { isMac, useApp, useAppState } from "./ctx.ts";
+import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
 import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
-import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab } from "./layout.ts";
+import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab, isSmall } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
 import { useStore } from "./store.ts";
@@ -17,7 +18,6 @@ import { FileTree } from "../files/Tree.tsx";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
 import { LanguageStatus, ResultsDock } from "../editor/lsp/Results.tsx";
-import { forgetEditor } from "../editor/CodeEditor.tsx";
 import { FirstOpen, ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
 import { DevicesButton } from "../devices/Devices.tsx";
@@ -27,7 +27,7 @@ import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
-import { waiting } from "../sessions/model.ts";
+import { waiting, checkoutName } from "../sessions/model.ts";
 import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
@@ -39,16 +39,20 @@ import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 import { LogTab } from "../settings/Help.tsx";
 import { SettingsTab } from "../settings/Settings.tsx";
-import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+import { plural } from "./text.ts";
 
-/** The keys an action has now, as written on screen. */
-function useKeys() {
-  const { settings } = useAppState();
-  return (id: Shortcut) => comboLabel(bindingOf(id, settings.shortcuts), isMac());
-}
+// Sizes in px. The tool window's width until it is dragged,
+const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
+// and the smallest an editor group and the dock can be dragged to.
+const minGroup = 360;
+const minDock = 96;
+const maxDockShare = 0.6; // of the window's height
+// "Retry" stays disabled this long, in milliseconds.
+const retryHold = 3000;
 
 function useShortcuts() {
   const app = useApp();
+  useWindow(app);
   useEffect(() => {
     const twice = doubleShift();
     const mac = isMac();
@@ -82,17 +86,9 @@ function useShortcuts() {
       else if (action.tool === "team") app.showTeam();
       else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
     };
-    const onResize = () => app.resize(innerWidth);
-    const onLeave = (e: BeforeUnloadEvent) => {
-      if (app.buffers.dirty().length > 0) e.preventDefault();
-    };
     window.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", onResize);
-    window.addEventListener("beforeunload", onLeave);
     return () => {
       window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("beforeunload", onLeave);
     };
   }, []);
 }
@@ -107,11 +103,10 @@ function Toolbar() {
   const projectMenu: MenuItem[] = [
     ...projects.map((p) => {
       const n = (app.state.sessions ?? []).filter((s) => s.projectId === p.id && s.state !== "exited").length;
-      const hint = p.id === projectId ? "current" : n ? `${n} session${n === 1 ? "" : "s"}` : undefined;
+      const hint = p.id === projectId ? "current" : n ? plural(n, "session") : undefined;
       return { label: p.name, hint, run: () => app.switchProject(p.id) };
     }),
     { label: "Open folder...", run: () => app.open({ kind: "projects" }), separated: true },
-    { label: "All projects", run: () => app.open({ kind: "projects" }) },
     { label: "Team and roles...", run: () => app.open({ kind: "team" }) },
     { label: "Claude and API keys...", run: () => app.openSettings("claude") },
   ];
@@ -122,7 +117,7 @@ function Toolbar() {
           { label: "Worktrees...", run: () => app.open({ kind: "trees" }) },
           // Other checkouts are the ones sessions work in. It never runs git checkout.
           ...[...new Set((app.state.sessions ?? []).filter((s) => s.projectId === projectId && s.checkout && s.checkout !== project?.root).map((s) => s.checkout))].map(
-            (path) => ({ label: baseOf(path.replaceAll("\\", "/")), run: () => app.setCheckout(path) }),
+            (path) => ({ label: checkoutName({ checkout: path }), run: () => app.setCheckout(path) }),
           ),
         ]
       : [];
@@ -192,7 +187,7 @@ function ToolWindow() {
   const app = useApp();
   const { tool, toolWidth, width } = useAppState();
   const box = useRef<HTMLElement>(null);
-  const narrow = width === "narrow" || width === "phone";
+  const narrow = isSmall(width);
   useEffect(() => {
     if (!narrow || !tool) return;
     // Over the editor: focus moves in, a click outside closes it.
@@ -209,7 +204,7 @@ function ToolWindow() {
     };
   }, [narrow, tool]);
   if (!tool) return null;
-  const auto = width === "medium" ? 220 : tool === "changes" || tool === "review" ? 300 : tool === "sessions" ? 320 : 262;
+  const auto = width === "medium" ? toolWidths.medium : tool === "changes" || tool === "review" ? toolWidths.review : tool === "sessions" ? toolWidths.sessions : toolWidths.other;
   const px = toolWidth ?? auto;
   return (
     <aside class={narrow ? "tool is-over" : "tool"} style={{ width: `${px}px` }} ref={box}>
@@ -267,15 +262,15 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "conflict":
       return { title: baseOf(tab.path) + " conflict", conflict: true };
     case "team":
-      return { title: "Team graph" };
+      return { title: "Team" };
     case "review":
       return { title: reviewTitle(tab.checkout) };
     case "merge":
-      return { title: "Merge confirm" };
+      return { title: "Confirm merge" };
     case "settings":
       return { title: "Settings" };
     case "log":
-      return { title: "Error log" };
+      return { title: "Host log" };
   }
 }
 
@@ -365,7 +360,7 @@ function NoSessions() {
       <div class="actions">
         <Button
           variant="primary"
-          disabledReason={app.readOnly ? "Not available while read only" : undefined}
+          disabledReason={app.whyReadOnly}
           onClick={() => app.open({ kind: "newSession" })}
         >
           New session
@@ -385,18 +380,12 @@ function EditorArea() {
   const merged = groupsAllowed(width) === 1;
   const shown = merged ? oneGroup(layout) : layout;
 
-  // A closed file's undo history goes with it.
-  const open = useRef(new Set<string>());
-  const now = new Set(layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [fileKey(app.fileRef(t))] : [])));
-  for (const key of open.current) if (!now.has(key)) forgetEditor(key);
-  open.current = now;
-
   const drag = (i: number, delta: number) => {
     const total = area.current!.clientWidth;
     const sum = layout.ratios.reduce((a, b) => a + b, 0);
     const px = layout.ratios.map((r) => (r / sum) * total);
-    const d = Math.max(360 - px[i]!, Math.min(delta, px[i + 1]! - 360));
-    if (!Number.isFinite(d) || total < 360 * px.length) return;
+    const d = Math.max(minGroup - px[i]!, Math.min(delta, px[i + 1]! - minGroup));
+    if (!Number.isFinite(d) || total < minGroup * px.length) return;
     px[i]! += d;
     px[i + 1]! -= d;
     app.setLayout({ ...layout, ratios: px.map((x) => (x / total) * px.length) });
@@ -417,7 +406,7 @@ function EditorArea() {
   return (
     <main class="groups" ref={area}>
       {shown.groups.map((g, i) => (
-        <>
+        <Fragment key={i}>
           {i > 0 && (
             <Splitter
               axis="x"
@@ -450,7 +439,7 @@ function EditorArea() {
             )}
             <div class="group-body">{body(g)}</div>
           </section>
-        </>
+        </Fragment>
       ))}
     </main>
   );
@@ -463,7 +452,7 @@ function MergedTab({ tab, selected }: { tab: Tab; selected: boolean }) {
   return <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />;
 }
 
-/** s-offline: the host is not on the relay. Everything on it still works. */
+/** The host is not on the relay. Everything on it still works. */
 function Offline() {
   const app = useApp();
   const { relayDown } = useAppState();
@@ -472,7 +461,7 @@ function Offline() {
   if (relayDown === "refused") {
     return (
       <Banner tone="warning" title={`The relay refused ${app.machine}`}>
-        <span class="grow">Other devices cannot connect. Turn remote access off and on again in Settings, Remote, at that machine.</span>
+        <span class="grow">Other devices cannot connect. On that machine, open Settings, Remote and account, and turn remote access off and on.</span>
       </Banner>
     );
   }
@@ -480,14 +469,14 @@ function Offline() {
     setBusy(true);
     await app.attempt(() => app.transport.call("remote.retry", {}));
     // The host says nothing about the attempt unless it works.
-    setTimeout(() => setBusy(false), 3000);
+    setTimeout(() => setBusy(false), retryHold);
   };
   return (
     <Banner tone="warning" title={`${app.machine} cannot reach the relay`}>
-      <span class="grow">Files, editor, terminals and local git work here. Other devices cannot connect. Retrying.</span>
+      <span class="grow">Other devices cannot connect. Work on this machine is not affected. Retrying.</span>
       {!app.watchOnly && (
         <Button small busyLabel={busy ? "Retrying..." : undefined} onClick={() => void retry()}>
-          Retry now
+          Retry
         </Button>
       )}
     </Banner>
@@ -512,16 +501,15 @@ function StatusBar() {
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId)).length;
   const working = sessions.filter((s) => s.state === "working").length;
   const conflicts = typeof status === "object" ? status.changes.filter((c) => c.conflict).length : 0;
-  const small = width === "narrow" || width === "phone";
+  const small = isSmall(width);
   const wide = width === "wide" || width === "full";
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return (
     <footer class="statusbar">
       {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}
       {setup && <span>{setup}</span>}
       {offscreen && width !== "medium" && !small && (
         <button type="button" class="status-item is-offscreen ellipsis" onClick={() => app.openSession(offscreen.id)}>
-          Claude is waiting off screen: {offscreen.name}
+          {offscreen.name} is waiting
         </button>
       )}
       {queue.length > 0 && (
@@ -566,7 +554,7 @@ export function Shell() {
     return (
       <div class="centre full">
         <h1>Open the address Flockdeck printed</h1>
-        <p class="muted">This window is not allowed to connect. The address in the terminal that started Flockdeck has the key.</p>
+        <p class="muted">This window has no valid key. Open the address printed in the terminal that started Flockdeck.</p>
       </div>
     );
   }
@@ -584,7 +572,7 @@ export function Shell() {
     return (
       <div class="centre full">
         <Loading text={conn.status === "disconnected" ? "Cannot reach this computer. Retrying..." : "Connecting..."} />
-        {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Retry now</Button>}
+        {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Retry</Button>}
       </div>
     );
   }
@@ -595,6 +583,17 @@ export function Shell() {
   const hostTab = front === "projects" || front === "settings" || front === "log";
   // Signing in comes before there is a project to open.
   const signingIn = layout.groups.some((g) => g.tabs.some((t) => t.kind === "signin" || t.kind === "signinHelp"));
+  const handle = dockOpen && (
+    <Splitter
+      inside
+      axis="y"
+      label="Terminal height"
+      now={dockHeight}
+      min={minDock}
+      max={innerHeight * maxDockShare}
+      onDrag={(d) => app.setSizes({ dockHeight: Math.max(minDock, Math.min(app.state.dockHeight - d, innerHeight * maxDockShare)) })}
+    />
+  );
   return (
     <div class="shell">
       <Toolbar />
@@ -621,21 +620,7 @@ export function Shell() {
           </div>
           {dockOpen && (
             <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
-              {/* The handle is inside the dock, a landmark. */}
-              {(() => {
-                const handle = (
-                  <Splitter
-                    inside
-                    axis="y"
-                    label="Terminal height"
-                    now={dockHeight}
-                    min={96}
-                    max={innerHeight * 0.6}
-                    onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
-                  />
-                );
-                return dockView === "terminal" ? <Dock>{handle}</Dock> : <ResultsDock>{handle}</ResultsDock>;
-              })()}
+              {dockView === "terminal" ? <Dock>{handle}</Dock> : <ResultsDock>{handle}</ResultsDock>}
             </div>
           )}
         </div>

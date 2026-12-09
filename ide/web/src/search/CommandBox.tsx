@@ -1,16 +1,19 @@
-// d-search: files, sessions, actions, text in files (G1) and find in terminal.
+// Files, sessions, actions, text in files and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
+import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
 import { Placeholder, Segmented, trapTab } from "../controls/index.ts";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppState, useLatest } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
-import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+import { bindingOf, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { terminal } from "../term/terminals.ts";
 import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { baseOf } from "../files/ops.ts";
+
+const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
 
 interface Row {
   kind: "File" | "Symbol" | "Session" | "Action" | "Text" | "Line";
@@ -30,8 +33,8 @@ function actions(app: Controller): Row[] {
   add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
   add("Changes", () => app.showTool("changes", false), keys("changes"));
   add("Needs you", () => app.showTool("needs", false));
-  add("Show or hide terminal dock", () => void app.toggleDock(), keys("dock"));
-  add("Next waiting session", () => app.nextWaiting(1), keys("waitingNext"));
+  add(label("dock"), () => void app.toggleDock(), keys("dock"));
+  add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   const id = app.activeTabId();
@@ -90,6 +93,9 @@ function FindInTerminal({ focus }: { focus: boolean }) {
   );
 }
 
+// A search waits this long after the last key.
+const typingPause = 200;
+
 export function CommandBox() {
   const app = useApp();
   const { command, projectId, checkout, sessions = [], conn } = useAppState();
@@ -115,11 +121,13 @@ export function CommandBox() {
     };
   }, []);
 
+  const askNames = useLatest();
   useEffect(() => {
+    const wanted = askNames();
     if (!projectId) return;
     app.transport.call("files.names", { projectId, checkout }).then(
-      (r) => setFiles(r.paths),
-      (e: Error) => setFileError(e.message),
+      (r) => wanted() && setFiles(r.paths),
+      (e: Error) => wanted() && setFileError(e.message),
     );
   }, [projectId, checkout]);
 
@@ -134,7 +142,7 @@ export function CommandBox() {
         setHits(h);
         setSearching(state);
       });
-    }, 200);
+    }, typingPause);
     // Typing cancels the running search.
     return () => {
       clearTimeout(t);
@@ -158,7 +166,7 @@ export function CommandBox() {
         },
         (e: Error) => !stale && setSymbolNote(e.message),
       );
-    }, 200);
+    }, typingPause);
     return () => {
       stale = true;
       clearTimeout(t);
@@ -188,7 +196,7 @@ export function CommandBox() {
     const sessionRows = (list: typeof sessions): Row[] =>
       list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));
     const fileRows = (list: string[]): Row[] =>
-      list.map((p) => ({ kind: "File", label: p.slice(p.lastIndexOf("/") + 1), detail: p.slice(0, Math.max(0, p.lastIndexOf("/"))), run: () => app.openFile(p) }));
+      list.map((p) => ({ kind: "File", label: baseOf(p), detail: p.slice(0, Math.max(0, p.lastIndexOf("/"))), run: () => app.openFile(p) }));
     const ordered = [...waiting(sessions), ...sessions.filter((s) => dot(s) !== "waiting")];
     if (query === "" && chip === "Everything") {
       const recent = app.state.layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [t.path] : []));
@@ -231,7 +239,7 @@ export function CommandBox() {
   else if (chip === "Symbols") note = symbolNote;
   else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
   else if (text && searching === "running") note = "Searching...";
-  else if (text && hits.length >= 500) note = "More than 500 results. Narrow the search.";
+  else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
   return (

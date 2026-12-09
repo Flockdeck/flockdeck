@@ -14,40 +14,36 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
-	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
-// Launcher mode: what running the program with no command does. The old
-// app's shortcuts, its PATH entry and its relaunch after an update all start
-// "flockdeck" or "flockdeck -C <dir>" and expect a window, so that is what
-// they get: the host is started when none runs for this user, and then the
-// window (flockdeck-app) or, without one, the browser is opened on it.
+// With no command the program starts the host if needed and opens the window,
+// or the browser. The old app's shortcuts and relaunch rely on this.
 
 // launchArgs tells whether args ask for the launcher: none, or only -C with a
-// directory (also -C=dir and --C dir). The directory is accepted for the old
-// callers' sake and not used yet. bad is a usage error for a -C without one.
-func launchArgs(args []string) (launch bool, dir string, bad error) {
+// directory (also -C=dir and --C dir). -C <dir> is accepted so old shortcuts
+// still work; the directory is ignored. bad is a usage error for a -C without
+// one.
+func launchArgs(args []string) (launch bool, bad error) {
 	if len(args) == 0 {
-		return true, "", nil
+		return true, nil
 	}
-	flag, value, hasValue := strings.Cut(args[0], "=")
+	flag, dir, hasValue := strings.Cut(args[0], "=")
 	if flag != "-C" && flag != "--C" {
-		return false, "", nil
+		return false, nil
 	}
 	switch {
 	case hasValue && len(args) == 1:
-		dir = value
 	case !hasValue && len(args) == 2:
 		dir = args[1]
 	case !hasValue && len(args) == 1:
-		return true, "", errors.New("-C needs a directory")
+		dir = ""
 	default:
-		return false, "", nil
+		return false, nil
 	}
 	if dir == "" {
-		return true, "", errors.New("-C needs a directory")
+		return true, errors.New("-C needs a directory")
 	}
-	return true, dir, nil
+	return true, nil
 }
 
 // launcher holds what launching touches outside this process, so that tests
@@ -72,7 +68,7 @@ const noOpenEnv = "FLOCKDECK_NO_OPEN"
 func realLauncher() launcher {
 	l := launcher{
 		dir: state.Dir, exe: os.Executable, lookPath: exec.LookPath,
-		startApp:  func(app string) error { return detached(app) },
+		startApp:  func(app string) error { return desk.Start(app) },
 		startHost: func(self string) error { return desk.Serve(desk.HostProgram(self)) },
 		browse:    openBrowser,
 		fetchApp:  startFetchingApp,
@@ -140,25 +136,14 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		return 1
 	}
 	if err := l.browse(url); err != nil {
-		// The page is still there: say where, without the token, which a
-		// log or a terminal others can read should not hold.
-		fmt.Fprintln(stderr, "flockdeck: could not open the browser:", err)
+		// The token is left off: others may read this terminal or its log.
+		page, _, _ := strings.Cut(url, "#")
+		fmt.Fprintf(stderr, "flockdeck: could not open the browser: %v\nFlockdeck is running at %s\n", err, page)
 		return 1
 	}
-	// Reached with a window installed only when nothing is to be opened.
+	// No window is installed, so fetch one for next time.
 	if !l.noApp && l.fetchApp != nil {
 		l.fetchApp(dir, self)
 	}
 	return 0
-}
-
-// detached starts program so that it outlives this process, with no console.
-func detached(program string, args ...string) error {
-	cmd := exec.Command(program, args...)
-	desk.Detach(cmd)
-	sysproc.NoWindow(cmd)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
 }

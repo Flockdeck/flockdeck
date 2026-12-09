@@ -1,4 +1,4 @@
-// set-about: the help link, the version and the host's log.
+// The help link, the version and the host's log.
 import { useEffect, useState } from "preact/hooks";
 import type { HostStatus } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
@@ -35,7 +35,7 @@ export function LogTab() {
       {typeof lines === "object" && lines.length > 0 ? (
         <pre tabIndex={0}>{lines.join("\n")}</pre>
       ) : (
-        <Placeholder>{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "No errors"}</Placeholder>
+        <Placeholder>{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "The log is empty"}</Placeholder>
       )}
     </div>
   );
@@ -59,7 +59,7 @@ export function Help() {
           Open help
         </a>
       </Row>
-      <Row label="Error log">
+      <Row label="Host log">
         <Button small onClick={() => app.open({ kind: "log" })}>
           Open
         </Button>
@@ -70,31 +70,8 @@ export function Help() {
       {typeof lines === "object" && lines.length > 0 ? (
         <pre class="log-tail">{lines.slice(-8).join("\n")}</pre>
       ) : (
-        <p class="muted">{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "No errors"}</p>
+        <p class="muted">{lines === undefined ? "Loading..." : typeof lines === "string" ? lines : "The log is empty"}</p>
       )}
-      <h3>Install elsewhere</h3>
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Where</th>
-            <th>How</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>macOS, Linux</td>
-            <td>install script or package</td>
-          </tr>
-          <tr>
-            <td>Windows</td>
-            <td>installer</td>
-          </tr>
-          <tr>
-            <td>Containers</td>
-            <td>Docker image, Helm chart</td>
-          </tr>
-        </tbody>
-      </table>
       <p>
         <a href={docs + "/install"} target="_blank" rel="noreferrer">
           Install Flockdeck on another machine

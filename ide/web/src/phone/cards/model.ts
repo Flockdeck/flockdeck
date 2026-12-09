@@ -1,5 +1,4 @@
-// What a card says about a pending request (p-choices, p-question, p-plan and
-// the end states). Pure, so it is tested without a browser. A card shows the
+// What a card says about a pending request. Pure, so it is tested without a browser. A card shows the
 // whole of what it asks to allow, or offers no Allow.
 import type { PendingRequest } from "../../../../proto/ts/proto.ts";
 
@@ -10,7 +9,7 @@ export const visible = (s: string): string =>
 // A run of this many blank lines or more is collapsed.
 const blanks = 3;
 
-export type Piece = { text: string } | { blank: number };
+type Piece = { text: string } | { blank: number };
 
 /** Text with its long runs of blank lines counted, so they cannot push the rest out of sight. */
 export function pieces(text: string): Piece[] {
@@ -50,13 +49,13 @@ export interface Line {
   text: string;
 }
 
-export interface Part {
+interface Part {
   label?: string;
   text?: string;
   lines?: Line[];
 }
 
-export interface Choice {
+interface Choice {
   /** Sent back exactly as the host gave it. */
   value: string;
   label: string;
@@ -106,13 +105,13 @@ export function card(r: PendingRequest, checkout = ""): Card {
     const q = questions[0];
     const options = Array.isArray(q?.["options"]) ? (q["options"] as Record<string, unknown>[]) : [];
     const text = str(q?.["question"]);
-    // Several questions and multi-select were not tested against Claude.
+    // Only one single-select question can be answered from here.
     if (r.truncated || questions.length !== 1 || q?.["multiSelect"] === true || !text || options.length === 0 || options.some((o) => !str(o["label"]))) {
       return {
         title,
         parts: questions.map((x) => ({ text: visible(str(x["question"]) ?? "") })),
         canAllow: false,
-        note: "Typing your own answer, or several questions at once: use the terminal.",
+        note: r.truncated ? tooLarge : undefined,
       };
     }
     return {
@@ -155,7 +154,7 @@ export function card(r: PendingRequest, checkout = ""): Card {
   return { title, parts, canAllow: true };
 }
 
-export interface Settled {
+interface Settled {
   heading: string;
   lines: string[];
   tone: "waiting" | "closed";
@@ -197,7 +196,7 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
         heading: sentHeading,
         lines: [
           `${mine?.decision === "dismiss" ? "Dismiss" : "Deny"}: ${what}`,
-          "If it arrives in time, Claude shows “Denied by PermissionRequest hook” and carries on. The reason reaches it as error text.",
+          "If it arrives in time, Claude shows \"Denied by PermissionRequest hook\" and carries on. The reason reaches it as error text.",
         ],
         tone: "waiting",
       };
@@ -207,15 +206,15 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
       return {
         heading: "Timed out",
         lines: [
-          `No answer came from here within 10 minutes: ${what}.`,
-          "Flockdeck stopped holding the request and sent Claude no answer, so Claude is still asking in the terminal. Answer it there.",
+          `No answer was sent within 10 minutes: ${what}.`,
+          "Claude is still asking in the terminal. Answer there.",
         ],
         tone: "closed",
       };
     case "expired":
       return { heading: "Closed", lines: [`The session ended or restarted before an answer: ${what}.`], tone: "closed" };
     case "unknown":
-      return { heading: "Not known", lines: [`Claude did not say what happened: ${what}.`, "Look in the terminal."], tone: "closed" };
+      return { heading: "Unknown", lines: [`Claude did not say what happened: ${what}.`, "Look in the terminal."], tone: "closed" };
     case "unused":
       return { heading: "Closed", lines: [`Your answer was not used: ${what}.`], tone: "closed" };
   }
@@ -245,7 +244,7 @@ export interface DialogChoice {
 
 /**
  * The numbered choices of the dialog Claude draws, read from the terminal's
- * lines (p-keys). Anything not recognised gives none, and the key row remains.
+ * lines. Anything not recognised gives none, and the key row remains.
  */
 export function dialogChoices(lines: readonly string[]): DialogChoice[] {
   const text = lines.map((l) => l.replace(/^[\s│|]+|[\s│|]+$/g, ""));

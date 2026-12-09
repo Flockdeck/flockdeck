@@ -27,7 +27,7 @@ func NewWorktree(ctx context.Context, dir, branch string) (string, error) {
 		return "", gitFailed(err)
 	}
 	if gitx.BranchExists(root, branch) {
-		return "", coded(proto.CodeInvalid, "A branch with this name exists")
+		return "", coded(proto.CodeInvalid, "a branch with this name already exists")
 	}
 	path := gitx.DefaultWorktreePath(root, branch)
 	if err := gitx.AddNewBranch(root, path, branch); err != nil {

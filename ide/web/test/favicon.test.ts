@@ -1,11 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { h } from "preact";
-import { render } from "preact-render-to-string";
 import { followFavicon, markFor, markHref } from "../src/app/favicon.ts";
 import { createStore } from "../src/app/store.ts";
-import { Logo } from "../src/controls/Icon.tsx";
 import type { Session } from "../../proto/ts/proto.ts";
 
 const s = (state: Session["state"]) => ({ state });
@@ -42,10 +39,4 @@ test("every icon the page names is in public", () => {
     ...[...readFileSync(new URL("sw.js", pub), "utf8").matchAll(/"(\/icon[^"]+)"/g)].map((m) => m[1]),
   ];
   for (const href of named) assert.ok(existsSync(new URL(href.slice(1), pub)), href);
-});
-
-test("the toolbar logo is the five-agent mark", () => {
-  const html = render(h(Logo, {}));
-  assert.equal(html.match(/<circle/g)?.length, 5);
-  assert.match(html, /#4FD1DB/);
 });

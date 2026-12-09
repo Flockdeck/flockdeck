@@ -18,7 +18,7 @@ export type PairState =
   | { step: "wrongHost" }
   | { step: "outdated" };
 
-export interface PairOptions {
+interface PairOptions {
   passkey?: (deviceName: string) => Promise<Passkey | undefined>;
   /** Between attempts to learn the answer once the pairing connection is gone. */
   pollMs?: number;
@@ -42,7 +42,7 @@ const decode = (b: Uint8Array): Record<string, unknown> => {
   return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
 };
 const text = (v: unknown): string => {
-  if (typeof v !== "string" || v === "") throw new Error("the machine's answer is not one this page reads");
+  if (typeof v !== "string" || v === "") throw new Error("Unexpected reply from the machine. Reload and try again.");
   return v;
 };
 

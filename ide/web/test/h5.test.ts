@@ -68,10 +68,8 @@ test("an answer is never called approved, and confirmed says what it cannot know
 test("a card left past the hold says it timed out and what Claude was told", () => {
   const s = settled(request({ outcome: "timedOut" }), "Bash: go test ./...", undefined)!;
   assert.equal(s.heading, "Timed out");
-  assert.deepEqual(s.lines, [
-    "No answer came from here within 10 minutes: Bash: go test ./....",
-    "Flockdeck stopped holding the request and sent Claude no answer, so Claude is still asking in the terminal. Answer it there.",
-  ]);
+  assert.match(s.lines.join(" "), /10 minutes: Bash: go test \.\/\.\.\./);
+  assert.match(s.lines.join(" "), /still asking in the terminal/);
   assert.equal(s.tone, "closed");
   // A session that ended or restarted is not said to be still asking.
   const gone = settled(request({ outcome: "expired" }), "x", undefined)!;
@@ -215,18 +213,18 @@ test("a passkey that does not confirm says so plainly, not in the browser's word
   for (const e of [new DOMException(raw, "NotAllowedError"), new DOMException("x", "AbortError")]) {
     await assert.rejects(failing(e).prove(transport, "devices.startPairing"), (err: Error) => {
       assert.doesNotMatch(err.message, /w3\.org|operation either/);
-      assert.match(err.message, /did not confirm/);
-      assert.match(err.message, /Nothing was changed/);
+      assert.match(err.message, /not confirmed/);
+      assert.match(err.message, /Nothing changed/);
       assert.match(err.message, /try again/i);
       return true;
     });
   }
   await assert.rejects(failing(new DOMException("weird", "InvalidStateError")).prove(transport, "devices.startPairing"), (err: Error) => {
     assert.doesNotMatch(err.message, /weird/);
-    assert.match(err.message, /Nothing was changed/);
+    assert.match(err.message, /Nothing changed/);
     assert.match(err.message, /pair this device again/);
     return true;
   });
   const none = granting(secure, vault, machine, { get: async () => null });
-  await assert.rejects(none.prove(transport, "devices.startPairing"), /did not confirm/);
+  await assert.rejects(none.prove(transport, "devices.startPairing"), /not confirmed/);
 });

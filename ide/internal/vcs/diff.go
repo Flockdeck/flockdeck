@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -88,12 +88,8 @@ func cut(text string) (string, bool) {
 	if len(text) <= maxDiff {
 		return text, false
 	}
-	text = text[:maxDiff]
-	if i := strings.LastIndexByte(text, '\n'); i >= 0 {
+	if i := strings.LastIndexByte(text[:maxDiff], '\n'); i >= 0 {
 		return text[:i+1], true
 	}
-	for len(text) > 0 && !utf8.ValidString(text[len(text)-1:]) {
-		text = text[:len(text)-1]
-	}
-	return text, true
+	return api.Clip(text, maxDiff), true
 }

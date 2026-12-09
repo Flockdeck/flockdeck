@@ -1,16 +1,17 @@
-// The cards of one session (p-choices to p-late). An answer is "sent" until
+// The cards of one session. An answer is "sent" until
 // Claude's own events say more.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
-import { Button } from "../../controls/index.ts";
+import { Button, ErrorText } from "../../controls/index.ts";
 import "./cards.css";
 import { card, cardPositions, layoutKey, openCount, pieces, settled, shown, size, type Card, type Line } from "./model.ts";
+import { clock } from "../../app/time.ts";
 
 // How long the answer buttons are held after the cards move.
 const holdMs = 800;
 
-const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const now = () => clock(new Date(), true);
 
 export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void }) {
   const app = useApp();
@@ -53,9 +54,9 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
         <Button variant="link" onClick={p.onTerminal}>
           Show the terminal
         </Button>
-        {open > 0 && <p class="muted">The same question is open there.</p>}
+        {open > 0 && <p class="muted">You can also answer it there.</p>}
       </div>
-      {asksQuestion && <p class="muted">Typing your own answer, or several questions at once: use the terminal.</p>}
+      {asksQuestion && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
       {open === 0 && (
         <Button onClick={p.onBack}>
           Back to sessions
@@ -163,9 +164,9 @@ function RequestCard(p: { moved: boolean; first: boolean; request: PendingReques
         </>
       )}
       {error && (
-        <p class="field-error" role="alert">
+        <ErrorText as="p">
           {error}
-        </p>
+        </ErrorText>
       )}
     </section>
   );

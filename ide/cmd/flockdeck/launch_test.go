@@ -19,25 +19,23 @@ func TestLaunchArgs(t *testing.T) {
 	for _, c := range []struct {
 		args   []string
 		launch bool
-		dir    string
 		bad    bool
 	}{
-		{nil, true, "", false},
-		{[]string{"-C", "proj"}, true, "proj", false},
-		{[]string{"-C=proj"}, true, "proj", false},
-		{[]string{"--C", "proj"}, true, "proj", false},
-		{[]string{"-C"}, true, "", true},
-		{[]string{"-C="}, true, "", true},
-		{[]string{"-C", "proj", "serve"}, false, "", false},
-		{[]string{"serve"}, false, "", false},
-		{[]string{"-C", "proj", "serve"}, false, "", false},
-		{[]string{"nope"}, false, "", false},
-		{[]string{"-x"}, false, "", false},
-		{[]string{"--help"}, false, "", false},
+		{nil, true, false},
+		{[]string{"-C", "proj"}, true, false},
+		{[]string{"-C=proj"}, true, false},
+		{[]string{"--C", "proj"}, true, false},
+		{[]string{"-C"}, true, true},
+		{[]string{"-C="}, true, true},
+		{[]string{"-C", "proj", "serve"}, false, false},
+		{[]string{"serve"}, false, false},
+		{[]string{"nope"}, false, false},
+		{[]string{"-x"}, false, false},
+		{[]string{"--help"}, false, false},
 	} {
-		launch, dir, bad := launchArgs(c.args)
-		if launch != c.launch || dir != c.dir || (bad != nil) != c.bad {
-			t.Errorf("%v: got %v %q %v", c.args, launch, dir, bad)
+		launch, bad := launchArgs(c.args)
+		if launch != c.launch || (bad != nil) != c.bad {
+			t.Errorf("%v: got %v %v", c.args, launch, bad)
 		}
 	}
 }
@@ -139,7 +137,7 @@ func TestLaunchSaysWhenNoHostStartsOrTheBrowserFails(t *testing.T) {
 	state.WriteHost(f.dir, state.HostInfo{Addr: strings.TrimPrefix(srv.URL, "http://"), Token: "secret-token"})
 	f.l.browse = func(string) error { return errors.New("no browser") }
 	errOut.Reset()
-	if code := f.l.launch(context.Background(), &errOut); code != 1 || strings.Contains(errOut.String(), "secret-token") {
+	if code := f.l.launch(context.Background(), &errOut); code != 1 || strings.Contains(errOut.String(), "secret-token") || !strings.Contains(errOut.String(), srv.URL) {
 		t.Errorf("exit %d, %q", code, errOut.String())
 	}
 }

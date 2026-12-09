@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"errors"
 	"io"
 	"path"
 
@@ -158,7 +159,7 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		}
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			err := Search(s.Context(), dir, q.Query, q.CaseSensitive, s, skip...)
-			if isCancel(err) {
+			if errors.Is(err, context.Canceled) {
 				return nil
 			}
 			return err
@@ -208,7 +209,7 @@ func Receive(r io.Reader, size int64) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(data)) != size {
-		return nil, api.Errorf(proto.CodeInvalid, "the upload is not the size it was announced as")
+		return nil, api.Errorf(proto.CodeInvalid, "the upload size does not match")
 	}
 	return data, nil
 }

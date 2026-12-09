@@ -1,6 +1,7 @@
 // Settings as plain values: the defaults the window draws with before the host
-// has answered, and the shortcuts of section 4b with what may replace them.
+// has answered, and the shortcuts with what may replace them.
 import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+import { plural, versionName } from "../app/text.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
@@ -23,7 +24,7 @@ export type Bindings = Partial<Record<Shortcut, string>>;
 
 /** terminal: the action also works while a terminal has the focus. */
 export const shortcutList: { id: Shortcut; label: string; keys: string; terminal: boolean }[] = [
-  { id: "commandBox", label: "Go to file", keys: "Mod+KeyP", terminal: false },
+  { id: "commandBox", label: "Search", keys: "Mod+KeyP", terminal: false },
   { id: "files", label: "Files", keys: "Alt+Digit1", terminal: true },
   { id: "sessions", label: "Sessions", keys: "Alt+Digit2", terminal: true },
   { id: "changes", label: "Changes", keys: "Alt+Digit3", terminal: true },
@@ -38,7 +39,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
 export const bindingOf = (id: Shortcut, changed: Bindings): string =>
   changed[id] ?? shortcutList.find((s) => s.id === id)!.keys;
 
-export interface Pressed {
+interface Pressed {
   code: string;
   altKey: boolean;
   ctrlKey: boolean;
@@ -96,32 +97,30 @@ export function rebind(changed: Bindings, id: Shortcut, combo: string): Record<s
   return next;
 }
 
-/** The rows of the account, so that tests can read them without a page. */
+/** The rows of the account section. */
 export function accountRows(s: RemoteState): [string, string][] {
   const a = s.account;
   if (!a) return [];
-  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return [
     ["Account", a.email ?? ""],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
     ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
-    ["Linked", `${count(a.desktops, "computer")}, ${count(a.devices, "browser")}`],
+    ["Linked", `${plural(a.desktops, "computer")}, ${plural(a.devices, "browser")}`],
   ];
 }
 
-const plain = (v: string) => v.replace(/^ide-v/, "");
 const sessions = (n: number) => (n === 1 ? "1 session is" : `${n} sessions are`);
 
 export function versionLine(s: UpdateStatus): string {
-  const current = plain(s.current);
-  if (s.staged && s.staged !== s.current) return `${current}, ${plain(s.staged)} goes in at the next restart`;
-  if (s.available && s.latest) return `${current}, ${plain(s.latest)} available`;
+  const current = versionName(s.current);
+  if (s.staged && s.staged !== s.current) return `${current}, ${versionName(s.staged)} installs at the next restart`;
+  if (s.available && s.latest) return `${current}, ${versionName(s.latest)} available`;
   if (!s.checkedAt) return current;
   return s.latest ? `${current}, latest` : `${current}, no releases yet`;
 }
 
 /** What a restart would stop, counted from the live session list. */
-export type Busy = { open: number; working: number; waiting: number };
+type Busy = { open: number; working: number; waiting: number };
 
 export function busyCounts(list: readonly Pick<Session, "state">[]): Busy {
   const count = (...states: Session["state"][]) => list.filter((s) => states.includes(s.state)).length;
@@ -130,7 +129,7 @@ export function busyCounts(list: readonly Pick<Session, "state">[]): Busy {
 
 /** The restart dialog's title. It names Flockdeck, so it does not read as restarting the computer. */
 export const restartTitle = (machine: string, version?: string) =>
-  version ? `Update Flockdeck on ${machine} to ${plain(version)} and restart?` : `Restart Flockdeck on ${machine}?`;
+  version ? `Update Flockdeck on ${machine} to ${versionName(version)} and restart?` : `Restart Flockdeck on ${machine}?`;
 
 export function restartText(b: Busy): string {
   if (b.open === 0) return "No session is open.";
@@ -155,15 +154,15 @@ export const importedProjectsText = (n: number): string =>
 
 /** Said on a machine that had the previous version of the app, until dismissed. */
 export const cutoverNotice =
-  "The msg, inbox, task and baton commands are not in this version. The team commands are still in v0.9.4, where FLOCKDECK_UPDATE=off stops updates.";
+  "This version has no msg, inbox, task or baton commands. The team commands are still in v0.9.4; set FLOCKDECK_UPDATE=off there to stop updates.";
 
 /** Where the relay's own account and billing pages are. */
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
 
 /**
- * set-remote's "Join code for another desktop". A code is made on the relay's
+ * The "Join code for another computer". A code is made on the relay's
  * page, which needs a browser paired with the relay and an account to add the
- * desktop to. A code to use is entered here, and only while remote access is
+ * computer to. A code to use is entered here, and only while remote access is
  * off on this machine: turning it on is when the host registers, and a host
  * that has registered does not use one.
  */
@@ -174,3 +173,7 @@ export function joinCode(s: RemoteState): { create?: string; createReason?: stri
   const create = accountPage(s);
   return create ? { create, enter } : { createReason: "No relay is set", enter };
 }
+
+/** The host's reason, which starts in lower case with no full stop, made a sentence. */
+export const updateFailedText = (error: string) =>
+  `${error.charAt(0).toUpperCase()}${error.slice(1).replace(/\.?$/, ".")} Nothing was changed.`;

@@ -1,14 +1,16 @@
-// d-review: the Review tool window (checks and the merge card), the branch's
-// diff and the "Merge confirm" tab. Also x-checks-trust.
+// The Review tool window (checks and the merge card), the branch's diff and the
+// "Confirm merge" tab.
 import { useState } from "preact/hooks";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder } from "../controls/index.ts";
+import { Button, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
 import { branchFiles, checkCounts, runOf, selfMerge, status } from "./model.ts";
 import { useChecks, useMerge } from "./use.ts";
 import "./review.css";
+import { useContext } from "preact/hooks";
+import { RemoteContext } from "../devices/Remote.tsx";
 
 export function ReviewTool() {
   const app = useApp();
@@ -26,7 +28,7 @@ function Checks({ checkout }: { checkout: string }) {
   const { projectId } = useAppState();
   const { value: checks, error, setError, again } = useChecks(checkout);
   const [shown, setShown] = useState<{ name: string; output: CheckOutput }>();
-  const why = app.readOnly ? "Not available while read only" : undefined;
+  const why = app.whyReadOnly;
   const at = { projectId: projectId!, checkout };
 
   if (!checks) return error ? <div class="review-pad field-error">{error}</div> : <Loading text="Loading checks..." />;
@@ -70,7 +72,7 @@ function Checks({ checkout }: { checkout: string }) {
   return (
     <div class="review-pad">
       <h3 class="review-heading">Checks</h3>
-      {checks.problem && <div class="field-error">{checks.problem}</div>}
+      {checks.problem && <ErrorText>{checks.problem}</ErrorText>}
       {!checks.problem && checks.checks.length === 0 && <Placeholder>No checks for this project</Placeholder>}
       {checks.checks.map((c) => {
         const r = runOf(checks, c.name);
@@ -94,7 +96,7 @@ function Checks({ checkout }: { checkout: string }) {
         <div class="actions">
           <Button
             small
-            disabledReason={why ?? (running ? "Running" : checks.dirty ? "Commit the changes first: a result counts for a commit" : undefined)}
+            disabledReason={why ?? (running ? "Running" : checks.dirty ? "Commit your changes first. Checks run on a commit." : undefined)}
             onClick={() => (checks.allowed ? void run() : allow())}
           >
             Run checks
@@ -104,9 +106,9 @@ function Checks({ checkout }: { checkout: string }) {
       )}
       {checks.dirty && <span class="muted">There are uncommitted changes.</span>}
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
       {shown && (
         <>
@@ -168,10 +170,11 @@ export function BranchDiff({ checkout }: { checkout: string }) {
 }
 
 export function MergeTab({ checkout }: { checkout: string }) {
+  const remote = useContext(RemoteContext);
   const app = useApp();
   const { value: merge, error } = useMerge(checkout);
   const { value: checks } = useChecks(checkout);
-  if (app.watchOnly) return <Placeholder>Only an Owner device can merge</Placeholder>;
+  if (app.watchOnly) return <Placeholder>Only an owner device can merge</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   if (selfMerge(merge)) return <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>;
   return (
@@ -189,9 +192,9 @@ export function MergeTab({ checkout }: { checkout: string }) {
         <dt>Checks</dt>
         <dd>{checks ? checkCounts(checks) : "..."}</dd>
         <dt>Confirmed by</dt>
-        <dd>you, at {import.meta.env?.VITE_RELAY ? "this device" : "this computer"}</dd>
+        <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>
-      <p class="muted">You are asked again at the moment of merging, with the exact commit shown.</p>
+      <p class="muted">You confirm the exact commit before it merges.</p>
     </div>
   );
 }

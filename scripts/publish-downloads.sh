@@ -6,35 +6,18 @@
 #
 #   scripts/publish-downloads.sh v1.4.0 [dist]
 #
-# dist is what `go run ./cmd/release -version v1.4.0 -out dist` built and
-# `go run ./cmd/release -sign -version v1.4.0 -out dist` signed. It needs only
+# dist holds the archives `go run ./ide/build/pack -version v1.4.0 -os <os>
+# -arch <arch> -out dist` built for each platform, signed by
+# `go run ./cmd/release -sign -version v1.4.0 -out dist`. This needs only
 # the aws CLI and curl, and any S3-compatible store will do, so it runs by hand
 # as well as in the workflow: against a local MinIO to try it, or to finish a
 # release whose workflow stopped part way.
 #
-# The order is the point of it. A release's files go up first, under its
-# version, a path nothing refers to yet: the archives, checksums.txt and its
-# signature, and the signed manifest.json the updater reads. One is read back
-# through the public address. Then /latest/, for the site's download buttons,
-# and last latest.json, which names the latest version and is the one file
-# every updater asks for first, so that a release switches over in one step
-# and never names files that are not there yet. A pre-release, such as
-# v1.4.0-rc.1, goes up under its version and moves nothing: it is never the
-# latest, here or on GitHub. Nor does a release older than the one latest.json
-# already names -- a fix to an older line cut after a newer release, or an
-# older tag published again -- which leaves latest.json and /latest/ naming
-# the newer one.
-#
-# Nothing is purged from the CDN, so this needs no DigitalOcean API token.
-# What is under a version never changes, and is cached for a year. latest.json
-# and /latest/ tell a browser a minute. The CDN's edge keeps a file for the
-# longer of its own max-age and the CDN's TTL, terrawost's digitalocean_cdn
-# "ttl", now 60, and serves one that asks for less with the TTL as its max-age.
-# So latest.json and /latest/ can name the release before for up to about a
-# minute. That holds an update back and does no harm:
-# latest.json is not signed, and needs neither a signature nor a purge,
-# because all it does is name a version, whose own signed manifest the
-# updater checks before believing any of it.
+# Upload order: the files under the version first (archives, checksums.txt, the
+# signed manifest.json), one of them read back through the public address, then
+# /latest/, and latest.json last. A pre-release, or a version older than the one
+# latest.json names, moves neither /latest/ nor latest.json. A path under a
+# version never changes and is cached for a year.
 #
 # Read from the environment:
 #
@@ -57,10 +40,8 @@ die() { printf 'publish-downloads: %s\n' "$*" >&2; exit 1; }
 version=$1
 dist=${2:-dist}
 
-case "$version" in
-	v[0-9]*.[0-9]*.[0-9]*) ;;
-	*) die "$version is not a release version such as v1.4.0" ;;
-esac
+printf '%s\n' "$version" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' ||
+	die "$version is not a release version such as v1.4.0"
 pre=
 case "$version" in *-*) pre=1 ;; esac
 
@@ -87,7 +68,7 @@ sha256() {
 # What is about to be published is checked against its own checksums.txt
 # first: the archives, once uploaded, are cached for a year.
 set -- "$dist"/flockdeck_"$version"_*
-[ -e "$1" ] || die "$dist holds no archives of $version; build them with: go run ./cmd/release -version $version -out $dist"
+[ -e "$1" ] || die "$dist holds no archives of $version; build them with: go run ./ide/build/pack -version $version -os <os> -arch <arch> -out $dist"
 for f in checksums.txt checksums.txt.sig manifest.json manifest.json.sig latest.json; do
 	[ -f "$dist/$f" ] || die "$dist/$f is missing; sign the release with: go run ./cmd/release -sign -version $version -out $dist"
 done

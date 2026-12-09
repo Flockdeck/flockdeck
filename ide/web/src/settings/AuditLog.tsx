@@ -1,7 +1,7 @@
-// set-audit: who did what to the devices of this machine, and a copy of it.
+// Who did what to the devices of this machine, and a copy of it.
 import { useEffect, useState } from "preact/hooks";
 import type { AuditEntry } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder } from "../controls/index.ts";
+import { Button, Placeholder, ErrorText } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
 import { deviceName, who } from "../devices/model.ts";
@@ -51,7 +51,7 @@ export function AuditLog() {
         </select>
         <Button onClick={download}>Download</Button>
       </div>
-      {error && <div class="field-error">{error}</div>}
+      {error && <ErrorText>{error}</ErrorText>}
       {!shown ? (
         !error && <Placeholder>Loading...</Placeholder>
       ) : shown.length === 0 ? (

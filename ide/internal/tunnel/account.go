@@ -1,7 +1,6 @@
 package tunnel
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -82,25 +81,7 @@ func (r *Remote) relay(ctx context.Context, method, path string, body, answer an
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	var in io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		in = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/api/v1/" + path}).String(), in)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+set.Credential)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	// A redirect would take the credential somewhere that was not chosen.
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
+	resp, err := send(ctx, noRedirect, method, (&url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/api/v1/" + path}).String(), set.Credential, body)
 	if err != nil {
 		return errors.New("the relay could not be reached")
 	}

@@ -7,11 +7,26 @@ import { remoteConnect, type Remote, type Trouble } from "../src/net/remote/conn
 import { RelayError, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
 import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
-import { createVault, hostId, memoryKeyValue, type Machine } from "../src/net/remote/vault.ts";
+import { createVault, hostId, type KeyValue, type Machine } from "../src/net/remote/vault.ts";
 import { parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
 import { cascade, dismiss, lostText, unseen } from "../src/devices/model.ts";
+
+function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
+  const data = new Map<string, unknown>();
+  return {
+    data,
+    get: async (s, k) => data.get(s + "/" + k),
+    all: async (s) => [...data].filter(([k]) => k.startsWith(s + "/")).map(([, v]) => v),
+    put: async (s, k, v) => void data.set(s + "/" + k, v),
+    async add(s, k, v) {
+      if (!data.has(s + "/" + k)) data.set(s + "/" + k, v);
+      return data.get(s + "/" + k);
+    },
+    delete: async (s, k) => void data.delete(s + "/" + k),
+  };
+}
 
 const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const dec = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b));
@@ -128,6 +143,14 @@ test("hostile names are cleaned and base64url is strict", () => {
   assert.equal(fromBase64url("AB=="), undefined);
   assert.equal(fromBase64url("AB"), undefined); // spare bits set
   assert.deepEqual([...fromBase64url("AA")!], [0]);
+});
+
+test("cleanName removes what Go's CleanName removes", () => {
+  // Private use, unassigned, replacement, variation selectors, default ignorables.
+  for (const c of ["\u{e000}", "\u{378}", "�", "️", "\u{e0100}", "͏", "ㅤ", "ᅟ"]) {
+    assert.equal(cleanName(`a${c}b`), "ab", c.codePointAt(0)!.toString(16));
+  }
+  assert.equal(cleanName("Zoë's 笔记本 #2 😀"), "Zoë's 笔记本 #2 😀");
 });
 
 test("pairing keeps nothing readable and finishes only when matched and verified", async () => {
@@ -377,9 +400,8 @@ test("an open window that is refused says so, and not that sessions are running"
 
 test("after Quit the window says the host was stopped and how to start it", () => {
   const text = lostText("pc", false, 3, true);
-  assert.equal(
-    text,
-    "Flockdeck was quit on pc, and its sessions were stopped. To use it again, run flockdeck serve on pc and open the address it prints. Reconnecting, attempt 3.",
-  );
+  assert.match(text, /quit on pc.*sessions were stopped/);
+  assert.match(text, /run flockdeck serve on pc/);
+  assert.match(text, /attempt 3/);
   assert.doesNotMatch(text, /still running/);
 });

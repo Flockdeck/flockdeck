@@ -1,8 +1,5 @@
 package proto
 
-// Params and results of the milestone 1a methods. Methods of later milestones
-// are named in methods.go and get their types with the task that builds them.
-
 // HelloParams is the first request on a connection.
 type HelloParams struct {
 	Major         int    `json:"major"`
@@ -370,7 +367,6 @@ type NoticeKind string
 // Host notices.
 const (
 	NoticeOffline     NoticeKind = "offline"
-	NoticeDiskFull    NoticeKind = "diskFull"
 	NoticeUpdateReady NoticeKind = "updateReady"
 )
 

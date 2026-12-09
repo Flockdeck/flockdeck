@@ -3,37 +3,13 @@ package term
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"io"
 	"runtime"
 	"testing"
-	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
-
-type pipe struct{ in, out chan []byte }
-
-func (p pipe) Read(ctx context.Context) ([]byte, error) {
-	select {
-	case b := <-p.in:
-		return b, nil
-	case <-ctx.Done():
-		return nil, io.EOF
-	}
-}
-
-func (p pipe) Write(ctx context.Context, b []byte) error {
-	select {
-	case p.out <- b:
-		return nil
-	case <-ctx.Done():
-		return io.EOF
-	}
-}
-
-func (p pipe) Close() error { return nil }
 
 func TestMethodsOverAConnection(t *testing.T) {
 	m := NewManager()
@@ -41,58 +17,24 @@ func TestMethodsOverAConnection(t *testing.T) {
 	dir := t.TempDir()
 	srv := api.New(api.Options{})
 	Register(srv, m, func(proto.CheckoutParams) (string, error) { return dir, nil })
-	p := pipe{make(chan []byte), make(chan []byte, 1024)}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	go srv.ServeConn(ctx, p, proto.RoleOwner)
-
 	var stream uint32
 	var output bytes.Buffer
-	var id uint64
 	closed := false
-	next := func() proto.Frame {
-		select {
-		case b := <-p.out:
-			f, err := proto.Decode(b)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if f.Type == proto.FrameData && f.Stream == stream {
-				output.Write(f.Payload)
-			}
-			if f.Type == proto.FrameClose && f.Stream == stream {
-				closed = true // may arrive before term.close is answered
-			}
-			return f
-		case <-ctx.Done():
-			t.Fatalf("timed out; output %q", output.String())
-			return proto.Frame{}
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	c.OnFrame = func(f proto.Frame) {
+		if f.Type == proto.FrameData && f.Stream == stream {
+			output.Write(f.Payload)
+		}
+		if f.Type == proto.FrameClose && f.Stream == stream {
+			closed = true // may arrive before term.close is answered
 		}
 	}
 	call := func(method string, params, result any) {
-		id++
-		raw, _ := json.Marshal(params)
-		req, _ := json.Marshal(proto.Request{ID: id, Method: method, Params: raw})
-		b, _ := proto.Frame{Type: proto.FrameControl, Payload: req}.Encode()
-		p.in <- b
-		for {
-			f := next()
-			var res proto.Response
-			if f.Type != proto.FrameControl || json.Unmarshal(f.Payload, &res) != nil || res.ID != id {
-				continue
-			}
-			if res.Error != nil {
-				t.Fatalf("%s: %v", method, res.Error)
-			}
-			if result != nil {
-				if err := json.Unmarshal(res.Result, result); err != nil {
-					t.Fatal(err)
-				}
-			}
-			return
+		t.Helper()
+		if e := c.Call(method, params, result); e != nil {
+			t.Fatalf("%s: %v", method, e)
 		}
 	}
-	call("hello", proto.HelloParams{Major: proto.Major}, nil)
 	var term proto.Terminal
 	// A terminal nobody opened as a shell, as a session's is, is not listed.
 	other, err := m.Start(Spec{Dir: dir})
@@ -120,11 +62,11 @@ func TestMethodsOverAConnection(t *testing.T) {
 	}
 	call("term.input", proto.TermInputParams{ID: term.ID, Data: line}, nil)
 	for !bytes.Contains(output.Bytes(), []byte("got-42")) && !bytes.Contains(output.Bytes(), []byte("42000")) {
-		next()
+		c.Next()
 	}
 	call("term.close", proto.IDParams{ID: term.ID}, nil)
 	for !closed {
-		next()
+		c.Next()
 	}
 	list = proto.TermList{}
 	call("term.list", project, &list)
@@ -154,49 +96,21 @@ func TestShellWithNoProjectIsOwnersOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, role := range []proto.Role{proto.RoleWatch, proto.RoleOwner} {
-		p := pipe{make(chan []byte), make(chan []byte, 1024)}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		go srv.ServeConn(ctx, p, role)
-		var id uint64
-		call := func(method string, params any) proto.Response {
-			id++
-			raw, _ := json.Marshal(params)
-			req, _ := json.Marshal(proto.Request{ID: id, Method: method, Params: raw})
-			b, _ := proto.Frame{Type: proto.FrameControl, Payload: req}.Encode()
-			p.in <- b
-			for {
-				select {
-				case b := <-p.out:
-					f, err := proto.Decode(b)
-					if err != nil {
-						t.Fatal(err)
-					}
-					var res proto.Response
-					if f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &res) == nil && res.ID == id {
-						return res
-					}
-				case <-ctx.Done():
-					t.Fatal("timed out")
-				}
-			}
-		}
-		call("hello", proto.HelloParams{Major: proto.Major})
+		c := apitest.Connect(t, srv, context.Background(), role)
 		owner := role == proto.RoleOwner
 		// "~" is how the host marks them, and no way round.
 		for _, project := range []string{"", noProject} {
 			var list proto.TermList
-			res := call("term.list", proto.ProjectParams{ProjectID: project})
-			if err := json.Unmarshal(res.Result, &list); err != nil {
-				t.Fatalf("%s: term.list: %v %v", role, res.Error, err)
+			if e := c.Call("term.list", proto.ProjectParams{ProjectID: project}, &list); e != nil {
+				t.Fatalf("%s: term.list: %v", role, e)
 			}
 			if got := len(list.Terminals) == 1; got != owner {
 				t.Errorf("%s: term.list %q = %+v", role, project, list.Terminals)
 			}
 		}
-		res := call("term.attach", proto.IDParams{ID: shell.Info().ID})
-		if owner && res.Error != nil || !owner && (res.Error == nil || res.Error.Code != proto.CodeForbidden) {
-			t.Errorf("%s: term.attach error = %v", role, res.Error)
+		e := c.Call("term.attach", proto.IDParams{ID: shell.Info().ID}, nil)
+		if owner && e != nil || !owner && (e == nil || e.Code != proto.CodeForbidden) {
+			t.Errorf("%s: term.attach error = %v", role, e)
 		}
 	}
 }

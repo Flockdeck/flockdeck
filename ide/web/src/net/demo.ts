@@ -5,7 +5,7 @@ export function demoHost(): FakeHost {
   const host = new FakeHost();
   // Lets the browser console drive it: demo.disconnect(), demo.down = true.
   Object.assign(window, { demo: host });
-  // As a remote device sees it (b-ide), and one that may only watch (b-view).
+  // As a remote device sees it, and one that may only watch.
   const as = new URLSearchParams(location.search).get("fake");
   if (as === "view") host.role = "watch";
   if (as === "remote" || as === "view") host.remote = { ...host.remote, local: false };

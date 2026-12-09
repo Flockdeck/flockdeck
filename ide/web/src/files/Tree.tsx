@@ -1,9 +1,9 @@
-// The file tree (d-work) and its menu (G7: new file, new folder, rename,
-// delete). Folders are read when they are opened and again when files change.
+// The file tree and its menu (new file, new folder, rename, delete). Folders
+// are read when they are opened and again when files change.
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, TreeRow } from "../controls/index.ts";
+import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copy, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { closeTab, tabId } from "../app/layout.ts";
@@ -13,8 +13,9 @@ import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
+import { plural } from "../app/text.ts";
 
-// The two letter tag of a script file, as in the mockup.
+// The two letter tag of a script file.
 const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
 
 type Edit = { kind: "file" | "dir"; dir: string } | { kind: "rename"; path: string };
@@ -47,9 +48,9 @@ function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone
         onBlur={() => !error && void p.onDone()}
       />
       {error && (
-        <div class="field-error" role="alert">
+        <ErrorText>
           {error}
-        </div>
+        </ErrorText>
       )}
     </div>
   );
@@ -65,28 +66,37 @@ export function FileTree() {
   const [selected, setSelected] = useState<string>();
   const [edit, setEdit] = useState<Edit>();
   const menu = useMenu();
-  // Away from the machine a file can be taken as a download (x-menu-file).
+  // Away from the machine a file can be taken as a download.
   const remote = useContext(RemoteContext);
   const project = app.project;
   const root = `${projectId}\n${checkout}`;
 
-  useEffect(() => {
-    setDirs({});
-    setOpen(new Set([""]));
-    setEdit(undefined);
-  }, [root]);
-
+  const shown = useRef<string | undefined>(undefined);
   const load = (dir: string) => {
     if (!projectId) return;
     app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
       (r) => {
+        if (shown.current !== root) return;
         setDirs((d) => ({ ...d, [dir]: r.entries }));
-        if ((r as { truncated?: boolean }).truncated) setTruncated((t) => new Set(t).add(dir));
+        setTruncated((t) => {
+          const next = new Set(t);
+          if (r.truncated) next.add(dir);
+          else next.delete(dir);
+          return next;
+        });
       },
-      (e: Error) => setDirs((d) => ({ ...d, [dir]: { error: e.message } })),
+      (e: Error) => shown.current === root && setDirs((d) => ({ ...d, [dir]: { error: e.message } })),
     );
   };
-  useEffect(() => open.forEach(load), [root, treeTick]);
+  useEffect(() => {
+    if (shown.current === root) return open.forEach(load);
+    shown.current = root;
+    setDirs({});
+    setOpen(new Set([""]));
+    setTruncated(new Set());
+    setEdit(undefined);
+    load("");
+  }, [root, treeTick]);
 
   if (!project) return <ToolHeader title="Files" />;
 
@@ -149,7 +159,7 @@ export function FileTree() {
   const remove = (path: string, isDir: boolean) => {
     const held = unsavedUnder(path).length;
     const inside = dirs[path];
-    const folder = Array.isArray(inside) ? `The folder and the ${inside.length} items in it are` : "The folder and everything in it is";
+    const folder = Array.isArray(inside) ? `The folder and the ${plural(inside.length, "item")} in it are` : "The folder and everything in it is";
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -197,7 +207,7 @@ export function FileTree() {
         ? [
             { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
-            { label: "Copy path", run: () => void copy(path), separated: true },
+            { label: "Copy path", run: () => void copy(path).then((ok) => ok || app.say("The path could not be copied")), separated: true },
           ]
         : []),
       ...(!remote && entry

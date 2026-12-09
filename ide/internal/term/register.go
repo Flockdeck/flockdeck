@@ -77,7 +77,7 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 				case errors.Is(err, io.EOF), s.Context().Err() != nil:
 					return nil
 				case errors.Is(err, ErrLagged):
-					return api.Errorf(proto.CodeUnavailable, "the terminal's output ran ahead of this connection")
+					return api.Errorf(proto.CodeUnavailable, "this connection fell behind the terminal's output")
 				case err != nil:
 					return err
 				}

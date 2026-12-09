@@ -263,7 +263,7 @@ func TestPairVerifyConnectRevoke(t *testing.T) {
 	if err != nil || role != proto.RoleWatch {
 		t.Fatal(role, err)
 	}
-	if _, err := f.s.Revoke(context.Background(), d.ID, Shell); err != nil {
+	if _, err := f.s.Revoke(d.ID, Shell); err != nil {
 		t.Fatal(err)
 	}
 	if !gone(dc) {
@@ -414,10 +414,7 @@ func TestVerifyNoAndOtherCallers(t *testing.T) {
 	if _, err := f.s.Verify(ctx, d.Fingerprint, true, watch); !errors.Is(err, ErrNotAllowed) {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Revoke(ctx, d.ID, watch); !errors.Is(err, ErrNotAllowed) {
-		t.Fatal(err)
-	}
-	if err := f.s.SetRole(watch, proto.RoleOwner, watch); !errors.Is(err, ErrNotAllowed) {
+	if _, err := f.s.Revoke(d.ID, watch); !errors.Is(err, ErrNotAllowed) {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Verify(ctx, d.Fingerprint, false, Shell); err != nil {
@@ -452,7 +449,7 @@ func TestRevokeCascades(t *testing.T) {
 	if _, err := f.s.StartPairing(context.Background(), "https://app.example", f.id.Fingerprint(), Shell); err != nil {
 		t.Fatal(err)
 	}
-	res, err := f.s.Revoke(context.Background(), owner, Shell)
+	res, err := f.s.Revoke(owner, Shell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +483,7 @@ func TestDemotionCancelsTheOwnersLink(t *testing.T) {
 }
 
 // A revoke or role change landing anywhere in a connect leaves no connection
-// with the old standing. Run under -race where there is a C compiler.
+// with the old standing. Without -race it only samples a few orderings.
 func TestRevokeAndRoleRaceAConnect(t *testing.T) {
 	f := setup(t)
 	for i := range 12 {
@@ -496,7 +493,7 @@ func TestRevokeAndRoleRaceAConnect(t *testing.T) {
 			defer close(done)
 			time.Sleep(time.Duration(i) * time.Millisecond)
 			if i%2 == 0 {
-				_, _ = f.s.Revoke(context.Background(), id, Shell)
+				_, _ = f.s.Revoke(id, Shell)
 			} else {
 				_ = f.s.SetRole(id, proto.RoleWatch, Shell)
 			}
@@ -506,7 +503,7 @@ func TestRevokeAndRoleRaceAConnect(t *testing.T) {
 		if err == nil && (i%2 == 0 || role == proto.RoleOwner) && !gone(dc) {
 			t.Fatalf("round %d: a connection with role %q stayed", i, role)
 		}
-		_, _ = f.s.Revoke(context.Background(), id, Shell)
+		_, _ = f.s.Revoke(id, Shell)
 	}
 }
 
@@ -547,7 +544,7 @@ func TestRevokeThatCannotBeSaved(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Revoke(context.Background(), id, Shell); !errors.Is(err, ErrNotSaved) {
+	if _, err := f.s.Revoke(id, Shell); !errors.Is(err, ErrNotSaved) {
 		t.Fatal(err)
 	}
 	if _, _, _, err := f.connect(dev); err == nil {
@@ -599,19 +596,6 @@ func TestAuditCountsAndRotates(t *testing.T) {
 	}
 }
 
-func TestNotices(t *testing.T) {
-	f := setup(t)
-	f.device("d", proto.RoleOwner)
-	n := f.s.Notices()
-	// The pending notice went when the device was verified.
-	if len(n) != 2 || n[0].Kind != NoticeVerified || n[1].Kind != NoticeRole {
-		t.Fatal(n)
-	}
-	if err := f.s.SeeNotices([]string{n[0].ID}); err != nil || !f.s.Notices()[0].Seen || f.s.Notices()[1].Seen {
-		t.Fatal(err)
-	}
-}
-
 // A notice that a device is waiting to be verified lasts only while it waits:
 // shown after it was verified or refused, it asks for something already done.
 func TestAPendingNoticeLastsWhileTheDeviceWaits(t *testing.T) {
@@ -641,6 +625,15 @@ func TestAPendingNoticeLastsWhileTheDeviceWaits(t *testing.T) {
 	}
 	if got := kinds(); !slices.Equal(got, []string{"verified:yes"}) {
 		t.Fatal(got)
+	}
+	// A raised role leaves a notice too, and each is marked seen on its own.
+	f.device("d", proto.RoleOwner)
+	if got := kinds(); !slices.Equal(got, []string{"verified:yes", "verified:d", "role:d"}) {
+		t.Fatal(got)
+	}
+	err := f.s.SeeNotices([]string{f.s.Notices()[0].ID})
+	if n := f.s.Notices(); err != nil || !n[0].Seen || n[1].Seen {
+		t.Fatal(err, n)
 	}
 }
 

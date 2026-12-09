@@ -2,8 +2,7 @@
 // directory of built archives, and signs them (sign.go) in the form the
 // updater (internal/selfupdate) checks.
 //
-// It builds nothing. The old app's packaging was removed with the old app (tag
-// old-app-final has it); the IDE's own packaging is a later task.
+// It builds nothing; ide/build/pack makes the archives.
 //
 // Usage:
 //
@@ -75,7 +74,7 @@ func main() {
 	case *sums:
 		err = runSums(*out)
 	default:
-		err = errors.New("say what to do: -keygen, -sums or -sign")
+		err = errors.New("pass one of -keygen, -sums or -sign")
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "release:", err)
@@ -83,10 +82,7 @@ func main() {
 	}
 }
 
-// runSums writes checksums.txt for the archives already sitting in out,
-// rather than building anything -- for a release assembled from more than one
-// machine's -platforms build, once every archive has been gathered into one
-// directory.
+// runSums writes checksums.txt for the archives in out.
 func runSums(out string) error {
 	entries, err := os.ReadDir(out)
 	if err != nil {

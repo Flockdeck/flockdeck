@@ -2,89 +2,21 @@ package files
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-type memory struct {
-	in, out chan []byte
-	ctx     context.Context
-}
-
-func (m memory) Read(context.Context) ([]byte, error) {
-	select {
-	case b := <-m.in:
-		return b, nil
-	case <-m.ctx.Done():
-		return nil, io.EOF
-	}
-}
-
-func (m memory) Write(_ context.Context, b []byte) error {
-	select {
-	case m.out <- b:
-		return nil
-	case <-m.ctx.Done():
-		return io.EOF
-	}
-}
-
-func (m memory) Close() error { return nil }
-
 // dial serves a connection in memory and returns a call on it. Streams are
 // never given credit.
-func dial(t *testing.T, srv *api.Server, role proto.Role) func(method string, params any) proto.Response {
+func dial(t *testing.T, srv *api.Server, role proto.Role) func(method string, params any) *proto.Error {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	m := memory{in: make(chan []byte), out: make(chan []byte, 4096), ctx: ctx}
-	served := make(chan struct{})
-	go func() { defer close(served); _ = srv.ServeConn(ctx, m, role) }()
-	t.Cleanup(func() { cancel(); <-served })
-	responses := make(chan proto.Response, 4096)
-	go func() {
-		for {
-			select {
-			case b := <-m.out:
-				var r proto.Response
-				f, err := proto.Decode(b)
-				if err == nil && f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &r) == nil && r.ID != 0 {
-					responses <- r
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	var id uint64
-	call := func(method string, params any) proto.Response {
-		t.Helper()
-		id++
-		raw, _ := json.Marshal(params)
-		b, _ := json.Marshal(proto.Request{ID: id, Method: method, Params: raw})
-		msg, err := proto.Frame{Type: proto.FrameControl, Payload: b}.Encode()
-		if err != nil {
-			t.Fatal(err)
-		}
-		m.in <- msg
-		select {
-		case r := <-responses:
-			return r
-		case <-time.After(10 * time.Second):
-			t.Fatal("no answer to " + method)
-			return proto.Response{}
-		}
-	}
-	if r := call("hello", proto.HelloParams{Major: proto.Major}); r.Error != nil {
-		t.Fatal(r.Error)
-	}
-	return call
+	c := apitest.Connect(t, srv, context.Background(), role)
+	return func(method string, params any) *proto.Error { return c.Call(method, params, nil) }
 }
 
 func served(t *testing.T, root string) (*api.Server, proto.CheckoutParams) {
@@ -112,9 +44,9 @@ func TestHeldFilesAreBoundedAndWatchLeavesTheOwnerRoom(t *testing.T) {
 	fill := func(role proto.Role) (n int) {
 		call := dial(t, srv, role)
 		for range 128 {
-			if r := call("files.read", read); r.Error != nil {
-				if r.Error.Code != proto.CodeUnavailable {
-					t.Fatal(r.Error)
+			if e := call("files.read", read); e != nil {
+				if e.Code != proto.CodeUnavailable {
+					t.Fatal(e)
 				}
 				break
 			}
@@ -163,27 +95,27 @@ func TestWatchReadsNothingInsideGit(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
 				continue // a file system that tells case apart
 			}
-			if r := watch(method, at(p)); r.Error == nil || r.Error.Code != proto.CodeForbidden {
-				t.Errorf("watch %s %s: %v", method, p, r.Error)
+			if e := watch(method, at(p)); e == nil || e.Code != proto.CodeForbidden {
+				t.Errorf("watch %s %s: %v", method, p, e)
 			}
-			if r := owner(method, at(p)); r.Error != nil {
-				t.Errorf("owner %s %s: %v", method, p, r.Error)
+			if e := owner(method, at(p)); e != nil {
+				t.Errorf("owner %s %s: %v", method, p, e)
 			}
 		}
 	}
-	if r := watch("files.read", at("a.txt")); r.Error != nil {
-		t.Error(r.Error)
+	if e := watch("files.read", at("a.txt")); e != nil {
+		t.Error(e)
 	}
 	// A checkout that is itself inside .git.
 	inside, gitCheckout := served(t, filepath.Join(root, ".git"))
 	w := dial(t, inside, proto.RoleWatch)
-	if r := w("files.read", proto.PathParams{CheckoutParams: gitCheckout, Path: "config"}); r.Error == nil {
+	if w("files.read", proto.PathParams{CheckoutParams: gitCheckout, Path: "config"}) == nil {
 		t.Error("watch read a file of a project rooted in .git")
 	}
-	if r := w("files.names", gitCheckout); r.Error == nil {
+	if w("files.names", gitCheckout) == nil {
 		t.Error("watch listed a project rooted in .git")
 	}
-	if r := w("files.search", proto.SearchParams{CheckoutParams: gitCheckout, Query: "needle"}); r.Error == nil {
+	if w("files.search", proto.SearchParams{CheckoutParams: gitCheckout, Query: "needle"}) == nil {
 		t.Error("watch searched a project rooted in .git")
 	}
 }

@@ -17,12 +17,12 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"net/http"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -58,15 +58,13 @@ type request struct {
 	done bool
 }
 
-// offersCards reports whether sessions of this claude get cards. Linux and
-// macOS stay off until hook behaviour there has been tested.
+// offersCards reports whether sessions of this claude get cards: on Windows
+// only, from cardsVersion.
 func (m *Manager) offersCards() bool {
 	m.version.Lock()
 	defer m.version.Unlock()
 	return m.goos == "windows" && atLeast(m.version.version, cardsVersion)
 }
-
-func defaultGOOS() string { return runtime.GOOS }
 
 // requestKey identifies a call by tool and input: PermissionRequest has no
 // tool_use_id. A question's PostToolUse adds the answers to the input, and a
@@ -89,7 +87,7 @@ func requestKey(tool string, raw json.RawMessage) [sha256.Size]byte {
 func capValues(v any) any {
 	switch x := v.(type) {
 	case string:
-		return capped(x)
+		return api.Clip(x, maxString)
 	case []any:
 		for i := range x {
 			x[i] = capValues(x[i])
@@ -130,8 +128,8 @@ func (r *request) release() {
 	}
 }
 
-// close ends an open request that no device answered. The caller holds m.mu.
-func (m *Manager) close(r *request, outcome proto.Outcome) {
+// closeRequest ends an open request that no device answered. The caller holds m.mu.
+func (m *Manager) closeRequest(r *request, outcome proto.Outcome) {
 	if r.Outcome != proto.OutcomeOpen {
 		return
 	}
@@ -145,7 +143,7 @@ func (m *Manager) close(r *request, outcome proto.Outcome) {
 func (m *Manager) closeRequests(sessionID string, outcome proto.Outcome) {
 	for _, r := range m.requests {
 		if r.SessionID == sessionID {
-			m.close(r, outcome)
+			m.closeRequest(r, outcome)
 			m.forget(r)
 			r.done = true
 		}
@@ -211,7 +209,7 @@ func (m *Manager) ran(sessionID string, e Event) {
 	// Which of several identical calls it was is not said, so none is confirmed.
 	if len(matching) > 1 {
 		for _, r := range matching {
-			m.close(r, proto.OutcomeUnknown)
+			m.closeRequest(r, proto.OutcomeUnknown)
 			m.forget(r)
 			r.done = true
 		}
@@ -221,7 +219,7 @@ func (m *Manager) ran(sessionID string, e Event) {
 	r.done = true
 	switch r.Outcome {
 	case proto.OutcomeOpen:
-		m.close(r, proto.OutcomeAnsweredAtDesk)
+		m.closeRequest(r, proto.OutcomeAnsweredAtDesk)
 		return
 	case proto.OutcomeSent, proto.OutcomeUnknown:
 		if e.Interrupted {
@@ -281,7 +279,7 @@ func (m *Manager) open(sessionID, launchID string, e Event) *request {
 	shown, truncated := cardInput(e.rawInput)
 	r := &request{
 		PendingRequest: proto.PendingRequest{
-			ID: randomHex(16), SessionID: sessionID, Kind: waitKind(e.ToolName), ToolName: e.ToolName,
+			ID: id.New(16), SessionID: sessionID, Kind: waitKind(e.ToolName), ToolName: e.ToolName,
 			ToolInput: shown, Truncated: truncated, OpenedAt: now(), Outcome: proto.OutcomeOpen,
 		},
 		key:   requestKey(e.ToolName, e.rawInput),
@@ -322,7 +320,7 @@ func (m *Manager) serveHeld(w http.ResponseWriter, req *http.Request, sessionID,
 		}
 	case <-timer.C:
 		m.mu.Lock()
-		m.close(r, proto.OutcomeTimedOut)
+		m.closeRequest(r, proto.OutcomeTimedOut)
 		m.mu.Unlock()
 		// An answer may have beaten the timer.
 		select {
@@ -359,7 +357,7 @@ func (m *Manager) lost(r *request) {
 	default:
 		return
 	}
-	m.close(r, proto.OutcomeAnsweredAtDesk)
+	m.closeRequest(r, proto.OutcomeAnsweredAtDesk)
 	r.done = true
 	s, err := m.find(r.SessionID)
 	if err != nil || s.State != proto.StateWaiting || m.openRequest(s.ID) != nil {
@@ -424,7 +422,7 @@ func (r *request) decision(p proto.RequestAnswerParams) ([]byte, proto.Outcome, 
 		return nil, "", api.Errorf(proto.CodeInvalid, "%s", why)
 	}
 	deny := func(fallback string) decision {
-		message := strings.TrimSpace(capped(p.Reason))
+		message := strings.TrimSpace(api.Clip(p.Reason, maxString))
 		if message == "" {
 			message = fallback
 		}
@@ -474,7 +472,7 @@ func (r *request) decision(p proto.RequestAnswerParams) ([]byte, proto.Outcome, 
 }
 
 // answered is a question's input with the choice filled in. Several questions
-// and multi-select were not tested, so they are left to the terminal.
+// and multi-select are answered in the terminal.
 func answered(input json.RawMessage, choice string) (json.RawMessage, bool) {
 	var q struct {
 		Questions []struct {

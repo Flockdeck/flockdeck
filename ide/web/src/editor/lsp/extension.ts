@@ -1,8 +1,11 @@
-// Errors, hover, definition, usages and quick fixes in the editor (d-editor).
+// Errors, hover, definition, usages and quick fixes in the editor.
 import { StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import type { LSPAction, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
+import { arrowFocus } from "../../app/arrows.ts";
+import { comboLabel } from "../../settings/model.ts";
+import { isMac } from "../../app/ctx.ts";
 
 /** What the editor asks of the window. */
 export interface Intelligence {
@@ -15,12 +18,12 @@ export interface Intelligence {
   apply(action: LSPAction): void;
 }
 
-export const posAt = (doc: Text, offset: number): LSPPosition => {
+const posAt = (doc: Text, offset: number): LSPPosition => {
   const line = doc.lineAt(offset);
   return { line: line.number - 1, character: offset - line.from };
 };
 
-export const offsetIn = (doc: Text, p: LSPPosition): number => {
+const offsetIn = (doc: Text, p: LSPPosition): number => {
   if (p.line >= doc.lines) return doc.length;
   const line = doc.line(p.line + 1);
   return Math.min(line.from + p.character, line.to);
@@ -46,7 +49,7 @@ class Under extends WidgetType {
     box.className = this.bad ? "lsp-line is-error" : "lsp-line";
     const text = box.appendChild(document.createElement("span"));
     text.textContent = this.message.split("\n")[0]! + " ";
-    box.appendChild(document.createElement("b")).textContent = "Alt+Enter";
+    box.appendChild(document.createElement("b")).textContent = comboLabel("Alt+Enter", isMac());
     box.appendChild(document.createTextNode(" for quick fixes"));
     return box;
   }
@@ -124,9 +127,7 @@ function fixMenu(pos: number, list: LSPAction[], on: Intelligence): Tooltip {
       }
       dom.onkeydown = (e) => {
         const items = [...dom.querySelectorAll("button")];
-        const i = items.indexOf(document.activeElement as HTMLButtonElement);
-        if (e.key === "ArrowDown") items[(i + 1) % items.length]?.focus();
-        else if (e.key === "ArrowUp") items[(i - 1 + items.length) % items.length]?.focus();
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") arrowFocus(e.key, items, document.activeElement, true);
         else if (e.key === "Escape" || e.key === "Tab") shut();
         else return;
         e.preventDefault();
@@ -169,8 +170,8 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
     };
   };
   const at = posAt(view.state.doc, pos);
-  link("Go to definition  Ctrl+B", () => on.definition(at));
-  link("Find usages  Alt+F7", () => on.usages(at, word));
+  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at));
+  link(`Find usages  ${comboLabel("Alt+F7", isMac())}`, () => on.usages(at, word));
   link("Go to symbol", () => on.symbols());
   return dom;
 }

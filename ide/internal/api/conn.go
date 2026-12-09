@@ -335,7 +335,7 @@ func (c *Conn) route(method string) (route, error) {
 func (c *Conn) hello(req proto.Request) {
 	var p proto.HelloParams
 	if err := json.Unmarshal(req.Params, &p); err != nil || p.Major != proto.Major {
-		c.respond(req.ID, nil, Errorf(proto.CodeInvalid, "update this page"), nil)
+		c.respond(req.ID, nil, Errorf(proto.CodeInvalid, "reload the page to update it"), nil)
 		return
 	}
 	o := c.srv.opts

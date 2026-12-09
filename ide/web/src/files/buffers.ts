@@ -11,7 +11,7 @@ export interface FileRef {
   path: string;
 }
 
-export interface Disk {
+interface Disk {
   /** undefined when the file was deleted. */
   text: string | undefined;
   version: string;
@@ -46,6 +46,8 @@ type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; 
 export class Buffers {
   readonly store: Store<{ all: Record<string, Buffer> }> = createStore({ all: {} });
   #transport: Transport;
+  /** The editors' own state for each file held, so undo survives switching tabs. */
+  readonly editors = new Map<string, unknown>();
 
   constructor(transport: Transport) {
     this.#transport = transport;
@@ -92,7 +94,7 @@ export class Buffers {
       const r = await this.#read(ref);
       if (r.kind === "text") this.#patch(key, { status: "ready", text: r.text, saved: r.text, version: r.version });
       else if (r.kind === "binary") this.#patch(key, { status: "binary" });
-      else this.#patch(key, { status: "error", error: `${ref.path} is gone` });
+      else this.#patch(key, { status: "error", error: `${ref.path} no longer exists` });
     } catch (e) {
       const err = e as HostError;
       this.#patch(key, err.code === "too_large" ? { status: "tooLarge" } : { status: "error", error: err.message });
@@ -110,6 +112,8 @@ export class Buffers {
   }
 
   forget(key: string): void {
+    this.editors.delete(key);
+    this.editors.delete(key + "\nconflict");
     this.store.set((s) => {
       const all = { ...s.all };
       delete all[key];

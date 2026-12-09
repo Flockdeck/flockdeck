@@ -1,4 +1,4 @@
-// h-signin: the CLI's sign-in in a terminal, and the steps beside it. It needs
+// The CLI's sign-in in a terminal, and the steps beside it. It needs
 // no project and no browser on the machine.
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Button } from "../controls/index.ts";
@@ -10,7 +10,7 @@ export function SignInTerminal() {
   if (signinTerm) return <TerminalView key={signinTerm} id={signinTerm} kind="shell" />;
   return (
     <div class="centre">
-      <Button variant="primary" disabledReason={app.readOnly ? "Not available while read only" : undefined} onClick={() => void app.signIn()}>
+      <Button variant="primary" disabledReason={app.whyReadOnly} onClick={() => void app.signIn()}>
         Start sign-in
       </Button>
     </div>

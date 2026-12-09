@@ -2,7 +2,7 @@
 # Installs a Flockdeck binary that was copied to this machine by hand, the
 # desktop window (flockdeck-app) when it sits beside it, and a systemd user
 # unit that runs "flockdeck serve". It downloads nothing.
-# Unproven on a real Linux machine. See ide/docs/headless.md.
+# See ide/docs/headless.md.
 set -eu
 
 usage() {
@@ -59,6 +59,8 @@ fi
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 unit=$here/flockdeck.service
+# In a clone, the unit is with the other Linux packaging files.
+[ -f "$unit" ] || unit=$here/../build/linux/flockdeck.service
 if [ "$service" = yes ] && [ ! -f "$unit" ]; then
 	die "flockdeck.service is not next to this script"
 fi
@@ -109,11 +111,16 @@ fi
 
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 mkdir -p "$units"
-if [ -f "$units/flockdeck.service" ] && ! cmp -s "$unit" "$units/flockdeck.service"; then
+# The unit names the program the Linux packages install. This script installs
+# it in the home directory instead.
+mine=$(mktemp "$units/.flockdeck.XXXXXX")
+trap 'rm -f "$new" "${appnew:-}" "$mine"' EXIT
+sed 's|^ExecStart=/usr/bin/|ExecStart=%h/.local/bin/|' "$unit" >"$mine"
+if [ -f "$units/flockdeck.service" ] && ! cmp -s "$mine" "$units/flockdeck.service"; then
 	cp -- "$units/flockdeck.service" "$units/flockdeck.service.old"
 	echo "kept the unit that was there as $units/flockdeck.service.old"
 fi
-cp -- "$unit" "$units/flockdeck.service"
+mv -f -- "$mine" "$units/flockdeck.service"
 chmod 644 "$units/flockdeck.service"
 echo "installed $units/flockdeck.service"
 

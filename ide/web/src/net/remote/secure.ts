@@ -1,3 +1,4 @@
+import type { Delays } from "../client.ts";
 // The channel of ide/internal/secure, built to WebAssembly by ide/wasm. The
 // types follow ide/wasm/doc.go.
 export type Bytes = Uint8Array<ArrayBuffer>;
@@ -28,17 +29,12 @@ export interface Dialing {
   channel: Promise<Channel>;
 }
 
-export interface DialOptions {
+interface DialOptions {
   seed: Bytes;
   ed25519Public: Bytes;
   sign(message: Bytes): Promise<ArrayBuffer>;
   send(bytes: Bytes): void;
   close(): void;
-}
-
-export interface Backoff {
-  delay(): number;
-  ended(readyMs: number): void;
 }
 
 export interface Secure {
@@ -50,12 +46,10 @@ export interface Secure {
   grantMessage(g: { host: Bytes; device: Bytes; method: string; target?: Bytes; role: string; nonce: Bytes }): Bytes;
   /** The ML-DSA signature of a grant. */
   signGrant(seed: Bytes, message: Bytes): Bytes;
-  backoff(): Backoff;
+  backoff(): Delays;
   dial(options: DialOptions & { host: HostKeys }): Dialing;
   dialPair(options: DialOptions & { fingerprint: Bytes }): Dialing;
 }
-
-export type SecureCode = "host_key" | "version" | "refused" | "pending" | "protocol" | "aborted";
 
 export const codeOf = (error: unknown): string => (error as { code?: string } | undefined)?.code ?? "protocol";
 

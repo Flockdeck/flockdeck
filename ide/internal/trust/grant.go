@@ -2,8 +2,8 @@ package trust
 
 // Grants from an Owner device (section 6.4). A local connection holds the host
 // token and needs no proof. A device re-confirms each grant with its passkey
-// and signs it with both identity keys. These are speed bumps against
-// accidents, not a boundary (section 6.5).
+// and signs it with both identity keys. This stops accidents. It is not a
+// security boundary (ide/docs/channel.md, section 6.5).
 
 import (
 	"bytes"
@@ -88,7 +88,7 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 		}
 		// A verified device starts as Watch.
 		if role != proto.RoleOwner && role != proto.RoleWatch || method == methodVerify && role != proto.RoleWatch {
-			return none, api.Errorf(proto.CodeInvalid, "that is not a role this method gives")
+			return none, api.Errorf(proto.CodeInvalid, "that role cannot be given here")
 		}
 		fp := d.keys().Fingerprint()
 		c.target = fp[:]
@@ -97,7 +97,7 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 	}
 	key := s.findLocked(by).Passkey
 	if key == nil {
-		return none, api.Errorf(proto.CodeForbidden, "this device paired without a passkey, so it cannot grant. Do this at the machine.")
+		return none, api.Errorf(proto.CodeForbidden, "this device paired without a passkey, so it cannot approve this. Do it on the computer itself.")
 	}
 	held := 0
 	for k, x := range s.nonces {
@@ -271,7 +271,7 @@ func grantError(err error) error {
 func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 	srv.Handle("devices.keys", api.Func(func(ctx context.Context, _ *api.Conn, p proto.IDParams) (proto.DeviceKeys, error) {
 		var res proto.DeviceKeys
-		if _, err := caller(ctx); err != nil {
+		if _, err := Caller(ctx); err != nil {
 			return res, err
 		}
 		s.mu.Lock()
@@ -284,7 +284,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 		return res, nil
 	}))
 	srv.Handle("devices.grantChallenge", api.Func(func(ctx context.Context, c *api.Conn, p proto.GrantChallengeParams) (proto.GrantChallenge, error) {
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return proto.GrantChallenge{}, err
 		}
@@ -296,7 +296,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 	}))
 	srv.Handle(methodStartPairing, api.Func(func(ctx context.Context, c *api.Conn, p proto.StartPairingParams) (proto.PairingLink, error) {
 		var res proto.PairingLink
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return res, err
 		}
@@ -315,7 +315,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 		return res, nil
 	}))
 	srv.Handle(methodVerify, api.Func(func(ctx context.Context, c *api.Conn, p proto.VerifyParams) (proto.Empty, error) {
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return proto.Empty{}, err
 		}
@@ -333,7 +333,7 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 		return proto.Empty{}, grantError(err)
 	}))
 	srv.Handle(methodSetRole, api.Func(func(ctx context.Context, c *api.Conn, p proto.SetRoleParams) (proto.Empty, error) {
-		by, err := caller(ctx)
+		by, err := Caller(ctx)
 		if err != nil {
 			return proto.Empty{}, err
 		}

@@ -1,4 +1,4 @@
-// Package settings holds the host's settings (7.5) and answers settings.get and
+// Package settings holds the host's settings and answers settings.get and
 // settings.set. They are kept under "settings" in config.json.
 package settings
 
@@ -65,7 +65,7 @@ func checkShortcuts(m map[string]string) error {
 	used := map[string]bool{}
 	for action, c := range m {
 		if !slices.Contains(actions, action) {
-			return api.Errorf(proto.CodeInvalid, "there is no action of that name")
+			return api.Errorf(proto.CodeInvalid, "unknown shortcut action")
 		}
 		if !combo.MatchString(c) {
 			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key")
@@ -80,7 +80,7 @@ func checkShortcuts(m map[string]string) error {
 
 func checkTerminal(t proto.TerminalSettings) error {
 	if t.FontSize < 11 || t.FontSize > 18 {
-		return api.Errorf(proto.CodeInvalid, "the terminal size is 11 to 18")
+		return api.Errorf(proto.CodeInvalid, "terminal font size must be 11 to 18")
 	}
 	if t.Scrollback < 1000 || t.Scrollback > 100000 {
 		return api.Errorf(proto.CodeInvalid, "scrollback is 1000 to 100000 lines")
@@ -117,7 +117,7 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 	}
 	if p.Accent != nil {
 		if !slices.Contains(accents, *p.Accent) {
-			return v, api.Errorf(proto.CodeInvalid, "that is not one of the accents")
+			return v, api.Errorf(proto.CodeInvalid, "that accent colour is not available")
 		}
 		v.Accent = *p.Accent
 	}

@@ -1,4 +1,4 @@
-// What a browser keeps about each machine (section 3): the pinned host keys,
+// What a browser keeps about each machine (ide/docs/channel.md section 3): the pinned host keys,
 // an Ed25519 key that cannot be exported, and the ML-DSA seed and route token
 // encrypted under an AES key that cannot be exported either. Nothing here goes
 // into localStorage, sessionStorage, a cookie or an address.
@@ -21,7 +21,7 @@ export interface Sealed {
   data: Bytes;
 }
 
-export interface Identity {
+interface Identity {
   deviceName: string;
   edPrivate: CryptoKey;
   edPublic: Bytes;
@@ -110,21 +110,6 @@ export function createVault(db: KeyValue, subtle: SubtleCrypto = crypto.subtle):
       await db.delete("machines", id);
       await db.delete("pending", id);
     },
-  };
-}
-
-export function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
-  const data = new Map<string, unknown>();
-  return {
-    data,
-    get: async (s, k) => data.get(s + "/" + k),
-    all: async (s) => [...data].filter(([k]) => k.startsWith(s + "/")).map(([, v]) => v),
-    put: async (s, k, v) => void data.set(s + "/" + k, v),
-    async add(s, k, v) {
-      if (!data.has(s + "/" + k)) data.set(s + "/" + k, v);
-      return data.get(s + "/" + k);
-    },
-    delete: async (s, k) => void data.delete(s + "/" + k),
   };
 }
 

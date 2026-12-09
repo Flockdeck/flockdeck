@@ -224,6 +224,10 @@
   border-top-color: var(--y);
 }
 .tab button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
   min-width: var(--target);
   border: 0;
   background: transparent;
@@ -331,11 +335,12 @@
 .banner-title {
   font-weight: 700;
 }
-
-.card > b,
-.card > span {
-  display: block;
+/* The message takes a line of its own before it is squeezed beside the title. */
+.banner > .grow {
+  flex-basis: 240px;
+  overflow-wrap: anywhere;
 }
+
 .card {
   margin: var(--s-8);
   padding: 9px 10px;
@@ -348,14 +353,12 @@
   border-color: var(--y);
   color: var(--on-y);
 }
-.card-error {
-  border-color: var(--bad);
-}
 
 .scrim {
   position: fixed;
   inset: 0;
   background: var(--scrim);
+  z-index: 10;
 }
 .dialog {
   position: absolute;
@@ -386,17 +389,6 @@
 
 .push-devices { border-collapse: collapse; }
 .push-devices th, .push-devices td { text-align: left; padding: 2px 10px 2px 0; }
-.facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 12px;
-  margin: 0;
-}
-
-.facts dd {
-  margin: 0;
-}
-
 .spawn-task {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

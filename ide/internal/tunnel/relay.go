@@ -16,6 +16,35 @@ import (
 
 const maxRendezvous = 10 * time.Minute
 
+// noRedirect is the client for relay requests: a redirect would take the
+// credential somewhere that was not chosen.
+var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// send makes one request to the relay. body goes as JSON when it is not nil,
+// and bearer as the Authorization header when it is not empty. The caller
+// bounds ctx and closes the response body.
+func send(ctx context.Context, client *http.Client, method, url, bearer string, body any) (*http.Response, error) {
+	var in io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		in = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, in)
+	if err != nil {
+		return nil, err
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return client.Do(req)
+}
+
 // RoutesChanged has the route set sent again, without waiting. A set that
 // cannot be sent is retried, and goes anyway on the next connect.
 func (h *Host) RoutesChanged() {
@@ -23,16 +52,6 @@ func (h *Host) RoutesChanged() {
 	case h.dirty <- struct{}{}:
 	default:
 	}
-}
-
-// SyncRoutes sends the whole route set now (section 8.4) and waits for the
-// relay's answer. It calls Config.Routes, so it must not be called while
-// holding a lock that Routes takes.
-func (h *Host) SyncRoutes(ctx context.Context) error {
-	h.routes.Lock()
-	defer h.routes.Unlock()
-	_, err := h.putRoutes(ctx, h.cfg.Routes())
-	return err
 }
 
 // SetRoutes sends the set the caller has just made, and waits for the relay's
@@ -60,7 +79,7 @@ func (h *Host) RemoveRoutes(ctx context.Context) error {
 // link is given out.
 func (h *Host) OpenRendezvous(ctx context.Context, hash string, ttl time.Duration) error {
 	if ttl <= 0 || ttl > maxRendezvous {
-		return errors.New("tunnel: a rendezvous lasts at most 10 minutes")
+		return errors.New("a rendezvous lasts at most 10 minutes")
 	}
 	_, err := h.call(ctx, http.MethodPut, "host/rendezvous", map[string]any{
 		"hash": hash, "ttlSeconds": max(1, int(ttl/time.Second)),
@@ -113,23 +132,7 @@ func (h *Host) sendRoutes(ctx context.Context) {
 func (h *Host) call(ctx context.Context, method, path string, body any) (retryAfter time.Duration, _ error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	var r io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return 0, err
-		}
-		r = bytes.NewReader(b)
-	}
-	req, err := http.NewRequestWithContext(ctx, method, h.base.String()+path, r)
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Authorization", "Bearer "+h.cfg.Credential)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := h.client.Do(req)
+	resp, err := send(ctx, h.client, method, h.base.String()+path, h.cfg.Credential, body)
 	if err != nil {
 		return 0, err
 	}
@@ -143,14 +146,14 @@ func (h *Host) call(ctx context.Context, method, path string, body any) (retryAf
 		} `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(&e)
-	return after(resp), fmt.Errorf("tunnel: %s %s: the relay answered %d %q", method, path, resp.StatusCode, e.Error.Code)
+	return retryAfterOf(resp), fmt.Errorf("%s %s: the relay answered %d %q", method, path, resp.StatusCode, e.Error.Code)
 }
 
-// after is a 429's Retry-After, at most five minutes.
-func after(resp *http.Response) time.Duration {
+// retryAfterOf is a 429's Retry-After, at most five minutes.
+func retryAfterOf(resp *http.Response) time.Duration {
 	n, err := strconv.Atoi(resp.Header.Get("Retry-After"))
 	if err != nil || n <= 0 {
 		return 0
 	}
-	return min(time.Duration(min(n, 300))*time.Second, 5*time.Minute)
+	return time.Duration(min(n, 300)) * time.Second
 }

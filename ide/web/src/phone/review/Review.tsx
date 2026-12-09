@@ -1,9 +1,9 @@
-// p-review and x-p-review-states: diff, commit, push, pull, and the merge of a
+// Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
 import { useEffect, useState } from "preact/hooks";
 import type { ChecksState, Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
-import { Loading } from "../../app/bits.tsx";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { Loading, StatusError } from "../../app/bits.tsx";
+import { useApp, useAppState, useLatest } from "../../app/ctx.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
@@ -12,23 +12,25 @@ import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
 import { stateText } from "../../trees/model.ts";
 import { checksLine } from "./checksLine.ts";
+import { aheadBehind } from "../../app/text.ts";
+import { baseOf } from "../../files/ops.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
-  const { status, projectId, conn } = useAppState();
+  const { status, statusError, projectId, conn } = useAppState();
   useEffect(() => {
     if (conn.status === "connected") void app.refreshStatus();
   }, [projectId, conn.status]);
 
   let body;
   if (!app.project) body = <Placeholder>No project is open.</Placeholder>;
-  else if (status === "nogitbinary") body = <Placeholder>git was not found on {app.machine}</Placeholder>;
   else if (status === "nogit") body = <Placeholder>This folder is not a git repository</Placeholder>;
-  else if (!status) body = <Loading text="Loading changes..." />;
+  else if (!status) body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={projectId} onOpen={p.onOpen} />;
   return (
     <div class="phone-review">
       <ProjectPick />
+      {typeof status === "object" && <StatusError />}
       {body}
       {typeof status === "object" && <Merges key={projectId} />}
     </div>
@@ -41,14 +43,22 @@ function Merges() {
   const { projectId, conn } = useAppState();
   const [trees, setTrees] = useState<Worktree[]>([]);
   const [checks, setChecks] = useState<ChecksState>();
+  const askChecks = useLatest();
+  const askTrees = useLatest();
   useEffect(() => {
     if (conn.status !== "connected" || app.watchOnly) return;
-    const read = () =>
-      void app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).then(setChecks, () => setChecks(undefined));
+    const read = () => {
+      const wanted = askChecks();
+      void app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).then(
+        (r) => wanted() && setChecks(r),
+        () => wanted() && setChecks(undefined),
+      );
+    };
     read();
+    const wanted = askTrees();
     app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
-      (r) => setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
-      () => setTrees([]),
+      (r) => wanted() && setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
+      () => wanted() && setTrees([]),
     );
     return app.transport.on("check.changed", (r) => r.projectId === projectId && read());
   }, [conn.status]);
@@ -105,10 +115,10 @@ function Changes(p: { onOpen: (path: string) => void }) {
 
   if (!s) return null;
   const checked = s.changes.filter((c) => !unchecked.has(c.path));
-  const { ahead, behind, branch } = s.checkout;
-  const position = [ahead ? `${ahead} ahead` : "", behind ? `${behind} behind` : ""].filter(Boolean).join(", ") || "up to date";
+  const { branch } = s.checkout;
+  const position = aheadBehind(s.checkout);
   const busy = (what: typeof gitBusy, label: string) => (gitBusy === what ? label : undefined);
-  const other = (what: typeof gitBusy) => (app.readOnly ? "Not available while read only" : gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined);
+  const other = (what: typeof gitBusy) => (app.whyReadOnly ?? (gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined));
 
   const toggle = (path: string, on: boolean) => {
     const next = new Set(unchecked);
@@ -139,7 +149,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
               {!app.watchOnly && <Checkbox label={c.path} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
               <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
                 <span class="phone-change-name">
-                  <b>{c.path.split("/").pop()}</b>
+                  <b>{baseOf(c.path)}</b>
                   <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : lines && counts(lines))}</span>
                 </span>
               </button>
@@ -153,7 +163,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
                     </div>
                   ))}
                   {lines?.length === 0 && "No differences to show."}
-                  {diff?.truncated && "\nThe diff is cut short."}
+                  {diff?.truncated && "\nDiff truncated."}
                 </pre>
                 <Button variant="link" onClick={() => p.onOpen(c.path)}>
                   Open file
@@ -168,7 +178,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
           <b role="alert">Push rejected</b>
           <pre class="output">{pushRejected}</pre>
           <Button
-            disabledReason={app.readOnly ? "Not available while read only" : undefined}
+            disabledReason={app.whyReadOnly}
             busyLabel={gitBusy === "pull" ? "Pulling..." : gitBusy === "push" ? "Pushing..." : undefined}
             onClick={() => void app.pullThenPush()}
           >

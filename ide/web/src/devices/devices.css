@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: repeat(4, max-content);
   gap: 4px 14px;
-  font: 700 22px/30px "Red Hat Mono", monospace;
+  font: 700 var(--fs-safety) / var(--lh-safety) var(--mono);
 }
 @media (max-width: 600px) {
   .safety-code {
@@ -78,7 +78,7 @@
   overflow: auto;
 }
 
-/* b-link: on a wide window the page is a centred card. */
+/* On a wide window the page is a centred card. */
 @media (min-width: 700px) {
   .remote-page {
     align-items: center;
@@ -95,7 +95,7 @@
   }
 }
 
-/* x-p-pair: on a phone the choices are stacked, each the full width. */
+/* On a phone the choices are stacked, each the full width. */
 @media (max-width: 699px) {
   .remote-page .remote-actions {
     flex-direction: column;

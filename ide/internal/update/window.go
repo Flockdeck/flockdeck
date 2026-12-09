@@ -96,9 +96,8 @@ func (u *Updater) FetchWindow(ctx context.Context) error {
 }
 
 func (u *Updater) fetchWindow(ctx context.Context, target string) error {
-	// Without a key, selfupdate would take an unsigned release.
-	if len(selfupdate.TrustedKeys()) == 0 {
-		return errors.New("this build holds no release key, so it cannot verify a download")
+	if err := requireKey(); err != nil {
+		return err
 	}
 	if err := writable(filepath.Dir(target)); err != nil {
 		return err
@@ -107,12 +106,7 @@ func (u *Updater) fetchWindow(ctx context.Context, target string) error {
 	if err != nil {
 		return err
 	}
-	var rel *selfupdate.Release
-	for _, r := range list {
-		if r.Version == u.o.Current {
-			rel = r
-		}
-	}
+	rel := find(list, u.o.Current)
 	if rel == nil {
 		return errors.New("there is no release of this version")
 	}

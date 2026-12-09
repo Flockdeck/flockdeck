@@ -1,7 +1,7 @@
-// p-term: the CLI itself, with a row of keys and a field to type in.
+// The CLI itself, with a row of keys and a field to type in.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppState, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
 import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
@@ -25,11 +25,7 @@ export function PhoneTerminal(p: { session: Session }) {
     return textSizes.includes(kept) ? kept : textSizes[0]!;
   });
   const id = p.session.termId;
-  // A new connection needs a new attach.
-  const epoch = useRef(0);
-  const was = useRef(conn);
-  if (conn.status === "connected" && was.current !== conn) epoch.current++;
-  was.current = conn;
+  const epoch = useEpoch(conn);
 
   useEffect(() => {
     if (!everConnected || !id) return;
@@ -43,7 +39,7 @@ export function PhoneTerminal(p: { session: Session }) {
       off();
       unmount();
     };
-  }, [id, epoch.current, everConnected]);
+  }, [id, epoch, everConnected]);
 
   const write = async (...parts: string[]) => {
     const t = held.current;
@@ -61,7 +57,7 @@ export function PhoneTerminal(p: { session: Session }) {
   };
 
   // With no card to answer, the dialog's own choices are offered as buttons
-  // that press its keys (p-keys).
+  // that press its keys.
   const asking = p.session.state === "waiting" && p.session.waitingFor === "permission" && openCount(requests, p.session.id) === 0;
   const timedOut = requests.filter((r) => r.sessionId === p.session.id).at(-1)?.outcome === "timedOut";
   const [choices, setChoices] = useState<DialogChoice[]>([]);
@@ -86,7 +82,7 @@ export function PhoneTerminal(p: { session: Session }) {
     setChoices(dialog());
     const off = t.term.onWriteParsed(() => setChoices(dialog()));
     return () => off.dispose();
-  }, [asking, id, epoch.current, everConnected]);
+  }, [asking, id, epoch, everConnected]);
 
   const online = conn.status === "connected";
   const send = async () => {
@@ -148,9 +144,9 @@ export function PhoneTerminal(p: { session: Session }) {
               value={text}
               onInput={(e) => setText(e.currentTarget.value)}
             />
-            <button type="submit" class="btn btn-primary" disabled={!text || !online}>
+            <Button submit variant="primary" disabled={!text || !online}>
               Send
-            </button>
+            </Button>
           </form>
         </>
       )}

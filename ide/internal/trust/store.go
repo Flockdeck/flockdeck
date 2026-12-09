@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"crypto/sha512"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -243,7 +243,7 @@ func (s *Store) SetRelay(r Relay) {
 	s.relayV.Unlock()
 }
 
-func (s *Store) theRelay() Relay {
+func (s *Store) currentRelay() Relay {
 	s.relayV.Lock()
 	defer s.relayV.Unlock()
 	return s.relay
@@ -294,7 +294,7 @@ func (s *Store) Routes() []Route {
 
 // syncRoutes tells the relay the set as it is now.
 func (s *Store) syncRoutes() {
-	r := s.theRelay()
+	r := s.currentRelay()
 	if r == nil {
 		return
 	}
@@ -535,7 +535,7 @@ func (s *Store) uniqueNameLocked(name, self string) string {
 }
 
 func (s *Store) noticeLocked(kind string, d *device, by string) {
-	s.data.Notices = append(s.data.Notices, Notice{ID: randomID(), Kind: kind, DeviceID: d.ID, Device: d.Name, By: by, At: time.Now().UTC()})
+	s.data.Notices = append(s.data.Notices, Notice{ID: id.New(8), Kind: kind, DeviceID: d.ID, Device: d.Name, By: by, At: time.Now().UTC()})
 	if n := len(s.data.Notices) - maxNotices; n > 0 {
 		s.data.Notices = slices.Delete(s.data.Notices, 0, n)
 	}
@@ -580,8 +580,6 @@ func random(n int) []byte {
 	rand.Read(b) // never fails
 	return b
 }
-
-func randomID() string { return hex.EncodeToString(random(8)) }
 
 func hashOf(secret []byte) string {
 	sum := sha512.Sum384(secret)

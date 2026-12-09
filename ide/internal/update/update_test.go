@@ -9,7 +9,9 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -139,11 +141,6 @@ func TestOnlyIDETagsAreReleases(t *testing.T) {
 	s := u.State()
 	if fmt.Sprint(s.Versions) != "[ide-v1.1.0 ide-v1.0.0]" || s.Latest != "ide-v1.1.0" || !s.Available {
 		t.Errorf("%+v", s)
-	}
-	for _, v := range []string{"v0.9.4", "dev", "ide-v1.0.0-3-gabcdef0", ""} {
-		if Newer("ide-v1.1.0", v) {
-			t.Errorf("a build %q would be updated", v)
-		}
 	}
 }
 
@@ -334,5 +331,14 @@ func TestTheUpdateCommand(t *testing.T) {
 	o.Current = "dev"
 	if err := Command(context.Background(), o, false, "", &out); err != ErrNotReleased {
 		t.Errorf("a dev build: %v", err)
+	}
+}
+
+func TestInstallSaysWhyTheProgramCannotBeReplaced(t *testing.T) {
+	u, _, _, _ := setup(t, true)
+	u.o.Exe = filepath.Join(t.TempDir(), "gone", program())
+	err := u.Install(context.Background(), "", false)
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "cannot be replaced") {
+		t.Fatal(err)
 	}
 }

@@ -3,6 +3,7 @@ package update
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -184,7 +185,7 @@ func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error 
 		return ErrNotReleased
 	}
 	if err := writable(filepath.Dir(u.o.Exe)); err != nil {
-		return errors.New("this copy cannot be replaced; update it the way it was installed")
+		return fmt.Errorf("this copy cannot be replaced; update it the way it was installed: %w", err)
 	}
 	if err := u.begin(PhaseInstalling); err != nil {
 		return err
@@ -197,9 +198,8 @@ func (u *Updater) Install(ctx context.Context, tag string, whenIdle bool) error 
 }
 
 func (u *Updater) stage(ctx context.Context, tag string) error {
-	// Without a key, selfupdate would take an unsigned release.
-	if len(selfupdate.TrustedKeys()) == 0 {
-		return errors.New("this build holds no release key, so it cannot verify an update")
+	if err := requireKey(); err != nil {
+		return err
 	}
 	if err := u.check(ctx); err != nil {
 		return err
@@ -215,12 +215,7 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 		}
 		tag = u.state.Latest
 	}
-	var rel *selfupdate.Release
-	for _, r := range u.releases {
-		if r.Version == tag {
-			rel = r
-		}
-	}
+	rel := find(u.releases, tag)
 	u.mu.Unlock()
 	if rel == nil {
 		return errors.New("there is no release of that version")
@@ -233,6 +228,25 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 		return err
 	}
 	u.set(func(s *State) { s.Staged = rel.Version })
+	return nil
+}
+
+// requireKey refuses when no release key is built in: without one, selfupdate
+// would take an unsigned release.
+func requireKey() error {
+	if len(selfupdate.TrustedKeys()) == 0 {
+		return errors.New("this build holds no release key, so it cannot verify a download")
+	}
+	return nil
+}
+
+// find returns the release of a version, or nil.
+func find(list []*selfupdate.Release, version string) *selfupdate.Release {
+	for _, r := range list {
+		if r.Version == version {
+			return r
+		}
+	}
 	return nil
 }
 

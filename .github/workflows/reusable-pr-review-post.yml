@@ -230,7 +230,7 @@ jobs:
               printf '%s\n' "$review_text"
               if [ "$truncated" = true ]; then
                 echo
-                echo "_(This diff was too large to review in full — only the first ${max_diff_bytes} bytes were sent to the reviewer.)_"
+                echo "_(Only the first ${max_diff_bytes} bytes of this diff were reviewed.)_"
               fi
             } > review.md
           fi
