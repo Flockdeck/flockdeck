@@ -5,7 +5,7 @@ Building it yourself is in [build from source](#build-from-source) at the end.
 
 The Windows steps were run on Windows 11 in PowerShell with `ide-v0.1.0-rc.1`
 on 7 December 2026. The `ide-v0.1.0` Windows zip was checked to report `ide-v0.1.0`,
-and the `ide-v0.1.1` zip was checked to start and print `ide-v0.1.1`, but the
+and the `ide-v0.1.2` zip was checked to start and print `ide-v0.1.2`, but the
 steps were not run again with either. Steps marked "not run on this machine" were not: nothing
 here has been run on macOS or Linux, and the Windows installer has not been
 run.
@@ -21,7 +21,7 @@ run.
 
 Releases are on GitHub, tagged `ide-v*`, and marked as pre-releases:
 <https://github.com/Flockdeck/flockdeck/releases>. The current one is
-[ide-v0.1.1](https://github.com/Flockdeck/flockdeck/releases/tag/ide-v0.1.1).
+[ide-v0.1.2](https://github.com/Flockdeck/flockdeck/releases/tag/ide-v0.1.2).
 The download section of the site, <https://flockdeck.ai/#ide>, links the same
 files and lists each one's SHA-256.
 
@@ -29,14 +29,14 @@ Download `checksums.txt` and one file for your system:
 
 | System | File |
 | --- | --- |
-| Windows, Intel or AMD | `flockdeck_ide-v0.1.1_windows_amd64.zip` |
-| Windows on Arm | `flockdeck_ide-v0.1.1_windows_arm64.zip` |
-| Windows, installer for either | `flockdeck_ide-v0.1.1_windows_installer.exe` |
-| macOS, Apple silicon | `flockdeck_ide-v0.1.1_darwin_arm64.tar.gz` (or `.zip`) |
-| macOS, Intel | `flockdeck_ide-v0.1.1_darwin_amd64.tar.gz` (or `.zip`) |
-| Debian, Ubuntu | `flockdeck_ide-v0.1.1_linux_amd64.deb` (`arm64` for Arm) |
-| Fedora, RHEL | `flockdeck_ide-v0.1.1_linux_amd64.rpm` (`arm64` for Arm) |
-| Other Linux | `flockdeck_ide-v0.1.1_linux_amd64.tar.gz` (`arm64` for Arm) |
+| Windows, Intel or AMD | `flockdeck_ide-v0.1.2_windows_amd64.zip` |
+| Windows on Arm | `flockdeck_ide-v0.1.2_windows_arm64.zip` |
+| Windows, installer for either | `flockdeck_ide-v0.1.2_windows_installer.exe` |
+| macOS, Apple silicon | `flockdeck_ide-v0.1.2_darwin_arm64.tar.gz` (or `.zip`) |
+| macOS, Intel | `flockdeck_ide-v0.1.2_darwin_amd64.tar.gz` (or `.zip`) |
+| Debian, Ubuntu | `flockdeck_ide-v0.1.2_linux_amd64.deb` (`arm64` for Arm) |
+| Fedora, RHEL | `flockdeck_ide-v0.1.2_linux_amd64.rpm` (`arm64` for Arm) |
+| Other Linux | `flockdeck_ide-v0.1.2_linux_amd64.tar.gz` (`arm64` for Arm) |
 
 Each holds two programs: `flockdeck`, the host, and `flockdeck-app`, a desktop
 window onto it. You can use the host alone with any browser. The `_web` files
@@ -50,7 +50,7 @@ with its line in `checksums.txt`.
 Windows, in PowerShell:
 
 ```powershell
-$f = 'flockdeck_ide-v0.1.1_windows_amd64.zip'
+$f = 'flockdeck_ide-v0.1.2_windows_amd64.zip'
 $want = ((Select-String -SimpleMatch $f checksums.txt).Line -split '\s+')[0]
 (Get-FileHash $f -Algorithm SHA256).Hash -eq $want
 ```
@@ -86,12 +86,12 @@ you open them.
 The zip has no folder inside it, so unpack it into one:
 
 ```powershell
-Expand-Archive flockdeck_ide-v0.1.1_windows_amd64.zip -DestinationPath flockdeck
+Expand-Archive flockdeck_ide-v0.1.2_windows_amd64.zip -DestinationPath flockdeck
 cd flockdeck
 .\flockdeck.exe version
 ```
 
-It prints `ide-v0.1.1`.
+It prints `ide-v0.1.2`.
 
 The installer puts both programs in `%LOCALAPPDATA%\Programs\Flockdeck IDE`,
 for you only, and adds Flockdeck to the Start menu, which opens the desktop
@@ -108,7 +108,7 @@ Not run on a Mac. The `tar` line was tried in Git Bash.
 
 ```sh
 mkdir flockdeck
-tar -xzf flockdeck_ide-v0.1.1_darwin_arm64.tar.gz -C flockdeck
+tar -xzf flockdeck_ide-v0.1.2_darwin_arm64.tar.gz -C flockdeck
 cd flockdeck
 ./flockdeck version
 ```
@@ -126,18 +126,18 @@ Not run on Linux. The `tar` line was tried in Git Bash. The packages install `/u
 conflict with the old app's package, `flockdeck`, so remove that first.
 
 ```sh
-sudo apt install ./flockdeck_ide-v0.1.1_linux_amd64.deb
+sudo apt install ./flockdeck_ide-v0.1.2_linux_amd64.deb
 ```
 
 ```sh
-sudo dnf install ./flockdeck_ide-v0.1.1_linux_amd64.rpm
+sudo dnf install ./flockdeck_ide-v0.1.2_linux_amd64.rpm
 ```
 
 From the tar.gz:
 
 ```sh
 mkdir flockdeck
-tar -xzf flockdeck_ide-v0.1.1_linux_amd64.tar.gz -C flockdeck
+tar -xzf flockdeck_ide-v0.1.2_linux_amd64.tar.gz -C flockdeck
 cd flockdeck
 ./install.sh --no-service ./flockdeck
 ```
@@ -248,6 +248,13 @@ missing. It still runs; Go files get no language server.
   live, but pairing a real device through them has not been tried end to end.
   It passed against a relay run on one computer. The phone layout also works
   in a narrow window on this computer.
+- Registering a first machine on the live relay. `flockdeck remote enable` (or
+  Settings, Remote and account) shows the relay's page, where you type your
+  email address, and a confirmation code. You open the link the relay emails
+  you and enter the code on the page that opens. The host then finishes by
+  itself. This was tested against a relay run on one computer with a fake
+  mailer, and not against `remote.flockdeck.ai`. The steps are in
+  [headless.md](headless.md#4-turn-on-remote-access).
 - Linux and macOS. Nothing on this page has been run there.
 - Installers and updates. No installer or update has been run end to end.
 - Claude Code may print a warning about a plugin prompt when a session starts.
