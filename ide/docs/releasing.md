@@ -21,8 +21,8 @@ The workflow deploys nothing. Steps 1 to 4 are done: relay v0.2.66 is live at
 `https://remote.flockdeck.ai` with `-ide-client-origin=https://app.flockdeck.ai`,
 and `/api/ide/v1/pair` accepts the WebSocket only for that origin. The client
 is live at `https://app.flockdeck.ai` from the image
-`ghcr.io/flockdeck/flockdeck-ide-client:0.1.1`. All 41 files it serves match
-the hashes of release `ide-v0.1.0`. What is left is step 5: pairing a real
+`ghcr.io/flockdeck/flockdeck-ide-client:0.1.2`. All 41 files it serves match
+the hashes of release `ide-v0.1.1`. What is left is step 5: pairing a real
 device through the live client, which has not been tried. The same flow passed
 against a relay run on one computer (16 of 16 checks).
 
