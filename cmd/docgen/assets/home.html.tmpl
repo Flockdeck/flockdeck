@@ -48,8 +48,8 @@
 {{if gt (len .Nav) 2}}
 <section class="band">
   <p class="eyebrow">{{(index .Nav 2).Title}}</p>
-  <h2>The new IDE.</h2>
-  <p>Draft pages for an IDE that has no release yet.</p>
+  <h2>Version 1.0.</h2>
+  <p>The IDE for Claude Code that replaces the desktop app.</p>
   <div class="grid">
     {{range (index .Nav 2).Items}}<a class="card docs-card" href="/{{.Href}}"><h3>{{.Title}}</h3></a>
     {{end}}
