@@ -157,6 +157,9 @@ func (s *Service) notify(what kind) {
 var errGone = errors.New("the browser's subscription has ended; turn push on again on that device")
 
 func (s *Service) send(ctx context.Context, relay Relay, d trust.PushDevice) error {
+	if !validEndpoint(d.Sub.Endpoint) {
+		return errors.New("push: not sending to an endpoint that is not a known push service")
+	}
 	gone, err := relay.Push(ctx, d.Sub.Endpoint)
 	if err != nil || !gone {
 		return err
@@ -175,12 +178,39 @@ func (s *Service) send(ctx context.Context, relay Relay, d trust.PushDevice) err
 // Wait returns once nothing is being sent.
 func (s *Service) Wait() { s.wg.Wait() }
 
+// pushServices are the push services the browsers people use subscribe with.
+// A name allows the host itself and any host under it. The relay keeps the
+// same list (defaultPushServices in its push.go) and refuses anything else
+// when a subscription reaches it; checking here as well means a paired device
+// cannot get an arbitrary URL stored or forwarded by this host. The test
+// names each service, so a change here shows up in review.
+var pushServices = []string{
+	"fcm.googleapis.com",        // Chrome, and the browsers built on it
+	"android.googleapis.com",    // Chrome's older endpoints
+	"push.services.mozilla.com", // Firefox: updates.push.services.mozilla.com
+	"push.apple.com",            // Safari, and every browser on iOS: web.push.apple.com
+	"notify.windows.com",        // Edge: <region>.notify.windows.com
+}
+
 func validEndpoint(e string) bool {
 	if len(e) > maxEndpoint || strings.ContainsFunc(e, func(r rune) bool { return r <= ' ' || r >= 0x7f }) {
 		return false
 	}
 	u, err := url.Parse(e)
-	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil {
+		return false
+	}
+	// The services answer on 443. A bare "host:" is refused too.
+	if port := u.Port(); port != "" && port != "443" || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, name := range pushServices {
+		if host == name || strings.HasSuffix(host, "."+name) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) theRelay() Relay {
