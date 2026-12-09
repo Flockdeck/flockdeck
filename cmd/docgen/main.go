@@ -71,6 +71,7 @@ var selfHostOrder = []string{
 // directory's README.md is for readers of the repository and is not a page.
 var ideOrder = []string{
 	"install",
+	"updating",
 	"first-run",
 	"headless",
 	"pairing",
@@ -80,13 +81,14 @@ var ideOrder = []string{
 	"settings",
 	"security",
 	"troubleshooting",
+	"release-notes",
 }
 
 // The section titles, shown in the sidebar and above each page's title.
 const (
 	appTitle      = "Using Flockdeck"
 	selfHostTitle = "Self-hosting"
-	ideTitle      = "Flockdeck IDE (preview)"
+	ideTitle      = "Flockdeck IDE"
 )
 
 // sectionDirs are the output folders a run writes pages into.
