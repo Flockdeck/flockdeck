@@ -13,10 +13,17 @@ or the console.
 Remote access also needs a relay that serves the IDE's tunnel and the browser
 client. The addresses built in are `https://remote.flockdeck.ai` and
 `https://app.flockdeck.ai`. The relay at `remote.flockdeck.ai` serves the IDE
-tunnel; only the browser client at `app.flockdeck.ai` is not live yet, so
-pairing links that point at it do not open. Until it is, use
-[your own client](#your-own-relay) for steps 5 to 7. A relay that wants a join
-code or an invite is given one when you turn remote access on (see step 4).
+tunnel and accepts the WebSocket only from the origin
+`https://app.flockdeck.ai`, where the browser client is served. Both are live.
+A first `flockdeck remote enable` against the live relay creates an account
+only for a verified email, so it emails you a link and you need an address you
+can read. A relay that wants a join code or an invite is given one when you
+turn remote access on (see step 4).
+
+Pairing a real device through the live client has not been tried end to end.
+The same flow passed against a relay run on one computer
+(16 of 16 checks). If a step fails on the live pair, say so in an
+issue.
 
 ## 1. Download and check
 
@@ -222,8 +229,7 @@ flockdeck remote enable --relay https://relay.example
 ```
 
 The relay address must be https, except on loopback. Pairing links point at
-`https://app.flockdeck.ai`, which is not live yet, unless you say where your
-client is:
+`https://app.flockdeck.ai` unless you say where your client is:
 
 ```sh
 flockdeck remote enable --client-origin https://app.relay.example
