@@ -1,0 +1,69 @@
+# What each IDE release contains
+
+Three releases exist so far: `ide-v0.1.0-rc.1`, `ide-v0.1.0` and `ide-v0.1.1`.
+All three are GitHub pre-releases. The lists follow the merged pull requests
+in each release's notes, in plain words. Numbers are pull requests in
+Flockdeck/flockdeck.
+
+## ide-v0.1.1 (9 December 2026)
+
+- Phone: finger-drag scrolling, and a warning gate when a device has the same
+  name as another (#826).
+- Keyboard and screen reader use: tab strips, splitters and terminal focus
+  can be reached and read (#828).
+- Audit log: refusals of unknown keys no longer name the key; they count as one
+  cause (#825).
+- Docs now point at `ide-v0.1.0` (#824).
+
+## ide-v0.1.0 (9 December 2026)
+
+- Remote access: a phone that was revoked is told it was refused, not that
+  the machine is off (#815). A waiting-to-be-verified notice goes away once
+  the device stops waiting (#819).
+- Passkeys: RS256 as well as ES256 (#820). When a passkey does not confirm a
+  grant, the message says so (#817).
+- Push: a test notification that was not sent says why (#818).
+- Install: an install of "the newest" that is not newer than what is running
+  is refused (#813).
+- Build and release: what the IDE's build and release run is pinned (#814);
+  the required Windows and macOS checks report on every pull request (#816);
+  a race in the waiting-connection limit test is fixed (#821).
+- Docs and site: IDE downloads on the landing page (#811), a first-run guide
+  that starts with installing a release (#812), the headless guide updated
+  (#822), and a note that the hosted client is live (#823).
+
+## ide-v0.1.0-rc.1 (7 December 2026)
+
+The first IDE release. It replaces the old desktop app (#809); the notes list
+#777 to #810, of which the main parts are:
+
+- Structured panes: subagent text and background-task state (#782), files put
+  back when a pane goes back to a prompt (#783), a retry notice (#785, #787),
+  a conversation picker and "New conversation" (#786), a spawn tool (#795),
+  answering questions by selection (#788) and multi-question prompts (#797).
+- Remote access: stage 0 security fixes and needs-you badges (#777), the
+  sealed phone socket and the remote parity stages 1 to 9, control API 1.42
+  (#796), and an encrypted control connection for the browser window over the
+  relay (#802).
+- Control API 2: the interface speaks it (#803). The task board is removed
+  from briefings and the interface (#798) and from the API (#799).
+- Old state and names removed: the perch directory, old layout names and
+  `PERCH_` environment names (#789, #790), the `KindClaude` alias and teal
+  accent shim (#792), `routing.jsonl` (#793), and a rewrite of the old relay
+  address (#791).
+- Fixes: a data race in `claudeacp` (#794), the container image scan and a
+  wrong push-settings claim (#800).
+- Docs: the IDE pages are built from `content/ide` (#810).
+
+## Not tested yet
+
+These are known gaps, not decisions:
+
+- Pairing a real device through the live hosted client has not been done end
+  to end. The pieces are tested, and the whole path on a phone is not.
+- The macOS and Linux builds, and the Windows installer, are built by the
+  release workflow but have not been run as a user would run them.
+- Windows binaries and the installer carry no Authenticode signature, so
+  Windows SmartScreen will warn. `checksums.txt` is signed; check it.
+- On a relay that requires a verified email, a first machine cannot create an
+  account from the IDE yet; a join code from an enrolled machine works.
