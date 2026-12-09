@@ -70,7 +70,7 @@ func TestHookIsSilentAndSucceeds(t *testing.T) {
 }
 
 func TestUnknownCommand(t *testing.T) {
-	for _, args := range [][]string{nil, {"nope"}} {
+	for _, args := range [][]string{{"nope"}, {"-x"}, {"-C", "d", "extra"}} {
 		if code := run(context.Background(), args, nil, io.Discard, io.Discard); code != 2 {
 			t.Errorf("%v: exit %d", args, code)
 		}
