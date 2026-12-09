@@ -65,5 +65,6 @@ These are known gaps, not decisions:
   release workflow but have not been run as a user would run them.
 - Windows binaries and the installer carry no Authenticode signature, so
   Windows SmartScreen will warn. `checksums.txt` is signed; check it.
-- On a relay that requires a verified email, a first machine cannot create an
-  account from the IDE yet; a join code from an enrolled machine works.
+- Registering on a relay that requires a verified email (`flockdeck remote
+  enable` printing a page and a confirmation code) was tested against a relay
+  run on one computer with a fake mailer, not against the live relay.

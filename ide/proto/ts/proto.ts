@@ -614,9 +614,16 @@ export interface RemoteState {
   relay: string;
   clientOrigin: string;
   error?: string;
+  verify?: RemoteVerify;
   local: boolean;
   account?: RelayAccount;
   accountError?: string;
+}
+
+export interface RemoteVerify {
+  url: string;
+  matchCode: string;
+  expires: string;
 }
 
 export interface RenameParams {

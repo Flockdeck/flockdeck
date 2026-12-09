@@ -52,8 +52,9 @@ for web push. The relay repository's client server (`internal/ideclient`, on
 step 4. iOS push has not been tried.
 
 Steps 1, 2 and 4 are done, so remote access can be turned on. The live relay
-creates an account only for a verified email: `flockdeck remote enable` emails
-a link, so the first run needs an address you can read.
+creates an account only for a verified email: `flockdeck remote enable` prints
+a page to open, where you type the address, and a confirmation code to enter
+from the emailed link, so the first run needs an address you can read.
 
 For another relay, build the client with its address and see
 [headless.md](headless.md#your-own-relay).

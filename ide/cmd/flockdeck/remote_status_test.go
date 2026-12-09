@@ -39,3 +39,43 @@ func TestStatusSaysWhatToDoAfterARefusal(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestEnableOnARelayThatVerifiesEmail(t *testing.T) {
+	v := &trust.Verify{URL: "https://relay.example/auth/verify#abc", MatchCode: "ABCD-1234", Expires: time.Now().Add(time.Hour)}
+	asked := 0
+	var out bytes.Buffer
+	c := &remoteCmd{out: &out, do: func(_ context.Context, op string, _ trust.Request) (trust.Reply, error) {
+		asked++
+		if asked < 3 {
+			return trust.Reply{Status: &trust.RemoteStatus{Verify: v}}, nil
+		}
+		return trust.Reply{Status: &trust.RemoteStatus{Enabled: true, Relay: "r"}}, nil
+	}}
+	st, err := c.verifyEmail(context.Background(), &trust.RemoteStatus{Verify: v}, time.Millisecond)
+	if err != nil || !st.Enabled {
+		t.Fatal(st, err)
+	}
+	for _, want := range []string{"https://relay.example/auth/verify#abc", "ABCD-1234", "Email verified."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("%q missing from %s", want, out.String())
+		}
+	}
+	// The relay ending the wait without an account says why.
+	c.do = func(context.Context, string, trust.Request) (trust.Reply, error) {
+		return trust.Reply{Status: &trust.RemoteStatus{Error: "the email was not verified in time"}}, nil
+	}
+	if _, err := c.verifyEmail(context.Background(), &trust.RemoteStatus{Verify: v}, time.Millisecond); err == nil || !strings.Contains(err.Error(), "not verified in time") {
+		t.Fatal(err)
+	}
+	// Ctrl+C cancels the registration.
+	var ops []string
+	c.do = func(_ context.Context, op string, _ trust.Request) (trust.Reply, error) {
+		ops = append(ops, op)
+		return trust.Reply{Status: &trust.RemoteStatus{Verify: v}}, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.verifyEmail(ctx, &trust.RemoteStatus{Verify: v}, time.Hour); err == nil || len(ops) != 1 || ops[0] != "disable" {
+		t.Fatal(err, ops)
+	}
+}
