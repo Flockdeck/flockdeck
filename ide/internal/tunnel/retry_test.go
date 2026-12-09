@@ -2,7 +2,11 @@ package tunnel
 
 import (
 	"context"
+	"io"
+	"log"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 )
@@ -113,5 +117,16 @@ func TestTurningOffAndOnAfterARefusalRegistersAgain(t *testing.T) {
 	defer f.relay.mu.Unlock()
 	if f.relay.registered != 2 {
 		t.Fatal(f.relay.registered, "registrations")
+	}
+}
+
+// Settings shows this text as it is.
+func TestAnUnreachableRelayIsSaidPlainly(t *testing.T) {
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+	base, _ := url.Parse(gone.URL + "/")
+	h := &Host{base: base, client: noRedirect, cfg: Config{Log: log.New(io.Discard, "", 0)}}
+	if _, _, err := h.control(context.Background()); err == nil || err.Error() != "the relay could not be reached" {
+		t.Fatal(err)
 	}
 }

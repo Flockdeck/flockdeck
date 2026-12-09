@@ -1,7 +1,7 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
 import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
-import { plural, versionName } from "../app/text.ts";
+import { plural, sentence, versionName } from "../app/text.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
@@ -174,6 +174,4 @@ export function joinCode(s: RemoteState): { create?: string; createReason?: stri
   return create ? { create, enter } : { createReason: "No relay is set", enter };
 }
 
-/** The host's reason, which starts in lower case with no full stop, made a sentence. */
-export const updateFailedText = (error: string) =>
-  `${error.charAt(0).toUpperCase()}${error.slice(1).replace(/\.?$/, ".")} Nothing was changed.`;
+export const updateFailedText = (error: string) => `${sentence(error)} Nothing was changed.`;
