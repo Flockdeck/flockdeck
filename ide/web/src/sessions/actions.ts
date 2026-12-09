@@ -3,7 +3,7 @@ import { MaxImageSize, type Session } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import { writeAll } from "../net/transport.ts";
-import { imageError, imageTypes } from "./model.ts";
+import { imageError, imageTypes, termSize } from "./model.ts";
 
 export function restart(app: Controller, s: Session): void {
   const run = async () => {
@@ -56,7 +56,7 @@ export function rename(app: Controller, s: Session): void {
 
 export async function resume(app: Controller, projectId: string, conversationId: string): Promise<void> {
   await app.attempt(async () => {
-    const s = await app.transport.call("sessions.resume", { projectId, conversationId, cols: 80, rows: 24 });
+    const s = await app.transport.call("sessions.resume", { projectId, conversationId, ...termSize });
     await app.loadSessions();
     app.openSession(s.id);
   });

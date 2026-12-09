@@ -259,6 +259,9 @@ export function Disconnected() {
   );
 }
 
+// How long a notice stays up, in milliseconds.
+const toastTime = 8000;
+
 /** onOpen replaces how a toast's session is opened. */
 export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {}) {
   const app = useApp();
@@ -271,7 +274,7 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
   };
   useEffect(() => {
     if (!toast || held) return;
-    const t = setTimeout(close, 8000);
+    const t = setTimeout(close, toastTime);
     return () => clearTimeout(t);
   }, [toast, held]);
   return (

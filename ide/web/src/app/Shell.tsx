@@ -8,7 +8,7 @@ import { isMac, useApp, useAppState, useWindow } from "./ctx.ts";
 import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
-import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab } from "./layout.ts";
+import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab, isSmall } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
 import { useStore } from "./store.ts";
@@ -41,6 +41,15 @@ import { LogTab } from "../settings/Help.tsx";
 import { SettingsTab } from "../settings/Settings.tsx";
 import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
 import { plural } from "./text.ts";
+
+// Sizes in px. The tool window's width until it is dragged,
+const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
+// and the smallest an editor group and the dock can be dragged to.
+const minGroup = 360;
+const minDock = 96;
+const maxDockShare = 0.6; // of the window's height
+// "Retry now" stays disabled this long, in milliseconds.
+const retryHold = 3000;
 
 /** The keys an action has now, as written on screen. */
 function useKeys() {
@@ -185,7 +194,7 @@ function ToolWindow() {
   const app = useApp();
   const { tool, toolWidth, width } = useAppState();
   const box = useRef<HTMLElement>(null);
-  const narrow = width === "narrow" || width === "phone";
+  const narrow = isSmall(width);
   useEffect(() => {
     if (!narrow || !tool) return;
     // Over the editor: focus moves in, a click outside closes it.
@@ -202,7 +211,7 @@ function ToolWindow() {
     };
   }, [narrow, tool]);
   if (!tool) return null;
-  const auto = width === "medium" ? 220 : tool === "changes" || tool === "review" ? 300 : tool === "sessions" ? 320 : 262;
+  const auto = width === "medium" ? toolWidths.medium : tool === "changes" || tool === "review" ? toolWidths.review : tool === "sessions" ? toolWidths.sessions : toolWidths.other;
   const px = toolWidth ?? auto;
   return (
     <aside class={narrow ? "tool is-over" : "tool"} style={{ width: `${px}px` }} ref={box}>
@@ -382,8 +391,8 @@ function EditorArea() {
     const total = area.current!.clientWidth;
     const sum = layout.ratios.reduce((a, b) => a + b, 0);
     const px = layout.ratios.map((r) => (r / sum) * total);
-    const d = Math.max(360 - px[i]!, Math.min(delta, px[i + 1]! - 360));
-    if (!Number.isFinite(d) || total < 360 * px.length) return;
+    const d = Math.max(minGroup - px[i]!, Math.min(delta, px[i + 1]! - minGroup));
+    if (!Number.isFinite(d) || total < minGroup * px.length) return;
     px[i]! += d;
     px[i + 1]! -= d;
     app.setLayout({ ...layout, ratios: px.map((x) => (x / total) * px.length) });
@@ -467,7 +476,7 @@ function Offline() {
     setBusy(true);
     await app.attempt(() => app.transport.call("remote.retry", {}));
     // The host says nothing about the attempt unless it works.
-    setTimeout(() => setBusy(false), 3000);
+    setTimeout(() => setBusy(false), retryHold);
   };
   return (
     <Banner tone="warning" title={`${app.machine} cannot reach the relay`}>
@@ -499,7 +508,7 @@ function StatusBar() {
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId)).length;
   const working = sessions.filter((s) => s.state === "working").length;
   const conflicts = typeof status === "object" ? status.changes.filter((c) => c.conflict).length : 0;
-  const small = width === "narrow" || width === "phone";
+  const small = isSmall(width);
   const wide = width === "wide" || width === "full";
   return (
     <footer class="statusbar">
@@ -587,9 +596,9 @@ export function Shell() {
       axis="y"
       label="Terminal height"
       now={dockHeight}
-      min={96}
-      max={innerHeight * 0.6}
-      onDrag={(d) => app.setSizes({ dockHeight: Math.max(96, Math.min(app.state.dockHeight - d, innerHeight * 0.6)) })}
+      min={minDock}
+      max={innerHeight * maxDockShare}
+      onDrag={(d) => app.setSizes({ dockHeight: Math.max(minDock, Math.min(app.state.dockHeight - d, innerHeight * maxDockShare)) })}
     />
   );
   return (

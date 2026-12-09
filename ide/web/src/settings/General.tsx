@@ -67,6 +67,16 @@ const cursors = ["block", "bar", "underline"].flatMap((c) => {
   ];
 });
 
+/** A setting with one value for now. */
+function Fixed(p: { label: string; value: string }) {
+  return (
+    <div class="field">
+      <span class="field-label">{p.label}</span>
+      <span>{p.value}</span>
+    </div>
+  );
+}
+
 export function General() {
   const app = useApp();
   const { settings } = useAppState();
@@ -78,7 +88,7 @@ export function General() {
     <div class="settings-rows">
       {readOnly && <p class="muted">This device can only watch.</p>}
       <h3>Appearance</h3>
-      <Select label="Theme" value="dark" disabled options={[{ value: "dark", label: "Dark" }]} />
+      <Fixed label="Theme" value="Dark" />
       <div class="field">
         <span class="field-label">Accent</span>
         <div class="swatches" role="group" aria-label="Accent">
@@ -99,19 +109,19 @@ export function General() {
       </div>
 
       <h3>Keys</h3>
-      <Select label="Keymap" value="jetbrains" disabled options={[{ value: "jetbrains", label: "JetBrains style" }]} />
+      <Fixed label="Keymap" value="JetBrains style" />
       <dl class="settings-keys">
         {shortcutList.map((s) => (
-            <div key={s.id}>
-              <dt>{s.label}</dt>
-              <dd>
-                <kbd>{comboLabel(bindingOf(s.id, settings.shortcuts), isMac())}</kbd>
-                <Button small disabledReason={readOnly ? readOnlyReason : undefined} onClick={() => setRecording(s.id)}>
-                  Change<span class="sr"> {s.label}</span>
-                </Button>
-              </dd>
-            </div>
-          ))}
+          <div key={s.id}>
+            <dt>{s.label}</dt>
+            <dd>
+              <kbd>{comboLabel(bindingOf(s.id, settings.shortcuts), isMac())}</kbd>
+              <Button small disabledReason={readOnly ? readOnlyReason : undefined} onClick={() => setRecording(s.id)}>
+                Change<span class="sr"> {s.label}</span>
+              </Button>
+            </dd>
+          </div>
+        ))}
       </dl>
       {Object.keys(settings.shortcuts).length > 0 && !readOnly && (
         <Button variant="link" onClick={() => void app.saveSettings({ shortcuts: {} })}>
@@ -120,7 +130,7 @@ export function General() {
       )}
 
       <h3>Terminal</h3>
-      <Select label="Font" value="mono" disabled options={[{ value: "mono", label: "Red Hat Mono" }]} />
+      <Fixed label="Font" value="Red Hat Mono" />
       <Select
         label="Font size"
         value={String(t.fontSize)}

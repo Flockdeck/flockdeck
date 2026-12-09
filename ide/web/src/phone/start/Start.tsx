@@ -4,7 +4,7 @@ import type { AgentRole, EarlierConversation } from "../../../../proto/ts/proto.
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { upload } from "../../sessions/actions.ts";
-import { branchError, imageTypes, models } from "../../sessions/model.ts";
+import { branchError, imageTypes, models, termSize } from "../../sessions/model.ts";
 import { startBlocked, suggestBranch } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
 import { day } from "../../app/time.ts";
@@ -109,8 +109,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         newBranch: newBranch ? branch : undefined,
         images: images.length ? images.map((i) => i.path) : undefined,
         // The terminal screen sets the real size.
-        cols: 80,
-        rows: 24,
+        ...termSize,
       });
       await app.loadSessions();
       p.onStarted(s.id);
@@ -193,7 +192,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     setBusy(conversationId);
     setError(undefined);
     try {
-      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, cols: 80, rows: 24 });
+      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, ...termSize });
       await app.loadSessions();
       p.onStarted(s.id);
     } catch (e) {

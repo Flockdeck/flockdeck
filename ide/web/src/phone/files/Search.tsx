@@ -10,6 +10,9 @@ import { useStore } from "../../app/store.ts";
 import { rank, textSearch, type SearchState } from "../../search/search.ts";
 import { ProjectPick } from "./ProjectPick.tsx";
 
+// A search waits this long after the last key. Longer than at the desk: a phone types slower.
+const typingPause = 300;
+
 export function Search(p: {
   query: string;
   onQuery: (q: string) => void;
@@ -39,7 +42,7 @@ export function Search(p: {
     let search: { cancel(): void } | undefined;
     const t = setTimeout(() => {
       search = textSearch(app.transport, { projectId, checkout: "", query, caseSensitive: false }, (hits, state) => setFound({ query, hits, state }));
-    }, 300);
+    }, typingPause);
     return () => {
       clearTimeout(t);
       search?.cancel();

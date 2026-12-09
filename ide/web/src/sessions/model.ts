@@ -35,9 +35,8 @@ export function stateLine(s: Session): string {
   }
 }
 
-export type Stats = SessionStats;
 
-export function processLine(s: Stats): string {
+export function processLine(s: SessionStats): string {
   const cpu = s.cpuPercent === undefined ? "" : `CPU ${Math.round(s.cpuPercent)}%, `;
   return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${plural(s.processes, "process", "processes")}`;
 }
@@ -100,3 +99,6 @@ export const modelOptions = (current = "") => (models.some((m) => m.value === cu
 
 /** How to install Claude Code. */
 export const setupURL = "https://code.claude.com/docs/en/setup";
+
+/** The size a terminal starts at, before the window that shows it sizes it. */
+export const termSize = { cols: 80, rows: 24 };

@@ -9,6 +9,7 @@ import { Compare } from "../../editor/Compare.tsx";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { Changed } from "../../files/FileTabs.tsx";
 import { readOnlyReason } from "../../app/text.ts";
+import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 
 export function File(p: { path: string; line?: number | undefined }) {
   const app = useApp();
@@ -24,7 +25,7 @@ export function File(p: { path: string; line?: number | undefined }) {
 
   if (!buffer || buffer.status === "loading") return <Loading text="Opening..." />;
   if (buffer.status === "binary") return <Placeholder>This file is not text</Placeholder>;
-  if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is 5 MB.</Placeholder>;
+  if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
   if (buffer.status === "error") return <Banner tone="error" title="Cannot open file">{buffer.error}</Banner>;
 
   const tab = { path: p.path, checkout: "" };

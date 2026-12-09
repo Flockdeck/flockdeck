@@ -5,12 +5,15 @@ import type { AgentRole, Result, Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
 import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
-import { dot } from "../sessions/model.ts";
+import { dot, termSize } from "../sessions/model.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { nodeLine, tree, type Node } from "./model.ts";
 import { useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
+
+// The role a team starts with, if the project has one of this name.
+const managerRole = "manager";
 
 function Results({ node }: { node: Node }) {
   const app = useApp();
@@ -120,7 +123,7 @@ export function TeamTab() {
   const [error, setError] = useState<string>();
   const why = app.whyReadOnly;
 
-  const manager = roles.find((r) => r.maySpawn && r.name === "manager") ?? roles.find((r) => r.maySpawn);
+  const manager = roles.find((r) => r.maySpawn && r.name === managerRole) ?? roles.find((r) => r.maySpawn);
   const chosen = nodes.find((n) => n.id === picked);
   // Results are under the session that started the helper.
   const withResults = chosen ?? nodes[0];
@@ -129,7 +132,7 @@ export function TeamTab() {
     setStarting(true);
     setError(undefined);
     try {
-      const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, cols: 80, rows: 24 });
+      const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, ...termSize });
       setTask("");
       app.openSession(s.id);
     } catch (e) {

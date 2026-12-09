@@ -6,13 +6,10 @@ import { HostError, type ConnectionState, type Transport } from "../net/transpor
 import { defaults, importedProjectsText } from "../settings/model.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
-import { nextWaiting } from "../sessions/model.ts";
+import { nextWaiting, termSize } from "../sessions/model.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
-import {
-  activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId,
-  widthClass, type Layout, type Tab, type Width,
-} from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, withDetail, readOnlyReason } from "./text.ts";
 import type { Storage } from "./storage.ts";
 
@@ -107,6 +104,9 @@ export const memoryStorage = (): Storage => {
 /** The CLI does the signing in; Flockdeck never sees the password. */
 export const signInCommand = "claude auth login";
 
+// Changes that arrive together are read once.
+const statusDelay = 250;
+
 const layoutKey = (id: string) => "flockdeck.layout." + id;
 
 export class Controller {
@@ -135,9 +135,9 @@ export class Controller {
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "",
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
-      tool: width === "narrow" || width === "phone" ? undefined : "files",
+      tool: isSmall(width) ? undefined : "files",
       reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
-      dockOpen: width === "narrow" || width === "phone" ? false : (sizes.dockOpen ?? false),
+      dockOpen: isSmall(width) ? false : (sizes.dockOpen ?? false),
       dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined, cutover: false,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
@@ -362,7 +362,7 @@ export class Controller {
 
   refreshStatusSoon(): void {
     clearTimeout(this.#statusTimer);
-    this.#statusTimer = setTimeout(() => void this.refreshStatus(), 250);
+    this.#statusTimer = setTimeout(() => void this.refreshStatus(), statusDelay);
   }
 
   async refreshStatus(): Promise<void> {
@@ -569,7 +569,7 @@ export class Controller {
     this.open({ kind: "signin" });
     if (this.state.signinTerm || this.readOnly) return;
     await this.attempt(async () => {
-      const t = await this.transport.call("term.open", { projectId: "", checkout: "", cols: 80, rows: 24 });
+      const t = await this.transport.call("term.open", { projectId: "", checkout: "", ...termSize });
       this.store.set({ signinTerm: t.id });
       await this.transport.call("term.input", { id: t.id, data: signInCommand + "\r" });
     });
@@ -641,7 +641,7 @@ export class Controller {
   /** The sessions whose terminals are on screen. */
   visibleSessions(): string[] {
     const l = this.state.layout;
-    const shown = this.state.width === "narrow" || this.state.width === "phone" ? [l.groups[l.focused]!] : l.groups;
+    const shown = isSmall(this.state.width) ? [l.groups[l.focused]!] : l.groups;
     return shown.map(activeTab).flatMap((t) => (t?.kind === "session" ? [t.sessionId] : []));
   }
 
@@ -765,13 +765,11 @@ export class Controller {
   resize(px: number): void {
     const width = widthClass(px);
     if (width === this.state.width) return;
-    const small = width === "narrow" || width === "phone";
-    this.store.set(small ? { width, tool: undefined, dockOpen: false } : { width });
+    this.store.set(isSmall(width) ? { width, tool: undefined, dockOpen: false } : { width });
   }
 
   setSizes(patch: { toolWidth?: number | undefined; dockHeight?: number; dockOpen?: boolean }): void {
-    if (patch.toolWidth !== undefined) patch.toolWidth = clamp(patch.toolWidth, 200, 480);
-    this.store.set(patch);
+    this.store.set(patch.toolWidth === undefined ? patch : { ...patch, toolWidth: clamp(patch.toolWidth, 200, 480) });
     const { toolWidth, dockHeight, dockOpen } = this.state;
     this.#storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
   }
@@ -795,7 +793,7 @@ export class Controller {
     const { projectId = "", checkout } = this.state;
     let id: string | undefined;
     await this.attempt(async () => {
-      const t = await this.transport.call("term.open", { projectId, checkout: projectId ? checkout : "", cols: 80, rows: 8 });
+      const t = await this.transport.call("term.open", { projectId, checkout: projectId ? checkout : "", cols: termSize.cols, rows: 8 });
       this.store.set((s) => ({ dockTerms: [...s.dockTerms, t], dockActive: t.id }));
       id = t.id;
     });

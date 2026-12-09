@@ -143,6 +143,9 @@ export function oneGroup(l: Layout): Layout {
 
 export type Width = "wide" | "full" | "medium" | "narrow" | "phone";
 
+/** Where there is room for one editor group and no tool window beside it. */
+export const isSmall = (width: Width) => width === "narrow" || width === "phone";
+
 export function widthClass(px: number): Width {
   if (px >= 1920) return "wide";
   if (px >= 1440) return "full";

@@ -1,6 +1,6 @@
 // Files, sessions, actions, text in files and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { LSPSymbol, SearchHit, Session } from "../../../proto/ts/proto.ts";
+import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
 import { Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { isMac, useApp, useAppState, useLatest } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
@@ -91,6 +91,9 @@ function FindInTerminal({ focus }: { focus: boolean }) {
   );
 }
 
+// A search waits this long after the last key.
+const typingPause = 200;
+
 export function CommandBox() {
   const app = useApp();
   const { command, projectId, checkout, sessions = [], conn } = useAppState();
@@ -137,7 +140,7 @@ export function CommandBox() {
         setHits(h);
         setSearching(state);
       });
-    }, 200);
+    }, typingPause);
     // Typing cancels the running search.
     return () => {
       clearTimeout(t);
@@ -161,7 +164,7 @@ export function CommandBox() {
         },
         (e: Error) => !stale && setSymbolNote(e.message),
       );
-    }, 200);
+    }, typingPause);
     return () => {
       stale = true;
       clearTimeout(t);
@@ -234,7 +237,7 @@ export function CommandBox() {
   else if (chip === "Symbols") note = symbolNote;
   else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
   else if (text && searching === "running") note = "Searching...";
-  else if (text && hits.length >= 500) note = "More than 500 results. Narrow the search.";
+  else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
   return (

@@ -33,7 +33,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
         title: `Merge ${shown.branch} into ${shown.into}?`,
         text: "",
         facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer"),
-        note: conflictWarning(shown) ? `${conflictWarning(shown)}. The conflicts are left in the project folder to resolve.` : undefined,
+        note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
         action: "Merge",
         busy: "Merging...",
         run: async () => {
@@ -63,9 +63,8 @@ export function MergeCard({ checkout }: { checkout: string }) {
   };
 
   return (
-    <>
-      <Card>
-        <div class="merge-card">
+    <Card>
+      <div class="merge-card">
         <b>Merge into {merge.into || "HEAD"}</b>
         {/* The desk has these in the Merge confirm tab. */}
         {app.state.width === "phone" && (
@@ -74,25 +73,16 @@ export function MergeCard({ checkout }: { checkout: string }) {
           </span>
         )}
         {merge.blocked && <span>Blocked: {merge.blocked}</span>}
-        {warning && (
-          <ErrorText as="span">
-            {warning}
-          </ErrorText>
-        )}
+        {warning && <ErrorText as="span">{warning}</ErrorText>}
         {done && <span role="status">{done}</span>}
-        {error && (
-          <ErrorText as="span">
-            {error}
-          </ErrorText>
-        )}
+        {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
           <Button variant="primary" disabledReason={app.readOnly ? readOnlyReason : merge.blocked} onClick={confirm}>
             Approve merge
           </Button>
         </div>
         {app.state.width === "phone" && <span class="muted">You are asked again at the moment of merging, with the exact commit shown.</span>}
-        </div>
-      </Card>
-    </>
+      </div>
+    </Card>
   );
 }

@@ -5,7 +5,7 @@ import { Banner, Button, Input, Segmented, Select, TextArea, ErrorText } from ".
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, imageTypes, models, setupURL } from "../model.ts";
+import { branchError, imageTypes, models, setupURL, termSize } from "../model.ts";
 import { readOnlyReason } from "../../app/text.ts";
 
 const modes = [
@@ -63,8 +63,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
     permissionMode: mode || undefined,
     newBranch: worktree ? branch : undefined,
     images: images.length ? images.map((i) => i.path) : undefined,
-    cols: 80,
-    rows: 24,
+    ...termSize,
   });
 
   // The host builds the command, so what is shown is what runs.

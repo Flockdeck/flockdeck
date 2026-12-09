@@ -14,6 +14,7 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
+import { MaxFileSize } from "../../../proto/ts/proto.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -173,7 +174,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
     body = (
       <div class="centre">
         <b>Too large to edit</b>
-        <span class="muted">The limit is 5 MB.</span>
+        <span class="muted">The limit is {MaxFileSize >> 20} MB.</span>
         <DownloadFile tab={tab} />
       </div>
     );

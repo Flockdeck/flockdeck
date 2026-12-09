@@ -1,12 +1,12 @@
 import { useEffect, useState } from "preact/hooks";
 import { useApp, useAppState } from "../app/ctx.ts";
-import type { Stats } from "./model.ts";
+import type { SessionStats } from "../../../proto/ts/proto.ts";
 
 // The host samples only when asked, so asking stops when this is not shown.
-export function useStats(): Stats[] | undefined {
+export function useStats(): SessionStats[] | undefined {
   const app = useApp();
   const connected = useAppState().conn.status === "connected";
-  const [stats, setStats] = useState<Stats[]>();
+  const [stats, setStats] = useState<SessionStats[]>();
   useEffect(() => {
     if (!connected) return;
     let current = true;
