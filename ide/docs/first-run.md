@@ -38,8 +38,9 @@ Download `checksums.txt` and one file for your system:
 | Fedora, RHEL | `flockdeck_ide-v0.1.2_linux_amd64.rpm` (`arm64` for Arm) |
 | Other Linux | `flockdeck_ide-v0.1.2_linux_amd64.tar.gz` (`arm64` for Arm) |
 
-Each holds two programs: `flockdeck`, the host, and `flockdeck-app`, a desktop
-window onto it. You can use the host alone with any browser. The `_web` files
+Each holds the two programs `flockdeck`, the host, and `flockdeck-app`, a
+desktop window onto it, with the licence files. The Linux archive also holds the
+headless install script and unit, and the macOS archive a launch agent file. You can use the host alone with any browser. The `_web` files
 are the browser client for remote access and are not needed here.
 
 ## Check the download
