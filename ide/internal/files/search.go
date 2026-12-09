@@ -59,7 +59,7 @@ func listFiles(ctx context.Context, dir string) (paths []string, truncated bool,
 			return nil // an unreadable folder is skipped
 		}
 		if d.IsDir() {
-			if p != dir && (d.Name() == ".git" || d.Name() == "node_modules") {
+			if p != dir && (isGitName(d.Name()) || d.Name() == "node_modules") {
 				return fs.SkipDir
 			}
 			return nil

@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 
@@ -159,4 +160,14 @@ func refuse(dir string, paths ...string) error {
 		}
 	}
 	return nil
+}
+
+// isGitName reports whether a directory entry is git's own folder. Windows and
+// macOS treat .GIT as .git, so a name that differs only in letter case counts
+// there; Linux matches exactly.
+func isGitName(name string) bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return strings.EqualFold(name, ".git")
+	}
+	return name == ".git"
 }

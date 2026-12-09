@@ -184,7 +184,7 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 		})
 		size := 0
 		for _, d := range all {
-			if d.Name() == ".git" || hidden.hides(filepath.Join(c, d.Name())) {
+			if isGitName(d.Name()) || hidden.hides(filepath.Join(c, d.Name())) {
 				continue
 			}
 			size += len(d.Name()) + 48
