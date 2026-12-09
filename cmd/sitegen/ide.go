@@ -11,20 +11,18 @@ import (
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
-// The IDE is released separately from the old desktop app, under ide-v* tags,
-// by .github/workflows/ide-release.yml. Every one of those releases is a GitHub
-// pre-release and never the latest, and none goes to dl.flockdeck.ai, so the
-// old app's updater and the site's /latest/ buttons keep naming the old app.
-// The site's #ide section links that one release's files on GitHub by their
-// full, versioned names instead, and shows each file's SHA-256 from its signed
-// checksums.txt.
+// From v1.0.0 the IDE is released under v* tags by
+// .github/workflows/release.yml. The site's #ide section links one release's
+// files on GitHub by their full, versioned names, and shows each file's SHA-256
+// from its signed checksums.txt.
 //
-//	go run ./cmd/sitegen ... -ide-release ide-v0.1.3 -ide-checksums ide-checksums.txt
+//	go run ./cmd/sitegen ... -ide-release v1.0.0 -ide-checksums checksums.txt
 //
 // Both flags are optional together: without them the page has no #ide section.
 
-// ideVersion is what an IDE release's tag looks like.
-var ideVersion = regexp.MustCompile(`^ide-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
+// ideVersion is what an IDE release's tag looks like. The v0 releases are the
+// old desktop app.
+var ideVersion = regexp.MustCompile(`^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
 
 // ideFile is one file of an IDE release the page offers.
 type ideFile struct {
@@ -49,7 +47,7 @@ type ideSystem struct {
 // download by hand (see ide/build/pack), so the page offers those.
 var ideSystems = []ideSystem{
 	{ID: "windows", Name: "Windows", Files: []ideFile{
-		{Suffix: "windows_installer.exe", Label: "Installer (x64 and Arm)"},
+		{Suffix: "windows-installer.exe", Label: "Installer (x64 and Arm)"},
 		{Suffix: "windows_amd64.zip", Label: "Zip (x64)"},
 		{Suffix: "windows_arm64.zip", Label: "Zip (Arm)"},
 	}},
@@ -76,22 +74,21 @@ type ideRelease struct {
 	Systems []ideSystem
 }
 
-// Candidate says the release is a release candidate, such as ide-v0.1.0-rc.1.
+// Candidate says the release is a release candidate, such as v1.0.0-rc.1.
 func (r *ideRelease) Candidate() bool {
-	_, pre, _ := strings.Cut(r.Version, "-v")
-	_, pre, ok := strings.Cut(pre, "-")
+	_, pre, ok := strings.Cut(r.Version, "-")
 	return ok && strings.HasPrefix(pre, "rc")
 }
 
 // Prerelease says the version has a pre-release part of any kind.
 func (r *ideRelease) Prerelease() bool {
-	return strings.Count(r.Version, "-") > 1
+	return strings.Contains(r.Version, "-")
 }
 
 // readIDERelease is the IDE release version, with the checksums the
 // checksums.txt at path gives its files, once the signature beside it at
 // path+".sig" is found to be one of keys'. It is nil when neither is given.
-// The IDE's releases are signed with the same release keys as the old app's.
+// Every release is signed with the same release keys.
 func readIDERelease(version, path, repo string, keys []ed25519.PublicKey) (*ideRelease, error) {
 	if version == "" && path == "" {
 		return nil, nil
@@ -117,7 +114,7 @@ func readIDERelease(version, path, repo string, keys []ed25519.PublicKey) (*ideR
 // the #ide section offers a SHA-256.
 func parseIDERelease(version string, sums []byte, repo string) (*ideRelease, error) {
 	if !ideVersion.MatchString(version) {
-		return nil, fmt.Errorf("-ide-release %q is not an IDE release's tag, such as ide-v0.1.3", version)
+		return nil, fmt.Errorf("-ide-release %q is not an IDE release's tag, such as v1.0.0", version)
 	}
 	got := map[string]string{}
 	for _, line := range strings.Split(string(lf(sums)), "\n") {

@@ -142,7 +142,7 @@ func main() {
 	url := flag.String("url", defaultURL, "`address` the site is served from, which the install lines name")
 	version := flag.String("release", "", "the release the install scripts install by default, such as v1.2.3 (`version`)")
 	sums := flag.String("checksums", "", "`path` to that release's checksums.txt, with its checksums.txt.sig beside it")
-	ideVer := flag.String("ide-release", "", "the IDE release the #ide section offers, such as ide-v0.1.3 (`tag`); none if left out")
+	ideVer := flag.String("ide-release", "", "the IDE release the #ide section offers, such as v1.0.0 (`tag`); none if left out")
 	ideSums := flag.String("ide-checksums", "", "`path` to that IDE release's checksums.txt, with its checksums.txt.sig beside it")
 	flag.Parse()
 
