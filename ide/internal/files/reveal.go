@@ -30,6 +30,12 @@ func reveal(p *Projects, local func(context.Context) bool, show func(string, boo
 		if err != nil {
 			return proto.Empty{}, err
 		}
+		if err := refuse(root, c); err != nil {
+			return proto.Empty{}, err
+		}
+		if InGit(root, c) {
+			return proto.Empty{}, api.Errorf(proto.CodeForbidden, "git's own folder cannot be opened here")
+		}
 		var isDir bool
 		err = within(root, func(r *os.Root) error {
 			fi, err := r.Lstat(c)
