@@ -4,11 +4,10 @@ import { useEffect, useState } from "preact/hooks";
 import type { EarlierConversation, Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, Segmented } from "../controls/index.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppState, useKeys } from "../app/ctx.ts";
 import { resume, sessionMenu } from "./actions.ts";
 import { ago, checkoutName, dot, needsLine, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
-import { readOnlyReason } from "../app/text.ts";
 import { arrowFocus } from "../app/arrows.ts";
 
 function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
@@ -70,6 +69,7 @@ function Earlier() {
 }
 
 export function SessionsTool() {
+  const keys = useKeys();
   const app = useApp();
   const { sessions, projects = [] } = useAppState();
   const [view, setView] = useState<"open" | "earlier">("open");
@@ -81,7 +81,7 @@ export function SessionsTool() {
     <>
       <ToolHeader title="Sessions">
         <Button small variant="link" onClick={() => app.nextWaiting(1)}>
-          Next waiting Alt+J
+          Next waiting {keys("waitingNext")}
         </Button>
       </ToolHeader>
       <div class="tool-bar tool-bar-start">
@@ -122,7 +122,7 @@ export function SessionsTool() {
       <div class="tool-foot tool-foot-ruled">
         <Button
           variant="primary"
-          disabledReason={app.readOnly ? readOnlyReason : !app.project ? "No project is open" : undefined}
+          disabledReason={app.whyReadOnly ?? (!app.project ? "No project is open" : undefined)}
           onClick={() => app.open({ kind: "newSession" })}
         >
           New session
@@ -134,6 +134,7 @@ export function SessionsTool() {
 }
 
 export function NeedsYou() {
+  const keys = useKeys();
   const app = useApp();
   const { sessions = [], conn } = useAppState();
   const [, tick] = useState(0);
@@ -151,22 +152,24 @@ export function NeedsYou() {
         {list.length === 0 ? (
           <div class="empty">
             <b>Nothing needs you</b>
-            <p class="muted">Sessions that ask a question appear here.</p>
+            <p class="muted">Sessions waiting for you appear here.</p>
           </div>
         ) : (
           list.map((s, i) => (
             <div class={i === 0 ? "card card-waiting" : "card"} key={s.id}>
               <b>{s.name}</b>
               <div class="needs-line">
-                {needsLine(s)} {ago(s.stateSince, lastSeen?.getTime())} ago
+                {needsLine(s)}, {ago(s.stateSince, lastSeen?.getTime())} ago
               </div>
               <Button small onClick={() => app.openSession(s.id)}>
-                Open the tab
+                Open
               </Button>
             </div>
           ))
         )}
-        <p class="needs-note muted">Alt+J next, Alt+K previous. Nothing here answers for you.</p>
+        <p class="needs-note muted">
+          {keys("waitingNext")} next, {keys("waitingPrev")} previous.
+        </p>
       </div>
     </>
   );

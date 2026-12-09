@@ -107,7 +107,7 @@ export function Remote() {
             </li>
           </ol>
           <p class="muted verify-url">Or copy this address: {state.verify.url}</p>
-          <p class="muted">Waiting until {new Date(state.verify.expires).toLocaleTimeString()}. Your address goes to the relay and not to {app.machine}.</p>
+          <p class="muted">The link expires at {new Date(state.verify.expires).toLocaleTimeString()}. Your email address goes to the relay, not to {app.machine}.</p>
           <div class="settings-actions">
             <Button disabledReason={state.local ? undefined : `Only ${app.machine} itself can cancel`} onClick={() => set(false)}>
               Cancel
@@ -116,7 +116,7 @@ export function Remote() {
         </div>
       )}
       <Input label="Relay" value={relay} onInput={setRelay} disabled={readOnly || !state.local} />
-      <p class="muted">{state.local ? "Changing it re-pairs every device." : `Only ${app.machine} itself can change it.`}</p>
+      <p class="muted">{state.local ? "If you change it, every device has to pair again." : `Only ${app.machine} itself can change it.`}</p>
       {state.local && relay.trim() !== state.relay && (
         <div class="settings-actions">
           <Button onClick={() => setAsking("relay")}>Change relay</Button>
@@ -125,7 +125,7 @@ export function Remote() {
           </Button>
         </div>
       )}
-      <Row label="Join code for another desktop" help="Adds another computer to this account. Made on the relay's page.">
+      <Row label="Join code for another computer" help="Adds another computer to this account. Made on the relay's page.">
         {code.create ? (
           <a class="btn btn-small" href={code.create} target="_blank" rel="noreferrer">
             Create code
@@ -138,9 +138,9 @@ export function Remote() {
       </Row>
       {code.enter && (
         <>
-          <Input label="Join code from another desktop (optional)" value={join} onInput={setJoin} disabled={readOnly} />
+          <Input label="Join code from another computer (optional)" value={join} onInput={setJoin} disabled={readOnly} />
           <Input label="Invite (optional)" value={invite} onInput={setInvite} disabled={readOnly} />
-          <p class="muted">Used when you turn remote access on, and only if this computer is not on an account yet. A join code puts it on the same account as the desktop that made the code.</p>
+          <p class="muted">Used only when you turn remote access on and this computer has no account. A join code adds it to the same account.</p>
         </>
       )}
       <Row label="Pair a device">

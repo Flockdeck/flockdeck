@@ -213,18 +213,18 @@ test("a passkey that does not confirm says so plainly, not in the browser's word
   for (const e of [new DOMException(raw, "NotAllowedError"), new DOMException("x", "AbortError")]) {
     await assert.rejects(failing(e).prove(transport, "devices.startPairing"), (err: Error) => {
       assert.doesNotMatch(err.message, /w3\.org|operation either/);
-      assert.match(err.message, /did not confirm/);
-      assert.match(err.message, /Nothing was changed/);
+      assert.match(err.message, /not confirmed/);
+      assert.match(err.message, /Nothing changed/);
       assert.match(err.message, /try again/i);
       return true;
     });
   }
   await assert.rejects(failing(new DOMException("weird", "InvalidStateError")).prove(transport, "devices.startPairing"), (err: Error) => {
     assert.doesNotMatch(err.message, /weird/);
-    assert.match(err.message, /Nothing was changed/);
+    assert.match(err.message, /Nothing changed/);
     assert.match(err.message, /pair this device again/);
     return true;
   });
   const none = granting(secure, vault, machine, { get: async () => null });
-  await assert.rejects(none.prove(transport, "devices.startPairing"), /did not confirm/);
+  await assert.rejects(none.prove(transport, "devices.startPairing"), /not confirmed/);
 });

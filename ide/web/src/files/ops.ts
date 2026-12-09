@@ -5,9 +5,10 @@ export const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
 export function nameError(name: string, siblings: string[]): string | undefined {
-  if (name === "") return "Type a name";
-  if (name === "." || name === ".." || /[\\/\x00]/.test(name)) return "A name cannot contain / or \\";
-  return siblings.includes(name) ? "That name exists" : undefined;
+  if (name === "") return "Enter a name";
+  if (name === "." || name === "..") return "That name is not allowed";
+  if (/[\\/\x00]/.test(name)) return "A name cannot contain / or \\";
+  return siblings.includes(name) ? "That name is already used" : undefined;
 }
 
 /** Whether path is the one given or inside it. */

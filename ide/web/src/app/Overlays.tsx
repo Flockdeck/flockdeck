@@ -13,6 +13,7 @@ import { isDirty } from "../files/buffers.ts";
 import { lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
+import { plural } from "./text.ts";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -93,7 +94,7 @@ function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; clos
       onCancel={close}
       actions={
         <>
-          <Button variant="primary" disabledReason={name.trim() ? undefined : "Type a name"} onClick={() => void run()}>
+          <Button variant="primary" disabledReason={name.trim() ? undefined : "Enter a name"} onClick={() => void run()}>
             Rename
           </Button>
           <Button onClick={close}>Cancel</Button>
@@ -123,7 +124,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
     for (const key of d.keys) {
       if (!(await app.buffers.save(key))) {
         const b = app.buffers.get(key);
-        setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose.` : (b?.saveError ?? "Not saved"));
+        setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose which version to keep.` : (b?.saveError ?? "Not saved"));
         setBusy(false);
         return;
       }
@@ -145,7 +146,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
             Save
           </Button>
           <Button variant="danger" onClick={done}>
-            Do not save
+            Don't save
           </Button>
           <Button initialFocus onClick={close}>
             Cancel
@@ -166,7 +167,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
 const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Shift twice", "Files, sessions and actions"],
   ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed), mac), x.label]),
-  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit, in the message; start, in New session"],
+  [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, or start from New session"],
 ];
 
 export function Dialogs() {
@@ -178,7 +179,7 @@ export function Dialogs() {
   if (d.kind === "rename") return <Rename d={d} close={close} />;
   if (d.kind === "unsaved") return <Unsaved d={d} close={close} />;
   return (
-    <Dialog title="Keys" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
+    <Dialog title="Keyboard shortcuts" onCancel={close} actions={<Button onClick={close}>Close</Button>}>
       <Button variant="link" onClick={() => (close(), void app.signIn())}>
         Sign in to Claude
       </Button>
@@ -214,7 +215,7 @@ export function Disconnected() {
   const connect = () => {
     const token = tokenIn(address, location.origin);
     if (!token) {
-      setAddressError(`Paste the whole address, starting ${location.origin}/. For another address, copy your unsaved text first.`);
+      setAddressError(`Paste the full address, starting ${location.origin}/. If the address has changed, copy your unsaved text first.`);
       return;
     }
     setAddressError(undefined);
@@ -233,7 +234,7 @@ export function Disconnected() {
             busyLabel={conn.status === "connecting" ? "Retrying..." : undefined}
             onClick={refused.current ? connect : () => app.transport.retryNow()}
           >
-            {refused.current ? "Connect" : "Retry now"}
+            {refused.current ? "Connect" : "Retry"}
           </Button>
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
         </>
@@ -241,7 +242,7 @@ export function Disconnected() {
     >
       {refused.current ? (
         <form onSubmit={(e) => (e.preventDefault(), connect())}>
-          <p>Flockdeck was restarted there and this window's key no longer works. Paste the new address it printed.</p>
+          <p>Flockdeck was restarted on that machine and this window's key no longer works. Paste the new address it printed.</p>
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
@@ -250,7 +251,7 @@ export function Disconnected() {
       {dirty > 0 && (
         <div>
           <b>
-            {dirty} {dirty === 1 ? "file" : "files"} with unsaved text {dirty === 1 ? "is" : "are"} held in this window. Do not close it.
+            This window holds unsaved changes in {plural(dirty, "file")}. Don't close it.
           </b>
         </div>
       )}

@@ -81,7 +81,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   if (link) {
     return (
       <Dialog key="link" title="Pairing link" onCancel={onClose} actions={<Button onClick={onClose}>Close</Button>}>
-        <p>Open on your phone or laptop. Works once, 10 minutes. Then verify the device here.</p>
+        <p>Open this link on your phone or laptop. It works once and expires in 10 minutes. Then verify the device here.</p>
         <p class="devices-link">{link.url}</p>
         <Button
           onClick={() =>
@@ -108,7 +108,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
           <Button
             variant="primary"
             busyLabel={busy === "grant" ? "Granting..." : undefined}
-            disabledReason={ready.grant ? undefined : "Confirm first"}
+            disabledReason={ready.grant ? undefined : "Tick the box and use your passkey first"}
             onClick={() => void grant()}
           >
             {action}
@@ -128,7 +128,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
       {ask.kind === "verify" && <p>It will be able to watch.</p>}
       {device && (
         <>
-          <p>Safety code on that device must read</p>
+          <p>That device must show this safety code:</p>
           {target ? <SafetyCode code={target.code} /> : <p class="muted">Loading...</p>}
           <Checkbox
             label="The codes match"
@@ -156,8 +156,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         </ErrorText>
       )}
       <p class="muted">
-        Logged with time and device. Revoke any time in Devices. A full device can already open a shell on {app.machine}, so this guards against
-        accidents more than against a thief with your unlocked device.
+        This is logged. You can revoke the device in Devices.
       </p>
     </Dialog>
   );

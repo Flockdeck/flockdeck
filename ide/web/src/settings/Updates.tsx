@@ -6,7 +6,7 @@ import { Banner, Button, Dialog, Placeholder, Switch } from "../controls/index.t
 import { useApp, useAppState } from "../app/ctx.ts";
 import { Row } from "./Row.tsx";
 import { busyCounts, quitText, restartText, restartTitle, versionLine } from "./model.ts";
-import { versionName, readOnlyReason } from "../app/text.ts";
+import { versionName } from "../app/text.ts";
 
 type Asking = { what: "restart" | "install"; version?: string } | { what: "quit" };
 
@@ -36,7 +36,7 @@ export function Updates() {
   // Counted from the live list, so the dialog says what is busy as it is now.
   const live = busyCounts(sessions ?? []);
   const busy = status.phase !== "idle";
-  const readOnly = app.readOnly ? readOnlyReason : busy ? "Wait for the step under way" : undefined;
+  const readOnly = app.whyReadOnly ?? (busy ? "Wait for the current step to finish" : undefined);
   const chosen = version || status.latest || "";
   const go = (whenIdle: boolean) => {
     const a = asking!;
@@ -111,7 +111,7 @@ export function Updates() {
 
       {local && (
         <>
-          <h3>At this computer only</h3>
+          <h3>This computer</h3>
           <Row label="Detach">
             <Button
               small
@@ -125,7 +125,7 @@ export function Updates() {
               Close window, keep sessions running
             </Button>
           </Row>
-          <Row label="Quit" help="Not offered from other devices.">
+          <Row label="Quit">
             <Button small variant="danger" onClick={() => setAsking({ what: "quit" })}>
               Stop every session and quit
             </Button>

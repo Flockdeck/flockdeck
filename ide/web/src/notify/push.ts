@@ -21,7 +21,7 @@ export async function subscribe(browser: PushBrowser, vapidKey: string, machine:
   const held = sub?.options.applicationServerKey;
   if (sub && held && toBase64url(new Uint8Array(held)) !== vapidKey) {
     if (readStrings(storage, key).some((m) => m !== machine)) {
-      throw new Error("This browser takes pushes from a machine on another relay. Switch push off there first.");
+      throw new Error("This browser already gets push notifications through another relay. Turn push off for that machine first.");
     }
     await sub.unsubscribe();
     sub = null;

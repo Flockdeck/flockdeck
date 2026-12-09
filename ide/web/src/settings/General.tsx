@@ -4,7 +4,6 @@ import type { TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Select, Switch, ErrorText } from "../controls/index.ts";
 import { isMac, useApp, useAppState } from "../app/ctx.ts";
 import { accents, bindingOf, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
-import { readOnlyReason } from "../app/text.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -51,7 +50,7 @@ function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
         <b>{combo ? comboLabel(combo, isMac()) : "Nothing yet"}</b>
       </p>
       {why && <ErrorText as="p">{why}</ErrorText>}
-      {other && <p>Used by {other.label}. Save moves it.</p>}
+      {other && <p>Used by {other.label}. Saving swaps the two.</p>}
     </Dialog>
   );
 }
@@ -116,7 +115,7 @@ export function General() {
             <dt>{s.label}</dt>
             <dd>
               <kbd>{comboLabel(bindingOf(s.id, settings.shortcuts), isMac())}</kbd>
-              <Button small disabledReason={readOnly ? readOnlyReason : undefined} onClick={() => setRecording(s.id)}>
+              <Button small disabledReason={app.whyReadOnly} onClick={() => setRecording(s.id)}>
                 Change<span class="sr"> {s.label}</span>
               </Button>
             </dd>

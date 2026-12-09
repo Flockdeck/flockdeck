@@ -75,7 +75,7 @@ export function More(p: { onFullIde: () => void }) {
         <StateDot state="idle" />
         <span class="phone-row-text">
           <b>Open the full IDE</b>
-          <span class="muted">not designed for narrow screens</span>
+          <span class="muted">made for wider screens</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>

@@ -6,7 +6,6 @@ import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
 import { branchError, imageTypes, models, setupURL, termSize } from "../model.ts";
-import { readOnlyReason } from "../../app/text.ts";
 
 const modes = [
   { value: "", label: "Your setting" },
@@ -83,7 +82,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, worktree, branch, images]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
-  const why = app.readOnly ? readOnlyReason : bad;
+  const why = app.whyReadOnly ?? bad;
 
   const start = async () => {
     if (why || starting) return;
@@ -148,9 +147,9 @@ export function NewSession(p: { checkout?: string | undefined }) {
       )}
       {git && !p.checkout && (
         <div class="field">
-          <span class="field-label">Directory</span>
+          <span class="field-label">Folder</span>
           <Segmented
-            label="Directory"
+            label="Folder"
             value={where}
             onChange={setWhere}
             options={[
@@ -203,7 +202,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       {imageProblem && <ErrorText as="span">{imageProblem}</ErrorText>}
       {command && (
         <div class="field">
-          <span class="field-label">Runs</span>
+          <span class="field-label">Command</span>
           <pre class="runs">{command}</pre>
         </div>
       )}

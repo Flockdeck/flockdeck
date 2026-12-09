@@ -15,7 +15,7 @@ import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
-import { HomeScreenHint } from "../phone/pair/hint.tsx";
+import { HomeScreenHint, homeScreenText } from "../phone/pair/hint.tsx";
 import { CodeStep } from "./CodeStep.tsx";
 import { parseFragment, parseLink, type PairLink } from "./link.ts";
 import { enrolPasskey } from "./passkey.ts";
@@ -97,13 +97,13 @@ function Machines(p: {
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
       ([machines, pending]) => setHeld({ machines, pending }),
-      () => setError("This browser would not open its storage. A private window may not keep a pairing."),
+      () => setError("Could not open browser storage. A private window may not keep a pairing."),
     );
   useEffect(() => void load(), []);
   const add = () => {
     const link = parseLink(pasted);
     if (link) p.onLink(link);
-    else setError("That is not a whole pairing link.");
+    else setError("That pairing link is incomplete.");
   };
   return (
     <main class="remote-page">
@@ -140,8 +140,7 @@ function Machines(p: {
       </form>
       <Button onClick={add}>Pair a machine</Button>
       <p class="muted">
-        Run <code>flockdeck remote pair</code> on the machine, then open the link or scan its code. On an iPhone, add this page to the home screen, or
-        Safari deletes the pairing after a week unused.
+        Run <code>flockdeck remote pair</code> on the machine, then open the link or scan its code. {homeScreenText}
       </p>
       <p class="muted">{sealedText}</p>
     </main>
@@ -161,7 +160,7 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
         <Input label="Name this device" value={name} onInput={setName} />
       </form>
       <div class="remote-actions">
-        <Button variant="primary" disabledReason={clean ? undefined : "A name is needed"} onClick={go}>
+        <Button variant="primary" disabledReason={clean ? undefined : "Enter a name"} onClick={go}>
           Pair
         </Button>
         <Button onClick={p.onCancel}>Cancel</Button>
@@ -206,7 +205,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       );
     case "waiting":
       return page(
-        `Waiting to be verified on ${state.machine}.`,
+        `Waiting to be verified on ${state.machine}`,
         <p>
           Run <code>flockdeck remote verify</code> there.
         </p>,
@@ -269,11 +268,11 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
     : is === "version"
-      ? ["Update this page to continue", "Retrying meanwhile."]
+      ? ["Update this page to continue", "Still retrying."]
       : is === "refused"
-        ? [`${name} refused this device`, "It may have been revoked. Retrying meanwhile."]
+        ? [`${name} refused this device`, "It may have been revoked. Still retrying."]
         : is === "pending"
-          ? [`Waiting to be verified on ${name}.`, "Run flockdeck remote verify there."]
+          ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
           : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, conn.status === "disconnected" ? "" : "Setting up encryption."];
   const ask = asking && (
     <Dialog
@@ -298,7 +297,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
       <h1>{title}</h1>
       <p>{text}</p>
       <div class="remote-actions">
-        {!stop && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry now</Button>}
+        {!stop && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
         {stop && (
           // Its stored keys name a machine that has changed.

@@ -100,7 +100,7 @@ test("a phone that the machine refused says it may have been revoked, not that t
   const seen = new Date(2026, 11, 8, 19, 51);
   const [title, text] = unreachableText("jim-pc", seen, true);
   assert.equal(title, "jim-pc refused this device");
-  assert.equal(text, "It may have been revoked. Retrying meanwhile.");
+  assert.equal(text, "It may have been revoked. Still retrying.");
   const [offTitle, offText] = unreachableText("jim-pc", seen, false);
   assert.equal(offTitle, "Cannot reach jim-pc");
   assert.match(offText, /It may be off or without internet/);

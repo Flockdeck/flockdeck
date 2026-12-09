@@ -96,7 +96,7 @@ export function FirstOpen() {
   return (
     <div class="centre first-open">
       <h1>Open a project</h1>
-      <p class="muted">Choose a folder.</p>
+      <p class="muted">Enter a folder path.</p>
       <OpenFolder label="Folder path" />
       <Button variant="link" onClick={() => void app.signIn()}>
         Sign in to Claude

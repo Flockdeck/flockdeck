@@ -24,7 +24,7 @@ export type Bindings = Partial<Record<Shortcut, string>>;
 
 /** terminal: the action also works while a terminal has the focus. */
 export const shortcutList: { id: Shortcut; label: string; keys: string; terminal: boolean }[] = [
-  { id: "commandBox", label: "Go to file", keys: "Mod+KeyP", terminal: false },
+  { id: "commandBox", label: "Search", keys: "Mod+KeyP", terminal: false },
   { id: "files", label: "Files", keys: "Alt+Digit1", terminal: true },
   { id: "sessions", label: "Sessions", keys: "Alt+Digit2", terminal: true },
   { id: "changes", label: "Changes", keys: "Alt+Digit3", terminal: true },
@@ -113,7 +113,7 @@ const sessions = (n: number) => (n === 1 ? "1 session is" : `${n} sessions are`)
 
 export function versionLine(s: UpdateStatus): string {
   const current = versionName(s.current);
-  if (s.staged && s.staged !== s.current) return `${current}, ${versionName(s.staged)} goes in at the next restart`;
+  if (s.staged && s.staged !== s.current) return `${current}, ${versionName(s.staged)} installs at the next restart`;
   if (s.available && s.latest) return `${current}, ${versionName(s.latest)} available`;
   if (!s.checkedAt) return current;
   return s.latest ? `${current}, latest` : `${current}, no releases yet`;
@@ -154,15 +154,15 @@ export const importedProjectsText = (n: number): string =>
 
 /** Said on a machine that had the previous version of the app, until dismissed. */
 export const cutoverNotice =
-  "The msg, inbox, task and baton commands are not in this version. The team commands are still in v0.9.4, where FLOCKDECK_UPDATE=off stops updates.";
+  "This version has no msg, inbox, task or baton commands. The team commands are still in v0.9.4; set FLOCKDECK_UPDATE=off there to stop updates.";
 
 /** Where the relay's own account and billing pages are. */
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
 
 /**
- * The "Join code for another desktop". A code is made on the relay's
+ * The "Join code for another computer". A code is made on the relay's
  * page, which needs a browser paired with the relay and an account to add the
- * desktop to. A code to use is entered here, and only while remote access is
+ * computer to. A code to use is entered here, and only while remote access is
  * off on this machine: turning it on is when the host registers, and a host
  * that has registered does not use one.
  */

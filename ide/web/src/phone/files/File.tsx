@@ -8,7 +8,6 @@ import { CodeEditor } from "../../editor/CodeEditor.tsx";
 import { Compare } from "../../editor/Compare.tsx";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { Changed } from "../../files/FileTabs.tsx";
-import { readOnlyReason } from "../../app/text.ts";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 
 export function File(p: { path: string; line?: number | undefined }) {
@@ -54,12 +53,12 @@ export function File(p: { path: string; line?: number | undefined }) {
           <Button
             variant="primary"
             busyLabel={buffer.saving ? "Saving..." : undefined}
-            disabledReason={app.readOnly ? readOnlyReason : buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed"}
+            disabledReason={app.whyReadOnly ?? (buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed")}
             onClick={() => void app.buffers.save(key)}
           >
             Save
           </Button>
-          <span class="muted">Warns if Claude changed it meanwhile.</span>
+          <span class="muted">You are warned if the file changed on disk.</span>
         </div>
       )}
     </div>

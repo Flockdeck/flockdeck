@@ -1,5 +1,5 @@
 // The Review tool window (checks and the merge card), the branch's diff and the
-// "Merge confirm" tab.
+// "Confirm merge" tab.
 import { useState } from "preact/hooks";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, ErrorText } from "../controls/index.ts";
@@ -96,7 +96,7 @@ function Checks({ checkout }: { checkout: string }) {
         <div class="actions">
           <Button
             small
-            disabledReason={why ?? (running ? "Running" : checks.dirty ? "Commit the changes first: a result counts for a commit" : undefined)}
+            disabledReason={why ?? (running ? "Running" : checks.dirty ? "Commit your changes first. Checks run on a commit." : undefined)}
             onClick={() => (checks.allowed ? void run() : allow())}
           >
             Run checks
@@ -174,7 +174,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
   const app = useApp();
   const { value: merge, error } = useMerge(checkout);
   const { value: checks } = useChecks(checkout);
-  if (app.watchOnly) return <Placeholder>Only an Owner device can merge</Placeholder>;
+  if (app.watchOnly) return <Placeholder>Only an owner device can merge</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
   if (selfMerge(merge)) return <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>;
   return (
@@ -194,7 +194,7 @@ export function MergeTab({ checkout }: { checkout: string }) {
         <dt>Confirmed by</dt>
         <dd>you, at {remote ? "this device" : "this computer"}</dd>
       </dl>
-      <p class="muted">You are asked again at the moment of merging, with the exact commit shown.</p>
+      <p class="muted">You confirm the exact commit before it merges.</p>
     </div>
   );
 }

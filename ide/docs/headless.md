@@ -265,9 +265,9 @@ there.
 
 ## What the relay can see
 
-Who connects and when. Terminal, file and git traffic is sealed end to end. The
-relay serves the browser client's code, so a hostile relay could change it. This
-is a documented limit.
+Who connects and when. Terminal, file and git traffic is encrypted end to end.
+The relay serves the browser client's code, so whoever controls the relay could
+change it.
 
 ## Update and remove
 

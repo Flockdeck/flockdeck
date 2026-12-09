@@ -498,7 +498,7 @@ export class FakeHost {
       case "team.roles.list":
         return { roles: this.roles };
       case "team.roles.save": {
-        if (this.roles.some((r) => r.id !== p.id && r.name === p.name)) throw new HostError("conflict", "a role has that name");
+        if (this.roles.some((r) => r.id !== p.id && r.name === p.name)) throw new HostError("conflict", "a role with that name already exists");
         const saved = { ...p, id: p.id || "r" + this.#nextId++ };
         this.roles = p.id ? this.roles.map((r) => (r.id === p.id ? saved : r)) : [...this.roles, saved];
         return { roles: this.roles };
@@ -535,7 +535,7 @@ export class FakeHost {
       case "sessions.list":
         return { sessions: this.sessions };
       case "sessions.start": {
-        if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "A branch with this name exists");
+        if (p.newBranch && this.branches.includes(p.newBranch)) throw new HostError("invalid", "a branch with this name already exists");
         if (p.newBranch) this.branches.push(p.newBranch);
         return this.addSession(p.projectId, p.name || p.prompt?.slice(0, 40) || "New session", {
           state: p.prompt ? "working" : "idle", model: p.model, permissionMode: p.permissionMode,

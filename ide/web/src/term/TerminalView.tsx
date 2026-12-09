@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import { Button, Placeholder, Tab } from "../controls/index.ts";
-import { useApp, useAppState, useEpoch } from "../app/ctx.ts";
+import { useApp, useAppState, useEpoch, useKeys } from "../app/ctx.ts";
 import { Loading } from "../app/bits.tsx";
 import { toggleDockWithFocus } from "../app/dockfocus.ts";
 import { terminal } from "./terminals.ts";
@@ -40,6 +40,7 @@ export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
 }
 
 export function Dock(p: { children?: ComponentChildren }) {
+  const keys = useKeys();
   const app = useApp();
   const { dockTerms, dockActive } = useAppState();
   const active = dockTerms.find((t) => t.id === dockActive) ?? dockTerms[0];
@@ -67,7 +68,7 @@ export function Dock(p: { children?: ComponentChildren }) {
         <Button small variant="link" onClick={() => app.store.set({ command: { chip: "Everything", find: true } })}>
           Find in terminal
         </Button>
-        <button type="button" class="icon-btn" aria-label="Hide terminal (Alt+0)" onClick={() => void toggleDockWithFocus(app)}>
+        <button type="button" class="icon-btn" aria-label={`Hide terminal (${keys("dock")})`} onClick={() => void toggleDockWithFocus(app)}>
           ×
         </button>
       </div>

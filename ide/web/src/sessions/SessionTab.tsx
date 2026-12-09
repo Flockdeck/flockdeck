@@ -12,7 +12,6 @@ import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
 import { headLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
-import { readOnlyReason } from "../app/text.ts";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppState();
@@ -53,7 +52,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <Button
             small
             variant="link"
-            disabledReason={app.readOnly ? readOnlyReason : s.state === "exited" ? "The session has exited" : undefined}
+            disabledReason={app.whyReadOnly ?? (s.state === "exited" ? "The session has exited" : undefined)}
             onClick={() => picker.current?.click()}
           >
             Attach image
@@ -78,7 +77,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
         <div class="centre">
           <span class="muted">This session is not running. The conversation is saved.</span>
           <Button variant="primary" disabledReason={app.whyReadOnly} onClick={() => restart(app, s)}>
-            Restart (resumes)
+            Resume
           </Button>
         </div>
       )}
@@ -117,7 +116,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
     ["Background work", s.background > 0 ? String(s.background) : "none"],
     ["Process", usage ? processLine(usage) : "not running"],
     ["Session id", s.id],
-    ["Model, mode", `${s.model || "Claude's own"}, ${s.permissionMode || "your setting"} (start flags; change inside with /model)`],
+    ["Model and mode", `${s.model || "Claude's own"}, ${s.permissionMode || "your setting"} (set at start; change with /model)`],
     ["Started", `by ${s.startedBy}`],
     ["Folder", s.checkout],
   ];
@@ -137,15 +136,15 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
           Rename
         </Button>
         <Button disabledReason={why} onClick={() => restart(app, s)}>
-          Restart (resumes)
+          {s.state === "exited" ? "Resume" : "Restart"}
         </Button>
         <Button variant="danger" disabledReason={why ?? (s.state === "exited" ? "The session has exited" : undefined)} onClick={() => end(app, s)}>
           End session
         </Button>
       </div>
       <p class="muted">
-        Closing a tab keeps the process. Ending stops it; --resume brings the conversation back, not a running turn. Esc and answers typed in the
-        terminal send no hook, so status can lag.
+        Closing a tab leaves the session running. Ending it stops Claude. You can resume the conversation, but not the turn in progress. Status can lag after
+        you press Esc or answer in the terminal.
       </p>
       <h3 class="page-title">Earlier conversations</h3>
       {earlier.length === 0 ? (

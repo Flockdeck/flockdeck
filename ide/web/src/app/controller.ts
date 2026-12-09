@@ -10,7 +10,7 @@ import { nextWaiting, termSize } from "../sessions/model.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
-import { plural, withDetail, readOnlyReason } from "./text.ts";
+import { plural, withDetail } from "./text.ts";
 import type { Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
@@ -195,7 +195,8 @@ export class Controller {
 
   /** Why a button that changes something is disabled, or nothing. */
   get whyReadOnly(): string | undefined {
-    return this.readOnly ? readOnlyReason : undefined;
+    if (this.watchOnly) return "This device can only watch";
+    return this.readOnly ? "Not connected" : undefined;
   }
 
   get watchOnly(): boolean {
@@ -716,7 +717,7 @@ export class Controller {
         dialog: {
           kind: "confirm",
           title: `Close ${name}?`,
-          text: `Running in it: ${what}. Kept running, they are there again when you open the folder.`,
+          text: `Still running: ${what}. If you keep them running, they are there when you reopen the folder.`,
           action: "Close, keep running",
           busy: "Closing...",
           run: () => unsaved(remove),

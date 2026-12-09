@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
-import { isMac, useApp, useAppState, useWindow } from "./ctx.ts";
+import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
 import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
@@ -39,7 +39,6 @@ import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
 import { LogTab } from "../settings/Help.tsx";
 import { SettingsTab } from "../settings/Settings.tsx";
-import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
 import { plural } from "./text.ts";
 
 // Sizes in px. The tool window's width until it is dragged,
@@ -48,14 +47,8 @@ const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
 const minGroup = 360;
 const minDock = 96;
 const maxDockShare = 0.6; // of the window's height
-// "Retry now" stays disabled this long, in milliseconds.
+// "Retry" stays disabled this long, in milliseconds.
 const retryHold = 3000;
-
-/** The keys an action has now, as written on screen. */
-function useKeys() {
-  const { settings } = useAppState();
-  return (id: Shortcut) => comboLabel(bindingOf(id, settings.shortcuts), isMac());
-}
 
 function useShortcuts() {
   const app = useApp();
@@ -269,15 +262,15 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "conflict":
       return { title: baseOf(tab.path) + " conflict", conflict: true };
     case "team":
-      return { title: "Team graph" };
+      return { title: "Team" };
     case "review":
       return { title: reviewTitle(tab.checkout) };
     case "merge":
-      return { title: "Merge confirm" };
+      return { title: "Confirm merge" };
     case "settings":
       return { title: "Settings" };
     case "log":
-      return { title: "Error log" };
+      return { title: "Host log" };
   }
 }
 
@@ -468,7 +461,7 @@ function Offline() {
   if (relayDown === "refused") {
     return (
       <Banner tone="warning" title={`The relay refused ${app.machine}`}>
-        <span class="grow">Other devices cannot connect. Turn remote access off and on again in Settings, Remote, at that machine.</span>
+        <span class="grow">Other devices cannot connect. On that machine, open Settings, Remote and account, and turn remote access off and on.</span>
       </Banner>
     );
   }
@@ -480,10 +473,10 @@ function Offline() {
   };
   return (
     <Banner tone="warning" title={`${app.machine} cannot reach the relay`}>
-      <span class="grow">Files, editor, terminals and local git work here. Other devices cannot connect. Retrying.</span>
+      <span class="grow">Other devices cannot connect. Work on this machine is not affected. Retrying.</span>
       {!app.watchOnly && (
         <Button small busyLabel={busy ? "Retrying..." : undefined} onClick={() => void retry()}>
-          Retry now
+          Retry
         </Button>
       )}
     </Banner>
@@ -516,7 +509,7 @@ function StatusBar() {
       {setup && <span>{setup}</span>}
       {offscreen && width !== "medium" && !small && (
         <button type="button" class="status-item is-offscreen ellipsis" onClick={() => app.openSession(offscreen.id)}>
-          Claude is waiting off screen: {offscreen.name}
+          {offscreen.name} is waiting
         </button>
       )}
       {queue.length > 0 && (
@@ -561,7 +554,7 @@ export function Shell() {
     return (
       <div class="centre full">
         <h1>Open the address Flockdeck printed</h1>
-        <p class="muted">This window is not allowed to connect. The address in the terminal that started Flockdeck has the key.</p>
+        <p class="muted">This window has no valid key. Open the address printed in the terminal that started Flockdeck.</p>
       </div>
     );
   }
@@ -579,7 +572,7 @@ export function Shell() {
     return (
       <div class="centre full">
         <Loading text={conn.status === "disconnected" ? "Cannot reach this computer. Retrying..." : "Connecting..."} />
-        {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Retry now</Button>}
+        {conn.status === "disconnected" && <Button onClick={() => app.transport.retryNow()}>Retry</Button>}
       </div>
     );
   }

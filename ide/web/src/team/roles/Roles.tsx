@@ -61,7 +61,7 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
     >
       <Input label="Name" value={role.name} onInput={(name) => set({ name })} error={error} />
       <Select label="Model" value={role.model ?? ""} options={modelOptions(role.model)} onInput={(model) => set({ model: model || undefined })} />
-      <Checkbox label="May spawn" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
+      <Checkbox label="Can start helpers" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
       <TextArea label="Briefing" value={role.briefing} onInput={(briefing) => set({ briefing })} />
     </Dialog>
   );
@@ -92,7 +92,7 @@ export function Roles() {
             <tr>
               <th>Role</th>
               <th>Model</th>
-              <th>May spawn</th>
+              <th>Can start helpers</th>
               <th>Briefing</th>
               <th>
                 <span class="sr">Actions</span>

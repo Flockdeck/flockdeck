@@ -57,10 +57,10 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
         disabledReason={disabledReason ?? (why && !p.buffer.disk!.version ? "The file cannot be saved over from here" : undefined)}
         onClick={() => void app.buffers.keepMine(p.tabKey)}
       >
-        Keep mine
+        Keep yours
       </Button>
       <Button small onClick={() => app.buffers.takeTheirs(p.tabKey)}>
-        {gone ? "Discard my text" : "Take theirs"}
+        {gone ? "Discard my text" : "Use disk version"}
       </Button>
     </Banner>
   );

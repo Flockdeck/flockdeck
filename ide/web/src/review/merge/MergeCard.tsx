@@ -7,7 +7,7 @@ import { useApp, useAppState } from "../../app/ctx.ts";
 import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
 import "../review.css";
-import { readOnlyReason } from "../../app/text.ts";
+import { plural } from "../../app/text.ts";
 
 const short = (commit: string) => commit.slice(0, 7);
 
@@ -50,7 +50,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
           await read();
           const conflict = result.conflicts?.[0];
           if (conflict) {
-            setDone(`The merge has ${result.conflicts!.length} conflicting file(s). Resolve them in the project folder, then commit.`);
+            setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
             // The phone has no editor for it.
             if (app.state.width !== "phone") {
               app.setCheckout("");
@@ -66,7 +66,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
     <Card>
       <div class="merge-card">
         <b>Merge into {merge.into || "HEAD"}</b>
-        {/* The desk has these in the Merge confirm tab. */}
+        {/* The desk has these in the Confirm merge tab. */}
         {app.state.width === "phone" && (
           <span class="muted">
             Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
@@ -77,11 +77,11 @@ export function MergeCard({ checkout }: { checkout: string }) {
         {done && <span role="status">{done}</span>}
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">
-          <Button variant="primary" disabledReason={app.readOnly ? readOnlyReason : merge.blocked} onClick={confirm}>
-            Approve merge
+          <Button variant="primary" disabledReason={app.whyReadOnly ?? merge.blocked} onClick={confirm}>
+            Merge...
           </Button>
         </div>
-        {app.state.width === "phone" && <span class="muted">You are asked again at the moment of merging, with the exact commit shown.</span>}
+        {app.state.width === "phone" && <span class="muted">You confirm the exact commit before it merges.</span>}
       </div>
     </Card>
   );

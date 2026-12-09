@@ -55,9 +55,9 @@ Whoever serves the web client can change it, and a changed client can do anythin
 
 The safety code does not protect against hostile delivered code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the user the safety code of those keys, which matches what the host shows.
 
-Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes. Any text that says traffic is sealed must carry both sentences:
+Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes. Any text that says traffic is encrypted must carry both sentences:
 
-> Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.
+> Terminal, file and git traffic is encrypted end to end. This page's code comes from our web server, so whoever controls that server could change it.
 
 A native client that carries its own code closes this for the machine it runs on.
 
@@ -315,7 +315,7 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 | Mismatch after yes | "build-01 may already trust a device with these codes. On build-01, run flockdeck remote revoke and choose Work laptop." |
 | Same name, new identity | "You already have a machine called build-01 with a different identity. This is a different machine, or someone pretending to be yours." |
 | Changed host key | "This is not the machine you paired with. The identity key of build-01 changed. Nothing was sent." |
-| h-pair | "Open on your phone or laptop. Works once, 10 minutes." |
+| h-pair | "Open this link on your phone or laptop. It works once and expires in 10 minutes." |
 | h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" |
 
 The link in the mockup (`/pair#8K2M-QH7D`) is a sample and is too short to carry a secret and a SHA-384 fingerprint. The real link is the one in 5.1.

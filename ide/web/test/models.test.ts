@@ -50,7 +50,7 @@ test("ending a session closes its tabs, and a folder outside git is said to be o
 
 test("branch names and images are checked before they are sent", () => {
   assert.equal(branchError("retry-button", ["main"]), undefined);
-  assert.equal(branchError("main", ["main"]), "A branch with this name exists");
+  assert.equal(branchError("main", ["main"]), "A branch with this name already exists");
   for (const bad of ["-x", "a b", "a..b", "x.lock", "a/", "/a", "a//b", "@", "a~1"]) assert.ok(branchError(bad, []), bad);
   assert.ok(imageError({ name: "photo.heic", type: "image/heic", size: 1 }, 10 << 20));
   assert.equal(imageError({ name: "a.png", type: "image/png", size: 1 }, 10 << 20), undefined);

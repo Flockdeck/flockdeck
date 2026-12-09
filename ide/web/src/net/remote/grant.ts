@@ -26,7 +26,7 @@ type Credentials = Pick<CredentialsContainer, "get">;
 
 const bytes = (text: string): Bytes => {
   const b = fromBase64url(text);
-  if (!b) throw new Error("the machine's answer is not one this page reads");
+  if (!b) throw new Error("Unexpected reply from the machine. Reload and try again.");
   return b;
 };
 
@@ -94,7 +94,7 @@ export function granting(
 function passkeyFailure(e: unknown): string {
   const name = e instanceof DOMException || e instanceof Error ? e.name : "";
   if (e === undefined || name === "NotAllowedError" || name === "AbortError") {
-    return "The passkey did not confirm it was you: it was cancelled, took too long or was not recognised. Nothing was changed. Press Use passkey on this device to try again.";
+    return "The passkey was not confirmed (cancelled, timed out or not recognised). Nothing changed. Try again.";
   }
-  return "This browser could not use the passkey this device was paired with. Nothing was changed. Try again; if it keeps failing, pair this device again.";
+  return "This browser could not use the passkey this device was paired with. Nothing changed. Try again; if it keeps failing, pair this device again.";
 }

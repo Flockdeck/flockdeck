@@ -12,7 +12,7 @@ import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
 import { stateText } from "../../trees/model.ts";
 import { checksLine } from "./checksLine.ts";
-import { aheadBehind, readOnlyReason } from "../../app/text.ts";
+import { aheadBehind } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
@@ -118,7 +118,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
   const { branch } = s.checkout;
   const position = aheadBehind(s.checkout);
   const busy = (what: typeof gitBusy, label: string) => (gitBusy === what ? label : undefined);
-  const other = (what: typeof gitBusy) => (app.readOnly ? readOnlyReason : gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined);
+  const other = (what: typeof gitBusy) => (app.whyReadOnly ?? (gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined));
 
   const toggle = (path: string, on: boolean) => {
     const next = new Set(unchecked);
@@ -163,7 +163,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
                     </div>
                   ))}
                   {lines?.length === 0 && "No differences to show."}
-                  {diff?.truncated && "\nThe diff is cut short."}
+                  {diff?.truncated && "\nDiff truncated."}
                 </pre>
                 <Button variant="link" onClick={() => p.onOpen(c.path)}>
                   Open file

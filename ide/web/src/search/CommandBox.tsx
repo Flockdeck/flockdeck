@@ -5,13 +5,15 @@ import { Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { isMac, useApp, useAppState, useLatest } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
-import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+import { bindingOf, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { terminal } from "../term/terminals.ts";
 import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { baseOf } from "../files/ops.ts";
+
+const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
 
 interface Row {
   kind: "File" | "Symbol" | "Session" | "Action" | "Text" | "Line";
@@ -31,8 +33,8 @@ function actions(app: Controller): Row[] {
   add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
   add("Changes", () => app.showTool("changes", false), keys("changes"));
   add("Needs you", () => app.showTool("needs", false));
-  add("Show or hide terminal dock", () => void app.toggleDock(), keys("dock"));
-  add("Next waiting session", () => app.nextWaiting(1), keys("waitingNext"));
+  add(label("dock"), () => void app.toggleDock(), keys("dock"));
+  add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   const id = app.activeTabId();

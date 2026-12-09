@@ -111,7 +111,7 @@ export function card(r: PendingRequest, checkout = ""): Card {
         title,
         parts: questions.map((x) => ({ text: visible(str(x["question"]) ?? "") })),
         canAllow: false,
-        note: "Typing your own answer, or several questions at once: use the terminal.",
+        note: r.truncated ? tooLarge : undefined,
       };
     }
     return {
@@ -196,7 +196,7 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
         heading: sentHeading,
         lines: [
           `${mine?.decision === "dismiss" ? "Dismiss" : "Deny"}: ${what}`,
-          "If it arrives in time, Claude shows “Denied by PermissionRequest hook” and carries on. The reason reaches it as error text.",
+          "If it arrives in time, Claude shows \"Denied by PermissionRequest hook\" and carries on. The reason reaches it as error text.",
         ],
         tone: "waiting",
       };
@@ -206,15 +206,15 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
       return {
         heading: "Timed out",
         lines: [
-          `No answer came from here within 10 minutes: ${what}.`,
-          "Flockdeck stopped holding the request and sent Claude no answer, so Claude is still asking in the terminal. Answer it there.",
+          `No answer was sent within 10 minutes: ${what}.`,
+          "Claude is still asking in the terminal. Answer there.",
         ],
         tone: "closed",
       };
     case "expired":
       return { heading: "Closed", lines: [`The session ended or restarted before an answer: ${what}.`], tone: "closed" };
     case "unknown":
-      return { heading: "Not known", lines: [`Claude did not say what happened: ${what}.`, "Look in the terminal."], tone: "closed" };
+      return { heading: "Unknown", lines: [`Claude did not say what happened: ${what}.`, "Look in the terminal."], tone: "closed" };
     case "unused":
       return { heading: "Closed", lines: [`Your answer was not used: ${what}.`], tone: "closed" };
   }

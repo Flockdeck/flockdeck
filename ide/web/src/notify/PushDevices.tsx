@@ -58,8 +58,8 @@ export function PushDevices() {
       {status.self && (
         <Switch label="Push to this device" checked={mine} saving={busy} disabled={!mine && (!status.key || !browser)} onChange={(v) => void here(v)} />
       )}
-      {status.self && !browser && <p class="muted">This browser cannot take push notifications.</p>}
-      {!status.key && <p class="muted">Push needs remote access, and a relay that sends it.</p>}
+      {status.self && !browser && <p class="muted">This browser does not support push notifications.</p>}
+      {!status.key && <p class="muted">Push needs remote access and a relay that supports it.</p>}
       {status.devices.length > 0 && (
         <table class="push-devices">
           <thead>

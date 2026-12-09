@@ -180,7 +180,7 @@ test("input stays held until the whole replay is written", () => {
 test("reverting says what is lost, and keeps what is not committed", () => {
   const added = revertText({ path: "n", index: "A", worktree: ".", conflict: false });
   assert.equal(added.action, "Unstage");
-  assert.match(added.text, /kept/);
+  assert.match(added.text, /stays on disk/);
   assert.match(revertText({ path: "n", index: "R", worktree: ".", from: "o", conflict: false }).text, /o is restored/);
   assert.equal(revertText({ path: "n", index: "?", worktree: "?", conflict: false }).action, "Delete");
 });

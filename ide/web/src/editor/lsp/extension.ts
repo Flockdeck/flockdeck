@@ -4,6 +4,8 @@ import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, 
 import { syntaxTree } from "@codemirror/language";
 import type { LSPAction, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
 import { arrowFocus } from "../../app/arrows.ts";
+import { comboLabel } from "../../settings/model.ts";
+import { isMac } from "../../app/ctx.ts";
 
 /** What the editor asks of the window. */
 export interface Intelligence {
@@ -47,7 +49,7 @@ class Under extends WidgetType {
     box.className = this.bad ? "lsp-line is-error" : "lsp-line";
     const text = box.appendChild(document.createElement("span"));
     text.textContent = this.message.split("\n")[0]! + " ";
-    box.appendChild(document.createElement("b")).textContent = "Alt+Enter";
+    box.appendChild(document.createElement("b")).textContent = comboLabel("Alt+Enter", isMac());
     box.appendChild(document.createTextNode(" for quick fixes"));
     return box;
   }
@@ -168,8 +170,8 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
     };
   };
   const at = posAt(view.state.doc, pos);
-  link("Go to definition  Ctrl+B", () => on.definition(at));
-  link("Find usages  Alt+F7", () => on.usages(at, word));
+  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at));
+  link(`Find usages  ${comboLabel("Alt+F7", isMac())}`, () => on.usages(at, word));
   link("Go to symbol", () => on.symbols());
   return dom;
 }

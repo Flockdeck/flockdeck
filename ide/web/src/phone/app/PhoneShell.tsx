@@ -94,7 +94,7 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
         <div class="phone-page">
           <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
           <p>
-            {conn.status === "outdated" ? "The machine speaks a newer protocol." : "Open the new address Flockdeck printed on the machine."}
+            {conn.status === "outdated" ? "The machine runs a newer version." : "Open the new address Flockdeck printed on the machine."}
           </p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload
@@ -163,7 +163,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
   return (
     <div class="phone">
       <div class={"phone-status" + (p.offline ? " is-offline" : "")} role="status">
-        <span>{p.offline ? "offline" : remote ? "sealed" : "this network"}</span>
+        <span>{p.offline ? "offline" : remote ? "encrypted" : "local network"}</span>
       </div>
       <header class="phone-head">
         {!screen && <Logo />}

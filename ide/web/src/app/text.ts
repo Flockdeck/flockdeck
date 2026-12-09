@@ -14,5 +14,3 @@ export const withDetail = (e: unknown) => {
 
 /** A release tag as people read it: "ide-v1.2.0" is "1.2.0". */
 export const versionName = (tag: string) => tag.replace(/^ide-v/, "");
-
-export const readOnlyReason = "Not available while read only";

@@ -8,6 +8,13 @@ import { Button, Dialog } from "../../controls/index.ts";
 import { busyCounts, restartText, restartTitle } from "../../settings/model.ts";
 import { versionName } from "../../app/text.ts";
 
+const phases: Record<string, string> = {
+  checking: "Checking...",
+  waiting: "Waiting for sessions to be idle...",
+  installing: "Installing...",
+  restarting: "Restarting...",
+};
+
 
 export function UpdateRow() {
   const app = useApp();
@@ -31,7 +38,7 @@ export function UpdateRow() {
         <StateDot state="finished" />
         <span class="phone-row-text">
           <b>Update and restart</b>
-          <span class="muted">{busy ? `${status.phase}...` : `${versionName(version)} available`}</span>
+          <span class="muted">{busy ? (phases[status.phase] ?? "Working...") : `${versionName(version)} available`}</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>

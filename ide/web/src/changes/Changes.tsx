@@ -11,7 +11,7 @@ import { revertText, sideBySide, type Cell } from "./diff.ts";
 
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
-import { aheadBehind } from "../app/text.ts";
+import { aheadBehind, plural } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 
 export function ChangesTool() {
@@ -32,7 +32,7 @@ export function ChangesTool() {
         {header}
         <div class="empty">
           <b>This folder is not a git repository</b>
-          <p class="muted">Changes, worktrees and review need git. Files, editor and Claude work.</p>
+          <p class="muted">Changes, worktrees and review need git. Files, the editor and Claude still work.</p>
         </div>
       </>
     );
@@ -108,7 +108,7 @@ export function ChangesTool() {
         )}
         {status.merging && (
           <Card tone="waiting">
-            <b>Merge under way</b>
+            <b>Merge in progress</b>
             <span>Resolve any conflicts and commit, or abort to put {branch} back as it was.</span>
             <Button
               small
@@ -164,7 +164,7 @@ export function ChangesTool() {
                   ? "conflict"
                   : sessions
                       .filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path && s.filesTouched?.includes(c.path)).map((s) => s.name).join(", ") ||
-                    "no session reported it"}
+                    "no session recorded"}
               </span>
             </div>
             <Button small variant="link" disabledReason={why} onClick={() => revert(c)}>
@@ -189,7 +189,7 @@ export function ChangesTool() {
             }
           }}
         />
-        {unsaved.length > 0 && <span class="muted">{unsaved.length} checked file(s) have unsaved edits that will not be committed.</span>}
+        {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
         {error && (
           <pre class="output is-bad" role="alert">
             {error}
@@ -282,7 +282,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
           ),
         )}
       </div>
-      {diff.truncated && <Placeholder>The diff is cut short.</Placeholder>}
+      {diff.truncated && <Placeholder>Diff truncated.</Placeholder>}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { nodeLine, tree, type Node } from "./model.ts";
 import { useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
+import { plural } from "../app/text.ts";
 
 // The role a team starts with, if the project has one of this name.
 const managerRole = "manager";
@@ -34,7 +35,7 @@ function Results({ node }: { node: Node }) {
       {results.map((r) => (
         <div class="team-result" key={r.sessionId}>
           <div class="muted">
-            {[r.branch, `${r.commits.length} commits`, `${r.files.length} files`, r.readByParent ? "" : "waiting to be read"].filter(Boolean).join(", ")}
+            {[r.branch, plural(r.commits.length, "commit"), plural(r.files.length, "file"), r.readByParent ? "" : "waiting to be read"].filter(Boolean).join(", ")}
           </div>
           <pre class="output">{r.finalMessage || "No final answer."}</pre>
         </div>
@@ -67,7 +68,7 @@ function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
   return <StateDot state={node.finished && node.state === "exited" ? "finished" : s ? dot(s) : "failed"} />;
 }
 
-/** The "Team outline" tool window. Arrows move in it. */
+/** The Team tool window. Arrows move in it. */
 export function TeamTool() {
   const app = useApp();
   const { nodes, roleName, sessions } = useNodes();
@@ -78,7 +79,7 @@ export function TeamTool() {
   };
   return (
     <>
-      <ToolHeader title="Team outline" />
+      <ToolHeader title="Team" />
       <div class="tool-body" onKeyDown={arrows}>
         {nodes.length === 0 && <Placeholder>No helpers yet</Placeholder>}
         {nodes.map((n) => (
@@ -97,7 +98,7 @@ export function TeamTool() {
       </div>
       <div class="tool-foot tool-foot-ruled">
         <Button variant="primary" disabledReason={why} onClick={() => app.open({ kind: "newSession" })}>
-          Spawn a session
+          New session
         </Button>
         {!app.watchOnly && (
           <Button
@@ -185,11 +186,11 @@ export function TeamTab() {
         {!app.watchOnly && (
           <div class="team-start">
             <b>Start a team</b>
-            <TextArea label="Describe the work for the manager to split up." value={task} onInput={setTask} />
+            <TextArea label="Describe the work for the manager to split up" value={task} onInput={setTask} />
             <div class="actions">
               <Button
                 variant="primary"
-                disabledReason={why ?? (starting ? "Starting..." : !manager ? "No role may spawn" : !task.trim() ? "Describe the work" : undefined)}
+                disabledReason={why ?? (starting ? "Starting..." : !manager ? "No role can start helpers" : !task.trim() ? "Describe the work" : undefined)}
                 onClick={() => void start()}
               >
                 {starting ? "Starting..." : "Start manager session"}

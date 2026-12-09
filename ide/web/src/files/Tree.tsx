@@ -13,6 +13,7 @@ import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
+import { plural } from "../app/text.ts";
 
 // The two letter tag of a script file.
 const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
@@ -158,7 +159,7 @@ export function FileTree() {
   const remove = (path: string, isDir: boolean) => {
     const held = unsavedUnder(path).length;
     const inside = dirs[path];
-    const folder = Array.isArray(inside) ? `The folder and the ${inside.length} items in it are` : "The folder and everything in it is";
+    const folder = Array.isArray(inside) ? `The folder and the ${plural(inside.length, "item")} in it are` : "The folder and everything in it is";
     app.store.set({
       dialog: {
         kind: "confirm",

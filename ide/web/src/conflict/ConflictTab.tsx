@@ -64,7 +64,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       dialog: {
         kind: "confirm",
         title: `Delete ${tab.path}?`,
-        text: "Resolves the conflict by removing the file from the merge, changes from both sides included.",
+        text: "Deletes the file, with changes from both sides, and resolves the conflict.",
         action: "Delete the file",
         busy: "Deleting...",
         danger: true,
@@ -95,7 +95,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
         <div class="centre">
           <b>{tab.path}</b>
           <span>
-            {!file.ours ? "You deleted this file and theirs changed it." : !file.theirs ? "Theirs deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
+            {!file.ours ? "You deleted this file and they changed it." : !file.theirs ? "They deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
           </span>
           <div class="actions">
             {file.ours && (

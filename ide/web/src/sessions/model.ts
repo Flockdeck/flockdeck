@@ -75,7 +75,7 @@ export function needsLine(s: Session): string {
 /** Why git would not take this as a new branch name, or undefined. */
 export function branchError(name: string, existing: string[]): string | undefined {
   if (name === "") return "Name the branch";
-  if (existing.includes(name)) return "A branch with this name exists";
+  if (existing.includes(name)) return "A branch with this name already exists";
   const bad = /[\x00-\x20~^:?*[\\\x7f]|\.\.|@\{|\/\/|^[-/.]|[/.]$|\.lock($|\/)|\/\./;
   return bad.test(name) || name === "@" ? "Git does not allow this branch name" : undefined;
 }

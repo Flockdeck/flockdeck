@@ -233,8 +233,8 @@ missing. It still runs; Go files get no language server.
    and click Create worktree. The new folder is made next to your project,
    named `<project>-<branch>`. Work in it (a session started there, or your own
    commits), then click Review on its row. The left column shows "Merge into
-   main" with Approve merge, and a "Merge confirm" pane shows the commit count,
-   files and checks. Approve merge opens a dialog with the exact commit and the
+   main" with a Merge... button, and a "Confirm merge" pane shows the commit count,
+   files and checks. Merge... opens a dialog with the exact commit and the
    commit it goes into; Merge does it. If main has uncommitted changes the card
    says "Blocked: main has uncommitted changes" until you commit or revert them.
    After a merge the card says "Merged as <commit>" and, under "Blocked:", that

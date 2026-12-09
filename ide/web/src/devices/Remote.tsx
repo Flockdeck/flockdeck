@@ -6,7 +6,7 @@ import { Banner, Button, Chip } from "../controls/index.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
 export const sealedText =
-  "Terminal, file and git traffic is sealed end to end. The browser client's code comes from our web host, so a hostile or compromised web host could change it.";
+  "Terminal, file and git traffic is encrypted end to end. This page's code comes from our web server, so whoever controls that server could change it.";
 
 interface RemoteInfo {
   /** Back to the list of machines. */
@@ -29,7 +29,7 @@ export function RemoteChip() {
     <span>
       <Chip remote onClick={() => remote.leave()}>
         Remote: {app.machine}
-        {role && `, sealed, ${role}`}
+        {role && `, encrypted, ${role}`}
       </Chip>
     </span>
   );
@@ -48,7 +48,7 @@ export function ViewOnly() {
   useAppState();
   if (!remote || !app.watchOnly) return null;
   return (
-    <Banner tone="info" title="View only">
+    <Banner tone="info" title="Watch only">
       <span class="grow">This device can watch. An owner device can raise its role.</span>
       {app.state.width !== "phone" && (
         <Button variant="link" onClick={() => app.openSettings("devices")}>

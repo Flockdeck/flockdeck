@@ -81,7 +81,7 @@ export function revertText(c: Change): { title: string; text: string; action: st
     const old = renamed && c.from ? ` ${c.from} is restored.` : "";
     return {
       title: `Unstage ${c.path}?`,
-      text: `It is not in the last commit. It is taken out of the index and the file is kept.${old}`,
+      text: `It is not in the last commit. This removes it from the index. The file stays on disk.${old}`,
       action: "Unstage",
       busy: "Unstaging...",
       danger: false,

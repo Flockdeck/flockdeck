@@ -1,4 +1,3 @@
-import { readOnlyReason } from "../../app/text.ts";
 interface StartState {
   readOnly: boolean;
   projectId: string | undefined;
@@ -9,7 +8,7 @@ interface StartState {
 
 /** Why Start cannot be pressed, or undefined. */
 export function startBlocked(s: StartState): string | undefined {
-  if (s.readOnly) return readOnlyReason;
+  if (s.readOnly) return "Not connected";
   if (!s.projectId) return "Open a project on the machine first";
   if (s.uploading) return "Waiting for the photo to upload";
   return s.branchError;
