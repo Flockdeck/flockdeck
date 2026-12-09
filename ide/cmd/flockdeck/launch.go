@@ -60,16 +60,31 @@ type launcher struct {
 	startHost func(self string) error      // starts the host, detached
 	browse    func(url string) error       // opens the default browser
 	wait      time.Duration                // how long to wait for a host
+	noApp     bool                         // do not look for the window
 }
 
+// noOpenEnv, when set, makes the launcher start the host if it must and then
+// open nothing: no window and no browser. It is for tests and trials that must
+// not put anything on the screen.
+const noOpenEnv = "FLOCKDECK_NO_OPEN"
+
 func realLauncher() launcher {
-	return launcher{
+	l := launcher{
 		dir: state.Dir, exe: os.Executable, lookPath: exec.LookPath,
 		startApp:  detached,
 		startHost: func(self string) error { return desk.Serve(desk.HostProgram(self)) },
 		browse:    openBrowser,
 		wait:      20 * time.Second,
 	}
+	if os.Getenv(noOpenEnv) != "" {
+		l.startApp = func(string) error { return nil }
+		l.browse = func(string) error { return nil }
+		// With a window installed the launcher starts only the window, which
+		// would start the host; here it is the host that is wanted.
+		l.lookPath = func(string) (string, error) { return "", errors.New("not looked for") }
+		l.noApp = true
+	}
+	return l
 }
 
 // appName is the window's program.
@@ -108,7 +123,7 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
-	if app, ok := l.findApp(self); ok {
+	if app, ok := l.findApp(self); ok && !l.noApp {
 		if err := l.startApp(app); err != nil {
 			fmt.Fprintln(stderr, "flockdeck: could not open the window:", err)
 			return 1

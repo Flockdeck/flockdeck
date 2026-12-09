@@ -143,3 +143,31 @@ func TestLaunchSaysWhenNoHostStartsOrTheBrowserFails(t *testing.T) {
 		t.Errorf("exit %d, %q", code, errOut.String())
 	}
 }
+
+func TestNoOpenEnvOpensNothing(t *testing.T) {
+	t.Setenv(noOpenEnv, "1")
+	dir := t.TempDir()
+	t.Setenv("APPDATA", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("HOME", dir)
+	l := realLauncher()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	state := t.TempDir()
+	l.dir = func() (string, error) { return state, nil }
+	// A host that answers, so that none is started either.
+	if err := writeHost(state, strings.TrimPrefix(srv.URL, "http://")); err != nil {
+		t.Fatal(err)
+	}
+	// Were a window or browser opened, the test would be on screen.
+	if code := l.launch(context.Background(), io.Discard); code != 0 {
+		t.Fatal("exit", code)
+	}
+	if !l.noApp {
+		t.Error("the window was looked for")
+	}
+}
+
+func writeHost(dir, addr string) error {
+	return state.WriteHost(dir, state.HostInfo{Addr: addr, Token: "tok"})
+}
