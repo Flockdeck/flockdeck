@@ -74,7 +74,7 @@ func Open(ctx context.Context, dir string, start func() error) (string, error) {
 // and not ended with its parent.
 func Serve(program string) error {
 	cmd := exec.Command(program, "serve")
-	detach(cmd)
+	Detach(cmd)
 	sysproc.NoWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		return err

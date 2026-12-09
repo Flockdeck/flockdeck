@@ -1,0 +1,145 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/state"
+)
+
+func TestLaunchArgs(t *testing.T) {
+	for _, c := range []struct {
+		args   []string
+		launch bool
+		dir    string
+		bad    bool
+	}{
+		{nil, true, "", false},
+		{[]string{"-C", "proj"}, true, "proj", false},
+		{[]string{"-C=proj"}, true, "proj", false},
+		{[]string{"--C", "proj"}, true, "proj", false},
+		{[]string{"-C"}, true, "", true},
+		{[]string{"-C="}, true, "", true},
+		{[]string{"-C", "proj", "serve"}, false, "", false},
+		{[]string{"serve"}, false, "", false},
+		{[]string{"-C", "proj", "serve"}, false, "", false},
+		{[]string{"nope"}, false, "", false},
+		{[]string{"-x"}, false, "", false},
+		{[]string{"--help"}, false, "", false},
+	} {
+		launch, dir, bad := launchArgs(c.args)
+		if launch != c.launch || dir != c.dir || (bad != nil) != c.bad {
+			t.Errorf("%v: got %v %q %v", c.args, launch, dir, bad)
+		}
+	}
+}
+
+func TestRunNeverPrintsUsageForNoArguments(t *testing.T) {
+	var errOut strings.Builder
+	if code := run(context.Background(), []string{"-C"}, nil, io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "-C needs a directory") {
+		t.Errorf("exit %d, %q", code, errOut.String())
+	}
+}
+
+// fake is a launcher with a state directory of its own and a program in a
+// directory of its own.
+type fake struct {
+	l           launcher
+	dir, bin    string
+	apps, hosts int
+	browsed     []string
+}
+
+func newFake(t *testing.T) *fake {
+	f := &fake{dir: t.TempDir(), bin: t.TempDir()}
+	f.l = launcher{
+		dir:      func() (string, error) { return f.dir, nil },
+		exe:      func() (string, error) { return filepath.Join(f.bin, "flockdeck"), nil },
+		lookPath: func(string) (string, error) { return "", errors.New("not on PATH") },
+		startApp: func(string) error { f.apps++; return nil },
+		browse:   func(u string) error { f.browsed = append(f.browsed, u); return nil },
+		wait:     3 * time.Second,
+	}
+	return f
+}
+
+func (f *fake) addApp(t *testing.T) string {
+	p := filepath.Join(f.bin, appName())
+	if err := os.WriteFile(p, []byte("x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestLaunchOpensTheWindowBesideTheProgram(t *testing.T) {
+	f := newFake(t)
+	f.addApp(t)
+	f.l.startHost = func(string) error { t.Error("the window starts the host, not the launcher"); return nil }
+	if code := f.l.launch(context.Background(), io.Discard); code != 0 || f.apps != 1 || len(f.browsed) != 0 {
+		t.Errorf("exit %d, %d windows, %v", code, f.apps, f.browsed)
+	}
+}
+
+func TestLaunchFindsTheWindowOnPath(t *testing.T) {
+	f := newFake(t)
+	f.l.lookPath = func(string) (string, error) { return "/opt/bin/flockdeck-app", nil }
+	var got string
+	f.l.startApp = func(p string) error { got = p; return nil }
+	if code := f.l.launch(context.Background(), io.Discard); code != 0 || got != "/opt/bin/flockdeck-app" {
+		t.Errorf("exit %d, started %q", code, got)
+	}
+}
+
+func TestLaunchWithoutAWindowStartsOneHostAndOpensTheBrowser(t *testing.T) {
+	f := newFake(t)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	f.l.startHost = func(string) error {
+		return state.WriteHost(f.dir, state.HostInfo{Addr: addr, Token: "tok"})
+	}
+	starts := 0
+	start := f.l.startHost
+	f.l.startHost = func(s string) error { starts++; return start(s) }
+	for range 2 {
+		if code := f.l.launch(context.Background(), io.Discard); code != 0 {
+			t.Fatal("exit", code)
+		}
+	}
+	// The second run attached to the host the first one started.
+	if starts != 1 {
+		t.Errorf("host started %d times", starts)
+	}
+	want := srv.URL + "/#token=tok"
+	if len(f.browsed) != 2 || f.browsed[0] != want || f.browsed[1] != want {
+		t.Errorf("opened %v, want %s twice", f.browsed, want)
+	}
+}
+
+func TestLaunchSaysWhenNoHostStartsOrTheBrowserFails(t *testing.T) {
+	f := newFake(t)
+	f.l.startHost = func(string) error { return nil }
+	f.l.wait = 200 * time.Millisecond
+	var errOut strings.Builder
+	if code := f.l.launch(context.Background(), &errOut); code != 1 || !strings.Contains(errOut.String(), "did not start") {
+		t.Errorf("exit %d, %q", code, errOut.String())
+	}
+
+	f = newFake(t)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	state.WriteHost(f.dir, state.HostInfo{Addr: strings.TrimPrefix(srv.URL, "http://"), Token: "secret-token"})
+	f.l.browse = func(string) error { return errors.New("no browser") }
+	errOut.Reset()
+	if code := f.l.launch(context.Background(), &errOut); code != 1 || strings.Contains(errOut.String(), "secret-token") {
+		t.Errorf("exit %d, %q", code, errOut.String())
+	}
+}
