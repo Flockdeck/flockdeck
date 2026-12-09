@@ -416,8 +416,9 @@ func (s *Store) Refused(err error) {
 	case errors.As(err, &r):
 		e.Outcome = string(r.Reason)
 		if r.Claimed != nil {
-			sum := sha512.Sum384(r.Claimed)
-			e.Target = "claimed " + hex.EncodeToString(sum[:6])
+			// Only a listed device is named. A key the list does not hold
+			// costs nothing to make, so naming each would let a caller write a
+			// line per key and rotate older entries out of the file.
 			s.mu.Lock()
 			for _, d := range s.data.Devices {
 				if bytes.Equal(d.MLDSA, r.Claimed) {

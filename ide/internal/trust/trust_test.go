@@ -643,3 +643,16 @@ func TestAPendingNoticeLastsWhileTheDeviceWaits(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Keys the list does not hold cost the attacker nothing to make, so each must
+// not earn a line of its own: they are counted as one cause (section 7).
+func TestRefusedUnknownKeysShareOneLine(t *testing.T) {
+	f := setup(t)
+	for i := range 100 {
+		f.s.Refused(&secure.Refusal{Reason: secure.ReasonUnknown, Claimed: []byte{byte(i), 1, 2, 3}})
+	}
+	lines, err := f.s.audit.List(Filter{Action: ActionRefused})
+	if err != nil || len(lines) != 1 {
+		t.Fatal(len(lines), err)
+	}
+}
