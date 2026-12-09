@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
@@ -112,4 +113,15 @@ test("set-remote's join code: the relay makes one, and this machine takes one on
   assert.deepEqual(joinCode({ ...off, local: false }), { createReason: "Turn remote access on first", enter: false });
   // Registered but the relay could not be asked: its page may still work.
   assert.deepEqual(joinCode({ ...on, account: undefined, accountError: "relay down" }), { createReason: "The relay did not answer", enter: false });
+});
+
+// A narrow pane wraps its rows and breaks long addresses; it does not scroll sideways.
+test("settings rows wrap and shrink in a narrow pane", () => {
+  const css = readFileSync("src/settings/settings.css", "utf8");
+  const rule = (selector: string) => new RegExp(selector.replace(/[.[\]()]/g, "\\$&") + "\\s*\\{([^}]*)\\}").exec(css)?.[1] ?? "";
+  assert.match(rule(".settings-body .setting-row, .settings-body .switch"), /flex-wrap:\s*wrap/);
+  assert.match(rule(".settings-body .setting-name"), /min-width:\s*0/);
+  assert.match(rule(".settings-body .setting-control"), /flex-wrap:\s*wrap/);
+  assert.match(rule(".settings-body .setting-control"), /overflow-wrap:\s*anywhere/);
+  assert.match(rule(".settings-body .field input.input"), /min-width:\s*min\(220px, 100%\)/);
 });
