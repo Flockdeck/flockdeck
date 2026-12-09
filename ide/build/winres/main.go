@@ -5,7 +5,7 @@
 // files are made for each build and not committed, because they carry the
 // version; a plain go build without them gives a program with no icon.
 //
-//	go run ./ide/build/winres -version ide-v0.1.0 -arch amd64
+//	go run ./ide/build/winres -version v1.0.0 -arch amd64
 //
 // Run it from the repository root. It runs go-winres at a fixed version
 // through go run, so nothing is installed. The resource files are in
@@ -36,7 +36,7 @@ var programs = []struct{ name, dir string }{
 var semver = regexp.MustCompile(`^(?:ide-)?v(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$`)
 
 // windowsVersion is a release tag as the four numbers a Windows version is:
-// ide-v1.2.3-rc.1 is 1.2.3.0. Anything that is not a tag, such as dev or a
+// v1.2.3-rc.1 and ide-v1.2.3 are 1.2.3.0. Anything that is not a tag, such as dev or a
 // commit, is 0.0.0.0, and so is a tag with a number Windows cannot hold.
 func windowsVersion(tag string) string {
 	m := semver.FindStringSubmatch(tag)
@@ -52,7 +52,7 @@ func windowsVersion(tag string) string {
 }
 
 func main() {
-	version := flag.String("version", "dev", "the release's tag, such as ide-v0.1.0")
+	version := flag.String("version", "dev", "the release's tag, such as v1.0.0")
 	arch := flag.String("arch", "amd64", "amd64, arm64, or both separated by a comma")
 	flag.Parse()
 	v := windowsVersion(*version)
