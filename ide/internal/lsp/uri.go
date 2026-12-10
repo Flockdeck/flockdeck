@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -42,4 +43,41 @@ func relative(dir, uri string) (string, bool) {
 		return filepath.ToSlash(rel), true
 	}
 	return path, false
+}
+
+// caseless is whether the file system takes Foo and foo to be one name.
+var caseless = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+
+// onDisk is the checkout path p with each name as the folder holds it, where
+// the file system ignores letter case, so that one file is one document
+// whatever case a client names it in. p is returned as it is when a folder
+// cannot be read or has no such name.
+func onDisk(dir, p string) string {
+	if !caseless {
+		return p
+	}
+	parts := strings.Split(p, "/")
+	at := dir
+	for i, part := range parts {
+		entries, err := os.ReadDir(at)
+		if err != nil {
+			return p
+		}
+		name := ""
+		for _, e := range entries {
+			if e.Name() == part {
+				name = part
+				break
+			}
+			if name == "" && strings.EqualFold(e.Name(), part) {
+				name = e.Name()
+			}
+		}
+		if name == "" {
+			return p
+		}
+		parts[i] = name
+		at = filepath.Join(at, name)
+	}
+	return strings.Join(parts, "/")
 }

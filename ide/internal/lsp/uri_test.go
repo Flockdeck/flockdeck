@@ -35,3 +35,34 @@ func TestAServersRealPathIsInAProjectOpenedThroughAJunction(t *testing.T) {
 		t.Fatal("the checkout itself was read as a file in it")
 	}
 }
+
+// On Windows and macOS, Main.go and main.go are one file, but were two
+// documents for the server, each opened and edited apart.
+func TestOneFileIsOneDocumentWhateverItsCase(t *testing.T) {
+	if !caseless {
+		t.Skip("the file system takes letter case to matter")
+	}
+	r := newRig(t, Options{})
+	r.sync("Main.go", "one\n")
+	r.sync("main.go", "two\n")
+	docs := func() []string {
+		r.m.mu.Lock()
+		defer r.m.mu.Unlock()
+		var out []string
+		for _, s := range r.m.servers {
+			for p := range s.docs {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	if got := docs(); len(got) != 1 || got[0] != "main.go" {
+		t.Fatalf("documents %v, want [main.go]", got)
+	}
+	if err := r.m.CloseDoc(r.conn, in("MAIN.GO")); err != nil {
+		t.Fatal(err)
+	}
+	if got := docs(); len(got) != 0 {
+		t.Fatalf("still open: %v", got)
+	}
+}

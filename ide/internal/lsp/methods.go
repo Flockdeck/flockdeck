@@ -110,7 +110,7 @@ func (m *Manager) document(q proto.PathParams) (*server, string, error) {
 	if files.InGit(s.dir, p) {
 		return nil, "", api.Errorf(proto.CodeInvalid, "code intelligence does not work inside .git")
 	}
-	return s, p, nil
+	return s, onDisk(s.dir, p), nil
 }
 
 // Sync opens a file for c, or replaces its text.
@@ -186,9 +186,19 @@ func (m *Manager) CloseDoc(c *api.Conn, q proto.PathParams) error {
 	if err != nil {
 		return err
 	}
+	p := onDisk(s.dir, path.Clean(q.Path))
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s.drop(c, path.Clean(q.Path))
+	if s.docs[p] == nil && caseless {
+		// Gone from the disk, or renamed in case only, since it was opened.
+		for open := range s.docs {
+			if strings.EqualFold(open, p) && s.docs[open].owners[c] {
+				p = open
+				break
+			}
+		}
+	}
+	s.drop(c, p)
 	return nil
 }
 
