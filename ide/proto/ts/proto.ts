@@ -642,6 +642,11 @@ export interface ReadResult {
   size: number;
 }
 
+export interface RefusedFile {
+  path: string;
+  reason: string;
+}
+
 export interface RelayAccount {
   email?: string;
   plan?: string;
@@ -681,6 +686,50 @@ export interface RemoteVerify {
 export interface RenameParams {
   id: string;
   name: string;
+}
+
+export interface ReplaceFile {
+  path: string;
+  version: string;
+  matches: ReplaceMatch[];
+}
+
+export interface ReplaceMatch {
+  line: number;
+  col: number;
+  before: string;
+  text: string;
+  after: string;
+  with: string;
+}
+
+export interface ReplaceParams extends ReplacePreviewParams {
+  files: ReplacePick[];
+}
+
+export interface ReplacePick {
+  path: string;
+  version: string;
+  matches: number[];
+}
+
+export interface ReplacePreview {
+  files: ReplaceFile[];
+  truncated: boolean;
+}
+
+export interface ReplacePreviewParams extends SearchParams {
+  replacement: string;
+}
+
+export interface ReplaceResult {
+  replaced: ReplacedFile[];
+  refused: RefusedFile[];
+}
+
+export interface ReplacedFile {
+  path: string;
+  count: number;
 }
 
 export interface Request {
@@ -1034,6 +1083,8 @@ export interface Methods {
   "files.download": { params: PathParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
   "files.upload": { params: WriteParams; result: StreamResult };
+  "files.replacePreview": { params: ReplacePreviewParams; result: ReplacePreview };
+  "files.replace": { params: ReplaceParams; result: ReplaceResult };
   "term.open": { params: TermOpenParams; result: Terminal };
   "term.list": { params: ProjectParams; result: TermList };
   "term.attach": { params: IDParams; result: TermAttachResult };
@@ -1175,6 +1226,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.download": "owner",
   "files.reveal": "owner",
   "files.upload": "owner",
+  "files.replacePreview": "owner",
+  "files.replace": "owner",
   "term.open": "owner",
   "term.list": "watch",
   "term.attach": "watch",

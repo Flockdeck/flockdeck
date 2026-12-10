@@ -254,6 +254,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |
 | `files.upload` | Owner | |
+| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
+| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |

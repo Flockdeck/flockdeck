@@ -76,7 +76,9 @@ const (
 	MaxFileSize      = 5 << 20
 	MaxImageSize     = 10 << 20
 	MaxSearchResults = 500
-	TermReplaySize   = 512 << 10
+	// MaxReplaceMatches is the most matches a replace preview lists.
+	MaxReplaceMatches = 1000
+	TermReplaySize    = 512 << 10
 )
 
 // Empty is the params or result of a method that has none.

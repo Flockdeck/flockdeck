@@ -35,6 +35,8 @@ var Methods = []Method{
 	owner("files.download", PathParams{}, ReadResult{}),
 	owner("files.reveal", PathParams{}, Empty{}),
 	owner("files.upload", WriteParams{}, StreamResult{}),
+	owner("files.replacePreview", ReplacePreviewParams{}, ReplacePreview{}),
+	owner("files.replace", ReplaceParams{}, ReplaceResult{}),
 
 	owner("term.open", TermOpenParams{}, Terminal{}),
 	watch("term.list", ProjectParams{}, TermList{}),

@@ -152,6 +152,74 @@ type SearchHit struct {
 	Text string `json:"text"`
 }
 
+// ReplacePreviewParams asks what replacing a search's matches would change.
+// With Regex, $1 or ${name} in Replacement is that group of the match, and
+// $$ is a $; without it, Replacement is plain text.
+type ReplacePreviewParams struct {
+	SearchParams
+	Replacement string `json:"replacement"`
+}
+
+// ReplaceMatch is one match, and the line around it: Before, the matched
+// text, then After, each cut short on a long line. With is what replaces it.
+// Col is the 1-based column of the match in UTF-16 units.
+type ReplaceMatch struct {
+	Line   int    `json:"line"`
+	Col    int    `json:"col"`
+	Before string `json:"before"`
+	Text   string `json:"text"`
+	After  string `json:"after"`
+	With   string `json:"with"`
+}
+
+// ReplaceFile is the matches in one file, in order, and the version of the
+// file they were found in.
+type ReplaceFile struct {
+	Path    string         `json:"path"`
+	Version string         `json:"version"`
+	Matches []ReplaceMatch `json:"matches"`
+}
+
+// ReplacePreview is every match, up to MaxReplaceMatches. Truncated says
+// there are more, which a later preview shows.
+type ReplacePreview struct {
+	Files     []ReplaceFile `json:"files"`
+	Truncated bool          `json:"truncated"`
+}
+
+// ReplacePick is the matches of one file to replace, by their place in the
+// preview's list for it, and the version the preview read.
+type ReplacePick struct {
+	Path    string `json:"path"`
+	Version string `json:"version"`
+	Matches []int  `json:"matches"`
+}
+
+// ReplaceParams replaces the matches picked from a preview with the same
+// search and replacement.
+type ReplaceParams struct {
+	ReplacePreviewParams
+	Files []ReplacePick `json:"files"`
+}
+
+// ReplacedFile is a file that was changed, and how many matches were replaced.
+type ReplacedFile struct {
+	Path  string `json:"path"`
+	Count int    `json:"count"`
+}
+
+// RefusedFile is a file left as it was, and why.
+type RefusedFile struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// ReplaceResult says what became of each file picked.
+type ReplaceResult struct {
+	Replaced []ReplacedFile `json:"replaced"`
+	Refused  []RefusedFile  `json:"refused"`
+}
+
 // TermOpenParams starts a shell terminal.
 type TermOpenParams struct {
 	CheckoutParams
