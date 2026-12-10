@@ -409,6 +409,25 @@ type ShowParams struct {
 	Commit string `json:"commit"`
 }
 
+// FileAtParams reads a file as a branch or commit has it. Path is the file's
+// name in the checkout now.
+type FileAtParams struct {
+	PathParams
+	Ref string `json:"ref"`
+}
+
+// FileAtResult is the file at Commit, the full id Ref named. Path is its name
+// there, which differs from the one asked for when it was renamed since.
+// Missing says the commit has no such file, and there is no stream; otherwise
+// its Size bytes come on Stream, at most MaxFileSize.
+type FileAtResult struct {
+	Commit  string `json:"commit"`
+	Path    string `json:"path"`
+	Missing bool   `json:"missing,omitempty"`
+	Stream  uint32 `json:"stream,omitempty"`
+	Size    int64  `json:"size"`
+}
+
 // CommitFile is one path a commit changed, from its first parent. Status is
 // git's letter: A, M, D, R, C or T. From is the earlier path of a rename or copy.
 type CommitFile struct {
