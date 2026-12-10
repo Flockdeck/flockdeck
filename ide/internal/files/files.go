@@ -450,6 +450,10 @@ func Rename(dir, from, to string) error {
 	if holds(filepath.Join(dir, a)) {
 		return errProtected
 	}
+	// The system's own answer to this is "The parameter is incorrect".
+	if rel, err := filepath.Rel(a, b); err == nil && rel != "." && filepath.IsLocal(rel) {
+		return api.Errorf(proto.CodeInvalid, "a folder cannot be moved into itself")
+	}
 	writes.Lock()
 	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {

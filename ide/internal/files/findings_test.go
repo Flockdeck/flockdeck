@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -105,5 +106,24 @@ func TestAJunctionIsListedAsALink(t *testing.T) {
 		if e.Name == "j" && e.Kind != proto.KindSymlink {
 			t.Errorf("the junction is listed as %s", e.Kind)
 		}
+	}
+}
+
+// Moving a folder into itself gave the system's "The parameter is incorrect".
+func TestAFolderCannotBeMovedIntoItself(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "d/f.txt", "f")
+	for _, to := range []string{"d/sub", "d/a/b"} {
+		err := Rename(dir, "d", to)
+		wantCode(t, err, proto.CodeInvalid)
+		if err != nil && !strings.Contains(err.Error(), "into itself") {
+			t.Errorf("%s: %v", to, err)
+		}
+	}
+	if get(t, dir, "d/f.txt") != "f" {
+		t.Error("the folder changed")
+	}
+	if err := Rename(dir, "d", "dd"); err != nil {
+		t.Errorf("a sibling whose name starts the same: %v", err)
 	}
 }
