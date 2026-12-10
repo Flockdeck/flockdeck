@@ -1056,6 +1056,57 @@ func TestAnUpdatedClaudeIsReadAgain(t *testing.T) {
 	}
 }
 
+// A fork of a session in plan mode ran in the user's default mode.
+func TestAForkRunsInTheModeItsSessionIsIn(t *testing.T) {
+	f := newFixture(t)
+	f.version.version = "2.1.341 (Claude Code)"
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "aaaa.jsonl"), []byte(`{"type":"user","message":{"content":"Plan it"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mode := func(n int) string {
+		argv := f.terms.started[n].spec.Argv
+		if i := slices.Index(argv, "--permission-mode"); i >= 0 && i+1 < len(argv) {
+			return argv[i+1]
+		}
+		return ""
+	}
+	// A closed conversation from Earlier keeps the project's default.
+	_, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa", Fork: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mode(0); got != "" {
+		t.Fatalf("a fork of a closed conversation ran in %q", got)
+	}
+	open, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := parse([]byte(`{"hook_event_name":"UserPromptSubmit","permission_mode":"plan"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(open.ID, f.get(t, open.ID).LaunchID, e)
+	fork, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa", Fork: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mode(2); got != "plan" {
+		t.Fatalf("the fork ran in %q, not plan: %v", got, f.terms.started[2].spec.Argv)
+	}
+	if _, err := f.Restart(context.Background(), fork.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := mode(3); got != "plan" {
+		t.Fatalf("the restarted fork ran in %q", got)
+	}
+}
+
 // slowTerm finishes a moment after Close returns, as a host terminal does
 // while it reads the last of the output; its exit code is known only then.
 type slowTerm struct{ *fakeTerm }

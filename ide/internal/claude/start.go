@@ -624,17 +624,21 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 	if found.title == "" {
 		s.Name = "Fork"
 	}
-	// The copy runs as the session it is a copy of, when one is open, and
-	// otherwise on the project's model, as a new session would.
+	// The copy runs as the session it is a copy of, when one is open, in the
+	// mode that session is in now, and otherwise on the project's model and
+	// default mode, as a new session would.
 	s.Model = m.withModel(proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: p.ProjectID}}).Model
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, x := range m.sessions {
 		if x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID {
-			s.Model, s.Effort = x.Model, x.Effort
+			s.Model, s.Effort, s.PermissionMode = x.Model, x.Effort, x.PermissionMode
+			if x.Mode != "" {
+				s.PermissionMode = x.Mode
+			}
 		}
 	}
-	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true, model: s.Model, effort: s.Effort}, p.Cols, p.Rows); err != nil {
+	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true, model: s.Model, mode: s.PermissionMode, effort: s.Effort}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(id)
 		return none, err
 	}
