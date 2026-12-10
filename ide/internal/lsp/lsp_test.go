@@ -221,10 +221,6 @@ func TestAnswersFromTheServer(t *testing.T) {
 	if err != nil || len(actions.Actions) != 2 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" {
 		t.Fatalf("actions: %+v %v", actions, err)
 	}
-	syms, err := r.m.Symbols(ctx, proto.LSPSymbolsParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Query: "Th"})
-	if err != nil || len(syms.Symbols) != 1 || syms.Symbols[0].Kind != "function" || syms.Symbols[0].Location.Path != "other.go" {
-		t.Fatal(syms, err)
-	}
 
 	r.sync("main.go", "better")
 	until(t, "diagnostics to clear", func() bool {
@@ -676,5 +672,69 @@ func TestRealBasedpyrightRunsNoPythonFromTheCheckout(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(checkout, filepath.FromSlash(dir), exe+".ran")); err == nil {
 			t.Errorf("basedpyright ran the checkout's %s", filepath.Join(dir, exe))
 		}
+	}
+}
+
+func TestAFilesStructureIsItsSymbolsAsATree(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a\nb\nc\nd\ne\n")
+	got, err := r.m.Symbols(context.Background(), in("main.go"))
+	if err != nil || got.Truncated {
+		t.Fatal(got, err)
+	}
+	// The nameless one is left out.
+	want := []proto.LSPDocumentSymbol{
+		{Name: "Server", Kind: "struct", Detail: "struct",
+			Range:     proto.LSPRange{End: proto.LSPPosition{Line: 3, Character: 1}},
+			Selection: proto.LSPRange{Start: proto.LSPPosition{Character: 5}, End: proto.LSPPosition{Character: 11}},
+			Children:  []proto.LSPDocumentSymbol{{Name: "Start", Kind: "method", Range: lineRange(1), Selection: lineRange(1)}}},
+		{Name: "main", Kind: "function", Range: lineRange(4), Selection: lineRange(4)},
+	}
+	if fmt.Sprint(got.Symbols) != fmt.Sprint(want) {
+		t.Fatalf("got %+v\nwant %+v", got.Symbols, want)
+	}
+
+	// A server that gives a list: each symbol's place is its name's, and
+	// those of other files are left out.
+	r.sync("main.go", "flat\n")
+	got, err = r.m.Symbols(context.Background(), in("main.go"))
+	want = []proto.LSPDocumentSymbol{{Name: "Flat", Kind: "class", Range: lineRange(0), Selection: lineRange(0)}}
+	if err != nil || fmt.Sprint(got.Symbols) != fmt.Sprint(want) {
+		t.Fatalf("a list: %+v %v", got.Symbols, err)
+	}
+
+	plain := plainRig(t)
+	plain.sync("main.go", "a\n")
+	if got, err := plain.m.Symbols(context.Background(), in("main.go")); err != nil || len(got.Symbols) != 0 {
+		t.Fatalf("a server that offers no symbols: %v %v", got, err)
+	}
+}
+
+func lineRange(n int) proto.LSPRange {
+	return proto.LSPRange{Start: proto.LSPPosition{Line: n}, End: proto.LSPPosition{Line: n, Character: 4}}
+}
+
+func TestASymbolSearchGivesAtMostItsLimit(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	search := func(query string, limit int) (proto.LSPWorkspaceSymbols, error) {
+		return r.m.WorkspaceSymbols(ctx, proto.LSPWorkspaceSymbolsParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Query: query, Limit: limit})
+	}
+	all, err := search("Th", 0)
+	if err != nil || len(all.Symbols) != 3 || all.Truncated {
+		t.Fatal(all, err)
+	}
+	if s := all.Symbols[0]; s.Name != "Thing" || s.Kind != "function" || s.Location.Path != "other.go" || s.Location.Preview != "func Thing() {}" {
+		t.Fatalf("first: %+v", s)
+	}
+	two, err := search("Th", 2)
+	if err != nil || len(two.Symbols) != 2 || !two.Truncated {
+		t.Fatal(two, err)
+	}
+	if _, err := search("Th", proto.MaxWorkspaceSymbols+1); codeOf(err) != proto.CodeInvalid {
+		t.Fatalf("a limit over the most: %v", err)
+	}
+	if none, err := search("  ", 0); err != nil || len(none.Symbols) != 0 {
+		t.Fatalf("an empty query: %v %v", none, err)
 	}
 }

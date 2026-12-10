@@ -227,8 +227,9 @@ export class Lsp {
     return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
   }
 
-  async symbols(projectId: string, checkout: string, query: string) {
-    return this.#transport.call("lsp.symbols", { projectId, checkout, query });
+  /** The checkout's symbols whose names match query. */
+  async searchSymbols(projectId: string, checkout: string, query: string) {
+    return this.#transport.call("lsp.workspaceSymbols", { projectId, checkout, query });
   }
 
   async restart(s: LSPServer): Promise<void> {

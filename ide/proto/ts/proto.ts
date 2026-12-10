@@ -501,6 +501,20 @@ export interface LSPDiagnostic {
   source?: string;
 }
 
+export interface LSPDocumentSymbol {
+  name: string;
+  kind: string;
+  detail?: string;
+  range: LSPRange;
+  selection: LSPRange;
+  children?: LSPDocumentSymbol[];
+}
+
+export interface LSPDocumentSymbols {
+  symbols: LSPDocumentSymbol[];
+  truncated: boolean;
+}
+
 export interface LSPEdits {
   edits: LSPTextEdit[];
 }
@@ -592,15 +606,6 @@ export interface LSPSymbol {
   location: LSPLocation;
 }
 
-export interface LSPSymbols {
-  symbols: LSPSymbol[];
-  truncated: boolean;
-}
-
-export interface LSPSymbolsParams extends CheckoutParams {
-  query: string;
-}
-
 export interface LSPSyncParams extends PathParams {
   text: string;
 }
@@ -612,6 +617,16 @@ export interface LSPSyncResult {
 export interface LSPTextEdit {
   range: LSPRange;
   newText: string;
+}
+
+export interface LSPWorkspaceSymbols {
+  symbols: LSPSymbol[];
+  truncated: boolean;
+}
+
+export interface LSPWorkspaceSymbolsParams extends CheckoutParams {
+  query: string;
+  limit?: number;
 }
 
 export interface LineRange {
@@ -1292,7 +1307,8 @@ export interface Methods {
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
-  "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
+  "lsp.symbols": { params: PathParams; result: LSPDocumentSymbols };
+  "lsp.workspaceSymbols": { params: LSPWorkspaceSymbolsParams; result: LSPWorkspaceSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
   "checks.allow": { params: CheckAllowParams; result: Empty };
@@ -1448,6 +1464,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.format": "owner",
   "lsp.folds": "owner",
   "lsp.symbols": "owner",
+  "lsp.workspaceSymbols": "owner",
   "lsp.restart": "owner",
   "checks.get": "watch",
   "checks.allow": "owner",

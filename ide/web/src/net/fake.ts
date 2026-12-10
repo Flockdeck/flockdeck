@@ -488,6 +488,8 @@ export class FakeHost {
         return { folds: [] };
       case "lsp.symbols":
         return { symbols: [], truncated: false };
+      case "lsp.workspaceSymbols":
+        return { symbols: [], truncated: false };
       case "lsp.restart":
         return {};
       case "files.search": {

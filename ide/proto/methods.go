@@ -103,7 +103,8 @@ var Methods = []Method{
 	owner("lsp.completion", LSPPositionParams{}, LSPCompletion{}),
 	owner("lsp.format", LSPFormatParams{}, LSPEdits{}),
 	owner("lsp.folds", PathParams{}, LSPFolds{}),
-	owner("lsp.symbols", LSPSymbolsParams{}, LSPSymbols{}),
+	owner("lsp.symbols", PathParams{}, LSPDocumentSymbols{}),
+	owner("lsp.workspaceSymbols", LSPWorkspaceSymbolsParams{}, LSPWorkspaceSymbols{}),
 	owner("lsp.restart", LSPRestartParams{}, Empty{}),
 
 	watch("checks.get", CheckoutParams{}, ChecksState{}),

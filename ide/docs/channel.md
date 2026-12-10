@@ -315,7 +315,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
-| `lsp.symbols` | Owner | |
+| `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`) |
+| `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds |
 | `lsp.restart` | Owner | |
 | `checks.get` | Watch | |
 | `checks.allow` | Owner | |

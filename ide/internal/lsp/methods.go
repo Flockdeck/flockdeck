@@ -17,10 +17,11 @@ import (
 
 const (
 	maxLocations = 200
-	maxSymbols   = 100
 	maxActions   = 20
 	askTimeout   = 20 * time.Second
-	maxResult    = 800 << 10 // keeps an answer inside one control message
+	// A search is asked as the user types, so it gives up sooner.
+	searchTimeout = 10 * time.Second
+	maxResult     = 800 << 10 // keeps an answer inside one control message
 )
 
 // Register adds the lsp methods to srv. All but lsp.status can start a
@@ -60,8 +61,11 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.folds", api.Func(func(ctx context.Context, _ *api.Conn, q proto.PathParams) (proto.LSPFolds, error) {
 		return m.Folds(ctx, q)
 	}))
-	srv.Handle("lsp.symbols", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPSymbolsParams) (proto.LSPSymbols, error) {
+	srv.Handle("lsp.symbols", api.Func(func(ctx context.Context, _ *api.Conn, q proto.PathParams) (proto.LSPDocumentSymbols, error) {
 		return m.Symbols(ctx, q)
+	}))
+	srv.Handle("lsp.workspaceSymbols", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPWorkspaceSymbolsParams) (proto.LSPWorkspaceSymbols, error) {
+		return m.WorkspaceSymbols(ctx, q)
 	}))
 	srv.Handle("lsp.restart", api.Func(func(_ context.Context, _ *api.Conn, q proto.LSPRestartParams) (proto.Empty, error) {
 		return proto.Empty{}, m.Restart(q)
@@ -721,6 +725,96 @@ func (m *Manager) Folds(ctx context.Context, q proto.PathParams) (proto.LSPFolds
 	return res, err
 }
 
+// docSymbol is a DocumentSymbol, or a SymbolInformation from a server that
+// gives a list: one with a location and no ranges or children.
+type docSymbol struct {
+	Name      string          `json:"name"`
+	Kind      int             `json:"kind"`
+	Detail    string          `json:"detail"`
+	Range     *proto.LSPRange `json:"range"`
+	Selection *proto.LSPRange `json:"selectionRange"`
+	Children  []docSymbol     `json:"children"`
+	Location  *location       `json:"location"`
+}
+
+func kindName(k int) string {
+	if k > 0 && k < len(symbolKinds) {
+		return symbolKinds[k]
+	}
+	return ""
+}
+
+// outline turns a server's symbols into the file's structure, leaving out
+// nameless ones and stopping at proto.MaxDocumentSymbols or the size cap.
+type outline struct {
+	count, size int
+	truncated   bool
+}
+
+func (o *outline) add(list []docSymbol) []proto.LSPDocumentSymbol {
+	out := []proto.LSPDocumentSymbol{}
+	for _, d := range list {
+		if d.Name == "" || d.Range == nil {
+			continue
+		}
+		if o.count == proto.MaxDocumentSymbols || o.size > maxResult {
+			o.truncated = true
+			break
+		}
+		sel := *d.Range
+		if d.Selection != nil {
+			sel = *d.Selection
+		}
+		x := proto.LSPDocumentSymbol{Name: cut(d.Name, 200), Kind: kindName(d.Kind), Detail: cut(d.Detail, 200), Range: *d.Range, Selection: sel}
+		o.count++
+		o.size += len(x.Name) + len(x.Detail) + 200
+		if len(d.Children) > 0 {
+			x.Children = o.add(d.Children)
+			if len(x.Children) == 0 {
+				x.Children = nil
+			}
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// Symbols is a file's structure as its server sees it: what it defines, each
+// with what is inside it. A server that does not say gives none.
+func (m *Manager) Symbols(ctx context.Context, q proto.PathParams) (proto.LSPDocumentSymbols, error) {
+	res := proto.LSPDocumentSymbols{Symbols: []proto.LSPDocumentSymbol{}}
+	s, p, err := m.document(q)
+	if err != nil || s == nil {
+		return res, err
+	}
+	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		if !m.offered(s).symbols {
+			return nil
+		}
+		var raw []docSymbol
+		if err := c.call(ctx, "textDocument/documentSymbol", s.file(p), &raw); err != nil {
+			return err
+		}
+		// A list names its file in each location; a symbol of another file
+		// is not this file's structure.
+		for i, d := range raw {
+			if d.Location == nil {
+				continue
+			}
+			if at, ok := relative(s.dir, d.Location.URI); !ok || at != p {
+				raw[i].Range = nil
+				continue
+			}
+			raw[i].Range = &d.Location.Range
+		}
+		var o outline
+		res.Symbols = o.add(raw)
+		res.Truncated = o.truncated
+		return nil
+	})
+	return res, err
+}
+
 // searched is the servers a symbol search asks: those of the languages the
 // checkout's root shows it holds, and any that already has a file open.
 func (m *Manager) searched(q proto.CheckoutParams) ([]*server, error) {
@@ -746,14 +840,24 @@ func (m *Manager) searched(q proto.CheckoutParams) ([]*server, error) {
 	return out, nil
 }
 
-// Symbols searches the checkout's symbols. A server that cannot answer is left
-// out; its error is returned only when none can.
-func (m *Manager) Symbols(ctx context.Context, q proto.LSPSymbolsParams) (proto.LSPSymbols, error) {
-	res := proto.LSPSymbols{Symbols: []proto.LSPSymbol{}}
+// WorkspaceSymbols searches the checkout's symbols by name, giving at most
+// q.Limit and taking at most searchTimeout over all the servers. A server that
+// cannot answer is left out; its error is returned only when none can.
+func (m *Manager) WorkspaceSymbols(ctx context.Context, q proto.LSPWorkspaceSymbolsParams) (proto.LSPWorkspaceSymbols, error) {
+	res := proto.LSPWorkspaceSymbols{Symbols: []proto.LSPSymbol{}}
 	query := strings.TrimSpace(q.Query)
 	if query == "" || len(query) > 200 {
 		return res, nil
 	}
+	limit := q.Limit
+	if limit < 0 || limit > proto.MaxWorkspaceSymbols {
+		return res, api.Errorf(proto.CodeInvalid, "the limit is 1 to %d", proto.MaxWorkspaceSymbols)
+	}
+	if limit == 0 {
+		limit = proto.MaxWorkspaceSymbols
+	}
+	ctx, cancel := context.WithTimeout(ctx, searchTimeout)
+	defer cancel()
 	list, err := m.searched(q.CheckoutParams)
 	if err != nil {
 		return res, err
@@ -778,13 +882,9 @@ func (m *Manager) Symbols(ctx context.Context, q proto.LSPSymbolsParams) (proto.
 				if _, ok := relative(s.dir, o.Location.URI); !ok {
 					continue
 				}
-				kind := ""
-				if o.Kind > 0 && o.Kind < len(symbolKinds) {
-					kind = symbolKinds[o.Kind]
-				}
-				x := proto.LSPSymbol{Name: cut(o.Name, 200), Kind: kind, Container: cut(o.Container, 200), Location: v.location(o.Location.URI, o.Location.Range)}
+				x := proto.LSPSymbol{Name: cut(o.Name, 200), Kind: kindName(o.Kind), Container: cut(o.Container, 200), Location: v.location(o.Location.URI, o.Location.Range)}
 				size += len(x.Name) + len(x.Container) + len(x.Location.Path) + len(x.Location.Preview) + 200
-				if len(res.Symbols) >= maxSymbols || size > maxResult {
+				if len(res.Symbols) >= limit || size > maxResult {
 					res.Truncated = true
 					break
 				}
