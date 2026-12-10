@@ -388,11 +388,29 @@ export class FakeHost {
       case "lsp.hover":
         return { text: "const oops: never" };
       case "lsp.definition":
+        // A place at character 9 has two definitions.
+        if (p.character === 9) {
+          const two = [1, 3].map((line) => ({ path: p.path, external: false, range: { start: { line, character: 0 }, end: { line, character: 4 } }, preview: `definition ${line}` }));
+          return { locations: two, truncated: false };
+        }
+      // falls through
       case "lsp.references":
         return { locations: [{ path: p.path, external: false, range: { start: { line: 1, character: 2 }, end: { line: 1, character: 4 } }, preview: "the line" }], truncated: false };
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
+      }
+      case "lsp.completion":
+        return {
+          items: [
+            { label: "oops", text: "oops" },
+            { label: "okay", detail: "const okay", text: "this.okay", edit: { range: { start: { line: p.line, character: 0 }, end: { line: p.line, character: p.character } }, newText: "this.okay" } },
+          ],
+          incomplete: false,
+        };
+      case "lsp.rename": {
+        const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
+        return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };
       }
       case "lsp.symbols":
         return { symbols: [], truncated: false };
@@ -400,10 +418,17 @@ export class FakeHost {
         return {};
       case "files.search": {
         const hits: string[] = [];
-        const norm = (s: string) => (p.caseSensitive ? s : s.toLowerCase());
+        let source = p.regex ? p.query : p.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (p.wholeWord) source = `\\b(?:${source})\\b`;
+        let re: RegExp;
+        try {
+          re = new RegExp(source, p.caseSensitive ? "" : "i");
+        } catch (e) {
+          throw new HostError("invalid", `the pattern is not valid: ${(e as Error).message}`);
+        }
         for (const [path, f] of this.#project(p.projectId)) {
           f.text.split("\n").forEach((line, i) => {
-            const col = norm(line).indexOf(norm(p.query));
+            const col = line.search(re);
             if (col >= 0 && hits.length < 500) hits.push(JSON.stringify({ path, line: i + 1, col: col + 1, text: line }) + "\n");
           });
         }

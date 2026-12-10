@@ -87,7 +87,7 @@ func TestTheStateDirectoryIsRefused(t *testing.T) {
 		t.Error(names.Paths, err)
 	}
 	var hits bytes.Buffer
-	if err := Search(context.Background(), root, "needle", false, &hits); err != nil {
+	if err := Search(context.Background(), root, Query{Text: "needle"}, &hits); err != nil {
 		t.Fatal(err)
 	}
 	if s := hits.String(); !strings.Contains(s, "ordinary.txt") || strings.Contains(s, "token") || strings.Contains(s, "key") {

@@ -12,6 +12,8 @@ interface FileProblems {
 }
 
 export interface Usages {
+  /** Usages of a name, or the places it is defined when there are several. */
+  kind?: "definitions";
   query: string;
   checkout: string;
   locations: LSPLocation[];
@@ -178,6 +180,18 @@ export class Lsp {
     return this.#transport.call("lsp.definition", await this.#at(ref, p));
   }
 
+  /**
+   * Where a name is defined. One place is returned to go to; several (an
+   * overload, the implementations of an interface method) are listed with the
+   * usages instead, and none is returned.
+   */
+  async definitions(ref: FileRef, p: LSPPosition, query: string): Promise<{ to?: LSPLocation; listed: boolean }> {
+    const r = await this.definition(ref, p);
+    if (r.locations.length <= 1) return { ...(r.locations[0] ? { to: r.locations[0] } : {}), listed: false };
+    this.store.set({ usages: { kind: "definitions", query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated } });
+    return { listed: true };
+  }
+
   async usages(ref: FileRef, p: LSPPosition, query: string): Promise<Usages> {
     const r = await this.#transport.call("lsp.references", await this.#at(ref, p));
     const usages = { query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated };
@@ -188,6 +202,15 @@ export class Lsp {
   async actions(ref: FileRef, from: LSPPosition, to: LSPPosition): Promise<LSPAction[]> {
     await this.flush(fileKey(ref));
     return (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
+  }
+
+  async completion(ref: FileRef, p: LSPPosition) {
+    return this.#transport.call("lsp.completion", await this.#at(ref, p));
+  }
+
+  /** The edits that rename what is at a place, for apply. */
+  async rename(ref: FileRef, p: LSPPosition, newName: string): Promise<LSPAction> {
+    return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
   }
 
   async symbols(projectId: string, checkout: string, query: string) {

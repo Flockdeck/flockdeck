@@ -275,7 +275,7 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 	put(t, dir, "build/b.txt", "needle")
 	put(t, dir, "bin", "needle\x00")
 	var out bytes.Buffer
-	if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+	if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	// é is one UTF-16 unit and 𐐷 two, then a space.
@@ -283,7 +283,7 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 		t.Errorf("hits %v", got)
 	}
 	out.Reset()
-	if err := Search(context.Background(), dir, "needle", true, &out); err != nil {
+	if err := Search(context.Background(), dir, Query{Text: "needle", CaseSensitive: true}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := hits(t, out.Bytes()); !slices.Equal(got, []string{"src/a.txt:2:17"}) {
@@ -314,12 +314,50 @@ func TestSearchLooksPastTheNamesListed(t *testing.T) {
 			t.Fatalf("git %v: names %v %v", inGit, names, err)
 		}
 		var out bytes.Buffer
-		if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+		if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
 			t.Fatal(err)
 		}
 		if got := hits(t, out.Bytes()); !slices.Equal(got, []string{"e:1:1"}) {
 			t.Errorf("git %v: hits %v", inGit, got)
 		}
+	}
+}
+
+func TestSearchByPatternAndWholeWord(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.go", "func Run() {}\nrunner := f(x)\nrun_it()\nRUN\n")
+	find := func(q Query) ([]string, error) {
+		var out bytes.Buffer
+		err := Search(context.Background(), dir, q, &out)
+		return hits(t, out.Bytes()), err
+	}
+	for _, c := range []struct {
+		q    Query
+		want []string
+	}{
+		{Query{Text: "run"}, []string{"a.go:1:6", "a.go:2:1", "a.go:3:1", "a.go:4:1"}},
+		{Query{Text: "run", WholeWord: true}, []string{"a.go:1:6", "a.go:4:1"}},
+		{Query{Text: "run", WholeWord: true, CaseSensitive: true}, nil},
+		{Query{Text: "f(", WholeWord: true}, []string{"a.go:2:11"}},
+		{Query{Text: `^r\w+`, Regex: true}, []string{"a.go:2:1", "a.go:3:1", "a.go:4:1"}},
+		{Query{Text: `r\w{2}`, Regex: true, WholeWord: true, CaseSensitive: true}, nil}, // run_it is one word
+		{Query{Text: `r\w+`, Regex: true, WholeWord: true, CaseSensitive: true}, []string{"a.go:2:1", "a.go:3:1"}},
+		{Query{Text: "f(x)"}, []string{"a.go:2:11"}}, // a literal is not a pattern
+	} {
+		got, err := find(c.q)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%+v: %v %v, want %v", c.q, got, err, c.want)
+		}
+	}
+	for _, q := range []Query{{Text: "f(", Regex: true}, {Text: "x*", Regex: true}} {
+		if _, err := find(q); err == nil {
+			t.Errorf("%+v: no error", q)
+		} else {
+			wantCode(t, err, proto.CodeInvalid)
+		}
+	}
+	if _, err := find(Query{Text: "f(", Regex: true}); !strings.Contains(err.Error(), "missing closing )") {
+		t.Errorf("the parser's reason is not given: %v", err)
 	}
 }
 
@@ -340,7 +378,7 @@ func TestSearchStopsAtTheCapAndOnCancel(t *testing.T) {
 	put(t, dir, "b", "needle\n")
 	put(t, dir, "node_modules/c", "needle\n")
 	var out bytes.Buffer
-	if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+	if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(hits(t, out.Bytes())); n != proto.MaxSearchResults {
@@ -349,7 +387,7 @@ func TestSearchStopsAtTheCapAndOnCancel(t *testing.T) {
 	put(t, dir, "a", "needle\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &cancelling{cancel: cancel}
-	if err := Search(ctx, dir, "needle", false, w); !errors.Is(err, context.Canceled) || w.n != 1 {
+	if err := Search(ctx, dir, Query{Text: "needle"}, w); !errors.Is(err, context.Canceled) || w.n != 1 {
 		t.Errorf("after cancel: %v, %d hits", err, w.n)
 	}
 }

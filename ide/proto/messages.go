@@ -137,6 +137,10 @@ type SearchParams struct {
 	CheckoutParams
 	Query         string `json:"query"`
 	CaseSensitive bool   `json:"caseSensitive"`
+	// Regex reads the query as an RE2 pattern; WholeWord matches it only
+	// between word boundaries (ASCII letters, digits and _).
+	Regex     bool `json:"regex,omitempty"`
+	WholeWord bool `json:"wholeWord,omitempty"`
 }
 
 // SearchHit is one matching line. Col is the 1-based column of the first match

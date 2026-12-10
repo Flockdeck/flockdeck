@@ -15,7 +15,7 @@ import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { crumbPath } from "../sessions/model.ts";
-import { MaxFileSize } from "../../../proto/ts/proto.ts";
+import { MaxFileSize, type LSPAction } from "../../../proto/ts/proto.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -108,9 +108,10 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         return undefined;
       }
     },
-    definition(at) {
+    definition(at, word) {
       void app.attempt(async () => {
-        const [to] = (await app.lsp.definition(ref, at)).locations;
+        const { to, listed } = await app.lsp.definitions(ref, at, word);
+        if (listed) return app.showResults("usages");
         if (!to) return app.say("No definition found");
         if (to.external) return app.say(`The definition is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
@@ -123,20 +124,42 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async complete(at) {
+      // Like hover: a server that cannot answer offers nothing, and says nothing.
+      try {
+        return await app.lsp.completion(ref, at);
+      } catch {
+        return undefined;
+      }
+    },
     async actions(from, to) {
       let list: Awaited<ReturnType<Intelligence["actions"]>> = [];
       await app.attempt(async () => void (list = await app.lsp.actions(ref, from, to)));
       return list;
     },
     apply(action) {
-      void app.attempt(async () => {
-        const changed = await app.lsp.apply(ref, action);
-        // Every changed file is on screen, so no unsaved text is out of sight.
-        for (const path of changed) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
-        if (changed.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
+      void app.attempt(() => applyAction(app, ref, action));
+    },
+    rename(at, word) {
+      app.store.set({
+        dialog: {
+          kind: "rename",
+          title: word ? `Rename ${word}` : "Rename",
+          value: word,
+          // A refusal is shown in the dialog, which stays open.
+          run: async (name) => applyAction(app, ref, await app.lsp.rename(ref, at, name)),
+        },
       });
     },
   };
+}
+
+/** Makes a quick fix or a rename in the buffers, leaving them unsaved. */
+async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Promise<void> {
+  const changed = await app.lsp.apply(ref, action);
+  // Every changed file is on screen, so no unsaved text is out of sight.
+  for (const path of changed) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
+  if (changed.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
 }
 
 function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {

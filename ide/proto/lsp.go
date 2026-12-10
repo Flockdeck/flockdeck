@@ -132,6 +132,32 @@ type LSPAction struct {
 	Files []LSPFileEdit `json:"files"`
 }
 
+// LSPRenameParams renames the symbol at a place.
+type LSPRenameParams struct {
+	LSPPositionParams
+	NewName string `json:"newName"`
+}
+
+// LSPCompletionItem is one thing that can be written at a place. Edit, when
+// set, is what to write and where, on the line of the place; without it Text
+// takes the place of the word before it.
+type LSPCompletionItem struct {
+	Label  string       `json:"label"`
+	Detail string       `json:"detail,omitempty"`
+	Text   string       `json:"text"`
+	Edit   *LSPTextEdit `json:"edit,omitempty"`
+}
+
+// LSPCompletion is what can be written at a place, at most MaxCompletions.
+// Incomplete is set when typing more may bring others.
+type LSPCompletion struct {
+	Items      []LSPCompletionItem `json:"items"`
+	Incomplete bool                `json:"incomplete"`
+}
+
+// MaxCompletions is the most completion items passed on.
+const MaxCompletions = 100
+
 // LSPActions are the quick fixes for a range.
 type LSPActions struct {
 	Actions []LSPAction `json:"actions"`

@@ -293,6 +293,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.definition` | Owner | |
 | `lsp.references` | Owner | |
 | `lsp.codeActions` | Owner | |
+| `lsp.rename` | Owner | |
+| `lsp.completion` | Owner | |
 | `lsp.symbols` | Owner | |
 | `lsp.restart` | Owner | |
 | `checks.get` | Watch | |

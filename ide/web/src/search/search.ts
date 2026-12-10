@@ -1,5 +1,5 @@
 // The command box's matching, and the reading of text search results.
-import { MaxSearchResults, type SearchHit } from "../../../proto/ts/proto.ts";
+import { MaxSearchResults, type SearchHit, type SearchParams } from "../../../proto/ts/proto.ts";
 import type { HostStream, Transport } from "../net/transport.ts";
 
 export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "Text in files"] as const;
@@ -69,7 +69,7 @@ export type SearchState = "running" | "done" | { error: string };
 
 export function textSearch(
   transport: Transport,
-  params: { projectId: string; checkout: string; query: string; caseSensitive: boolean },
+  params: SearchParams,
   update: (hits: SearchHit[], state: SearchState) => void,
 ): TextSearch {
   let stream: HostStream | undefined;

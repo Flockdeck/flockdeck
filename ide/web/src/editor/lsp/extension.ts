@@ -2,7 +2,8 @@
 import { StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
-import type { LSPAction, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
+import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
 import { arrowFocus } from "../../app/arrows.ts";
 import { comboLabel } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -11,9 +12,13 @@ import { isMac } from "../../app/ctx.ts";
 export interface Intelligence {
   /** What is known about a place, or undefined for nothing. */
   hover(at: LSPPosition): Promise<{ text: string; source?: string } | undefined>;
-  definition(at: LSPPosition): void;
+  definition(at: LSPPosition, word: string): void;
   usages(at: LSPPosition, word: string): void;
+  /** Asks for a new name for what is at a place, and renames it. */
+  rename(at: LSPPosition, word: string): void;
   symbols(): void;
+  /** What can be written at a place, or undefined for nothing. */
+  complete(at: LSPPosition): Promise<LSPCompletion | undefined>;
   actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
   apply(action: LSPAction): void;
 }
@@ -240,8 +245,9 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
     };
   };
   const at = posAt(view.state.doc, pos);
-  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at));
+  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at, word));
   link(`Find usages  ${comboLabel("Alt+F7", isMac())}`, () => on.usages(at, word));
+  link(`Rename  ${comboLabel("Shift+F6", isMac())}`, () => on.rename(at, word));
   link("Go to symbol", () => on.symbols());
   return dom;
 }
@@ -265,6 +271,43 @@ export function symbolAt(state: EditorState, pos: number): string {
   return names.join(" › ");
 }
 
+/* Completion */
+
+/**
+ * Asks the server what can be written at the cursor, after a word or a dot is
+ * typed, or on Ctrl+Space. The list is filtered as the word grows, and asked
+ * for again only when the server said it was incomplete.
+ */
+export function completionSource(on: () => Intelligence | undefined) {
+  return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
+    const o = on();
+    if (!o) return null;
+    const word = ctx.matchBefore(/[\w$]+/);
+    const dot = ctx.state.sliceDoc(ctx.pos - 1, ctx.pos) === ".";
+    if (!word && !dot && !ctx.explicit) return null;
+    const doc = ctx.state.doc;
+    const found = await o.complete(posAt(doc, ctx.pos));
+    if (!found || found.items.length === 0 || ctx.aborted) return null;
+    const from = word?.from ?? ctx.pos;
+    const options = found.items.map((it): Completion => {
+      const option: Completion = { label: it.label, ...(it.detail ? { detail: it.detail } : {}) };
+      const e = it.edit;
+      if (!e) return { ...option, apply: it.text };
+      // The server's own start, which may be before the word (a "fmt." it
+      // writes too); the end is wherever the typing has got to.
+      const start = offsetIn(doc, e.range.start);
+      return {
+        ...option,
+        apply: (view, _c, _from, to) => {
+          const at = Math.min(start, to);
+          view.dispatch({ changes: { from: at, to, insert: e.newText }, selection: { anchor: at + e.newText.length }, userEvent: "input.complete" });
+        },
+      };
+    });
+    return { from, options, ...(found.incomplete ? {} : { validFor: /^[\w$]*$/ }) };
+  };
+}
+
 /** The editor's side. The window is looked up late, as a kept state outlives it. */
 export function intelligence(on: () => Intelligence | undefined): Extension {
   const ask = (view: EditorView, f: (on: Intelligence, at: LSPPosition, pos: number) => void) => {
@@ -277,6 +320,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
   return [
     diagnostics,
     fixes,
+    autocompletion({ override: [completionSource(on)], icons: false }),
     hoverTooltip(async (view, pos) => {
       const o = on();
       const word = wordAt(view.state, pos);
@@ -288,8 +332,9 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
       return { pos, above: false, create: () => ({ dom: card(view, pos, found, word, o) }) };
     }),
     keymap.of([
-      { key: "Mod-b", run: (view) => ask(view, (o, at) => o.definition(at)) },
+      { key: "Mod-b", run: (view) => ask(view, (o, at, pos) => o.definition(at, wordAt(view.state, pos))) },
       { key: "Alt-F7", run: (view) => ask(view, (o, at, pos) => o.usages(at, wordAt(view.state, pos))) },
+      { key: "Shift-F6", run: (view) => ask(view, (o, at, pos) => o.rename(at, wordAt(view.state, pos))) },
       {
         key: "Alt-Enter",
         run: (view) =>
@@ -322,7 +367,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos === null || !wordAt(view.state, pos)) return false;
         view.dispatch({ selection: { anchor: pos } });
-        o.definition(posAt(view.state.doc, pos));
+        o.definition(posAt(view.state.doc, pos), wordAt(view.state, pos));
         e.preventDefault();
         return true;
       },

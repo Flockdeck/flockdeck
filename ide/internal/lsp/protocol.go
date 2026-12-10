@@ -68,10 +68,14 @@ func initParams(s *server, program string) any {
 			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
 			"textDocument": map[string]any{
 				"synchronization":    map[string]any{},
-				"publishDiagnostics": map[string]any{},
+				"publishDiagnostics": map[string]any{"versionSupport": true},
 				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"definition":         map[string]any{},
 				"references":         map[string]any{},
+				"rename":             map[string]any{},
+				// Plain text only: no snippets, and edits beside the one at
+				// the place (auto-imports) are not asked for.
+				"completion": map[string]any{"completionItem": map[string]any{"snippetSupport": false}},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}},
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},
@@ -113,7 +117,9 @@ func (m *Manager) onNotify(s *server, gen int, method string, params json.RawMes
 		return
 	}
 	var p struct {
-		URI         string          `json:"uri"`
+		URI string `json:"uri"`
+		// The text the list was made for, when the server says.
+		Version     *int            `json:"version"`
 		Diagnostics []rawDiagnostic `json:"diagnostics"`
 	}
 	if json.Unmarshal(params, &p) != nil {
@@ -126,6 +132,11 @@ func (m *Manager) onNotify(s *server, gen int, method string, params json.RawMes
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if s.gen != gen {
+		return
+	}
+	// A list made for an older text would be drawn on the newer one, a line
+	// or a word away; the one for the newer text is on its way.
+	if d := s.docs[path]; d != nil && p.Version != nil && *p.Version < d.version {
 		return
 	}
 	list := p.Diagnostics[:min(len(p.Diagnostics), maxDiagnostics)]

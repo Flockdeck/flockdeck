@@ -106,6 +106,8 @@ export function CommandBox() {
   const [files, setFiles] = useState<string[]>();
   const [fileError, setFileError] = useState<string>();
   const [caseSensitive, setCase] = useState(false);
+  const [regex, setRegex] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState<SearchState>("done");
   const field = useRef<HTMLInputElement>(null);
@@ -142,7 +144,7 @@ export function CommandBox() {
     if (!text || !projectId || !query) return;
     let search: { cancel(): void } | undefined;
     const t = setTimeout(() => {
-      search = textSearch(app.transport, { projectId, checkout, query, caseSensitive }, (h, state) => {
+      search = textSearch(app.transport, { projectId, checkout, query, caseSensitive, regex, wholeWord }, (h, state) => {
         setHits(h);
         setSearching(state);
       });
@@ -152,7 +154,7 @@ export function CommandBox() {
       clearTimeout(t);
       search?.cancel();
     };
-  }, [text, query, caseSensitive, projectId, checkout]);
+  }, [text, query, caseSensitive, regex, wholeWord, projectId, checkout]);
 
   // Symbols are asked for only under their own filter: it can start a server.
   useEffect(() => {
@@ -267,10 +269,20 @@ export function CommandBox() {
         <div class="command-chips">
           <Segmented label="Filter" value={chip} onChange={(c) => (setChip(c), setAt(0))} options={chips.map((c) => ({ value: c, label: c }))} />
           {text && (
-            <label class="check">
-              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.currentTarget.checked)} />
-              <span>Match case</span>
-            </label>
+            <>
+              <label class="check">
+                <input type="checkbox" checked={caseSensitive} onChange={(e) => setCase(e.currentTarget.checked)} />
+                <span>Match case</span>
+              </label>
+              <label class="check">
+                <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.currentTarget.checked)} />
+                <span>Whole word</span>
+              </label>
+              <label class="check">
+                <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
+                <span>Regex</span>
+              </label>
+            </>
           )}
         </div>
         {note && <Placeholder>{note}</Placeholder>}

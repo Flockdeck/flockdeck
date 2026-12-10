@@ -110,20 +110,65 @@ func Names(ctx context.Context, dir string, skip ...func(rel string) bool) (prot
 	return res, nil
 }
 
-// Search writes a SearchHit of JSON per matching line to w, up to
-// MaxSearchResults. Binary files, links and files over the size limit are
-// skipped, as is what a skip reports. Cancelling ctx stops it.
-func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Writer, skip ...func(rel string) bool) error {
-	if err := checkQuery(query); err != nil {
-		return err
+// Query is what a search looks for.
+type Query struct {
+	Text          string
+	CaseSensitive bool
+	Regex         bool // Text is an RE2 pattern
+	WholeWord     bool
+}
+
+// QueryOf is the query a client asks for.
+func QueryOf(p proto.SearchParams) Query {
+	return Query{Text: p.Query, CaseSensitive: p.CaseSensitive, Regex: p.Regex, WholeWord: p.WholeWord}
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
+}
+
+// compile is the query as a pattern, or why it cannot be one.
+func compile(q Query) (*regexp.Regexp, error) {
+	if err := checkQuery(q.Text); err != nil {
+		return nil, err
 	}
-	expr := regexp.QuoteMeta(query)
-	if !caseSensitive {
+	expr := regexp.QuoteMeta(q.Text)
+	if q.Regex {
+		expr = "(?:" + q.Text + ")"
+	}
+	if q.WholeWord {
+		// Text that starts or ends with a symbol, such as "f(", has no word
+		// boundary there to find.
+		if q.Regex || isWordByte(q.Text[0]) {
+			expr = `\b` + expr
+		}
+		if q.Regex || isWordByte(q.Text[len(q.Text)-1]) {
+			expr += `\b`
+		}
+	}
+	if !q.CaseSensitive {
 		expr = "(?i)" + expr
 	}
 	re, err := regexp.Compile(expr)
 	if err != nil {
-		return api.Errorf(proto.CodeInvalid, "that text cannot be searched for")
+		if !q.Regex {
+			return nil, api.Errorf(proto.CodeInvalid, "that text cannot be searched for")
+		}
+		return nil, api.Errorf(proto.CodeInvalid, "the pattern is not valid: %s", strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+	}
+	if re.MatchString("") {
+		return nil, api.Errorf(proto.CodeInvalid, "the pattern matches empty text, so it would match every line")
+	}
+	return re, nil
+}
+
+// Search writes a SearchHit of JSON per matching line to w, up to
+// MaxSearchResults. Binary files, links and files over the size limit are
+// skipped, as is what a skip reports. Cancelling ctx stops it.
+func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(rel string) bool) error {
+	re, err := compile(q)
+	if err != nil {
+		return err
 	}
 	if err := refuse(dir, "."); err != nil {
 		return err

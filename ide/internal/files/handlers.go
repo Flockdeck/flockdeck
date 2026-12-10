@@ -148,7 +148,8 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
-		if err := checkQuery(q.Query); err != nil {
+		// A pattern that is not valid is said at once, not in the stream.
+		if _, err := compile(QueryOf(q)); err != nil {
 			return proto.StreamResult{}, err
 		}
 		if err := watchMayRead(c, dir, ""); err != nil {
@@ -161,7 +162,7 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 			return proto.StreamResult{}, err
 		}
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
-			err := Search(s.Context(), dir, q.Query, q.CaseSensitive, s, skip...)
+			err := Search(s.Context(), dir, QueryOf(q), s, skip...)
 			if errors.Is(err, context.Canceled) {
 				return nil
 			}
