@@ -1,8 +1,12 @@
 package vcs
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,4 +74,60 @@ func TestBlameKeepsUnderItsRangeLimit(t *testing.T) {
 	if !b.Truncated || len(b.Ranges) != maxBlameRanges || len(b.Commits) != 2 {
 		t.Errorf("truncated %v, %d ranges, %d commits", b.Truncated, len(b.Ranges), len(b.Commits))
 	}
+}
+
+// A watcher may ask for blame, so it must not run what the repository's own
+// configuration names: a textconv driver, a clean filter, or an ignore-revs
+// file read back into an error.
+func TestBlameRunsNothingTheRepositoryNames(t *testing.T) {
+	work, _ := repos(t)
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	write(t, work, ".gitattributes", "*.txt diff=x\n")
+	write(t, work, "a.txt", "one\n")
+	commitAll(t, work, "textconv")
+	git(t, work, "config", "diff.x.textconv", "echo ran >> '"+marker+"'; cat")
+
+	if _, err := Blame(ctx, work, "a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("blame ran the repository's textconv driver")
+	}
+
+	// Another checkout, since the config check is remembered for a moment.
+	work, _ = repos(t)
+	write(t, work, ".gitattributes", "*.txt filter=x\n")
+	commitAll(t, work, "filter")
+	git(t, work, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
+	_, err := Blame(ctx, work, "a.txt")
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("blame ran the repository's clean filter")
+	}
+	if err == nil {
+		t.Error("blame answered for a repository whose config runs a clean filter")
+	}
+}
+
+func TestBlameDoesNotQuoteTheIgnoreRevsFile(t *testing.T) {
+	work, _ := repos(t)
+	secret := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(secret, []byte("SECRET-TOKEN\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "config", "blame.ignoreRevsFile", secret)
+	_, err := Blame(ctx, work, "a.txt")
+	if err != nil && strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("blame's error quotes the ignore-revs file: %v", err)
+	}
+	if e := new(proto.Error); errors.As(err, &e) && strings.Contains(e.Detail, "SECRET") {
+		t.Errorf("blame's error detail quotes the ignore-revs file: %s", e.Detail)
+	}
+}
+
+func TestBlameRefusesAFileTooLargeToRead(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "big.txt", strings.Repeat("x\n", proto.MaxFileSize/2+1))
+	commitAll(t, work, "big")
+	_, err := Blame(ctx, work, "big.txt")
+	code(t, err, proto.CodeTooLarge)
 }

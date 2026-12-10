@@ -350,8 +350,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `remote.retry` | Owner | |
 | `remote.billingLink` | Owner | |
 | `remote.desktops` | Owner | The computers on the relay account, this one marked `self` |
-| `remote.removeDesktop` | Owner | Takes one desktop off the account and never the ones it added: the host sends the relay `{"cascade":[]}`. Removing this computer deletes its credential and turns remote access off, and a device that asked through the relay is answered first and then disconnected, as with `remote.set` off. Paired devices are kept |
-| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account |
+| `remote.removeDesktop` | Owner | Takes one desktop off the account and never the ones it added: the host sends the relay `{"cascade":[]}`. Removing this computer deletes its credential and turns remote access off, and a device that asked through the relay is answered first and then disconnected, as with `remote.set` off. Paired devices are kept. A device through the relay may remove only this computer |
+| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account. Only at this computer |
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |
 | `settings.setModel` | Owner | |

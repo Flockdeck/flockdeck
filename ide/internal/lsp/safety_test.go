@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -62,5 +63,33 @@ func TestATypeScriptServerWithoutItsTypeScriptIsMissing(t *testing.T) {
 	}
 	if _, ok := find(l, checkout); !ok {
 		t.Fatal("not found with its TypeScript")
+	}
+}
+
+// A PATH folder outside the checkout that is a link into it still brings a
+// program from the checkout, and is refused as the Python interpreter is.
+func TestAServerReachedThroughALinkIntoTheCheckoutIsRefused(t *testing.T) {
+	checkout := t.TempDir()
+	inner := filepath.Join(checkout, "tools")
+	name := "probe-server"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.MkdirAll(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(inner, name), []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "bin")
+	if err := os.Symlink(inner, link); err != nil {
+		// Windows makes a junction without the symlink privilege.
+		if runtime.GOOS != "windows" || exec.Command("cmd", "/c", "mklink", "/J", link, inner).Run() != nil {
+			t.Skip("no links here:", err)
+		}
+	}
+	t.Setenv("PATH", link)
+	if p, ok := find(&language{name: "probe", command: "probe-server"}, checkout); ok {
+		t.Fatal("would start", p, "from the checkout")
 	}
 }

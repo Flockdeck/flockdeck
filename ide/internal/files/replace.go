@@ -80,24 +80,42 @@ func groupsTemplate(s string) string {
 	return b.String()
 }
 
-// spans is every match in line that has some text, each as the indexes of
-// the match and its groups.
-func (x *replacer) spans(line []byte) [][]int {
+// spans is the first limit matches in line that have some text, each as the
+// indexes of the match and its groups. Only what is asked for is found: a long
+// line of one-letter matches would otherwise take hundreds of MB. Empty
+// matches never come two in a row, so twice the limit is enough to ask for.
+func (x *replacer) spans(line []byte, limit int) [][]int {
+	if limit <= 0 {
+		return nil
+	}
 	var out [][]int
-	for _, m := range x.re.FindAllSubmatchIndex(line, -1) {
-		if m[1] > m[0] {
+	for _, m := range x.re.FindAllSubmatchIndex(line, 2*limit+1) {
+		if m[1] > m[0] && len(out) < limit {
 			out = append(out, m)
 		}
 	}
 	return out
 }
 
-// replacing is what the match m in line becomes.
-func (x *replacer) replacing(line []byte, m []int) []byte {
+// errReplacedTooLarge refuses a replacement that would make a file larger
+// than the editor saves.
+var errReplacedTooLarge = api.Errorf(proto.CodeTooLarge, "the replacement would make the file too large")
+
+// replacing is what the match m in line becomes. A replacement that could be
+// larger than a file the editor saves is refused before it is built: each $
+// in it can stand for the longest group of the match.
+func (x *replacer) replacing(line []byte, m []int) ([]byte, error) {
 	if !x.regex {
-		return x.with
+		return x.with, nil
 	}
-	return x.re.Expand(nil, x.with, line, m)
+	group := 0
+	for i := 0; i+1 < len(m); i += 2 {
+		group = max(group, m[i+1]-m[i])
+	}
+	if len(x.with)+bytes.Count(x.with, []byte("$"))*group > proto.MaxFileSize {
+		return nil, errReplacedTooLarge
+	}
+	return x.re.Expand(nil, x.with, line, m), nil
 }
 
 // eachLine calls each with every line of data, numbered as a search numbers
@@ -126,14 +144,20 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 		return out, err
 	}
 	total := 0
+	var tooLarge error
 	err = eachTextFile(ctx, dir, nil, func(p string, data []byte) (bool, error) {
 		f := proto.ReplaceFile{Path: p, Version: Version(data)}
 		n := 0
 		eachLine(data, func(line, _ []byte) {
 			n++
-			for _, m := range x.spans(line) {
-				if total == proto.MaxReplaceMatches {
+			for _, m := range x.spans(line, proto.MaxReplaceMatches-total+1) {
+				if total == proto.MaxReplaceMatches || tooLarge != nil {
 					out.Truncated = true
+					return
+				}
+				with, err := x.replacing(line, m)
+				if err != nil {
+					tooLarge = err
 					return
 				}
 				f.Matches = append(f.Matches, proto.ReplaceMatch{
@@ -142,11 +166,14 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 					Before: tail(line[:m[0]], previewBefore),
 					Text:   head(line[m[0]:m[1]], previewText),
 					After:  head(line[m[1]:], previewAfter),
-					With:   head(x.replacing(line, m), previewText),
+					With:   head(with, previewText),
 				})
 				total++
 			}
 		})
+		if tooLarge != nil {
+			return true, tooLarge
+		}
 		if len(f.Matches) > 0 {
 			out.Files = append(out.Files, f)
 		}
@@ -160,14 +187,18 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 
 // Replace replaces the matches picked from a preview of r, file by file. A
 // file is left as it was, and listed with the reason, when it changed since
-// the preview read it or cannot be written.
-func Replace(dir string, r Replacement, picks []proto.ReplacePick) (proto.ReplaceResult, error) {
+// the preview read it or cannot be written. A cancelled ctx stops it before
+// the next file.
+func Replace(ctx context.Context, dir string, r Replacement, picks []proto.ReplacePick) (proto.ReplaceResult, error) {
 	res := proto.ReplaceResult{Replaced: []proto.ReplacedFile{}, Refused: []proto.RefusedFile{}}
 	x, err := newReplacer(r)
 	if err != nil {
 		return res, err
 	}
 	for _, pick := range picks {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
 		n, err := replaceIn(dir, x, pick)
 		if err != nil {
 			res.Refused = append(res.Refused, proto.RefusedFile{Path: pick.Path, Reason: reason(err)})
@@ -191,13 +222,26 @@ func replaceIn(dir string, x *replacer, pick proto.ReplacePick) (int, error) {
 		return 0, api.Errorf(proto.CodeInvalid, "no match was picked")
 	}
 	var out bytes.Buffer
+	var failed error
 	at := 0 // the place of the next match in the file's list
 	eachLine(data, func(line, end []byte) {
+		if failed != nil {
+			return
+		}
 		from := 0
-		for _, m := range x.spans(line) {
+		// Matches after the last one picked are not looked for.
+		for _, m := range x.spans(line, picked[len(picked)-1]-at+1) {
 			if _, ok := slices.BinarySearch(picked, at); ok {
+				with, err := x.replacing(line, m)
+				if err == nil && out.Len()+m[0]-from+len(with) > proto.MaxFileSize {
+					err = errReplacedTooLarge
+				}
+				if err != nil {
+					failed = err
+					return
+				}
 				out.Write(line[from:m[0]])
-				out.Write(x.replacing(line, m))
+				out.Write(with)
 				from = m[1]
 			}
 			at++
@@ -205,6 +249,9 @@ func replaceIn(dir string, x *replacer, pick proto.ReplacePick) (int, error) {
 		out.Write(line[from:])
 		out.Write(end)
 	})
+	if failed != nil {
+		return 0, failed
+	}
 	if picked[0] < 0 || picked[len(picked)-1] >= at {
 		return 0, api.Errorf(proto.CodeInvalid, "a picked match is not in the file")
 	}
