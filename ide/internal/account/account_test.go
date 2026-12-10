@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"os"
@@ -22,6 +23,7 @@ type fake struct {
 	enabled  string
 	join     string
 	disabled chan struct{}
+	billing  error
 }
 
 func (f *fake) Status() trust.RemoteStatus {
@@ -36,6 +38,10 @@ func (f *fake) Disable(context.Context) error {
 	return nil
 }
 func (f *fake) Retry() {}
+
+func (f *fake) BillingLink(context.Context) (string, time.Time, error) {
+	return "https://billing.example/start?t=secret", time.Date(2026, 12, 10, 6, 10, 0, 0, time.UTC), f.billing
+}
 
 func (f *fake) Details(context.Context) (tunnel.AccountInfo, error) {
 	return tunnel.AccountInfo{}, tunnel.ErrNotRegistered
@@ -72,6 +78,29 @@ func TestOnlyTheMachineTurnsRemoteOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Join(recorded, ",") != "remote off,remote on" {
+		t.Errorf("recorded %v", recorded)
+	}
+}
+
+// The link is a credential, so the audit says one was made and not what it was.
+// A relay with no billing is told apart by its code, which the page acts on.
+func TestBillingLink(t *testing.T) {
+	var recorded []string
+	f := &fake{}
+	h := handlers(Options{
+		Tunnel: f,
+		Record: func(_ context.Context, action, target string) { recorded = append(recorded, action+":"+target) },
+	})
+	got, err := h.billingLink(context.Background(), nil, proto.Empty{})
+	if err != nil || got != (proto.BillingLink{URL: "https://billing.example/start?t=secret", ExpiresAt: "2026-12-10T06:10:00Z"}) {
+		t.Fatal(got, err)
+	}
+	f.billing = tunnel.ErrBillingUnsupported
+	var coded *proto.Error
+	if _, err := h.billingLink(context.Background(), nil, proto.Empty{}); !errors.As(err, &coded) || coded.Code != proto.CodeNotFound {
+		t.Fatal(err)
+	}
+	if strings.Join(recorded, ",") != "billing link:" {
 		t.Errorf("recorded %v", recorded)
 	}
 }

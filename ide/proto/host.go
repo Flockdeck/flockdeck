@@ -70,6 +70,14 @@ type EmailPairingParams struct {
 	Mode string `json:"mode"`
 }
 
+// BillingLink answers remote.billingLink: the relay's subscribe or billing
+// page for this account. The URL signs its holder in until it is used or
+// expires, so it goes to a browser and nowhere else.
+type BillingLink struct {
+	URL       string `json:"url"`
+	ExpiresAt string `json:"expiresAt"` // RFC 3339
+}
+
 // UpdateStatus answers host.updateStatus and the update methods.
 type UpdateStatus struct {
 	Current string `json:"current"`

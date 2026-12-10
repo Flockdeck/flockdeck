@@ -20,6 +20,7 @@ type Tunnel interface {
 	trust.Remote
 	Details(ctx context.Context) (tunnel.AccountInfo, error)
 	SetEmailPairing(ctx context.Context, mode string) error
+	BillingLink(ctx context.Context) (string, time.Time, error)
 	Retry()
 }
 
@@ -69,6 +70,7 @@ type methods struct {
 	get          func(context.Context, *api.Conn, proto.Empty) (proto.RemoteState, error)
 	set          func(context.Context, *api.Conn, proto.RemoteSetParams) (proto.RemoteState, error)
 	emailPairing func(context.Context, *api.Conn, proto.EmailPairingParams) (proto.RemoteState, error)
+	billingLink  func(context.Context, *api.Conn, proto.Empty) (proto.BillingLink, error)
 }
 
 // Register answers the remote.* methods.
@@ -81,6 +83,7 @@ func Register(srv *api.Server, o Options) {
 	}))
 	srv.Handle("remote.set", api.Func(m.set))
 	srv.Handle("remote.emailPairing", api.Func(m.emailPairing))
+	srv.Handle("remote.billingLink", api.Func(m.billingLink))
 }
 
 func handlers(o Options) methods {
@@ -143,6 +146,19 @@ func handlers(o Options) methods {
 			}
 			o.Record(ctx, "email pairing", p.Mode)
 			return state(ctx, o), nil
+		},
+		billingLink: func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.BillingLink, error) {
+			link, expires, err := o.Tunnel.BillingLink(ctx)
+			if errors.Is(err, tunnel.ErrBillingUnsupported) {
+				// The client tells this apart by its code.
+				return proto.BillingLink{}, api.Errorf(proto.CodeNotFound, "%v", err)
+			}
+			if err != nil {
+				return proto.BillingLink{}, api.Errorf(proto.CodeUnavailable, "%v", err)
+			}
+			// No target: the link is a credential.
+			o.Record(ctx, "billing link", "")
+			return proto.BillingLink{URL: link, ExpiresAt: expires.UTC().Format(time.RFC3339)}, nil
 		},
 	}
 }
