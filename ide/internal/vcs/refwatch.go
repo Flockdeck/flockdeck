@@ -37,6 +37,9 @@ type refTree struct {
 // RefWatcher reports a project whose branches or checked-out commits changed.
 type RefWatcher struct {
 	notify func(projectID string)
+	// live, when set, says whether a project is still open. One that is not
+	// is no longer watched.
+	live func(projectID string) bool
 
 	mu       sync.Mutex
 	projects map[string]*refTree
@@ -78,6 +81,19 @@ func (w *RefWatcher) Forget(projectID string) {
 
 // Poll looks once and reports each project that changed.
 func (w *RefWatcher) Poll() {
+	if w.live != nil {
+		w.mu.Lock()
+		ids := make([]string, 0, len(w.projects))
+		for id := range w.projects {
+			ids = append(ids, id)
+		}
+		w.mu.Unlock()
+		for _, id := range ids {
+			if !w.live(id) {
+				w.Forget(id)
+			}
+		}
+	}
 	w.mu.Lock()
 	var changed []string
 	for id, t := range w.projects {
