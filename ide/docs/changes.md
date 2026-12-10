@@ -6,7 +6,9 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## v1.0.4 (10 December 2026)
+## v1.0.5 (10 December 2026)
+
+v1.0.4 was tagged without the security fixes below and never released. This is that release with them.
 
 Security fixes for features new in this release:
 
