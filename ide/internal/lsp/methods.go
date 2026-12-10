@@ -54,6 +54,12 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
 		return m.Rename(ctx, q)
 	}))
+	srv.Handle("lsp.format", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPFormatParams) (proto.LSPEdits, error) {
+		return m.Format(ctx, q)
+	}))
+	srv.Handle("lsp.folds", api.Func(func(ctx context.Context, _ *api.Conn, q proto.PathParams) (proto.LSPFolds, error) {
+		return m.Folds(ctx, q)
+	}))
 	srv.Handle("lsp.symbols", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPSymbolsParams) (proto.LSPSymbols, error) {
 		return m.Symbols(ctx, q)
 	}))
@@ -286,7 +292,20 @@ func (m *Manager) ask(ctx context.Context, s *server, f func(context.Context, *r
 }
 
 func (s *server) at(p, name string, value any) map[string]any {
-	return map[string]any{"textDocument": map[string]any{"uri": s.uri(p)}, name: value}
+	args := s.file(p)
+	args[name] = value
+	return args
+}
+
+func (s *server) file(p string) map[string]any {
+	return map[string]any{"textDocument": map[string]any{"uri": s.uri(p)}}
+}
+
+// offered is what s said it can do when it started. The caller is inside ask.
+func (m *Manager) offered(s *server) capabilities {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return s.offers
 }
 
 // Hover is what is known about a place.
@@ -625,6 +644,77 @@ func (m *Manager) Rename(ctx context.Context, q proto.LSPRenameParams) (proto.LS
 		res = proto.LSPAction{Title: cut("Rename to "+name, 200), Files: list}
 		if b, err := json.Marshal(res); err != nil || len(b) > maxResult {
 			return api.Errorf(proto.CodeTooLarge, "the rename changes too much to make here")
+		}
+		return nil
+	})
+	return res, err
+}
+
+// Format is the edits that format a file, or a range of it, for the client to
+// make in its buffer like a rename.
+func (m *Manager) Format(ctx context.Context, q proto.LSPFormatParams) (proto.LSPEdits, error) {
+	res := proto.LSPEdits{Edits: []proto.LSPTextEdit{}}
+	if q.TabSize < 1 || q.TabSize > 16 {
+		return res, api.Errorf(proto.CodeInvalid, "the tab size is 1 to 16")
+	}
+	if q.Range != nil && before(q.Range.End, q.Range.Start) {
+		return res, api.Errorf(proto.CodeInvalid, "the range ends before it starts")
+	}
+	s, p, err := m.document(q.PathParams)
+	if err != nil {
+		return res, err
+	}
+	if s == nil {
+		return res, api.Errorf(proto.CodeInvalid, "no language server reads this file")
+	}
+	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		offers := m.offered(s)
+		args := s.at(p, "options", map[string]any{"tabSize": q.TabSize, "insertSpaces": q.InsertSpaces})
+		method := "textDocument/formatting"
+		switch {
+		case q.Range != nil && offers.rangeFormatting:
+			method = "textDocument/rangeFormatting"
+			args["range"] = *q.Range
+		case q.Range != nil && offers.formatting:
+			return api.Errorf(proto.CodeUnavailable, "%s formats whole files only. Clear the selection to format the file", s.lang.command)
+		case !offers.formatting:
+			return api.Errorf(proto.CodeUnavailable, "%s does not format code", s.lang.command)
+		}
+		var edits []proto.LSPTextEdit
+		if err := c.call(ctx, method, args, &edits); err != nil {
+			return err
+		}
+		if edits != nil {
+			res.Edits = edits
+		}
+		if b, err := json.Marshal(res); err != nil || len(b) > maxResult {
+			return api.Errorf(proto.CodeTooLarge, "the formatting changes too much to make here")
+		}
+		return nil
+	})
+	return res, err
+}
+
+// Folds are the stretches of lines a file's server says can be folded. A
+// server that does not say has none, and the editor folds by the syntax.
+func (m *Manager) Folds(ctx context.Context, q proto.PathParams) (proto.LSPFolds, error) {
+	res := proto.LSPFolds{Folds: []proto.LSPFold{}}
+	s, p, err := m.document(q)
+	if err != nil || s == nil {
+		return res, err
+	}
+	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		if !m.offered(s).folding {
+			return nil
+		}
+		var out []proto.LSPFold
+		if err := c.call(ctx, "textDocument/foldingRange", s.file(p), &out); err != nil {
+			return err
+		}
+		for _, f := range out {
+			if f.StartLine >= 0 && f.EndLine > f.StartLine && len(res.Folds) < proto.MaxFolds {
+				res.Folds = append(res.Folds, f)
+			}
 		}
 		return nil
 	})

@@ -266,6 +266,10 @@ export interface EditCommentParams extends CheckoutParams {
   body: string;
 }
 
+export interface EditorSettings {
+  foldGutter: boolean;
+}
+
 export interface Empty {
 }
 
@@ -408,6 +412,10 @@ export interface LSPDiagnostic {
   source?: string;
 }
 
+export interface LSPEdits {
+  edits: LSPTextEdit[];
+}
+
 export interface LSPFileDiagnostics extends CheckoutParams {
   language: string;
   path: string;
@@ -417,6 +425,21 @@ export interface LSPFileDiagnostics extends CheckoutParams {
 export interface LSPFileEdit {
   path: string;
   edits: LSPTextEdit[];
+}
+
+export interface LSPFold {
+  startLine: number;
+  endLine: number;
+}
+
+export interface LSPFolds {
+  folds: LSPFold[];
+}
+
+export interface LSPFormatParams extends PathParams {
+  range?: LSPRange;
+  tabSize: number;
+  insertSpaces: boolean;
 }
 
 export interface LSPHover {
@@ -922,6 +945,7 @@ export interface Settings {
   accent: string;
   shortcuts: Record<string, string>;
   terminal: TerminalSettings;
+  editor: EditorSettings;
   updateCheck: boolean;
 }
 
@@ -929,6 +953,7 @@ export interface SettingsPatch {
   accent?: string;
   shortcuts?: Record<string, string>;
   terminal?: TerminalSettings;
+  editor?: EditorSettings;
   updateCheck?: boolean;
 }
 
@@ -1154,6 +1179,8 @@ export interface Methods {
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
+  "lsp.format": { params: LSPFormatParams; result: LSPEdits };
+  "lsp.folds": { params: PathParams; result: LSPFolds };
   "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
@@ -1299,6 +1326,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.codeActions": "owner",
   "lsp.rename": "owner",
   "lsp.completion": "owner",
+  "lsp.format": "owner",
+  "lsp.folds": "owner",
   "lsp.symbols": "owner",
   "lsp.restart": "owner",
   "checks.get": "watch",

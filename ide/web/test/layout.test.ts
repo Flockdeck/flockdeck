@@ -80,6 +80,13 @@ test("a focused terminal keeps every key but the app's Alt keys", () => {
   assert.equal(actionFor(key("KeyS", { ctrlKey: true }), "other", false), undefined);
 });
 
+test("in a focused editor Alt+J and Shift+Alt+J are the editor's, elsewhere Alt+J is the next waiting session", () => {
+  assert.equal(actionFor(key("KeyJ", { altKey: true }), "editor", false), undefined);
+  assert.equal(actionFor(key("KeyJ", { altKey: true, shiftKey: true }), "editor", false, { waitingPrev: "Alt+Shift+KeyJ" }), undefined);
+  assert.deepEqual(actionFor(key("KeyK", { altKey: true }), "editor", false), { type: "waiting", step: -1 });
+  assert.deepEqual(actionFor(key("KeyJ", { altKey: true }), "other", false), { type: "waiting", step: 1 });
+});
+
 test("shift twice, with nothing between", () => {
   const twice = doubleShift();
   const shift = key("ShiftLeft", { key: "Shift", shiftKey: true });

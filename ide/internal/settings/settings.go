@@ -38,6 +38,7 @@ func Defaults() proto.Settings {
 		UpdateCheck: true,
 		Shortcuts:   map[string]string{},
 		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
+		Editor:      proto.EditorSettings{FoldGutter: true},
 	}
 }
 
@@ -140,6 +141,9 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 			return v, err
 		}
 		v.Terminal = *p.Terminal
+	}
+	if p.Editor != nil {
+		v.Editor = *p.Editor
 	}
 	if p.UpdateCheck != nil {
 		v.UpdateCheck = *p.UpdateCheck

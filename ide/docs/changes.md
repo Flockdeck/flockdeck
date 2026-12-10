@@ -208,6 +208,23 @@ Files and editor:
   Safari. A menu with every item disabled still closes on Esc.
 - The usage popover gives the focus back to its button when it closes.
 - A worktree folder removed and made again at the same path is still watched.
+- The editor takes more than one caret. Alt+click adds one, Alt+Shift+drag or
+  a middle-button drag selects a column, Alt+J selects the word and then adds
+  each next occurrence, Shift+Alt+J takes the newest one out again, and
+  Ctrl+Alt+Shift+J selects every occurrence. Alt+J is the editor's while it has
+  the focus; elsewhere it still goes to the next session that needs you.
+- The editor folds code. Click a marker beside the line numbers, or press
+  Ctrl+- to fold the block the caret is in and Ctrl+= to unfold it; with Shift
+  they fold and unfold every block. Where the language server names the
+  foldable lines, its folds are used, and the syntax folds the rest. Settings
+  has a switch for the fold markers.
+- Ctrl+Alt+L, or Reformat code in the editor's menu, formats the selection or
+  the whole file through the language server. The edits are one change, which
+  one undo takes back, and are left unsaved.
+- Python files get errors, hover, completion, definitions, usages and rename
+  from basedpyright. Install it with `pip install basedpyright`. It checks in
+  standard mode unless the project's `pyrightconfig.json` or `pyproject.toml`
+  sets another.
 
 Git, worktrees and checks:
 

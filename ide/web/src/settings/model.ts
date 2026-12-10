@@ -9,6 +9,7 @@ export const defaults: Settings = {
   shortcuts: {},
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
+  editor: { foldGutter: true },
 };
 
 export const accents = [
@@ -50,21 +51,51 @@ interface Pressed {
 
 /**
  * The combo a key press is, by its code so that macOS Option does not turn a
- * letter into a symbol. Undefined for a press that cannot be a shortcut.
+ * letter into a symbol: Mod, Alt and Shift in that order, then the code.
+ * Undefined with the other of Ctrl and Cmd held, which no combo uses.
  */
+export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
+  const mod = mac ? e.metaKey : e.ctrlKey;
+  if (mac ? e.ctrlKey : e.metaKey) return undefined;
+  return (mod ? "Mod+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + e.code;
+}
+
+/** The combo a key press is, or undefined for a press that cannot be a shortcut. */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
   if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2]))$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
-  const other = mac ? e.ctrlKey : e.metaKey;
-  if (other || mod === e.altKey) return undefined;
-  return (mod ? "Mod+" : "Alt+") + (e.shiftKey ? "Shift+" : "") + e.code;
+  if (mod === e.altKey) return undefined;
+  return pressedCombo(e, mac);
 }
 
+const symbols: Record<string, string> = { Minus: "-", Equal: "=" };
+
 export function comboLabel(combo: string, mac: boolean): string {
-  const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : p.replace(/^(Key|Digit)/, "")));
+  const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
   // Ctrl and Cmd read with a space, as the toolbar writes them.
-  return parts.join(parts[0] === "Alt" || parts.length > 2 ? "+" : " ");
+  return parts.join(parts[0] === "Alt" || parts.length > 2 || /^\W$/.test(parts.at(-1)!) ? "+" : " ");
 }
+
+/**
+ * The code editor's own keys. While an editor has the focus they are the
+ * editor's, also where the app gives one of them to an action (Alt+J, Next
+ * session that needs you).
+ */
+export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format";
+
+/** also: other combos that do the same, not shown. */
+export const editorKeyList: { id: EditorKey; label: string; keys: string; also?: string[] }[] = [
+  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyJ" },
+  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyJ" },
+  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyJ" },
+  { id: "fold", label: "Fold the block at the caret", keys: "Mod+Minus", also: ["Mod+NumpadSubtract"] },
+  { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
+  { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
+  { id: "unfoldAll", label: "Unfold every block", keys: "Mod+Shift+Equal", also: ["Mod+Shift+NumpadAdd"] },
+  { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL" },
+];
+
+export const editorKey = (id: EditorKey) => editorKeyList.find((k) => k.id === id)!.keys;
 
 const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDHJ]|Digit\d)$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.

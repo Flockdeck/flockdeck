@@ -1,6 +1,6 @@
 // What the language servers know, as the window holds it. The editor's buffers
 // are sent to the host as they change; errors come back as events.
-import { MaxLSPText, type LSPAction, type LSPDiagnostic, type LSPFileDiagnostics, type LSPLocation, type LSPPosition, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
+import { MaxLSPText, type LSPAction, type LSPDiagnostic, type LSPFileDiagnostics, type LSPFold, type LSPLocation, type LSPPosition, type LSPRange, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../../app/store.ts";
 import { fileKey, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
@@ -28,10 +28,12 @@ interface LspState {
   usages: Usages | undefined;
 }
 
-const extensions = /\.(go|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
+const extensions = /\.(go|ts|tsx|mts|cts|js|jsx|mjs|cjs|py|pyi)$/i;
 
 export const hasServer = (path: string) => extensions.test(path);
-export const languageName = (language: string) => (language === "go" ? "Go" : "TypeScript");
+
+const names: Record<string, string> = { go: "Go", typescript: "TypeScript", python: "Python" };
+export const languageName = (language: string) => names[language] ?? language;
 
 const serverKey = (s: { projectId: string; checkout?: string; language: string }) => `${s.projectId}\n${s.checkout ?? ""}\n${s.language}`;
 
@@ -206,6 +208,18 @@ export class Lsp {
 
   async completion(ref: FileRef, p: LSPPosition) {
     return this.#transport.call("lsp.completion", await this.#at(ref, p));
+  }
+
+  /** The edits that format a file, or a range of it. */
+  async format(ref: FileRef, options: { tabSize: number; insertSpaces: boolean }, range?: LSPRange): Promise<LSPTextEdit[]> {
+    await this.flush(fileKey(ref));
+    return (await this.#transport.call("lsp.format", { ...ref, ...options, ...(range ? { range } : {}) })).edits;
+  }
+
+  /** The lines the file's server says can be folded. */
+  async folds(ref: FileRef): Promise<LSPFold[]> {
+    await this.flush(fileKey(ref));
+    return (await this.#transport.call("lsp.folds", ref)).folds;
   }
 
   /** The edits that rename what is at a place, for apply. */

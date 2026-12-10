@@ -417,7 +417,7 @@ export class FakeHost {
         return { servers: [], files: [] };
       case "lsp.sync": {
         this.synced.set(p.path, p.text);
-        const language = p.path.endsWith(".go") ? "go" : "typescript";
+        const language = p.path.endsWith(".go") ? "go" : p.path.endsWith(".py") ? "python" : "typescript";
         const server = { projectId: p.projectId, checkout: p.checkout, language, state: this.lspState, server: "fake" };
         const diagnostics = p.text.split("\n").flatMap((line: string, i: number) =>
           line.includes("oops")
@@ -457,6 +457,17 @@ export class FakeHost {
         const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
         return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };
       }
+      case "lsp.format": {
+        // Takes the spaces off the ends of lines.
+        const lines = (this.synced.get(p.path) ?? "").split("\n");
+        const edits = lines.flatMap((line: string, i: number) => {
+          const kept = line.trimEnd().length;
+          return kept < line.length ? [{ range: { start: { line: i, character: kept }, end: { line: i, character: line.length } }, newText: "" }] : [];
+        });
+        return { edits };
+      }
+      case "lsp.folds":
+        return { folds: [] };
       case "lsp.symbols":
         return { symbols: [], truncated: false };
       case "lsp.restart":
