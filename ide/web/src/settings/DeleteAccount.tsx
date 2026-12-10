@@ -1,11 +1,13 @@
 // Deleting the relay account, at the foot of Settings > Remote and account.
 // The relay refuses while a subscription runs, since deleting the account
 // does not cancel it, so the button says so instead of asking.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { RelayAccount } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
+import { refocusWhenGone } from "../app/dockfocus.ts";
+import { opener } from "../controls/opener.ts";
 import { Row } from "./Row.tsx";
 import { confirmDelete, deleteAccountText } from "./model.ts";
 
@@ -14,6 +16,9 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
   const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
   const deleting = useAction();
+  // The button that asked. Once the account is gone it goes too, and the focus
+  // goes to the Remote access switch at the top of its page.
+  const asker = useRef<HTMLElement>(undefined);
   const close = () => {
     setAsking(false);
     setTyped("");
@@ -23,6 +28,9 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
     void deleting.run(async () => {
       await app.transport.call("remote.deleteAccount", { confirm: typed.trim() });
       close();
+      const button = asker.current;
+      const page = button?.closest(".settings-rows");
+      if (button) refocusWhenGone(button, () => page?.querySelector<HTMLElement>("[role=switch]"));
       onDeleted();
     });
   return (
@@ -33,7 +41,10 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
           variant="danger"
           disabled={app.readOnly}
           disabledReason={account.subscribed ? "Cancel the subscription from Billing first" : undefined}
-          onClick={() => setAsking(true)}
+          onClick={() => {
+            asker.current = opener();
+            setAsking(true);
+          }}
         >
           Delete account
         </Button>

@@ -35,11 +35,14 @@ test("the account shows what 1.0 has: no sign-on, pairing by email, browsers or 
   assert.equal(root.querySelectorAll("a[target=_blank]").length, 0);
 });
 
-test("a desktop is removed after a yes, and only it", async (t) => {
+test("a desktop is removed after a yes, and only it, and the focus goes on to the next row", async (t) => {
   const { host, root, text } = await open(t);
   assert.ok(text().includes("build-01"), text());
   assert.ok(text().includes("This computer"), text());
   const row = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("lab-02"))!;
+  // Each row's Remove says which desktop it removes.
+  assert.ok(button(row as HTMLElement, "Remove").getAttribute("aria-label") === "Remove lab-02");
+  button(row as HTMLElement, "Remove").focus();
   await settled(() => button(row as HTMLElement, "Remove").click());
   assert.ok(text().includes("The desktops and devices it added stay."), text());
   await settled(() => button(document.body as HTMLElement, "Cancel").click());
@@ -49,6 +52,9 @@ test("a desktop is removed after a yes, and only it", async (t) => {
   await settled(() => button(document.querySelector(".dialog") as HTMLElement, "Remove").click());
   assert.deepEqual(called(host, "remote.removeDesktop").map((c) => c.params), [{ id: "lab" }]);
   assert.ok(!root.textContent?.includes("lab-02"), root.textContent ?? "");
+  await settled();
+  const near = document.activeElement as HTMLElement;
+  assert.ok(near.closest("[data-desktop]") !== null && near.getAttribute("aria-label")?.startsWith("Remove "), near.outerHTML);
 });
 
 test("removing this computer from a device says the connection ends", async (t) => {
@@ -83,6 +89,7 @@ test("the account is deleted only once delete is typed, and the page says what g
   const host = new FakeHost();
   host.remote = { ...host.remote, account: { ...host.remote.account!, subscribed: false } };
   const { root, text } = await open(t, host);
+  button(root, "Delete account").focus();
   await settled(() => button(root, "Delete account").click());
   assert.ok(text().includes("The relay account for j***@example.com is deleted, with its 2 computers"), text());
   assert.ok(text().includes("Paired devices are kept."), text());
@@ -94,6 +101,9 @@ test("the account is deleted only once delete is typed, and the page says what g
   assert.deepEqual(called(host, "remote.deleteAccount").map((c) => c.params), [{ confirm: "delete" }]);
   for (let i = 0; i < 20 && !text().includes("Turn remote access on to register"); i++) await settled();
   assert.ok(text().includes("Turn remote access on to register with the relay."), text());
+  // Delete account went with the account; the focus is not left on the page.
+  await settled();
+  assert.ok(document.activeElement === root.querySelector("[role=switch]"), document.activeElement?.outerHTML);
 });
 
 test("a subscribed account cannot be deleted until the subscription is cancelled", async (t) => {

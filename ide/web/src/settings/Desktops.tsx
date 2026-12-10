@@ -1,10 +1,11 @@
 // The desktops on the relay account, and the join code that adds one.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
+import { refocusWhenGone } from "../app/dockfocus.ts";
 import { sentence } from "../app/text.ts";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
@@ -50,11 +51,17 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
     return app.transport.call("remote.desktops", {}).then((r) => r.desktops);
   }, [loads]);
   const list = desktops.value;
+  const rows = useRef<HTMLUListElement>(null);
   const remove = (d: Desktop) => {
     setAsking(undefined);
+    // The row goes, with the Remove button the dialog gives the focus back to:
+    // the focus goes on to the row below, or else the one above.
+    const row = [...(rows.current?.children ?? [])].find((li) => (li as HTMLElement).dataset.desktop === d.id);
+    const near = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("button");
     void removing.run(async () => {
       await app.transport.call("remote.removeDesktop", { id: d.id });
       desktops.set((l) => (l ?? []).filter((x) => x.id !== d.id));
+      if (row) refocusWhenGone(row, near);
       onChanged();
     });
   };
@@ -74,13 +81,13 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
     body = (
       <>
         {error && <ErrorText as="p">{error}</ErrorText>}
-        <ul class="settings-desktops">
+        <ul class="settings-desktops" aria-label="Desktops on the account" ref={rows}>
           {list.map((d) => (
-            <li key={d.id}>
+            <li key={d.id} data-desktop={d.id}>
               <span class="grow">
                 <b>{d.name}</b> <span class="muted">{d.self ? (state.local ? "This computer" : "You are connected to this one") : desktopState(d)}</span>
               </span>
-              <Button small disabled={app.readOnly || busy} onClick={() => setAsking(d)}>
+              <Button small label={`Remove ${d.name}`} disabled={app.readOnly || busy} onClick={() => setAsking(d)}>
                 Remove
               </Button>
             </li>
