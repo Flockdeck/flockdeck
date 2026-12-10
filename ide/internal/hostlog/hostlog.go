@@ -27,9 +27,10 @@ type Log struct {
 	path string
 	max  int64
 
-	mu   sync.Mutex
-	f    *os.File
-	size int64
+	mu     sync.Mutex
+	f      *os.File
+	size   int64
+	closed bool
 }
 
 // Open returns the log kept under dir.
@@ -89,8 +90,16 @@ func (l *Log) Write(p []byte) (int, error) {
 	b := []byte(Scrub(string(p)))
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return len(p), nil
+	}
 	if l.size > 0 && l.size+int64(len(b)) > l.max {
 		l.rotate()
+	}
+	// A rotation that could not open the new file is tried again, so one
+	// failure does not end the log for the rest of the host's life.
+	if l.f == nil {
+		_ = l.open()
 	}
 	if l.f != nil {
 		n, _ := l.f.Write(b)
@@ -120,6 +129,7 @@ func (l *Log) rotate() {
 func (l *Log) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.closed = true
 	if l.f == nil {
 		return nil
 	}
@@ -159,6 +169,23 @@ func (l *Log) Tail(n int) ([]string, error) {
 		lines = strings.Split(s, "\n")
 	}
 	return lines[max(0, len(lines)-n):], nil
+}
+
+// Size is how many bytes All would return now.
+func (l *Log) Size() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var n int64
+	for i := range files {
+		path := l.path
+		if i > 0 {
+			path = l.old(i)
+		}
+		if fi, err := os.Stat(path); err == nil {
+			n += fi.Size()
+		}
+	}
+	return n
 }
 
 // All returns every file's text, oldest first.

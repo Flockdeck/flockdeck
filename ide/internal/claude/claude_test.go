@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
@@ -536,6 +538,8 @@ func (f *fakeTeam) Role(id string) (proto.AgentRole, bool) {
 		return proto.AgentRole{ID: id, MaySpawn: true, Briefing: "Delegate."}, true
 	case "worker":
 		return proto.AgentRole{ID: id, Briefing: "Work."}, true
+	case "reviewer":
+		return proto.AgentRole{ID: id, Model: "haiku"}, true
 	}
 	return proto.AgentRole{}, false
 }
@@ -614,5 +618,137 @@ func TestAPromptIsRefusedForTheRightReason(t *testing.T) {
 		if _, err := f.Preview(proto.SessionStartParams{Prompt: prompt}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q, got %v", want, err)
 		}
+	}
+}
+
+type statesTeam struct {
+	fakeTeam
+	states map[string]proto.SessionState
+}
+
+func (f *statesTeam) Event(s proto.Session, final string) {
+	f.fakeTeam.Event(s, final)
+	f.states[s.ID] = s.State
+}
+
+// A helper ended by the user must not stay "working" in the team's tree.
+func TestEndingASessionTellsTheTeam(t *testing.T) {
+	f := newFixture(t)
+	team := &statesTeam{states: map[string]proto.SessionState{}}
+	f.o.Team = team
+	s := f.start(t, proto.SessionStartParams{RoleID: "worker"})
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	if team.states[s.ID] != proto.StateWorking {
+		t.Fatalf("team saw %q", team.states[s.ID])
+	}
+	if err := f.End(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if team.states[s.ID] != proto.StateExited {
+		t.Fatalf("after end the team saw %q", team.states[s.ID])
+	}
+}
+
+// Uploads are held whole in memory, so one connection may not open them
+// without end.
+func TestImageUploadsCountAgainstTheConnection(t *testing.T) {
+	f := newFixture(t)
+	srv := api.New(api.Options{})
+	Register(srv, f.Manager)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	refused := false
+	for range 32 {
+		e := c.Call("sessions.attachImage", proto.AttachImageParams{Name: "a.png", Size: proto.MaxImageSize}, nil)
+		if e != nil {
+			if e.Code != proto.CodeUnavailable {
+				t.Fatalf("refused with %+v", e)
+			}
+			refused = true
+			break
+		}
+	}
+	if !refused {
+		t.Fatal("32 uploads of the largest image were all let through")
+	}
+}
+
+// After /clear a session holds a new conversation under its old id. The one it
+// cleared is listed as earlier and must still open.
+func TestTheConversationBeforeAClearCanBeResumed(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"type":"user","message":{"content":"Fix the build"}}`
+	if err := os.WriteFile(filepath.Join(dir, s.ID+".jsonl"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := newID()
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "SessionStart", Source: "clear", SessionID: after})
+	list, err := f.Earlier("p")
+	if err != nil || len(list.Conversations) != 1 || list.Conversations[0].ConversationID != s.ID {
+		t.Fatalf("earlier %+v %v", list, err)
+	}
+	r, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: s.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ID == s.ID || r.ConversationID != s.ID {
+		t.Fatalf("resumed as %+v", r)
+	}
+	argv := f.terms.started[1].spec.Argv
+	if i := slices.Index(argv, "--resume"); i < 0 || argv[i+1] != s.ID {
+		t.Fatalf("argv %v", argv)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: s.ID}); err != nil || len(f.terms.started) != 2 {
+		t.Fatalf("a second resume started another: %v", err)
+	}
+}
+
+// A name is shown in the session list and on devices, so it holds nothing a
+// screen would not show.
+func TestNamesHoldNoHiddenCharacters(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	for _, name := range []string{"pay‮exe.txt", "red \x1b[31mname", "a\rb", "zero​width"} {
+		if _, err := f.Rename(s.ID, name); err == nil {
+			t.Errorf("renamed to %q", name)
+		}
+		if _, err := f.Preview(proto.SessionStartParams{Name: name}); err == nil {
+			t.Errorf("a start named %q was let through", name)
+		}
+	}
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "fix‮ the\tbuild\nand more"})
+	if got := f.get(t, s.ID).Name; got != "fix the build" {
+		t.Fatalf("named from the prompt as %q", got)
+	}
+	if got, err := f.Rename(s.ID, "café ☕ 修正"); err != nil || got.Name != "café ☕ 修正" {
+		t.Fatalf("a plain name was refused: %v", err)
+	}
+}
+
+// The New session form shows the preview as the command that will run.
+func TestThePreviewTakesTheRolesModel(t *testing.T) {
+	f := newFixture(t)
+	f.o.Team = &fakeTeam{}
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, RoleID: "reviewer"}
+	preview, err := f.Preview(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, p)
+	argv := f.terms.started[0].spec.Argv
+	if i := slices.Index(argv, "--model"); i < 0 || argv[i+1] != "haiku" {
+		t.Fatalf("started with %v", argv)
+	}
+	if !strings.Contains(preview.Command, "--model haiku") {
+		t.Fatalf("the preview %q is not what ran: %v", preview.Command, argv)
+	}
+	p.RoleID = "nope"
+	if _, err := f.Preview(p); err == nil {
+		t.Fatal("previewed a role that is not there")
 	}
 }

@@ -201,8 +201,8 @@ func quote(s string) string {
 // Preview is the command Start would run. The session's id is chosen at start,
 // so it is shown as "<new>".
 func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, error) {
-	p = m.withModel(p)
-	if err := m.check(p); err != nil {
+	p, err := m.prepare(p)
+	if err != nil {
 		return proto.SessionPreview{}, err
 	}
 	words := []string{"claude"}
@@ -335,6 +335,21 @@ func (m *Manager) withModel(p proto.SessionStartParams) proto.SessionStartParams
 	return p
 }
 
+// prepare fills in the model as a start does, the role's before the
+// project's, and checks the params. Start and Preview share it, so that the
+// preview shows what runs.
+func (m *Manager) prepare(p proto.SessionStartParams) (proto.SessionStartParams, error) {
+	role, known := m.role(p.RoleID)
+	if p.RoleID != "" && !known {
+		return p, api.Errorf(proto.CodeInvalid, "there is no such role")
+	}
+	if p.Model == "" {
+		p.Model = role.Model
+	}
+	p = m.withModel(p)
+	return p, m.check(p)
+}
+
 // CheckModel refuses what could not be passed as --model.
 func (m *Manager) CheckModel(model string) error {
 	return m.check(proto.SessionStartParams{Model: model})
@@ -394,15 +409,8 @@ func (m *Manager) StartHelper(ctx context.Context, p proto.SessionStartParams, p
 
 func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentID string) (proto.Session, error) {
 	var none proto.Session
-	role, known := m.role(p.RoleID)
-	if p.RoleID != "" && !known {
-		return none, api.Errorf(proto.CodeInvalid, "there is no such role")
-	}
-	if p.Model == "" {
-		p.Model = role.Model
-	}
-	p = m.withModel(p)
-	if err := m.check(p); err != nil {
+	p, err := m.prepare(p)
+	if err != nil {
 		return none, err
 	}
 	dir, err := m.o.Projects.Checkout(p.CheckoutParams)
@@ -550,8 +558,15 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, err := m.find(s.ID); err == nil {
+	if slices.ContainsFunc(m.sessions, func(x *session) bool {
+		return x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID
+	}) {
 		return none, api.Errorf(proto.CodeConflict, "that conversation is already open")
+	}
+	// The session that started this conversation and then cleared it keeps
+	// its id while it holds another conversation.
+	if _, err := m.find(s.ID); err == nil {
+		s.ID = newID()
 	}
 	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(s.ID)

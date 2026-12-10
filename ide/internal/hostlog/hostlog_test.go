@@ -2,6 +2,7 @@ package hostlog
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,5 +56,35 @@ func TestRotationKeepsFiveFiles(t *testing.T) {
 	tail, err := l.Tail(3)
 	if err != nil || len(tail) != 1 || tail[0] != "seven 123456" {
 		t.Errorf("tail %q %v", tail, err)
+	}
+}
+
+// A rotation whose new file cannot be opened must not end the log for good.
+func TestTheLogComesBackAfterAFailedRotation(t *testing.T) {
+	dir := t.TempDir()
+	l, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	l.max = 10
+	l.Write([]byte("first 123456\n"))
+	// The folder the log goes to is gone, so the rotation cannot open a file.
+	l.path = filepath.Join(dir, "gone", "host.log")
+	l.Write([]byte("lost 123456\n"))
+	if l.f != nil {
+		t.Fatal("a file was opened in a folder that is not there")
+	}
+	if err := os.MkdirAll(filepath.Dir(l.path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l.Write([]byte("back 123456\n"))
+	if b, err := os.ReadFile(l.path); err != nil || string(b) != "back 123456\n" {
+		t.Fatalf("after the folder came back: %q %v", b, err)
+	}
+	l.Close()
+	l.Write([]byte("closed 123456\n"))
+	if l.f != nil {
+		t.Fatal("a closed log opened its file again")
 	}
 }
