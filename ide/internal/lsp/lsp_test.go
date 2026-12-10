@@ -738,3 +738,22 @@ func TestASymbolSearchGivesAtMostItsLimit(t *testing.T) {
 		t.Fatalf("an empty query: %v %v", none, err)
 	}
 }
+
+// A file's structure is cut at the size it is sent at, not the size of its
+// names: a detail of characters JSON escapes is six times longer on the wire,
+// and an answer past the control limit would show as an error, not a tree.
+func TestAStructureIsCutAtTheSizeItIsSent(t *testing.T) {
+	list := make([]docSymbol, proto.MaxDocumentSymbols)
+	for i := range list {
+		list[i] = docSymbol{Name: fmt.Sprint("s", i), Kind: 12, Detail: strings.Repeat("<", 200), Range: &proto.LSPRange{}}
+	}
+	o := &outline{}
+	res := proto.LSPDocumentSymbols{Symbols: o.add(list), Truncated: o.truncated}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) > maxResult+4<<10 || !res.Truncated {
+		t.Errorf("%d bytes sent, truncated %v", len(b), res.Truncated)
+	}
+}

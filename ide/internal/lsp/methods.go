@@ -767,7 +767,10 @@ func (o *outline) add(list []docSymbol) []proto.LSPDocumentSymbol {
 		}
 		x := proto.LSPDocumentSymbol{Name: cut(d.Name, 200), Kind: kindName(d.Kind), Detail: cut(d.Detail, 200), Range: *d.Range, Selection: sel}
 		o.count++
-		o.size += len(x.Name) + len(x.Detail) + 200
+		// As sent: JSON writes <, > and & and control characters as six
+		// bytes each, so the raw lengths could be a sixth of the answer.
+		b, _ := json.Marshal(x)
+		o.size += len(b)
 		if len(d.Children) > 0 {
 			x.Children = o.add(d.Children)
 			if len(x.Children) == 0 {
