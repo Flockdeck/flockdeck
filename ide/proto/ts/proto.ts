@@ -664,8 +664,6 @@ export interface Project {
 
 export interface ProjectList {
   projects: Project[];
-  imported?: number;
-  cutover?: boolean;
 }
 
 export interface ProjectOpenParams {
@@ -1154,7 +1152,6 @@ export interface Methods {
   "projects.open": { params: ProjectOpenParams; result: Project };
   "projects.rename": { params: RenameParams; result: Project };
   "projects.close": { params: IDParams; result: Empty };
-  "projects.dismissCutover": { params: Empty; result: Empty };
   "projects.closed": { params: Empty; result: ProjectList };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
@@ -1305,7 +1302,6 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.open": "owner",
   "projects.rename": "owner",
   "projects.close": "owner",
-  "projects.dismissCutover": "owner",
   "projects.closed": "owner",
   "files.tree": "watch",
   "files.read": "watch",

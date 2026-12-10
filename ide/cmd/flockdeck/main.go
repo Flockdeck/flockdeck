@@ -183,7 +183,6 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	projects.ImportOld(oldAppDir(dir))
 	prefs := settings.Register(host, projects)
 	local, err := openHistory(dir, prefs)
 	if err != nil {

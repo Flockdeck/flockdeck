@@ -45,9 +45,6 @@ type Projects struct {
 	// closed are projects taken off the list, kept so that opening the folder
 	// again gives the same id, and with it the sessions and shells still held.
 	closed []proto.Project
-	// imported is how many projects ImportOld added and no client has been
-	// told of yet.
-	imported int
 }
 
 // OpenProjects reads the list from dir. A config.json that cannot be read is an

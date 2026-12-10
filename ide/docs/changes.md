@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 Fixes from the December audit, not yet in a release.
 
+Removed, now that Flockdeck no longer keeps older versions working:
+
+- The first run no longer brings over projects from the old app, and the
+  notice about its missing commands is gone, with `projects.dismissCutover`.
+
 Local history:
 
 - The host keeps earlier versions of the text files in your open projects,

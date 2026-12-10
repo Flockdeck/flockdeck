@@ -6,7 +6,6 @@ import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import type { Controller } from "./controller.ts";
 import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
-import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab, isSmall } from "./layout.ts";
@@ -662,7 +661,6 @@ export function Shell() {
       <Sealed />
       <ViewOnly />
       <Offline />
-      <Cutover />
       <div class="middle">
         <Stripe />
         <div class="work">

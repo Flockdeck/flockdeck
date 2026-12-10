@@ -10,7 +10,6 @@ import "../start/start.css";
 import "../files/files.css";
 import "../review/review.css";
 import { useApp, useAppState, useWindow } from "../../app/ctx.ts";
-import { Cutover } from "../../app/Cutover.tsx";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
@@ -165,7 +164,6 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   return (
     <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (file && baseOf(file.path)) ?? rootTitle()) : app.machine} offline={lost.current}>
       <ViewOnly />
-      <Cutover />
       {body}
       <Dialogs />
       <SpawnAsk />

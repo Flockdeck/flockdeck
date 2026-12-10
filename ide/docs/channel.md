@@ -240,7 +240,6 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `projects.open` | Owner | |
 | `projects.rename` | Owner | |
 | `projects.close` | Owner | |
-| `projects.dismissCutover` | Owner | |
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
 | `files.tree` | Watch | |
 | `files.read` | Watch | |
