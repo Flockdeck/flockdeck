@@ -374,7 +374,7 @@ export class FakeHost {
         return { servers: [], files: [] };
       case "lsp.sync": {
         this.synced.set(p.path, p.text);
-        const language = p.path.endsWith(".go") ? "go" : "typescript";
+        const language = p.path.endsWith(".go") ? "go" : p.path.endsWith(".py") ? "python" : "typescript";
         const server = { projectId: p.projectId, checkout: p.checkout, language, state: this.lspState, server: "fake" };
         const diagnostics = p.text.split("\n").flatMap((line: string, i: number) =>
           line.includes("oops")

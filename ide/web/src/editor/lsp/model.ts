@@ -28,10 +28,12 @@ interface LspState {
   usages: Usages | undefined;
 }
 
-const extensions = /\.(go|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
+const extensions = /\.(go|ts|tsx|mts|cts|js|jsx|mjs|cjs|py|pyi)$/i;
 
 export const hasServer = (path: string) => extensions.test(path);
-export const languageName = (language: string) => (language === "go" ? "Go" : "TypeScript");
+
+const names: Record<string, string> = { go: "Go", typescript: "TypeScript", python: "Python" };
+export const languageName = (language: string) => names[language] ?? language;
 
 const serverKey = (s: { projectId: string; checkout?: string; language: string }) => `${s.projectId}\n${s.checkout ?? ""}\n${s.language}`;
 

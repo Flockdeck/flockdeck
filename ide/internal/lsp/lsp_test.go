@@ -550,3 +550,41 @@ func TestFoldsAreTheServersStretchesOfLines(t *testing.T) {
 		t.Fatalf("a server that offers no folds: %v %v", got, err)
 	}
 }
+
+func TestAPythonFileHasItsServer(t *testing.T) {
+	r := newRig(t, Options{})
+	r.write("app.py", "")
+	if s := r.sync("app.py", "oops"); s.Language != "python" {
+		t.Fatalf("server %+v", s)
+	}
+	if got := r.hover("app.py"); !strings.Contains(got, "text=oops") {
+		t.Fatalf("hover: %q", got)
+	}
+	until(t, "diagnostics", func() bool {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		return len(s.Files) == 1 && s.Files[0].Path == "app.py" && s.Files[0].Language == "python"
+	})
+
+	missing := newRig(t, Options{Program: func(string, string) (string, []string, bool) { return "", nil, false }})
+	missing.write("app.py", "")
+	if s := missing.sync("app.py", "x"); s.State != proto.LSPMissing || s.Message != "basedpyright-langserver is not installed. Install it with: pip install basedpyright" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestBasedpyrightChecksInStandardModeUnlessTheProjectSays(t *testing.T) {
+	ask := func(lang string) []any {
+		s := &server{lang: languageNamed(lang)}
+		got, err := s.onCall("workspace/configuration", json.RawMessage(`{"items":[{"section":"basedpyright.analysis"},{"section":"python"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.([]any)
+	}
+	if got := fmt.Sprint(ask("python")); got != "[map[typeCheckingMode:standard] <nil>]" {
+		t.Errorf("python: %s", got)
+	}
+	if got := fmt.Sprint(ask("go")); got != "[<nil> <nil>]" {
+		t.Errorf("go: %s", got)
+	}
+}

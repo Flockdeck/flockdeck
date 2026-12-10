@@ -24,7 +24,7 @@ const (
 // LSPServer is one language's server for a checkout.
 type LSPServer struct {
 	CheckoutParams
-	Language string   `json:"language"` // "go" or "typescript"
+	Language string   `json:"language"` // "go", "typescript" or "python"
 	State    LSPState `json:"state"`
 	Server   string   `json:"server"`            // the program's name
 	Message  string   `json:"message,omitempty"` // why it is missing or failed

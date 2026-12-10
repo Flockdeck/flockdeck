@@ -6,7 +6,7 @@ import { go } from "@codemirror/lang-go";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
-import { applyEdits, errorCounts, Lsp } from "../src/editor/lsp/model.ts";
+import { applyEdits, errorCounts, languageName, Lsp } from "../src/editor/lsp/model.ts";
 import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
 import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
@@ -34,6 +34,22 @@ const until = async (what: () => boolean) => {
   for (let i = 0; i < 500 && !what(); i++) await new Promise((r) => setTimeout(r, 5));
   assert.ok(what(), "timed out");
 };
+
+test("a Python file reaches its server, and its errors are counted under Python", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "app.py": "x = oops\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "app.py" };
+  await buffers.open(ref);
+  await until(() => lsp.store.get().problems[fileKey(ref)] !== undefined);
+  const counts = errorCounts(lsp.store.get().problems, p.id, "");
+  assert.deepEqual(counts.map((c) => `${languageName(c.language)}: ${c.errors}`), ["Python: 1"]);
+  lsp.dispose();
+});
 
 test("buffers reach the server, errors come back, and a quick fix is left unsaved", async () => {
   const host = new FakeHost();

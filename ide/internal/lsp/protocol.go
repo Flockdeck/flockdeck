@@ -126,10 +126,16 @@ func (s *server) onCall(method string, params json.RawMessage) (any, *rpcError) 
 	switch method {
 	case "workspace/configuration":
 		var p struct {
-			Items []any `json:"items"`
+			Items []struct {
+				Section string `json:"section"`
+			} `json:"items"`
 		}
 		_ = json.Unmarshal(params, &p)
-		return make([]any, min(len(p.Items), 100)), nil
+		out := make([]any, min(len(p.Items), 100))
+		for i := range out {
+			out[i] = s.lang.settings[p.Items[i].Section]
+		}
+		return out, nil
 	case "workspace/workspaceFolders":
 		return s.folders(), nil
 	case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":

@@ -186,6 +186,10 @@ Files and editor:
 - Ctrl+Alt+L, or Reformat code in the editor's menu, formats the selection or
   the whole file through the language server. The edits are one change, which
   one undo takes back, and are left unsaved.
+- Python files get errors, hover, completion, definitions, usages and rename
+  from basedpyright. Install it with `pip install basedpyright`. It checks in
+  standard mode unless the project's `pyrightconfig.json` or `pyproject.toml`
+  sets another.
 
 Git, worktrees and checks:
 
