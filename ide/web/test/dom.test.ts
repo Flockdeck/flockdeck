@@ -8,6 +8,8 @@ import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/Shell.tsx";
+import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { tapMessage } from "../src/phone/app/pushTap.ts";
 import type { Tab } from "../src/app/layout.ts";
 import { DiffTab } from "../src/changes/Changes.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
@@ -198,4 +200,54 @@ test("a tab of a merged group has the tab menu, and Close others closes the rest
   // The other merged tab is closed; the group beside it is not part of the strip.
   const kinds = app.state.layout.groups.flatMap((g) => g.tabs.map((x) => x.kind));
   assert.deepEqual(kinds.sort(), ["log", "settings"]);
+});
+
+// The phone's push-tap: a fake service worker carries the tap message.
+function fakeServiceWorker(): EventTarget {
+  const sw = new (window as unknown as { EventTarget: typeof EventTarget }).EventTarget();
+  Object.defineProperty(navigator, "serviceWorker", { value: sw, configurable: true });
+  return sw;
+}
+
+test("a push tap opens the one waiting session once the sessions load, and only once", { timeout: 20000 }, async (t) => {
+  fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone?from=push");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Moves", { state: "working" });
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  // Drawn before the sessions are known.
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  assert.equal(location.search, "", "the mark is taken out of the address");
+  const title = () => view.root.querySelector("h1")?.textContent;
+  await until(() => title() === "Prunes");
+  // Back on the list, a later change to the sessions does not open it again.
+  await settled(() => button(view.root, "‹ Back").click());
+  await settled(() => host.setSession(s.id, { tool: "Edit" }));
+  await settled();
+  assert.notEqual(title(), "Prunes");
+});
+
+test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {
+  const sw = fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!app.state.sessions);
+  await settled(() => button(view.root, "Files").click());
+  const current = () => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent;
+  assert.equal(current(), "Files");
+  // The page is open when the notification is tapped.
+  await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
+  assert.equal(current(), "Sessions");
+  assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
 });
