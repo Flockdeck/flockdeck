@@ -92,10 +92,15 @@ type Options struct {
 	History History
 }
 
-// History keeps versions of files. Record is called without the manager's
-// lock, and before an edit tool runs it must have read the file.
+// History keeps versions of files. Its methods are called without the
+// manager's lock. Before an edit tool runs Record must have read the file.
 type History interface {
 	Record(dir, rel string, by proto.HistoryAuthor)
+	// ShellStarted and ShellEnded bound a session's shell command in dir, so
+	// that what changes there meanwhile is credited to it. An empty id ends
+	// every command of the session.
+	ShellStarted(dir, session, id string, by proto.HistoryAuthor)
+	ShellEnded(dir, session, id string)
 }
 
 // Team is what sessions need of roles and helpers.

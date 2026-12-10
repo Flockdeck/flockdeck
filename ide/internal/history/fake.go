@@ -7,20 +7,22 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 )
 
 // FakeSource is a Source held in memory, for tests.
 type FakeSource struct {
 	mu      sync.Mutex
-	Files   map[string][]byte // dir + "|" + rel
-	Ignore  map[string]bool   // rel
-	Head    map[string][]byte // the commit's files, dir + "|" + rel
-	Refused error             // what Write answers, if set
+	Files   map[string][]byte    // dir + "|" + rel
+	Ignore  map[string]bool      // rel
+	Head    map[string][]byte    // the commit's files, dir + "|" + rel
+	Times   map[string]time.Time // when files were written, dir + "|" + rel
+	Refused error                // what Write answers, if set
 }
 
 // NewFakeSource returns an empty FakeSource.
 func NewFakeSource() *FakeSource {
-	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}, Head: map[string][]byte{}}
+	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}, Head: map[string][]byte{}, Times: map[string]time.Time{}}
 }
 
 func key(dir, rel string) string { return dir + "|" + rel }
@@ -104,6 +106,20 @@ func (f *FakeSource) Committed(dir string, rels []string) map[string][]byte {
 		}
 	}
 	return out
+}
+
+// Touch sets when a file was written.
+func (f *FakeSource) Touch(dir, rel string, at time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Times[key(dir, rel)] = at
+}
+
+func (f *FakeSource) ModTime(dir, rel string) (time.Time, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	at, ok := f.Times[key(dir, rel)]
+	return at, ok
 }
 
 func (f *FakeSource) Version(data []byte) string {

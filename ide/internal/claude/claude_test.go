@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
+	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -770,6 +771,9 @@ func (h *fakeHistory) Record(dir, rel string, by proto.HistoryAuthor) {
 	h.got = append(h.got, kept{dir, rel, by})
 }
 
+func (h *fakeHistory) ShellStarted(string, string, string, proto.HistoryAuthor) {}
+func (h *fakeHistory) ShellEnded(string, string, string)                        {}
+
 // The history keeps a file before an edit tool changes it, with no writer,
 // and after, by the session; other tools and files outside the checkout are
 // not its business.
@@ -799,5 +803,42 @@ func TestEditToolsAreKeptInTheHistory(t *testing.T) {
 	}
 	if !slices.Equal(h.got, want) {
 		t.Errorf("kept %+v", h.got)
+	}
+}
+
+// Through the hooks: a file a session's Bash call wrote, which the watcher
+// finds afterwards, is credited to the session.
+func TestABashCallsChangesAreCreditedToItsSession(t *testing.T) {
+	f := newFixture(t)
+	store, err := history.OpenDisk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := history.NewFakeSource()
+	book, err := history.Open(history.Options{Store: store, Source: src, Now: time.Now, Limits: func() history.Limits {
+		return history.Limits{Age: time.Hour, Bytes: 1 << 30}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.o.History = book
+	s := f.start(t, proto.SessionStartParams{})
+	apply := func(p string) {
+		t.Helper()
+		e, err := parse([]byte(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+	}
+	apply(`{"hook_event_name":"UserPromptSubmit","prompt":"Rename the module"}`)
+	apply(`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{"command":"sed -i s/a/b/ go.mod"}}`)
+	src.Put(f.root, "go.mod", []byte("module b"))
+	src.Touch(f.root, "go.mod", time.Now())
+	apply(`{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_use_id":"toolu_1","tool_input":{"command":"sed -i s/a/b/ go.mod"}}`)
+	book.Changed(f.root, []string{"go.mod"})
+	v := book.File(f.root, "go.mod")
+	if want := (proto.HistoryAuthor{Kind: proto.AuthorSession, Name: "Rename the module"}); len(v) != 1 || v[0].By != want {
+		t.Errorf("versions %+v, want one by %+v", v, want)
 	}
 }

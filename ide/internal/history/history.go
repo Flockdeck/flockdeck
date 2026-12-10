@@ -71,6 +71,9 @@ type Source interface {
 	// Committed returns the checked-out commit's version of each of rels that
 	// has one of at most MaxSize bytes.
 	Committed(dir string, rels []string) map[string][]byte
+	// ModTime is when a file was last written, and false when that cannot be
+	// read.
+	ModTime(dir, rel string) (time.Time, bool)
 }
 
 // Store keeps versions.
@@ -114,6 +117,7 @@ type Book struct {
 	gitTill map[string]time.Time         // checkout folder to when git's changes end
 	gitNow  map[string]int               // git commands running in a checkout
 	swept   map[string]map[string]string // checkout folder to Modified's last answer
+	shells  map[string][]shellRun        // checkout folder to sessions' shell commands
 }
 
 // ErrNotFound is the answer for a version that is not kept.
@@ -128,7 +132,7 @@ func Open(o Options) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}}
+	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{}}
 	for _, e := range all {
 		if n, err := strconv.Atoi(e.ID); err == nil && n >= b.next {
 			b.next = n + 1
@@ -189,9 +193,10 @@ func (b *Book) record(dir string, rels []string, by proto.HistoryAuthor, ignored
 	}
 }
 
-// Changed is Record for files seen to change with no known writer, whose
-// writer is git if a git command was running in the checkout, or had just
-// ended. A file with no versions kept first gets the commit's version, as
+// Changed is Record for files seen to change with no known writer. The writer
+// is git if a git command was running in the checkout or had just ended, and
+// otherwise the session whose shell command was running there when the file
+// was written, if there was one and only one. A file with no versions kept first gets the commit's version, as
 // git's, so that its first change can be undone: the file was not kept before
 // it changed.
 func (b *Book) Changed(dir string, rels []string) {
@@ -202,7 +207,9 @@ func (b *Book) Changed(dir string, rels []string) {
 	by := proto.HistoryAuthor{}
 	var fresh []string
 	b.mu.Lock()
-	if b.gitBusyLocked(dir) {
+	git := b.gitBusyLocked(dir)
+	shells := slices.Clone(b.shells[dir])
+	if git {
 		// What was committed may be changing too.
 		by.Kind = proto.AuthorGit
 	} else {
@@ -223,7 +230,17 @@ func (b *Book) Changed(dir string, rels []string) {
 			}
 		}
 	}
-	b.record(dir, rels, by, ignored)
+	if git || len(shells) == 0 {
+		b.record(dir, rels, by, ignored)
+		return
+	}
+	for _, rel := range rels {
+		writer := proto.HistoryAuthor{}
+		if at, ok := b.o.Source.ModTime(dir, rel); ok {
+			writer = shellWriter(shells, at)
+		}
+		b.record(dir, []string{rel}, writer, ignored)
+	}
 }
 
 // gitBusyLocked says whether a git command is running in dir or has just

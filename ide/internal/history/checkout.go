@@ -168,5 +168,14 @@ func (Checkouts) Committed(dir string, rels []string) map[string][]byte {
 	return out
 }
 
+// ModTime reads a file's modification time, not following a link.
+func (Checkouts) ModTime(dir, rel string) (time.Time, bool) {
+	fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return fi.ModTime(), true
+}
+
 // Version is the editor's version of contents.
 func (Checkouts) Version(data []byte) string { return files.Version(data) }
