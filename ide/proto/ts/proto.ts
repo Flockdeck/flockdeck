@@ -1413,7 +1413,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
   "vcs.push": "owner",
-  "vcs.branches": "owner",
+  "vcs.branches": "watch",
   "vcs.worktrees.list": "owner",
   "vcs.worktrees.create": "owner",
   "vcs.worktrees.remove": "owner",

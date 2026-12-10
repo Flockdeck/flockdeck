@@ -290,7 +290,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.fetch` | Owner | |
 | `vcs.pull` | Owner | |
 | `vcs.push` | Owner | |
-| `vcs.branches` | Owner | |
+| `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
 | `vcs.worktrees.list` | Owner | |
 | `vcs.worktrees.create` | Owner | |
 | `vcs.worktrees.remove` | Owner | |
