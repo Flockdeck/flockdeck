@@ -236,15 +236,28 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 	if err != nil {
 		return proto.SessionPreview{}, err
 	}
+	l := launch{id: "<new>", project: p.ProjectID, role: p.RoleID, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}
+	var res proto.SessionPreview
+	// What Start would refuse for the Claude Code found, said before it is
+	// asked to. Its version is looked up once and then kept.
+	_, err = m.program(context.Background())
+	if err == nil {
+		err = m.optionsSupported(l)
+	}
+	var coded *proto.Error
+	if errors.As(err, &coded) {
+		res.Note = coded.Message
+	}
 	words := []string{"claude"}
-	for _, a := range m.args(launch{id: "<new>", project: p.ProjectID, role: p.RoleID, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}) {
+	for _, a := range m.args(l) {
 		if m.goos == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
 			words = append(words, a) // quoting would double every backslash
 			continue
 		}
 		words = append(words, quote(a))
 	}
-	return proto.SessionPreview{Command: strings.Join(words, " ")}, nil
+	res.Command = strings.Join(words, " ")
+	return res, nil
 }
 
 type versionCache struct {
@@ -386,21 +399,31 @@ func (m *Manager) CheckModel(model string) error {
 	return m.check(proto.SessionStartParams{Model: model})
 }
 
+// optionsSupported refuses an option the Claude Code found is too old for.
+// It reads the version program found last.
+func (m *Manager) optionsSupported(l launch) error {
+	if l.effort == "" && !l.fork {
+		return nil
+	}
+	m.version.Lock()
+	ok := atLeast(m.version.version, optionsVersion)
+	m.version.Unlock()
+	if ok {
+		return nil
+	}
+	what := "An effort level"
+	if l.fork {
+		what = "Forking a conversation"
+	}
+	return api.Errorf(proto.CodeClaude, "%s needs Claude Code %d.%d.%d or later. Update it with `claude update`.",
+		what, optionsVersion[0], optionsVersion[1], optionsVersion[2])
+}
+
 // run starts claude for s in a terminal. The caller holds m.mu, so that no
 // hook of the new process is read before s says which launch it is.
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
-	if l.effort != "" || l.fork {
-		m.version.Lock()
-		ok := atLeast(m.version.version, optionsVersion)
-		m.version.Unlock()
-		if !ok {
-			what := "An effort level"
-			if l.fork {
-				what = "Forking a conversation"
-			}
-			return api.Errorf(proto.CodeClaude, "%s needs Claude Code %d.%d.%d or later. Update it with `claude update`.",
-				what, optionsVersion[0], optionsVersion[1], optionsVersion[2])
-		}
+	if err := m.optionsSupported(l); err != nil {
+		return err
 	}
 	cards := m.offersCards()
 	role, _ := m.role(s.RoleID)

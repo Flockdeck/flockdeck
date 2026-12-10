@@ -220,6 +220,9 @@ type SessionStartParams struct {
 // params.
 type SessionPreview struct {
 	Command string `json:"command"`
+	// Note is why a start would be refused though the command is right, such
+	// as a Claude Code too old for an option.
+	Note string `json:"note,omitempty"`
 }
 
 // SessionStats is what one running session's process tree is using. CPUPercent

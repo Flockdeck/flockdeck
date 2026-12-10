@@ -24,6 +24,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [images, setImages] = useState<{ name: string; path: string }[]>([]);
   const [imageProblem, setImageProblem] = useState<string>();
   const [command, setCommand] = useState<string>();
+  // Why the host would refuse to start it, such as a Claude Code too old for the effort.
+  const [note, setNote] = useState<string>();
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<HostError>();
   const [showOutput, setShowOutput] = useState(false);
@@ -78,8 +80,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
     let current = true;
     const t = setTimeout(() => {
       app.transport.call("sessions.preview", params()).then(
-        (r) => current && setCommand(r.command),
-        () => current && setCommand(undefined),
+        (r) => current && (setCommand(r.command), setNote(r.note)),
+        () => current && (setCommand(undefined), setNote(undefined)),
       );
     }, 300);
     return () => {
@@ -217,6 +219,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         <div class="field">
           <span class="field-label">Command</span>
           <pre class="runs">{command}</pre>
+          {note && <ErrorText as="span">{note}</ErrorText>}
         </div>
       )}
       <div class="actions">

@@ -771,6 +771,7 @@ export interface SessionList {
 
 export interface SessionPreview {
   command: string;
+  note?: string;
 }
 
 export interface SessionResumeParams {

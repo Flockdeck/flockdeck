@@ -1012,3 +1012,24 @@ func TestAForkRestartedBeforeItsCopyIsStoredIsForkedAgain(t *testing.T) {
 		t.Fatalf("a stored copy was not resumed: %v", f.terms.started[2].spec.Argv)
 	}
 }
+
+// The New session form showed a command with --effort that Start then refused
+// on an older Claude Code; the preview now says so beside the command.
+func TestThePreviewSaysWhatStartWouldRefuse(t *testing.T) {
+	f := newFixture(t) // 2.1.337, older than the options need
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Effort: "high"}
+	got, err := f.Preview(p)
+	if err != nil || !strings.Contains(got.Command, "--effort high") || !strings.Contains(got.Note, "needs Claude Code 2.1.341") {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := f.Start(context.Background(), p); err == nil || !strings.Contains(err.Error(), got.Note) {
+		t.Fatalf("start refused otherwise: %v", err)
+	}
+	if got, _ := f.Preview(proto.SessionStartParams{CheckoutParams: p.CheckoutParams}); got.Note != "" {
+		t.Fatalf("a note without an effort: %q", got.Note)
+	}
+	f.version.version = "2.1.341 (Claude Code)"
+	if got, _ := f.Preview(p); got.Note != "" {
+		t.Fatalf("a note for a new enough Claude: %q", got.Note)
+	}
+}
