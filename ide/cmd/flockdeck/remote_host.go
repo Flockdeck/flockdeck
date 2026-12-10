@@ -138,3 +138,12 @@ func (c commandDesktops) Find(ctx context.Context, ref string) (trust.Desktop, e
 func (c commandDesktops) Remove(ctx context.Context, id string) (bool, error) {
 	return c.Service.RemoveDesktop(ctx, id, true)
 }
+
+func (c commandDesktops) Deletable(ctx context.Context) (trust.Deletable, error) {
+	a, err := c.Service.Deletable(ctx)
+	return trust.Deletable{Email: a.Email, Plan: a.Plan, Desktops: a.Desktops}, err
+}
+
+func (c commandDesktops) DeleteAccount(ctx context.Context, confirm string) (int, error) {
+	return c.Service.DeleteAccount(ctx, confirm, true)
+}

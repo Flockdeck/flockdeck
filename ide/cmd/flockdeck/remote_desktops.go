@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 )
 
@@ -60,4 +63,51 @@ func (c *remoteCmd) removeDesktop(ctx context.Context, ref string) error {
 	}
 	fmt.Fprintf(c.out, "Removed %q from the account.\n", d.Name)
 	return nil
+}
+
+// deleteAccount deletes the relay account once the person has typed
+// account.ConfirmDelete. The host refuses an account with a running
+// subscription before anything is asked.
+func (c *remoteCmd) deleteAccount(ctx context.Context) error {
+	r, err := c.do(ctx, "delete-account", trust.Request{})
+	if err != nil {
+		return err
+	}
+	if r.Deletable == nil {
+		return errors.New("the host did not say what the account holds")
+	}
+	fmt.Fprintln(c.out, deleteAccountText(*r.Deletable))
+	fmt.Fprintf(c.out, "Type %s to delete the account: ", account.ConfirmDelete)
+	line, _ := c.in.ReadString('\n')
+	if strings.TrimSpace(line) != account.ConfirmDelete {
+		fmt.Fprintln(c.out, "Nothing was deleted.")
+		return nil
+	}
+	r, err = c.do(ctx, "delete-account", trust.Request{Yes: true, Confirm: account.ConfirmDelete})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(c.out, "The account is deleted, with %s. Remote access is off on this computer, and paired devices are kept. To use remote access again: flockdeck remote enable\n", desktopCount(r.Deleted))
+	return nil
+}
+
+// deleteAccountText says what deleting the account removes.
+func deleteAccountText(d trust.Deletable) string {
+	whose := "The relay account"
+	if d.Email != "" {
+		whose += " for " + d.Email
+	}
+	if d.Plan != "" {
+		whose += " (" + d.Plan + ")"
+	}
+	return fmt.Sprintf("%s is deleted, with its %s, this computer included. "+
+		"Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. "+
+		"Paired devices are kept. This cannot be undone.", whose, desktopCount(d.Desktops))
+}
+
+func desktopCount(n int) string {
+	if n == 1 {
+		return "1 desktop"
+	}
+	return fmt.Sprintf("%d desktops", n)
 }
