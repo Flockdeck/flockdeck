@@ -116,6 +116,9 @@ type Query struct {
 	CaseSensitive bool
 	Regex         bool // Text is an RE2 pattern
 	WholeWord     bool
+	// Group, when not 0, is the group of a Regex whose start is a hit's
+	// column, in place of the start of the match.
+	Group int
 }
 
 // QueryOf is the query a client asks for.
@@ -182,7 +185,13 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 			if at == nil {
 				continue
 			}
-			hit := proto.SearchHit{Path: p, Line: n, Col: column(line[:at[0]]), Text: excerpt(line, at[0])}
+			from := at[0]
+			if q.Group > 0 {
+				if g := re.FindSubmatchIndex(line); len(g) > 2*q.Group && g[2*q.Group] >= 0 {
+					from = g[2*q.Group]
+				}
+			}
+			hit := proto.SearchHit{Path: p, Line: n, Col: column(line[:from]), Text: excerpt(line, from)}
 			if err := enc.Encode(hit); err != nil {
 				return true, err
 			}

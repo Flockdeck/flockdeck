@@ -36,6 +36,7 @@ function actions(app: Controller): Row[] {
   add("Changes", () => app.showTool("changes", false), keys("changes"));
   if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
+  add("TODO", () => app.showResults("todo"));
   add("Run configurations", () => app.open({ kind: "runs" }));
   if (!app.readOnly) {
     add(label("rerun"), () => void app.runs.rerun(), keys("rerun"));

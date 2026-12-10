@@ -40,12 +40,13 @@ func Defaults() proto.Settings {
 		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
 		History:     proto.HistorySettings{KeepDays: 30, MaxMB: 256},
 		Editor:      proto.EditorSettings{FoldGutter: true},
+		Todo:        []string{"TODO", "FIXME", "HACK", "XXX"},
 	}
 }
 
 var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
-var actions = []string{"commandBox", "files", "sessions", "changes", "worktrees", "team", "dock", "waitingNext", "waitingPrev", "save", "replace"}
+var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "dock", "waitingNext", "waitingPrev", "save", "replace", "rerun"}
 
 var combo = regexp.MustCompile(`^(Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$`)
 
@@ -64,6 +65,9 @@ func valid(s proto.Settings) proto.Settings {
 	}
 	if checkHistory(s.History) != nil {
 		s.History = d.History
+	}
+	if checkTodo(s.Todo) != nil {
+		s.Todo = d.Todo
 	}
 	return s
 }
@@ -109,6 +113,25 @@ func checkHistory(h proto.HistorySettings) error {
 }
 
 // Get returns every setting.
+var todoWord = regexp.MustCompile(`^\w+$`)
+
+// checkTodo refuses TODO words that would not be one word each, so that they
+// go into a pattern as they are.
+func checkTodo(words []string) error {
+	if len(words) == 0 || len(words) > proto.MaxTodoWords {
+		return api.Errorf(proto.CodeInvalid, "TODO needs 1 to %d words", proto.MaxTodoWords)
+	}
+	for i, w := range words {
+		if len(w) > proto.MaxTodoWord || !todoWord.MatchString(w) {
+			return api.Errorf(proto.CodeInvalid, "a TODO word is up to %d letters, digits or _", proto.MaxTodoWord)
+		}
+		if slices.Contains(words[:i], w) {
+			return api.Errorf(proto.CodeInvalid, "%s is listed twice", w)
+		}
+	}
+	return nil
+}
+
 func (s *Store) Get() (proto.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -167,6 +190,12 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 			return v, err
 		}
 		v.History = *p.History
+	}
+	if p.Todo != nil {
+		if err := checkTodo(*p.Todo); err != nil {
+			return v, err
+		}
+		v.Todo = *p.Todo
 	}
 	return v, s.config.SetValue(key, v)
 }

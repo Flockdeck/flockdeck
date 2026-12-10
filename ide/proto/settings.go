@@ -12,7 +12,17 @@ type Settings struct {
 	// UpdateCheck looks for a release once a day. Nothing installs by itself.
 	UpdateCheck bool            `json:"updateCheck"`
 	History     HistorySettings `json:"history"`
+	// Todo is the words a comment starts a TODO item with, as files.todos
+	// finds them: whole words, in this letter case.
+	Todo []string `json:"todo"`
 }
+
+// MaxTodoWords and MaxTodoWord bound Settings.Todo: how many words, and the
+// bytes of each.
+const (
+	MaxTodoWords = 20
+	MaxTodoWord  = 40
+)
 
 // HistorySettings bound the local history: versions older than KeepDays go,
 // then the oldest until what is kept fits in MaxMB.
@@ -44,4 +54,5 @@ type SettingsPatch struct {
 	Editor      *EditorSettings    `json:"editor,omitempty"`
 	UpdateCheck *bool              `json:"updateCheck,omitempty"`
 	History     *HistorySettings   `json:"history,omitempty"`
+	Todo        *[]string          `json:"todo,omitempty"`
 }

@@ -1091,6 +1091,7 @@ export interface Settings {
   editor: EditorSettings;
   updateCheck: boolean;
   history: HistorySettings;
+  todo: string[];
 }
 
 export interface SettingsPatch {
@@ -1100,6 +1101,7 @@ export interface SettingsPatch {
   editor?: EditorSettings;
   updateCheck?: boolean;
   history?: HistorySettings;
+  todo?: string[];
 }
 
 export interface ShowParams extends CheckoutParams {
@@ -1267,6 +1269,7 @@ export interface Methods {
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
   "files.names": { params: CheckoutParams; result: NamesResult };
+  "files.todos": { params: CheckoutParams; result: StreamResult };
   "files.write": { params: WriteParams; result: StreamResult };
   "files.watch": { params: CheckoutParams; result: Empty };
   "files.create": { params: CreateParams; result: Empty };
@@ -1428,6 +1431,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.read": "watch",
   "files.search": "watch",
   "files.names": "watch",
+  "files.todos": "watch",
   "files.write": "owner",
   "files.watch": "owner",
   "files.create": "owner",

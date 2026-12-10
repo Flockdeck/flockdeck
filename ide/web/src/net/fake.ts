@@ -525,6 +525,18 @@ export class FakeHost {
         }
         return { stream: this.#download(link, hits.join(""), after) };
       }
+      case "files.todos": {
+        // The host's pattern: a word of the setting after a comment's start.
+        const re = new RegExp(`(?://|/\\*|^\\s*\\*|#|--|<!--).*?\\b(${this.settings.todo.join("|")})\\b`);
+        const hits: string[] = [];
+        for (const [path, f] of this.#project(p.projectId)) {
+          f.text.split("\n").forEach((line, i) => {
+            const m = re.exec(line);
+            if (m && hits.length < 500) hits.push(JSON.stringify({ path, line: i + 1, col: m.index + m[0].length - m[1]!.length + 1, text: line }) + "\n");
+          });
+        }
+        return { stream: this.#download(link, hits.join(""), after) };
+      }
       case "files.create": {
         const files = this.#project(p.projectId);
         if (files.has(p.path) || files.has(p.path + "/")) throw new HostError("invalid", "That name exists");
