@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -210,5 +211,38 @@ func TestLaunchFetchesAMissingWindow(t *testing.T) {
 				t.Errorf("exit %d, fetched %d times", code, fetched)
 			}
 		})
+	}
+}
+
+// With no display (a shell over SSH, a server) the window would fail where
+// nobody sees it, and the command said nothing. It now starts nothing and
+// says what to run instead.
+func TestLaunchWithNoDisplayOpensNothingAndSaysWhy(t *testing.T) {
+	f := newFake(t)
+	f.addApp(t)
+	f.l.display = func() bool { return false }
+	f.l.startHost = func(string) error { t.Error("a host was started"); return nil }
+	var errOut strings.Builder
+	code := f.l.launch(context.Background(), &errOut)
+	if code != 1 || f.apps != 0 || len(f.browsed) != 0 || !strings.Contains(errOut.String(), "flockdeck serve") {
+		t.Errorf("exit %d, %d windows, %v, %q", code, f.apps, f.browsed, errOut.String())
+	}
+}
+
+func TestHasDisplay(t *testing.T) {
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		if !hasDisplay() {
+			t.Error("Windows and macOS always have a display")
+		}
+		return
+	}
+	if hasDisplay() {
+		t.Error("no DISPLAY and no WAYLAND_DISPLAY is no display")
+	}
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	if !hasDisplay() {
+		t.Error("WAYLAND_DISPLAY is a display")
 	}
 }
