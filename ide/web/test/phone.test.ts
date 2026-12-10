@@ -26,6 +26,15 @@ test("the roster puts waiting sessions first, then working, then idle", () => {
   assert.deepEqual(roster([session("a", "idle"), session("d", "idle", { projectId: "p2" })], "p2").flatMap((g) => g.sessions.map((s) => s.id)), ["d"]);
 });
 
+test("the session that has waited longest is first, and the newest work is first", () => {
+  const at = (t: string) => ({ stateSince: `2026-12-01T${t}:00Z` });
+  const groups = roster([
+    session("w-late", "waiting", at("10:05")), session("w-early", "waiting", at("09:00")),
+    session("b-early", "working", at("09:00")), session("b-late", "working", at("10:05")),
+  ]);
+  assert.deepEqual(groups.map((g) => g.sessions.map((s) => s.id)), [["w-early", "w-late"], ["b-late", "b-early"]]);
+});
+
 test("the key row sends what a keyboard sends", () => {
   assert.deepEqual(keys.map((k) => k.data), ["\x1b", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[D", "\x1b[C", "\r", "\x03"]);
   assert.equal(keyData("\x1b[A", true), "\x1bOA");
