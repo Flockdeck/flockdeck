@@ -246,3 +246,45 @@ func TestHasDisplay(t *testing.T) {
 		t.Error("WAYLAND_DISPLAY is a display")
 	}
 }
+
+// xdg-open can stay for as long as the browser it started. The launcher
+// waited for it, so flockdeck did not return to the shell until the browser
+// was closed.
+func TestLaunchDoesNotWaitForTheBrowserToClose(t *testing.T) {
+	f := newFake(t)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	if err := writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")); err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan struct{})
+	defer close(closed)
+	f.l.browse = func(string) error { <-closed; return nil }
+	f.l.browseWait = 50 * time.Millisecond
+	code := make(chan int, 1)
+	go func() { code <- f.l.launch(context.Background(), io.Discard) }()
+	select {
+	case c := <-code:
+		if c != 0 {
+			t.Errorf("exit %d", c)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the launcher waited for the browser to close")
+	}
+}
+
+// FLOCKDECK_NO_OPEN asks for the host and nothing on screen. With no display
+// (a container, a server over SSH) the launcher refused and started nothing.
+func TestNoOpenStartsTheHostWithNoDisplay(t *testing.T) {
+	f := newFake(t)
+	f.l.noApp = true
+	f.l.display = func() bool { return false }
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	starts := 0
+	f.l.startHost = func(string) error { starts++; return writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")) }
+	var errOut strings.Builder
+	if code := f.l.launch(context.Background(), &errOut); code != 0 || starts != 1 {
+		t.Errorf("exit %d, %d hosts started, %q", code, starts, errOut.String())
+	}
+}

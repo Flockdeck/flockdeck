@@ -62,6 +62,9 @@ type launcher struct {
 	// display says whether a window or a browser can be shown here; nil is
 	// yes.
 	display func() bool
+	// browseWait is how long to wait to hear that the browser failed to
+	// open; 0 is openWait.
+	browseWait time.Duration
 }
 
 // hasDisplay is false on Linux and the BSDs with no X or Wayland display: a
@@ -109,14 +112,20 @@ func openPage(browse func(url string) error) func(url string) error {
 		if os.Getenv(noOpenEnv) != "" {
 			return account.ErrOpeningOff
 		}
-		done := make(chan error, 1)
-		go func() { done <- browse(url) }()
-		select {
-		case err := <-done:
-			return err
-		case <-time.After(openWait):
-			return nil
-		}
+		return openWithin(browse, url, openWait)
+	}
+}
+
+// openWithin is browse's error if it returns within wait, else nil: an opener
+// still running then has started the browser.
+func openWithin(browse func(url string) error, url string, wait time.Duration) error {
+	done := make(chan error, 1)
+	go func() { done <- browse(url) }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(wait):
+		return nil
 	}
 }
 
@@ -164,7 +173,9 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		}
 		return 0
 	}
-	if !shown {
+	// FLOCKDECK_NO_OPEN asks for the host and nothing on screen, which a
+	// shell with no display can give.
+	if !shown && !l.noApp {
 		// A window started here would fail where nobody sees it, and so would
 		// a browser. A host started for it could only be reached with the
 		// token in host.json, so none is started.
@@ -180,7 +191,13 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
-	if err := l.browse(url); err != nil {
+	wait := l.browseWait
+	if wait == 0 {
+		wait = openWait
+	}
+	// xdg-open can stay until the browser it started closes; the launcher
+	// does not wait for that.
+	if err := openWithin(l.browse, url, wait); err != nil {
 		// The token is left off: others may read this terminal or its log.
 		page, _, _ := strings.Cut(url, "#")
 		fmt.Fprintf(stderr, "flockdeck: could not open the browser: %v\nFlockdeck is running at %s\n", err, page)
