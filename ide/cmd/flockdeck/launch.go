@@ -173,7 +173,9 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		}
 		return 0
 	}
-	if !shown {
+	// FLOCKDECK_NO_OPEN asks for the host and nothing on screen, which a
+	// shell with no display can give.
+	if !shown && !l.noApp {
 		// A window started here would fail where nobody sees it, and so would
 		// a browser. A host started for it could only be reached with the
 		// token in host.json, so none is started.

@@ -273,3 +273,18 @@ func TestLaunchDoesNotWaitForTheBrowserToClose(t *testing.T) {
 	}
 }
 
+// FLOCKDECK_NO_OPEN asks for the host and nothing on screen. With no display
+// (a container, a server over SSH) the launcher refused and started nothing.
+func TestNoOpenStartsTheHostWithNoDisplay(t *testing.T) {
+	f := newFake(t)
+	f.l.noApp = true
+	f.l.display = func() bool { return false }
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	starts := 0
+	f.l.startHost = func(string) error { starts++; return writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")) }
+	var errOut strings.Builder
+	if code := f.l.launch(context.Background(), &errOut); code != 0 || starts != 1 {
+		t.Errorf("exit %d, %d hosts started, %q", code, starts, errOut.String())
+	}
+}
