@@ -305,6 +305,8 @@ export class Controller {
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
+    // A notice that it is waiting is wrong once it has been answered.
+    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id ? { toast: undefined } : {}));
     this.refreshStatusSoon();
   }
 
