@@ -14,6 +14,7 @@ import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal } from "../term/held.ts";
 import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { baseOf } from "../files/ops.ts";
+import { fileHistoryItems } from "../gitlog/model.ts";
 
 const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
 
@@ -43,6 +44,7 @@ function actions(app: Controller): Row[] {
   const id = app.activeTabId();
   if (id) add("Split right", () => app.setLayout(splitRight(app.state.layout, id)));
   const tab = app.activeTab();
+  if (tab?.kind === "file") for (const m of fileHistoryItems((t) => app.open(t), tab.checkout, tab.path)) add(m.label, m.run, tab.path);
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
   if (s) for (const m of sessionMenu(app, s)) if (!m.disabled) add(m.label, m.run, s.name);
   return out;

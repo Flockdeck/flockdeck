@@ -20,6 +20,8 @@ export type Tab =
   | { kind: "gitLog"; checkout: string; ref?: string; path?: string }
   | { kind: "commit"; checkout: string; commit: string }
   | { kind: "compare"; path: string; checkout: string }
+  /** The file at a branch or commit beside the working copy. No ref until one is picked. */
+  | { kind: "compareRef"; path: string; checkout: string; ref?: string }
   | { kind: "conflict"; path: string; checkout: string }
   | { kind: "history"; path: string; checkout: string }
   | { kind: "folderHistory"; path: string; checkout: string }
@@ -48,6 +50,7 @@ export function tabId(t: Tab): string {
       return `${t.kind}:${t.checkout}:${t.path}` + (t.commit ? `@${t.commit}` : "");
     case "file":
     case "compare":
+    case "compareRef":
     case "conflict":
     case "history":
     case "folderHistory":

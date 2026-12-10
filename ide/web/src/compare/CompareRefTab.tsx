@@ -1,0 +1,63 @@
+// A file at a branch or commit, on the left, beside the working copy, with
+// any unsaved text, on the right.
+import { Banner, Placeholder } from "../controls/index.ts";
+import { Loading } from "../app/bits.tsx";
+import { useApp, useAppState } from "../app/ctx.ts";
+import type { Tab } from "../app/layout.ts";
+import { useLoad } from "../app/load.ts";
+import { useOpen } from "../app/open.ts";
+import { useStore } from "../app/store.ts";
+import { Compare } from "../editor/views.ts";
+import { fileKey, isDirty } from "../files/buffers.ts";
+import { baseOf } from "../files/ops.ts";
+import { BranchPick } from "../gitlog/BranchPick.tsx";
+import { compare, readAtRef, readWorking, refLabel, type Side } from "./model.ts";
+
+export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" }> }) {
+  const app = useApp();
+  const open = useOpen();
+  const { treeTick } = useAppState();
+  const file = app.fileRef(tab);
+  const buffer = useStore(app.buffers.store).all[fileKey(file)];
+  // Unsaved text is the working copy as the editor has it.
+  const unsaved: Side | undefined = buffer?.status === "ready" ? { kind: "text", text: buffer.text } : undefined;
+  const at = useLoad(async () => (tab.ref ? readAtRef(app.transport, file, tab.ref) : undefined), [tab.path, tab.checkout, tab.ref]);
+  const disk = useLoad(() => (unsaved ? Promise.resolve(undefined) : readWorking(app.transport, file)), [tab.path, tab.checkout, !!unsaved, treeTick]);
+  const working = unsaved ?? disk.value;
+
+  const name = baseOf(tab.path);
+  const isBranch = tab.ref && !/^[0-9a-f]{40,64}$/.test(tab.ref);
+  const pick = (
+    <BranchPick
+      label={`Compare ${name} with`}
+      value={tab.ref ?? ""}
+      first="Pick a branch"
+      extra={tab.ref && !isBranch ? [{ value: tab.ref, label: refLabel(tab.ref) }] : []}
+      focus={!tab.ref}
+      onPick={(ref) => ref && open({ kind: "compareRef", path: tab.path, checkout: tab.checkout, ref })}
+    />
+  );
+  const body = () => {
+    if (!tab.ref) return <Placeholder>Pick a branch to compare {name} with.</Placeholder>;
+    const error = at.error ?? disk.error;
+    if (error) return <Banner tone="error" title={`Cannot compare ${name}`}>{error}</Banner>;
+    if (!at.value || !working) return <Loading text="Opening..." />;
+    const c = compare(tab.path, tab.ref, at.value, working);
+    if (c.kind === "note") return <Placeholder>{c.note}</Placeholder>;
+    const right = buffer && isDirty(buffer) ? "The working copy, with unsaved changes" : "The working copy";
+    return (
+      <>
+        <p class="muted compare-notes" role="status">
+          Left: {name} on {refLabel(tab.ref)}. Right: {right.toLowerCase()}. {c.notes.join(" ")}
+        </p>
+        <Compare path={tab.path} left={c.left} right={c.right} names={[`${name} on ${refLabel(tab.ref)}`, right]} />
+      </>
+    );
+  };
+  return (
+    <div class="file-tab compare-ref">
+      {pick}
+      {body()}
+    </div>
+  );
+}
