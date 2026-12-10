@@ -195,7 +195,7 @@ export function CommandBox() {
       });
     }
     if (text) {
-      return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${h.path}:${h.line}`, run: () => app.openFile(h.path, h.line) }));
+      return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${h.path}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col) }));
     }
     const sessionRows = (list: typeof sessions): Row[] =>
       list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));

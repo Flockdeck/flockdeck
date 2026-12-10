@@ -228,6 +228,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           readOnly={app.readOnly}
           line={tab.line}
           col={tab.col}
+          onJumped={() => app.landed(tab)}
           diagnostics={problems}
           changed={changed}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}

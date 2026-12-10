@@ -81,6 +81,8 @@ interface CodeEditorProps {
   /** Where to put the cursor, as git, search and language servers count lines. */
   line?: number | undefined;
   col?: number | undefined;
+  /** Called as the cursor is put there, so it is put there once. */
+  onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
   /** Lines that differ from the last commit. */
@@ -187,6 +189,8 @@ export function CodeEditor(props: CodeEditorProps) {
     const v = view.current!;
     if (!props.line) return;
     const at = offsetIn(v.state.doc, { line: Math.max(1, props.line) - 1, character: Math.max(0, (props.col ?? 1) - 1) });
+    // Before the cursor moves: clearing the place also clears the cursor shown.
+    props.onJumped?.();
     v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
     v.focus();
   }, [props.id, props.line, props.col]);
