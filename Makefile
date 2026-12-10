@@ -45,7 +45,7 @@ vet:
 	go vet ./...
 
 fmt:
-	gofmt -w cmd ide internal ui docs
+	gofmt -w cmd ide internal
 
 clean:
 	rm -rf $(BINARY) dist
