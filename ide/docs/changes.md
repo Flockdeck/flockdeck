@@ -28,7 +28,25 @@ Window, host and remote access:
 - The daily update check is tried again after a failure, and the day is counted
   by the clock, not by time awake.
 - On Linux and the BSDs with no display, `flockdeck` starts nothing and says to
-  run `flockdeck serve` or use remote access.
+  run `flockdeck serve` or use remote access. With `FLOCKDECK_NO_OPEN` set it
+  starts the host there and opens nothing.
+- The desktop window and `flockdeck` open the host's page only once the host at
+  the address in `host.json` proves it holds the token, without the token being
+  sent. Another program that took the port of a host that died is not given the
+  token. A 1.0.x host that is still running is opened as before.
+- With no desktop window installed, `flockdeck` returns once it has opened the
+  browser, rather than waiting for the browser to close.
+- After Quit, the desktop window says to close it and open Flockdeck again,
+  rather than to run `flockdeck serve`.
+- A pairing link stays open when the pairing fails at the end, for example
+  when the device list cannot be saved, and the notice about that device is
+  dropped.
+- A push is no longer tried again once the device has turned that kind of
+  notification off. Turning "Push to this device" off in a browser that cannot
+  push now tells the host.
+- When another program holds `host.log` so that it cannot be moved aside, the
+  host keeps the older logs, writes on in the same file and tries again a
+  minute later.
 - On macOS, `install.sh` says when the old Flockdeck.app is still in
   `~/Applications`. It can be deleted once it is not running.
 - `install.ps1` no longer runs the old application's updater when one was left
@@ -71,8 +89,28 @@ Sessions and images:
   info gives the model it started with when the two differ.
 - The session header has a "Press Esc" button, which sends Escape to Claude.
 - Sessions of a closed project are listed under "Other folders" in Sessions,
-  by project, each with Reopen folder.
-- Usage drops a session once it has ended.
+  by project, each with Reopen folder. Opening one of those sessions, from the
+  list or its notice, offers to reopen the folder.
+- "End them and close" also ends the project's sessions that have stopped.
+- Usage drops a session once it has ended, also one that ended before its
+  first report.
+- An ended session reports its exit code rather than -1.
+- Resume and Fork start the session on the project's model. A fork of a
+  conversation that is open takes that session's model and effort.
+- A fork restarted before anything was said in it forks the conversation again
+  rather than starting an empty one.
+- A helper starts at its parent's effort.
+- The session preview says when Start would refuse the command, such as an
+  effort or a fork on a Claude Code older than 2.1.341, or no Claude Code.
+- On the desk, Next waiting and the waiting list go from the session that has
+  waited longest, as the phone does, and Next waiting passes over sessions of
+  closed projects.
+- Earlier is read again after Resume or Fork, so a conversation just resumed is
+  no longer offered.
+- A session started on the desk opens even when the session list cannot be read
+  straight after.
+- A session that goes on working after "Interrupted" is no longer marked idle
+  when the host fell behind reading its screen.
 - A helper resumed by hand keeps its result in the team.
 - On a watch-only device, New session and a conflict tab say "This device can
   only watch." instead of showing an empty form or an error.
@@ -94,7 +132,21 @@ Files and editor:
 - A file tab goes to the place it was opened at once; going back to the tab or
   reloading no longer moves the cursor there again.
 - A link to a folder inside the project can be opened in the tree. A link that
-  leads into `.git` or the host's state folder is refused.
+  leads into the host's state folder is refused, and so is a change made through
+  a link into `.git`.
+- In a project opened through a link or junction, the junctions inside it can
+  be listed and read, and language server renames and quick fixes are no
+  longer refused as outside the checkout.
+- Moving a folder into itself through a link to it is refused with a plain
+  message.
+- On Windows and macOS, a file opened under two letter cases is one document
+  for the language server.
+- A search pattern that matches no text at places in a line, such as `\b`, no
+  longer hits every line. A hit is the first match of some text.
+- A file that grew past what the connection can take while it was read gets a
+  plain refusal rather than "something went wrong".
+- On a watch-only device, listing and searching the files of a large project is
+  much faster on Windows.
 - On Windows a name ending in a dot or a space is refused.
 - In a file with mixed line endings, errors, hover, definitions and jumps from
   search land on the right line.
@@ -136,10 +188,13 @@ Git, worktrees and checks:
 - Changes has Unstage, which takes a file out of the commit and leaves the file
   on disk as it is.
 - Reverting the new files of a new folder also removes the folders left empty.
+  Folders git tracks files in are kept.
 - A commit made outside the IDE in a repository with reftable refs shows in
   Worktrees.
 - The review reads checks and the merge preview again only when a session in
   its checkout stops working.
+- After switching project, Review shows the open project's checks rather than
+  those of a worktree of the last one.
 - On Windows, checks run the system's `cmd.exe`, not the first one on PATH.
 
 Other:
