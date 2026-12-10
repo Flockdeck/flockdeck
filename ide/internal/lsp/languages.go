@@ -143,7 +143,7 @@ func find(l *language, checkout string) (string, bool) {
 	}
 	for _, p := range candidates {
 		if filepath.IsAbs(p) && !insideThroughLinks(checkout, p) {
-			if lib := tsserver(p); l.name == "typescript" && (lib == "" || inside(checkout, lib)) {
+			if lib := tsserver(p); l.name == "typescript" && (lib == "" || insideThroughLinks(checkout, lib)) {
 				continue
 			}
 			return p, true
@@ -157,11 +157,17 @@ func inside(dir, path string) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
-// insideThroughLinks says whether path is in dir as written or once its links
-// are followed. A path whose links cannot be followed counts as inside.
+// insideThroughLinks says whether path is in dir as written or once the links
+// in both are followed (on macOS the temporary folders sit behind /var, a
+// link to /private/var). A path whose links cannot be followed counts as
+// inside.
 func insideThroughLinks(dir, path string) bool {
 	real, err := filepath.EvalSymlinks(path)
-	return err != nil || inside(dir, path) || inside(dir, real)
+	if err != nil || inside(dir, path) || inside(dir, real) {
+		return true
+	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	return err == nil && (inside(realDir, path) || inside(realDir, real))
 }
 
 // tsserver is the TypeScript that was installed beside the language server.
