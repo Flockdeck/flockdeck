@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -164,5 +165,53 @@ func TestAPreviewStopsAtTheLimit(t *testing.T) {
 	got := preview(t, dir, Replacement{Query: Query{Text: "x"}, With: "y"})
 	if !got.Truncated || len(got.Files[0].Matches) != proto.MaxReplaceMatches {
 		t.Fatalf("truncated %v, %d matches", got.Truncated, len(got.Files[0].Matches))
+	}
+}
+
+// allocated is how many bytes f allocates.
+func allocated(f func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	f()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// A replacement that would make a file larger than any file the editor
+// saves is refused before it is built: one group repeated in the
+// replacement, on a long line, would otherwise take gigabytes.
+func TestAReplacementTooLargeToSaveIsNotBuilt(t *testing.T) {
+	dir := t.TempDir()
+	line := strings.Repeat("x", 1<<20)
+	writeFiles(t, dir, map[string]string{"a.txt": line + "\n"})
+	r := Replacement{Query: Query{Text: `(.+)`, CaseSensitive: true, Regex: true}, With: strings.Repeat("$1", 100)}
+	var err error
+	if n := allocated(func() { _, err = PreviewReplace(context.Background(), dir, r) }); n > 32<<20 {
+		t.Errorf("the preview allocated %d MB", n>>20)
+	}
+	if err == nil {
+		t.Error("a replacement of 100 MB was previewed")
+	}
+	pick := []proto.ReplacePick{{Path: "a.txt", Version: Version([]byte(line + "\n")), Matches: []int{0}}}
+	var res proto.ReplaceResult
+	if n := allocated(func() { res, err = Replace(dir, r, pick) }); n > 32<<20 {
+		t.Errorf("the replace allocated %d MB", n>>20)
+	}
+	if err != nil || len(res.Refused) != 1 {
+		t.Errorf("replace: %+v %v", res, err)
+	}
+	// Many small replacements add up the same way. What is found grows with
+	// the picks, which a request bounds, and not with the matches in the file.
+	plain := Replacement{Query: Query{Text: "x", CaseSensitive: true}, With: strings.Repeat("y", 100)}
+	pick[0].Matches = make([]int, 100_000)
+	for i := range pick[0].Matches {
+		pick[0].Matches[i] = i
+	}
+	if n := allocated(func() { res, err = Replace(dir, plain, pick) }); n > 96<<20 {
+		t.Errorf("100,000 replacements allocated %d MB", n>>20)
+	}
+	if err != nil || len(res.Refused) != 1 || onDisk(t, dir, "a.txt") != line+"\n" {
+		t.Errorf("replace: %+v %v", res, err)
 	}
 }
