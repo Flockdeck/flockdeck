@@ -75,3 +75,38 @@ test("the account is read again when the window gets the focus back", async (t) 
   await settled(() => window.dispatchEvent(new window.Event("focus")));
   assert.equal(called(host, "remote.get").length, before + 1);
 });
+
+const dialog = () => document.querySelector(".dialog") as HTMLElement;
+
+test("the account is deleted only once delete is typed, and the page says what goes", async (t) => {
+  const host = new FakeHost();
+  host.remote = { ...host.remote, account: { ...host.remote.account!, subscribed: false } };
+  const { root, text } = await open(t, host);
+  await settled(() => button(root, "Delete account").click());
+  assert.ok(text().includes("The relay account for j***@example.com is deleted, with its 2 computers"), text());
+  assert.ok(text().includes("Paired devices are kept."), text());
+  assert.ok(button(dialog(), "Delete account").disabled);
+  const field = dialog().querySelector("input")!;
+  field.value = "delete";
+  await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(dialog(), "Delete account").click());
+  assert.deepEqual(called(host, "remote.deleteAccount").map((c) => c.params), [{ confirm: "delete" }]);
+  for (let i = 0; i < 20 && !text().includes("Turn remote access on to register"); i++) await settled();
+  assert.ok(text().includes("Turn remote access on to register with the relay."), text());
+});
+
+test("a subscribed account cannot be deleted until the subscription is cancelled", async (t) => {
+  const { host, root, text } = await open(t);
+  const b = button(root, "Delete account");
+  assert.ok(b.disabled && b.title === "Cancel the subscription from Billing first", b.title);
+  assert.ok(text().includes("Deleting the account does not cancel the subscription."), text());
+  assert.equal(called(host, "remote.deleteAccount").length, 0);
+});
+
+test("deleting the account from a device says the connection ends", async (t) => {
+  const host = new FakeHost();
+  host.remote = { ...host.remote, local: false, account: { ...host.remote.account!, subscribed: false } };
+  const { root, text } = await open(t, host);
+  await settled(() => button(root, "Delete account").click());
+  assert.ok(text().includes("You are connected through the relay, so this connection ends."), text());
+});

@@ -576,6 +576,11 @@ export class FakeHost {
         else this.remote = { ...this.remote, account: { ...this.remote.account!, desktops: this.desktops.length } };
         return { left: d.self };
       }
+      case "remote.deleteAccount":
+        if (p.confirm !== "delete") throw new HostError("invalid", "Type delete to confirm.");
+        if (this.remote.account?.subscribed) throw new HostError("conflict", "This account has a subscription, and deleting the account does not cancel it.");
+        this.remote = { ...this.remote, enabled: false, connected: false, account: undefined };
+        return { desktops: this.desktops.splice(0).length };
       case "remote.joinCode":
         return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
       case "host.updateStatus":

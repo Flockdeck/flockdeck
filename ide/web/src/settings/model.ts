@@ -1,6 +1,6 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
-import type { Desktop, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+import type { Desktop, RelayAccount, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 import { plural, sentence, versionName } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -144,6 +144,20 @@ export function accountRows(s: RemoteState): [string, string][] {
     ["Account", a.email || "No email address"],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
     ["Linked", plural(a.desktops, "computer")],
+  ];
+}
+
+/** What the person types to delete the account. The host checks it too. */
+export const confirmDelete = "delete";
+
+/** What deleting the relay account removes, for its confirmation. */
+export function deleteAccountText(a: RelayAccount, machine: string, local: boolean): string[] {
+  const whose = a.email ? `The relay account for ${a.email}` : "The relay account";
+  return [
+    `${whose} is deleted, with its ${plural(a.desktops, "computer")}, ${machine} included.`,
+    "Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. Paired devices are kept.",
+    ...(local ? [] : [`You are connected through the relay, so this connection ends. Only someone at ${machine} can turn remote access on again.`]),
+    "This cannot be undone.",
   ];
 }
 
