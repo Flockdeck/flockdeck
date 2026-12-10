@@ -140,7 +140,7 @@ func TestSignWritesWhatTheUpdaterAccepts(t *testing.T) {
 		}
 		return b
 	}
-	if err := selfupdate.Verify(pub, read("checksums.txt"), read("checksums.txt.sig")); err != nil {
+	if err := selfupdate.VerifyAny([]ed25519.PublicKey{pub}, read("checksums.txt"), read("checksums.txt.sig")); err != nil {
 		t.Errorf("checksums.txt.sig: %v", err)
 	}
 	m, err := selfupdate.CheckManifest([]ed25519.PublicKey{pub}, read("manifest.json"), read("manifest.json.sig"))
@@ -236,7 +236,7 @@ func TestSignTakesTheKeyAsTerraformWritesIt(t *testing.T) {
 	}
 	sums, _ := os.ReadFile(filepath.Join(out, "checksums.txt"))
 	sig, _ := os.ReadFile(filepath.Join(out, "checksums.txt.sig"))
-	if err := selfupdate.Verify(pub, sums, sig); err != nil {
+	if err := selfupdate.VerifyAny([]ed25519.PublicKey{pub}, sums, sig); err != nil {
 		t.Errorf("checksums.txt.sig is not Terraform's key's signature: %v", err)
 	}
 }

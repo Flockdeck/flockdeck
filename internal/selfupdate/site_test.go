@@ -285,9 +285,6 @@ func TestLatestFromSiteAndStageUseTheSignedSite(t *testing.T) {
 	if rel.Version != "v9.9.9" || rel.Notes != "what changed" || rel.URL != r.manifest.NotesURL {
 		t.Errorf("LatestFromSite = %s %q %s; want the release its manifest describes", rel.Version, rel.Notes, rel.URL)
 	}
-	if got := rel.DownloadSize(); got != int64(len(r.archive)) {
-		t.Errorf("DownloadSize = %d, want the size the manifest gives, %d", got, len(r.archive))
-	}
 	for _, path := range []string{"/latest.json", "/v9.9.9/manifest.json", "/v9.9.9/manifest.json.sig"} {
 		if !r.dl.asked(path) {
 			t.Errorf("%s was not read from the site", path)
@@ -786,15 +783,15 @@ func TestSignAndVerify(t *testing.T) {
 	if strings.Count(string(sig), "\n") != 1 || !strings.HasSuffix(string(sig), "\n") {
 		t.Errorf("a .sig is %q, want one line", sig)
 	}
-	if err := Verify(pub, data, sig); err != nil {
+	if err := VerifyAny([]ed25519.PublicKey{pub}, data, sig); err != nil {
 		t.Errorf("Verify of a good signature: %v", err)
 	}
 	otherPub, _, _ := ed25519.GenerateKey(nil)
 	for name, check := range map[string]error{
-		"another key":   Verify(otherPub, data, sig),
-		"changed bytes": Verify(pub, append([]byte("x"), data...), sig),
-		"no signature":  Verify(pub, data, nil),
-		"no key":        Verify(nil, data, sig),
+		"another key":   VerifyAny([]ed25519.PublicKey{otherPub}, data, sig),
+		"changed bytes": VerifyAny([]ed25519.PublicKey{pub}, append([]byte("x"), data...), sig),
+		"no signature":  VerifyAny([]ed25519.PublicKey{pub}, data, nil),
+		"no key":        VerifyAny(nil, data, sig),
 	} {
 		if check == nil {
 			t.Errorf("%s: Verify passed", name)
@@ -906,9 +903,6 @@ func TestStageTakesThePlatformsArchiveNotAPackageBesideIt(t *testing.T) {
 	rel, err := LatestFromSite(context.Background())
 	if err != nil {
 		t.Fatalf("LatestFromSite: %v", err)
-	}
-	if got := rel.DownloadSize(); got != int64(len(r.archive)) {
-		t.Errorf("DownloadSize = %d, want the archive's %d", got, len(r.archive))
 	}
 	p, err := Stage(context.Background(), rel, t.TempDir())
 	if err != nil {
