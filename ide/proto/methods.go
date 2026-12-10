@@ -38,6 +38,11 @@ var Methods = []Method{
 	owner("files.replacePreview", ReplacePreviewParams{}, ReplacePreview{}),
 	owner("files.replace", ReplaceParams{}, ReplaceResult{}),
 
+	watch("history.list", PathParams{}, HistoryList{}),
+	watch("history.folder", PathParams{}, HistoryFolder{}),
+	watch("history.read", HistoryParams{}, ReadResult{}),
+	owner("history.restore", HistoryParams{}, Empty{}),
+
 	owner("term.open", TermOpenParams{}, Terminal{}),
 	watch("term.list", ProjectParams{}, TermList{}),
 	watch("term.attach", IDParams{}, TermAttachResult{}),
@@ -199,4 +204,5 @@ var Enums = []any{
 	[]DiffSide{SideNew, SideOld},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
+	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
 }

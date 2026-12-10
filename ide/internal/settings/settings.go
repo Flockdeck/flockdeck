@@ -38,6 +38,7 @@ func Defaults() proto.Settings {
 		UpdateCheck: true,
 		Shortcuts:   map[string]string{},
 		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
+		History:     proto.HistorySettings{KeepDays: 30, MaxMB: 256},
 		Editor:      proto.EditorSettings{FoldGutter: true},
 	}
 }
@@ -60,6 +61,9 @@ func valid(s proto.Settings) proto.Settings {
 	}
 	if checkTerminal(s.Terminal) != nil {
 		s.Terminal = d.Terminal
+	}
+	if checkHistory(s.History) != nil {
+		s.History = d.History
 	}
 	return s
 }
@@ -90,6 +94,16 @@ func checkTerminal(t proto.TerminalSettings) error {
 	}
 	if !slices.Contains([]string{"block", "bar", "underline"}, t.Cursor) {
 		return api.Errorf(proto.CodeInvalid, "the cursor is block, bar or underline")
+	}
+	return nil
+}
+
+func checkHistory(h proto.HistorySettings) error {
+	if h.KeepDays < 1 || h.KeepDays > 365 {
+		return api.Errorf(proto.CodeInvalid, "local history keeps 1 to 365 days")
+	}
+	if h.MaxMB < 16 || h.MaxMB > 4096 {
+		return api.Errorf(proto.CodeInvalid, "local history holds 16 to 4096 MB")
 	}
 	return nil
 }
@@ -147,6 +161,12 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 	}
 	if p.UpdateCheck != nil {
 		v.UpdateCheck = *p.UpdateCheck
+	}
+	if p.History != nil {
+		if err := checkHistory(*p.History); err != nil {
+			return v, err
+		}
+		v.History = *p.History
 	}
 	return v, s.config.SetValue(key, v)
 }

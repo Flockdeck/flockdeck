@@ -98,6 +98,7 @@ func TestRoles(t *testing.T) {
 func TestMethodTable(t *testing.T) {
 	watch := map[string]bool{
 		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.search": true, "files.names": true,
+		"history.list": true, "history.folder": true, "history.read": true,
 		"term.attach": true, "term.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
 		"checks.get": true, "lsp.status": true, "checks.output": true, "team.tree": true, "usage.get": true, "devices.list": true,
 		"push.status": true, "push.subscribe": true, "push.unsubscribe": true, "push.set": true, "push.test": true,

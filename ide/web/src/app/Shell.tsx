@@ -15,6 +15,7 @@ import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
 import { useStore } from "./store.ts";
 import { ChangesTool, DiffTab } from "../changes/Changes.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
+import { FileHistory, FolderHistory } from "../history/HistoryTab.tsx";
 import { FileTree } from "../files/Tree.tsx";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
@@ -248,6 +249,10 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: baseOf(tab.path) + " diff" };
     case "compare":
       return { title: baseOf(tab.path) + " compare" };
+    case "history":
+      return { title: baseOf(tab.path) + " history" };
+    case "folderHistory":
+      return { title: (tab.path ? baseOf(tab.path) : "Project") + " history" };
     case "session": {
       const s = app.state.sessions?.find((x) => x.id === tab.sessionId);
       return { title: s?.name ?? "Session", waiting: s?.state === "waiting" };
@@ -298,6 +303,7 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
       run: () => app.split(id),
       disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
+    ...(tab.kind === "file" ? [{ label: "Local history", run: () => app.open({ kind: "history", path: tab.path, checkout: tab.checkout }), separated: true }] : []),
     ...(s ? sessionMenu(app, s) : []),
   ];
 }
@@ -339,6 +345,10 @@ function TabBody({ tab }: { tab: Tab }) {
       return <DiffTab key={tabId(tab)} tab={tab} />;
     case "compare":
       return <CompareTab tab={tab} />;
+    case "history":
+      return <FileHistory key={tabId(tab)} tab={tab} />;
+    case "folderHistory":
+      return <FolderHistory key={tabId(tab)} tab={tab} />;
     case "conflict":
       return <ConflictTab key={tabId(tab)} tab={tab} />;
     case "session":

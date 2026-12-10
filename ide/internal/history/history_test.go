@@ -1,0 +1,312 @@
+package history
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/testiso"
+)
+
+func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+
+const dir = "/work/orchard"
+
+var (
+	you     = proto.HistoryAuthor{Kind: proto.AuthorYou}
+	session = proto.HistoryAuthor{Kind: proto.AuthorSession, Name: "Prunes"}
+	nobody  = proto.HistoryAuthor{}
+)
+
+type fixture struct {
+	*Book
+	src   *FakeSource
+	store *DiskStore
+	now   time.Time
+	lim   Limits
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	store, err := OpenDisk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{src: NewFakeSource(), store: store, now: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC), lim: Limits{Age: 30 * 24 * time.Hour, Bytes: 1 << 30}}
+	f.Book = f.reopen(t)
+	return f
+}
+
+func (f *fixture) reopen(t *testing.T) *Book {
+	t.Helper()
+	b, err := Open(Options{Store: f.store, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func (f *fixture) save(rel, text string, by proto.HistoryAuthor) {
+	f.src.Put(dir, rel, []byte(text))
+	f.Record(dir, rel, by)
+	f.now = f.now.Add(time.Minute)
+}
+
+func texts(t *testing.T, f *fixture, rel string) []string {
+	t.Helper()
+	var out []string
+	for _, e := range f.File(dir, rel) {
+		_, data, err := f.Content(dir, rel, e.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, string(data))
+	}
+	return out
+}
+
+func blobs(t *testing.T, s *DiskStore) int {
+	t.Helper()
+	n := 0
+	filepath.WalkDir(filepath.Join(s.dir, "blobs"), func(_ string, d os.DirEntry, _ error) error {
+		if d != nil && !d.IsDir() {
+			n++
+		}
+		return nil
+	})
+	return n
+}
+
+func TestVersionsAreKeptNewestFirstAndSameContentOnce(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "one", you)
+	f.save("a.go", "one", you) // no change: no new version
+	f.save("a.go", "two", session)
+	f.save("b.go", "two", you) // another file, the same content
+	if got := texts(t, f, "a.go"); !slices.Equal(got, []string{"two", "one"}) {
+		t.Fatalf("a.go has %q", got)
+	}
+	if e := f.File(dir, "a.go")[0]; e.By != session || e.Size != 3 {
+		t.Errorf("newest is %+v", e)
+	}
+	if n := blobs(t, f.store); n != 2 {
+		t.Errorf("%d contents stored for two distinct ones", n)
+	}
+	// What was kept is there after a restart.
+	if got := len(f.reopen(t).File(dir, "a.go")); got != 2 {
+		t.Errorf("%d versions after reopening", got)
+	}
+}
+
+func TestOnlyTextFilesOutsideGitAndNotIgnoredAreKept(t *testing.T) {
+	f := newFixture(t)
+	f.src.Ignore["build/out.js"] = true
+	for rel, data := range map[string][]byte{
+		".git/config":  []byte("[core]"),
+		"sub/.GIT/x":   []byte("x"),
+		"build/out.js": []byte("ignored"),
+		"logo.png":     {0x89, 'P', 'N', 'G', 0, 0},
+		"big.txt":      bytes.Repeat([]byte("a"), MaxSize+1),
+	} {
+		f.src.Put(dir, rel, data)
+		f.Record(dir, rel, you)
+		if n := len(f.File(dir, rel)); n != 0 {
+			t.Errorf("%s has %d versions", rel, n)
+		}
+	}
+}
+
+// A session's edit can reach the watcher before the session's own report.
+func TestAWriterClaimsAVersionJustSeenWithNone(t *testing.T) {
+	f := newFixture(t)
+	f.src.Put(dir, "a.go", []byte("edited"))
+	f.Changed(dir, []string{"a.go"})
+	f.now = f.now.Add(2 * time.Second)
+	f.Record(dir, "a.go", session)
+	if got := f.File(dir, "a.go"); len(got) != 1 || got[0].By != session {
+		t.Fatalf("got %+v", got)
+	}
+	if got := f.reopen(t).File(dir, "a.go"); got[0].By != session {
+		t.Errorf("the claim was not kept: %+v", got[0])
+	}
+	// Long after, the same content is not claimed.
+	f.src.Put(dir, "b.go", []byte("x"))
+	f.Changed(dir, []string{"b.go"})
+	f.now = f.now.Add(time.Minute)
+	f.Record(dir, "b.go", session)
+	if got := f.File(dir, "b.go"); got[0].By != nobody {
+		t.Errorf("claimed late: %+v", got[0])
+	}
+}
+
+func TestChangesWhileGitRunsAreGits(t *testing.T) {
+	f := newFixture(t)
+	f.src.Put(dir, "a.go", []byte("mine, not committed"))
+	done := f.Git(dir, []string{"a.go"})
+	// What git is about to replace is kept first.
+	if got := f.File(dir, "a.go"); len(got) != 1 || got[0].By != nobody {
+		t.Fatalf("before git: %+v", got)
+	}
+	f.src.Put(dir, "a.go", []byte("as committed"))
+	f.Changed(dir, []string{"a.go"})
+	f.save("c.go", "kept before", you)
+	f.src.Put(dir, "c.go", []byte("pulled, in a folder not watched"))
+	done()
+	f.now = f.now.Add(time.Second)
+	f.src.Put(dir, "b.go", []byte("merged in"))
+	f.Changed(dir, []string{"b.go"})
+	f.now = f.now.Add(time.Minute)
+	f.src.Put(dir, "b.go", []byte("by hand"))
+	f.Changed(dir, []string{"b.go"})
+	git := proto.HistoryAuthor{Kind: proto.AuthorGit}
+	if got := f.File(dir, "a.go")[0].By; got != git {
+		t.Errorf("a.go during git: %+v", got)
+	}
+	if got := f.File(dir, "c.go"); len(got) != 2 || got[0].By != git {
+		t.Errorf("c.go: %+v", got)
+	}
+	if got := f.File(dir, "b.go"); got[1].By != git || got[0].By != nobody {
+		t.Errorf("b.go: %+v", got)
+	}
+}
+
+func TestARestoreKeepsTheFileFirstSoItCanBeUndone(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	first := f.File(dir, "a.go")[0].ID
+	f.src.Put(dir, "a.go", []byte("changed outside")) // not seen yet
+	if err := f.Restore(dir, "a.go", first); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(f.src.Get(dir, "a.go")); got != "first" {
+		t.Fatalf("file holds %q", got)
+	}
+	got := f.File(dir, "a.go")
+	if len(got) != 3 || !got[0].Restored || got[0].By != you || got[1].Restored {
+		t.Fatalf("versions %+v", got)
+	}
+	// Undo: restore what was there before.
+	if err := f.Restore(dir, "a.go", got[1].ID); err != nil || string(f.src.Get(dir, "a.go")) != "changed outside" {
+		t.Fatalf("undo gave %q, %v", f.src.Get(dir, "a.go"), err)
+	}
+	// A deleted file comes back.
+	f.src.Put(dir, "a.go", nil)
+	if err := f.Restore(dir, "a.go", first); err != nil || string(f.src.Get(dir, "a.go")) != "first" {
+		t.Fatalf("deleted file: %q, %v", f.src.Get(dir, "a.go"), err)
+	}
+	// A file that cannot be kept first is not replaced.
+	f.src.Put(dir, "a.go", []byte{0, 1, 2})
+	if err := f.Restore(dir, "a.go", first); err != ErrNotKept || f.src.Get(dir, "a.go")[0] != 0 {
+		t.Errorf("binary file: %v", err)
+	}
+	if err := f.Restore(dir, "a.go", "999"); err != ErrNotFound {
+		t.Errorf("unknown version: %v", err)
+	}
+}
+
+func TestPruningDropsOldVersionsThenTheOldestPastTheSizeLimit(t *testing.T) {
+	f := newFixture(t)
+	f.save("old.go", "from last month", you)
+	f.now = f.now.Add(40 * 24 * time.Hour)
+	f.save("d.go", "dddd", you)
+	f.save("c.go", "aaaa", you)
+	f.save("b.go", "bbbb", you)
+	f.save("a.go", "aaaa", you) // the same content as c.go's counts once
+	f.lim.Bytes = 8
+	if err := f.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.File(dir, "old.go")); n != 0 {
+		t.Error("a version older than the age limit was kept")
+	}
+	if n := len(f.File(dir, "d.go")); n != 0 {
+		t.Error("the oldest version past the size limit was kept")
+	}
+	for _, rel := range []string{"a.go", "b.go", "c.go"} {
+		if n := len(f.File(dir, rel)); n != 1 {
+			t.Errorf("%s keeps %d versions", rel, n)
+		}
+	}
+	if n := blobs(t, f.store); n != 2 {
+		t.Errorf("%d contents left for two distinct ones", n)
+	}
+	if got := len(f.reopen(t).Folder(dir, "")); got != 3 {
+		t.Errorf("%d files after reopening", got)
+	}
+}
+
+func TestAFolderListsItsFilesDeletedOnesIncluded(t *testing.T) {
+	f := newFixture(t)
+	f.save("src/a.go", "a", you)
+	f.save("src/deep/b.go", "b", you)
+	f.save("src/deep/b.go", "b2", you)
+	f.save("srcx/c.go", "c", you)
+	f.src.Put(dir, "src/deep/b.go", nil)
+	got := f.Folder(dir, "src")
+	if len(got) != 2 || got[0].Latest.Path != "src/deep/b.go" || got[0].Count != 2 || got[0].Exists || !got[1].Exists {
+		t.Fatalf("got %+v", got)
+	}
+	if n := len(f.Folder(dir, "")); n != 3 {
+		t.Errorf("the checkout lists %d files", n)
+	}
+}
+
+// Checkouts asks git which files it ignores, and reads no file too large to
+// keep.
+func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "-C", repo, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	write := func(rel string, data []byte) {
+		p := filepath.Join(repo, filepath.FromSlash(rel))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".gitignore", []byte("dist/\n*.log\n"))
+	write("dist/app.js", []byte("x"))
+	write("run.log", []byte("x"))
+	write("main.go", []byte("package main"))
+	write("big.txt", bytes.Repeat([]byte("a"), MaxSize+1))
+	// More paths than fit one command line: the ignored ones are at the end.
+	var many []string
+	for i := range 2000 {
+		many = append(many, fmt.Sprintf("src/a-long-folder-name/file-%d.go", i))
+	}
+	many = append(many, "dist/app.js", "run.log", "main.go", "with space.go")
+	got := Checkouts{}.Ignored(repo, many)
+	if !got["dist/app.js"] || !got["run.log"] || got["main.go"] || len(got) != 2 {
+		t.Errorf("ignored: %v", got)
+	}
+	if _, err := (Checkouts{}).Read(repo, ".git/config"); err != ErrNotKept {
+		t.Errorf("read git's own file: %v", err)
+	}
+	if _, err := (Checkouts{}).Read(repo, "big.txt"); err != ErrNotKept {
+		t.Errorf("read a file over the limit: %v", err)
+	}
+	if b, err := (Checkouts{}).Read(repo, "main.go"); err != nil || !strings.HasPrefix(string(b), "package") {
+		t.Errorf("read %q, %v", b, err)
+	}
+	if (Checkouts{}).Exists(repo, "gone.go") || !(Checkouts{}).Exists(repo, "main.go") {
+		t.Error("Exists is wrong")
+	}
+	// A file restored after its folder was deleted gets the folder back.
+	if err := (Checkouts{}).Write(repo, "gone/deeper/x.go", "", []byte("x")); err != nil || !(Checkouts{}).Exists(repo, "gone/deeper/x.go") {
+		t.Errorf("restoring into a deleted folder: %v", err)
+	}
+	if err := (Checkouts{}).Write(repo, "gone/y.go", "", []byte("y")); err != nil {
+		t.Errorf("restoring beside a folder that is there: %v", err)
+	}
+}

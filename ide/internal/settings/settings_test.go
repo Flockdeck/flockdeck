@@ -53,9 +53,13 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 	bad := "red"
 	small := Defaults().Terminal
 	small.Scrollback = 5
+	forever := proto.HistorySettings{KeepDays: 1000, MaxMB: 256}
+	tiny := proto.HistorySettings{KeepDays: 30, MaxMB: 1}
 	for _, p := range []proto.SettingsPatch{
 		{Accent: &bad},
 		{Terminal: &small},
+		{History: &forever},
+		{History: &tiny},
 		{Shortcuts: &map[string]string{"nothing": "Alt+KeyN"}},
 		{Shortcuts: &map[string]string{"dock": "KeyN"}},
 		{Shortcuts: &map[string]string{"dock": "Alt+KeyN", "files": "Alt+KeyN"}},
@@ -65,20 +69,24 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 		}
 	}
 	got, _ := s.Get()
-	if got.Accent != Defaults().Accent || len(got.Shortcuts) != 0 || got.Terminal != Defaults().Terminal {
+	if got.Accent != Defaults().Accent || len(got.Shortcuts) != 0 || got.Terminal != Defaults().Terminal || got.History != Defaults().History {
 		t.Errorf("changed: %+v", got)
+	}
+	week := proto.HistorySettings{KeepDays: 7, MaxMB: 64}
+	if got, err := s.Set(proto.SettingsPatch{History: &week}); err != nil || got.History != week {
+		t.Errorf("local history limits not set: %+v %v", got.History, err)
 	}
 }
 
 func TestAHandEditedValueGivesWayToTheDefault(t *testing.T) {
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"settings":{"accent":"x","terminal":{"scrollback":2000}}}`), 0o600)
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"settings":{"accent":"x","terminal":{"scrollback":2000},"history":{"keepDays":0,"maxMB":64}}}`), 0o600)
 	s, _ := open(t, dir)
 	got, err := s.Get()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Accent != Defaults().Accent || got.Terminal.Scrollback != 2000 || got.Terminal.FontSize != 12.5 {
+	if got.Accent != Defaults().Accent || got.Terminal.Scrollback != 2000 || got.Terminal.FontSize != 12.5 || got.History != Defaults().History {
 		t.Errorf("got %+v", got)
 	}
 }

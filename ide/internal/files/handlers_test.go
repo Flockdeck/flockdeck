@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -15,7 +19,36 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-// A save and a read over a real socket.
+type historyCall struct {
+	rel string
+	by  proto.HistoryAuthor
+}
+
+type fakeHistory struct {
+	mu      sync.Mutex
+	records []historyCall
+	changed []string
+	read    chan struct{}
+}
+
+func (h *fakeHistory) Record(_, rel string, by proto.HistoryAuthor) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.records = append(h.records, historyCall{rel, by})
+	if len(h.records) == 3 {
+		close(h.read)
+	}
+}
+
+func (h *fakeHistory) Changed(_ string, rels []string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.changed = append(h.changed, rels...)
+}
+
+// A save and a read over a real socket, and what the history is given: the
+// file before and after the save, as it is when opened, and what the watcher
+// sees change.
 func TestSaveAndReadOverTheSocket(t *testing.T) {
 	root := t.TempDir()
 	projects, err := OpenProjects(t.TempDir())
@@ -27,7 +60,8 @@ func TestSaveAndReadOverTheSocket(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := api.New(api.Options{})
-	Register(srv, projects)
+	h := &fakeHistory{read: make(chan struct{})}
+	watcher := Register(srv, projects, h)
 	ts := httptest.NewServer(srv)
 	defer ts.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -102,5 +136,18 @@ func TestSaveAndReadOverTheSocket(t *testing.T) {
 	}
 	if f := next(); f.Type != proto.FrameClose {
 		t.Fatalf("type %d", f.Type)
+	}
+	<-h.read
+	you := proto.HistoryAuthor{Kind: proto.AuthorYou}
+	if want := []historyCall{{"a.txt", proto.HistoryAuthor{}}, {"a.txt", you}, {"a.txt", proto.HistoryAuthor{}}}; !slices.Equal(h.records, want) {
+		t.Errorf("history kept %+v", h.records)
+	}
+	watcher.Watch(path.CheckoutParams, root)
+	if err := os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	watcher.Poll()
+	if !slices.Equal(h.changed, []string{"b.txt"}) {
+		t.Errorf("history saw %v change", h.changed)
 	}
 }

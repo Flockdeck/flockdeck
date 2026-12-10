@@ -1155,3 +1155,46 @@ func TestEndReportsTheExitCode(t *testing.T) {
 		t.Fatalf("exited %+v", exited)
 	}
 }
+
+type kept struct {
+	dir, rel string
+	by       proto.HistoryAuthor
+}
+
+type fakeHistory struct{ got []kept }
+
+func (h *fakeHistory) Record(dir, rel string, by proto.HistoryAuthor) {
+	h.got = append(h.got, kept{dir, rel, by})
+}
+
+// The history keeps a file before an edit tool changes it, with no writer,
+// and after, by the session; other tools and files outside the checkout are
+// not its business.
+func TestEditToolsAreKeptInTheHistory(t *testing.T) {
+	f := newFixture(t)
+	h := &fakeHistory{}
+	f.o.History = h
+	s := f.start(t, proto.SessionStartParams{})
+	inside, _ := json.Marshal(filepath.Join(f.root, "src", "a.go"))
+	outside, _ := json.Marshal(filepath.Join(t.TempDir(), "b.go"))
+	for _, p := range []string{
+		`{"hook_event_name":"UserPromptSubmit","prompt":"Tidy the form"}`,
+		`{"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":` + string(inside) + `}}`,
+		`{"hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":` + string(inside) + `}}`,
+		`{"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":` + string(inside) + `}}`,
+		`{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":` + string(outside) + `}}`,
+	} {
+		e, err := parse([]byte(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Apply(s.ID, s.LaunchID, e)
+	}
+	want := []kept{
+		{f.root, "src/a.go", proto.HistoryAuthor{}},
+		{f.root, "src/a.go", proto.HistoryAuthor{Kind: proto.AuthorSession, Name: "Tidy the form"}},
+	}
+	if !slices.Equal(h.got, want) {
+		t.Errorf("kept %+v", h.got)
+	}
+}
