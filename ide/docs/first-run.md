@@ -91,7 +91,20 @@ It prints the version.
 
 The installer puts both programs in `%LOCALAPPDATA%\Programs\Flockdeck IDE`,
 for you only, and adds Flockdeck to the Start menu, which opens the desktop
-window.
+window. It does not add that folder to your PATH, so a command such as
+`flockdeck serve` or `flockdeck remote` has to be given with its full path:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Flockdeck IDE\flockdeck.exe" version
+```
+
+`install.ps1` (`irm https://flockdeck.ai/install.ps1 | iex`) adds its folder to
+your PATH instead.
+
+To run the installer again, over an installed copy, close the desktop window
+first and quit the host (Settings, Updates, "Stop every session and quit").
+The installer cannot replace a program that is running, and quitting the host
+leaves the window open.
 
 If Windows shows "Windows protected your PC" when you open the installer or
 one of the programs, click More info, then Run anyway.
