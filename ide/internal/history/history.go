@@ -74,6 +74,8 @@ type Source interface {
 	// ModTime is when a file was last written, and false when that cannot be
 	// read.
 	ModTime(dir, rel string) (time.Time, bool)
+	// Moves reads where HEAD moved in dir from since on, newest first.
+	Moves(dir string, since time.Time) ([]RefMove, error)
 }
 
 // Store keeps versions.
@@ -104,6 +106,8 @@ type Options struct {
 	Now    func() time.Time
 	// Limits is asked at each prune, so a change in settings applies.
 	Limits func() Limits
+	// Commits keeps which session made which commit. It may be nil.
+	Commits CommitStore
 }
 
 // Book is the local history of every checkout.
@@ -118,6 +122,10 @@ type Book struct {
 	gitNow  map[string]int               // git commands running in a checkout
 	swept   map[string]map[string]string // checkout folder to Modified's last answer
 	shells  map[string][]shellRun        // checkout folder to sessions' shell commands
+	// made is which session made which commit; reflogSeen is how far each
+	// checkout's reflog has been read.
+	made       map[string]CommitAuthor
+	reflogSeen map[string]time.Time
 }
 
 // ErrNotFound is the answer for a version that is not kept.
@@ -132,7 +140,15 @@ func Open(o Options) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{}}
+	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{},
+		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}}
+	if o.Commits != nil {
+		made, err := o.Commits.Load()
+		if err != nil {
+			return nil, err
+		}
+		b.made = made
+	}
 	for _, e := range all {
 		if n, err := strconv.Atoi(e.ID); err == nil && n >= b.next {
 			b.next = n + 1
@@ -428,6 +444,7 @@ func (b *Book) Prune() error {
 func (b *Book) prune() error {
 	b.added = 0
 	l := b.o.Limits()
+	b.pruneCommitsLocked(l.Age)
 	cut := b.o.Now().Add(-l.Age)
 	keep := slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) })
 	// Newest first, the sizes of distinct contents are added up; from the

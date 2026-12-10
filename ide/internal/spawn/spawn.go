@@ -63,6 +63,9 @@ type record struct {
 	Name     string `json:"name"`
 	Checkout string `json:"checkout"`
 	Base     string `json:"base"` // the commit it started from
+	// Own says the helper has a worktree of its own, so every commit made
+	// there since Base is its.
+	Own bool `json:"own,omitempty"`
 	// Dirty is what was already changed in a shared folder when the helper
 	// started: path to a hash of its content, empty for a deleted file.
 	Dirty map[string]string `json:"dirty,omitempty"`
@@ -89,6 +92,7 @@ type Team struct {
 	log       *log.Logger
 	sessions  Sessions
 	checkout  Checkout
+	made      func(ids []string, session string)
 
 	mu       sync.Mutex
 	children map[string]*child
@@ -109,6 +113,9 @@ type Options struct {
 	Log       *log.Logger
 	// Checkout reads what helpers changed. Nil means Git.
 	Checkout Checkout
+	// Made is told the commits a helper with a worktree of its own made, with
+	// its name. It may be nil.
+	Made func(ids []string, session string)
 }
 
 // Open reads the stored results.
@@ -124,7 +131,7 @@ func Open(o Options) (*Team, error) {
 	}
 	t := &Team{
 		dir: filepath.Join(o.StateDir, "results"), roles: o.Roles, project: o.Project,
-		broadcast: o.Broadcast, log: o.Log, checkout: o.Checkout, children: map[string]*child{}, starting: map[string]int{},
+		broadcast: o.Broadcast, log: o.Log, checkout: o.Checkout, made: o.Made, children: map[string]*child{}, starting: map[string]int{},
 		moved: make(chan struct{}), now: time.Now, askFor: askFor,
 	}
 	if err := os.MkdirAll(t.dir, 0o700); err != nil {
@@ -280,16 +287,25 @@ func (t *Team) finished(c *child, finish int, final, checkout, base string, dirt
 		before, ok := dirty[name]
 		return ok && t.checkout.Hash(checkout, name) == before
 	})
+	var made []string
+	if c.Own && base != "" && t.made != nil {
+		made = t.checkout.Made(checkout, base)
+	}
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if c.finish != finish {
+		t.mu.Unlock()
 		return
 	}
 	c.FinalMessage, c.ReadByParent = final, false
 	c.FinishedAt = t.now().UTC().Format(time.RFC3339)
 	c.Branch, c.Commits, c.Files = branch, commits, files
+	name := c.Name
 	t.save(c)
 	t.changed()
+	t.mu.Unlock()
+	if len(made) > 0 {
+		t.made(made, name)
+	}
 }
 
 // SpawnArgs are the arguments of the spawn tool.
@@ -367,7 +383,7 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	c := &child{
 		record: record{
 			Result:   proto.Result{SessionID: s.ID, Commits: []string{}, Files: []string{}},
-			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: base, Dirty: dirty,
+			ParentID: parent.ID, Name: s.Name, Checkout: s.Checkout, Base: base, Dirty: dirty, Own: a.Worktree != "",
 		},
 		state: s.State, lastEvent: t.now(),
 	}

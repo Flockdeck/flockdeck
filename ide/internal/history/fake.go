@@ -17,12 +17,13 @@ type FakeSource struct {
 	Ignore  map[string]bool      // rel
 	Head    map[string][]byte    // the commit's files, dir + "|" + rel
 	Times   map[string]time.Time // when files were written, dir + "|" + rel
+	Reflog  map[string][]RefMove // dir to HEAD's moves, newest first
 	Refused error                // what Write answers, if set
 }
 
 // NewFakeSource returns an empty FakeSource.
 func NewFakeSource() *FakeSource {
-	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}, Head: map[string][]byte{}, Times: map[string]time.Time{}}
+	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}, Head: map[string][]byte{}, Times: map[string]time.Time{}, Reflog: map[string][]RefMove{}}
 }
 
 func key(dir, rel string) string { return dir + "|" + rel }
@@ -120,6 +121,18 @@ func (f *FakeSource) ModTime(dir, rel string) (time.Time, bool) {
 	defer f.mu.Unlock()
 	at, ok := f.Times[key(dir, rel)]
 	return at, ok
+}
+
+func (f *FakeSource) Moves(dir string, since time.Time) ([]RefMove, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []RefMove
+	for _, m := range f.Reflog[dir] {
+		if !m.Moved.Before(since) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }
 
 func (f *FakeSource) Version(data []byte) string {

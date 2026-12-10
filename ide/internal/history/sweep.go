@@ -26,6 +26,7 @@ func (b *Book) Sweep(dir string) {
 	if busy {
 		return
 	}
+	b.sweepCommits(dir)
 	now, err := b.o.Source.Modified(dir)
 	if err != nil {
 		return
@@ -70,6 +71,7 @@ func (b *Book) SweepEach(ctx context.Context, dirs func() []string) {
 		for dir := range b.swept {
 			if !slices.Contains(open, dir) {
 				delete(b.swept, dir)
+				delete(b.reflogSeen, dir)
 			}
 		}
 		b.mu.Unlock()

@@ -93,6 +93,8 @@ func newTeam(t *testing.T, dir string, unasked bool) (*Team, *fakeSessions) {
 type fakeCheckout struct {
 	mu      sync.Mutex
 	changed map[string]string
+	made    []string // commit ids since the base
+	head    string
 }
 
 func (c *fakeCheckout) set(changed map[string]string) {
@@ -101,12 +103,22 @@ func (c *fakeCheckout) set(changed map[string]string) {
 	c.changed = changed
 }
 
-func (c *fakeCheckout) Head(context.Context, string) string { return "" }
+func (c *fakeCheckout) Head(context.Context, string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.head
+}
 
 func (c *fakeCheckout) Changes(string, string) (string, []string, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return "", []string{}, slices.Sorted(maps.Keys(c.changed))
+}
+
+func (c *fakeCheckout) Made(string, string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.made
 }
 
 func (c *fakeCheckout) Hash(_, name string) string {
@@ -516,6 +528,39 @@ func TestGitListsNamesOutsideASCIIAsTheyAre(t *testing.T) {
 	for _, name := range files {
 		if g.Hash(root, name) == "" {
 			t.Errorf("%q could not be hashed", name)
+		}
+	}
+}
+
+// The commits of a helper with a worktree of its own are its, and are passed
+// on with its name; a helper sharing its parent's folder passes none on, as
+// the parent may have made them.
+func TestAHelpersOwnCommitsArePassedOn(t *testing.T) {
+	for _, own := range []bool{true, false} {
+		team, _ := newTeam(t, t.TempDir(), true)
+		checkout := team.checkout.(*fakeCheckout)
+		checkout.head, checkout.made = "base", []string{"c2", "c1"}
+		var got []string
+		team.made = func(ids []string, session string) {
+			for _, id := range ids {
+				got = append(got, session+" "+id)
+			}
+		}
+		args := SpawnArgs{Task: "a"}
+		if own {
+			args.Worktree = "helper-branch"
+		}
+		id, err := team.Spawn(context.Background(), lead, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		finish(team, id, "done")
+		want := []string(nil)
+		if own {
+			want = []string{"helper c2", "helper c1"}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("own worktree %v: passed on %v, want %v", own, got, want)
 		}
 	}
 }

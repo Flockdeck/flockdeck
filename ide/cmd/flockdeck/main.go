@@ -234,7 +234,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger})
+	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy})
 	if err != nil {
 		return fail(err)
 	}
@@ -394,6 +394,7 @@ func openHistory(dir string, prefs *settings.Store) (*history.Book, error) {
 	}
 	return history.Open(history.Options{
 		Store: store, Source: history.Checkouts{}, Now: time.Now,
+		Commits: history.CommitsFile(filepath.Join(dir, "history", "commits.json")),
 		Limits: func() history.Limits {
 			s, err := prefs.Get()
 			if err != nil {

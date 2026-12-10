@@ -8,8 +8,9 @@ import { baseOf } from "../files/ops.ts";
 /** A commit id as people read it. */
 export const shortId = (id: string) => id.slice(0, 8);
 
-/** A commit's author and date on one line. */
-export const byline = (c: CommitInfo) => `${c.author}, ${whenText(c.date)}`;
+/** A commit's author, the session that made it when that is known, and its
+ * date, on one line. */
+export const byline = (c: CommitInfo) => `${c.author}${c.session ? ` by ${c.session}` : ""}, ${whenText(c.date)}`;
 
 /** A date, with the year when it is not this year's. */
 export function whenText(iso: string, now = new Date()): string {

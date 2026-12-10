@@ -177,5 +177,38 @@ func (Checkouts) ModTime(dir, rel string) (time.Time, bool) {
 	return fi.ModTime(), true
 }
 
+// maxMoves is the most reflog entries read in one look.
+const maxMoves = 200
+
+// Moves reads HEAD's reflog in dir, newest first, as far back as since.
+func (Checkouts) Moves(dir string, since time.Time) ([]RefMove, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := gitx.ReadOnly(ctx, dir, "reflog", "show", "--date=unix", "--format=%H%x09%gd%x09%ct", "-n", strconv.Itoa(maxMoves), "HEAD", "--")
+	if err != nil {
+		return nil, err
+	}
+	var moves []RefMove
+	for line := range strings.SplitSeq(out, "\n") {
+		// "<id>\tHEAD@{<moved>}\t<committed>"
+		f := strings.Split(strings.TrimSpace(line), "\t")
+		if len(f) != 3 {
+			continue
+		}
+		_, at, _ := strings.Cut(f[1], "@{")
+		moved, err1 := strconv.ParseInt(strings.TrimSuffix(at, "}"), 10, 64)
+		committed, err2 := strconv.ParseInt(f[2], 10, 64)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		m := RefMove{Commit: f[0], Moved: time.Unix(moved, 0), Committed: time.Unix(committed, 0)}
+		if m.Moved.Before(since) {
+			break
+		}
+		moves = append(moves, m)
+	}
+	return moves, nil
+}
+
 // Version is the editor's version of contents.
 func (Checkouts) Version(data []byte) string { return files.Version(data) }

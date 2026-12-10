@@ -57,6 +57,10 @@ Local history:
 - "Local history" in a file's tab menu or the file tree's menu lists the
   file's versions, each with when it was written and by whom: you, a
   session by name, or git. Choosing one shows it beside the file as it is now.
+- The git log and a commit's view show which session made a commit, as
+  "by" and its name after the author, when the host saw one session's Bash
+  command make it or a helper with its own worktree finish with it. These
+  are kept as long as local history keeps versions.
 - "Restore this version" puts a version back. The file as it was is kept
   first, so a restore can be undone the same way. A device that can only
   watch sees the history but cannot restore.

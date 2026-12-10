@@ -395,6 +395,9 @@ type CommitInfo struct {
 	Email   string   `json:"email"`
 	Date    string   `json:"date"`
 	Subject string   `json:"subject"`
+	// Session names the session that made the commit, when the host saw
+	// it do so.
+	Session string `json:"session,omitempty"`
 }
 
 // LogResult is one page of a log. Next is empty on the last page.

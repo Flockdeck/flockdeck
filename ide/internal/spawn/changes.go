@@ -26,6 +26,8 @@ type Checkout interface {
 	// Hash is a hash of a file in dir named as Changes names it, or "" when it
 	// cannot be read.
 	Hash(dir, name string) string
+	// Made is the ids of the commits since base, at most 200.
+	Made(dir, base string) []string
 }
 
 // Git reads checkouts with git.
@@ -85,6 +87,17 @@ func (t *Team) dirtyAt(dir, base string) map[string]string {
 		dirty[name] = t.checkout.Hash(dir, name)
 	}
 	return dirty
+}
+
+// Made runs git rev-list base..HEAD.
+func (Git) Made(dir, base string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := gitx.ReadOnly(ctx, dir, "rev-list", "--max-count=200", base+"..HEAD", "--")
+	if err != nil {
+		return nil
+	}
+	return strings.Fields(out)
 }
 
 // Hash is a SHA-256 of the file's content.
