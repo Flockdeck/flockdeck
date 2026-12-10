@@ -77,9 +77,32 @@ func cleanChange(p string) (string, error) {
 // guardGit refuses a change whose path reaches git's own files through a link
 // to a folder: every component is resolved before the names are looked at. With
 // last false the final component is not followed, as for what removes or moves a
-// link itself. It returns the path with the links resolved.
-func guardGit(root *os.Root, c string, last bool) (string, error) {
-	return follow(root, c, last, true)
+// link itself. It returns the path with the links resolved, after refusing
+// that path too if it is in the state directory of the checkout at dir.
+func guardGit(root *os.Root, dir, c string, last bool) (string, error) {
+	at, err := follow(root, c, last, true)
+	if err != nil {
+		return "", err
+	}
+	return at, refuse(dir, at)
+}
+
+// reach resolves c for reading. What a link leads to is checked as well as its
+// name: the state directory is refused, and so is git's own folder when a link
+// leads into it, as os.Root did before links were resolved here. git's folder
+// named as itself is left to the callers' own rules.
+func reach(root *os.Root, dir, c string) (string, error) {
+	at, err := follow(root, c, true, false)
+	if err != nil {
+		return "", err
+	}
+	if err := refuse(dir, at); err != nil {
+		return "", err
+	}
+	if at != c && InGit(dir, filepath.ToSlash(at)) {
+		return "", api.Errorf(proto.CodeInvalid, "that link leads into git's own folder")
+	}
+	return at, nil
 }
 
 // follow resolves the links and junctions in c, refusing one that leads outside
@@ -179,7 +202,7 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 	}
 	hidden := newShield(dir)
 	err = within(dir, func(root *os.Root) error {
-		at, err := follow(root, c, true, false)
+		at, err := reach(root, dir, c)
 		if err != nil {
 			return err
 		}
@@ -245,12 +268,12 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 // linksToFolder reports whether the link at name leads to a folder that can be
 // listed: inside the checkout, and not git's own.
 func linksToFolder(root *os.Root, dir, name string) bool {
-	at, err := follow(root, name, true, false)
+	at, err := reach(root, dir, name)
 	if err != nil {
 		return false
 	}
 	fi, err := root.Stat(at)
-	return err == nil && fi.IsDir() && !InGit(dir, filepath.ToSlash(name))
+	return err == nil && fi.IsDir()
 }
 
 func readsAsLink(root *os.Root, name string) bool {
@@ -296,7 +319,7 @@ func Read(dir, p string) ([]byte, string, error) {
 	}
 	var b []byte
 	err = within(dir, func(root *os.Root) error {
-		at, err := follow(root, c, true, false)
+		at, err := reach(root, dir, c)
 		if err != nil {
 			return err
 		}
@@ -320,7 +343,7 @@ func Size(dir, p string) (int64, error) {
 	}
 	var n int64
 	err = within(dir, func(root *os.Root) error {
-		at, err := follow(root, c, true, false)
+		at, err := reach(root, dir, c)
 		if err != nil {
 			return err
 		}
@@ -351,7 +374,7 @@ func Write(dir, p, expected string, data []byte) error {
 	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {
 		// Saving through a link changes the file and leaves the link.
-		target, err := guardGit(root, c, true)
+		target, err := guardGit(root, dir, c, true)
 		if err != nil {
 			return err
 		}
@@ -432,7 +455,7 @@ func Create(dir, p string, kind proto.EntryKind) error {
 	switch kind {
 	case proto.KindDir:
 		return within(dir, func(root *os.Root) error {
-			at, err := guardGit(root, c, false)
+			at, err := guardGit(root, dir, c, false)
 			if err != nil {
 				return err
 			}
@@ -440,7 +463,7 @@ func Create(dir, p string, kind proto.EntryKind) error {
 		})
 	case proto.KindFile:
 		return within(dir, func(root *os.Root) error {
-			at, err := guardGit(root, c, false)
+			at, err := guardGit(root, dir, c, false)
 			if err != nil {
 				return err
 			}
@@ -477,13 +500,16 @@ func Rename(dir, from, to string) error {
 	writes.Lock()
 	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {
-		a, err := guardGit(root, a, false)
+		a, err := guardGit(root, dir, a, false)
 		if err != nil {
 			return err
 		}
-		b, err := guardGit(root, b, false)
+		b, err := guardGit(root, dir, b, false)
 		if err != nil {
 			return err
+		}
+		if holds(filepath.Join(dir, a)) {
+			return errProtected
 		}
 		src, err := root.Lstat(a)
 		if err != nil {
@@ -516,7 +542,7 @@ func Delete(dir, p string) error {
 		return errProtected
 	}
 	return within(dir, func(root *os.Root) error {
-		at, err := guardGit(root, c, false)
+		at, err := guardGit(root, dir, c, false)
 		if err != nil {
 			return err
 		}

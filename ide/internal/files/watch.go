@@ -97,7 +97,7 @@ func snapshot(dir, folder string) (map[string]stamp, bool) {
 		return nil, false
 	}
 	defer root.Close()
-	local, err := follow(root, filepath.FromSlash(path.Join(".", folder)), true, false)
+	local, err := reach(root, dir, filepath.FromSlash(path.Join(".", folder)))
 	if err != nil {
 		return nil, false
 	}

@@ -125,3 +125,48 @@ func TestSizeRefusesTheStateDirectory(t *testing.T) {
 		wantCode(t, err, proto.CodeForbidden)
 	}
 }
+
+// Links are resolved before os.Root is given a path, so what a junction leads
+// to has to be checked as well as its name: one into the state directory and
+// one into .git, for reading, listing, saving and deleting.
+func TestAJunctionLeadsNeitherIntoTheStateDirectoryNorIntoGit(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	put(t, root, "state/host.json", "token")
+	put(t, root, ".git/config", "[core]")
+	put(t, root, ".git/hooks/keep", "k")
+	linkDir(t, state, filepath.Join(root, "s"))
+	linkDir(t, filepath.Join(root, ".git"), filepath.Join(root, "g"))
+	Protect(state)
+	defer Protect(filepath.Join(root, "nothing"))
+
+	for _, p := range []string{"s/host.json", "g/config"} {
+		if data, _, err := Read(root, p); err == nil {
+			t.Errorf("read %s: %s", p, data)
+		}
+		if _, err := Size(root, p); err == nil {
+			t.Errorf("sized %s", p)
+		}
+		if err := Write(root, p, "", []byte("x")); err == nil {
+			t.Errorf("wrote %s", p)
+		}
+		if err := Delete(root, p); err == nil {
+			t.Errorf("deleted %s", p)
+		}
+	}
+	for _, p := range []string{"s", "g", "g/hooks"} {
+		if res, err := Tree(root, p); err == nil {
+			t.Errorf("listed %s: %+v", p, res.Entries)
+		}
+	}
+	if get(t, root, "state/host.json") != "token" || get(t, root, ".git/config") != "[core]" {
+		t.Error("a file behind a junction changed")
+	}
+	// The links themselves may still be removed.
+	if err := Delete(root, "g"); err != nil {
+		t.Errorf("removing the link: %v", err)
+	}
+	if get(t, root, ".git/hooks/keep") != "k" {
+		t.Error("removing the link removed what it led to")
+	}
+}
