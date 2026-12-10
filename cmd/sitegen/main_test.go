@@ -595,9 +595,8 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 
 // Private relays, a relay Flockdeck would run for one paying account, were
 // dropped for Enterprise: a licence for companies to run the relay
-// themselves. The site announces that as coming, for companies, and still
-// lands v0.2.9's Settings link, which goes to #private-relays, on its card.
-// No page announces private relays any more.
+// themselves. The site announces that as coming, for companies. No page
+// announces private relays any more.
 func TestEnterpriseIsAnnouncedForCompanies(t *testing.T) {
 	_, pages := generate(t)
 	page := pages["index.html"]
@@ -613,7 +612,7 @@ func TestEnterpriseIsAnnouncedForCompanies(t *testing.T) {
 	// breaks put back to spaces.
 	card := strings.Join(strings.Fields(page[from:from+end]), " ")
 	for _, want := range []string{
-		`id="private-relays"`, "coming soon", "for companies", "<h3>Enterprise</h3>",
+		"coming soon", "for companies", "<h3>Enterprise</h3>",
 		"a licensed, supported relay you run on your own infrastructure",
 		"with single sign-on", "not yet generally available",
 	} {

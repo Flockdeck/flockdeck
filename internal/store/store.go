@@ -444,22 +444,6 @@ func (k Kept) Sentence() string {
 	return k.What + " could not be read, so it was moved aside rather than saved over; it is kept as " + k.Path
 }
 
-// LegacyDirNotice returns the sentence to tell the user when the state
-// directory an earlier build used, "perch", still sits beside this one, or ""
-// when it does not. Nothing reads or moves that directory any more. It costs
-// one stat, so it is for a caller that asks once, never for Dir.
-func LegacyDirNotice() string {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	old := filepath.Join(base, "perch")
-	if fi, err := os.Stat(old); err != nil || !fi.IsDir() {
-		return ""
-	}
-	return "State from an older version is in " + old + " and is not read any more. Nothing was deleted."
-}
-
 // TakeKept returns the files moved aside since it was last called, and
 // forgets them.
 //

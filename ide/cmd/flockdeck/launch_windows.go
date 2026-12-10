@@ -16,8 +16,7 @@ func openBrowser(url string) error {
 }
 
 // dropOwnConsole closes the console window when this process is the only one
-// using it, which is what a double-clicked shortcut or the old app's relaunch
-// gives. Started from a terminal the console is shared and stays. It can show
+// using it, which is what a double-clicked shortcut gives. Started from a terminal the console is shared and stays. It can show
 // for a moment first, because serve and the commands need a console program.
 func dropOwnConsole() {
 	k := syscall.NewLazyDLL("kernel32.dll")

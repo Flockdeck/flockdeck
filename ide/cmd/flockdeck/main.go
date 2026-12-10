@@ -48,7 +48,6 @@ var version = "dev"
 const usage = `usage: flockdeck [<command>]
 
   (no command)                 open Flockdeck, starting the host if needed
-  -C <dir>                     the same, for old shortcuts; <dir> is ignored
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
   mcp                          give a Claude session the tools to start helpers
@@ -68,10 +67,9 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if launch, bad := launchArgs(args); bad != nil {
-		fmt.Fprintf(stderr, "flockdeck: %v\n%s", bad, usage)
-		return 2
-	} else if launch {
+	// With no command the program starts the host if needed and opens the
+	// window, or the browser.
+	if len(args) == 0 {
 		dropOwnConsole()
 		return realLauncher().launch(ctx, stderr)
 	}

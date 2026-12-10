@@ -37,6 +37,10 @@ Removed, now that Flockdeck no longer keeps older versions working:
   of the latest release, a named release and the release list, the signed
   release and recall lists the site never published, and the Windows console
   twin `flockdeck-chat.exe`.
+- `flockdeck -C <dir>`, kept for the old app's shortcuts, is now an unknown
+  command. `flockdeck` with no command still opens Flockdeck.
+- The site's Enterprise card no longer carries the `#private-relays` anchor
+  that v0.2.9 linked to.
 
 Local history:
 

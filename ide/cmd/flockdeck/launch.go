@@ -17,36 +17,6 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/state"
 )
 
-// With no command the program starts the host if needed and opens the window,
-// or the browser. The old app's shortcuts and relaunch rely on this.
-
-// launchArgs tells whether args ask for the launcher: none, or only -C with a
-// directory (also -C=dir and --C dir). -C <dir> is accepted so old shortcuts
-// still work; the directory is ignored. bad is a usage error for a -C without
-// one.
-func launchArgs(args []string) (launch bool, bad error) {
-	if len(args) == 0 {
-		return true, nil
-	}
-	flag, dir, hasValue := strings.Cut(args[0], "=")
-	if flag != "-C" && flag != "--C" {
-		return false, nil
-	}
-	switch {
-	case hasValue && len(args) == 1:
-	case !hasValue && len(args) == 2:
-		dir = args[1]
-	case !hasValue && len(args) == 1:
-		dir = ""
-	default:
-		return false, nil
-	}
-	if dir == "" {
-		return true, errors.New("-C needs a directory")
-	}
-	return true, nil
-}
-
 // launcher holds what launching touches outside this process, so that tests
 // can stand in for it.
 type launcher struct {
