@@ -60,10 +60,16 @@ func (l *Log) open() error {
 var secrets = []*regexp.Regexp{
 	regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(-----END [^-]*-----|\z)`),
 	regexp.MustCompile(`\b(sk|ghp|gho|github_pat|xox[abp])[-_][A-Za-z0-9_-]{8,}`),
-	regexp.MustCompile(`(?i)\b((token|secret|password|api[-_]?key|authorization|code)["']?\s*[=:]\s*["']?(bearer\s+)?)[^\s"'&,]+`),
+	regexp.MustCompile(`(?i)\b((token|secret|password|api[-_]?key|authorization)["']?\s*[=:]\s*["']?(bearer\s+)?)[^\s"'&,]+`),
 	regexp.MustCompile(`(?i)(#[a-z]+=|\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}`),
 	regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`),
+	// An OAuth or pairing code is long; "exit code: 1" is not one.
+	regexp.MustCompile(`(?i)\b(code["']?\s*[=:]\s*["']?)[A-Za-z0-9._~+/=-]{6,}`),
 }
+
+// keepsName are the patterns whose first group, the name of what is hidden,
+// stays in the text.
+var keepsName = map[int]bool{2: true, 3: true, 5: true}
 
 var long = regexp.MustCompile(`[A-Za-z0-9_+=-]{40,}`)
 
@@ -71,7 +77,7 @@ var long = regexp.MustCompile(`[A-Za-z0-9_+=-]{40,}`)
 func Scrub(s string) string {
 	for i, re := range secrets {
 		with := "[hidden]"
-		if i == 2 || i == 3 {
+		if keepsName[i] {
 			with = "${1}[hidden]"
 		}
 		s = re.ReplaceAllString(s, with)
