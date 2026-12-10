@@ -173,6 +173,11 @@ Files and editor:
   Safari. A menu with every item disabled still closes on Esc.
 - The usage popover gives the focus back to its button when it closes.
 - A worktree folder removed and made again at the same path is still watched.
+- The editor takes more than one caret. Alt+click adds one, Alt+Shift+drag or
+  a middle-button drag selects a column, Alt+J selects the word and then adds
+  each next occurrence, Shift+Alt+J takes the newest one out again, and
+  Ctrl+Alt+Shift+J selects every occurrence. Alt+J is the editor's while it has
+  the focus; elsewhere it still goes to the next session that needs you.
 
 Git, worktrees and checks:
 

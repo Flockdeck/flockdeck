@@ -2,7 +2,7 @@
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
-import { useApp } from "../app/ctx.ts";
+import { isMac, useApp } from "../app/ctx.ts";
 import { useMenu } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
@@ -23,6 +23,8 @@ import { intelligence, offsetIn, posAt, setDiagnostics, symbolAt, type Intellige
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { editorBuffer } from "../files/buffers.ts";
+import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
+import { editorKeys } from "./keys.ts";
 
 export function language(path: string): Extension {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -117,12 +119,14 @@ function create(box: Box): EditorState {
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
+      carets,
       history(),
       indentOnInput(),
       bracketMatching(),
       search({ top: true }),
       indentUnit.of(indentOf(p.text)),
       EditorState.tabSize.of(4),
+      editorKeys({ nextOccurrence, dropOccurrence, allOccurrences }, isMac()),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
       language(p.path),
       intelligence(() => box.current.intelligence),

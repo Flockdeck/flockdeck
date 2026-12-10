@@ -1,6 +1,6 @@
 // Dialogs, the notification and the disconnected dialog.
 import { Fragment } from "preact";
-import { bindingOf, comboLabel, shortcutList, type Bindings } from "../settings/model.ts";
+import { bindingOf, comboLabel, editorKeyList, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
@@ -168,6 +168,9 @@ const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Shift twice", "Files, sessions and actions"],
   ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed), mac), x.label]),
   [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, or start from New session"],
+  ["Alt+click", "Add a caret, in the editor"],
+  ["Alt+Shift+drag", "Select a column, in the editor"],
+  ...editorKeyList.map((k): [string, string] => [comboLabel(k.keys, mac), `${k.label}, in the editor`]),
 ];
 
 export function Dialogs() {
@@ -188,7 +191,7 @@ export function Dialogs() {
       </Button>
       <dl class="facts">
         {shortcuts(settings.shortcuts, isMac()).map(([k, v]) => (
-          <Fragment key={k}>
+          <Fragment key={k + v}>
             <dt>{k}</dt>
             <dd>{v}</dd>
           </Fragment>
