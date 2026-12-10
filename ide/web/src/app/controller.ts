@@ -144,6 +144,9 @@ export class Controller {
   notifier: Notifier = browserNotifier();
   /** Set by the phone companion, which shows a session its own way. */
   onNotificationClick: ((sessionId: string) => void) | undefined;
+  /** Set by the phone companion: the sessions its screen shows, in place of
+   * the desk's tabs, which it does not draw. */
+  showing: (() => string[]) | undefined;
   #storage: Storage;
   #offs: (() => void)[] = [];
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -681,6 +684,7 @@ export class Controller {
 
   /** The sessions whose terminals are on screen. */
   visibleSessions(): string[] {
+    if (this.showing) return this.showing();
     const l = this.state.layout;
     const shown = isSmall(this.state.width) ? [l.groups[l.focused]!] : l.groups;
     return shown.map(activeTab).flatMap((t) => (t?.kind === "session" ? [t.sessionId] : []));
