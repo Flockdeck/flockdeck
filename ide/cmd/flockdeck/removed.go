@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-// removed are the commands of the v0.9 app that this program does not have.
+// removed are the commands of the earlier Flockdeck that this program does not have.
 // Scripts and agent instructions written for that app still run them, and
 // "unknown command" would read as a broken install.
 var removed = map[string]bool{
