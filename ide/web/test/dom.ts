@@ -9,7 +9,7 @@ import { act } from "preact/test-utils";
 export const window = new Window({ url: "http://localhost/" });
 
 const names = [
-  "window", "document", "navigator", "location", "localStorage", "sessionStorage",
+  "window", "document", "navigator", "location", "history", "localStorage", "sessionStorage",
   "Node", "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "SVGElement", "Text", "DocumentFragment",
   "Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "FocusEvent", "InputEvent",
   "MutationObserver", "ResizeObserver", "customElements", "getComputedStyle", "matchMedia",

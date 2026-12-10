@@ -438,7 +438,9 @@ func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
 	if err := os.RemoveAll(tree); err != nil {
 		t.Fatal(err)
 	}
-	w.Poll()
+	for range goneAfter {
+		w.Poll()
+	}
 	if !slices.Equal(got, []string{""}) {
 		t.Errorf("the gone folder was not reported once: %q", got)
 	}
@@ -447,5 +449,32 @@ func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
 	w.mu.Unlock()
 	if n != 0 {
 		t.Error("the gone checkout is still watched")
+	}
+}
+
+// A worktree removed and made again at the same path within a few polls was
+// dropped at the first, and a client still showing it heard nothing more.
+func TestWatchKeepsACheckoutThatComesBack(t *testing.T) {
+	tree := filepath.Join(t.TempDir(), "tree")
+	put(t, tree, "a.txt", "a")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
+	w.Watch(c, tree)
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	w.Poll()
+	w.Poll()
+	put(t, tree, "b.txt", "b")
+	w.Poll()
+	if !slices.Equal(got, []string{"", ""}) {
+		t.Fatalf("the folder going and coming back: %q", got)
+	}
+	got = nil
+	put(t, tree, "c.txt", "c")
+	w.Poll()
+	if !slices.Equal(got, []string{"c.txt"}) {
+		t.Errorf("a file added after it came back: %q", got)
 	}
 }

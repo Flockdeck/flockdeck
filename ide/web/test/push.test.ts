@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import { memoryStorage } from "../src/app/controller.ts";
 import { subscribe, unsubscribe, type PushBrowser } from "../src/notify/push.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
-import { takePushTap, tapMessage, tapTarget } from "../src/phone/app/pushTap.ts";
+import { answerAsks, askMessage, takePushTap, tapMessage, tapTarget } from "../src/phone/app/pushTap.ts";
 import type { Session } from "../../proto/ts/proto.ts";
 
 const source = readFileSync(new URL("../../../public/sw.js", import.meta.url), "utf8");
@@ -56,15 +56,33 @@ test("the subscription and the worker go with the last machine", async () => {
   assert.ok(!registered && !sub);
 });
 
-test("a tap tells an open window, or opens one marked as from a push", async () => {
+test("a tap tells an open window, the phone's first, or opens one marked as from a push", async () => {
   const handlers = new Map<string, (e: unknown) => void>();
-  let windows: { posted: unknown[]; focused: boolean; postMessage(m: unknown): void; focus(): Promise<void> }[] = [];
+  type Win = { kind: string; taps: number; focused: boolean; postMessage(m: unknown, ports?: MessagePort[]): void; focus(): Promise<void> };
+  let windows: Win[] = [];
   const opened: string[] = [];
   runInNewContext(source, {
     self: {
       addEventListener: (name: string, h: (e: unknown) => void) => handlers.set(name, h),
       skipWaiting: () => {},
       clients: { matchAll: async () => windows, openWindow: async (url: string) => void opened.push(url) },
+    },
+    setTimeout,
+    clearTimeout,
+    MessageChannel,
+  });
+  // A window answers the question as its client would; "old" is a page from
+  // before it, which does not answer.
+  const win = (kind: string): Win => ({
+    kind,
+    taps: 0,
+    focused: false,
+    postMessage(m, ports) {
+      if (m === tapMessage) this.taps++;
+      else if (m === askMessage && kind !== "old") ports![0]!.postMessage(kind);
+    },
+    async focus() {
+      this.focused = true;
     },
   });
   const tap = async () => {
@@ -74,12 +92,43 @@ test("a tap tells an open window, or opens one marked as from a push", async () 
   };
   await tap();
   assert.deepEqual(opened, ["/?from=push"]);
-  const w = { posted: [] as unknown[], focused: false, postMessage(m: unknown) { this.posted.push(m); }, async focus() { this.focused = true; } };
-  windows = [w];
+
+  const desk = win("desk"), phone = win("phone");
+  windows = [desk, phone];
   await tap();
-  assert.deepEqual(w.posted, [tapMessage]);
-  assert.ok(w.focused);
+  assert.ok(phone.taps === 1 && phone.focused && desk.taps === 0 && !desk.focused, "the phone window is told");
+
+  const only = win("desk");
+  windows = [only];
+  await tap();
+  assert.ok(only.taps === 1 && only.focused, "a desk window alone is told");
+
+  const old = win("old");
+  windows = [old];
+  await tap();
+  assert.ok(old.taps === 1 && old.focused, "a window that does not answer is told once the wait is over");
   assert.equal(opened.length, 1);
+});
+
+test("a window answers which client it shows", () => {
+  const listeners: ((e: { data: unknown; ports: { postMessage(m: unknown): void }[] }) => void)[] = [];
+  const sw = { addEventListener: (_: string, l: (typeof listeners)[0]) => listeners.push(l), removeEventListener: () => {} };
+  const nav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { value: { serviceWorker: sw }, configurable: true });
+  try {
+    let phone = true;
+    answerAsks(() => phone);
+    const said: unknown[] = [];
+    const ask = () => listeners[0]!({ data: askMessage, ports: [{ postMessage: (m) => said.push(m) }] });
+    ask();
+    phone = false;
+    ask();
+    listeners[0]!({ data: tapMessage, ports: [{ postMessage: (m) => said.push(m) }] });
+    assert.deepEqual(said, ["phone", "desk"]);
+  } finally {
+    if (nav) Object.defineProperty(globalThis, "navigator", nav);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+  }
 });
 
 test("the phone takes the push mark out of the address, and opens the one session waiting", () => {
