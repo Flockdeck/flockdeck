@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -29,6 +30,8 @@ const (
 	maxLineText    = 2 << 10
 	maxPerCheckout = 200
 	maxAll         = 2000
+	// maxFile is the most reviews.json may hold; a change past it is refused.
+	maxFile = 4 << 20
 )
 
 // entry is a comment and the checkout folder it belongs to.
@@ -65,6 +68,9 @@ func (d *Drafts) save(list []entry) error {
 	data, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {
 		return err
+	}
+	if len(data) > maxFile && len(list) >= len(d.list) {
+		return api.Errorf(proto.CodeInvalid, "the draft comments are too large to keep. Send or delete some first")
 	}
 	if err := store.WriteAtomic(d.path, data); err != nil {
 		return err
@@ -175,9 +181,14 @@ func (d *Drafts) Follow(r Removals, logf func(format string, args ...any)) {
 	})
 }
 
+// checkBody refuses a body that is not plain text. It is typed into a session
+// as it is, where a control character would press a key.
 func checkBody(body string) error {
 	if body == "" || len(body) > maxBody || !utf8.ValidString(body) {
 		return api.Errorf(proto.CodeInvalid, "a comment is 1 to %d KB of text", maxBody>>10)
+	}
+	if strings.IndexFunc(body, func(r rune) bool { return unicode.IsControl(r) && r != '\t' && r != '\n' }) >= 0 {
+		return api.Errorf(proto.CodeInvalid, "a comment is plain text, without control characters")
 	}
 	return nil
 }
