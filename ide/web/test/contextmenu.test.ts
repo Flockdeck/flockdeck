@@ -11,7 +11,6 @@ import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTree } from "../src/files/Tree.tsx";
 import { terminalItems } from "../src/term/TerminalView.tsx";
-import type { Held } from "../src/term/terminals.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { button, mount, settled, window } from "./dom.ts";
@@ -159,9 +158,9 @@ test("the terminal menu copies the selection, pastes into the terminal, and says
       clear: () => (cleared = true),
       focus: () => {},
     },
-  } as unknown as Held;
+  };
   const said: string[] = [];
-  const app = { readOnly: false, say: (s: string) => said.push(s) } as unknown as Controller;
+  const app = { readOnly: false, say: (s: string) => void said.push(s) };
   const one = (label: string) => terminalItems(app, held).find((i) => i.label === label)!;
   assert.deepEqual(
     terminalItems(app, held).map((i) => i.label),
@@ -181,7 +180,7 @@ test("the terminal menu copies the selection, pastes into the terminal, and says
   one("Paste").run();
   await settled();
   assert.deepEqual(said, [pasteHint()]);
-  const watching = { readOnly: true, say: () => {} } as unknown as Controller;
+  const watching = { readOnly: true, say: () => {} };
   assert.equal(terminalItems(watching, held).find((i) => i.label === "Paste")!.disabled, true, "a watch-only device pastes");
 });
 
@@ -198,4 +197,18 @@ test("a browser that cannot read the clipboard is told which keys paste, rather 
   await settled();
   await settled(() => button(menuOf(view.root)!, "Paste").click());
   assert.equal(said, pasteHint());
+});
+
+test("a long press on a phone keeps selecting text and a field's own menu, and shows no callout over a control", async (t) => {
+  const view = await mount([h("p", { id: "words" }, "Some words"), h("input", { id: "f" }), h("button", { id: "b" }, "Push"), h(ContextMenus, null)]);
+  t.after(() => view.unmount());
+  const press = (el: Element) => {
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    return rightClick(el);
+  };
+  assert.equal(press(view.root.querySelector("#words")!).defaultPrevented, false, "text could not be selected");
+  assert.equal(press(view.root.querySelector("#f")!).defaultPrevented, false, "the field lost its own menu");
+  assert.equal(press(view.root.querySelector("#b")!).defaultPrevented, true, "a callout showed over a button");
+  await settled();
+  assert.equal(menuOf(view.root), null, "a touch opened a desktop menu");
 });

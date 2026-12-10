@@ -9,8 +9,12 @@ import type { Controller } from "../app/controller.ts";
 import { refocus, toggleDockWithFocus } from "../app/dockfocus.ts";
 import { terminal, type Held } from "./terminals.ts";
 
+/** What the terminal menu needs of the app and of the terminal. */
+type TerminalMenuApp = Pick<Controller, "readOnly" | "say">;
+type TerminalMenuTerm = { term: Pick<Held["term"], "getSelection" | "paste" | "selectAll" | "clear" | "focus"> };
+
 /** Copy, paste, select all and clear for a terminal. */
-export function terminalItems(app: Controller, t: Held): MenuItem[] {
+export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm): MenuItem[] {
   const text = t.term.getSelection();
   const say = (s: string) => app.say(s);
   return [
