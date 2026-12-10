@@ -442,3 +442,26 @@ test("a session started on the desk is shown even if the list cannot be read aga
   const tab = app.activeTab();
   assert.ok(tab?.kind === "session" && app.state.sessions?.some((s) => s.id === tab.sessionId), "the new session is not listed");
 });
+
+// The host leaves an open conversation out of Earlier, but the list was read
+// only once, so one just resumed was still offered.
+test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier = [{ conversationId: "c-1", title: "Planting", updatedAt: "2026-12-01T10:00:00Z" }];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  app.switchProject(p.id);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  await until(() => view.root.textContent!.includes("Planting"));
+  const reads = () => host.calls.filter((c) => c.method === "sessions.listEarlier").length;
+  const before = reads();
+  host.earlier = [];
+  await settled(() => button(view.root, "Resume").click());
+  await until(() => reads() > before);
+  await until(() => view.root.textContent!.includes("No earlier conversations"));
+});
+

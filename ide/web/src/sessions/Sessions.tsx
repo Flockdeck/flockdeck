@@ -44,6 +44,13 @@ function Earlier() {
   const app = useApp();
   const { projectId, conn } = useAppState();
   const [list, setList] = useState<EarlierConversation[]>();
+  // Read again after Resume or Fork: the host leaves out a conversation that
+  // is open, and one offered again would be resumed twice.
+  const [reads, setReads] = useState(0);
+  const open = async (conversationId: string, fork: boolean) => {
+    await resume(app, projectId!, conversationId, fork);
+    setReads((n) => n + 1);
+  };
   // Another project's list is not shown while this one's is read.
   useEffect(() => setList(undefined), [projectId]);
   useEffect(() => {
@@ -56,7 +63,7 @@ function Earlier() {
     return () => {
       current = false;
     };
-  }, [projectId, conn.status]);
+  }, [projectId, conn.status, reads]);
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   if (!list) return <Loading text="Loading sessions..." />;
   if (list.length === 0) return <Placeholder>No earlier conversations.</Placeholder>;
@@ -68,11 +75,11 @@ function Earlier() {
             <div class="list-title">{c.title}</div>
             <div class="list-line">{day(new Date(c.updatedAt))}</div>
           </div>
-          <Button small disabledReason={app.whyReadOnly} onClick={() => void resume(app, projectId!, c.conversationId)}>
+          <Button small disabledReason={app.whyReadOnly} onClick={() => void open(c.conversationId, false)}>
             Resume
           </Button>
           {/* A new session on a copy: the conversation itself is left as it was. */}
-          <Button small variant="link" disabledReason={app.whyReadOnly} onClick={() => void resume(app, projectId!, c.conversationId, true)}>
+          <Button small variant="link" disabledReason={app.whyReadOnly} onClick={() => void open(c.conversationId, true)}>
             Fork
           </Button>
         </div>
