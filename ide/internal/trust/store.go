@@ -136,6 +136,9 @@ type Options struct {
 	LinkTTL time.Duration
 	// SecretTimeout is for tests; zero means 10 seconds.
 	SecretTimeout time.Duration
+	// Now is the clock that links, challenges and pending devices expire by.
+	// Nil means time.Now.
+	Now func() time.Time
 }
 
 // Store is the host's device list, and the only writer of it. mu is the one
@@ -250,6 +253,14 @@ func (s *Store) saveLocked() error {
 	return err
 }
 
+// now reads the store's clock.
+func (s *Store) now() time.Time {
+	if s.o.Now != nil {
+		return s.o.Now()
+	}
+	return time.Now()
+}
+
 // OnChange sets who is told after the list or the notices change.
 func (s *Store) OnChange(f func()) {
 	s.relayV.Lock()
@@ -306,7 +317,7 @@ func (s *Store) findLocked(id string) *device {
 func (s *Store) byKeyLocked(mldsa []byte) *device {
 	for _, d := range s.data.Devices {
 		if bytes.Equal(d.MLDSA, mldsa) {
-			if !d.verified() && !time.Now().Before(d.ExpiresAt) {
+			if !d.verified() && !s.now().Before(d.ExpiresAt) {
 				return nil
 			}
 			return d
@@ -353,7 +364,7 @@ func (s *Store) Admit(peer secure.PublicKeys, conn io.Closer) (secure.Admission,
 		s.live[d.ID] = map[*liveConn]struct{}{}
 	}
 	s.live[d.ID][lc] = struct{}{}
-	now := time.Now().UTC()
+	now := s.now().UTC()
 	if d.FirstSeen.IsZero() {
 		d.FirstSeen = now
 	}
@@ -522,7 +533,7 @@ func (s *Store) uniqueNameLocked(name, self string) string {
 }
 
 func (s *Store) noticeLocked(kind string, d *device, by string) {
-	s.data.Notices = append(s.data.Notices, Notice{ID: id.New(8), Kind: kind, DeviceID: d.ID, Device: d.Name, By: by, At: time.Now().UTC()})
+	s.data.Notices = append(s.data.Notices, Notice{ID: id.New(8), Kind: kind, DeviceID: d.ID, Device: d.Name, By: by, At: s.now().UTC()})
 	if n := len(s.data.Notices) - maxNotices; n > 0 {
 		s.data.Notices = slices.Delete(s.data.Notices, 0, n)
 	}

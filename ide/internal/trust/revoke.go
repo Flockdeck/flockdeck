@@ -51,7 +51,7 @@ func (s *Store) SetRole(id string, role proto.Role, by string) error {
 	old, raisedAt, notices := d.Role, d.RoleRaisedAt, slices.Clone(s.data.Notices)
 	d.Role = role
 	if role == proto.RoleOwner {
-		d.RoleRaisedAt = time.Now().UTC()
+		d.RoleRaisedAt = s.now().UTC()
 		s.noticeLocked(NoticeRole, d, by)
 	}
 	s.dropLocked(id)

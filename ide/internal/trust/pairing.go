@@ -43,7 +43,7 @@ type link struct {
 	wrong   int
 }
 
-func (l *link) open() bool { return l != nil && !l.used && time.Now().Before(l.expires) }
+func (l *link) open(now time.Time) bool { return l != nil && !l.used && now.Before(l.expires) }
 
 // Channel is a pairing connection. *secure.Conn is one.
 type Channel interface {
@@ -73,7 +73,7 @@ type Link struct {
 func (s *Store) Pairing() (time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.link.open() {
+	if !s.link.open(s.now()) {
 		return time.Time{}, false
 	}
 	return s.link.expires, true
@@ -109,7 +109,7 @@ func (s *Store) StartPairing(ctx context.Context, origin string, host secure.Fin
 		closing = append(closing, s.removeLocked(d)...)
 		removed = true
 	}
-	l := &link{secret: secret, expires: time.Now().Add(s.o.LinkTTL), by: by}
+	l := &link{secret: secret, expires: s.now().Add(s.o.LinkTTL), by: by}
 	s.link = l
 	var err error
 	if removed {
@@ -226,7 +226,7 @@ func (s *Store) expireLocked() {
 	var next time.Time
 	removed := false
 	for _, d := range s.pendingLocked() {
-		if !time.Now().Before(d.ExpiresAt) {
+		if !s.now().Before(d.ExpiresAt) {
 			closing = append(closing, s.removeLocked(d)...)
 			removed = true
 			s.audit.Write(Entry{DeviceID: Shell, Action: ActionExpire, Target: d.Name, Outcome: OutcomeOK})
@@ -235,7 +235,7 @@ func (s *Store) expireLocked() {
 		}
 	}
 	if !next.IsZero() {
-		s.expiry = time.AfterFunc(time.Until(next), func() {
+		s.expiry = time.AfterFunc(next.Sub(s.now()), func() {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			s.expireLocked()
@@ -299,7 +299,7 @@ func send(ctx context.Context, c Channel, v any) error {
 func (s *Store) ServePairing(ctx context.Context, c Channel) {
 	defer c.Close()
 	s.mu.Lock()
-	if !s.link.open() {
+	if !s.link.open(s.now()) {
 		s.mu.Unlock()
 		return
 	}
@@ -351,7 +351,7 @@ func (s *Store) pair(p *pairConn, m pairRequest) (pendingReply, error) {
 		secret = nil
 	}
 	s.mu.Lock()
-	if s.link != p.l || !s.link.open() {
+	if s.link != p.l || !s.link.open(s.now()) {
 		s.mu.Unlock()
 		return pendingReply{}, errLinkClosed
 	}
@@ -391,7 +391,7 @@ func (s *Store) pair(p *pairConn, m pairRequest) (pendingReply, error) {
 	d := &device{
 		ID: id.New(8), Name: s.uniqueNameLocked(CleanName(m.Pair.Name), ""), Role: proto.RoleWatch,
 		MLDSA: bytes.Clone(peer.MLDSA), Ed25519: bytes.Clone(peer.Ed25519), Passkey: key,
-		AddedAt: time.Now().UTC(), ExpiresAt: p.l.expires.UTC(), AddedBy: p.l.by,
+		AddedAt: s.now().UTC(), ExpiresAt: p.l.expires.UTC(), AddedBy: p.l.by,
 		RouteID: b64.EncodeToString(random(16)), RouteHash: hashOf(token),
 	}
 	notices := slices.Clone(s.data.Notices)
@@ -496,7 +496,7 @@ func (s *Store) Verify(ctx context.Context, fingerprint string, yes bool, by str
 	info := s.infoLocked(d)
 	if yes {
 		until := d.ExpiresAt
-		d.VerifiedAt, d.VerifiedBy, d.ExpiresAt = time.Now().UTC(), by, time.Time{}
+		d.VerifiedAt, d.VerifiedBy, d.ExpiresAt = s.now().UTC(), by, time.Time{}
 		s.noticeLocked(NoticeVerified, d, by)
 		if err = s.saveLocked(); err != nil {
 			d.VerifiedAt, d.VerifiedBy, d.ExpiresAt = time.Time{}, "", until
