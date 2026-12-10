@@ -29,6 +29,11 @@ type Desktops interface {
 	Unregister(ctx context.Context) error
 	// JoinCode makes a one-time code that puts another computer on the account.
 	JoinCode(ctx context.Context) (code string, expires time.Time, err error)
+	// DeleteAccount deletes the account with every desktop on it, this
+	// computer included, then forgets this computer's credential and turns
+	// remote access off. It returns how many desktops went. A subscribed
+	// account is ErrSubscribed.
+	DeleteAccount(ctx context.Context) (desktops int, err error)
 }
 
 // Service is the account's desktops.
@@ -47,6 +52,8 @@ func failed(err error) error {
 		return api.Errorf(proto.CodeConflict, "This computer is not on a relay account. Turn remote access on first.")
 	case errors.Is(err, ErrNoSuchDesktop):
 		return api.Errorf(proto.CodeNotFound, "That desktop is not on the account any more.")
+	case errors.Is(err, ErrSubscribed):
+		return api.Errorf(proto.CodeConflict, subscribedText)
 	}
 	return api.Errorf(proto.CodeUnavailable, "%v", err)
 }

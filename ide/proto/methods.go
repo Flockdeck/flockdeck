@@ -146,6 +146,7 @@ var Methods = []Method{
 	owner("remote.desktops", Empty{}, DesktopList{}),
 	owner("remote.removeDesktop", RemoveDesktopParams{}, RemovedDesktop{}),
 	owner("remote.joinCode", Empty{}, JoinCode{}),
+	owner("remote.deleteAccount", DeleteAccountParams{}, AccountDeleted{}),
 
 	owner("settings.get", Empty{}, Settings{}),
 	owner("settings.set", SettingsPatch{}, Settings{}),

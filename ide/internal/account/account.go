@@ -128,6 +128,10 @@ func registerDesktops(srv *api.Server, s *Service) {
 		code, expires, err := s.JoinCode(ctx)
 		return proto.JoinCode{Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339)}, err
 	}))
+	srv.Handle("remote.deleteAccount", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DeleteAccountParams) (proto.AccountDeleted, error) {
+		n, err := s.DeleteAccount(ctx, p.Confirm, s.o.Local(ctx))
+		return proto.AccountDeleted{Desktops: n}, err
+	}))
 }
 
 func handlers(o Options) methods {
