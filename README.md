@@ -16,7 +16,8 @@ different folders if you keep both.
 - Node 24
 - git
 - Claude Code 2.1.269 or later on your PATH, signed in (2.1.336 or later for
-  Allow and Deny on permission requests)
+  Allow and Deny on permission requests, 2.1.341 or later for an effort level
+  and for forking a conversation)
 
 ## Build
 
