@@ -13,6 +13,7 @@ import { DiffTab } from "../src/changes/Changes.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
+import { Adaptive } from "../src/phone/app/PhoneShell.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
@@ -211,4 +212,19 @@ test("the phone starts a session with the model, mode and effort chosen under Op
   await until(() => started !== "");
   const call = host.calls.find((c) => c.method === "sessions.start");
   assert.deepEqual([call?.params.model, call?.params.permissionMode, call?.params.effort], ["opus", "auto", "high"]);
+});
+
+// A page opened by a tap on a push notification is marked ?from=push. The
+// phone took the mark out of the address; the desk left it there.
+test("the desk takes the push mark out of the address too", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/?from=push#k");
+  t.after(() => window.happyDOM.setURL("http://localhost/"));
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  app.store.set({ width: "wide" });
+  const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h("p", null, "desk") })));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent ?? "", /desk/);
+  assert.equal(location.search + location.hash, "#k");
 });
