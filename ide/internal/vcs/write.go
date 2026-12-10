@@ -149,6 +149,12 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)
 	}
 	if err != nil {
+		// git answers this with the whole of git status, which can read as if
+		// there were something to commit: a file listed as changed may differ
+		// only in what git normalizes away, such as line endings.
+		if len(changes) > 0 && nothingStaged(ctx, dir, changes) {
+			return res, coded(proto.CodeGit, "Git found nothing to commit in the files you ticked.")
+		}
 		return res, gitFailed(err)
 	}
 	head, err := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
@@ -157,6 +163,19 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	res.Commit = strings.TrimSpace(head)
 	return res, nil
+}
+
+// nothingStaged reports whether none of the changes differs from HEAD in the
+// index. It is false when git cannot say.
+func nothingStaged(ctx context.Context, dir string, changes []proto.Change) bool {
+	out, err := gitx.ReadOnly(ctx, dir, "diff", "--cached", "--name-only", "--no-renames", "--relative", "-z", "HEAD")
+	if err != nil {
+		return false
+	}
+	staged := strings.Split(out, "\x00")
+	return !slices.ContainsFunc(changes, func(c proto.Change) bool {
+		return slices.Contains(staged, c.Path) || c.From != "" && slices.Contains(staged, c.From)
+	})
 }
 
 func messageFile(message string) (string, error) {
