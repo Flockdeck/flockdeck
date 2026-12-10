@@ -91,9 +91,55 @@ func waitKind(tool string) proto.WaitKind {
 // Apply updates a session from a hook event of its launch. An event of an
 // earlier launch, or of no session, is dropped.
 func (m *Manager) Apply(sessionID, launchID string, e Event) {
+	m.applyAndKeep(sessionID, launchID, e)
+}
+
+// applyAndKeep is apply, then gives the history the file an edit tool is
+// about to change, or has changed. The hook waits for it, so the file is read
+// before the tool writes it.
+func (m *Manager) applyAndKeep(sessionID, launchID string, e Event) *session {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.apply(sessionID, launchID, e)
+	of := m.apply(sessionID, launchID, e)
+	var edit fileEdit
+	if of != nil {
+		edit = editOf(of, e)
+	}
+	m.mu.Unlock()
+	if edit.rel != "" && m.o.History != nil {
+		m.o.History.Record(edit.dir, edit.rel, edit.by)
+	}
+	return of
+}
+
+type fileEdit struct {
+	dir, rel string
+	by       proto.HistoryAuthor
+}
+
+// editOf is the file in s's checkout that e says an edit tool is about to
+// change (by no one yet) or has changed (by s).
+func editOf(s *session, e Event) fileEdit {
+	if e.Name != "PreToolUse" && e.Name != "PostToolUse" {
+		return fileEdit{}
+	}
+	switch e.ToolName {
+	case "Edit", "Write", "MultiEdit", "NotebookEdit":
+	default:
+		return fileEdit{}
+	}
+	at := e.ToolInput.FilePath
+	if at == "" {
+		at = e.ToolInput.NotebookPath
+	}
+	rel, err := filepath.Rel(s.Checkout, at)
+	if at == "" || err != nil || !filepath.IsLocal(rel) {
+		return fileEdit{}
+	}
+	edit := fileEdit{dir: s.Checkout, rel: filepath.ToSlash(rel)}
+	if e.Name == "PostToolUse" {
+		edit.by = proto.HistoryAuthor{Kind: proto.AuthorSession, Name: s.Name}
+	}
+	return edit
 }
 
 // apply is Apply with m.mu held. It returns the session the event is of, or nil
@@ -272,9 +318,7 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.serveHeld(w, r, session, launchID, e)
 		return
 	}
-	m.mu.Lock()
-	of := m.apply(session, launchID, e)
-	m.mu.Unlock()
+	of := m.applyAndKeep(session, launchID, e)
 	// A turn starts with what helpers answered while nobody was waiting.
 	if of != nil && e.Name == "UserPromptSubmit" && m.o.Team != nil {
 		if text := m.o.Team.Handover(session); text != "" {

@@ -21,6 +21,8 @@ export type Tab =
   | { kind: "commit"; checkout: string; commit: string }
   | { kind: "compare"; path: string; checkout: string }
   | { kind: "conflict"; path: string; checkout: string }
+  | { kind: "history"; path: string; checkout: string }
+  | { kind: "folderHistory"; path: string; checkout: string }
   /** The search it was opened with, if any. */
   | { kind: "replace"; query?: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean };
 
@@ -47,6 +49,8 @@ export function tabId(t: Tab): string {
     case "file":
     case "compare":
     case "conflict":
+    case "history":
+    case "folderHistory":
       return `${t.kind}:${t.checkout}:${t.path}`;
     case "gitLog":
       return `${t.kind}:${t.checkout}:${t.ref ?? ""}:${t.path ?? ""}`;

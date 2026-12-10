@@ -1,6 +1,7 @@
 // Command fakels is a language server for the tests. It starts no processes.
 // A document holding "crash" makes it exit; one holding "oops" has an error.
-// With -plain it offers no formatting or folding.
+// With -plain it offers no formatting or folding. Once initialized it asks
+// for its python and basedpyright settings, and hover says what it was told.
 package main
 
 import (
@@ -49,6 +50,7 @@ func main() {
 	docs := map[string]string{}
 	root := ""
 	changed := []string{}
+	config := ""
 	for {
 		length := 0
 		for {
@@ -108,7 +110,15 @@ func main() {
 			}
 			send(message{ID: m.ID, Result: result})
 		}
+		if m.Method == "" && string(m.ID) == `"cfg"` {
+			b, _ := json.Marshal(m.Result)
+			config = string(b)
+			continue
+		}
 		switch m.Method {
+		case "initialized":
+			items, _ := json.Marshal(map[string]any{"items": []any{map[string]any{"section": "python"}, map[string]any{"section": "basedpyright"}}})
+			send(message{ID: json.RawMessage(`"cfg"`), Method: "workspace/configuration", Params: items})
 		case "initialize":
 			root = p.RootURI
 			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true}
@@ -129,7 +139,7 @@ func main() {
 		case "textDocument/hover":
 			// What it holds, so a test can see what it was told.
 			reply(map[string]any{"contents": map[string]any{"kind": "markdown",
-				"value": fmt.Sprintf("open=%d text=%s changed=%s", len(docs), docs[uri], strings.Join(changed, ","))}})
+				"value": fmt.Sprintf("open=%d text=%s changed=%s config=%s", len(docs), docs[uri], strings.Join(changed, ","), config)}})
 		case "textDocument/definition":
 			reply([]any{
 				map[string]any{"uri": uri, "range": line(1)},

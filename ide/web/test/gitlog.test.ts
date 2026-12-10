@@ -74,6 +74,8 @@ test("a file tab's menu shows the file's git history", { timeout: 20000 }, async
   t.after(() => app.dispose());
   const file: Tab = { kind: "file", path: "a.txt", checkout: "" };
   app.open(file);
+  const items = tabMenu(app, file, [file]).map((i) => i.label);
+  assert.deepEqual(items.slice(items.indexOf("Local history"), items.indexOf("Local history") + 2), ["Local history", "Show git history"]);
   tabMenu(app, file, [file]).find((i) => i.label === "Show git history")!.run();
   assert.deepEqual(app.activeTab(), { kind: "gitLog", checkout: "", path: "a.txt" });
 });

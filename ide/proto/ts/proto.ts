@@ -34,6 +34,7 @@ export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
+export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AddCommentParams extends CheckoutParams, LineRange {
   body: string;
@@ -373,6 +374,44 @@ export interface Helper {
   state: SessionState;
   finished: boolean;
   readByParent: boolean;
+}
+
+export interface HistoryAuthor {
+  kind: AuthorKind;
+  name?: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  path: string;
+  at: string;
+  by: HistoryAuthor;
+  size: number;
+  restored?: boolean;
+}
+
+export interface HistoryFile {
+  latest: HistoryEntry;
+  count: number;
+  exists: boolean;
+}
+
+export interface HistoryFolder {
+  files: HistoryFile[];
+}
+
+export interface HistoryList {
+  entries: HistoryEntry[];
+}
+
+export interface HistoryParams extends CheckoutParams {
+  path: string;
+  id: string;
+}
+
+export interface HistorySettings {
+  keepDays: number;
+  maxMB: number;
 }
 
 export interface HostNotice {
@@ -1002,6 +1041,7 @@ export interface Settings {
   terminal: TerminalSettings;
   editor: EditorSettings;
   updateCheck: boolean;
+  history: HistorySettings;
 }
 
 export interface SettingsPatch {
@@ -1010,6 +1050,7 @@ export interface SettingsPatch {
   terminal?: TerminalSettings;
   editor?: EditorSettings;
   updateCheck?: boolean;
+  history?: HistorySettings;
 }
 
 export interface ShowParams extends CheckoutParams {
@@ -1188,6 +1229,10 @@ export interface Methods {
   "files.upload": { params: WriteParams; result: StreamResult };
   "files.replacePreview": { params: ReplacePreviewParams; result: ReplacePreview };
   "files.replace": { params: ReplaceParams; result: ReplaceResult };
+  "history.list": { params: PathParams; result: HistoryList };
+  "history.folder": { params: PathParams; result: HistoryFolder };
+  "history.read": { params: HistoryParams; result: ReadResult };
+  "history.restore": { params: HistoryParams; result: Empty };
   "term.open": { params: TermOpenParams; result: Terminal };
   "term.list": { params: ProjectParams; result: TermList };
   "term.attach": { params: IDParams; result: TermAttachResult };
@@ -1339,6 +1384,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.upload": "owner",
   "files.replacePreview": "owner",
   "files.replace": "owner",
+  "history.list": "watch",
+  "history.folder": "watch",
+  "history.read": "watch",
+  "history.restore": "owner",
   "term.open": "owner",
   "term.list": "watch",
   "term.attach": "watch",

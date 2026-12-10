@@ -10,10 +10,35 @@ import (
 
 type resolver = func(proto.CheckoutParams) (string, error)
 
+// History keeps files as they are before git changes them, and takes what
+// changes in the checkout while git runs, and just after, to be git's work.
+type History interface {
+	Git(dir string, rels []string) (done func())
+}
+
+type noHistory struct{}
+
+func (noHistory) Git(string, []string) func() { return func() {} }
+
+// named is the files a method names, which it may replace.
+func named(p any) []string {
+	switch p := p.(type) {
+	case proto.PathsParams:
+		return p.Paths
+	case proto.ResolveParams:
+		return []string{p.Path}
+	case proto.HunkParams:
+		if p.Action == proto.HunkRevert {
+			return []string{p.Path}
+		}
+	}
+	return nil
+}
+
 // handle registers a method on one checkout. A method that changes the
 // checkout runs to the end even if the client goes, and tells every client,
 // also when it failed, since it may have got part of the way.
-func handle[P, R any](srv *api.Server, resolve resolver, method string, changes bool,
+func handle[P, R any](srv *api.Server, resolve resolver, h History, method string, changes bool,
 	checkout func(P) proto.CheckoutParams, run func(context.Context, string, P) (R, error)) {
 	srv.Handle(method, api.Func(func(ctx context.Context, c *api.Conn, p P) (R, error) {
 		var none R
@@ -38,6 +63,7 @@ func handle[P, R any](srv *api.Server, resolve resolver, method string, changes 
 		if changes {
 			ctx = context.WithoutCancel(ctx)
 			defer srv.Broadcast("vcs.changed", checkout(p))
+			defer h.Git(dir, named(p))()
 		}
 		return run(ctx, dir, p)
 	}))
@@ -68,13 +94,16 @@ func output(f func(context.Context, string) (proto.GitOutput, error)) func(conte
 }
 
 // Register serves the vcs methods. resolve gives the folder of a project's
-// checkout, and refuses one that is not the project's.
-func Register(srv *api.Server, resolve resolver) {
-	handle(srv, resolve, "vcs.status", false, same,
+// checkout, and refuses one that is not the project's. h may be nil.
+func Register(srv *api.Server, resolve resolver, h History) {
+	if h == nil {
+		h = noHistory{}
+	}
+	handle(srv, resolve, h, "vcs.status", false, same,
 		func(ctx context.Context, dir string, p proto.CheckoutParams) (proto.StatusResult, error) {
 			return Status(ctx, p.ProjectID, dir)
 		})
-	handle(srv, resolve, "vcs.diff", false, func(p proto.DiffParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.diff", false, func(p proto.DiffParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.DiffParams) (proto.DiffResult, error) {
 			if p.Commit != "" {
 				return CommitDiff(ctx, dir, p.Commit, p.Path)
@@ -89,58 +118,58 @@ func Register(srv *api.Server, resolve resolver) {
 			}
 			return Diff(ctx, dir, p.Path, SinceCommit)
 		})
-	handle(srv, resolve, "vcs.log", false, func(p proto.LogParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.log", false, func(p proto.LogParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
 			return Log(ctx, dir, p)
 		})
-	handle(srv, resolve, "vcs.blame", false, func(p proto.PathParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.blame", false, func(p proto.PathParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
 			return Blame(ctx, dir, p.Path)
 		})
-	handle(srv, resolve, "vcs.show", false, func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.show", false, func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
 			return Show(ctx, dir, p.Commit)
 		})
 	paths := func(p proto.PathsParams) proto.CheckoutParams { return p.CheckoutParams }
-	handle(srv, resolve, "vcs.stage", true, paths,
+	handle(srv, resolve, h, "vcs.stage", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Stage(ctx, dir, p.Paths)
 		})
-	handle(srv, resolve, "vcs.hunk", true, func(p proto.HunkParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.hunk", true, func(p proto.HunkParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.HunkParams) (proto.Empty, error) {
 			return proto.Empty{}, ApplyHunk(ctx, dir, p)
 		})
-	handle(srv, resolve, "vcs.revert", true, paths,
+	handle(srv, resolve, h, "vcs.revert", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Revert(ctx, dir, p.Paths)
 		})
-	handle(srv, resolve, "vcs.unstage", true, paths,
+	handle(srv, resolve, h, "vcs.unstage", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Unstage(ctx, dir, p.Paths)
 		})
-	handle(srv, resolve, "vcs.commit", true, func(p proto.CommitParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.commit", true, func(p proto.CommitParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.CommitParams) (proto.CommitResult, error) {
 			return Commit(ctx, dir, p.Paths, p.Message, p.ExpectedHead)
 		})
-	handle(srv, resolve, "vcs.fetch", true, same, output(Fetch))
-	handle(srv, resolve, "vcs.pull", true, same, output(Pull))
-	handle(srv, resolve, "vcs.push", true, func(p proto.PushParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.fetch", true, same, output(Fetch))
+	handle(srv, resolve, h, "vcs.pull", true, same, output(Pull))
+	handle(srv, resolve, h, "vcs.push", true, func(p proto.PushParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
 			return Push(ctx, dir, p.Confirm)
 		})
-	handle(srv, resolve, "vcs.conflicts", false, same,
+	handle(srv, resolve, h, "vcs.conflicts", false, same,
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.ConflictList, error) {
 			return Conflicts(ctx, dir)
 		})
-	handle(srv, resolve, "vcs.resolve", true, func(p proto.ResolveParams) proto.CheckoutParams { return p.CheckoutParams },
+	handle(srv, resolve, h, "vcs.resolve", true, func(p proto.ResolveParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.ResolveParams) (proto.Empty, error) {
 			return proto.Empty{}, Resolve(ctx, dir, p.Path, p.Take)
 		})
-	handle(srv, resolve, "vcs.mergeAbort", true, same,
+	handle(srv, resolve, h, "vcs.mergeAbort", true, same,
 		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.Empty, error) {
 			return proto.Empty{}, AbortMerge(ctx, dir)
 		})
-	handle(srv, resolve, "vcs.branches", false,
+	handle(srv, resolve, h, "vcs.branches", false,
 		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
 		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
 			return Branches(ctx, dir)

@@ -210,16 +210,36 @@ func (m *Manager) ensure(s *server) {
 	if m.closed || s.state == proto.LSPStarting || s.state == proto.LSPRunning || s.state == proto.LSPFailed || m.servers[s.key] != s {
 		return
 	}
-	program, args, ok := m.opts.Program(s.lang.name, s.dir)
+	program, args, settings, ok := m.prepare(s)
 	if !ok {
-		if s.state != proto.LSPMissing {
-			m.opts.Log.Printf("lsp: %s", s.missing())
-		}
-		m.set(s, proto.LSPMissing, s.missing())
 		return
 	}
 	m.makeRoom(s)
-	m.begin(s, program, args)
+	m.begin(s, program, args, settings)
+}
+
+// prepare finds s's program and its settings for the checkout, or marks s
+// missing and says why. The caller holds m.mu.
+func (m *Manager) prepare(s *server) (string, []string, map[string]any, bool) {
+	missing := func(why string) (string, []string, map[string]any, bool) {
+		if s.state != proto.LSPMissing {
+			m.opts.Log.Printf("lsp: %s", why)
+		}
+		m.set(s, proto.LSPMissing, why)
+		return "", nil, nil, false
+	}
+	program, args, ok := m.opts.Program(s.lang.name, s.dir)
+	if !ok {
+		return missing(s.missing())
+	}
+	var settings map[string]any
+	if s.lang.configure != nil {
+		var why string
+		if settings, why = s.lang.configure(s.dir); why != "" {
+			return missing(why)
+		}
+	}
+	return program, args, settings, true
 }
 
 // makeRoom stops the servers used longest ago until another may run. The
@@ -244,7 +264,7 @@ func (m *Manager) makeRoom(keep *server) {
 }
 
 // begin runs the program. The caller holds m.mu.
-func (m *Manager) begin(s *server, program string, args []string) {
+func (m *Manager) begin(s *server, program string, args []string, settings map[string]any) {
 	s.gen++
 	gen := s.gen
 	s.ready = make(chan struct{})
@@ -288,7 +308,9 @@ func (m *Manager) begin(s *server, program string, args []string) {
 		return
 	}
 	p := &proc{cmd: cmd, tree: tree, reaped: make(chan struct{}), started: time.Now(), rpc: newRPC(inW)}
-	p.rpc.onCall = s.onCall
+	p.rpc.onCall = func(method string, params json.RawMessage) (any, *rpcError) {
+		return s.onCall(settings, method, params)
+	}
 	p.rpc.onNotify = func(method string, params json.RawMessage) { m.onNotify(s, gen, method, params) }
 	s.run = p
 
@@ -368,12 +390,9 @@ func (m *Manager) exited(s *server, gen int, err error, stderr string) {
 		return
 	}
 	s.state = proto.LSPStopped
-	program, args, ok := m.opts.Program(s.lang.name, s.dir)
-	if !ok {
-		m.set(s, proto.LSPMissing, s.missing())
-		return
+	if program, args, settings, ok := m.prepare(s); ok {
+		m.begin(s, program, args, settings)
 	}
-	m.begin(s, program, args)
 }
 
 // giveUp stops the run in hand, if any. The caller holds m.mu.

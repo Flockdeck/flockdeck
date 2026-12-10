@@ -121,8 +121,9 @@ func initParams(s *server, program string) any {
 	}
 }
 
-// onCall answers a server. It is never let change a file.
-func (s *server) onCall(method string, params json.RawMessage) (any, *rpcError) {
+// onCall answers a server, with settings for its workspace/configuration. It
+// is never let change a file.
+func (s *server) onCall(settings map[string]any, method string, params json.RawMessage) (any, *rpcError) {
 	switch method {
 	case "workspace/configuration":
 		var p struct {
@@ -133,7 +134,7 @@ func (s *server) onCall(method string, params json.RawMessage) (any, *rpcError) 
 		_ = json.Unmarshal(params, &p)
 		out := make([]any, min(len(p.Items), 100))
 		for i := range out {
-			out[i] = s.lang.settings[p.Items[i].Section]
+			out[i] = settings[p.Items[i].Section]
 		}
 		return out, nil
 	case "workspace/workspaceFolders":

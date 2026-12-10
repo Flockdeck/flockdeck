@@ -25,7 +25,14 @@ export function gitLogTitle(t: GitLogTab): string {
   return t.ref ? `${t.ref} git log` : "Git log";
 }
 
-/** The "Show git history" item every menu of a file has. */
+/** A file's two histories, side by side in every menu of a file: the versions
+ * Flockdeck kept of it, and its commits. */
+export const fileHistoryItems = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem[] => [
+  { label: "Local history", separated, run: () => open({ kind: "history", checkout, path }) },
+  gitLogItem(open, checkout, path),
+];
+
+/** The "Show git history" item, for a file or a checkout's change. */
 export const gitLogItem = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem => ({
   label: "Show git history",
   separated,

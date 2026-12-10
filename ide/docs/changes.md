@@ -10,6 +10,26 @@ Flockdeck/flockdeck.
 
 Fixes from the December audit, not yet in a release.
 
+Local history:
+
+- The host keeps earlier versions of the text files in your open projects,
+  in its own folder on this computer. A version is kept when a file is
+  opened, saved, renamed or deleted, when a Claude session edits it, when
+  git changes it (a revert, pull, merge or resolved conflict), and when it
+  changes on disk. Git's own files, files git ignores, and files that are
+  binary or over 1 MB are not kept.
+- "Local history" in a file's tab menu or the file tree's menu lists the
+  file's versions with when each was written and by whom: you, a session
+  by name, or git. Choosing one shows it beside the file as it is now.
+- "Restore this version" puts a version back. The file as it was is kept
+  first, so a restore can be undone the same way. A device that can only
+  watch sees the history but cannot restore.
+- "Show history for this folder" in the file tree's menu lists the files
+  under a folder with versions kept, deleted files included, so a deleted
+  file can be brought back.
+- Settings > General > Local history sets how long versions are kept (30
+  days by default) and how much space they take (256 MB by default).
+
 Desktops on the account:
 
 - `flockdeck remote desktops` lists the computers on the relay account, and
@@ -225,7 +245,9 @@ Files and editor:
 - Python files get errors, hover, completion, definitions, usages and rename
   from basedpyright. Install it with `pip install basedpyright`. It checks in
   standard mode unless the project's `pyrightconfig.json` or `pyproject.toml`
-  sets another.
+  sets another. It uses the Python on your PATH, never one inside the project.
+  To use the packages of a project's virtual environment, name it with
+  `venvPath` and `venv` in `pyrightconfig.json` or `[tool.basedpyright]`.
 
 Git, worktrees and checks:
 

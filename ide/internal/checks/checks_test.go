@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
@@ -217,8 +219,36 @@ func TestTheMergeGate(t *testing.T) {
 	cmd.Dir = main
 	_ = cmd.Run()
 	git(t, main, "config", "user.email", "t@example.com")
-	if res, err := r.Merge(ctx, "p", side, main, s.Commit, s.IntoCommit); err != nil || res.Commit == "" {
-		t.Fatalf("%+v %v", res, err)
+	// Through the method, the history is told git runs in the checkout
+	// merged into, and told again once the merge is in.
+	srv := api.New(api.Options{})
+	h := &mergeHistory{}
+	RegisterMerge(srv, r, func(p proto.CheckoutParams) (string, error) {
+		if p.Checkout != "" {
+			return side, nil
+		}
+		return main, nil
+	}, func(context.Context, string, string) {}, h)
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	var res proto.MergeResult
+	if e := c.Call("vcs.merge", proto.MergeParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p", Checkout: side}, Commit: s.Commit, IntoCommit: s.IntoCommit}, &res); e != nil || res.Commit == "" {
+		t.Fatalf("%+v %v", res, e)
+	}
+	if h.dir != main || !h.merged {
+		t.Errorf("history told of %q, merged when done: %v", h.dir, h.merged)
+	}
+}
+
+type mergeHistory struct {
+	dir    string
+	merged bool
+}
+
+func (h *mergeHistory) Git(dir string, _ []string) func() {
+	h.dir = dir
+	return func() {
+		_, err := os.Stat(filepath.Join(dir, "a.txt"))
+		h.merged = err == nil
 	}
 }
 

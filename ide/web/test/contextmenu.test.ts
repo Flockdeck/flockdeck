@@ -135,7 +135,7 @@ test("the file tree has its own menu, by right click and by keyboard, and its re
   await settled();
   assert.ok(e.defaultPrevented);
   const items = labels(view.root);
-  for (const want of ["Open", "Rename...", "Delete...", "Copy path"]) assert.ok(items.includes(want), `${want} missing from ${items.join(", ")}`);
+  for (const want of ["Open", "Rename...", "Delete...", "Copy path", "Local history"]) assert.ok(items.includes(want), `${want} missing from ${items.join(", ")}`);
   await settled(() => menuOf(view.root)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   assert.equal(menuOf(view.root), null);
 

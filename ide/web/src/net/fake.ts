@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -124,6 +124,19 @@ export class FakeHost {
     };
     this.sessions.push(s);
     return s;
+  }
+
+  /** Kept versions of files, by project, oldest first. */
+  history = new Map<string, { entry: HistoryEntry; text: string }[]>();
+  #nextVersion = 1;
+
+  /** Keeps a version of a file, as the host does when it changes. */
+  keep(projectId: string, path: string, text: string, by: HistoryAuthor = { kind: "" }, at = new Date(), restored = false): HistoryEntry {
+    const entry: HistoryEntry = { id: String(this.#nextVersion++), path, at: at.toISOString(), by, size: utf8(text).length, ...(restored && { restored }) };
+    const list = this.history.get(projectId) ?? [];
+    list.push({ entry, text });
+    this.history.set(projectId, list);
+    return entry;
   }
 
   /** Changes a file as something outside the client would. */
@@ -578,6 +591,29 @@ export class FakeHost {
         return { version: "fake", os: "linux", arch: "amd64" };
       case "host.logs":
         return { lines: this.log };
+      case "history.list":
+        return { entries: (this.history.get(p.projectId) ?? []).filter((v) => v.entry.path === p.path).map((v) => v.entry).reverse() };
+      case "history.folder": {
+        const files = new Map<string, HistoryFile>();
+        for (const v of [...(this.history.get(p.projectId) ?? [])].reverse()) {
+          if (p.path && !v.entry.path.startsWith(p.path + "/")) continue;
+          const f = files.get(v.entry.path) ?? { latest: v.entry, count: 0, exists: this.#project(p.projectId).has(v.entry.path) };
+          f.count++;
+          files.set(v.entry.path, f);
+        }
+        return { files: [...files.values()] };
+      }
+      case "history.read":
+      case "history.restore": {
+        const v = this.history.get(p.projectId)?.find((x) => x.entry.id === p.id && x.entry.path === p.path);
+        if (!v) throw new HostError("not_found", "that version is no longer kept");
+        if (method === "history.read") return { stream: this.#download(link, v.text, after), version: v.entry.id, size: v.entry.size };
+        const now = this.#project(p.projectId).get(p.path);
+        if (now) this.keep(p.projectId, p.path, now.text);
+        this.keep(p.projectId, p.path, v.text, { kind: "you" }, new Date(), true);
+        after.push(() => this.touch(p.projectId, p.path, v.text));
+        return {};
+      }
       case "settings.get":
         return this.settings;
       case "settings.set": {

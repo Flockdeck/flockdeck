@@ -3,6 +3,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Select, Switch, ErrorText } from "../controls/index.ts";
 import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { plural } from "../app/text.ts";
 import { accents, bindingOf, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
@@ -81,6 +82,7 @@ export function General() {
   const { settings } = useAppState();
   const [recording, setRecording] = useState<Shortcut>();
   const t = settings.terminal;
+  const h = settings.history;
   const readOnly = app.readOnly;
   const terminal = (patch: Partial<TerminalSettings>) => void app.saveSettings({ terminal: { ...t, ...patch } });
   return (
@@ -163,6 +165,23 @@ export function General() {
         }}
       />
       <Switch label="Screen reader mode" checked={t.screenReader} disabled={readOnly} onChange={(screenReader) => terminal({ screenReader })} />
+
+      <h3>Local history</h3>
+      <p class="muted">Earlier versions of the text files in your projects, kept on this computer. Open one from a file's tab menu or the file tree.</p>
+      <Select
+        label="Keep versions for"
+        value={String(h.keepDays)}
+        disabled={readOnly}
+        options={options([7, 14, 30, 90, 365], (v) => plural(Number(v), "day"))}
+        onInput={(v) => void app.saveSettings({ history: { ...h, keepDays: Number(v) } })}
+      />
+      <Select
+        label="Space for versions"
+        value={String(h.maxMB)}
+        disabled={readOnly}
+        options={options([64, 256, 1024, 4096], (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
+        onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
+      />
       {recording && <Record id={recording} onClose={() => setRecording(undefined)} />}
     </div>
   );
