@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PendingRequest } from "../../proto/ts/proto.ts";
-import { Controller, keepRequests, memoryStorage, settledKept } from "../src/app/controller.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { keepRequests, settledKept } from "../src/sessions/requests.ts";
 import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";

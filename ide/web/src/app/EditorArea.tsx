@@ -1,0 +1,195 @@
+// The editor groups side by side, each with its tab strip and the open tab's body.
+import { Fragment } from "preact";
+import { useRef } from "preact/hooks";
+import { Button } from "../controls/index.ts";
+import { Splitter } from "./bits.tsx";
+import { useApp, useAppState, useKeys } from "./ctx.ts";
+import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
+import { useStore } from "./store.ts";
+import { GroupTab, MergedTab } from "./TabStrip.tsx";
+import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
+import { DiffTab } from "../changes/Changes.tsx";
+import { CompareTab, FileTab } from "../files/FileTabs.tsx";
+import { FileHistory, FolderHistory } from "../history/HistoryTab.tsx";
+import { ProjectsTab } from "../projects/ProjectsTab.tsx";
+import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
+import { NewSession } from "../sessions/new/NewSession.tsx";
+import { Trees } from "../trees/Trees.tsx";
+import { ConflictTab } from "../conflict/ConflictTab.tsx";
+import { TeamTab } from "../team/TeamTab.tsx";
+import { BranchDiff, MergeTab } from "../review/Review.tsx";
+import { ReplaceTab } from "../search/Replace.tsx";
+import { CommitTab, GitLogTab } from "../gitlog/GitLog.tsx";
+import { LogTab } from "../settings/Help.tsx";
+import { SettingsTab } from "../settings/Settings.tsx";
+
+// The narrowest an editor group can be dragged to, in px.
+const minGroup = 360;
+
+function TabBody({ tab }: { tab: Tab }) {
+  switch (tab.kind) {
+    case "file":
+      return <FileTab tab={tab} />;
+    case "diff":
+      return <DiffTab key={tabId(tab)} tab={tab} />;
+    case "compare":
+      return <CompareTab tab={tab} />;
+    case "gitLog":
+      return <GitLogTab key={tabId(tab)} tab={tab} />;
+    case "commit":
+      return <CommitTab key={tabId(tab)} tab={tab} />;
+    case "history":
+      return <FileHistory key={tabId(tab)} tab={tab} />;
+    case "folderHistory":
+      return <FolderHistory key={tabId(tab)} tab={tab} />;
+    case "conflict":
+      return <ConflictTab key={tabId(tab)} tab={tab} />;
+    case "session":
+      return <SessionTab key={tab.sessionId} sessionId={tab.sessionId} />;
+    case "sessionInfo":
+      return <SessionInfo key={tab.sessionId} sessionId={tab.sessionId} />;
+    case "newSession":
+      return <NewSession checkout={tab.checkout} />;
+    case "projects":
+      return <ProjectsTab />;
+    case "signin":
+      return <SignInTerminal />;
+    case "signinHelp":
+      return <SignInHelp />;
+    case "trees":
+      return <Trees />;
+    case "team":
+      return <TeamTab />;
+    case "review":
+      return <BranchDiff key={tabId(tab)} checkout={tab.checkout} />;
+    case "merge":
+      return <MergeTab key={tabId(tab)} checkout={tab.checkout} />;
+    case "replace":
+      return <ReplaceTab key={JSON.stringify(tab)} tab={tab} />;
+    case "settings":
+      return <SettingsTab />;
+    case "log":
+      return <LogTab />;
+  }
+}
+
+function NoSessions() {
+  const app = useApp();
+  const { sessions = [], projectId } = useAppState();
+  const none = !sessions.some((s) => s.projectId === projectId);
+  const keys = useKeys();
+  return (
+    <div class="centre">
+      <b>{none ? `No sessions in ${app.project?.name}` : "No tab is open"}</b>
+      <span class="muted">Start Claude, resume an earlier conversation, or open a file.</span>
+      <div class="actions">
+        <Button
+          variant="primary"
+          disabledReason={app.whyReadOnly}
+          onClick={() => app.open({ kind: "newSession" })}
+        >
+          New session
+        </Button>
+        <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>
+        <Button onClick={() => app.store.set({ command: { chip: "Files" } })}>Go to file {keys("commandBox")}</Button>
+      </div>
+    </div>
+  );
+}
+
+export function EditorArea() {
+  const app = useApp();
+  const { layout, width } = useAppState();
+  useStore(app.buffers.store); // dirty marks on tabs
+  const area = useRef<HTMLElement>(null);
+  // Groups past the room the width has are drawn as one, as in a narrow window.
+  const fit = fitGroups(layout, groupsAllowed(width));
+  const shown = fit.layout;
+  const isMerged = (i: number) => i >= fit.merged;
+  // Said on the merged group when the window has room for more than one, so
+  // the tabs that moved there are not taken for that group's own.
+  const mergedCount = layout.groups.length - fit.merged;
+  const mergedNote = groupsAllowed(width) > 1 && mergedCount > 1 ? `${mergedCount} groups merged` : undefined;
+
+  // Measured on the groups as drawn. A change to the merged group is spread
+  // over the groups in it, in proportion.
+  const drag = (i: number, delta: number) => {
+    const total = area.current!.clientWidth;
+    const sum = shown.ratios.reduce((a, b) => a + b, 0);
+    const px = shown.ratios.map((r) => (r / sum) * total);
+    const d = Math.max(minGroup - px[i]!, Math.min(delta, px[i + 1]! - minGroup));
+    if (!Number.isFinite(d) || total < minGroup * px.length) return;
+    const by = (d / total) * sum;
+    const ratios = [...layout.ratios];
+    ratios[i]! += by;
+    if (i + 1 < fit.merged) ratios[i + 1]! -= by;
+    else {
+      const was = shown.ratios[i + 1]!;
+      for (let j = i + 1; j < ratios.length; j++) ratios[j]! *= (was - by) / was;
+    }
+    app.setLayout({ ...layout, ratios });
+  };
+
+  // A tab of the merged strip is focused in the group that really holds it.
+  const select = (tab: Tab) => {
+    const id = tabId(tab);
+    const g = layout.groups.findIndex((x) => x.tabs.some((t) => tabId(t) === id));
+    app.focus(g, layout.groups[g]!.tabs.findIndex((t) => tabId(t) === id));
+  };
+
+  const body = (g: Group) => {
+    const tab = activeTab(g);
+    return tab ? <TabBody tab={tab} /> : <NoSessions />;
+  };
+
+  return (
+    <main class="groups" ref={area}>
+      {shown.groups.map((g, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <Splitter
+              axis="x"
+              label="Editor group width"
+              // The share of the editor area that the group on its left has.
+              now={(100 * (layout.ratios[i - 1] ?? 1)) / (layout.ratios.reduce((a, b) => a + b, 0) || 1)}
+              min={0}
+              max={100}
+              onDrag={(d) => drag(i - 1, d)}
+            />
+          )}
+          <section
+            class={i === shown.focused ? "group is-focused" : "group"}
+            style={{ flexGrow: shown.ratios[i] ?? 1 }}
+            onFocusCapture={() => !isMerged(i) && app.focus(i)}
+            onPointerDownCapture={() => !isMerged(i) && app.focus(i)}
+          >
+            {g.tabs.length > 0 && (
+              <div class="tabs-row">
+                <div class="tabs" role="tablist">
+                  {g.tabs.map((tab, index) =>
+                    isMerged(i) ? (
+                      <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
+                        <MergedTab tab={tab} selected={index === g.active} strip={g.tabs} />
+                      </div>
+                    ) : (
+                      <GroupTab key={tabId(tab)} tab={tab} group={i} index={index} selected={index === g.active} focused={i === shown.focused} />
+                    ),
+                  )}
+                </div>
+                {isMerged(i) && mergedNote && (
+                  <span
+                    class="tabs-note"
+                    title={`The window is too narrow to show ${layout.groups.length} editor groups side by side. Widen it to see them again.`}
+                  >
+                    {mergedNote}
+                  </span>
+                )}
+              </div>
+            )}
+            <div class="group-body">{body(g)}</div>
+          </section>
+        </Fragment>
+      ))}
+    </main>
+  );
+}

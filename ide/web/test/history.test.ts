@@ -8,7 +8,7 @@ import { h } from "preact";
 import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { tabId } from "../src/app/layout.ts";
-import { tabMenu } from "../src/app/Shell.tsx";
+import { tabMenu } from "../src/app/TabStrip.tsx";
 import { FileHistory, FolderHistory } from "../src/history/HistoryTab.tsx";
 import { General } from "../src/settings/General.tsx";
 import { createClient } from "../src/net/client.ts";

@@ -7,7 +7,7 @@ import { h } from "preact";
 import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
-import { EditorArea } from "../src/app/Shell.tsx";
+import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
 import { UsageButton } from "../src/usage/Usage.tsx";

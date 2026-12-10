@@ -2,15 +2,20 @@
 import type { Change, PendingRequest, Project, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
-import { HostError, type ConnectionState, type Transport } from "../net/transport.ts";
+import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/model.ts";
+import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting, termSize } from "../sessions/model.ts";
+import { Requests } from "../sessions/requests.ts";
+import { Git, noCommit, type GitAction } from "../changes/git.ts";
+import { Shells } from "../term/shells.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
-import { plural, withDetail } from "./text.ts";
+import { plural } from "./text.ts";
+import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import type { Storage } from "./storage.ts";
 
@@ -93,10 +98,6 @@ export interface State {
   quit: boolean;
 }
 
-type GitAction = "fetch" | "pull" | "push";
-
-const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), statusError: undefined, gitError: undefined, pushRejected: undefined });
-
 export const memoryStorage = (): Storage => {
   const m = new Map<string, string>();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
@@ -105,32 +106,7 @@ export const memoryStorage = (): Storage => {
 /** The CLI does the signing in; Flockdeck never sees the password. */
 export const signInCommand = "claude auth login";
 
-// Changes that arrive together are read once.
-const statusDelay = 250;
-
 const layoutKey = (id: string) => "flockdeck.layout." + id;
-
-/** How many answered requests of one session are kept, newest first. */
-export const settledKept = 20;
-
-/**
- * The requests worth keeping: every open one, and the newest answered ones of
- * each session. Without this the list grows for as long as the window is open.
- */
-export function keepRequests(list: PendingRequest[]): PendingRequest[] {
-  const count = new Map<string, number>();
-  const keep = new Set<PendingRequest>();
-  for (const r of [...list].sort((a, b) => b.openedAt.localeCompare(a.openedAt))) {
-    if (r.outcome === "open") {
-      keep.add(r);
-      continue;
-    }
-    const n = count.get(r.sessionId) ?? 0;
-    if (n < settledKept) keep.add(r);
-    count.set(r.sessionId, n + 1);
-  }
-  return list.filter((r) => keep.has(r));
-}
 
 export class Controller {
   readonly store: Store<State>;
@@ -146,10 +122,11 @@ export class Controller {
   showing: (() => string[]) | undefined;
   #storage: Storage;
   #offs: (() => void)[] = [];
-  #statusTimer: ReturnType<typeof setTimeout> | undefined;
   #termGone = new Set<(id?: string) => void>();
-  /** The host's settings have been read, so a change to them can be saved. */
-  #settingsRead = false;
+  readonly #git: Git;
+  readonly #requests: Requests;
+  readonly #settings: HostSettings;
+  readonly #shells: Shells;
 
   constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
     this.transport = transport;
@@ -168,17 +145,26 @@ export class Controller {
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
     });
+    const store = this.store;
+    const readOnly = () => this.readOnly;
+    const say = (text: string) => this.say(text);
+    const attempt = (action: () => Promise<unknown>) => this.attempt(action);
+    const failed = (what: string, e: unknown) => this.#failed(what, e);
+    this.#git = new Git({ store, transport, readOnly, say, closeTab: (id) => this.#closeIfOpen(id) });
+    this.#requests = new Requests({ store, transport, failed });
+    this.#settings = new HostSettings({ store, transport, attempt, failed, say });
+    this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("host.notice", (n) => {
         if (n.kind === "offline") this.store.set({ relayDown: n.message === "" ? undefined : n.message === "refused" ? "refused" : "unreachable" });
         else if (n.kind === "updateReady") this.say(n.message);
       }),
-      transport.on("settings.changed", (s) => this.#hostSettings(s)),
+      transport.on("settings.changed", (s) => this.#settings.changed(s)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
-      transport.on("request.opened", (r) => this.#request(r)),
-      transport.on("request.changed", (r) => this.#request(r)),
+      transport.on("request.opened", (r) => this.#requests.changed(r)),
+      transport.on("request.changed", (r) => this.#requests.changed(r)),
       transport.on("session.exited", (e) => void this.#exited(e.id)),
       transport.on("files.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
@@ -186,16 +172,16 @@ export class Controller {
           void this.buffers.changedOnDisk(fileKey({ projectId: e.projectId, checkout: e.checkout ?? "", path }));
         }
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
-        this.refreshStatusSoon();
+        this.#git.refreshStatusSoon();
       }),
-      transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.refreshStatusSoon()),
+      transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.#git.refreshStatusSoon()),
     );
     this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store));
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
   dispose(): void {
-    clearTimeout(this.#statusTimer);
+    this.#git.dispose();
     this.lsp.dispose();
     this.#offs.forEach((off) => off());
     this.#termGone.forEach((l) => l());
@@ -275,14 +261,8 @@ export class Controller {
         () => this.store.set({ usage: undefined }),
       );
       // Only an owner may read them; a watcher keeps the defaults.
-      if (!this.watchOnly) await this.#readSettings();
-      await this.transport.call("requests.list", {}).then(
-        (r) => this.store.set({ requests: r.requests ?? [] }),
-        (e) => {
-          this.store.set({ requests: [] });
-          this.#failed("Waiting permission requests could not be listed", e);
-        },
-      );
+      if (!this.watchOnly) await this.#settings.read();
+      await this.#requests.load();
       if (id !== this.state.projectId) this.#enter(id);
       else await this.#watchProject();
       this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
@@ -342,25 +322,12 @@ export class Controller {
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
-    this.refreshStatusSoon();
-  }
-
-  #request(r: PendingRequest): void {
-    this.store.set((s) => {
-      const requests = keepRequests(s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r]);
-      const answers = Object.fromEntries(Object.entries(s.answers).filter(([id]) => requests.some((x) => x.id === id)));
-      return { requests, answers };
-    });
+    this.#git.refreshStatusSoon();
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
-  async answer(id: string, mine: Answered, extra: { reason?: string; choice?: string } = {}): Promise<void> {
-    const r = await this.transport.call("requests.answer", { id, decision: mine.decision, ...extra });
-    // Kept only once the host took it.
-    this.store.set((s) => ({ answers: { ...s.answers, [id]: mine } }));
-    // The change may have arrived first, and may have moved on from this reply.
-    const held = this.state.requests.find((x) => x.id === id);
-    if (!held || held.outcome === "open") this.#request(r);
+  answer(id: string, mine: Answered, extra?: { reason?: string; choice?: string }): Promise<void> {
+    return this.#requests.answer(id, mine, extra);
   }
 
   setNotify(patch: Partial<NotifySettings>): void {
@@ -394,24 +361,9 @@ export class Controller {
     this.#dropTerminal(id);
   }
 
-  // The shells live in the host, so a reloaded page finds them again.
-  async #loadShells(projectId: string): Promise<void> {
-    // "" is the shells opened with no project.
-    await this.attempt(async () => {
-      const listed = await this.transport.call("term.list", { projectId });
-      if ((this.state.projectId ?? "") !== projectId) return;
-      // The sign-in terminal is opened with no project too; it has its own tab.
-      const terminals = listed.terminals.filter((t) => t.id !== this.state.signinTerm);
-      this.store.set((s) => ({
-        dockTerms: terminals,
-        dockActive: terminals.some((t) => t.id === s.dockActive) ? s.dockActive : terminals.at(-1)?.id,
-      }));
-    });
-  }
-
   async #watchProject(): Promise<void> {
     const { projectId, checkout } = this.state;
-    await this.#loadShells(projectId ?? "");
+    await this.#shells.load(projectId ?? "");
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {
@@ -420,42 +372,12 @@ export class Controller {
     await this.refreshStatus();
   }
 
-  refreshStatusSoon(): void {
-    clearTimeout(this.#statusTimer);
-    this.#statusTimer = setTimeout(() => void this.refreshStatus(), statusDelay);
+  refreshStatus(): Promise<void> {
+    return this.#git.refreshStatus();
   }
 
-  async refreshStatus(): Promise<void> {
-    const { projectId, checkout } = this.state;
-    if (!projectId) return;
-    try {
-      const status = await this.transport.call("vcs.status", { projectId, checkout });
-      if (this.state.projectId === projectId && this.state.checkout === checkout) {
-        const before = this.state.status;
-        this.store.set({ status, statusError: undefined });
-        // Git's message for a merge that has just started, so Commit is ready.
-        // Only once: a message cleared by hand stays cleared.
-        const began = status.merging && !(typeof before === "object" && before.merging);
-        if (began && status.mergeMessage && !this.state.commitMessage.trim()) this.store.set({ commitMessage: status.mergeMessage });
-        if (typeof before === "object") this.#closeStaleDiffs(checkout, before, status);
-      }
-    } catch (e) {
-      const err = e as HostError;
-      if (this.state.projectId !== projectId || this.state.checkout !== checkout) return;
-      if (err.code === "unavailable" && this.state.conn.status !== "connected") return; // the dialog says so
-      // A folder outside git is an answer, and only the host's words tell it from a missing project.
-      if (err.code === "not_found" && /not a git/i.test(err.message)) this.store.set({ status: "nogit", statusError: undefined });
-      else this.store.set({ statusError: withDetail(err) });
-    }
-  }
-
-  // A diff of a change that has been committed or reverted shows nothing true.
-  #closeStaleDiffs(checkout: string, before: StatusResult, now: StatusResult): void {
-    const changed = new Set(now.changes.map((c) => c.path));
-    for (const c of before.changes.filter((x) => !changed.has(x.path))) {
-      const id = tabId({ kind: "diff", path: c.path, checkout });
-      if (find(this.state.layout, id)) this.setLayout(closeTab(this.state.layout, id));
-    }
+  #closeIfOpen(id: string): void {
+    if (find(this.state.layout, id)) this.setLayout(closeTab(this.state.layout, id));
   }
 
   // A compare tab goes once there is nothing left to choose.
@@ -466,44 +388,16 @@ export class Controller {
       before = this.buffers.store.get().all;
       for (const [key, b] of Object.entries(was)) {
         if (!b.disk || before[key]?.disk || b.ref.projectId !== this.state.projectId) continue;
-        const id = tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout });
-        if (find(this.state.layout, id)) this.setLayout(closeTab(this.state.layout, id));
+        this.#closeIfOpen(tabId({ kind: "compare", path: b.ref.path, checkout: b.ref.checkout }));
       }
     });
   }
 
   /* Settings */
 
-  #settings(settings: Settings): void {
-    this.store.set({ settings });
-    globalThis.document?.documentElement.style.setProperty("--bl", settings.accent);
-  }
-
-  #hostSettings(settings: Settings): void {
-    this.#settingsRead = true;
-    this.#settings(settings);
-  }
-
-  async #readSettings(): Promise<void> {
-    await this.transport.call("settings.get", {}).then(
-      (s) => this.#hostSettings(s),
-      (e) => this.#failed("The settings could not be read, so changes to them are not saved", e),
-    );
-  }
-
   /** Applies a change at once, and puts the old value back if it is not saved. */
-  async saveSettings(patch: SettingsPatch): Promise<boolean> {
-    // The change was made over the defaults on screen, not over the host's.
-    if (!this.#settingsRead) {
-      await this.#readSettings();
-      if (this.#settingsRead) this.say("The settings have loaded. Make the change again.");
-      return false;
-    }
-    const before = this.state.settings;
-    this.#settings({ ...before, ...patch } as Settings);
-    const ok = await this.attempt(async () => this.#settings(await this.transport.call("settings.set", patch)));
-    if (!ok) this.#settings(before);
-    return ok;
+  saveSettings(patch: SettingsPatch): Promise<boolean> {
+    return this.#settings.save(patch);
   }
 
   openSettings(page?: string): void {
@@ -516,94 +410,29 @@ export class Controller {
   /* Git */
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
-  async git(what: GitAction, confirm?: string): Promise<boolean> {
-    const { projectId, checkout } = this.state;
-    if (!projectId || this.state.gitBusy) return false;
-    const base = { projectId, checkout };
-    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
-    this.store.set({ gitBusy: what, gitError: undefined });
-    let done = false;
-    try {
-      await this.transport.call(`vcs.${what}`, what === "push" && confirm ? { ...base, confirm } : base);
-      done = true;
-      if (what !== "fetch" && here()) this.store.set({ pushRejected: undefined });
-    } catch (e) {
-      const err = e as HostError;
-      const text = withDetail(err);
-      if (!here()) this.say(err.message);
-      else if (what === "push" && err.code === "conflict" && err.detail) {
-        const risk = err.detail;
-        this.store.set({
-          dialog: {
-            kind: "confirm",
-            title: "Push anyway?",
-            text: `This repository's settings change what a push sends: ${risk}.`,
-            action: "Push anyway",
-            busy: "Pushing...",
-            danger: true,
-            run: async () => {
-              if (here()) await this.git("push", risk);
-            },
-          },
-        });
-      } else if (what === "push" && err.code === "git") this.store.set({ pushRejected: text });
-      else this.store.set({ gitError: text });
-    }
-    this.store.set({ gitBusy: undefined });
-    await this.refreshStatus();
-    return done;
+  git(what: GitAction, confirm?: string): Promise<boolean> {
+    return this.#git.run(what, confirm);
   }
 
   /** Takes a change's staged part out of the index. The file is not touched. */
-  async unstage(c: Change): Promise<void> {
-    const { projectId, checkout } = this.state;
-    if (!projectId || this.readOnly) return;
-    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
-    this.store.set({ gitError: undefined });
-    try {
-      await this.transport.call("vcs.unstage", { projectId, checkout, paths: c.from ? [c.from, c.path] : [c.path] });
-    } catch (e) {
-      if (here()) this.store.set({ gitError: withDetail(e as HostError) });
-    }
-    await this.refreshStatus();
+  unstage(c: Change): Promise<void> {
+    return this.#git.unstage(c);
   }
 
   /** Commits these changes with the message being written. */
-  async commit(checked: Change[]): Promise<void> {
-    const { projectId, checkout, commitMessage: message, status, gitBusy } = this.state;
-    if (!projectId || typeof status !== "object" || this.readOnly || gitBusy || !message.trim()) return;
-    // A merge resolved to our side changes nothing and is still committed.
-    if (checked.length === 0 && !(status.merging && status.changes.length === 0)) return;
-    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
-    this.store.set({ gitBusy: "commit", gitError: undefined });
-    try {
-      await this.transport.call("vcs.commit", {
-        projectId,
-        checkout,
-        // A rename is committed with both of its paths.
-        paths: checked.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])),
-        message,
-        expectedHead: status.head || undefined,
-      });
-      if (here()) this.store.set({ commitMessage: "", unchecked: new Set() });
-    } catch (e) {
-      const err = e as HostError;
-      const text = err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : withDetail(err);
-      if (here()) this.store.set({ gitError: text });
-    }
-    this.store.set({ gitBusy: undefined });
-    await this.refreshStatus();
+  commit(checked: Change[]): Promise<void> {
+    return this.#git.commit(checked);
   }
 
   /** Pulls, and pushes only if the pull worked. */
-  async pullThenPush(): Promise<void> {
-    if (await this.git("pull")) await this.git("push");
+  pullThenPush(): Promise<void> {
+    return this.#git.pullThenPush();
   }
 
   // Says what a call that went unanswered means for the person.
   #failed(what: string, e: unknown): void {
     const err = e as HostError;
-    if (err.code === "unavailable" && this.state.conn.status !== "connected") return; // the dialog says so
+    if (saidByDialog(err, this.state.conn)) return;
     this.say(`${what}: ${err.message}`);
   }
 
@@ -614,12 +443,8 @@ export class Controller {
       return true;
     } catch (e) {
       const err = e as HostError;
-      if (err.code === "unavailable" && this.state.conn.status !== "connected") return false; // the dialog says so
-      const text =
-        err.code === "forbidden" ? "This device can only watch"
-        : err.code === "internal" ? `Something went wrong on ${this.machine}${err.detail ? ` (${err.detail})` : ""}`
-        : err.message;
-      this.say(text);
+      if (saidByDialog(err, this.state.conn)) return false;
+      this.say(errorText(err, this.machine));
       return false;
     }
   }
@@ -721,7 +546,7 @@ export class Controller {
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
     const shut = () => {
-      if (tab.kind === "file" || tab.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(tab)));
+      this.#forgetFile(tab);
       const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
       if (signinTerm) {
         this.store.set({ signinTerm: undefined });
@@ -736,6 +561,11 @@ export class Controller {
       if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [key], then: shut } });
     }
     shut();
+  }
+
+  // The text of a file tab, saved or not, is let go with the tab.
+  #forgetFile(tab: Tab): void {
+    if (tab.kind === "file" || tab.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(tab)));
   }
 
   activeTab(): Tab | undefined {
@@ -758,13 +588,22 @@ export class Controller {
   switchProject(id: string, then?: () => void): void {
     if (id === this.state.projectId) return then?.();
     const go = () => {
-      for (const key of Object.keys(this.buffers.store.get().all)) this.buffers.forget(key);
-      this.#enter(id);
+      this.#leaveFor(id);
       then?.();
     };
-    const keys = this.buffers.dirty().map((b) => fileKey(b.ref));
+    const keys = this.#unsavedKeys();
     if (keys.length > 0) this.store.set({ dialog: { kind: "unsaved", keys, then: go } });
     else go();
+  }
+
+  // The open project's files are let go, saved or not.
+  #leaveFor(id: string | undefined): void {
+    for (const key of Object.keys(this.buffers.store.get().all)) this.buffers.forget(key);
+    this.#enter(id);
+  }
+
+  #unsavedKeys(): string[] {
+    return this.buffers.dirty().map((b) => fileKey(b.ref));
   }
 
   setCheckout(checkout: string): void {
@@ -784,7 +623,7 @@ export class Controller {
       // What a commit changed stays as it was.
       const live = t.kind === "file" || t.kind === "compare" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
       if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
-      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      this.#forgetFile(t);
       const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
       // A renamed file keeps its place among the tabs, unless it is open there already.
       if (renamed && !open.has(tabId(renamed))) {
@@ -810,7 +649,7 @@ export class Controller {
     let layout = this.state.layout;
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
       if (!("checkout" in t) || t.checkout !== path) continue;
-      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      this.#forgetFile(t);
       layout = closeTab(layout, tabId(t));
     }
     this.setLayout(layout);
@@ -845,10 +684,7 @@ export class Controller {
         await this.transport.call("projects.close", { id });
         const { projects } = await this.transport.call("projects.list", {});
         this.store.set({ projects });
-        if (this.state.projectId === id) {
-          for (const key of Object.keys(this.buffers.store.get().all)) this.buffers.forget(key);
-          this.#enter(projects[0]?.id);
-        }
+        if (this.state.projectId === id) this.#leaveFor(projects[0]?.id);
       };
       const end = async () => {
         // Stopped sessions are ended too, or they stay listed under Other
@@ -863,7 +699,7 @@ export class Controller {
       };
       // Unsaved files are asked about first, and nothing is ended before that.
       const unsaved = async (then: () => Promise<void>) => {
-        const keys = this.state.projectId === id ? this.buffers.dirty().map((b) => fileKey(b.ref)) : [];
+        const keys = this.state.projectId === id ? this.#unsavedKeys() : [];
         if (keys.length === 0) return then();
         this.store.set({ dialog: { kind: "unsaved", keys, then: () => void this.attempt(then) } });
       };
@@ -947,25 +783,12 @@ export class Controller {
   }
 
   /** Opens a shell in the dock and returns its id, or nothing if it did not open. */
-  async openShell(): Promise<string | undefined> {
-    if (this.readOnly) return undefined;
-    const { projectId = "", checkout } = this.state;
-    let id: string | undefined;
-    await this.attempt(async () => {
-      const t = await this.transport.call("term.open", { projectId, checkout: projectId ? checkout : "", cols: termSize.cols, rows: 8 });
-      this.store.set((s) => ({ dockTerms: [...s.dockTerms, t], dockActive: t.id }));
-      id = t.id;
-    });
-    return id;
+  openShell(): Promise<string | undefined> {
+    return this.#shells.open();
   }
 
-  async closeShell(id: string): Promise<void> {
-    await this.attempt(() => this.transport.call("term.close", { id }));
-    this.store.set((s) => {
-      const dockTerms = s.dockTerms.filter((t) => t.id !== id);
-      return { dockTerms, dockActive: s.dockActive === id ? dockTerms.at(-1)?.id : s.dockActive };
-    });
-    this.#dropTerminal(id);
+  closeShell(id: string): Promise<void> {
+    return this.#shells.close(id);
   }
 
   nextWaiting(step: 1 | -1): void {

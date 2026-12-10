@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
-import { tabMenu } from "../src/app/Shell.tsx";
+import { tabMenu } from "../src/app/TabStrip.tsx";
 import { tabId, type Tab } from "../src/app/layout.ts";
 import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { DiffTab } from "../src/changes/Changes.tsx";
