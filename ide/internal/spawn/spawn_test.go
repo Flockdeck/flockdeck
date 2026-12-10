@@ -475,6 +475,51 @@ func TestGitReadsWhatChanged(t *testing.T) {
 	}
 }
 
+// A file moved to another name, or deleted while another with the same content
+// is added, is listed under both names: git would call it a rename and name
+// only the new path, and the reviewer would not see the deletion.
+func TestGitListsBothNamesOfAMove(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(root, "old.go"), []byte("package a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, root, "add", "-A")
+	gittest.Run(t, root, "commit", "-qm", "init")
+	base := g.Head(context.Background(), root)
+	gittest.Run(t, root, "mv", "old.go", "new.go")
+	gittest.Run(t, root, "commit", "-qm", "move")
+	_, _, files := g.Changes(root, base)
+	if got, want := slices.Sorted(slices.Values(files)), []string{"new.go", "old.go"}; !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
+	}
+}
+
+// A name outside ASCII is listed as it is on disk, not as git quotes it, so
+// it can be read and hashed.
+func TestGitListsNamesOutsideASCIIAsTheyAre(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	gittest.Run(t, root, "commit", "-q", "--allow-empty", "-m", "init")
+	base := g.Head(context.Background(), root)
+	for _, name := range []string{"café.txt", "naïve.go"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gittest.Run(t, root, "add", "naïve.go")
+	gittest.Run(t, root, "commit", "-qm", "two")
+	_, _, files := g.Changes(root, base)
+	if got, want := slices.Sorted(slices.Values(files)), []string{"café.txt", "naïve.go"}; !slices.Equal(got, want) {
+		t.Errorf("files %q, want %q", got, want)
+	}
+	for _, name := range files {
+		if g.Hash(root, name) == "" {
+			t.Errorf("%q could not be hashed", name)
+		}
+	}
+}
+
 // A request over the limit is refused, and the server stays up for the next.
 func TestALongLineDoesNotEndTheMCPServer(t *testing.T) {
 	inR, inW := io.Pipe()

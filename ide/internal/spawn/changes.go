@@ -42,27 +42,34 @@ func (Git) Changes(dir, base string) (branch string, commits, files []string) {
 	commits, files = []string{}, []string{}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	lines := func(args ...string) []string {
+	// split reads git's output in parts ending in sep. Paths are read with -z,
+	// so that a name is as it is on disk and not quoted.
+	split := func(sep string, trim bool, args ...string) []string {
 		out, err := gitx.ReadOnly(ctx, dir, args...)
 		if err != nil {
 			return nil
 		}
 		var l []string
-		for _, s := range strings.Split(out, "\n") {
-			if s = strings.TrimSpace(s); s != "" && len(l) < 200 {
+		for _, s := range strings.Split(out, sep) {
+			if trim {
+				s = strings.TrimSpace(s)
+			}
+			if s != "" && len(l) < 200 {
 				l = append(l, s)
 			}
 		}
 		return l
 	}
-	if l := lines("rev-parse", "--abbrev-ref", "HEAD"); len(l) > 0 {
+	if l := split("\n", true, "rev-parse", "--abbrev-ref", "HEAD"); len(l) > 0 {
 		branch = l[0]
 	}
 	if base != "" {
-		commits = append(commits, lines("log", "--format=%h %s", base+"..HEAD", "--")...)
-		files = append(files, lines("diff", "--name-only", base, "--")...)
+		commits = append(commits, split("\n", true, "log", "--format=%h %s", base+"..HEAD", "--")...)
+		// --no-renames: a moved or replaced file is listed under the name it
+		// left as well, so a deletion is not hidden from the reviewer.
+		files = append(files, split("\x00", false, "diff", "--name-only", "--no-renames", "-z", base, "--")...)
 	}
-	files = append(files, lines("ls-files", "--others", "--exclude-standard")...)
+	files = append(files, split("\x00", false, "ls-files", "--others", "--exclude-standard", "-z")...)
 	return branch, commits, files
 }
 
