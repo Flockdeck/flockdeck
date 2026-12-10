@@ -245,6 +245,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.read` | Watch | |
 | `files.search` | Watch | |
 | `files.names` | Watch | |
+| `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
 | `files.watch` | Owner | |
 | `files.create` | Owner | |

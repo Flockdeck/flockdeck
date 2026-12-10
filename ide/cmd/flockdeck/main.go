@@ -191,6 +191,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// made anywhere in an open checkout.
 	go local.SweepEach(ctx, watcher.Dirs)
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
+	files.RegisterTodos(host, projects, func() []string { s, _ := prefs.Get(); return s.Todo })
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()
 	defer terms.CloseAll()

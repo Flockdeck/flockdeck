@@ -66,6 +66,10 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 		{Shortcuts: &map[string]string{"nothing": "Alt+KeyN"}},
 		{Shortcuts: &map[string]string{"dock": "KeyN"}},
 		{Shortcuts: &map[string]string{"dock": "Alt+KeyN", "files": "Alt+KeyN"}},
+		{Todo: &[]string{}},
+		{Todo: &[]string{"TO DO"}},
+		{Todo: &[]string{"TODO|.*"}},
+		{Todo: &[]string{"TODO", "TODO"}},
 	} {
 		if _, err := s.Set(p); err == nil {
 			t.Errorf("accepted %+v", p)
@@ -74,6 +78,12 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 	got, _ := s.Get()
 	if got.Accent != Defaults().Accent || len(got.Shortcuts) != 0 || got.Terminal != Defaults().Terminal || got.History != Defaults().History {
 		t.Errorf("changed: %+v", got)
+	}
+	if !slices.Equal(got.Todo, []string{"TODO", "FIXME", "HACK", "XXX"}) {
+		t.Errorf("TODO words %v", got.Todo)
+	}
+	if got, err := s.Set(proto.SettingsPatch{Todo: &[]string{"TODO", "NOTE"}}); err != nil || !slices.Equal(got.Todo, []string{"TODO", "NOTE"}) {
+		t.Errorf("TODO words not set: %v %v", got.Todo, err)
 	}
 	week := proto.HistorySettings{KeepDays: 7, MaxMB: 64}
 	if got, err := s.Set(proto.SettingsPatch{History: &week}); err != nil || got.History != week {
