@@ -45,12 +45,11 @@ var releaseVersion = regexp.MustCompile(`^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-[0-9A-Za
 // sha256Hex is a SHA-256 as checksums.txt gives it.
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// archives are the archives of version the install scripts download, named as
-// cmd/release names them.
+// archives are the archives of version the install scripts download.
 func archives(version string) []string {
 	var names []string
-	for _, p := range []string{"darwin_amd64.tar.gz", "darwin_arm64.tar.gz", "linux_amd64.tar.gz", "linux_arm64.tar.gz", "windows_amd64.zip", "windows_arm64.zip"} {
-		names = append(names, "flockdeck_"+version+"_"+p)
+	for _, p := range selfupdate.Platforms {
+		names = append(names, selfupdate.ArchiveName(version, p.OS, p.Arch))
 	}
 	return names
 }

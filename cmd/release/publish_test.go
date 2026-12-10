@@ -264,9 +264,9 @@ func TestPublishScriptOrder(t *testing.T) {
 	}
 
 	var archives int
-	for _, pl := range platforms {
-		name := fmt.Sprintf("flockdeck_%s_%s%s", pl.OS, pl.Arch, archiveExt(pl.OS))
-		versioned := fmt.Sprintf("flockdeck_v9.9.9_%s_%s%s", pl.OS, pl.Arch, archiveExt(pl.OS))
+	for _, pl := range selfupdate.Platforms {
+		versioned := selfupdate.ArchiveName("v9.9.9", pl.OS, pl.Arch)
+		name := strings.Replace(versioned, "_v9.9.9", "", 1)
 		a, err := os.ReadFile(filepath.Join(p.store, "latest", name))
 		b, _ := os.ReadFile(filepath.Join(p.dist, versioned))
 		if err != nil || !bytes.Equal(a, b) {
@@ -324,7 +324,7 @@ func TestPublishScriptLeavesLatestAloneForAPreRelease(t *testing.T) {
 			t.Errorf("a pre-release uploaded %s", k)
 		}
 	}
-	if len(keys) != len(platforms)+len(otherFormats)+4 {
+	if len(keys) != len(selfupdate.Platforms)+len(otherFormats)+4 {
 		t.Errorf("uploaded %v, want the archives, the signed checksums and the signed manifest", keys)
 	}
 	if !strings.Contains(out, "pre-release") {
