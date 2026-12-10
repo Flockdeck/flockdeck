@@ -39,6 +39,12 @@ export interface Buffer {
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
 export const isDirty = (b: Buffer) => b.status === "ready" && b.text !== b.saved;
 
+/** The suffix of the id of a conflict tab's editor, which holds the same buffer. */
+export const conflictEditor = "\nconflict";
+
+/** The buffer an editor id shows: its file's key, without the conflict suffix. */
+export const editorBuffer = (id: string) => (id.endsWith(conflictEditor) ? id.slice(0, -conflictEditor.length) : id);
+
 const params = (r: FileRef) => ({ projectId: r.projectId, checkout: r.checkout, path: r.path });
 
 type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" };
@@ -90,9 +96,17 @@ export class Buffers {
     if (held && held.status !== "error") return;
     const blank: Buffer = { ref, status: "loading", text: "", saved: "", version: "", saving: false, revision: 0 };
     this.store.set((s) => ({ all: { ...s.all, [key]: blank } }));
+    await this.#fill(key, ref);
+  }
+
+  // Reads a buffer that holds no text of the user's.
+  async #fill(key: string, ref: FileRef): Promise<void> {
     try {
       const r = await this.#read(ref);
-      if (r.kind === "text") this.#patch(key, { status: "ready", text: r.text, saved: r.text, version: r.version });
+      // Text that replaces what an open tab showed counts as from outside.
+      const was = this.get(key);
+      const revision = (was?.revision ?? 0) + (was?.status === "loading" ? 0 : 1);
+      if (r.kind === "text") this.#patch(key, { status: "ready", text: r.text, saved: r.text, version: r.version, revision });
       else if (r.kind === "binary") this.#patch(key, { status: "binary" });
       else this.#patch(key, { status: "error", error: `${ref.path} no longer exists` });
     } catch (e) {
@@ -113,7 +127,7 @@ export class Buffers {
 
   forget(key: string): void {
     this.editors.delete(key);
-    this.editors.delete(key + "\nconflict");
+    this.editors.delete(key + conflictEditor);
     this.store.set((s) => {
       const all = { ...s.all };
       delete all[key];
@@ -159,6 +173,9 @@ export class Buffers {
   /** Looks at the disk again after it may have changed. */
   async changedOnDisk(key: string): Promise<void> {
     const before = this.get(key);
+    // A file shown as not text, too large or missing holds no edits, so it is
+    // read again: it may have become one that can be edited.
+    if (before && (before.status === "binary" || before.status === "tooLarge" || before.status === "error")) return this.#fill(key, before.ref);
     if (!before || before.status !== "ready" || before.saving) return;
     let r: Read;
     try {

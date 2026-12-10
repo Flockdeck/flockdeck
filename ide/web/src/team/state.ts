@@ -1,6 +1,29 @@
 import { useEffect, useState } from "preact/hooks";
 import type { TeamState } from "../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import type { Transport } from "../net/transport.ts";
+
+/**
+ * Reads the team and follows its changes. A change that arrives before the
+ * read is answered is newer than the answer, so the answer is then dropped.
+ * Returns the function that stops following.
+ */
+export function followTeam(transport: Transport, set: (team: TeamState | undefined) => void): () => void {
+  let changed = false;
+  let stopped = false;
+  transport.call("team.tree", {}).then(
+    (t) => !changed && !stopped && set(t),
+    () => !changed && !stopped && set(undefined),
+  );
+  const off = transport.on("team.changed", (t) => {
+    changed = true;
+    set(t);
+  });
+  return () => {
+    stopped = true;
+    off();
+  };
+}
 
 /** The helpers and the open questions, as the host last said. */
 export function useTeam(): TeamState | undefined {
@@ -9,8 +32,7 @@ export function useTeam(): TeamState | undefined {
   const [team, setTeam] = useState<TeamState>();
   useEffect(() => {
     if (conn.status !== "connected") return;
-    app.transport.call("team.tree", {}).then(setTeam, () => setTeam(undefined));
-    return app.transport.on("team.changed", setTeam);
+    return followTeam(app.transport, setTeam);
   }, [conn.status]);
   return team;
 }

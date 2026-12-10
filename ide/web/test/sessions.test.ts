@@ -1,0 +1,247 @@
+// What the window keeps about sessions as they change, and across a dropped connection.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { PendingRequest } from "../../proto/ts/proto.ts";
+import { Controller, keepRequests, memoryStorage, settledKept } from "../src/app/controller.ts";
+import { find, tabId } from "../src/app/layout.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { attachToSession, resume, whyNoAttach } from "../src/sessions/actions.ts";
+import { efforts } from "../src/sessions/model.ts";
+
+const settle = () => new Promise((r) => setTimeout(r, 30));
+
+test("the notice that a session is waiting goes once it is not", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  host.setSession(s.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await settle();
+  assert.equal(app.state.toast?.sessionId, s.id);
+  // Answered in the terminal, or on another device.
+  host.setSession(s.id, { state: "working", waitingFor: undefined });
+  await settle();
+  assert.equal(app.state.toast, undefined);
+  app.dispose();
+});
+
+test("a session ended while the window was away loses its tabs and terminal", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves");
+  const transport = createClient(host.connect, { backoff: [0.01] });
+  const app = new Controller(transport, memoryStorage());
+  await settle();
+  app.openSession(s.id);
+  app.open({ kind: "sessionInfo", sessionId: s.id });
+  const gone: (string | undefined)[] = [];
+  app.onTerminalGone((id) => gone.push(id));
+  host.disconnect();
+  host.sessions = host.sessions.filter((x) => x.id !== s.id);
+  await settle();
+  await settle();
+  assert.equal(app.state.conn.status, "connected");
+  assert.deepEqual(app.state.sessions, []);
+  assert.equal(find(app.state.layout, tabId({ kind: "session", sessionId: s.id })), undefined);
+  assert.equal(find(app.state.layout, tabId({ kind: "sessionInfo", sessionId: s.id })), undefined);
+  assert.deepEqual(gone, [s.termId]);
+  app.dispose();
+});
+
+test("an image is not uploaded to a session that is not running, and goes to its current terminal", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  // Kept across a host restart: listed, with no process.
+  const kept = host.addSession(p.id, "Kept", { termId: undefined });
+  const live = host.addSession(p.id, "Live");
+  const transport = createClient(host.connect);
+  const calls: [string, unknown][] = [];
+  const call = transport.call.bind(transport);
+  transport.call = ((m: never, params: never) => (calls.push([m, params]), call(m, params))) as typeof transport.call;
+  const app = new Controller(transport, memoryStorage());
+  await settle();
+  const png = () => new File([new Uint8Array([1, 2, 3])], "shot.png", { type: "image/png" });
+
+  assert.match(whyNoAttach(kept) ?? "", /not running/);
+  await attachToSession(app, kept, png());
+  assert.ok(!calls.some(([m]) => m === "sessions.attachImage"));
+  assert.match(app.state.toast?.text ?? "", /not running/);
+
+  // Restarted while the picker was open: the path goes to the new terminal.
+  const stale = { ...live };
+  host.setSession(live.id, { termId: "t-new" });
+  await settle();
+  await attachToSession(app, stale, png());
+  const typed = calls.filter(([m]) => m === "term.input").map(([, x]) => (x as { id: string }).id);
+  assert.deepEqual(typed, ["t-new"]);
+  app.dispose();
+});
+
+test("answered requests are kept only as far back as a screen shows them", () => {
+  const req = (id: string, sessionId: string, minute: number, outcome: PendingRequest["outcome"]): PendingRequest => ({
+    id, sessionId, kind: "permission", toolName: "Bash", toolInput: {}, openedAt: `2026-12-10T10:${String(minute).padStart(2, "0")}:00Z`, outcome,
+  });
+  const old = Array.from({ length: settledKept + 5 }, (_, i) => req(`a${i}`, "s1", i, "confirmed"));
+  const list = [req("open-old", "s1", 0, "open"), ...old, req("b1", "s2", 0, "confirmed")];
+  const kept = keepRequests(list);
+  // Open ones always, the newest answered per session, and other sessions' own.
+  assert.ok(kept.some((r) => r.id === "open-old"));
+  assert.ok(kept.some((r) => r.id === "b1"));
+  assert.equal(kept.filter((r) => r.sessionId === "s1" && r.outcome !== "open").length, settledKept);
+  assert.ok(!kept.some((r) => r.id === "a0"));
+  assert.ok(kept.some((r) => r.id === `a${settledKept + 4}`));
+  // The order is left as it was.
+  assert.deepEqual(kept.map((r) => r.id), list.filter((r) => kept.includes(r)).map((r) => r.id));
+});
+
+test("a finished turn is told only when asked for, and its notice stays", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const storage = memoryStorage();
+  const app = new Controller(createClient(host.connect), storage);
+  const toast = () => app.state.toast;
+  let shown = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  await settle();
+  assert.equal(app.state.notify.finished, false);
+  host.setSession(s.id, { state: "idle" });
+  await settle();
+  assert.equal(toast(), undefined);
+
+  app.setNotify({ finished: true, browser: true });
+  host.setSession(s.id, { state: "working" });
+  host.setSession(s.id, { state: "idle" });
+  await settle();
+  assert.equal(toast()?.text, "Moves has finished");
+  assert.equal(shown, 1);
+  // Unlike a waiting notice, it is not taken back by the next change.
+  host.setSession(s.id, { state: "idle", tool: undefined });
+  await settle();
+  assert.equal(toast()?.text, "Moves has finished");
+  // The setting is kept with the others.
+  assert.equal(new Controller(createClient(host.connect), storage).state.notify.finished, true);
+  app.dispose();
+});
+
+test("the phone's notices follow the session its screen shows, not the desk's tabs", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const desk = host.addSession(p.id, "On a desk tab", { state: "working" });
+  const phone = host.addSession(p.id, "On the phone", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  let shown = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  await settle();
+  app.setNotify({ browser: true });
+  // The layout kept from the desk has a session open; the phone shows another.
+  app.open({ kind: "session", sessionId: desk.id });
+  app.showing = () => [phone.id];
+  host.setSession(phone.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await settle();
+  assert.equal(app.state.toast, undefined);
+  assert.equal(shown, 0);
+  host.setSession(desk.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await settle();
+  assert.equal((app.state.toast as { sessionId?: string } | undefined)?.sessionId, desk.id);
+  assert.equal(shown, 1);
+  app.dispose();
+});
+
+test("a session just started is listed at once, even if the list cannot be read again", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const s = await app.transport.call("sessions.start", { projectId: p.id, checkout: "", name: "New", cols: 80, rows: 24 });
+  host.failing.add("sessions.list");
+  app.store.set({ sessions: [] });
+  app.keepSession(s);
+  await app.loadSessions();
+  assert.deepEqual(app.state.sessions?.map((x) => x.id), [s.id]);
+  // One already listed keeps what the host sent since.
+  app.keepSession({ ...s, name: "Stale" });
+  assert.equal(app.state.sessions?.length, 1);
+  assert.equal(app.state.sessions?.[0]?.name, "New");
+  app.dispose();
+});
+
+test("Fork asks the host for a new session on a copy and opens it", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-old", title: "Retry button", updatedAt: "2026-12-01T10:00:00Z" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.store.set({ projectId: p.id });
+  await resume(app, p.id, "c-old", true);
+  const call = host.calls.find((c) => c.method === "sessions.resume");
+  assert.equal(call?.params.fork, true);
+  const opened = app.activeTab();
+  const s = app.state.sessions?.find((x) => opened?.kind === "session" && x.id === opened.sessionId);
+  assert.equal(s?.name, "Fork of Retry button");
+  // Resume says nothing of a fork.
+  await resume(app, p.id, "c-old");
+  assert.equal(host.calls.filter((c) => c.method === "sessions.resume").at(-1)?.params.fork, undefined);
+  app.dispose();
+});
+
+test("the effort levels offered are the ones claude takes", () => {
+  assert.deepEqual(efforts.map((e) => e.value), ["", "low", "medium", "high", "xhigh", "max"]);
+});
+
+test("next waiting passes over a session of a closed project", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const shut = host.addProject("shut", "/work/shut");
+  const before = new Date(Date.now() - 60_000).toISOString();
+  const here = host.addSession(p.id, "Here", { state: "waiting", waitingFor: "question", stateSince: new Date().toISOString() });
+  // Waiting longest, so it came first.
+  host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question", stateSince: before });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  await app.transport.call("projects.close", { id: shut.id });
+  await app.reload();
+  await settle();
+  app.nextWaiting(1);
+  assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: here.id })), "the reachable waiting session was not opened");
+  app.dispose();
+});
+
+test("the checkout Review shows is the open project's", async () => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("shed", "/work/shed");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.switchProject(a.id);
+  app.showReview("/work/orchard-wt");
+  assert.equal(app.state.reviewCheckout, "/work/orchard-wt");
+  // Kept, Review asked the next project for the checks of a folder of this one.
+  app.switchProject(b.id);
+  assert.equal(app.state.reviewCheckout, "");
+  app.dispose();
+});
+
+test("a closed project's session offers to reopen its folder", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const shut = host.addProject("shut", "/work/shut");
+  const s = host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.switchProject(p.id);
+  await app.transport.call("projects.close", { id: shut.id });
+  await app.reload();
+  // As the notice's Open does: it used to say only to open the folder again.
+  app.openSession(s.id);
+  await settle();
+  const d = app.state.dialog;
+  assert.ok(d?.kind === "confirm" && d.action === "Reopen folder", `dialog: ${JSON.stringify(d)}`);
+  await d.run();
+  await settle();
+  assert.equal(app.state.projectId, shut.id);
+  assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: s.id })), "the session was not opened");
+  app.dispose();
+});

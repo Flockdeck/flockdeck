@@ -224,6 +224,23 @@ p {
   /* A scrollbar would cover the tabs. The wheel and focus still scroll. */
   scrollbar-width: none;
 }
+/* A group's tab strip and, on a merged group, the note that says so. */
+.groups .tabs-row {
+  display: flex;
+  flex: none;
+  background: var(--pn);
+}
+.groups .tabs-row > .tabs {
+  flex: 1;
+  min-width: 0;
+}
+.tabs-note {
+  align-self: center;
+  padding: 0 var(--s-8);
+  color: var(--mu);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
 .tab-title {
   max-width: 180px;
   overflow: hidden;
@@ -1069,4 +1086,14 @@ button.status-item.is-offscreen {
   top: 0;
   right: 0;
   left: 0;
+}
+.session-other-note {
+  padding: 0 var(--s-10) var(--s-4);
+  font-size: var(--fs-label);
+}
+.session-other-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-10);
 }

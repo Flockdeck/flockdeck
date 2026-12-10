@@ -1,8 +1,10 @@
 package spawn
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http/httptest"
@@ -340,6 +342,7 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 		name                          string
 		startedIn, nowIn, runs, asked string
 		wantMode, wantModel           string
+		effort                        string
 	}{
 		{name: "mode", startedIn: "plan", wantMode: "plan"},
 		// A bypass session switched to plan starts no bypass helpers.
@@ -347,7 +350,9 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 		// Seen with the real Claude: a helper asked for with no model, of a
 		// role with none, ran on Claude's default and not its parent's.
 		{name: "parent's model", runs: "haiku", wantModel: "haiku"},
-		{name: "chosen model", runs: "haiku", asked: "sonnet", wantModel: "sonnet"},
+		// And a helper of a session started at high effort ran at Claude's
+		// default.
+		{name: "chosen model, parent's effort", runs: "haiku", asked: "sonnet", wantModel: "sonnet", effort: "high"},
 	} {
 		parent := lead
 		if c.startedIn != "" {
@@ -357,12 +362,13 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 			parent.Mode = c.nowIn
 		}
 		parent.Model = c.runs
+		parent.Effort = c.effort
 		if _, err := team.Spawn(context.Background(), parent, SpawnArgs{Task: "one\ntwo", Model: c.asked}); err != nil {
 			t.Fatal(c.name, err)
 		}
 		got := f.started[len(f.started)-1]
-		if c.wantMode != "" && got.PermissionMode != c.wantMode || c.wantModel != "" && got.Model != c.wantModel {
-			t.Errorf("%s: mode %q, model %q", c.name, got.PermissionMode, got.Model)
+		if c.wantMode != "" && got.PermissionMode != c.wantMode || c.wantModel != "" && got.Model != c.wantModel || got.Effort != c.effort {
+			t.Errorf("%s: mode %q, model %q, effort %q", c.name, got.PermissionMode, got.Model, got.Effort)
 		}
 	}
 }
@@ -416,5 +422,112 @@ func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
 	got := slices.Sorted(slices.Values(r[0].Files))
 	if want := []string{"edited.go", "helper.txt"}; !slices.Equal(got, want) {
 		t.Errorf("files %v, want %v", got, want)
+	}
+}
+
+// A request over the limit is refused, and the server stays up for the next.
+func TestALongLineDoesNotEndTheMCPServer(t *testing.T) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan int, 1)
+	go func() {
+		done <- RunMCP(context.Background(), []string{"--endpoint", "http://127.0.0.1:1/spawn", "--session", "s"}, inR, outW, io.Discard)
+		outW.Close() // a server that stops early fails the reads below
+	}()
+	go func() {
+		io.WriteString(inW, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spawn","arguments":{"task":"`+strings.Repeat("x", 2<<20)+"\"}}}\r\n")
+		io.WriteString(inW, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`+"\n")
+	}()
+	d := json.NewDecoder(outR)
+	var refused, listed map[string]any
+	if err := d.Decode(&refused); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	if refused["error"] == nil || refused["id"] != nil {
+		t.Fatalf("the long line got %v", refused)
+	}
+	if listed["id"] != float64(2) || listed["result"] == nil {
+		t.Fatalf("the next request got %v", listed)
+	}
+	inW.Close()
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestReadLine(t *testing.T) {
+	r := bufio.NewReaderSize(strings.NewReader("short\r\n"+strings.Repeat("y", 40)+"\nlast"), 16)
+	for _, want := range []struct {
+		line string
+		err  error
+	}{{"short", nil}, {"", errLineTooLong}, {"last", io.EOF}} {
+		line, err := readLine(r, 20)
+		if string(line) != want.line || !errors.Is(err, want.err) && err != want.err {
+			t.Fatalf("got %q %v, want %q %v", line, err, want.line, want.err)
+		}
+	}
+}
+
+// A role's name is shown when a helper is asked for, so it may not hide
+// anything.
+func TestRoleNamesHoldNoHiddenCharacters(t *testing.T) {
+	r, err := OpenRoles(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"rev‮iewer", "zero​width", "a\tb"} {
+		if err := r.Save(proto.AgentRole{Name: name}); err == nil {
+			t.Errorf("saved %q", name)
+		}
+	}
+	if err := r.Save(proto.AgentRole{Name: "tester ✓"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A finished helper whose parent is gone is forgotten after a week; the rest
+// are kept.
+func TestOldResultsOfEndedSessionsAreDropped(t *testing.T) {
+	dir := t.TempDir()
+	results := filepath.Join(dir, "results")
+	if err := os.MkdirAll(results, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-8 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	recent := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	for id, r := range map[string]record{
+		"gone-old":     {Result: proto.Result{SessionID: "gone-old", FinishedAt: old}, ParentID: "ended"},
+		"gone-recent":  {Result: proto.Result{SessionID: "gone-recent", FinishedAt: recent}, ParentID: "ended"},
+		"gone-running": {Result: proto.Result{SessionID: "gone-running"}, ParentID: "ended"},
+		"lead-old":     {Result: proto.Result{SessionID: "lead-old", FinishedAt: old}, ParentID: "lead"},
+		"resumed-old":  {Result: proto.Result{SessionID: "resumed-old", FinishedAt: old}, ParentID: "ended"},
+	} {
+		b, _ := json.Marshal(r)
+		if err := os.WriteFile(filepath.Join(results, id+".json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roles, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := Open(Options{StateDir: dir, Roles: roles})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The helper was resumed by hand, so it is a session of its own now.
+	team.Bind(&fakeSessions{list: []proto.Session{lead, {ID: "resumed-old"}}})
+	var kept []string
+	for _, h := range team.Tree().Helpers {
+		kept = append(kept, h.SessionID)
+	}
+	if !slices.Equal(kept, []string{"gone-recent", "gone-running", "lead-old", "resumed-old"}) {
+		t.Fatalf("kept %v", kept)
+	}
+	if _, err := os.Stat(filepath.Join(results, "gone-old.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the file was left: %v", err)
 	}
 }

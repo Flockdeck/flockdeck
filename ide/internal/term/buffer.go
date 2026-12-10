@@ -12,9 +12,22 @@ import (
 // never stalls the terminal or grows the host.
 const maxBacklog = 4 << 20
 
-// ErrLagged is what a Reader that fell too far behind fails with. Attaching
-// again starts it from the replay buffer.
+// ErrLagged is what a Reader that fell too far behind fails with, or one whose
+// Budget would not hold more. Attaching again starts it from the replay buffer.
 var ErrLagged = errors.New("term: reader fell too far behind")
+
+// trimWithin is how far into a full replay buffer its start is moved to the
+// first line. A buffer that has wrapped starts at an arbitrary byte, which can
+// be the middle of an escape sequence or a character; a terminal shows those
+// as stray text.
+const trimWithin = 4 << 10
+
+// budgetStep is the least a Reader asks its Budget for at a time.
+const budgetStep = 256 << 10
+
+// Budget counts the bytes a Reader holds against the memory of its connection,
+// as api.Conn.Reserve does. It refuses with an error when there is no room.
+type Budget func(n int64) (release func(), err error)
 
 // ring keeps the last len(buf) bytes written to it.
 type ring struct {
@@ -44,6 +57,24 @@ func (r *ring) len() int {
 	return r.next
 }
 
+// skip is how much of the oldest output a replay leaves out: up to and with
+// the first line break in its first trimWithin bytes, once the buffer has
+// wrapped. Nothing when it has not, or when there is no line break there.
+func (r *ring) skip() int {
+	if !r.full {
+		return 0
+	}
+	for i := range min(trimWithin, len(r.buf)) {
+		if r.buf[(r.next+i)%len(r.buf)] == '\n' {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// replay is what a new reader starts with: bytes without what skip leaves out.
+func (r *ring) replay() []byte { return r.bytes()[r.skip():] }
+
 // bytes returns a copy of what is held, oldest first.
 func (r *ring) bytes() []byte {
 	if !r.full {
@@ -68,7 +99,7 @@ func (o *output) publish(p []byte) {
 	}
 	o.replay.write(p)
 	for r := range o.readers {
-		if len(r.pending)+len(p) > maxBacklog {
+		if len(r.pending)+len(p) > maxBacklog || !r.hold(len(r.pending)+len(p)) {
 			r.pending, r.err = nil, ErrLagged
 			delete(o.readers, r)
 		} else {
@@ -89,16 +120,22 @@ func (o *output) end() {
 	clear(o.readers)
 }
 
-func (o *output) attach() *Reader {
+// attach adds a reader, which starts with the replay, and returns the replay's
+// length. With a budget, what the reader holds is counted against it from the
+// start, and an error is the budget's.
+func (o *output) attach(budget Budget) (*Reader, int, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	r := &Reader{out: o, pending: o.replay.bytes(), ready: make(chan struct{}, 1)}
+	r := &Reader{out: o, pending: o.replay.replay(), ready: make(chan struct{}, 1), budget: budget}
+	if !r.hold(len(r.pending)) {
+		return nil, 0, r.refused
+	}
 	if o.ended {
 		r.err = io.EOF
 	} else {
 		o.readers[r] = struct{}{}
 	}
-	return r
+	return r, len(r.pending), nil
 }
 
 // Reader is one reader of a terminal's output: first the replay buffer, then
@@ -108,6 +145,43 @@ type Reader struct {
 	pending []byte // guarded by out.mu
 	err     error  // guarded by out.mu
 	ready   chan struct{}
+
+	// What is counted against the budget, guarded by out.mu. A nil budget
+	// counts nothing.
+	budget  Budget
+	held    int64
+	release []func()
+	given   func() // gives back what the last Next returned
+	refused error  // why the budget last said no
+}
+
+// hold makes sure n bytes are counted, asking the budget for more in steps.
+// It is false when the budget has no room. The caller holds out.mu.
+func (r *Reader) hold(n int) bool {
+	if r.budget == nil || int64(n) <= r.held {
+		return true
+	}
+	ask := max(int64(n)-r.held, budgetStep)
+	rel, err := r.budget(ask)
+	if err != nil {
+		r.refused = err
+		return false
+	}
+	r.held += ask
+	r.release = append(r.release, rel)
+	return true
+}
+
+// unhold gives back what is counted. The caller holds out.mu; the returned
+// function is run after it is let go.
+func (r *Reader) unhold() func() {
+	rel := r.release
+	r.release, r.held = nil, 0
+	return func() {
+		for _, f := range rel {
+			f()
+		}
+	}
 }
 
 func (r *Reader) wake() {
@@ -125,7 +199,17 @@ func (r *Reader) Next(ctx context.Context) ([]byte, error) {
 		r.out.mu.Lock()
 		p, err := r.pending, r.err
 		r.pending = nil
+		// What the last call returned has been written by now. What this
+		// one returns stays counted until the next call, or Close.
+		done := r.given
+		r.given = nil
+		if len(p) > 0 {
+			r.given = r.unhold()
+		}
 		r.out.mu.Unlock()
+		if done != nil {
+			done()
+		}
 		if len(p) > 0 {
 			return p, nil
 		}
@@ -143,8 +227,14 @@ func (r *Reader) Next(ctx context.Context) ([]byte, error) {
 // Close stops the Reader.
 func (r *Reader) Close() {
 	r.out.mu.Lock()
-	defer r.out.mu.Unlock()
 	delete(r.out.readers, r)
 	r.pending, r.err = nil, io.EOF
+	held, given := r.unhold(), r.given
+	r.given = nil
 	r.wake()
+	r.out.mu.Unlock()
+	held()
+	if given != nil {
+		given()
+	}
 }

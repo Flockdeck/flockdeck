@@ -1,12 +1,12 @@
 // The session list, earlier conversations, and who
 // needs you. Nothing here answers Claude.
 import { useEffect, useState } from "preact/hooks";
-import type { EarlierConversation, Session } from "../../../proto/ts/proto.ts";
+import type { EarlierConversation, Project, Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, Segmented } from "../controls/index.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppState, useKeys } from "../app/ctx.ts";
 import { resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, needsLine, stateLine, waiting } from "./model.ts";
+import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 
@@ -44,10 +44,26 @@ function Earlier() {
   const app = useApp();
   const { projectId, conn } = useAppState();
   const [list, setList] = useState<EarlierConversation[]>();
+  // Read again after Resume or Fork: the host leaves out a conversation that
+  // is open, and one offered again would be resumed twice.
+  const [reads, setReads] = useState(0);
+  const open = async (conversationId: string, fork: boolean) => {
+    await resume(app, projectId!, conversationId, fork);
+    setReads((n) => n + 1);
+  };
+  // Another project's list is not shown while this one's is read.
+  useEffect(() => setList(undefined), [projectId]);
   useEffect(() => {
     if (!projectId || conn.status !== "connected" || app.readOnly) return;
-    void app.attempt(async () => setList((await app.transport.call("sessions.listEarlier", { projectId })).conversations));
-  }, [projectId, conn.status]);
+    let current = true;
+    void app.attempt(async () => {
+      const { conversations } = await app.transport.call("sessions.listEarlier", { projectId });
+      if (current) setList(conversations);
+    });
+    return () => {
+      current = false;
+    };
+  }, [projectId, conn.status, reads]);
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   if (!list) return <Loading text="Loading sessions..." />;
   if (list.length === 0) return <Placeholder>No earlier conversations.</Placeholder>;
@@ -59,8 +75,12 @@ function Earlier() {
             <div class="list-title">{c.title}</div>
             <div class="list-line">{day(new Date(c.updatedAt))}</div>
           </div>
-          <Button small disabledReason={app.whyReadOnly} onClick={() => void resume(app, projectId!, c.conversationId)}>
+          <Button small disabledReason={app.whyReadOnly} onClick={() => void open(c.conversationId, false)}>
             Resume
+          </Button>
+          {/* A new session on a copy: the conversation itself is left as it was. */}
+          <Button small variant="link" disabledReason={app.whyReadOnly} onClick={() => void open(c.conversationId, true)}>
+            Fork
           </Button>
         </div>
       ))}
@@ -68,15 +88,43 @@ function Earlier() {
   );
 }
 
+/**
+ * The projects the host has closed and remembers, read while there are
+ * sessions of a project that is not open. Only an owner can read them.
+ */
+function useClosedProjects(wanted: boolean): Project[] | undefined {
+  const app = useApp();
+  const { projects, conn } = useAppState();
+  const [closed, setClosed] = useState<Project[]>();
+  useEffect(() => {
+    if (!wanted || app.readOnly) return;
+    let current = true;
+    app.transport.call("projects.closed", {}).then(
+      (r) => current && setClosed(r.projects),
+      () => current && setClosed([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [wanted, projects, conn.status]);
+  return closed;
+}
+
 export function SessionsTool() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions, projects = [] } = useAppState();
+  const { sessions, projects: listed } = useAppState();
+  const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
   const menu = useMenu();
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
   const groups = projects.map((p) => ({ p, list: (sessions ?? []).filter((s) => s.projectId === p.id) })).filter((g) => g.list.length > 0);
+  const others = otherFolders(sessions ?? [], listed);
+  const closed = useClosedProjects(others.length > 0);
+  const row = (s: Session) => (
+    <SessionRow key={s.id} session={s} selected={s.id === currentId} onOpen={() => app.openSession(s.id)} onMenu={(e) => menu.open(e, sessionMenu(app, s))} />
+  );
   return (
     <>
       <ToolHeader title="Sessions">
@@ -100,23 +148,43 @@ export function SessionsTool() {
           <Earlier />
         ) : !sessions ? (
           <Loading text="Loading sessions..." />
-        ) : groups.length === 0 ? (
+        ) : groups.length + others.length === 0 ? (
           <Placeholder>No sessions</Placeholder>
         ) : (
-          groups.map((g) => (
-            <div key={g.p.id}>
-              <h3 class="group-head">{g.p.name}</h3>
-              {g.list.map((s) => (
-                <SessionRow
-                  key={s.id}
-                  session={s}
-                  selected={s.id === currentId}
-                  onOpen={() => app.openSession(s.id)}
-                  onMenu={(e) => menu.open(e, sessionMenu(app, s))}
-                />
-              ))}
-            </div>
-          ))
+          <>
+            {groups.map((g) => (
+              <div key={g.p.id}>
+                <h3 class="group-head">{g.p.name}</h3>
+                {g.list.map(row)}
+              </div>
+            ))}
+            {others.length > 0 && (
+              <div>
+                <h3 class="group-head">Other folders</h3>
+                <p class="muted session-other-note">Still running from projects that were closed.</p>
+                {others.map((g) => {
+                  const known = closed?.find((p) => p.id === g.projectId);
+                  return (
+                    <div key={g.projectId}>
+                      <div class="session-other-head">
+                        <span class="list-line grow">{known?.name ?? checkoutName(g.list[0]!)}</span>
+                        <Button
+                          small
+                          variant="link"
+                          disabledReason={app.whyReadOnly ?? (closed && !known ? "The host no longer has this project's folder" : undefined)}
+                          busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
+                          onClick={() => known && void app.reopenProject(known)}
+                        >
+                          Reopen folder
+                        </Button>
+                      </div>
+                      {g.list.map(row)}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
       <div class="tool-foot tool-foot-ruled">

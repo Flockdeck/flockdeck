@@ -275,7 +275,7 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 	put(t, dir, "build/b.txt", "needle")
 	put(t, dir, "bin", "needle\x00")
 	var out bytes.Buffer
-	if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+	if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	// é is one UTF-16 unit and 𐐷 two, then a space.
@@ -283,7 +283,7 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 		t.Errorf("hits %v", got)
 	}
 	out.Reset()
-	if err := Search(context.Background(), dir, "needle", true, &out); err != nil {
+	if err := Search(context.Background(), dir, Query{Text: "needle", CaseSensitive: true}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := hits(t, out.Bytes()); !slices.Equal(got, []string{"src/a.txt:2:17"}) {
@@ -292,6 +292,76 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 	names, err := Names(context.Background(), dir)
 	if err != nil || !slices.Equal(names.Paths, []string{".gitignore", "bin", "src/a.txt"}) {
 		t.Errorf("names %v %v", names.Paths, err)
+	}
+}
+
+// A search looked only at the first 50,000 files the command box lists, so in
+// a larger checkout it said nothing of the files after them.
+func TestSearchLooksPastTheNamesListed(t *testing.T) {
+	defer func(n int) { maxListed = n }(maxListed)
+	maxListed = 2
+	for _, inGit := range []bool{false, true} {
+		dir := t.TempDir()
+		if inGit {
+			git(t, dir, "init", "-q")
+		}
+		for _, name := range []string{"a", "b", "c", "d"} {
+			put(t, dir, name, name+"\n")
+		}
+		put(t, dir, "e", "needle\n")
+		names, err := Names(context.Background(), dir)
+		if err != nil || !names.Truncated {
+			t.Fatalf("git %v: names %v %v", inGit, names, err)
+		}
+		var out bytes.Buffer
+		if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
+			t.Fatal(err)
+		}
+		if got := hits(t, out.Bytes()); !slices.Equal(got, []string{"e:1:1"}) {
+			t.Errorf("git %v: hits %v", inGit, got)
+		}
+	}
+}
+
+func TestSearchByPatternAndWholeWord(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.go", "func Run() {}\nrunner := f(x)\nrun_it()\nRUN\n")
+	find := func(q Query) ([]string, error) {
+		var out bytes.Buffer
+		err := Search(context.Background(), dir, q, &out)
+		return hits(t, out.Bytes()), err
+	}
+	for _, c := range []struct {
+		q    Query
+		want []string
+	}{
+		{Query{Text: "run"}, []string{"a.go:1:6", "a.go:2:1", "a.go:3:1", "a.go:4:1"}},
+		{Query{Text: "run", WholeWord: true}, []string{"a.go:1:6", "a.go:4:1"}},
+		{Query{Text: "run", WholeWord: true, CaseSensitive: true}, nil},
+		{Query{Text: "f(", WholeWord: true}, []string{"a.go:2:11"}},
+		{Query{Text: `^r\w+`, Regex: true}, []string{"a.go:2:1", "a.go:3:1", "a.go:4:1"}},
+		{Query{Text: `r\w{2}`, Regex: true, WholeWord: true, CaseSensitive: true}, nil}, // run_it is one word
+		{Query{Text: `r\w+`, Regex: true, WholeWord: true, CaseSensitive: true}, []string{"a.go:2:1", "a.go:3:1"}},
+		{Query{Text: "f(x)"}, []string{"a.go:2:11"}}, // a literal is not a pattern
+		// A pattern that matches no text in places, though not in empty text,
+		// hit every line that has a word, at no text.
+		{Query{Text: `\b`, Regex: true}, nil},
+		{Query{Text: `x|\b`, Regex: true}, []string{"a.go:2:13"}},
+	} {
+		got, err := find(c.q)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%+v: %v %v, want %v", c.q, got, err, c.want)
+		}
+	}
+	for _, q := range []Query{{Text: "f(", Regex: true}, {Text: "x*", Regex: true}} {
+		if _, err := find(q); err == nil {
+			t.Errorf("%+v: no error", q)
+		} else {
+			wantCode(t, err, proto.CodeInvalid)
+		}
+	}
+	if _, err := find(Query{Text: "f(", Regex: true}); !strings.Contains(err.Error(), "missing closing )") {
+		t.Errorf("the parser's reason is not given: %v", err)
 	}
 }
 
@@ -312,7 +382,7 @@ func TestSearchStopsAtTheCapAndOnCancel(t *testing.T) {
 	put(t, dir, "b", "needle\n")
 	put(t, dir, "node_modules/c", "needle\n")
 	var out bytes.Buffer
-	if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+	if err := Search(context.Background(), dir, Query{Text: "needle"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(hits(t, out.Bytes())); n != proto.MaxSearchResults {
@@ -321,7 +391,7 @@ func TestSearchStopsAtTheCapAndOnCancel(t *testing.T) {
 	put(t, dir, "a", "needle\n")
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &cancelling{cancel: cancel}
-	if err := Search(ctx, dir, "needle", false, w); !errors.Is(err, context.Canceled) || w.n != 1 {
+	if err := Search(ctx, dir, Query{Text: "needle"}, w); !errors.Is(err, context.Canceled) || w.n != 1 {
 		t.Errorf("after cancel: %v, %d hits", err, w.n)
 	}
 }
@@ -357,5 +427,58 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	w.Poll()
 	if len(got) != 0 {
 		t.Errorf("after closing: %v", got)
+	}
+}
+
+// A worktree removed through vcs.worktrees.remove stayed in the watcher until
+// its project was closed.
+func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
+	tree := filepath.Join(t.TempDir(), "tree")
+	put(t, tree, "a.txt", "a")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
+	w.Watch(c, tree)
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	for range goneAfter {
+		w.Poll()
+	}
+	if !slices.Equal(got, []string{""}) {
+		t.Errorf("the gone folder was not reported once: %q", got)
+	}
+	w.mu.Lock()
+	n := len(w.trees)
+	w.mu.Unlock()
+	if n != 0 {
+		t.Error("the gone checkout is still watched")
+	}
+}
+
+// A worktree removed and made again at the same path within a few polls was
+// dropped at the first, and a client still showing it heard nothing more.
+func TestWatchKeepsACheckoutThatComesBack(t *testing.T) {
+	tree := filepath.Join(t.TempDir(), "tree")
+	put(t, tree, "a.txt", "a")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
+	w.Watch(c, tree)
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	w.Poll()
+	w.Poll()
+	put(t, tree, "b.txt", "b")
+	w.Poll()
+	if !slices.Equal(got, []string{"", ""}) {
+		t.Fatalf("the folder going and coming back: %q", got)
+	}
+	got = nil
+	put(t, tree, "c.txt", "c")
+	w.Poll()
+	if !slices.Equal(got, []string{"c.txt"}) {
+		t.Errorf("a file added after it came back: %q", got)
 	}
 }

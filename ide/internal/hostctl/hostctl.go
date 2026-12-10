@@ -12,6 +12,9 @@ import (
 
 const tail = 500
 
+// readAll is the log's text, replaced by a test.
+var readAll = (*hostlog.Log).All
+
 // Register answers host.status, host.logs and host.logsDownload. log is nil
 // when the log file could not be opened.
 func Register(srv *api.Server, version string, log *hostlog.Log) {
@@ -30,14 +33,37 @@ func Register(srv *api.Server, version string, log *hostlog.Log) {
 		if log == nil {
 			return proto.StreamResult{}, missing
 		}
-		data, err := log.All()
+		// Reserved before the files are read, as files.read does, and again if
+		// the log grew in between.
+		size := log.Size()
+		release, err := c.Reserve(size)
 		if err != nil {
 			return proto.StreamResult{}, err
+		}
+		opened := false
+		defer func() {
+			if !opened {
+				release()
+			}
+		}()
+		data, err := readAll(log)
+		if err != nil {
+			return proto.StreamResult{}, err
+		}
+		if grown := int64(len(data)) - size; grown > 0 {
+			// Refused, the first is released on the way out.
+			more, err := c.Reserve(grown)
+			if err != nil {
+				return proto.StreamResult{}, err
+			}
+			first := release
+			release = func() { first(); more() }
 		}
 		id, err := c.Stream(ctx, func(st *api.Stream) error {
 			_, _ = st.Write(data)
 			return nil
-		})
+		}, release)
+		opened = err == nil
 		return proto.StreamResult{Stream: id}, err
 	}))
 }

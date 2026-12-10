@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { unreachableText } from "../src/phone/app/Offline.tsx";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
@@ -10,7 +12,8 @@ import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
-import { startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
+import { optionsLine, startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
+import { permissionModes } from "../src/sessions/model.ts";
 import { keyData, keys, sayData } from "../src/phone/term/keys.ts";
 
 const session = (id: string, state: Session["state"], extra: Partial<Session> = {}): Session => ({
@@ -22,6 +25,15 @@ test("the roster puts waiting sessions first, then working, then idle", () => {
   const groups = roster([session("a", "idle"), session("b", "working"), session("c", "waiting"), session("d", "exited", { projectId: "p2" })]);
   assert.deepEqual(groups.map((g) => [g.title, g.sessions.map((s) => s.id)]), [["Needs you", ["c"]], ["Working", ["b"]], ["Idle", ["a", "d"]]]);
   assert.deepEqual(roster([session("a", "idle"), session("d", "idle", { projectId: "p2" })], "p2").flatMap((g) => g.sessions.map((s) => s.id)), ["d"]);
+});
+
+test("the session that has waited longest is first, and the newest work is first", () => {
+  const at = (t: string) => ({ stateSince: `2026-12-01T${t}:00Z` });
+  const groups = roster([
+    session("w-late", "waiting", at("10:05")), session("w-early", "waiting", at("09:00")),
+    session("b-early", "working", at("09:00")), session("b-late", "working", at("10:05")),
+  ]);
+  assert.deepEqual(groups.map((g) => g.sessions.map((s) => s.id)), [["w-early", "w-late"], ["b-late", "b-early"]]);
 });
 
 test("the key row sends what a keyboard sends", () => {
@@ -104,4 +116,20 @@ test("a phone that the machine refused says it may have been revoked, not that t
   const [offTitle, offText] = unreachableText("jim-pc", seen, false);
   assert.equal(offTitle, "Cannot reach jim-pc");
   assert.match(offText, /It may be off or without internet/);
+});
+
+test("the phone keeps clear of the notch and status bar when added to the home screen", () => {
+  const read = (path: string) => readFileSync(join(process.cwd(), ...path.split("/")), "utf8");
+  // The page asks to be drawn under them...
+  assert.match(read("index.html"), /viewport-fit=cover/);
+  assert.match(read("public/manifest.webmanifest"), /"display": "standalone"/);
+  // ...so the companion pads itself by the insets.
+  const phone = read("src/phone/app/phone.css").match(/\.phone \{[^}]*\}/)![0];
+  for (const side of ["top", "left", "right"]) assert.match(phone, new RegExp(`safe-area-inset-${side}`));
+});
+
+test("the start options say what is set, and offer the modes but not bypassPermissions", () => {
+  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "defaults");
+  assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
+  assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
 });

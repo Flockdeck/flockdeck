@@ -44,7 +44,7 @@ function SessionCount({ sessions }: { sessions: Session[] }) {
 export function ProjectsTab() {
   const app = useApp();
   const { projects = [], sessions = [], projectId } = useAppState();
-  const why = app.readOnly ? "This device can only watch" : undefined;
+  const why = app.whyReadOnly;
   const rename = (id: string, name: string) =>
     app.store.set({ dialog: { kind: "rename", title: "Rename project", value: name, run: (n) => app.renameProject(id, n) } });
   return (

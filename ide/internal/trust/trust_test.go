@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -647,5 +648,75 @@ func TestRefusedUnknownKeysShareOneLine(t *testing.T) {
 	lines, err := f.s.audit.List(Filter{Action: ActionRefused})
 	if err != nil || len(lines) != 1 {
 		t.Fatal(len(lines), err)
+	}
+}
+
+// A pairing whose device cannot be saved kept the link used and the
+// pending notice, which the next save wrote for a device that was never
+// listed. Now neither stays, and the same link pairs once the list can be
+// saved. The link is still single-use after that.
+func TestAPairingThatCannotBeSavedLeavesTheLinkOpen(t *testing.T) {
+	f := setup(t)
+	l := f.link()
+	path := filepath.Join(f.dir, listFile)
+	os.Remove(path)
+	// A folder in the list's place cannot be replaced by a file.
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := f.dialPair()
+	p.send(t, request(secretOf(l), "phone"))
+	if got := p.reply(); got != "" {
+		t.Fatalf("answered %q", got)
+	}
+	<-p.done
+	f.s.mu.Lock()
+	notices := len(f.s.data.Notices)
+	f.s.mu.Unlock()
+	if notices != 0 {
+		t.Errorf("%d notices kept for a device that was not saved", notices)
+	}
+	if _, open := f.s.Pairing(); !open {
+		t.Fatal("the link closed though nothing was paired")
+	}
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	p = f.dialPair()
+	p.send(t, request(secretOf(l), "phone"))
+	if got := p.reply(); got != "pending" {
+		t.Fatalf("answered %q", got)
+	}
+	if _, open := f.s.Pairing(); open {
+		t.Error("the link stayed open after it paired")
+	}
+}
+
+// A raise to Owner that cannot be saved is not made, and its notice goes.
+// With the list of notices full, that notice had pushed out the oldest,
+// which was lost.
+func TestARaiseThatCannotBeSavedKeepsTheNotices(t *testing.T) {
+	f := setup(t)
+	_, id := f.device("d", proto.RoleWatch)
+	f.s.mu.Lock()
+	for i := len(f.s.data.Notices); i < maxNotices; i++ {
+		f.s.data.Notices = append(f.s.data.Notices, Notice{ID: fmt.Sprint("n", i), Kind: NoticeRole})
+	}
+	before := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	path := filepath.Join(f.dir, listFile)
+	os.Remove(path)
+	// A folder in the list's place cannot be replaced by a file.
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetRole(id, proto.RoleOwner, Shell); err == nil {
+		t.Fatal("raised though nothing was saved")
+	}
+	f.s.mu.Lock()
+	after := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	if !slices.Equal(before, after) {
+		t.Errorf("notices changed: %d before, %d after", len(before), len(after))
 	}
 }

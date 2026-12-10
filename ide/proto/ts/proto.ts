@@ -250,6 +250,7 @@ export interface Entry {
   name: string;
   kind: EntryKind;
   size: number;
+  target?: EntryKind;
 }
 
 export interface Error {
@@ -360,6 +361,18 @@ export interface LSPActions {
   actions: LSPAction[];
 }
 
+export interface LSPCompletion {
+  items: LSPCompletionItem[];
+  incomplete: boolean;
+}
+
+export interface LSPCompletionItem {
+  label: string;
+  detail?: string;
+  text: string;
+  edit?: LSPTextEdit;
+}
+
 export interface LSPDiagnostic {
   range: LSPRange;
   severity: number;
@@ -410,6 +423,10 @@ export interface LSPRange {
 
 export interface LSPRangeParams extends PathParams {
   range: LSPRange;
+}
+
+export interface LSPRenameParams extends LSPPositionParams {
+  newName: string;
 }
 
 export interface LSPRestartParams extends CheckoutParams {
@@ -712,6 +729,8 @@ export interface SearchHit {
 export interface SearchParams extends CheckoutParams {
   query: string;
   caseSensitive: boolean;
+  regex?: boolean;
+  wholeWord?: boolean;
 }
 
 export interface Session {
@@ -723,6 +742,8 @@ export interface Session {
   roleId?: string;
   model?: string;
   permissionMode?: string;
+  effort?: string;
+  forkOf?: string;
   parentId?: string;
   state: SessionState;
   waitingFor?: WaitKind;
@@ -750,11 +771,13 @@ export interface SessionList {
 
 export interface SessionPreview {
   command: string;
+  note?: string;
 }
 
 export interface SessionResumeParams {
   projectId: string;
   conversationId: string;
+  fork?: boolean;
   cols: number;
   rows: number;
 }
@@ -764,6 +787,7 @@ export interface SessionStartParams extends CheckoutParams {
   prompt?: string;
   model?: string;
   permissionMode?: string;
+  effort?: string;
   newBranch?: string;
   roleId?: string;
   images?: string[];
@@ -786,6 +810,7 @@ export interface SessionUsage {
   id: string;
   contextPercent?: number;
   costUsd?: number;
+  model?: string;
 }
 
 export interface SetRoleParams {
@@ -965,6 +990,7 @@ export interface Methods {
   "projects.rename": { params: RenameParams; result: Project };
   "projects.close": { params: IDParams; result: Empty };
   "projects.dismissCutover": { params: Empty; result: Empty };
+  "projects.closed": { params: Empty; result: ProjectList };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -999,6 +1025,7 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
+  "vcs.unstage": { params: PathsParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
@@ -1020,6 +1047,8 @@ export interface Methods {
   "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
+  "lsp.rename": { params: LSPRenameParams; result: LSPAction };
+  "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
@@ -1097,6 +1126,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.rename": "owner",
   "projects.close": "owner",
   "projects.dismissCutover": "owner",
+  "projects.closed": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",
@@ -1131,6 +1161,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
+  "vcs.unstage": "owner",
   "vcs.commit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
@@ -1152,6 +1183,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.definition": "owner",
   "lsp.references": "owner",
   "lsp.codeActions": "owner",
+  "lsp.rename": "owner",
+  "lsp.completion": "owner",
   "lsp.symbols": "owner",
   "lsp.restart": "owner",
   "checks.get": "watch",

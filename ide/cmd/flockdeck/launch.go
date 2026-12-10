@@ -59,6 +59,21 @@ type launcher struct {
 	fetchApp  func(dir, self string)       // gets a missing window for next time
 	wait      time.Duration                // how long to wait for a host
 	noApp     bool                         // do not look for the window
+	// display says whether a window or a browser can be shown here; nil is
+	// yes.
+	display func() bool
+	// browseWait is how long to wait to hear that the browser failed to
+	// open; 0 is openWait.
+	browseWait time.Duration
+}
+
+// hasDisplay is false on Linux and the BSDs with no X or Wayland display: a
+// shell over SSH, or a server. Windows and macOS always have one.
+func hasDisplay() bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return true
+	}
+	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
 }
 
 // noOpenEnv, when set, makes the launcher start the host if it must and then
@@ -74,6 +89,7 @@ func realLauncher() launcher {
 		browse:    openBrowser,
 		fetchApp:  startFetchingApp,
 		wait:      20 * time.Second,
+		display:   hasDisplay,
 	}
 	if os.Getenv(noOpenEnv) != "" {
 		l.startApp = func(string) error { return nil }
@@ -96,14 +112,20 @@ func openPage(browse func(url string) error) func(url string) error {
 		if os.Getenv(noOpenEnv) != "" {
 			return account.ErrOpeningOff
 		}
-		done := make(chan error, 1)
-		go func() { done <- browse(url) }()
-		select {
-		case err := <-done:
-			return err
-		case <-time.After(openWait):
-			return nil
-		}
+		return openWithin(browse, url, openWait)
+	}
+}
+
+// openWithin is browse's error if it returns within wait, else nil: an opener
+// still running then has started the browser.
+func openWithin(browse func(url string) error, url string, wait time.Duration) error {
+	done := make(chan error, 1)
+	go func() { done <- browse(url) }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(wait):
+		return nil
 	}
 }
 
@@ -143,12 +165,24 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
-	if app, ok := l.findApp(self); ok && !l.noApp {
+	shown := l.display == nil || l.display()
+	if app, ok := l.findApp(self); ok && !l.noApp && shown {
 		if err := l.startApp(app); err != nil {
 			fmt.Fprintln(stderr, "flockdeck: could not open the window:", err)
 			return 1
 		}
 		return 0
+	}
+	// FLOCKDECK_NO_OPEN asks for the host and nothing on screen, which a
+	// shell with no display can give.
+	if !shown && !l.noApp {
+		// A window started here would fail where nobody sees it, and so would
+		// a browser. A host started for it could only be reached with the
+		// token in host.json, so none is started.
+		fmt.Fprintln(stderr, "flockdeck: there is no display here, so no window or browser can be opened.\n"+
+			"Run flockdeck serve to start the host in this shell; it prints the address to open.\n"+
+			"To use it from another device, see flockdeck remote.")
+		return 1
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.wait)
 	defer cancel()
@@ -157,7 +191,13 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
-	if err := l.browse(url); err != nil {
+	wait := l.browseWait
+	if wait == 0 {
+		wait = openWait
+	}
+	// xdg-open can stay until the browser it started closes; the launcher
+	// does not wait for that.
+	if err := openWithin(l.browse, url, wait); err != nil {
 		// The token is left off: others may read this terminal or its log.
 		page, _, _ := strings.Cut(url, "#")
 		fmt.Fprintf(stderr, "flockdeck: could not open the browser: %v\nFlockdeck is running at %s\n", err, page)

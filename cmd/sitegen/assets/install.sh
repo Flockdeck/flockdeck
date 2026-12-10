@@ -455,6 +455,13 @@ main() {
 		if [ -n "$shadowed" ]; then
 			say "note: the flockdeck your shell finds first is $found, not this one"
 		fi
+		# The old application was a Flockdeck.app in ~/Applications, and this
+		# release has none to put in its place: Spotlight and the Dock still
+		# open the old one.
+		old_app="$(trim_slashes "${HOME:-}")/Applications/Flockdeck.app"
+		if [ "$os" = darwin ] && [ -n "${HOME:-}" ] && [ -d "$old_app" ]; then
+			say "note: $old_app is the old application, which Spotlight and the Dock still open; delete it once it is not running"
+		fi
 	fi
 	# Starting it again while an older copy runs joins that copy instead.
 	say "if Flockdeck is already running, quit it before starting this version"

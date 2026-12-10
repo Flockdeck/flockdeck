@@ -40,6 +40,10 @@ type AccountInfo struct {
 // off, for a host that has registered before.
 func (r *Remote) Details(ctx context.Context) (AccountInfo, error) {
 	var info AccountInfo
+	// Settings waits on this, so a relay that does not answer costs seconds,
+	// not a request timeout for each of the calls.
+	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
+	defer cancel()
 	var account struct {
 		Desktops   int    `json:"desktops"`
 		Devices    int    `json:"devices"`

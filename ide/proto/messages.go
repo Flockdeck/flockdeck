@@ -73,11 +73,13 @@ const (
 	KindSymlink EntryKind = "symlink"
 )
 
-// Entry is one name in a directory.
+// Entry is one name in a directory. Target is KindDir for a link to a folder
+// inside the checkout, which can be listed through the link.
 type Entry struct {
-	Name string    `json:"name"`
-	Kind EntryKind `json:"kind"`
-	Size int64     `json:"size"`
+	Name   string    `json:"name"`
+	Kind   EntryKind `json:"kind"`
+	Size   int64     `json:"size"`
+	Target EntryKind `json:"target,omitempty"`
 }
 
 // TreeResult is one directory's entries. Truncated means the directory holds
@@ -135,6 +137,10 @@ type SearchParams struct {
 	CheckoutParams
 	Query         string `json:"query"`
 	CaseSensitive bool   `json:"caseSensitive"`
+	// Regex reads the query as an RE2 pattern; WholeWord matches it only
+	// between word boundaries (ASCII letters, digits and _).
+	Regex     bool `json:"regex,omitempty"`
+	WholeWord bool `json:"wholeWord,omitempty"`
 }
 
 // SearchHit is one matching line. Col is the 1-based column of the first match
@@ -202,6 +208,7 @@ type SessionStartParams struct {
 	Prompt         string   `json:"prompt,omitempty"`
 	Model          string   `json:"model,omitempty"`
 	PermissionMode string   `json:"permissionMode,omitempty"`
+	Effort         string   `json:"effort,omitempty"` // low, medium, high, xhigh or max
 	NewBranch      string   `json:"newBranch,omitempty"`
 	RoleID         string   `json:"roleId,omitempty"`
 	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
@@ -213,6 +220,9 @@ type SessionStartParams struct {
 // params.
 type SessionPreview struct {
 	Command string `json:"command"`
+	// Note is why a start would be refused though the command is right, such
+	// as a Claude Code too old for an option.
+	Note string `json:"note,omitempty"`
 }
 
 // SessionStats is what one running session's process tree is using. CPUPercent
@@ -234,8 +244,11 @@ type SessionStatsList struct {
 type SessionResumeParams struct {
 	ProjectID      string `json:"projectId"`
 	ConversationID string `json:"conversationId"`
-	Cols           int    `json:"cols"`
-	Rows           int    `json:"rows"`
+	// Fork starts a new conversation from a copy of this one, which is left
+	// as it was. It may be open in another session.
+	Fork bool `json:"fork,omitempty"`
+	Cols int  `json:"cols"`
+	Rows int  `json:"rows"`
 }
 
 // EarlierConversation is a past Claude conversation of a project.
@@ -299,7 +312,7 @@ type DiffResult struct {
 	Truncated bool   `json:"truncated"`
 }
 
-// PathsParams stages or reverts paths.
+// PathsParams stages, unstages or reverts paths.
 type PathsParams struct {
 	CheckoutParams
 	Paths []string `json:"paths"`
@@ -473,6 +486,9 @@ type SessionUsage struct {
 	ID             string  `json:"id"`
 	ContextPercent *int    `json:"contextPercent,omitempty"`
 	CostUSD        float64 `json:"costUsd,omitempty"`
+	// Model is what the session runs on now, as its status line names it,
+	// which /model may have changed since the launch.
+	Model string `json:"model,omitempty"`
 }
 
 // Usage answers usage.get and travels with usage.changed. Windows is empty for

@@ -1,11 +1,14 @@
 package claude
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -26,9 +29,101 @@ type OutputReader interface {
 	Close()
 }
 
-// Outputs is a Terminal whose output can be read.
+// Outputs is a Terminal whose output can be read. What the reader holds is
+// counted against budget, and replay is how many bytes of earlier output it
+// starts with.
 type Outputs interface {
-	Output() OutputReader
+	Output(budget term.Budget) (r OutputReader, replay int, err error)
+}
+
+// maxScreenHeld is what the readers of all sessions' screens may hold at once.
+// Each holds at least the replay it starts with; one that would hold more is
+// dropped and attached again.
+const maxScreenHeld = 64 << 20
+
+// screenBudget counts what the screen readers hold, as api.Conn.Reserve does
+// for a client.
+type screenBudget struct {
+	mu   sync.Mutex
+	held int64
+	max  int64 // 0 is maxScreenHeld
+}
+
+func (b *screenBudget) reserve(n int64) (func(), error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.held+n > cmp.Or(b.max, maxScreenHeld) {
+		return nil, errScreensFull
+	}
+	b.held += n
+	return sync.OnceFunc(func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.held -= n
+	}), nil
+}
+
+var errScreensFull = errors.New("claude: the screen readers hold all they may")
+
+// errNotAttached is what screenOutput.Next fails with when ctx ends while it
+// waits to attach a reader again. The screen may have changed meanwhile, so
+// its quiet says nothing.
+var errNotAttached = errors.New("claude: the screen reader is not attached")
+
+// reattachAfter is how long a screen reader that could not be attached waits
+// to try again.
+const reattachAfter = time.Second
+
+// screenOutput reads a terminal's output as the watcher needs it: counted
+// against the host's budget for screens, attached again when it falls behind
+// or is refused room, and without the replay of what came before, which has
+// been read already or belongs to an earlier launch.
+type screenOutput struct {
+	o      Outputs
+	budget term.Budget
+	retry  time.Duration
+	r      OutputReader
+	skip   int
+}
+
+func (s *screenOutput) Next(ctx context.Context) ([]byte, error) {
+	for {
+		if s.r == nil {
+			r, replay, err := s.o.Output(s.budget)
+			if err != nil {
+				select {
+				case <-time.After(s.retry):
+					continue
+				case <-ctx.Done():
+					return nil, errNotAttached
+				}
+			}
+			s.r, s.skip = r, replay
+		}
+		p, err := s.r.Next(ctx)
+		if errors.Is(err, term.ErrLagged) {
+			// What was written meanwhile is lost; the watcher goes on with
+			// what follows.
+			s.r.Close()
+			s.r = nil
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if s.skip >= len(p) {
+			s.skip -= len(p)
+			continue
+		}
+		p, s.skip = p[s.skip:], 0
+		return p, nil
+	}
+}
+
+func (s *screenOutput) Close() {
+	if s.r != nil {
+		s.r.Close()
+	}
 }
 
 // A permission answered Yes in the terminal sends no hook until the tool has
@@ -53,7 +148,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 	if !ok {
 		return
 	}
-	r := o.Output()
+	r := &screenOutput{o: o, budget: m.screens.reserve, retry: reattachAfter}
 	defer r.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -62,6 +157,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		cancel()
 	}()
 	var carry []byte
+	var was proto.SessionState   // the state at the last chunk
 	seen := false                // the interrupted notice, while working
 	var spinning, last time.Time // the spinner, while waiting for a permission
 	gap := m.going * 2 / 3
@@ -73,13 +169,28 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		p, err := r.Next(rctx)
 		stop()
 		if err != nil {
-			if seen && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			switch {
+			case ctx.Err() != nil:
+				return
+			case errors.Is(err, errNotAttached):
+				// Unread output may have followed the notice: a new turn, say.
+				// The interrupt cannot be told from that, so it is let go.
+				seen = false
+				continue
+			case seen && errors.Is(err, context.DeadlineExceeded):
 				m.interrupted(s, launchID)
 				seen = false
 				continue
 			}
 			return
 		}
+		state, kind := m.screenState(s, launchID)
+		// A new turn: what the last one wrote, its notice among it, is not
+		// searched again.
+		if state == proto.StateWorking && was != proto.StateWorking {
+			carry = carry[:0]
+		}
+		was = state
 		text := stripEscapes(append(carry, p...))
 		if len(p) >= carryLen {
 			carry = append(carry[:0], p[len(p)-carryLen:]...)
@@ -90,7 +201,6 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 			}
 		}
 		at := time.Now()
-		state, kind := m.screenState(s, launchID)
 		if state != proto.StateWorking {
 			seen = false
 		} else if strings.Contains(text, interruptedWord) {

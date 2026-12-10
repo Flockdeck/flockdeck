@@ -31,7 +31,17 @@ export function File(p: { path: string; line?: number | undefined }) {
   const compare = comparing && buffer.disk !== undefined;
   return (
     <div class="phone-file">
-      {buffer.disk && <Changed tabKey={key} buffer={buffer} tab={tab} comparing={compare} onCompare={() => setComparing(true)} />}
+      {buffer.disk && (
+        <Changed
+          tabKey={key}
+          buffer={buffer}
+          tab={tab}
+          comparing={compare}
+          onCompare={() => setComparing(true)}
+          // Read again: it says the file no longer exists, rather than waiting for it.
+          onClose={() => (app.buffers.forget(key), void app.buffers.open(ref))}
+        />
+      )}
       {buffer.saveError && <Banner tone="error" title="Not saved">{buffer.saveError}</Banner>}
       {compare ? (
         <Compare wrap path={p.path} left={buffer.disk!.text ?? ""} right={buffer.text} />

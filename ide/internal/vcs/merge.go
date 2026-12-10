@@ -84,6 +84,11 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	if s.Diff, s.DiffCut, err = mergeDiff(ctx, from, span, maxMergeDiff); err != nil {
 		return s, err
 	}
+	if s.Blocked == "" && merging(ctx, into) {
+		// Its conflicts and staged files would otherwise read as uncommitted
+		// changes, or git's own refusal.
+		s.Blocked = "A merge is already under way in " + s.Into + "; commit it or abort it first."
+	}
 	if s.Blocked == "" {
 		changed, err := line(ctx, into, "status", "--porcelain", "--untracked-files=no")
 		if err != nil {

@@ -56,7 +56,13 @@ func (h hostTerminals) Start(s term.Spec) (Terminal, error) {
 // hostTerm is a host terminal whose output a session reads.
 type hostTerm struct{ *term.Term }
 
-func (h hostTerm) Output() OutputReader { return h.Attach() }
+func (h hostTerm) Output(budget term.Budget) (OutputReader, int, error) {
+	r, replay, err := h.AttachBudget(budget)
+	if err != nil {
+		return nil, 0, err
+	}
+	return r, replay, nil
+}
 
 // Hosted is the host's terminal manager as Terminals.
 func Hosted(m *term.Manager) Terminals { return hostTerminals{m} }
@@ -122,6 +128,7 @@ type Manager struct {
 	sessions []*session
 	stats    sampler
 	requests []*request // oldest first; memory only
+	screens  screenBudget
 
 	goos  string
 	hold  time.Duration
@@ -141,6 +148,7 @@ func New(o Options) (*Manager, error) {
 	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor}
 	b, err := os.ReadFile(m.savedPath())
 	if errors.Is(err, fs.ErrNotExist) {
+		m.sweepAttachments(time.Now())
 		return m, nil
 	}
 	if err != nil {
@@ -160,6 +168,7 @@ func New(o Options) (*Manager, error) {
 		}
 		m.sessions = append(m.sessions, &session{Session: s, named: true})
 	}
+	m.sweepAttachments(time.Now())
 	return m, nil
 }
 
@@ -276,8 +285,20 @@ func (m *Manager) RunningIn(dir string) bool {
 
 const maxName = 60
 
+// shorten is the first line of text, at most maxName characters, without what
+// a screen would not show: a name with a bidi override or an escape sequence
+// could pass for another.
 func shorten(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	line = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return ' '
+		case api.Hidden(string(r), ""):
+			return -1
+		}
+		return r
+	}, line)
 	line = strings.TrimSpace(line)
 	if utf8.RuneCountInString(line) > maxName {
 		line = string([]rune(line)[:maxName])
@@ -319,6 +340,10 @@ func (m *Manager) claim(id string) (*session, Terminal, error) {
 	return s, s.term, nil
 }
 
+// endWait is how long End waits for an ended process's terminal to finish,
+// for its exit code. A terminal reads output for up to a second after the end.
+const endWait = 2 * time.Second
+
 // End stops a session's process and takes it off the list. The conversation
 // stays and can be resumed.
 func (m *Manager) End(id string) error {
@@ -329,11 +354,22 @@ func (m *Manager) End(id string) error {
 	code := -1
 	if t != nil {
 		_ = t.Close()
+		// Close returns once the process is gone; its exit code is known once
+		// the terminal has also read the last of its output.
+		select {
+		case <-t.Done():
+		case <-time.After(endWait):
+		}
 		code = t.ExitCode()
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closeRequests(s.ID, proto.OutcomeExpired)
+	// watch skips a session being ended, so the team hears of the end here; a
+	// helper would otherwise stay "working" in the tree.
+	s.setState(proto.StateExited)
+	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
+	m.tell(s)
 	m.sessions = slices.DeleteFunc(m.sessions, func(x *session) bool { return x == s })
 	m.removeSettings(s.ID)
 	m.save()
@@ -408,7 +444,16 @@ func Register(srv *api.Server, m *Manager) {
 		if err != nil {
 			return proto.AttachImageResult{}, err
 		}
-		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, path, p.Size) })
+		// The upload is held whole until it is checked, so it counts against
+		// what the connection may hold, as files.write does.
+		release, err := c.Reserve(p.Size)
+		if err != nil {
+			return proto.AttachImageResult{}, err
+		}
+		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, path, p.Size) }, release)
+		if err != nil {
+			release()
+		}
 		return proto.AttachImageResult{Stream: id, Path: path}, err
 	}))
 }

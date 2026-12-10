@@ -34,5 +34,16 @@ export const cost = (s: SessionUsage | undefined) => (s?.costUsd ? `~$${s.costUs
 
 export const context = (s: SessionUsage | undefined) => (s?.contextPercent === undefined ? "" : `${s.contextPercent}%`);
 
-/** The session header's part: "context 31%, ~$0.84", or empty. */
-export const headLine = (s: SessionUsage | undefined) => [context(s) && `context ${context(s)}`, cost(s)].filter(Boolean).join(", ");
+/** The session header's part: "Opus 5.5, context 31%, ~$0.84", or empty. The
+ * model is the one the status line names, which /model may have changed. */
+export const headLine = (s: SessionUsage | undefined) =>
+  [s?.model, context(s) && `context ${context(s)}`, cost(s)].filter(Boolean).join(", ");
+
+/** Session info's "Model and mode": the model running now when the status
+ * line has named it, else the --model the session was started with. */
+export function modelLine(launch: string | undefined, now: string | undefined, mode: string | undefined): string {
+  const started = launch || "Claude's own";
+  const m = mode || "your setting";
+  if (!now) return `${started}, ${m} (set at start; change with /model)`;
+  return now === launch ? `${now}, ${m}` : `${now} (started with ${started}), ${m}`;
+}

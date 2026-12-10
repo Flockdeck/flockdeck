@@ -42,11 +42,15 @@ export function PushDevices() {
   };
   const here = (on: boolean) =>
     run(async () => {
-      if (!browser) return;
       if (!on) {
+        // The host stops first. A browser that cannot push has no
+        // subscription of its own to remove, but the host may still hold one
+        // for this device.
         await app.transport.call("push.unsubscribe", {});
-        return unsubscribe(browser, app.machine, localStorage);
+        if (browser) await unsubscribe(browser, app.machine, localStorage);
+        return;
       }
+      if (!browser) return;
       if ((await app.notifier.ask()) !== "granted") throw new Error("Notifications are blocked. Allow them in your browser settings.");
       const endpoint = await subscribe(browser, status.key, app.machine, localStorage);
       await app.transport.call("push.subscribe", { endpoint, kinds: defaults });

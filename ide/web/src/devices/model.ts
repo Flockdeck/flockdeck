@@ -1,5 +1,6 @@
 // The device list's rules, apart from how it is drawn.
-import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
+import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
+import type { Transport } from "../net/transport.ts";
 import { cleanName } from "../net/remote/text.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
 
@@ -31,9 +32,20 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
  * set when this window quit the host, which stopped every session with it.
  */
-export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false): string {
+/**
+ * Whether this page is in the desktop window, which marks the address it
+ * opens (desk.AppURL in the host).
+ */
+export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
+  return new URLSearchParams(search).get("window") === "app";
+}
+
+export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false, inWindow = false): string {
   const why = quit
-    ? `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
+    ? inWindow
+      ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
+        "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
+      : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
     : refused
       ? `${machine} refused this device. It may have been revoked.`
       : "Your sessions are still running there.";
@@ -68,3 +80,10 @@ export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: bo
   const compared = !g.needsCode || (g.hasCode && g.ticked);
   return { passkey: compared, grant: compared && (!g.needsPasskey || g.hasProof) };
 }
+
+/** Reads the list. A read that works clears the error of one that did not. */
+export const readDevices = (transport: Transport, set: (list: DeviceList) => void, setError: (e: string | undefined) => void) =>
+  transport.call("devices.list", {}).then(
+    (list) => (set(list), setError(undefined)),
+    (e: Error) => setError(e.message),
+  );

@@ -9,8 +9,9 @@ import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting, termSize } from "../sessions/model.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, withDetail } from "./text.ts";
+import { within } from "../files/ops.ts";
 import type { Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
@@ -19,6 +20,8 @@ export interface Toast {
   title: string;
   text: string;
   sessionId?: string;
+  /** A notice about a session's state, which goes once the state does. */
+  waiting?: boolean;
 }
 
 export type DialogSpec =
@@ -109,6 +112,28 @@ const statusDelay = 250;
 
 const layoutKey = (id: string) => "flockdeck.layout." + id;
 
+/** How many answered requests of one session are kept, newest first. */
+export const settledKept = 20;
+
+/**
+ * The requests worth keeping: every open one, and the newest answered ones of
+ * each session. Without this the list grows for as long as the window is open.
+ */
+export function keepRequests(list: PendingRequest[]): PendingRequest[] {
+  const count = new Map<string, number>();
+  const keep = new Set<PendingRequest>();
+  for (const r of [...list].sort((a, b) => b.openedAt.localeCompare(a.openedAt))) {
+    if (r.outcome === "open") {
+      keep.add(r);
+      continue;
+    }
+    const n = count.get(r.sessionId) ?? 0;
+    if (n < settledKept) keep.add(r);
+    count.set(r.sessionId, n + 1);
+  }
+  return list.filter((r) => keep.has(r));
+}
+
 export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
@@ -118,6 +143,9 @@ export class Controller {
   notifier: Notifier = browserNotifier();
   /** Set by the phone companion, which shows a session its own way. */
   onNotificationClick: ((sessionId: string) => void) | undefined;
+  /** Set by the phone companion: the sessions its screen shows, in place of
+   * the desk's tabs, which it does not draw. */
+  showing: (() => string[]) | undefined;
   #storage: Storage;
   #offs: (() => void)[] = [];
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -247,7 +275,12 @@ export class Controller {
       const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
+      // A session ended while this window was away sent its event to no one.
+      const before = this.state.sessions ?? [];
       await this.loadSessions();
+      const now = this.state.sessions;
+      if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
+      await this.#checkSignIn();
       await this.transport.call("usage.get", {}).then(
         (usage) => this.store.set({ usage }),
         () => this.store.set({ usage: undefined }),
@@ -272,6 +305,13 @@ export class Controller {
     await this.attempt(async () => this.store.set({ usage: await this.transport.call("usage.setStatusLine", { on }) }));
   }
 
+  /** Lists a session the host has just started or resumed, so it can be
+   * opened before its event or a fresh list arrives. One already listed is
+   * left as it is: what the host sent since is newer. */
+  keepSession(s: Session): void {
+    this.store.set((st) => (st.sessions?.some((x) => x.id === s.id) ? {} : { sessions: [...(st.sessions ?? []), s] }));
+  }
+
   async loadSessions(): Promise<void> {
     await this.attempt(async () => {
       const { sessions } = await this.transport.call("sessions.list", {});
@@ -285,6 +325,10 @@ export class Controller {
     const termId = this.state.sessions?.find((s) => s.id === id)?.termId;
     await this.loadSessions();
     if (!this.state.sessions || this.state.sessions.some((s) => s.id === id)) return;
+    this.#gone(id, termId);
+  }
+
+  #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
     for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
   }
@@ -296,12 +340,16 @@ export class Controller {
     }));
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
-    if (s.state === "waiting" && old?.state !== "waiting") {
+    // A notice that it is waiting is wrong once it has been answered.
+    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id && st.toast.waiting ? { toast: undefined } : {}));
+    const { notify } = this.state;
+    const waiting = s.state === "waiting" && old?.state !== "waiting";
+    // A turn that ended by itself, only if asked for: most turns end so.
+    const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const { notify } = this.state;
-      if (notify.inApp && !visible) {
-        this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
-      }
+      const text = waiting ? `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}` : `${s.name} has finished`;
+      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
@@ -309,9 +357,11 @@ export class Controller {
   }
 
   #request(r: PendingRequest): void {
-    this.store.set((s) => ({
-      requests: s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r],
-    }));
+    this.store.set((s) => {
+      const requests = keepRequests(s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r]);
+      const answers = Object.fromEntries(Object.entries(s.answers).filter(([id]) => requests.some((x) => x.id === id)));
+      return { requests, answers };
+    });
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
@@ -332,17 +382,38 @@ export class Controller {
 
   #enter(id: string | undefined): void {
     const layout = id ? parseLayout(this.#storage.getItem(layoutKey(id))) : emptyLayout();
-    this.store.set({ projectId: id, checkout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
+    // The checkout Review shows is a folder of the project that was open.
+    this.store.set({ projectId: id, checkout: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.#storage.setItem("flockdeck.project", id);
     void this.#watchProject();
+  }
+
+  // A host that restarted has no sign-in terminal. Kept, the sign-in tab
+  // showed one that could not attach, and Start sign-in was never offered.
+  // Terminals that could not be listed leave the tab as it is, and the
+  // reload goes on.
+  async #checkSignIn(): Promise<void> {
+    const id = this.state.signinTerm;
+    if (!id) return;
+    let terminals;
+    try {
+      ({ terminals } = await this.transport.call("term.list", { projectId: "" }));
+    } catch {
+      return;
+    }
+    if (this.state.signinTerm !== id || terminals.some((t) => t.id === id)) return;
+    this.store.set({ signinTerm: undefined });
+    this.#dropTerminal(id);
   }
 
   // The shells live in the host, so a reloaded page finds them again.
   async #loadShells(projectId: string): Promise<void> {
     // "" is the shells opened with no project.
     await this.attempt(async () => {
-      const { terminals } = await this.transport.call("term.list", { projectId });
+      const listed = await this.transport.call("term.list", { projectId });
       if ((this.state.projectId ?? "") !== projectId) return;
+      // The sign-in terminal is opened with no project too; it has its own tab.
+      const terminals = listed.terminals.filter((t) => t.id !== this.state.signinTerm);
       this.store.set((s) => ({
         dockTerms: terminals,
         dockActive: terminals.some((t) => t.id === s.dockActive) ? s.dockActive : terminals.at(-1)?.id,
@@ -495,6 +566,20 @@ export class Controller {
     return done;
   }
 
+  /** Takes a change's staged part out of the index. The file is not touched. */
+  async unstage(c: Change): Promise<void> {
+    const { projectId, checkout } = this.state;
+    if (!projectId || this.readOnly) return;
+    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
+    this.store.set({ gitError: undefined });
+    try {
+      await this.transport.call("vcs.unstage", { projectId, checkout, paths: c.from ? [c.from, c.path] : [c.path] });
+    } catch (e) {
+      if (here()) this.store.set({ gitError: withDetail(e as HostError) });
+    }
+    await this.refreshStatus();
+  }
+
   /** Commits these changes with the message being written. */
   async commit(checked: Change[]): Promise<void> {
     const { projectId, checkout, commitMessage: message, status, gitBusy } = this.state;
@@ -576,20 +661,55 @@ export class Controller {
     });
   }
 
-  openFile(path: string, line?: number): void {
-    this.open({ kind: "file", path, checkout: this.state.checkout, line });
+  openFile(path: string, line?: number, col?: number): void {
+    this.open({ kind: "file", path, checkout: this.state.checkout, line, col });
+  }
+
+  /** A file tab's cursor is at the place it was opened at. */
+  landed(tab: Tab): void {
+    const layout = landTab(this.state.layout, tabId(tab));
+    if (layout !== this.state.layout) this.setLayout(layout);
   }
 
   openSession(sessionId: string): void {
     const s = this.state.sessions?.find((x) => x.id === sessionId);
     if (s && this.state.projects && !this.state.projects.some((p) => p.id === s.projectId)) {
-      this.say(`Open the project folder again to reach ${s.name}.`);
+      void this.#offerReopen(s);
       return;
     }
     const tab: Tab = { kind: "session", sessionId };
     if (s && s.projectId !== this.state.projectId) this.switchProject(s.projectId, () => this.open(tab));
     else this.open(tab);
     this.store.set((st) => (st.toast?.sessionId === sessionId ? { toast: undefined } : {}));
+  }
+
+  // A session of a closed project is reached by opening its folder again. The
+  // host remembers the folders of closed projects; one it has forgotten, or a
+  // device that may only watch, is told what to do instead.
+  async #offerReopen(s: Session): Promise<void> {
+    this.store.set((st) => (st.toast?.sessionId === s.id ? { toast: undefined } : {}));
+    const known = this.readOnly
+      ? undefined
+      : await this.transport.call("projects.closed", {}).then(
+          (r) => r.projects.find((p) => p.id === s.projectId),
+          () => undefined,
+        );
+    if (!known) return this.say(`Open the project folder again to reach ${s.name}.`);
+    this.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Reopen ${known.name}?`,
+        text: `${s.name} runs in a project that was closed. Opening its folder again brings its sessions back.`,
+        facts: [["Folder", known.root]],
+        action: "Reopen folder",
+        busy: "Opening...",
+        run: async () => {
+          const error = await this.openProject(known.root);
+          if (error) throw new Error(error);
+          this.openSession(s.id);
+        },
+      },
+    });
   }
 
   focus(group: number, index?: number): void {
@@ -641,6 +761,7 @@ export class Controller {
 
   /** The sessions whose terminals are on screen. */
   visibleSessions(): string[] {
+    if (this.showing) return this.showing();
     const l = this.state.layout;
     const shown = isSmall(this.state.width) ? [l.groups[l.focused]!] : l.groups;
     return shown.map(activeTab).flatMap((t) => (t?.kind === "session" ? [t.sessionId] : []));
@@ -663,6 +784,50 @@ export class Controller {
     void this.#watchProject();
   }
 
+  /**
+   * A file or folder of a checkout was deleted, or renamed to `to`. Its tabs
+   * close; a renamed file's editor opens again at the new name. Unsaved text
+   * is the caller's to ask about first.
+   */
+  pathMoved(checkout: string, path: string, to?: string): void {
+    let layout = this.state.layout;
+    const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
+    for (const t of layout.groups.flatMap((g) => g.tabs)) {
+      if (!(t.kind === "file" || t.kind === "compare" || t.kind === "diff" || t.kind === "conflict") || t.checkout !== checkout || !within(t.path, path)) continue;
+      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
+      // A renamed file keeps its place among the tabs, unless it is open there already.
+      if (renamed && !open.has(tabId(renamed))) {
+        const id = tabId(t);
+        layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? renamed : x)) })) };
+        open.add(tabId(renamed));
+      } else layout = closeTab(layout, tabId(t));
+    }
+    this.setLayout(layout);
+  }
+
+  /**
+   * Opens a closed project's folder again (from projects.closed). The host
+   * gives it back its id, which brings its sessions back under it.
+   */
+  async reopenProject(project: { root: string }): Promise<void> {
+    const error = await this.openProject(project.root);
+    if (error) this.say(`${project.root}: ${error}`);
+  }
+
+  /** A worktree's folder was removed: nothing stays open on it. */
+  checkoutRemoved(path: string): void {
+    let layout = this.state.layout;
+    for (const t of layout.groups.flatMap((g) => g.tabs)) {
+      if (!("checkout" in t) || t.checkout !== path) continue;
+      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      layout = closeTab(layout, tabId(t));
+    }
+    this.setLayout(layout);
+    if (this.state.checkout === path) this.setCheckout("");
+    if (this.state.reviewCheckout === path) this.store.set({ reviewCheckout: "" });
+  }
+
   /** Opens a folder. Returns the error to show under the field, if any. */
   async openProject(path: string): Promise<string | undefined> {
     try {
@@ -683,7 +848,8 @@ export class Controller {
 
   async closeProject(id: string): Promise<void> {
     await this.attempt(async () => {
-      const sessions = (this.state.sessions ?? []).filter((s) => s.projectId === id && s.termId && s.state !== "exited");
+      const listed = (this.state.sessions ?? []).filter((s) => s.projectId === id);
+      const sessions = listed.filter((s) => s.termId && s.state !== "exited");
       const { terminals } = await this.transport.call("term.list", { projectId: id });
       const remove = async () => {
         await this.transport.call("projects.close", { id });
@@ -695,7 +861,9 @@ export class Controller {
         }
       };
       const end = async () => {
-        for (const s of sessions) await this.transport.call("sessions.end", { id: s.id });
+        // Those that have stopped are ended too: kept, they stayed listed
+        // under Other folders as if still running.
+        for (const s of listed) await this.transport.call("sessions.end", { id: s.id });
         for (const t of terminals) {
           await this.transport.call("term.close", { id: t.id });
           this.#dropTerminal(t.id);
@@ -812,7 +980,12 @@ export class Controller {
 
   nextWaiting(step: 1 | -1): void {
     const tab = this.activeTab();
-    const next = nextWaiting(this.state.sessions ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step);
+    // A session of a closed project cannot be opened here, and openSession
+    // only says so: counted, it was the next one every time, and the others
+    // were never reached.
+    const { projects } = this.state;
+    const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
+    const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);
     if (next) this.openSession(next.id);
   }
 }

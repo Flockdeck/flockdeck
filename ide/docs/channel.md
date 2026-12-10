@@ -46,6 +46,7 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 | Web host that serves a changed service worker | Keep code running in the browser after the page is closed | Nothing in this protocol | See 8.7. It can show notifications with any text and, if it adds a fetch handler, answer the origin's requests |
 | Script injected into the client origin | Use or copy browser keys | Strict content security policy, no third-party script. The Ed25519 key cannot be exported | If it runs, it can use the keys while the page is open and can copy the ML-DSA seed. A copy without the Ed25519 key cannot connect from elsewhere |
 | Any process of the host's user, Claude included | Read host keys and `host.json`, call the local API, run `remote pair` and `remote verify`, edit state files while the host is stopped | Speed bumps only (6.5). Accepted for the first version | Such a process can give itself lasting remote access. Commands and notices record it, but the same process can edit those records |
+| A program that took the port of a host that died | Read the token when the window or launcher opens the page with it | The page is opened only after the host proves it holds the token ("Local host check") | Nothing while a 1.0.x host, which cannot prove itself, is accepted by its page header |
 | Watch device | Get more than it was given by reading files or terminal output | The files and git methods refuse the state directory (6.6); `remote pair` will not print into an IDE terminal (5.1) | Anything else a project or terminal shows |
 | Anyone on the internet, no pairing | Flood the relay or the host | Limits in sections 4.6 and 8.6 | A determined flood can deny remote access. The local IDE is unaffected |
 
@@ -60,6 +61,12 @@ Required: no third-party script, the content security policy in 8.7, no service 
 > Terminal, file and git traffic is encrypted end to end. This page's code comes from our web server, so whoever controls that server could change it.
 
 A native client that carries its own code closes this for the machine it runs on.
+
+### Local host check
+
+The desktop window and the launcher read the host's address and token from `host.json`. A host that died leaves the file behind, and another program can later listen on that port; opening the page there with the token in the fragment would let that program's page read it. Before opening the page they send `GET /flockdeck/host-proof` to that address, with a random challenge of 32 bytes in hex in the `X-Flockdeck-Challenge` header. The host answers 204 with `X-Flockdeck-Proof`: the hex HMAC-SHA256, keyed with the token, of `flockdeck host proof`, a zero byte and the challenge. The token is never sent. Only a loopback address is asked, redirects are not followed, and the answer is compared in constant time.
+
+A 1.0.x host has no proof path. While those are still running, one that answers the proof path with 404 and whose `GET /` carries the exact Content-Security-Policy every 1.0.x page sends is opened as before. This check is weaker than the proof and goes once 1.0.x hosts are gone. Anything else is not opened: the launcher starts a new host, which takes `host.json` over from a program that does not hold the lock, or says to quit the older host and start Flockdeck again when that host holds it.
 
 ### AES-128
 
@@ -222,6 +229,130 @@ The TLS alert that reports a refused ALPN is not authenticated, so a relay can f
 
 A device must never delete its keys because of an error. A relay can cause any of these. Keys go only when the user chooses "Forget this machine".
 
+### 4.9 Methods and roles
+
+Every method of `ide/proto` and the role it needs. An Owner connection may call all of them; a Watch connection only those marked Watch, and the host refuses the rest with `forbidden` before any handler runs. A local connection (loopback with the host token) is an Owner. The parameters and results are the Go types in `ide/proto/messages.go`, and `ide/proto/ts/proto.ts` is generated from them. `TestChannelDocListsEveryMethod` fails when this table and `proto.Methods` differ.
+
+Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
+
+| Method | Role | Notes |
+|---|---|---|
+| `hello` | Watch | First request on every connection; the answer names the connection's role |
+| `projects.list` | Watch | |
+| `projects.open` | Owner | |
+| `projects.rename` | Owner | |
+| `projects.close` | Owner | |
+| `projects.dismissCutover` | Owner | |
+| `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
+| `files.tree` | Watch | |
+| `files.read` | Watch | |
+| `files.search` | Watch | |
+| `files.names` | Watch | |
+| `files.write` | Owner | |
+| `files.watch` | Owner | |
+| `files.create` | Owner | |
+| `files.rename` | Owner | |
+| `files.delete` | Owner | |
+| `files.download` | Owner | |
+| `files.reveal` | Owner | |
+| `files.upload` | Owner | |
+| `term.open` | Owner | |
+| `term.list` | Watch | |
+| `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
+| `term.input` | Owner | |
+| `term.resize` | Owner | |
+| `term.close` | Owner | |
+| `sessions.list` | Watch | |
+| `sessions.start` | Owner | |
+| `sessions.preview` | Owner | |
+| `sessions.resume` | Owner | |
+| `sessions.listEarlier` | Owner | |
+| `sessions.rename` | Owner | |
+| `sessions.restart` | Owner | |
+| `sessions.end` | Owner | |
+| `sessions.attachImage` | Owner | |
+| `sessions.stats` | Watch | |
+| `requests.list` | Watch | |
+| `requests.answer` | Owner | |
+| `vcs.status` | Watch | |
+| `vcs.diff` | Watch | |
+| `vcs.stage` | Owner | |
+| `vcs.unstage` | Owner | |
+| `vcs.revert` | Owner | |
+| `vcs.commit` | Owner | |
+| `vcs.fetch` | Owner | |
+| `vcs.pull` | Owner | |
+| `vcs.push` | Owner | |
+| `vcs.branches` | Owner | |
+| `vcs.worktrees.list` | Owner | |
+| `vcs.worktrees.create` | Owner | |
+| `vcs.worktrees.remove` | Owner | |
+| `vcs.worktrees.prune` | Owner | |
+| `vcs.mergePreview` | Owner | |
+| `vcs.merge` | Owner | |
+| `vcs.conflicts` | Owner | |
+| `vcs.resolve` | Owner | |
+| `vcs.mergeAbort` | Owner | |
+| `lsp.status` | Watch | |
+| `lsp.sync` | Owner | |
+| `lsp.close` | Owner | |
+| `lsp.hover` | Owner | |
+| `lsp.definition` | Owner | |
+| `lsp.references` | Owner | |
+| `lsp.codeActions` | Owner | |
+| `lsp.rename` | Owner | |
+| `lsp.completion` | Owner | |
+| `lsp.symbols` | Owner | |
+| `lsp.restart` | Owner | |
+| `checks.get` | Watch | |
+| `checks.allow` | Owner | |
+| `checks.run` | Owner | |
+| `checks.output` | Watch | |
+| `team.tree` | Watch | |
+| `team.results` | Owner | |
+| `team.roles.list` | Owner | |
+| `team.roles.save` | Owner | |
+| `team.roles.delete` | Owner | |
+| `team.approveSpawn` | Owner | |
+| `team.setSpawnAsk` | Owner | |
+| `usage.get` | Watch | |
+| `usage.setStatusLine` | Owner | |
+| `devices.list` | Watch | |
+| `devices.rename` | Owner | |
+| `devices.setRole` | Owner | Grant when raising to `owner` (6.4) |
+| `devices.revoke` | Owner | 6.3 |
+| `devices.startPairing` | Owner | Grant (6.4) |
+| `devices.verify` | Owner | Grant when `yes` (6.4) |
+| `devices.keys` | Owner | 6.4 |
+| `devices.grantChallenge` | Owner | 6.4 |
+| `devices.audit` | Owner | |
+| `devices.auditDownload` | Owner | |
+| `push.status` | Watch | Needs a device or the machine |
+| `push.subscribe` | Watch | Needs a device; the machine itself cannot subscribe |
+| `push.unsubscribe` | Watch | Needs a device; acts on the caller |
+| `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
+| `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
+| `remote.get` | Owner | |
+| `remote.set` | Owner | |
+| `remote.retry` | Owner | |
+| `remote.emailPairing` | Owner | |
+| `remote.billingLink` | Owner | |
+| `settings.get` | Owner | |
+| `settings.set` | Owner | |
+| `settings.setModel` | Owner | |
+| `keys.list` | Owner | |
+| `keys.set` | Owner | |
+| `keys.remove` | Owner | |
+| `claude.status` | Owner | |
+| `host.status` | Owner | |
+| `host.updateStatus` | Owner | |
+| `host.checkUpdate` | Owner | |
+| `host.install` | Owner | |
+| `host.restart` | Owner | |
+| `host.quit` | Owner | |
+| `host.logs` | Owner | |
+| `host.logsDownload` | Owner | |
+
 ## 5. Pairing
 
 ### 5.1 The link
@@ -251,7 +382,7 @@ A Watch device can read terminal output, including replayed scrollback, so neith
 4. Binding (4.4), both messages carrying the Ed25519 public key.
 5. The device computes the fingerprint from the host's certificate key and Ed25519 key and compares it with the one in the link. If they differ it stops: "This is not the machine you paired with". The secret has not been sent.
 6. The device sends `{"pair":{"secret":"…","name":"…","passkey":{"id":"…","publicKey":"…"}}}`. `passkey` is a WebAuthn credential for the client origin and relying party id (section 1), made with user verification required. A client enrols one at pairing whenever the browser can, because a passkey cannot be added later (6.4). The field may be absent; a device paired without one cannot grant.
-7. The host compares the secret in constant time. In one step under one lock it checks that the link is open and unexpired and marks it used, so two connections with the right secret cannot both succeed. It then stores the device as unverified with its public keys, passkey, `addedAt` and `expiresAt`, registers a relay route (8.4), and replies `{"pending":{"routeId":"…","routeToken":"…","machine":"build-01","expiresAt":"…"}}`. The device sanitises `machine` as in 5.4 before it shows, stores or compares it. A wrong secret closes the connection, and five wrong secrets cancel the link.
+7. The host compares the secret in constant time. Under one lock, from that check until the device is saved, it checks that the link is open and unexpired, stores the device and marks the link used, so two connections with the right secret cannot both succeed. A pairing that fails before the device is saved leaves the link open and its notices as they were. It stores the device as unverified with its public keys, passkey, `addedAt` and `expiresAt`, registers a relay route (8.4), and replies `{"pending":{"routeId":"…","routeToken":"…","machine":"build-01","expiresAt":"…"}}`. The device sanitises `machine` as in 5.4 before it shows, stores or compares it. A wrong secret closes the connection, and five wrong secrets cancel the link.
 8. The device computes the safety code (5.3) from its own keys and the host keys it has just checked, never from a value the host sends, and shows it with "It matches" and "It does not match". Neither button is the default and Enter does not choose one.
 9. The owner compares the code and answers, at the shell (5.4) or on an Owner device (6.4).
 10. The host sends `{"verified":{"role":"watch"}}` or `{"refused":{}}` on the pairing connection and closes it. If that connection has dropped, the device learns the same by connecting on `flockdeck/1`.
@@ -508,6 +639,7 @@ The worker delivered here (`sw.js`) is limited to this:
 
 - Handlers for `install`, `push` and `notificationclick`. No fetch handler, no cache, no storage and no imported script. A test reads the file for this.
 - `push` shows the title "Flockdeck" and the body "Something needs you", and reads nothing the push carries.
+- `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
 - It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
 
 These describe the file we ship. They do not bind whoever serves it, so any text about sealed traffic keeps both sentences of "Delivered code". Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
@@ -523,7 +655,7 @@ Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` al
 
 The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
 
-The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
 
 The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 

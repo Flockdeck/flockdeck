@@ -11,13 +11,17 @@ export interface Group {
 const groupOf = (s: Session): Group["title"] =>
   s.state === "waiting" ? "Needs you" : s.state === "working" || s.state === "starting" ? "Working" : "Idle";
 
-/** The groups that have sessions, each newest first. */
+/** The groups that have sessions. Needs you is oldest first, so the one that
+ * has waited longest is on top; the others are newest first. */
 export function roster(sessions: Session[], projectId?: string): Group[] {
   const shown = sessions
     .filter((s) => !projectId || s.projectId === projectId)
     .sort((a, b) => b.stateSince.localeCompare(a.stateSince));
   return (["Needs you", "Working", "Idle"] as const)
-    .map((title) => ({ title, sessions: shown.filter((s) => groupOf(s) === title) }))
+    .map((title) => {
+      const own = shown.filter((s) => groupOf(s) === title);
+      return { title, sessions: title === "Needs you" ? own.reverse() : own };
+    })
     .filter((g) => g.sessions.length > 0);
 }
 

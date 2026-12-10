@@ -71,6 +71,14 @@ const untracked = (c: Change) => c.index === "?" || c.worktree === "?";
 /** The word shown beside a changed file in the tree. */
 export const changeWord = (c: Change) => (c.conflict ? "conflict" : "changed");
 
+/** Whether the change has something staged that Unstage would take out of the
+ * index, leaving the file as it is. Where Revert already only unstages (a file
+ * not in the last commit), it is not offered twice. */
+export function canUnstage(c: Change): boolean {
+  const staged = c.index !== "" && c.index !== " " && c.index !== "." && c.index !== "?";
+  return staged && !c.conflict && revertText(c).action === "Revert";
+}
+
 /** What reverting this change does, as the question asked before it. */
 export function revertText(c: Change): { title: string; text: string; action: string; busy: string; danger: boolean } {
   if (untracked(c)) {

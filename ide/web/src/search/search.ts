@@ -1,5 +1,5 @@
 // The command box's matching, and the reading of text search results.
-import { MaxSearchResults, type SearchHit } from "../../../proto/ts/proto.ts";
+import { MaxSearchResults, type SearchHit, type SearchParams } from "../../../proto/ts/proto.ts";
 import type { HostStream, Transport } from "../net/transport.ts";
 
 export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "Text in files"] as const;
@@ -69,11 +69,13 @@ export type SearchState = "running" | "done" | { error: string };
 
 export function textSearch(
   transport: Transport,
-  params: { projectId: string; checkout: string; query: string; caseSensitive: boolean },
+  params: SearchParams,
   update: (hits: SearchHit[], state: SearchState) => void,
 ): TextSearch {
   let stream: HostStream | undefined;
   let cancelled = false;
+  // The cap was reached: the host is told to stop, and nothing more is read.
+  let full = false;
   const hits: SearchHit[] = [];
   const decoder = new TextDecoder();
   let rest = "";
@@ -85,7 +87,9 @@ export function textSearch(
     (r) => {
       stream = transport.stream(r.stream);
       if (cancelled) return stream.cancel();
+      const s = stream;
       stream.onData((chunk) => {
+        if (full) return;
         const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
         rest = lines.pop()!;
         for (const line of lines) {
@@ -96,11 +100,16 @@ export function textSearch(
             console.error("A search result could not be read", e);
           }
         }
+        if (hits.length >= MaxSearchResults) {
+          full = true;
+          s.cancel();
+          return report("done");
+        }
         report("running");
       });
       stream.done.then(
-        () => report("done"),
-        (e: Error) => report({ error: e.message }),
+        () => !full && report("done"),
+        (e: Error) => !full && report({ error: e.message }),
       );
     },
     (e: Error) => report({ error: e.message }),

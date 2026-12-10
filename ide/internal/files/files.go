@@ -44,6 +44,14 @@ func clean(p string) (string, error) {
 	if filepath.Separator == '\\' && strings.Contains(c, ":") {
 		return "", api.Errorf(proto.CodeInvalid, "a name cannot contain a colon")
 	}
+	// Windows drops a trailing dot or space: "a.txt." would be a.txt.
+	if filepath.Separator == '\\' && c != "." {
+		for part := range strings.SplitSeq(c, "/") {
+			if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
+				return "", api.Errorf(proto.CodeInvalid, "a name cannot end in a dot or a space")
+			}
+		}
+	}
 	return filepath.FromSlash(c), nil
 }
 
@@ -69,11 +77,42 @@ func cleanChange(p string) (string, error) {
 // guardGit refuses a change whose path reaches git's own files through a link
 // to a folder: every component is resolved before the names are looked at. With
 // last false the final component is not followed, as for what removes or moves a
-// link itself.
-func guardGit(root *os.Root, c string, last bool) error {
+// link itself. It returns the path with the links resolved, after refusing
+// that path too if it is in the state directory of the checkout at dir.
+func guardGit(root *os.Root, dir, c string, last bool) (string, error) {
+	at, err := follow(root, c, last, true)
+	if err != nil {
+		return "", err
+	}
+	return at, refuse(dir, at)
+}
+
+// reach resolves c for reading. What a link leads to is checked as well as its
+// name: the state directory is refused, and so is git's own folder when a link
+// leads into it, as os.Root did before links were resolved here. git's folder
+// named as itself is left to the callers' own rules.
+func reach(root *os.Root, dir, c string) (string, error) {
+	at, err := follow(root, c, true, false)
+	if err != nil {
+		return "", err
+	}
+	// Git's own files may be read by the owner, by name or through a link, as
+	// before; a watch-only device is refused them by role on the resolved path.
+	if err := refuse(dir, at); err != nil {
+		return "", err
+	}
+	return at, nil
+}
+
+// follow resolves the links and junctions in c, refusing one that leads outside
+// the checkout, and with git true also a path that reaches git's own files.
+// os.Root follows no link whose target is absolute, which every junction's is,
+// so what it is given is the resolved path; it still refuses one swapped in
+// since.
+func follow(root *os.Root, c string, last, git bool) (string, error) {
 	base, err := filepath.Abs(root.Name())
 	if err != nil {
-		return err
+		return "", err
 	}
 	parts := strings.Split(filepath.ToSlash(c), "/")
 	done := "."
@@ -81,40 +120,71 @@ func guardGit(root *os.Root, c string, last bool) error {
 		next := filepath.Join(done, parts[0])
 		parts = parts[1:]
 		fi, err := root.Lstat(next)
+		var to string
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			done = next
+			// Nothing there to follow: checked by name below.
 		case err != nil:
-			return err
-		// Windows reports a junction as irregular.
+			return "", err
+		// Windows reports a junction as irregular, and other reparse points
+		// too, which are not links: only a link reads as one.
 		case fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 && (last || len(parts) > 0):
-			to, err := root.Readlink(next)
-			if err != nil {
-				return err
+			to, err = root.Readlink(next)
+			if err != nil && fi.Mode()&fs.ModeSymlink != 0 {
+				return "", err
 			}
-			if hops++; hops > maxLinkHops {
-				return api.Errorf(proto.CodeInvalid, "too many links")
-			}
-			if filepath.IsAbs(to) {
-				to, err = filepath.Rel(base, to)
-			} else {
-				to = filepath.Join(done, to)
-			}
-			if err != nil || !filepath.IsLocal(to) {
-				return api.Errorf(proto.CodeInvalid, "that link leads outside the project")
-			}
-			parts = append(strings.Split(filepath.ToSlash(to), "/"), parts...)
-			done = "."
-		default:
+		}
+		if to == "" {
 			done = next
+			if git && done != "." {
+				if _, err := cleanChange(filepath.ToSlash(done)); err != nil {
+					return "", err
+				}
+			}
+			continue
 		}
-		if done != "." {
-			if _, err := cleanChange(filepath.ToSlash(done)); err != nil {
-				return err
+		if hops++; hops > maxLinkHops {
+			return "", api.Errorf(proto.CodeInvalid, "too many links")
+		}
+		if filepath.IsAbs(to) {
+			to, err = Inside(base, to)
+		} else {
+			to = filepath.Join(done, to)
+		}
+		if err != nil || !filepath.IsLocal(to) {
+			return "", api.Errorf(proto.CodeInvalid, "that link leads outside the project")
+		}
+		parts = append(strings.Split(filepath.ToSlash(to), "/"), parts...)
+		done = "."
+	}
+	return done, nil
+}
+
+// Inside is the absolute path to relative to the checkout at base; the result
+// leads outside when it is not under it. A checkout opened through a link or
+// junction, or by a short name, is found by its folder as well as its name: a
+// junction inside it, or a language server, names it by the real path.
+func Inside(base, to string) (string, error) {
+	rel, err := filepath.Rel(base, to)
+	if err == nil && filepath.IsLocal(rel) {
+		return rel, nil
+	}
+	self, serr := os.Stat(base)
+	if serr != nil {
+		return rel, err
+	}
+	for up := to; ; {
+		if fi, serr := os.Stat(up); serr == nil && os.SameFile(fi, self) {
+			if r, rerr := filepath.Rel(up, to); rerr == nil && filepath.IsLocal(r) {
+				return r, nil
 			}
 		}
+		next := filepath.Dir(up)
+		if next == up {
+			return rel, err
+		}
+		up = next
 	}
-	return nil
 }
 
 // fsError turns an error of the file system into one for the client. os.Root
@@ -158,7 +228,11 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 	}
 	hidden := newShield(dir)
 	err = within(dir, func(root *os.Root) error {
-		f, err := root.Open(c)
+		at, err := reach(root, dir, c)
+		if err != nil {
+			return err
+		}
+		f, err := root.Open(at)
 		if err != nil {
 			return err
 		}
@@ -196,6 +270,10 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 			switch {
 			case d.Type()&fs.ModeSymlink != 0:
 				e.Kind = proto.KindSymlink
+			// Windows reports a junction as irregular. Other reparse points are
+			// irregular too, and only a link can be read as one.
+			case d.Type()&fs.ModeIrregular != 0 && readsAsLink(root, filepath.Join(c, d.Name())):
+				e.Kind = proto.KindSymlink
 			case d.IsDir():
 				e.Kind = proto.KindDir
 			default:
@@ -203,11 +281,30 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 					e.Size = fi.Size()
 				}
 			}
+			if e.Kind == proto.KindSymlink && linksToFolder(root, dir, filepath.Join(c, d.Name())) {
+				e.Target = proto.KindDir
+			}
 			res.Entries = append(res.Entries, e)
 		}
 		return nil
 	})
 	return res, err
+}
+
+// linksToFolder reports whether the link at name leads to a folder that can be
+// listed: inside the checkout, and not git's own.
+func linksToFolder(root *os.Root, dir, name string) bool {
+	at, err := reach(root, dir, name)
+	if err != nil {
+		return false
+	}
+	fi, err := root.Stat(at)
+	return err == nil && fi.IsDir() && !InGit(dir, filepath.ToSlash(at))
+}
+
+func readsAsLink(root *os.Root, name string) bool {
+	_, err := root.Readlink(name)
+	return err == nil
 }
 
 // Version identifies a file's contents.
@@ -248,7 +345,11 @@ func Read(dir, p string) ([]byte, string, error) {
 	}
 	var b []byte
 	err = within(dir, func(root *os.Root) error {
-		b, err = readRegular(root, c)
+		at, err := reach(root, dir, c)
+		if err != nil {
+			return err
+		}
+		b, err = readRegular(root, at)
 		return err
 	})
 	if err != nil {
@@ -268,7 +369,11 @@ func Size(dir, p string) (int64, error) {
 	}
 	var n int64
 	err = within(dir, func(root *os.Root) error {
-		fi, err := root.Stat(c)
+		at, err := reach(root, dir, c)
+		if err != nil {
+			return err
+		}
+		fi, err := root.Stat(at)
 		if err != nil {
 			return err
 		}
@@ -276,33 +381,6 @@ func Size(dir, p string) (int64, error) {
 		return nil
 	})
 	return n, err
-}
-
-// followLinks returns what a save to c should replace, so that saving through a
-// symlink changes the file and leaves the link.
-func followLinks(root *os.Root, c string) (string, error) {
-	for range maxLinkHops {
-		fi, err := root.Lstat(c)
-		if errors.Is(err, fs.ErrNotExist) {
-			return c, nil
-		}
-		if err != nil {
-			return "", err
-		}
-		if fi.Mode()&fs.ModeSymlink == 0 {
-			return c, nil
-		}
-		to, err := root.Readlink(c)
-		if err != nil {
-			return "", err
-		}
-		next := filepath.Join(filepath.Dir(c), to)
-		if filepath.IsAbs(to) || !filepath.IsLocal(next) {
-			return "", api.Errorf(proto.CodeInvalid, "that link leads outside the project")
-		}
-		c = next
-	}
-	return "", api.Errorf(proto.CodeInvalid, "too many links")
 }
 
 // Write saves data if the file is still at version expected. An empty expected
@@ -321,11 +399,9 @@ func Write(dir, p, expected string, data []byte) error {
 	writes.Lock()
 	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {
-		target, err := followLinks(root, c)
+		// Saving through a link changes the file and leaves the link.
+		target, err := guardGit(root, dir, c, true)
 		if err != nil {
-			return err
-		}
-		if err := guardGit(root, c, true); err != nil {
 			return err
 		}
 		mode := fs.FileMode(0o644)
@@ -405,17 +481,19 @@ func Create(dir, p string, kind proto.EntryKind) error {
 	switch kind {
 	case proto.KindDir:
 		return within(dir, func(root *os.Root) error {
-			if err := guardGit(root, c, false); err != nil {
+			at, err := guardGit(root, dir, c, false)
+			if err != nil {
 				return err
 			}
-			return root.Mkdir(c, 0o755)
+			return root.Mkdir(at, 0o755)
 		})
 	case proto.KindFile:
 		return within(dir, func(root *os.Root) error {
-			if err := guardGit(root, c, false); err != nil {
+			at, err := guardGit(root, dir, c, false)
+			if err != nil {
 				return err
 			}
-			f, err := root.OpenFile(c, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+			f, err := root.OpenFile(at, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 			if err != nil {
 				return err
 			}
@@ -423,6 +501,19 @@ func Create(dir, p string, kind proto.EntryKind) error {
 		})
 	}
 	return api.Errorf(proto.CodeInvalid, "only a file or a folder can be created")
+}
+
+var errIntoItself = api.Errorf(proto.CodeInvalid, "a folder cannot be moved into itself")
+
+// intoItself reports whether b is inside the folder a. The system's own answer
+// to moving one there is "The parameter is incorrect". Windows and macOS take
+// Foo and foo/bar to be the same folder.
+func intoItself(a, b string) bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		a, b = strings.ToLower(a), strings.ToLower(b)
+	}
+	rel, err := filepath.Rel(a, b)
+	return err == nil && rel != "." && filepath.IsLocal(rel)
 }
 
 // Rename moves a file or folder inside the checkout, never over another.
@@ -441,13 +532,26 @@ func Rename(dir, from, to string) error {
 	if holds(filepath.Join(dir, a)) {
 		return errProtected
 	}
+	if intoItself(a, b) {
+		return errIntoItself
+	}
 	writes.Lock()
 	defer writes.Unlock()
 	return within(dir, func(root *os.Root) error {
-		for _, p := range []string{a, b} {
-			if err := guardGit(root, p, false); err != nil {
-				return err
-			}
+		a, err := guardGit(root, dir, a, false)
+		if err != nil {
+			return err
+		}
+		b, err := guardGit(root, dir, b, false)
+		if err != nil {
+			return err
+		}
+		if holds(filepath.Join(dir, a)) {
+			return errProtected
+		}
+		// Asked again with the links resolved: b may reach a through one.
+		if intoItself(a, b) {
+			return errIntoItself
 		}
 		src, err := root.Lstat(a)
 		if err != nil {
@@ -480,12 +584,13 @@ func Delete(dir, p string) error {
 		return errProtected
 	}
 	return within(dir, func(root *os.Root) error {
-		if err := guardGit(root, c, false); err != nil {
+		at, err := guardGit(root, dir, c, false)
+		if err != nil {
 			return err
 		}
-		if _, err := root.Lstat(c); err != nil {
+		if _, err := root.Lstat(at); err != nil {
 			return err
 		}
-		return root.RemoveAll(c)
+		return root.RemoveAll(at)
 	})
 }

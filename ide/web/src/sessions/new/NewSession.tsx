@@ -1,22 +1,15 @@
 // The form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentRole, SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { Banner, Button, Input, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
+import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, checkoutName, imageTypes, models, setupURL, termSize } from "../model.ts";
-
-const modes = [
-  { value: "", label: "Your setting" },
-  { value: "default", label: "default" },
-  { value: "acceptEdits", label: "acceptEdits" },
-  { value: "plan", label: "plan" },
-];
+import { branchError, checkoutName, efforts, imageTypes, models, permissionModes, setupURL, termSize } from "../model.ts";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
-  const { projectId, checkout, status } = useAppState();
+  const { projectId, checkout, status, conn } = useAppState();
   const git = typeof status === "object";
   const [where, setWhere] = useState<"worktree" | "shared">("worktree");
   const [branch, setBranch] = useState("");
@@ -26,10 +19,13 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [roleId, setRole] = useState("");
   const [roles, setRoles] = useState<AgentRole[]>([]);
   const [mode, setMode] = useState("");
+  const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState<{ name: string; path: string }[]>([]);
   const [imageProblem, setImageProblem] = useState<string>();
   const [command, setCommand] = useState<string>();
+  // Why the host would refuse to start it, such as a Claude Code too old for the effort.
+  const [note, setNote] = useState<string>();
   const [starting, setStarting] = useState(false);
   const [failure, setFailure] = useState<HostError>();
   const [showOutput, setShowOutput] = useState(false);
@@ -38,21 +34,31 @@ export function NewSession(p: { checkout?: string | undefined }) {
   // A shared session starts in the open checkout, which can be a worktree.
   const open = checkout ? checkoutName({ checkout }) : app.project?.name;
 
+  // Read again on reconnect: a form opened while away would check the new
+  // branch's name against no branches, and offer no roles.
   useEffect(() => {
     if (!projectId || app.readOnly) return;
+    let current = true;
     app.transport.call("vcs.branches", { projectId }).then(
-      (r) => setBranches(r.branches),
-      () => setBranches([]),
+      (r) => current && setBranches(r.branches),
+      () => current && setBranches([]),
     );
-  }, [projectId]);
+    return () => {
+      current = false;
+    };
+  }, [projectId, conn.status]);
 
   useEffect(() => {
     if (app.readOnly) return;
+    let current = true;
     app.transport.call("team.roles.list", {}).then(
-      (r) => setRoles(r.roles),
-      () => setRoles([]),
+      (r) => current && setRoles(r.roles),
+      () => current && setRoles([]),
     );
-  }, []);
+    return () => {
+      current = false;
+    };
+  }, [conn.status]);
 
   const params = (): SessionStartParams => ({
     projectId: projectId!,
@@ -62,6 +68,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
     model: model || undefined,
     roleId: roleId || undefined,
     permissionMode: mode || undefined,
+    effort: effort || undefined,
     newBranch: worktree ? branch : undefined,
     images: images.length ? images.map((i) => i.path) : undefined,
     ...termSize,
@@ -73,15 +80,15 @@ export function NewSession(p: { checkout?: string | undefined }) {
     let current = true;
     const t = setTimeout(() => {
       app.transport.call("sessions.preview", params()).then(
-        (r) => current && setCommand(r.command),
-        () => current && setCommand(undefined),
+        (r) => current && (setCommand(r.command), setNote(r.note)),
+        () => current && (setCommand(undefined), setNote(undefined)),
       );
     }, 300);
     return () => {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, worktree, branch, images]);
+  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.whyReadOnly ?? bad;
@@ -92,6 +99,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
     setFailure(undefined);
     try {
       const s = await app.transport.call("sessions.start", params());
+      // Listed first, so its tab shows it even if reading the list fails.
+      app.keepSession(s);
       await app.loadSessions();
       app.close("newSession");
       app.open({ kind: "session", sessionId: s.id });
@@ -115,6 +124,9 @@ export function NewSession(p: { checkout?: string | undefined }) {
     }
   };
 
+  // Starting a session, and the branches and roles the form offers, are the
+  // Owner's.
+  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   return (
     <form
       class="page new-session"
@@ -173,7 +185,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </Button>
       </div>
       <Select label="Model" value={model} options={models} onInput={setModel} />
-      <Select label="Permission mode" value={mode} options={modes} onInput={setMode} />
+      <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
+      <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
       <TextArea label="First message" value={prompt} onInput={setPrompt} />
       <div class="actions">
         <Button small onClick={() => picker.current?.click()}>
@@ -206,6 +219,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         <div class="field">
           <span class="field-label">Command</span>
           <pre class="runs">{command}</pre>
+          {note && <ErrorText as="span">{note}</ErrorText>}
         </div>
       )}
       <div class="actions">

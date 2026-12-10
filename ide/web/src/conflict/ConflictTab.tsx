@@ -8,7 +8,7 @@ import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/CodeEditor.tsx";
-import { fileKey } from "../files/buffers.ts";
+import { conflictEditor, fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, keep } from "./model.ts";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
@@ -28,7 +28,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
 
   const askConflicts = useLatest();
   useEffect(() => {
-    if (conn.status !== "connected") return;
+    if (conn.status !== "connected" || app.watchOnly) return;
     const wanted = askConflicts();
     app.transport.call("vcs.conflicts", params).then(
       (r) => wanted() && setFile(r.files.find((f) => f.path === tab.path) ?? "none"),
@@ -77,6 +77,8 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       {error}
     </Banner>
   );
+  // Reading and resolving conflicts are the Owner's.
+  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   if (!file) return failed || <Loading text="Opening..." />;
   if (file === "none") return <Placeholder>{tab.path} has no merge conflict.</Placeholder>;
 
@@ -186,7 +188,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       </div>
       <CodeEditor
         key={key}
-        id={key + "\nconflict"}
+        id={key + conflictEditor}
         path={tab.path}
         text={text}
         revision={buffer!.revision}

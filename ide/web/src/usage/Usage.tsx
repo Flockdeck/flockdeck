@@ -6,22 +6,33 @@ import { useStats } from "../sessions/stats.ts";
 import { chipText, context, cost, resets, spent, windowName } from "./model.ts";
 import "./usage.css";
 
-function Popover({ close }: { close: () => void }) {
+/** back gives the focus to the chip that opened it. */
+function Popover({ close, back }: { close: () => void; back: () => void }) {
   const app = useApp();
   const { usage, sessions = [] } = useAppState();
   const stats = useStats();
   const [saving, setSaving] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    box.current?.focus();
+    // Kept here: the ref is cleared before the cleanup runs.
+    const el = box.current;
+    el?.focus();
     const outside = (e: Event) => !(e.target as Element).closest(".usage") && close();
     document.addEventListener("pointerdown", outside, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      opener?.focus();
+      // Back to the chip only from the popover: a click or Tab elsewhere keeps
+      // its focus. The chip, not what had the focus: Safari does not focus a
+      // button that is clicked.
+      const at = document.activeElement;
+      if (!at || at === document.body || el?.contains(at)) back();
     };
   }, []);
+  // The switch is disabled while it saves, which drops its focus to the page,
+  // where Esc no longer reaches the popover.
+  useEffect(() => {
+    if (document.activeElement === document.body) box.current?.focus();
+  });
   const running = sessions.filter((s) => s.state !== "exited");
   return (
     <div
@@ -94,12 +105,13 @@ function Popover({ close }: { close: () => void }) {
 export function UsageButton() {
   const { usage, width } = useAppState();
   const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
   return (
-    <span class="usage">
-      <Chip onClick={() => setOpen(!open)}>
+    <span class="usage" ref={wrap}>
+      <Chip expanded={open} onClick={() => setOpen(!open)}>
         {width === "wide" || width === "full" ? [chipText(usage, false), spent(usage)].filter(Boolean).join(" · ") : chipText(usage, true)}
       </Chip>
-      {open && <Popover close={() => setOpen(false)} />}
+      {open && <Popover close={() => setOpen(false)} back={() => wrap.current?.querySelector<HTMLElement>(".chip")?.focus()} />}
     </span>
   );
 }

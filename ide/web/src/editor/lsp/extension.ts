@@ -2,7 +2,8 @@
 import { StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
-import type { LSPAction, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
+import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
 import { arrowFocus } from "../../app/arrows.ts";
 import { comboLabel } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -11,23 +12,97 @@ import { isMac } from "../../app/ctx.ts";
 export interface Intelligence {
   /** What is known about a place, or undefined for nothing. */
   hover(at: LSPPosition): Promise<{ text: string; source?: string } | undefined>;
-  definition(at: LSPPosition): void;
+  definition(at: LSPPosition, word: string): void;
   usages(at: LSPPosition, word: string): void;
+  /** Asks for a new name for what is at a place, and renames it. */
+  rename(at: LSPPosition, word: string): void;
   symbols(): void;
+  /** What can be written at a place, or undefined for nothing. */
+  complete(at: LSPPosition): Promise<LSPCompletion | undefined>;
   actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
   apply(action: LSPAction): void;
 }
 
-const posAt = (doc: Text, offset: number): LSPPosition => {
-  const line = doc.lineAt(offset);
-  return { line: line.number - 1, character: offset - line.from };
-};
+/*
+ * Language servers, git and the host's search end a line at every \r\n, \r
+ * and \n. The editor splits a file only at its own line ending, so in a file
+ * that mixes them a stray one stays inside its line, and every line after it
+ * would be one off. Such a text has its lines counted again, once.
+ */
 
-const offsetIn = (doc: Text, p: LSPPosition): number => {
-  if (p.line >= doc.lines) return doc.length;
-  const line = doc.line(p.line + 1);
-  return Math.min(line.from + p.character, line.to);
-};
+interface Lines {
+  starts: number[];
+  ends: number[];
+}
+
+const counted = new WeakMap<Text, Lines | null>();
+
+function strayLines(doc: Text): Lines | null {
+  const held = counted.get(doc);
+  if (held !== undefined) return held;
+  let found: Lines | null = null;
+  let at = 0;
+  let n = 0;
+  const breaks = /\r\n|\r|\n/g;
+  for (const text of doc.iterLines()) {
+    if (/[\r\n]/.test(text)) {
+      if (!found) {
+        // The lines before this one are plain.
+        found = { starts: [], ends: [] };
+        for (let i = 1; i <= n; i++) {
+          const line = doc.line(i);
+          found.starts.push(line.from);
+          found.ends.push(line.to);
+        }
+      }
+      breaks.lastIndex = 0;
+      let start = 0;
+      for (let m = breaks.exec(text); m; m = breaks.exec(text)) {
+        found.starts.push(at + start);
+        found.ends.push(at + m.index);
+        start = m.index + m[0].length;
+      }
+      found.starts.push(at + start);
+      found.ends.push(at + text.length);
+    } else if (found) {
+      found.starts.push(at);
+      found.ends.push(at + text.length);
+    }
+    at += text.length + 1;
+    n++;
+  }
+  counted.set(doc, found);
+  return found;
+}
+
+/** A place in the editor as a language server names it. */
+export function posAt(doc: Text, offset: number): LSPPosition {
+  const lines = strayLines(doc);
+  if (!lines) {
+    const line = doc.lineAt(offset);
+    return { line: line.number - 1, character: offset - line.from };
+  }
+  let lo = 0;
+  let hi = lines.starts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (lines.starts[mid]! <= offset) lo = mid;
+    else hi = mid - 1;
+  }
+  return { line: lo, character: Math.min(offset, lines.ends[lo]!) - lines.starts[lo]! };
+}
+
+/** The editor's place for a language server's, kept within its line. */
+export function offsetIn(doc: Text, p: LSPPosition): number {
+  const lines = strayLines(doc);
+  if (!lines) {
+    if (p.line >= doc.lines) return doc.length;
+    const line = doc.line(p.line + 1);
+    return Math.min(line.from + p.character, line.to);
+  }
+  if (p.line >= lines.starts.length) return doc.length;
+  return Math.min(lines.starts[p.line]! + p.character, lines.ends[p.line]!);
+}
 
 /* Errors */
 
@@ -170,8 +245,9 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
     };
   };
   const at = posAt(view.state.doc, pos);
-  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at));
+  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at, word));
   link(`Find usages  ${comboLabel("Alt+F7", isMac())}`, () => on.usages(at, word));
+  link(`Rename  ${comboLabel("Shift+F6", isMac())}`, () => on.rename(at, word));
   link("Go to symbol", () => on.symbols());
   return dom;
 }
@@ -195,6 +271,43 @@ export function symbolAt(state: EditorState, pos: number): string {
   return names.join(" › ");
 }
 
+/* Completion */
+
+/**
+ * Asks the server what can be written at the cursor, after a word or a dot is
+ * typed, or on Ctrl+Space. The list is filtered as the word grows, and asked
+ * for again only when the server said it was incomplete.
+ */
+export function completionSource(on: () => Intelligence | undefined) {
+  return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
+    const o = on();
+    if (!o) return null;
+    const word = ctx.matchBefore(/[\w$]+/);
+    const dot = ctx.state.sliceDoc(ctx.pos - 1, ctx.pos) === ".";
+    if (!word && !dot && !ctx.explicit) return null;
+    const doc = ctx.state.doc;
+    const found = await o.complete(posAt(doc, ctx.pos));
+    if (!found || found.items.length === 0 || ctx.aborted) return null;
+    const from = word?.from ?? ctx.pos;
+    const options = found.items.map((it): Completion => {
+      const option: Completion = { label: it.label, ...(it.detail ? { detail: it.detail } : {}) };
+      const e = it.edit;
+      if (!e) return { ...option, apply: it.text };
+      // The server's own start, which may be before the word (a "fmt." it
+      // writes too); the end is wherever the typing has got to.
+      const start = offsetIn(doc, e.range.start);
+      return {
+        ...option,
+        apply: (view, _c, _from, to) => {
+          const at = Math.min(start, to);
+          view.dispatch({ changes: { from: at, to, insert: e.newText }, selection: { anchor: at + e.newText.length }, userEvent: "input.complete" });
+        },
+      };
+    });
+    return { from, options, ...(found.incomplete ? {} : { validFor: /^[\w$]*$/ }) };
+  };
+}
+
 /** The editor's side. The window is looked up late, as a kept state outlives it. */
 export function intelligence(on: () => Intelligence | undefined): Extension {
   const ask = (view: EditorView, f: (on: Intelligence, at: LSPPosition, pos: number) => void) => {
@@ -207,6 +320,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
   return [
     diagnostics,
     fixes,
+    autocompletion({ override: [completionSource(on)], icons: false }),
     hoverTooltip(async (view, pos) => {
       const o = on();
       const word = wordAt(view.state, pos);
@@ -218,8 +332,9 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
       return { pos, above: false, create: () => ({ dom: card(view, pos, found, word, o) }) };
     }),
     keymap.of([
-      { key: "Mod-b", run: (view) => ask(view, (o, at) => o.definition(at)) },
+      { key: "Mod-b", run: (view) => ask(view, (o, at, pos) => o.definition(at, wordAt(view.state, pos))) },
       { key: "Alt-F7", run: (view) => ask(view, (o, at, pos) => o.usages(at, wordAt(view.state, pos))) },
+      { key: "Shift-F6", run: (view) => ask(view, (o, at, pos) => o.rename(at, wordAt(view.state, pos))) },
       {
         key: "Alt-Enter",
         run: (view) =>
@@ -228,9 +343,9 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
             const doc = view.state.doc;
             // With nothing selected, it is the problem on the cursor's line that
             // is asked about: servers want its own range, not the line's.
-            const line = doc.lineAt(pos);
-            const here = view.state.field(diagnostics).list.filter((d) => d.range.start.line === line.number - 1);
-            const found = here.find((d) => d.range.start.character <= pos - line.from && pos - line.from <= d.range.end.character) ?? here[0];
+            const cur = posAt(doc, pos);
+            const here = view.state.field(diagnostics).list.filter((d) => d.range.start.line === cur.line);
+            const found = here.find((d) => d.range.start.character <= cur.character && cur.character <= d.range.end.character) ?? here[0];
             const [a, b] = from === to && found ? [found.range.start, found.range.end] : [posAt(doc, from), posAt(doc, to)];
             void o.actions(a, b).then((list) => {
               if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list, o)) });
@@ -252,7 +367,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos === null || !wordAt(view.state, pos)) return false;
         view.dispatch({ selection: { anchor: pos } });
-        o.definition(posAt(view.state.doc, pos));
+        o.definition(posAt(view.state.doc, pos), wordAt(view.state, pos));
         e.preventDefault();
         return true;
       },

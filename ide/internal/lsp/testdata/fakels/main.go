@@ -81,6 +81,7 @@ func main() {
 				URI  string `json:"uri"`
 				Type int    `json:"type"`
 			} `json:"changes"`
+			NewName string `json:"newName"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
 		uri := p.TextDocument.URI
@@ -136,6 +137,30 @@ func main() {
 				map[string]any{"title": "Run something", "command": "fake.run"},
 				map[string]any{"title": "Carried", "command": "_typescript.applyWorkspaceEdit", "arguments": []any{edit(uri)}},
 			})
+		case "textDocument/completion":
+			at := pos{0, 2}
+			reply(map[string]any{"isIncomplete": false, "items": []any{
+				map[string]any{"label": "Println", "detail": "func(a ...any)"},
+				map[string]any{"label": "Printf", "insertText": "Printf"},
+				map[string]any{"label": "Print", "textEdit": map[string]any{"range": rng{pos{0, 0}, at}, "newText": "fmt.Print"}},
+				map[string]any{"label": "Sprint", "textEdit": map[string]any{"insert": rng{pos{0, 0}, at}, "replace": rng{pos{0, 0}, pos{0, 4}}, "newText": "Sprint"}},
+				map[string]any{"label": "snippet", "insertText": "for ${1:i} {}", "insertTextFormat": 2},
+				map[string]any{"label": "far", "textEdit": map[string]any{"range": line(3), "newText": "far"}},
+				map[string]any{"label": "two lines", "insertText": "a\nb"},
+			}})
+		case "textDocument/rename":
+			// "none" has nothing to rename; "far" reaches outside the checkout.
+			switch p.NewName {
+			case "none":
+				reply(nil)
+			case "far":
+				reply(map[string]any{"changes": map[string]any{"file:///elsewhere/lib.go": []any{map[string]any{"range": line(0), "newText": p.NewName}}}})
+			default:
+				reply(map[string]any{"changes": map[string]any{
+					uri:                []any{map[string]any{"range": line(0), "newText": p.NewName}},
+					root + "/other.go": []any{map[string]any{"range": line(0), "newText": p.NewName}},
+				}})
+			}
 		case "workspace/symbol":
 			reply([]any{map[string]any{"name": "Thing", "kind": 12, "location": map[string]any{"uri": root + "/other.go", "range": line(0)}}})
 		case "exit":

@@ -21,6 +21,7 @@ var Methods = []Method{
 	owner("projects.rename", RenameParams{}, Project{}),
 	owner("projects.close", IDParams{}, Empty{}),
 	owner("projects.dismissCutover", Empty{}, Empty{}),
+	owner("projects.closed", Empty{}, ProjectList{}),
 
 	watch("files.tree", PathParams{}, TreeResult{}),
 	watch("files.read", PathParams{}, ReadResult{}),
@@ -60,6 +61,7 @@ var Methods = []Method{
 	watch("vcs.diff", DiffParams{}, DiffResult{}),
 	owner("vcs.stage", PathsParams{}, Empty{}),
 	owner("vcs.revert", PathsParams{}, Empty{}),
+	owner("vcs.unstage", PathsParams{}, Empty{}),
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
@@ -82,6 +84,8 @@ var Methods = []Method{
 	owner("lsp.definition", LSPPositionParams{}, LSPLocations{}),
 	owner("lsp.references", LSPPositionParams{}, LSPLocations{}),
 	owner("lsp.codeActions", LSPRangeParams{}, LSPActions{}),
+	owner("lsp.rename", LSPRenameParams{}, LSPAction{}),
+	owner("lsp.completion", LSPPositionParams{}, LSPCompletion{}),
 	owner("lsp.symbols", LSPSymbolsParams{}, LSPSymbols{}),
 	owner("lsp.restart", LSPRestartParams{}, Empty{}),
 

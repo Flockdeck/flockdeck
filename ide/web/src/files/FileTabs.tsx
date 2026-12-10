@@ -11,11 +11,11 @@ import { changedLines } from "../editor/changed.ts";
 import type { Intelligence } from "../editor/lsp/extension.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
-import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
+import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { crumbPath } from "../sessions/model.ts";
-import { MaxFileSize } from "../../../proto/ts/proto.ts";
+import { MaxFileSize, type LSPAction } from "../../../proto/ts/proto.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -31,16 +31,31 @@ function useBuffer(tab: { path: string; checkout: string }) {
   return { key, buffer };
 }
 
-/** onCompare replaces how the compare view is opened. */
-export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void }) {
+/** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
+export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void; onClose?: () => void }) {
   const app = useApp();
+  const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
   const disabledReason = app.whyReadOnly;
+  // Nothing of the user's would be lost by closing it.
+  if (gone && !isDirty(p.buffer)) {
+    return (
+      <Banner tone="error" title="Deleted on disk">
+        <span>The file was deleted. Your editor still has its last text.</span>
+        <Button small disabledReason={disabledReason} onClick={() => void app.buffers.keepMine(p.tabKey)}>
+          Restore it
+        </Button>
+        <Button small onClick={close}>
+          Close
+        </Button>
+      </Banner>
+    );
+  }
   return (
     <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
-        {p.comparing ? "Left: on disk. Right: your unsaved text." : "The file changed while you had unsaved edits."}
+        {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
         {why ? ` ${why[0]!.toUpperCase()}${why.slice(1).replace(/\.?$/, ".")} Copy your text if you want to keep it.` : ""}
       </span>
       {!gone && !why && !p.comparing && (
@@ -60,7 +75,11 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
       >
         Keep yours
       </Button>
-      <Button small onClick={() => app.buffers.takeTheirs(p.tabKey)}>
+      <Button
+        small
+        // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
+        onClick={() => (gone ? close() : app.buffers.takeTheirs(p.tabKey))}
+      >
         {gone ? "Discard my text" : "Use disk version"}
       </Button>
     </Banner>
@@ -89,9 +108,10 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         return undefined;
       }
     },
-    definition(at) {
+    definition(at, word) {
       void app.attempt(async () => {
-        const [to] = (await app.lsp.definition(ref, at)).locations;
+        const { to, listed } = await app.lsp.definitions(ref, at, word);
+        if (listed) return app.showResults("usages");
         if (!to) return app.say("No definition found");
         if (to.external) return app.say(`The definition is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
@@ -104,20 +124,42 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async complete(at) {
+      // Like hover: a server that cannot answer offers nothing, and says nothing.
+      try {
+        return await app.lsp.completion(ref, at);
+      } catch {
+        return undefined;
+      }
+    },
     async actions(from, to) {
       let list: Awaited<ReturnType<Intelligence["actions"]>> = [];
       await app.attempt(async () => void (list = await app.lsp.actions(ref, from, to)));
       return list;
     },
     apply(action) {
-      void app.attempt(async () => {
-        const changed = await app.lsp.apply(ref, action);
-        // Every changed file is on screen, so no unsaved text is out of sight.
-        for (const path of changed) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
-        if (changed.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
+      void app.attempt(() => applyAction(app, ref, action));
+    },
+    rename(at, word) {
+      app.store.set({
+        dialog: {
+          kind: "rename",
+          title: word ? `Rename ${word}` : "Rename",
+          value: word,
+          // A refusal is shown in the dialog, which stays open.
+          run: async (name) => applyAction(app, ref, await app.lsp.rename(ref, at, name)),
+        },
       });
     },
   };
+}
+
+/** Makes a quick fix or a rename in the buffers, leaving them unsaved. */
+async function applyAction(app: Controller, ref: FileRef, action: LSPAction): Promise<void> {
+  const changed = await app.lsp.apply(ref, action);
+  // Every changed file is on screen, so no unsaved text is out of sight.
+  for (const path of changed) if (path !== ref.path) app.open({ kind: "file", path, checkout: ref.checkout });
+  if (changed.some((p) => p !== ref.path)) app.open({ kind: "file", path: ref.path, checkout: ref.checkout });
 }
 
 function useChangedLines(tab: { path: string; checkout: string }, revision: number | undefined) {
@@ -209,6 +251,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           readOnly={app.readOnly}
           line={tab.line}
           col={tab.col}
+          onJumped={() => app.landed(tab)}
           diagnostics={problems}
           changed={changed}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}

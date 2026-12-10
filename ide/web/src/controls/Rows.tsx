@@ -1,7 +1,16 @@
 import type { ComponentChildren } from "preact";
 
 /** A file tree row. Indent is 10px and 12px more for each level. */
-export function TreeRow(p: { depth: number; selected?: boolean; expanded?: boolean; onClick?: () => void; children: ComponentChildren }) {
+export function TreeRow(p: {
+  depth: number;
+  selected?: boolean;
+  expanded?: boolean;
+  /** The row's path, so keys can find its parent's row. */
+  path?: string;
+  onClick?: () => void;
+  onKeyDown?: (e: KeyboardEvent) => void;
+  children: ComponentChildren;
+}) {
   return (
     <button
       type="button"
@@ -9,7 +18,9 @@ export function TreeRow(p: { depth: number; selected?: boolean; expanded?: boole
       style={{ paddingLeft: `${10 + 12 * p.depth}px` }}
       aria-expanded={p.expanded}
       aria-current={p.selected ? "true" : undefined}
+      data-path={p.path}
       onClick={p.onClick}
+      onKeyDown={p.onKeyDown}
     >
       {p.children}
     </button>
@@ -37,10 +48,24 @@ export function closesTab(e: { key?: string; button?: number }): boolean {
 }
 
 /**
+ * Where an arrow key moves among n tabs from the one at i: Left and Right
+ * step and wrap, Home and End go to the ends. Undefined for any other key.
+ */
+export function tabStep(key: string, i: number, n: number): number | undefined {
+  if (n === 0) return undefined;
+  if (key === "ArrowRight") return (i + 1) % n;
+  if (key === "ArrowLeft") return (i - 1 + n) % n;
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  return undefined;
+}
+
+/**
  * One tab of a tab strip. The x is for the mouse. A tablist may own only tabs,
  * so the x is hidden from assistive technology and out of the Tab order, and
  * the keyboard closes the focused tab with Delete (the menu key has Close too).
- * A middle click closes it as well.
+ * A middle click closes it as well. Left, Right, Home and End move the focus
+ * along the strip; Enter or Space selects.
  */
 export function Tab(p: {
   title: string;
@@ -61,6 +86,14 @@ export function Tab(p: {
         aria-keyshortcuts={p.onClose ? "Delete" : undefined}
         onClick={p.onSelect}
         onKeyDown={(e) => {
+          const strip = e.currentTarget.closest('[role="tablist"]');
+          const tabs = strip ? [...strip.querySelectorAll<HTMLElement>('[role="tab"]')] : [];
+          const to = tabStep(e.key, tabs.indexOf(e.currentTarget), tabs.length);
+          if (to !== undefined) {
+            e.preventDefault();
+            tabs[to]?.focus();
+            return;
+          }
           if (!p.onClose || !closesTab(e)) return;
           e.preventDefault();
           p.onClose();

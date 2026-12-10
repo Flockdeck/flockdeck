@@ -4,11 +4,12 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Chip, Logo, Placeholder, StripeButton, Tab as TabControl } from "../controls/index.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
+import type { Controller } from "./controller.ts";
 import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
 import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
-import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab, isSmall } from "./layout.ts";
+import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab, isSmall } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
 import { useStore } from "./store.ts";
@@ -274,12 +275,32 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
   }
 }
 
+/**
+ * A tab's context menu. strip is the tabs drawn beside it, which "Close
+ * others" closes: in a merged group, the tabs of every group merged there.
+ */
+export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuItem[] {
+  const id = tabId(tab);
+  const s = tab.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
+  // Split from the group that holds the tab, which in a merged strip is not the one drawn.
+  const holder = app.state.layout.groups.find((g) => g.tabs.some((x) => tabId(x) === id));
+  return [
+    { label: "Close", run: () => app.close(id) },
+    { label: "Close others", run: () => strip.filter((x) => tabId(x) !== id).forEach((x) => app.close(tabId(x))), disabled: strip.length < 2 },
+    {
+      label: "Split right",
+      run: () => app.split(id),
+      disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
+    },
+    ...(s ? sessionMenu(app, s) : []),
+  ];
+}
+
 function GroupTab(p: { tab: Tab; group: number; index: number; selected: boolean; focused: boolean }) {
   const app = useApp();
   const menu = useMenu();
   const t = useTabTitle(p.tab);
   const id = tabId(p.tab);
-  const shut = (which: Tab[]) => which.forEach((x) => app.close(tabId(x)));
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (p.selected) wrap.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -287,14 +308,7 @@ function GroupTab(p: { tab: Tab; group: number; index: number; selected: boolean
   const open = (e: Event) => {
     const g = app.state.layout.groups[p.group];
     if (!g) return;
-    const tab = p.tab;
-    const s = tab.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
-    menu.open(e, [
-      { label: "Close", run: () => app.close(id) },
-      { label: "Close others", run: () => shut(g.tabs.filter((x) => tabId(x) !== id)), disabled: g.tabs.length < 2 },
-      { label: "Split right", run: () => app.split(id), disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || g.tabs.length < 2 },
-      ...(s ? sessionMenu(app, s) : []),
-    ]);
+    menu.open(e, tabMenu(app, p.tab, g.tabs));
   };
   return (
     <div role="none" ref={wrap} class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={open}>
@@ -372,23 +386,37 @@ function NoSessions() {
   );
 }
 
-function EditorArea() {
+export function EditorArea() {
   const app = useApp();
   const { layout, width } = useAppState();
   useStore(app.buffers.store); // dirty marks on tabs
   const area = useRef<HTMLElement>(null);
-  const merged = groupsAllowed(width) === 1;
-  const shown = merged ? oneGroup(layout) : layout;
+  // Groups past the room the width has are drawn as one, as in a narrow window.
+  const fit = fitGroups(layout, groupsAllowed(width));
+  const shown = fit.layout;
+  const isMerged = (i: number) => i >= fit.merged;
+  // Said on the merged group when the window has room for more than one, so
+  // the tabs that moved there are not taken for that group's own.
+  const mergedCount = layout.groups.length - fit.merged;
+  const mergedNote = groupsAllowed(width) > 1 && mergedCount > 1 ? `${mergedCount} groups merged` : undefined;
 
+  // Measured on the groups as drawn. A change to the merged group is spread
+  // over the groups in it, in proportion.
   const drag = (i: number, delta: number) => {
     const total = area.current!.clientWidth;
-    const sum = layout.ratios.reduce((a, b) => a + b, 0);
-    const px = layout.ratios.map((r) => (r / sum) * total);
+    const sum = shown.ratios.reduce((a, b) => a + b, 0);
+    const px = shown.ratios.map((r) => (r / sum) * total);
     const d = Math.max(minGroup - px[i]!, Math.min(delta, px[i + 1]! - minGroup));
     if (!Number.isFinite(d) || total < minGroup * px.length) return;
-    px[i]! += d;
-    px[i + 1]! -= d;
-    app.setLayout({ ...layout, ratios: px.map((x) => (x / total) * px.length) });
+    const by = (d / total) * sum;
+    const ratios = [...layout.ratios];
+    ratios[i]! += by;
+    if (i + 1 < fit.merged) ratios[i + 1]! -= by;
+    else {
+      const was = shown.ratios[i + 1]!;
+      for (let j = i + 1; j < ratios.length; j++) ratios[j]! *= (was - by) / was;
+    }
+    app.setLayout({ ...layout, ratios });
   };
 
   // A tab of the merged strip is focused in the group that really holds it.
@@ -421,19 +449,29 @@ function EditorArea() {
           <section
             class={i === shown.focused ? "group is-focused" : "group"}
             style={{ flexGrow: shown.ratios[i] ?? 1 }}
-            onFocusCapture={() => !merged && app.focus(i)}
-            onPointerDownCapture={() => !merged && app.focus(i)}
+            onFocusCapture={() => !isMerged(i) && app.focus(i)}
+            onPointerDownCapture={() => !isMerged(i) && app.focus(i)}
           >
             {g.tabs.length > 0 && (
-              <div class="tabs" role="tablist">
-                {g.tabs.map((tab, index) =>
-                  merged ? (
-                    <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
-                      <MergedTab tab={tab} selected={index === g.active} />
-                    </div>
-                  ) : (
-                    <GroupTab key={tabId(tab)} tab={tab} group={i} index={index} selected={index === g.active} focused={i === shown.focused} />
-                  ),
+              <div class="tabs-row">
+                <div class="tabs" role="tablist">
+                  {g.tabs.map((tab, index) =>
+                    isMerged(i) ? (
+                      <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
+                        <MergedTab tab={tab} selected={index === g.active} strip={g.tabs} />
+                      </div>
+                    ) : (
+                      <GroupTab key={tabId(tab)} tab={tab} group={i} index={index} selected={index === g.active} focused={i === shown.focused} />
+                    ),
+                  )}
+                </div>
+                {isMerged(i) && mergedNote && (
+                  <span
+                    class="tabs-note"
+                    title={`The window is too narrow to show ${layout.groups.length} editor groups side by side. Widen it to see them again.`}
+                  >
+                    {mergedNote}
+                  </span>
                 )}
               </div>
             )}
@@ -446,10 +484,16 @@ function EditorArea() {
 }
 
 /** A tab of the one group a narrow window draws. */
-function MergedTab({ tab, selected }: { tab: Tab; selected: boolean }) {
+function MergedTab({ tab, selected, strip }: { tab: Tab; selected: boolean; strip: readonly Tab[] }) {
   const app = useApp();
+  const menu = useMenu();
   const t = useTabTitle(tab);
-  return <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />;
+  return (
+    <div role="none" class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={(e) => menu.open(e, tabMenu(app, tab, strip))}>
+      <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
+      {menu.node}
+    </div>
+  );
 }
 
 /** The host is not on the relay. Everything on it still works. */

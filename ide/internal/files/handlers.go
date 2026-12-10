@@ -10,6 +10,9 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
+// readFile is Read, replaced by a test.
+var readFile = Read
+
 // Register adds the projects and files methods to srv. The returned watcher
 // reports files.changed once its Run is called.
 func Register(srv *api.Server, p *Projects) *Watcher {
@@ -17,6 +20,9 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 
 	srv.Handle("projects.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProjectList, error) {
 		return proto.ProjectList{Projects: p.List(), Imported: p.TakeImported(), Cutover: p.Cutover()}, nil
+	}))
+	srv.Handle("projects.closed", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProjectList, error) {
+		return proto.ProjectList{Projects: p.Closed()}, nil
 	}))
 	srv.Handle("projects.dismissCutover", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
 		return proto.Empty{}, p.DismissCutover()
@@ -88,15 +94,18 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 				release()
 			}
 		}()
-		data, version, err := Read(dir, q.Path)
+		data, version, err := readFile(dir, q.Path)
 		if err != nil {
 			return proto.ReadResult{}, err
 		}
-		if int64(len(data)) > size {
-			release()
-			if release, err = c.Reserve(int64(len(data))); err != nil {
+		if grown := int64(len(data)) - size; grown > 0 {
+			// Refused, the first is released on the way out.
+			more, err := c.Reserve(grown)
+			if err != nil {
 				return proto.ReadResult{}, err
 			}
+			first := release
+			release = func() { first(); more() }
 		}
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
@@ -145,7 +154,8 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
-		if err := checkQuery(q.Query); err != nil {
+		// A pattern that is not valid is said at once, not in the stream.
+		if _, err := compile(QueryOf(q)); err != nil {
 			return proto.StreamResult{}, err
 		}
 		if err := watchMayRead(c, dir, ""); err != nil {
@@ -158,7 +168,7 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 			return proto.StreamResult{}, err
 		}
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
-			err := Search(s.Context(), dir, q.Query, q.CaseSensitive, s, skip...)
+			err := Search(s.Context(), dir, QueryOf(q), s, skip...)
 			if errors.Is(err, context.Canceled) {
 				return nil
 			}

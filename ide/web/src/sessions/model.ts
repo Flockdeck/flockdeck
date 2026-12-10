@@ -49,9 +49,10 @@ export function crumbPath(project: { name: string; root: string } | undefined, c
   return [project?.name, worktree, ...path.split("/")].filter(Boolean).join(" / ");
 }
 
-/** Waiting sessions, newest first. */
+/** Waiting sessions, the one that has waited longest first, as the phone's
+ * Needs you lists them. */
 export const waiting = (sessions: Session[]) =>
-  sessions.filter((s) => s.state === "waiting").sort((a, b) => b.stateSince.localeCompare(a.stateSince));
+  sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
 
 /** The waiting session one step on from the current one, going round. */
 export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
@@ -100,6 +101,27 @@ export const models = [
   { value: "haiku", label: "haiku" },
 ];
 
+/** The permission modes a session can start in. Empty passes none: the
+ * user's setting. bypassPermissions is left out on purpose. */
+export const permissionModes = [
+  { value: "", label: "Your setting" },
+  { value: "default", label: "default" },
+  { value: "acceptEdits", label: "acceptEdits" },
+  { value: "plan", label: "plan" },
+  { value: "auto", label: "auto" },
+  { value: "dontAsk", label: "dontAsk" },
+];
+
+/** The values of claude's --effort. Empty passes none: the user's setting. */
+export const efforts = [
+  { value: "", label: "Your setting" },
+  { value: "low", label: "low" },
+  { value: "medium", label: "medium" },
+  { value: "high", label: "high" },
+  { value: "xhigh", label: "xhigh" },
+  { value: "max", label: "max" },
+];
+
 /** The models to choose from, with the one already set even if it is not listed. */
 export const modelOptions = (current = "") => (models.some((m) => m.value === current) ? models : [...models, { value: current, label: current }]);
 
@@ -108,3 +130,14 @@ export const setupURL = "https://code.claude.com/docs/en/setup";
 
 /** The size a terminal starts at, before the window that shows it sizes it. */
 export const termSize = { cols: 80, rows: 24 };
+
+/**
+ * Sessions whose project is not open, by project. Closing a project can leave
+ * its sessions running. Nothing is counted until the projects are known.
+ */
+export function otherFolders(sessions: readonly Session[], projects: readonly { id: string }[] | undefined): { projectId: string; list: Session[] }[] {
+  if (!projects) return [];
+  const out = new Map<string, Session[]>();
+  for (const s of sessions) if (!projects.some((p) => p.id === s.projectId)) out.set(s.projectId, [...(out.get(s.projectId) ?? []), s]);
+  return [...out].map(([projectId, list]) => ({ projectId, list }));
+}

@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -103,6 +104,8 @@ type rig struct {
 	dir    string
 	starts atomic.Int32
 	conn   *api.Conn
+	// fail is how many resolves fail from now on, or -1 for all of them.
+	fail atomic.Int32
 
 	mu     sync.Mutex
 	events []any
@@ -116,6 +119,9 @@ func newRig(t *testing.T, opts Options) *rig {
 	r.write("go.mod", "module x\n")
 	opts.Resolve = func(p proto.CheckoutParams) (string, error) {
 		if p.ProjectID != "p" {
+			return "", api.Errorf(proto.CodeNotFound, "no such project")
+		}
+		if n := r.fail.Load(); n < 0 || n > 0 && r.fail.CompareAndSwap(n, n-1) {
 			return "", api.Errorf(proto.CodeNotFound, "no such project")
 		}
 		return r.dir, nil
@@ -228,7 +234,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 }
 
 func TestTellsTheServerWhatChangedOnDisk(t *testing.T) {
-	r := newRig(t, Options{Tick: 20 * time.Millisecond})
+	r := newRig(t, Options{Tick: 20 * time.Millisecond, ScanEvery: 20 * time.Millisecond})
 	r.sync("main.go", "x")
 	r.hover("main.go")
 	time.Sleep(200 * time.Millisecond) // the first look
@@ -325,4 +331,164 @@ func TestADocumentClosesWithItsLastConnection(t *testing.T) {
 	}
 	closeOther()
 	until(t, "the close", func() bool { return strings.Contains(r.hover("main.go"), "open=1") })
+}
+
+// scanned is when the server of main.go last looked at the disk.
+func (r *rig) scanned() time.Time {
+	r.m.mu.Lock()
+	var s *server
+	for _, x := range r.m.servers {
+		s = x
+	}
+	r.m.mu.Unlock()
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	return s.scanned
+}
+
+// The tick looks at the disk only every ScanEvery; a request still looks first.
+func TestTheTickLooksAtTheDiskOnlyNowAndThen(t *testing.T) {
+	r := newRig(t, Options{Tick: 10 * time.Millisecond, ScanEvery: time.Hour})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	first := r.scanned()
+	time.Sleep(200 * time.Millisecond)
+	if got := r.scanned(); !got.Equal(first) {
+		t.Fatal("the tick looked again within ScanEvery")
+	}
+	r.write("added.go", "y")
+	time.Sleep(2100 * time.Millisecond)
+	if got := r.hover("main.go"); !strings.Contains(got, "1 added.go") {
+		t.Fatal("a request did not look first:", got)
+	}
+}
+
+// One failed resolve leaves the server running; two in a row stop it.
+func TestAServerOutlivesOneFailedResolve(t *testing.T) {
+	r := newRig(t, Options{Tick: 10 * time.Millisecond})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	r.fail.Store(1)
+	until(t, "the failed resolve", func() bool { return r.fail.Load() == 0 })
+	time.Sleep(100 * time.Millisecond)
+	if r.state() != proto.LSPRunning || r.starts.Load() != 1 {
+		t.Fatalf("one failure stopped it: %s, %d starts", r.state(), r.starts.Load())
+	}
+	r.fail.Store(-1)
+	until(t, "the stop", func() bool {
+		r.m.mu.Lock()
+		defer r.m.mu.Unlock()
+		return len(r.m.servers) == 0
+	})
+}
+
+// A server sweep let go of is not started again through a pointer held from
+// before.
+func TestALetGoServerIsNotStarted(t *testing.T) {
+	r := newRig(t, Options{})
+	s, err := r.m.server(proto.CheckoutParams{ProjectID: "p"}, languageNamed("go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.m.mu.Lock()
+	delete(r.m.servers, s.key)
+	r.m.ensure(s)
+	state := s.state
+	r.m.mu.Unlock()
+	if state != proto.LSPStopped || r.starts.Load() != 0 {
+		t.Fatalf("started: %s, %d starts", state, r.starts.Load())
+	}
+}
+
+// A list of problems made for an older text was drawn on the newer one.
+func TestProblemsForAnOlderTextAreDropped(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a")
+	r.sync("main.go", "b")
+	r.sync("main.go", "c") // version 3
+	r.hover("main.go")     // running
+	r.m.mu.Lock()
+	var s *server
+	for _, x := range r.m.servers {
+		s = x
+	}
+	gen := s.gen
+	r.m.mu.Unlock()
+	publish := func(version, message string) {
+		params := fmt.Sprintf(`{"uri":%q,%s"diagnostics":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":%q}]}`,
+			s.uri("main.go"), version, message)
+		r.m.onNotify(s, gen, "textDocument/publishDiagnostics", json.RawMessage(params))
+	}
+	shown := func() string {
+		st, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		if len(st.Files) == 0 {
+			return ""
+		}
+		return st.Files[0].Diagnostics[0].Message
+	}
+	publish(`"version":2,`, "old")
+	if got := shown(); got != "" {
+		t.Fatalf("an older list was kept: %q", got)
+	}
+	publish(`"version":3,`, "now")
+	if got := shown(); got != "now" {
+		t.Fatalf("the list for the text sent: %q", got)
+	}
+	publish("", "unversioned")
+	if got := shown(); got != "unversioned" {
+		t.Fatalf("a list without a version: %q", got)
+	}
+}
+
+func codeOf(err error) proto.Code {
+	var e *proto.Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
+
+func TestRenameIsEditsForTheClient(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "one")
+	rename := func(name string) (proto.LSPAction, error) {
+		return r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("main.go"), NewName: name})
+	}
+	a, err := rename(" Other ")
+	if err != nil || a.Title != "Rename to Other" || len(a.Files) != 2 || a.Files[0].Path != "main.go" || a.Files[1].Path != "other.go" || a.Files[1].Edits[0].NewText != "Other" {
+		t.Fatalf("rename: %+v %v", a, err)
+	}
+	for name, code := range map[string]proto.Code{"none": proto.CodeNotFound, "far": proto.CodeInvalid, " ": proto.CodeInvalid, "a\nb": proto.CodeInvalid} {
+		if _, err := rename(name); codeOf(err) != code {
+			t.Errorf("%q: %v, want %s", name, err, code)
+		}
+	}
+	r.write("notes.txt", "x")
+	if _, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("notes.txt"), NewName: "x"}); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("a file no server reads: %v", err)
+	}
+}
+
+func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "Pr")
+	q := at("main.go")
+	q.Character = 2
+	got, err := r.m.Completion(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, it := range got.Items {
+		l := it.Label + "=" + it.Text
+		if it.Edit != nil {
+			l += fmt.Sprintf("@%d-%d", it.Edit.Range.Start.Character, it.Edit.Range.End.Character)
+		}
+		lines = append(lines, l)
+	}
+	want := "Println=Println Printf=Printf Print=fmt.Print@0-2 Sprint=Sprint@0-2"
+	if strings.Join(lines, " ") != want || got.Items[0].Detail != "func(a ...any)" {
+		t.Fatalf("items %v, want %s", lines, want)
+	}
 }

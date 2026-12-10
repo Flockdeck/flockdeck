@@ -45,6 +45,7 @@ export class FakeHost {
   down = false;
   refuseToken = false;
   projects: Project[] = [];
+  #closed: Project[] = [];
   /** Files by project id and then path. A path ending in / is an empty folder. */
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
@@ -78,6 +79,8 @@ export class FakeHost {
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** Methods that fail with unavailable, as a host that is busy or going away. */
+  failing = new Set<string>();
   #links = new Set<Link>();
   #streams = new Map<number, { link: Link; up?: Up; term?: string }>();
   #nextStream = 1;
@@ -85,6 +88,8 @@ export class FakeHost {
 
   /** What the language server was last given, by path. */
   synced = new Map<string, string>();
+  /** What sessions.preview says a start would be refused for, if anything. */
+  previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
 
   addProject(name: string, root: string, files: Record<string, string> = {}): Project {
@@ -212,6 +217,7 @@ export class FakeHost {
         const need = (methodRoles as Record<string, Role>)[method];
         if (need === undefined) throw new HostError("invalid", "No such method");
         if (need === "owner" && this.role !== "owner") throw new HostError("forbidden", "This device can only watch");
+        if (this.failing.has(method)) throw new HostError("unavailable", "The machine is busy");
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
         const result = this.#method(link, method, params ?? {}, after);
@@ -309,15 +315,25 @@ export class FakeHost {
       case "projects.open": {
         const known = this.projects.find((x) => x.root === p.path);
         if (known) return known;
+        // As the host does, a closed project comes back with its id, and so its sessions.
+        const closed = this.#closed.find((x) => x.root === p.path);
+        if (closed) {
+          this.#closed = this.#closed.filter((x) => x !== closed);
+          this.projects.push(closed);
+          return closed;
+        }
         if (!/^(\/|~|[A-Za-z]:)/.test(p.path) || p.path.includes("missing")) throw new HostError("not_found", `No folder at ${p.path}`);
         return this.addProject(p.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop()!, p.path);
       }
+      case "projects.closed":
+        return { projects: this.#closed };
       case "projects.rename": {
         const x = this.projects.find((y) => y.id === p.id)!;
         x.name = p.name;
         return x;
       }
       case "projects.close":
+        this.#closed.push(...this.projects.filter((x) => x.id === p.id));
         this.projects = this.projects.filter((x) => x.id !== p.id);
         return {};
       case "files.tree": {
@@ -374,11 +390,29 @@ export class FakeHost {
       case "lsp.hover":
         return { text: "const oops: never" };
       case "lsp.definition":
+        // A place at character 9 has two definitions.
+        if (p.character === 9) {
+          const two = [1, 3].map((line) => ({ path: p.path, external: false, range: { start: { line, character: 0 }, end: { line, character: 4 } }, preview: `definition ${line}` }));
+          return { locations: two, truncated: false };
+        }
+      // falls through
       case "lsp.references":
         return { locations: [{ path: p.path, external: false, range: { start: { line: 1, character: 2 }, end: { line: 1, character: 4 } }, preview: "the line" }], truncated: false };
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
+      }
+      case "lsp.completion":
+        return {
+          items: [
+            { label: "oops", text: "oops" },
+            { label: "okay", detail: "const okay", text: "this.okay", edit: { range: { start: { line: p.line, character: 0 }, end: { line: p.line, character: p.character } }, newText: "this.okay" } },
+          ],
+          incomplete: false,
+        };
+      case "lsp.rename": {
+        const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
+        return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };
       }
       case "lsp.symbols":
         return { symbols: [], truncated: false };
@@ -386,10 +420,17 @@ export class FakeHost {
         return {};
       case "files.search": {
         const hits: string[] = [];
-        const norm = (s: string) => (p.caseSensitive ? s : s.toLowerCase());
+        let source = p.regex ? p.query : p.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (p.wholeWord) source = `\\b(?:${source})\\b`;
+        let re: RegExp;
+        try {
+          re = new RegExp(source, p.caseSensitive ? "" : "i");
+        } catch (e) {
+          throw new HostError("invalid", `the pattern is not valid: ${(e as Error).message}`);
+        }
         for (const [path, f] of this.#project(p.projectId)) {
           f.text.split("\n").forEach((line, i) => {
-            const col = norm(line).indexOf(norm(p.query));
+            const col = line.search(re);
             if (col >= 0 && hits.length < 500) hits.push(JSON.stringify({ path, line: i + 1, col: col + 1, text: line }) + "\n");
           });
         }
@@ -443,6 +484,9 @@ export class FakeHost {
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "push.status":
         return this.push;
+      case "push.unsubscribe":
+        this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
+        return {};
       case "remote.get":
         return this.remote;
       case "remote.set":
@@ -545,10 +589,14 @@ export class FakeHost {
       }
       case "sessions.resume": {
         const c = this.earlier.find((x) => x.conversationId === p.conversationId);
+        if (p.fork) return this.addSession(p.projectId, `Fork of ${c?.title ?? "a conversation"}`);
         return this.addSession(p.projectId, c?.title ?? "Resumed", { conversationId: p.conversationId });
       }
       case "sessions.preview":
-        return { command: ["claude", p.model && `--model ${p.model}`, p.prompt && JSON.stringify(p.prompt)].filter(Boolean).join(" ") };
+        return {
+          command: ["claude", p.model && `--model ${p.model}`, p.prompt && JSON.stringify(p.prompt)].filter(Boolean).join(" "),
+          ...(this.previewNote ? { note: this.previewNote } : {}),
+        };
       case "sessions.stats":
         return { stats: this.sessions.filter((s) => s.state !== "exited").map((s) => ({ id: s.id, processes: 3, memory: 412 << 20, cpuPercent: 14 })) };
       case "sessions.listEarlier":
@@ -574,6 +622,12 @@ export class FakeHost {
       case "vcs.diff":
         return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false };
       case "vcs.stage":
+        return {};
+      case "vcs.unstage":
+        this.changes.set(
+          p.projectId,
+          (this.changes.get(p.projectId) ?? []).map((c) => (p.paths.includes(c.path) ? { ...c, index: ".", worktree: c.worktree === "." ? c.index : c.worktree } : c)),
+        );
         return {};
       case "vcs.revert":
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));

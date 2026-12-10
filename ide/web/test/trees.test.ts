@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shared, sharedText, stateText } from "../src/trees/model.ts";
-import type { Session } from "../../proto/ts/proto.ts";
+import { shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
+import type { Session, Worktree } from "../../proto/ts/proto.ts";
+import { branchError } from "../src/sessions/model.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
+import { TreeRow } from "../src/controls/index.ts";
+import { renamedIn, treeKey } from "../src/files/ops.ts";
+import { tabId } from "../src/app/layout.ts";
 
 const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;
 
@@ -21,4 +30,92 @@ test("a worktree's state says whether it is clean and merged", () => {
   assert.equal(stateText({ path: "/w", branch: "main", main: true }), "clean");
   assert.equal(stateText({ path: "/w", branch: "t", dirty: 2 }), "2 changed");
   assert.equal(stateText({ path: "/w", branch: "t", merged: true }), "merged");
+});
+
+test("a removed worktree leaves nothing open on it", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  const wt = "/work/orchard-wt/moves";
+  app.setCheckout(wt);
+  app.open({ kind: "file", path: "a.txt", checkout: wt });
+  app.open({ kind: "diff", path: "a.txt", checkout: wt });
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  app.store.set({ reviewCheckout: wt });
+  app.checkoutRemoved(wt);
+  const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
+  assert.deepEqual(tabs.map((t) => ("checkout" in t ? t.checkout : "-")), [""]);
+  assert.equal(app.state.checkout, "");
+  assert.equal(app.state.reviewCheckout, "");
+  app.dispose();
+});
+
+test("a renamed file stays open at its new name, and a deleted one closes", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "src/a.txt": "a", "src/b.txt": "b", "c.txt": "c" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  app.open({ kind: "file", path: "src/a.txt", checkout: "" });
+  app.open({ kind: "conflict", path: "src/b.txt", checkout: "" });
+  app.open({ kind: "file", path: "c.txt", checkout: "" });
+  const paths = () => app.state.layout.groups.flatMap((g) => g.tabs).map((t) => `${t.kind}:${"path" in t ? t.path : ""}`);
+  // A folder renamed: what was in it follows.
+  app.pathMoved("", "src", "lib");
+  assert.deepEqual(paths().sort(), ["file:c.txt", "file:lib/a.txt"]);
+  app.pathMoved("", "c.txt");
+  assert.deepEqual(paths(), ["file:lib/a.txt"]);
+  // Another checkout's tab of the same path is left alone.
+  app.open({ kind: "file", path: "lib/a.txt", checkout: "/wt" });
+  app.pathMoved("", "lib/a.txt");
+  assert.deepEqual(paths(), ["file:lib/a.txt"]);
+  app.dispose();
+});
+
+test("the file tree answers the keys other trees do", () => {
+  const file = { dir: false, expanded: false };
+  const closed = { dir: true, expanded: false };
+  const opened = { dir: true, expanded: true };
+  assert.equal(treeKey("ArrowDown", file), "next");
+  assert.equal(treeKey("ArrowUp", file), "previous");
+  assert.equal(treeKey("Home", file), "first");
+  assert.equal(treeKey("End", file), "last");
+  assert.equal(treeKey("ArrowRight", closed), "expand");
+  assert.equal(treeKey("ArrowRight", opened), "next");
+  assert.equal(treeKey("ArrowRight", file), undefined);
+  assert.equal(treeKey("ArrowLeft", opened), "collapse");
+  assert.equal(treeKey("ArrowLeft", closed), "parent");
+  assert.equal(treeKey("ArrowLeft", file), "parent");
+  assert.equal(treeKey("F2", file), "rename");
+  assert.equal(treeKey("Delete", closed), "delete");
+  // Enter and Space are the button's own.
+  assert.equal(treeKey("Enter", file), undefined);
+  // A row names its path, so Left can find the folder it is in.
+  assert.match(render(h(TreeRow, { depth: 1, path: "src/a.ts", children: "a.ts" })), /data-path="src\/a.ts"/);
+});
+
+test("a new worktree's branch name is checked against every branch", () => {
+  const worktrees = [{ path: "/o", branch: "main" }, { path: "/o-wt/x", branch: "moves" }] as Worktree[];
+  const taken = takenBranches(worktrees, ["main", "release", "moves"]);
+  assert.deepEqual(taken.sort(), ["main", "moves", "release"]);
+  assert.match(branchError("release", taken) ?? "", /already exists/);
+});
+
+test("a rename keeps the tab where it was, and folders open under their new name", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "src/a.txt": "a", "b.txt": "b", "c.txt": "c" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  app.open({ kind: "file", path: "b.txt", checkout: "" });
+  app.open({ kind: "file", path: "src/a.txt", checkout: "" });
+  app.open({ kind: "file", path: "c.txt", checkout: "" });
+  app.split(tabId({ kind: "file", path: "c.txt", checkout: "" }));
+  const where = () => app.state.layout.groups.map((g) => g.tabs.map((t) => ("path" in t ? t.path : "")));
+  const before = where();
+  app.pathMoved("", "src", "lib");
+  assert.deepEqual(where(), before.map((g) => g.map((p) => p.replace(/^src\//, "lib/"))));
+
+  const open = renamedIn(new Set(["", "src", "src/deep", "srcx"]), "src", "lib");
+  assert.deepEqual([...open].sort(), ["", "lib", "lib/deep", "srcx"]);
+  app.dispose();
 });

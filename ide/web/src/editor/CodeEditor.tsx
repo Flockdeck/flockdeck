@@ -17,9 +17,10 @@ import { html } from "@codemirror/lang-html";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, offsetIn, posAt, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { editorBuffer } from "../files/buffers.ts";
 
 export function language(path: string): Extension {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -77,8 +78,11 @@ interface CodeEditorProps {
   text: string;
   revision: number;
   readOnly: boolean;
+  /** Where to put the cursor, as git, search and language servers count lines. */
   line?: number | undefined;
   col?: number | undefined;
+  /** Called as the cursor is put there, so it is put there once. */
+  onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
   /** Lines that differ from the last commit. */
@@ -93,13 +97,19 @@ interface CodeEditorProps {
 const writable = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 
+/** The line ending a text is written with, which the editor keeps. */
+export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
+
+/** Whether text from outside needs a new editor state: one line separator is set per state. */
+export const newEndings = (state: EditorState, text: string) => state.facet(EditorState.lineSeparator) !== eolOf(text);
+
 function create(box: Box): EditorState {
   const p = box.current;
   return EditorState.create({
     doc: p.text,
     extensions: [
       // Keep the file's line endings.
-      EditorState.lineSeparator.of(p.text.includes("\r\n") ? "\r\n" : "\n"),
+      EditorState.lineSeparator.of(eolOf(p.text)),
       lineNumbers(),
       changedField,
       highlightActiveLine(),
@@ -121,8 +131,8 @@ function create(box: Box): EditorState {
         if (u.docChanged) box.current.onChange(u.state.sliceDoc());
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
-          const line = u.state.doc.lineAt(head);
-          box.current.onCursor(line.number, head - line.from + 1);
+          const at = posAt(u.state.doc, head);
+          box.current.onCursor(at.line + 1, at.character + 1);
           box.current.onSymbol?.(symbolAt(u.state, head));
         }
       }),
@@ -149,16 +159,18 @@ export function CodeEditor(props: CodeEditorProps) {
     v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
     return () => {
       // Not for a file that was closed, which is why the editor is going.
-      if (buffers.get(props.id.split("\n")[0]!)) buffers.editors.set(props.id, { state: v.state, box });
+      if (buffers.get(editorBuffer(props.id))) buffers.editors.set(props.id, { state: v.state, box });
       v.destroy();
     };
   }, [props.id]);
 
   useEffect(() => {
     const v = view.current!;
-    if (v.state.sliceDoc() !== props.text) {
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
-    }
+    if (v.state.sliceDoc() === props.text) return;
+    // A file whose line endings changed on disk (a checkout with autocrlf, a
+    // tool that rewrote it) would keep the old ones and show stray \r.
+    if (newEndings(v.state, props.text)) return v.setState(create(latest.current));
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
   }, [props.revision]);
 
   useEffect(() => {
@@ -176,8 +188,9 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     const v = view.current!;
     if (!props.line) return;
-    const line = v.state.doc.line(Math.min(Math.max(1, props.line), v.state.doc.lines));
-    const at = Math.min(line.from + Math.max(0, (props.col ?? 1) - 1), line.to);
+    const at = offsetIn(v.state.doc, { line: Math.max(1, props.line) - 1, character: Math.max(0, (props.col ?? 1) - 1) });
+    // Before the cursor moves: clearing the place also clears the cursor shown.
+    props.onJumped?.();
     v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
     v.focus();
   }, [props.id, props.line, props.col]);

@@ -2,7 +2,10 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"io"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,9 +18,17 @@ import (
 type screenTerm struct {
 	*fakeTerm
 	out chan []byte
+	lag chan struct{} // a send makes the reader fall behind
+	// refuse makes attaching fail, as a full budget does.
+	refuse atomic.Bool
 }
 
-func (s *screenTerm) Output() OutputReader { return screenReader{s} }
+func (s *screenTerm) Output(term.Budget) (OutputReader, int, error) {
+	if s.refuse.Load() {
+		return nil, 0, errors.New("no room")
+	}
+	return screenReader{s}, 0, nil
+}
 
 type screenReader struct{ s *screenTerm }
 
@@ -25,6 +36,8 @@ func (r screenReader) Next(ctx context.Context) ([]byte, error) {
 	select {
 	case p := <-r.s.out:
 		return p, nil
+	case <-r.s.lag:
+		return nil, term.ErrLagged
 	case <-r.s.done:
 		return nil, io.EOF
 	case <-ctx.Done():
@@ -37,7 +50,7 @@ func (screenReader) Close() {}
 type screenTerms struct{ started []*screenTerm }
 
 func (f *screenTerms) Start(s term.Spec) (Terminal, error) {
-	t := &screenTerm{fakeTerm: &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}, out: make(chan []byte)}
+	t := &screenTerm{fakeTerm: &fakeTerm{id: id.New(4), done: make(chan struct{}), spec: s}, out: make(chan []byte), lag: make(chan struct{})}
 	f.started = append(f.started, t)
 	return t, nil
 }
@@ -199,5 +212,163 @@ func TestTypingAtADialogIsStillWaiting(t *testing.T) {
 	}
 	if got := f.get(t, s.ID); got.State != proto.StateWaiting {
 		t.Fatalf("typing at the dialog: %s", got.State)
+	}
+}
+
+// The notice of an earlier turn, still in the text carried between chunks, does
+// not end the next one.
+func TestAnEarlierInterruptDoesNotEndTheNextTurn(t *testing.T) {
+	f := newFixture(t)
+	terms := &screenTerms{}
+	f.o.Terminals = terms
+	f.quiet = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	out := terms.started[0].out
+	f.Apply(s.ID, launch, Event{Name: "SessionStart", Source: "startup"})
+	out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n")
+	out <- []byte("\x1b[?25h") // taken only once the notice has been read while idle
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "go on"})
+	out <- []byte("\x1b[2K")
+	if waitState(t, f, s.ID, proto.StateIdle, 300*time.Millisecond) {
+		t.Fatal("the last turn's notice made the new turn idle")
+	}
+}
+
+// chunks is a reader that returns its chunks in order, then its end.
+type chunks struct {
+	list   [][]byte
+	end    error
+	closed bool
+}
+
+func (c *chunks) Next(context.Context) ([]byte, error) {
+	if len(c.list) == 0 {
+		return nil, c.end
+	}
+	p := c.list[0]
+	c.list = c.list[1:]
+	return p, nil
+}
+
+func (c *chunks) Close() { c.closed = true }
+
+// attaches hands out readers in turn, each with its replay length, failing
+// with refuse first if it is set.
+type attaches struct {
+	readers []*chunks
+	replays []int
+	refuse  int
+	budgets int
+}
+
+func (a *attaches) Output(b term.Budget) (OutputReader, int, error) {
+	if b != nil {
+		a.budgets++
+	}
+	if a.refuse > 0 {
+		a.refuse--
+		return nil, 0, errScreensFull
+	}
+	r, n := a.readers[0], a.replays[0]
+	a.readers, a.replays = a.readers[1:], a.replays[1:]
+	return r, n, nil
+}
+
+// A reader that falls behind is attached again and goes on after the replay;
+// one refused room is tried again.
+func TestTheScreenReaderComesBackAfterFallingBehind(t *testing.T) {
+	first := &chunks{list: [][]byte{[]byte("one")}, end: term.ErrLagged}
+	second := &chunks{list: [][]byte{[]byte("rep"), []byte("lay|two")}, end: io.EOF}
+	a := &attaches{readers: []*chunks{first, second}, replays: []int{0, 7}, refuse: 2}
+	budget := &screenBudget{}
+	s := &screenOutput{o: a, budget: budget.reserve, retry: time.Millisecond}
+	var got []string
+	for {
+		p, err := s.Next(context.Background())
+		if err != nil {
+			if err != io.EOF {
+				t.Fatal(err)
+			}
+			break
+		}
+		got = append(got, string(p))
+	}
+	if strings.Join(got, ",") != "one,two" {
+		t.Fatalf("read %q", got)
+	}
+	if !first.closed || a.budgets != 4 {
+		t.Fatalf("closed %v, budgets passed %d", first.closed, a.budgets)
+	}
+	s.Close()
+	if !second.closed {
+		t.Fatal("the last reader was left open")
+	}
+}
+
+func TestTheScreenBudgetIsShared(t *testing.T) {
+	b := &screenBudget{max: 100}
+	one, err := b.reserve(60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.reserve(60); err == nil {
+		t.Fatal("held 120 of 100")
+	}
+	one()
+	one()
+	if _, err := b.reserve(100); err != nil || b.held != 100 {
+		t.Fatalf("after a release: %v, held %d", err, b.held)
+	}
+}
+
+// A watcher whose reader fell behind still sees the next interrupt.
+func TestAnInterruptIsSeenAfterTheReaderFellBehind(t *testing.T) {
+	f := newFixture(t)
+	terms := &screenTerms{}
+	f.o.Terminals = terms
+	f.quiet = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "write"})
+	st := terms.started[0]
+	st.lag <- struct{}{}
+	select {
+	case st.out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n"):
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watcher stopped reading once it fell behind")
+	}
+	if !waitState(t, f, s.ID, proto.StateIdle, 2*time.Second) {
+		t.Fatalf("state %s after falling behind and an interrupt", f.get(t, s.ID).State)
+	}
+}
+
+// A watcher that saw "Interrupted" and then could not attach again for want of
+// room took the time without a reader for a quiet screen, and marked a session
+// idle that may have gone on working.
+func TestNoReaderIsNotAQuietScreen(t *testing.T) {
+	f := newFixture(t)
+	terms := &screenTerms{}
+	f.o.Terminals = terms
+	f.quiet = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "write"})
+	st := terms.started[0]
+	st.refuse.Store(true)
+	st.out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n")
+	st.lag <- struct{}{}
+	if waitState(t, f, s.ID, proto.StateIdle, 300*time.Millisecond) {
+		t.Fatal("marked idle while no reader was attached")
+	}
+	// Attached again, the next interrupt is seen as before.
+	st.refuse.Store(false)
+	select {
+	case st.out <- []byte("\x1b[31mInterrupted\x1b[39m\r\n"):
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watcher did not attach again")
+	}
+	if !waitState(t, f, s.ID, proto.StateIdle, 2*time.Second) {
+		t.Fatalf("state %s after attaching again and an interrupt", f.get(t, s.ID).State)
 	}
 }

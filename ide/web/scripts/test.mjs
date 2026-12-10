@@ -20,7 +20,8 @@ try {
   const dir = join(out, "web", "test");
   const tests = readdirSync(dir).filter((f) => f.endsWith(".test.js")).map((f) => join(dir, f));
   if (tests.length === 0) throw new Error("no tests were compiled");
-  run(["--test", "--test-concurrency=1", ...tests]);
+  // Stylesheets that components import load as empty modules (css-stub.mjs).
+  run(["--import", "./scripts/css-stub.mjs", "--test", "--test-concurrency=1", ...tests]);
 } catch (error) {
   if (error.status === undefined) console.error(error.message);
   process.exitCode = 1;

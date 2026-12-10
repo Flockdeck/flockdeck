@@ -42,3 +42,52 @@ test("h-signin: a remote window signing in is on the last step of setup", () => 
   assert.equal(setupStep(true, openTab(emptyLayout(), { kind: "projects" })), undefined);
   assert.equal(setupStep(true, emptyLayout()), undefined);
 });
+
+test("a sign-in terminal the host no longer has is forgotten on reconnect, and is not a dock shell", async () => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  await app.signIn();
+  await settle();
+  const id = app.state.signinTerm!;
+  // With no project open, the dock lists the shells opened with none.
+  await app.reload();
+  await settle();
+  assert.ok(!app.state.dockTerms.some((t) => t.id === id), "the sign-in terminal is not in the dock");
+  // The host restarts: its terminals are gone.
+  host.down = true;
+  host.disconnect();
+  host.terminals.clear();
+  await settle();
+  host.down = false;
+  while (app.state.conn.status !== "connected") await settle();
+  await settle();
+  assert.equal(app.state.signinTerm, undefined);
+  // Start sign-in opens a new one.
+  await app.signIn();
+  assert.ok(app.state.signinTerm && app.state.signinTerm !== id);
+  app.dispose();
+  app.transport.close();
+});
+
+// term.list failing inside the sign-in check stopped reload there, so the
+// permission requests, the settings and the file tree were not read again.
+test("a sign-in check that fails does not stop a reload", async () => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  await app.signIn();
+  await settle();
+  const id = app.state.signinTerm;
+  assert.ok(id);
+  host.failing.add("term.list");
+  const tick = app.state.treeTick;
+  host.calls.length = 0;
+  await app.reload();
+  await settle();
+  assert.equal(app.state.signinTerm, id);
+  assert.ok(host.calls.some((c) => c.method === "requests.list"), "requests were not listed");
+  assert.ok(app.state.treeTick > tick, "the tree was not refreshed");
+  app.dispose();
+  app.transport.close();
+});

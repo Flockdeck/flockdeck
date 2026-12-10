@@ -10,7 +10,7 @@ import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
 import { isDirty } from "../files/buffers.ts";
-import { lostText } from "../devices/model.ts";
+import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural } from "./text.ts";
@@ -246,7 +246,7 @@ export function Disconnected() {
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
-        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined, quit)}</div>
+        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
       )}
       {dirty > 0 && (
         <div>
@@ -268,7 +268,11 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
   const app = useApp();
   const [settings, setSettings] = useState(false);
   const { toast } = useAppState();
-  const [held, setHeld] = useState(false);
+  // The notice the pointer or focus is on. A notice that goes while held
+  // fires no leave or blur, so the hold is kept with the notice it was for.
+  const [heldFor, setHeldFor] = useState<typeof toast>();
+  const held = toast !== undefined && heldFor === toast;
+  const setHeld = (on: boolean) => setHeldFor(on ? toast : undefined);
   const close = () => {
     setHeld(false);
     app.store.set({ toast: undefined });

@@ -72,3 +72,45 @@ func TestAccountChecksTheRelayURL(t *testing.T) {
 		t.Fatalf("asked %d times, err %v", hits.Load(), err)
 	}
 }
+
+// While the host has no connection to the relay, turning remote access off and
+// changing the route set send nothing: the relay opens no tunnel then, and the
+// whole set goes on the next connect. A relay that cannot be reached would
+// otherwise hold each of these up for the request timeout.
+func TestDisconnectedHostDoesNotWaitOnTheRelay(t *testing.T) {
+	f := newFixture(t, nil)
+	f.relay.mu.Lock()
+	f.relay.refuse = http.StatusServiceUnavailable
+	f.relay.rendezvous = "still-open"
+	f.relay.mu.Unlock()
+	cfg := f.cfg
+	saved := `{"enabled":true,"relay":"` + f.relay.srv.URL + `","credential":"` + credential + `"}`
+	if err := os.WriteFile(filepath.Join(cfg.StateDir, remoteFile), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRemote(cfg, "build-01")
+	t.Cleanup(r.Close)
+	ctx := context.Background()
+	if err := r.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a refused dial", func() bool { return r.Status().Error != "" })
+	if err := r.SetRoutes(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.CloseRendezvous(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Disable(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.relay.mu.Lock()
+	sets, rendezvous := f.relay.routeSets, f.relay.rendezvous
+	f.relay.mu.Unlock()
+	if sets != 0 || rendezvous != "still-open" {
+		t.Fatalf("sent %d route sets, rendezvous %q", sets, rendezvous)
+	}
+	if st := r.Status(); st.Enabled {
+		t.Fatalf("%+v", st)
+	}
+}

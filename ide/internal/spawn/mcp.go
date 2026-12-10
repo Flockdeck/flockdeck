@@ -136,9 +136,18 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		defer mu.Unlock()
 		_, _ = stdout.Write(append(b, '\n'))
 	}
-	lines := bufio.NewScanner(stdin)
-	lines.Buffer(nil, 1<<20)
-	for lines.Scan() {
+	in := bufio.NewReader(stdin)
+	for {
+		line, err := readLine(in, maxLine)
+		if errors.Is(err, errLineTooLong) {
+			// The id cannot be read from what was cut, so the error has none;
+			// the server stays up for the calls that follow.
+			send(json.RawMessage("null"), "error", map[string]any{"code": -32600, "message": "the request is over 1 MB"})
+			continue
+		}
+		if err != nil && len(line) == 0 {
+			break
+		}
 		var m struct {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
@@ -149,7 +158,7 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 				RequestID       json.RawMessage `json:"requestId"`
 			} `json:"params"`
 		}
-		if json.Unmarshal(lines.Bytes(), &m) != nil {
+		if json.Unmarshal(line, &m) != nil {
 			continue
 		}
 		if m.ID == nil {
@@ -196,6 +205,35 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	cancel()
 	calls.Wait()
 	return 0
+}
+
+// maxLine is the longest request line RunMCP reads.
+const maxLine = 1 << 20
+
+var errLineTooLong = errors.New("line too long")
+
+// readLine returns the next line without its end. A line over limit is read
+// to its end and dropped, with errLineTooLong.
+func readLine(r *bufio.Reader, limit int) ([]byte, error) {
+	var line []byte
+	long := false
+	for {
+		part, err := r.ReadSlice('\n')
+		if !long {
+			if len(line)+len(part) > limit+2 { // the end may be \r\n
+				line, long = nil, true
+			} else {
+				line = append(line, part...)
+			}
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if long {
+			return nil, errLineTooLong
+		}
+		return bytes.TrimRight(line, "\r\n"), err
+	}
 }
 
 func forward(ctx context.Context, url string, c call) reply {

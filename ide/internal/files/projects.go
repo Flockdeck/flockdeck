@@ -24,6 +24,13 @@ import (
 
 const maxProjectName = 100
 
+// projectName says whether a trimmed name may be a project's: one line, and
+// nothing a screen hides, such as a bidi override, that could make it pass
+// for another project's.
+func projectName(name string) bool {
+	return name != "" && len(name) <= maxProjectName && !api.Hidden(name, "")
+}
+
 // maxClosed is how many closed projects are remembered.
 const maxClosed = 100
 
@@ -132,6 +139,15 @@ func (p *Projects) List() []proto.Project {
 	return slices.Clone(p.list)
 }
 
+// Closed returns the projects taken off the list that are remembered, the
+// most recently closed last. A closed project's sessions can still be
+// running; opening its root again brings it back with the same id.
+func (p *Projects) Closed() []proto.Project {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.closed)
+}
+
 func (p *Projects) index(id string) (int, error) {
 	i := slices.IndexFunc(p.list, func(x proto.Project) bool { return x.ID == id })
 	if i < 0 {
@@ -198,8 +214,8 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 // Rename changes a project's name, not its folder.
 func (p *Projects) Rename(id, name string) (proto.Project, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len(name) > maxProjectName || strings.ContainsAny(name, "\r\n\t") {
-		return proto.Project{}, api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line", maxProjectName)
+	if !projectName(name) {
+		return proto.Project{}, api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line, with none a screen would not show", maxProjectName)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

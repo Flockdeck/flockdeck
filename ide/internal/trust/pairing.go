@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/id"
@@ -368,8 +369,11 @@ func (s *Store) pair(p *pairConn, m pairRequest) (pendingReply, error) {
 		}
 		return pendingReply{}, errWrongSecret
 	}
+	// Everything from here on happens under s.mu, so the link is still
+	// single-use: it is marked used below, before the lock is let go, and a
+	// second connection then finds it closed. A pairing that fails after the
+	// right secret leaves the link open to try again.
 	defer s.mu.Unlock()
-	p.l.used = true
 	if err := s.usableLocked(); err != nil {
 		return pendingReply{}, err
 	}
@@ -390,12 +394,17 @@ func (s *Store) pair(p *pairConn, m pairRequest) (pendingReply, error) {
 		AddedAt: time.Now().UTC(), ExpiresAt: p.l.expires.UTC(), AddedBy: p.l.by,
 		RouteID: b64.EncodeToString(random(16)), RouteHash: hashOf(token),
 	}
+	notices := slices.Clone(s.data.Notices)
 	s.data.Devices = append(s.data.Devices, d)
 	s.noticeLocked(NoticePending, d, p.l.by)
 	if err := s.saveLocked(); err != nil {
+		// Neither the device nor its notice, which may have pushed out the
+		// oldest one, is kept: the next save would write them.
 		s.data.Devices = s.data.Devices[:len(s.data.Devices)-1]
+		s.data.Notices = notices
 		return pendingReply{}, err
 	}
+	p.l.used = true
 	p.deviceID = d.ID
 	s.expireLocked() // sets the timer
 	s.audit.Write(Entry{DeviceID: p.l.by, Action: ActionPair, Target: d.Name, Outcome: OutcomeOK})

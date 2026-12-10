@@ -37,6 +37,9 @@ type refTree struct {
 // RefWatcher reports a project whose branches or checked-out commits changed.
 type RefWatcher struct {
 	notify func(projectID string)
+	// live, when set, says whether a project is still open. One that is not
+	// is no longer watched.
+	live func(projectID string) bool
 
 	mu       sync.Mutex
 	projects map[string]*refTree
@@ -78,6 +81,19 @@ func (w *RefWatcher) Forget(projectID string) {
 
 // Poll looks once and reports each project that changed.
 func (w *RefWatcher) Poll() {
+	if w.live != nil {
+		w.mu.Lock()
+		ids := make([]string, 0, len(w.projects))
+		for id := range w.projects {
+			ids = append(ids, id)
+		}
+		w.mu.Unlock()
+		for _, id := range ids {
+			if !w.live(id) {
+				w.Forget(id)
+			}
+		}
+	}
 	w.mu.Lock()
 	var changed []string
 	for id, t := range w.projects {
@@ -106,7 +122,9 @@ func (w *RefWatcher) Run(ctx context.Context) {
 }
 
 // refFiles stamps what says where each branch and each working tree is: HEAD,
-// packed-refs, refs/heads and every linked tree's HEAD.
+// packed-refs, refs/heads and every linked tree's HEAD. A repository that keeps
+// its refs in reftable (git 2.45 and later) has them all in reftable/, whose
+// tables.list changes with every update.
 func refFiles(common string) map[string]refStamp {
 	out := map[string]refStamp{}
 	add := func(path string) {
@@ -125,6 +143,7 @@ func refFiles(common string) map[string]refStamp {
 		}
 		return nil
 	})
+	add(filepath.Join(common, "reftable", "tables.list"))
 	if trees, err := os.ReadDir(filepath.Join(common, "worktrees")); err == nil {
 		for _, d := range trees {
 			if d.IsDir() && len(out) < maxRefFiles {

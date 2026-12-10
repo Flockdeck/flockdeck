@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path"
@@ -21,6 +22,10 @@ const (
 	pollEvery  = time.Second
 	maxWatched = 500 // folders of one checkout
 	maxChanged = 500 // paths in one event
+	// goneAfter is how many polls in a row a checkout's folder must be missing
+	// before it is no longer watched. A worktree removed and made again at the
+	// same path, or a folder moved away for a moment, is watched on.
+	goneAfter = 5
 )
 
 type stamp struct {
@@ -34,6 +39,8 @@ type watched struct {
 	dir    string
 	// folders maps a checkout-relative folder to its entries when last seen.
 	folders map[string]map[string]stamp
+	// missing counts the polls in a row that found dir gone.
+	missing int
 }
 
 // Watcher reports changes in the watched folders of watched checkouts.
@@ -96,7 +103,11 @@ func snapshot(dir, folder string) (map[string]stamp, bool) {
 		return nil, false
 	}
 	defer root.Close()
-	f, err := root.Open(filepath.FromSlash(path.Join(".", folder)))
+	local, err := reach(root, dir, filepath.FromSlash(path.Join(".", folder)))
+	if err != nil {
+		return nil, false
+	}
+	f, err := root.Open(local)
 	if err != nil {
 		return nil, false
 	}
@@ -134,7 +145,7 @@ func snapshot(dir, folder string) (map[string]stamp, bool) {
 func (w *Watcher) Poll() {
 	w.mu.Lock()
 	var events []proto.FilesChanged
-	for _, t := range w.trees {
+	for key, t := range w.trees {
 		var changed []string
 		for folder, before := range t.folders {
 			now, ok := snapshot(t.dir, folder)
@@ -158,6 +169,22 @@ func (w *Watcher) Poll() {
 		if len(changed) > 0 {
 			slices.Sort(changed)
 			events = append(events, proto.FilesChanged{CheckoutParams: t.params, Paths: changed[:min(len(changed), maxChanged)]})
+		}
+		// A checkout whose folder stays gone, such as a removed worktree, is
+		// no longer watched; files.watch starts it again. One that comes back
+		// is watched from its top folder again, which says it changed.
+		if _, err := os.Stat(t.dir); errors.Is(err, fs.ErrNotExist) {
+			if t.missing++; t.missing >= goneAfter {
+				delete(w.trees, key)
+			}
+		} else if t.missing > 0 {
+			t.missing = 0
+			if _, ok := t.folders[""]; !ok {
+				if now, ok := snapshot(t.dir, ""); ok {
+					t.folders[""] = now
+					events = append(events, proto.FilesChanged{CheckoutParams: t.params, Paths: []string{""}})
+				}
+			}
 		}
 	}
 	w.mu.Unlock()

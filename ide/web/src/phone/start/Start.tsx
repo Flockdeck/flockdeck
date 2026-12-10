@@ -4,8 +4,8 @@ import type { AgentRole, EarlierConversation } from "../../../../proto/ts/proto.
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { upload } from "../../sessions/actions.ts";
-import { branchError, imageTypes, models, termSize } from "../../sessions/model.ts";
-import { startBlocked, suggestBranch } from "./rules.ts";
+import { branchError, efforts, imageTypes, models, permissionModes, termSize } from "../../sessions/model.ts";
+import { optionsLine, startBlocked, suggestBranch } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
 import { day } from "../../app/time.ts";
 
@@ -50,6 +50,8 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [uploading, setUploading] = useState(0);
   const [imageError, setImageError] = useState<string>();
   const [model, setModel] = useState("");
+  const [mode, setMode] = useState("");
+  const [effort, setEffort] = useState("");
   const [role, setRole] = useState("");
   const [roles, setRoles] = useState<AgentRole[]>([]);
   const [worktree, setWorktree] = useState(true);
@@ -105,12 +107,16 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         checkout: "",
         prompt: prompt || undefined,
         model: model || undefined,
+        permissionMode: mode || undefined,
+        effort: effort || undefined,
         roleId: role || undefined,
         newBranch: newBranch ? branch : undefined,
         images: images.length ? images.map((i) => i.path) : undefined,
         // The terminal screen sets the real size.
         ...termSize,
       });
+      // Listed first, so it opens even if reading the list again fails.
+      app.keepSession(s);
       await app.loadSessions();
       p.onStarted(s.id);
     } catch (e) {
@@ -153,10 +159,20 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       ))}
       {uploading > 0 && <p class="muted" role="status">Uploading...</p>}
       {imageError && <ErrorText as="span">{imageError}</ErrorText>}
-      <Select label="Model" value={model} options={models} onInput={setModel} />
-      {roles.length > 0 && (
-        <Select label="Role" value={role} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
-      )}
+      {/* Closed, so the form fits a small screen; the line says what is set. */}
+      <details class="phone-options">
+        <summary>
+          Options <span class="muted">{optionsLine({ model, role: roles.find((r) => r.id === role)?.name, mode, effort })}</span>
+        </summary>
+        <div class="phone-options-body">
+          <Select label="Model" value={model} options={models} onInput={setModel} />
+          {roles.length > 0 && (
+            <Select label="Role" value={role} options={[{ value: "", label: "No role" }, ...roles.map((r) => ({ value: r.id, label: r.name }))]} onInput={setRole} />
+          )}
+          <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
+          <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
+        </div>
+      </details>
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Button variant="primary" busyLabel={starting ? "Starting..." : undefined} disabledReason={blocked} onClick={() => void start()}>
@@ -188,11 +204,12 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     );
   }, [projectId, conn.status]);
 
-  const resume = async (conversationId: string) => {
+  const resume = async (conversationId: string, fork = false) => {
     setBusy(conversationId);
     setError(undefined);
     try {
-      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, ...termSize });
+      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, fork: fork || undefined, ...termSize });
+      app.keepSession(s);
       await app.loadSessions();
       p.onStarted(s.id);
     } catch (e) {
@@ -216,13 +233,22 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
           <span>
             {c.title}, {day(new Date(c.updatedAt))}
           </span>
-          <Button
-            busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
-            disabledReason={app.readOnly || (busy && busy !== c.conversationId) ? "Not available now" : undefined}
-            onClick={() => void resume(c.conversationId)}
-          >
-            Resume
-          </Button>
+          <span class="phone-earlier-actions">
+            <Button
+              busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
+              disabledReason={app.readOnly || (busy && busy !== c.conversationId) ? "Not available now" : undefined}
+              onClick={() => void resume(c.conversationId)}
+            >
+              Resume
+            </Button>
+            <Button
+              variant="link"
+              disabledReason={app.readOnly || busy ? "Not available now" : undefined}
+              onClick={() => void resume(c.conversationId, true)}
+            >
+              Fork
+            </Button>
+          </span>
         </div>
       ))}
     </>

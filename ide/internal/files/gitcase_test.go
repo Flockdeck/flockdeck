@@ -37,7 +37,7 @@ func TestGitFolderIsHiddenInAnyLetterCase(t *testing.T) {
 		}
 	}
 
-	paths, _, err := listFiles(context.Background(), dir)
+	paths, _, err := listFiles(context.Background(), dir, maxListed)
 	if err != nil {
 		t.Fatal(err)
 	}

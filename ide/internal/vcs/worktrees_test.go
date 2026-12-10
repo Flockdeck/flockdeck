@@ -166,3 +166,39 @@ func TestRefWatcherSeesACommitMadeOutside(t *testing.T) {
 		t.Fatalf("a forgotten project: %v", got)
 	}
 }
+
+// A repository that keeps its refs in reftable has no refs/heads to look at:
+// its tables.list is what changes.
+func TestRefFilesSeeAReftableUpdate(t *testing.T) {
+	common := t.TempDir()
+	write(t, common, "HEAD", "ref: refs/heads/.invalid\n")
+	write(t, common, "reftable/tables.list", "0x01-0x01.ref\n")
+	before := refFiles(common)
+	write(t, common, "reftable/tables.list", "0x01-0x01.ref\n0x02-0x02.ref\n")
+	if sameRefs(before, refFiles(common)) {
+		t.Fatal("a reftable update was not seen")
+	}
+}
+
+// A project that was closed used to be polled, and reported as changed, for as
+// long as the host ran.
+func TestRefWatcherDropsAClosedProject(t *testing.T) {
+	work, _ := repos(t)
+	var got []string
+	open := true
+	w := NewRefWatcher(func(projectID string) { got = append(got, projectID) })
+	w.live = func(string) bool { return open }
+	w.Track("p1", work)
+	open = false
+	git(t, work, "branch", "other")
+	w.Poll()
+	if len(got) != 0 {
+		t.Fatalf("a closed project was reported: %v", got)
+	}
+	w.mu.Lock()
+	n := len(w.projects)
+	w.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("a closed project is still watched")
+	}
+}

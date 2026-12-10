@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +99,7 @@ func TestLaunchFindsTheWindowOnPath(t *testing.T) {
 
 func TestLaunchWithoutAWindowStartsOneHostAndOpensTheBrowser(t *testing.T) {
 	f := newFake(t)
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("tok"))
 	defer srv.Close()
 	addr := strings.TrimPrefix(srv.URL, "http://")
 	f.l.startHost = func(string) error {
@@ -133,7 +133,7 @@ func TestLaunchSaysWhenNoHostStartsOrTheBrowserFails(t *testing.T) {
 	}
 
 	f = newFake(t)
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("secret-token"))
 	defer srv.Close()
 	state.WriteHost(f.dir, state.HostInfo{Addr: strings.TrimPrefix(srv.URL, "http://"), Token: "secret-token"})
 	f.l.browse = func(string) error { return errors.New("no browser") }
@@ -150,7 +150,7 @@ func TestNoOpenEnvOpensNothing(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("HOME", dir)
 	l := realLauncher()
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("tok"))
 	defer srv.Close()
 	state := t.TempDir()
 	l.dir = func() (string, error) { return state, nil }
@@ -178,7 +178,7 @@ func writeHost(dir, addr string) error {
 
 // The window is fetched for only when the browser stood in for it.
 func TestLaunchFetchesAMissingWindow(t *testing.T) {
-	page := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	page := httptest.NewServer(state.ProofHandler("t"))
 	t.Cleanup(page.Close)
 	for _, c := range []struct {
 		name        string
@@ -210,5 +210,80 @@ func TestLaunchFetchesAMissingWindow(t *testing.T) {
 				t.Errorf("exit %d, fetched %d times", code, fetched)
 			}
 		})
+	}
+}
+
+// With no display (a shell over SSH, a server) the window would fail where
+// nobody sees it, and the command said nothing. It now starts nothing and
+// says what to run instead.
+func TestLaunchWithNoDisplayOpensNothingAndSaysWhy(t *testing.T) {
+	f := newFake(t)
+	f.addApp(t)
+	f.l.display = func() bool { return false }
+	f.l.startHost = func(string) error { t.Error("a host was started"); return nil }
+	var errOut strings.Builder
+	code := f.l.launch(context.Background(), &errOut)
+	if code != 1 || f.apps != 0 || len(f.browsed) != 0 || !strings.Contains(errOut.String(), "flockdeck serve") {
+		t.Errorf("exit %d, %d windows, %v, %q", code, f.apps, f.browsed, errOut.String())
+	}
+}
+
+func TestHasDisplay(t *testing.T) {
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		if !hasDisplay() {
+			t.Error("Windows and macOS always have a display")
+		}
+		return
+	}
+	if hasDisplay() {
+		t.Error("no DISPLAY and no WAYLAND_DISPLAY is no display")
+	}
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	if !hasDisplay() {
+		t.Error("WAYLAND_DISPLAY is a display")
+	}
+}
+
+// xdg-open can stay for as long as the browser it started. The launcher
+// waited for it, so flockdeck did not return to the shell until the browser
+// was closed.
+func TestLaunchDoesNotWaitForTheBrowserToClose(t *testing.T) {
+	f := newFake(t)
+	srv := httptest.NewServer(state.ProofHandler("tok"))
+	defer srv.Close()
+	if err := writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")); err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan struct{})
+	defer close(closed)
+	f.l.browse = func(string) error { <-closed; return nil }
+	f.l.browseWait = 50 * time.Millisecond
+	code := make(chan int, 1)
+	go func() { code <- f.l.launch(context.Background(), io.Discard) }()
+	select {
+	case c := <-code:
+		if c != 0 {
+			t.Errorf("exit %d", c)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the launcher waited for the browser to close")
+	}
+}
+
+// FLOCKDECK_NO_OPEN asks for the host and nothing on screen. With no display
+// (a container, a server over SSH) the launcher refused and started nothing.
+func TestNoOpenStartsTheHostWithNoDisplay(t *testing.T) {
+	f := newFake(t)
+	f.l.noApp = true
+	f.l.display = func() bool { return false }
+	srv := httptest.NewServer(state.ProofHandler("tok"))
+	defer srv.Close()
+	starts := 0
+	f.l.startHost = func(string) error { starts++; return writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")) }
+	var errOut strings.Builder
+	if code := f.l.launch(context.Background(), &errOut); code != 0 || starts != 1 {
+		t.Errorf("exit %d, %d hosts started, %q", code, starts, errOut.String())
 	}
 }

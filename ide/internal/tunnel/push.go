@@ -43,6 +43,14 @@ func (r *Remote) Push(ctx context.Context, endpoint string) (gone bool, err erro
 	return out.Gone, err
 }
 
+// retryable is a push that may go through if it is sent again later: the
+// relay could not be reached, was busy, or its push service was.
+type retryable struct{ error }
+
+func (retryable) Temporary() bool { return true }
+
+func (e retryable) Unwrap() error { return e.error }
+
 // pushRefusal says why the relay did not send a push, in words for the device
 // that asked: the push test shows this error as it is.
 func pushRefusal(status int) error {
@@ -66,11 +74,15 @@ func (h *Host) pushCall(ctx context.Context, method string, body, into any) (int
 	defer cancel()
 	resp, err := send(ctx, h.client, method, h.base.String()+"host/push", h.cfg.Credential, body)
 	if err != nil {
-		return 0, errors.New("the relay could not be reached; check this computer's connection and try again")
+		return 0, retryable{errors.New("the relay could not be reached; check this computer's connection and try again")}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return resp.StatusCode, pushRefusal(resp.StatusCode)
+		err := pushRefusal(resp.StatusCode)
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode/100 == 5 {
+			err = retryable{err}
+		}
+		return resp.StatusCode, err
 	}
 	return resp.StatusCode, json.NewDecoder(io.LimitReader(resp.Body, 4<<10)).Decode(into)
 }

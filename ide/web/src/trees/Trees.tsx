@@ -5,13 +5,14 @@ import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
-import { shared, sharedText, sharedTitle, stateText } from "./model.ts";
+import { shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
 
 export function Trees() {
   const app = useApp();
   const { projectId, sessions = [], conn, treeTick } = useAppState();
   const [list, setList] = useState<WorktreeList>();
+  const [branches, setBranches] = useState<string[]>([]);
   const [branch, setBranch] = useState("");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string>();
@@ -23,7 +24,12 @@ export function Trees() {
     const wanted = askList();
     try {
       const found = await app.transport.call("vcs.worktrees.list", { projectId });
-      if (wanted()) setList(found);
+      // A worktree is made on a new branch, so its name is checked against them all.
+      const names = await app.transport.call("vcs.branches", { projectId }).then((r) => r.branches, () => []);
+      if (wanted()) {
+        setList(found);
+        setBranches(names);
+      }
     } catch (e) {
       if (wanted()) setError((e as Error).message);
     }
@@ -55,7 +61,10 @@ export function Trees() {
     await read();
   };
 
-  const remove = (w: Worktree) =>
+  const remove = (w: Worktree) => {
+    // Its tabs close with it, and unsaved text in them would go too.
+    const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && b.ref.checkout === w.path);
+    if (unsaved.length > 0) return setError(`Save or close ${unsaved.map((b) => baseOf(b.ref.path)).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -66,10 +75,12 @@ export function Trees() {
         danger: true,
         run: async () => {
           await app.transport.call("vcs.worktrees.remove", { projectId: projectId!, path: w.path });
+          app.checkoutRemoved(w.path);
           await read();
         },
       },
     });
+  };
 
   const prune = () =>
     app.store.set({
@@ -86,7 +97,7 @@ export function Trees() {
       },
     });
 
-  const problem = branch ? branchError(branch, list.worktrees.map((w) => w.branch)) : undefined;
+  const problem = branch ? branchError(branch, takenBranches(list.worktrees, branches)) : undefined;
   // What a row shares with another working tree.
   const overlapText = (o: Overlap, path: string) => {
     const other = nameOf(o.a === path ? o.b : o.a);

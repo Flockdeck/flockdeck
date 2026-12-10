@@ -11,7 +11,7 @@ import { createVault, hostId, type KeyValue, type Machine } from "../src/net/rem
 import { parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
-import { cascade, dismiss, lostText, unseen } from "../src/devices/model.ts";
+import { cascade, dismiss, inDesktopWindow, lostText, unseen } from "../src/devices/model.ts";
 
 function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>();
@@ -404,4 +404,12 @@ test("after Quit the window says the host was stopped and how to start it", () =
   assert.match(text, /run flockdeck serve on pc/);
   assert.match(text, /attempt 3/);
   assert.doesNotMatch(text, /still running/);
+});
+
+test("after Quit the desktop window says to open it again, not to run serve", () => {
+  assert.equal(inDesktopWindow("?window=app"), true);
+  assert.equal(inDesktopWindow(""), false);
+  const text = lostText("pc", false, 1, true, true);
+  assert.match(text, /close this window and open Flockdeck/);
+  assert.doesNotMatch(text, /flockdeck serve/);
 });

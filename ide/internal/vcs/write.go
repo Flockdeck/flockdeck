@@ -87,7 +87,46 @@ func Stage(ctx context.Context, dir string, paths []string) error {
 	if err != nil {
 		return err
 	}
+	// git add marks a conflict resolved whatever the file holds. Resolve
+	// looks for markers first.
+	for _, c := range changes {
+		if c.Conflict {
+			return coded(proto.CodeConflict, c.Path+" has an unresolved merge conflict; resolve it first")
+		}
+	}
 	return stage(dir, changes)
+}
+
+// staged reports whether a change has something in the index that differs
+// from the last commit.
+func staged(c proto.Change) bool {
+	return c.Index != "" && c.Index != " " && c.Index != "." && c.Index != "?"
+}
+
+// Unstage takes the paths out of the index back to the last commit, and leaves
+// the working tree as it is. A file that is not in the last commit becomes
+// untracked; the old name of a staged rename comes back into the index.
+func Unstage(ctx context.Context, dir string, paths []string) error {
+	st, changes, err := selected(ctx, dir, paths)
+	if err != nil {
+		return err
+	}
+	for _, c := range changes {
+		switch {
+		case c.Conflict:
+			return coded(proto.CodeConflict, c.Path+" has an unresolved merge conflict; resolve it first")
+		case !staged(c):
+			return coded(proto.CodeConflict, c.Path+" has nothing staged")
+		}
+	}
+	spec := specs(changes, func(proto.Change, string) bool { return true })
+	args := []string{"restore", "--source=HEAD", "--staged"}
+	if st.Head == "" {
+		// Nothing to restore from: what is staged is all there is. --cached
+		// leaves the file on disk.
+		args = []string{"rm", "--cached", "--force", "--quiet"}
+	}
+	return gitFailed(gitx.WriteIndex(dir, spec, onStdin(args...)...))
 }
 
 // Commit records the paths as they are in the working tree, and nothing else
@@ -124,6 +163,17 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
 		}
 	}
+	inMerge := merging(ctx, dir)
+	if inMerge {
+		// git commits a merge whole: it refuses a list of paths. So nothing
+		// staged may be left out of the list. This is asked before anything is
+		// staged, so that a refusal leaves the index as it was.
+		for _, c := range st.Changes {
+			if staged(c) && !slices.Contains(paths, c.Path) {
+				return res, coded(proto.CodeConflict, "a merge is committed whole: select "+c.Path+" too")
+			}
+		}
+	}
 	if err := stage(dir, changes); err != nil {
 		return res, err
 	}
@@ -135,15 +185,7 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	defer os.Remove(file)
 	all := func(proto.Change, string) bool { return true }
-	if merging(ctx, dir) {
-		// git commits a merge whole: it refuses a list of paths. So nothing
-		// staged may be left out of the list.
-		for _, c := range st.Changes {
-			staged := c.Index != "" && c.Index != " " && c.Index != "." && c.Index != "?"
-			if staged && !slices.Contains(paths, c.Path) {
-				return res, coded(proto.CodeConflict, "a merge is committed whole: select "+c.Path+" too")
-			}
-		}
+	if inMerge {
 		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
 	} else {
 		err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)
@@ -247,6 +289,20 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		}
 	}
 	if len(untracked) > 0 {
+		// Asked before anything is deleted: a folder that holds nothing git
+		// tracks is listed whole, with a trailing slash.
+		var newFolders []string
+		if out, err := gitx.ReadOnly(ctx, dir, "ls-files", "-z", "--others", "--directory", "--exclude-standard"); err == nil {
+			for _, p := range strings.Split(out, "\x00") {
+				if strings.HasSuffix(p, "/") {
+					newFolders = append(newFolders, p)
+				}
+			}
+		}
+		isNew := func(folder string) bool {
+			folder = filepath.ToSlash(folder) + "/"
+			return slices.ContainsFunc(newFolders, func(f string) bool { return strings.HasPrefix(folder, f) })
+		}
 		// A root, so that a folder swapped for a link cannot lead outside.
 		root, err := os.OpenRoot(dir)
 		if err != nil {
@@ -254,8 +310,19 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		}
 		defer root.Close()
 		for _, p := range untracked {
-			if err := root.Remove(filepath.FromSlash(strings.TrimSuffix(p, "/"))); err != nil {
+			name := filepath.FromSlash(strings.TrimSuffix(p, "/"))
+			if err := root.Remove(name); err != nil {
 				return coded(proto.CodeInvalid, "could not delete "+p)
+			}
+			// The folders it was made in go too, while nothing else is in
+			// them: git lists no folder of its own, so one left empty would
+			// stay in the tree with nothing to revert. Only a folder git
+			// listed as untracked: one whose tracked files were deleted
+			// stays, as the commit has it.
+			for dir := filepath.Dir(name); dir != "." && isNew(dir); dir = filepath.Dir(dir) {
+				if root.Remove(dir) != nil {
+					break
+				}
 			}
 		}
 	}

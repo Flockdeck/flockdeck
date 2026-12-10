@@ -6,7 +6,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError, type HostStream, type Transport } from "../src/net/transport.ts";
 import { textSearch } from "../src/search/search.ts";
-import type { SearchHit } from "../../proto/ts/proto.ts";
+import { MaxSearchResults, type SearchHit } from "../../proto/ts/proto.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -143,4 +143,32 @@ test("an unreadable search line loses that hit alone", async (t) => {
   await settle();
   assert.deepEqual(hits.map((h) => h.line), [1, 3]);
   assert.equal(state, "done");
+});
+
+test("a search stops the host once it has as many hits as are shown", async () => {
+  let deliver!: (chunk: Uint8Array<ArrayBuffer>) => void;
+  let fail!: (e: Error) => void;
+  let cancelled = 0;
+  const stream = {
+    onData: (h: typeof deliver) => (deliver = h),
+    done: new Promise<void>((_, reject) => (fail = reject)),
+    cancel() {
+      cancelled++;
+      fail(new Error("cancelled"));
+    },
+  };
+  stream.done.catch(() => {});
+  const transport = { call: async () => ({ stream: 1 }), stream: () => stream as unknown as HostStream } as unknown as Transport;
+  const states: unknown[] = [];
+  let hits: SearchHit[] = [];
+  textSearch(transport, { projectId: "p", checkout: "", query: "q", caseSensitive: false }, (h, s) => ((hits = h), states.push(s)));
+  await settle();
+  const lines = Array.from({ length: MaxSearchResults + 10 }, (_, i) => JSON.stringify({ line: i })).join("\n") + "\n";
+  deliver(new TextEncoder().encode(lines));
+  deliver(new TextEncoder().encode('{"line":-1}\n'));
+  await settle();
+  assert.equal(cancelled, 1);
+  assert.equal(hits.length, MaxSearchResults);
+  // The cancel is this window's own doing, not an error to show.
+  assert.equal(states.at(-1), "done");
 });

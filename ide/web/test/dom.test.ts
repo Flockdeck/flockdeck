@@ -1,0 +1,543 @@
+// Components in a browser DOM (happy-dom): what needs effects, events and
+// re-renders to show.
+import "./dom.ts";
+import { after, test, mock } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { Toast } from "../src/app/Overlays.tsx";
+import { EditorArea } from "../src/app/Shell.tsx";
+import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { tapMessage } from "../src/phone/app/pushTap.ts";
+import { UsageButton } from "../src/usage/Usage.tsx";
+import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
+import { useMenu } from "../src/app/bits.tsx";
+import { useState } from "preact/hooks";
+import type { Tab } from "../src/app/layout.ts";
+import { DiffTab } from "../src/changes/Changes.tsx";
+import { NewSession } from "../src/sessions/new/NewSession.tsx";
+import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
+import { Adaptive } from "../src/phone/app/PhoneShell.tsx";
+import { PushDevices } from "../src/notify/PushDevices.tsx";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { act } from "preact/test-utils";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+/** Waits, letting renders and effects run, until ok() holds. */
+async function until(ok: () => boolean, ms = 10000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await settled();
+  }
+}
+
+test("a notice held when it went does not hold the next one", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Toast, { onOpen: undefined })));
+  t.after(() => view.unmount());
+  await settled(() => app.store.set({ toast: { title: "Moves is waiting", text: "Bash", sessionId: s.id } }));
+  // The pointer is on the notice when Open is pressed. Opening the session
+  // takes the notice away, and a removed element fires no pointerleave.
+  await settled(() => view.root.querySelector(".toast")!.dispatchEvent(new PointerEvent("pointerenter")));
+  await settled(() => button(view.root, "Open").click());
+  assert.equal(app.activeTab()?.kind, "session");
+  assert.equal(app.state.toast, undefined);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    // Flushed at once: a settle would wait on a timer that is mocked.
+    act(() => app.store.set({ toast: { title: "Tests finished", text: "" } }));
+    mock.timers.tick(8000);
+    assert.equal(app.state.toast, undefined, "the next notice timed out");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("Open file on a diff opens the file in the diff's checkout, not the one now open", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.txt": "new\n" });
+  host.diffs.set("a.txt", "@@ -1 +1 @@\n-old\n+new\n");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  // The diff is of a worktree; the window has since gone back to the main checkout.
+  const tab = { kind: "diff" as const, path: "a.txt", checkout: "/work/orchard-fix" };
+  app.store.set({ checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab })));
+  t.after(() => view.unmount());
+  await settled();
+  await settled(() => button(view.root, "Open file").click());
+  const open = app.activeTab();
+  assert.equal(open?.kind, "file");
+  assert.equal(open?.kind === "file" && open.checkout, "/work/orchard-fix");
+});
+
+test("the new-session form opened while away reads its roles and branches on reconnect", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  host.down = true;
+  host.disconnect();
+  await until(() => app.state.conn.status !== "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  const roles = () => [...view.root.querySelectorAll("option")].map((o) => o.textContent);
+  assert.ok(roles().includes("No role") && !roles().includes("worker"));
+  host.down = false;
+  await until(() => app.state.conn.status === "connected");
+  await settled();
+  assert.ok(roles().includes("worker"), `roles after reconnect: ${roles().join(", ")}`);
+});
+
+test("Earlier does not show the last project's conversations while the new one's are read", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("quince", "/work/quince");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.switchProject(a.id);
+  // Each project's list, the second held until released.
+  let release = () => {};
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = (async (method: string, params: { projectId?: string }) => {
+    if (method !== "sessions.listEarlier") return call(method as never, params as never);
+    const title = params.projectId === a.id ? "Planting the orchard" : "Pruning the quince";
+    if (params.projectId === b.id) await new Promise<void>((r) => (release = r));
+    return { conversations: [{ conversationId: "c-" + title, title, updatedAt: "2026-12-01T10:00:00Z" }] };
+  }) as typeof app.transport.call;
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  await until(() => view.root.textContent!.includes("Planting the orchard"));
+  await settled(() => app.switchProject(b.id));
+  assert.equal(app.state.projectId, b.id);
+  assert.doesNotMatch(view.root.textContent!, /Planting the orchard/);
+  await settled(() => release());
+  assert.match(view.root.textContent!, /Pruning the quince/);
+});
+
+test("sessions of a closed project are listed under Other folders, named by the host, and its folder opens again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const keep = host.addProject("orchard", "/work/orchard");
+  const gone = host.addProject("quince", "/work/quince");
+  host.addSession(keep.id, "Moves");
+  host.addSession(gone.id, "Left running", { checkout: "/work/quince-fix" });
+  // Closed on another device, before this window ever listed it.
+  const other = createClient(host.connect);
+  await settled();
+  await other.call("projects.close", { id: gone.id });
+  other.close();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects && !!app.state.sessions);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Reopen folder"));
+  const text = view.root.textContent!;
+  assert.match(text, /Other folders/);
+  assert.match(text, /Left running/);
+  // The project's own name, not the session's worktree.
+  assert.equal(view.root.querySelector(".session-other-head .list-line")?.textContent, "quince");
+  await settled(() => button(view.root, "Reopen folder").click());
+  await until(() => !!app.state.projects?.some((p) => p.id === gone.id));
+  await settled();
+  assert.doesNotMatch(view.root.textContent!, /Other folders/);
+});
+
+test("a group that holds others' tabs at medium width says how many groups it merges", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
+  // Three groups, from a wide window.
+  app.store.set({
+    layout: { groups: [one({ kind: "settings" }), one({ kind: "log" }), one({ kind: "signinHelp" })], focused: 0, ratios: [1, 1, 1] },
+    width: "medium",
+  });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const notes = () => [...view.root.querySelectorAll(".tabs-note")].map((n) => n.textContent);
+  assert.equal(view.root.querySelectorAll("section.group").length, 2);
+  assert.deepEqual(notes(), ["2 groups merged"]);
+  // With room for all of them, or none side by side, nothing is said.
+  await settled(() => app.store.set({ width: "wide" }));
+  assert.deepEqual(notes(), []);
+  await settled(() => app.store.set({ width: "narrow" }));
+  assert.deepEqual(notes(), []);
+});
+
+test("the phone starts a session with the model, mode and effort chosen under Options", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projects: host.projects, projectId: p.id });
+  let started = "";
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: (id: string) => (started = id) })));
+  t.after(() => view.unmount());
+  const options = view.root.querySelector("details.phone-options") as HTMLDetailsElement;
+  assert.ok(options && !options.open, "the options start closed");
+  assert.match(options.querySelector("summary")!.textContent!, /defaults/);
+  const choose = (label: string, value: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent?.trim() === label);
+    const select = document.getElementById(l!.htmlFor) as HTMLSelectElement;
+    assert.ok([...select.options].some((o) => o.value === value), `${label} offers ${value}`);
+    select.value = value;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  // The branch is named from the first message.
+  await settled(() => {
+    const text = view.root.querySelector("textarea")!;
+    text.value = "Add a retry button";
+    text.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settled(() => {
+    choose("Model", "opus");
+    choose("Permission mode", "auto");
+    choose("Effort", "high");
+  });
+  assert.match(options.querySelector("summary")!.textContent!, /opus, auto, high effort/);
+  await settled(() => button(view.root, "Start").click());
+  await until(() => started !== "");
+  const call = host.calls.find((c) => c.method === "sessions.start");
+  assert.deepEqual([call?.params.model, call?.params.permissionMode, call?.params.effort], ["opus", "auto", "high"]);
+});
+
+test("a tab of a merged group has the tab menu, and Close others closes the rest of what is drawn", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
+  app.store.set({
+    layout: { groups: [one({ kind: "settings" }), one({ kind: "log" }), one({ kind: "signinHelp" })], focused: 0, ratios: [1, 1, 1] },
+    width: "medium",
+  });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const merged = view.root.querySelectorAll("section.group")[1]!;
+  const log = [...merged.querySelectorAll(".tab-wrap")].find((w) => w.textContent!.includes("Host log"))!;
+  await settled(() => log.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const item = (label: string) => [...view.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith(label));
+  assert.ok(item("Close others"), "the menu opened");
+  assert.equal(item("Close others")!.disabled, false);
+  await settled(() => item("Close others")!.click());
+  // The other merged tab is closed; the group beside it is not part of the strip.
+  const kinds = app.state.layout.groups.flatMap((g) => g.tabs.map((x) => x.kind));
+  assert.deepEqual(kinds.sort(), ["log", "settings"]);
+});
+
+// Three groups drawn as two: the splitter moved the first group against the
+// second alone, so it stopped early, and in a narrower area not at all.
+test("the splitter beside a merged group moves against the whole merged group", async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
+  const three = { groups: [one({ kind: "settings" }), one({ kind: "log" }), one({ kind: "signinHelp" })], focused: 0, ratios: [1, 1, 1] };
+  app.store.set({ layout: three, width: "medium" });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const area = view.root.querySelector<HTMLElement>("main.groups")!;
+  let width = 1300;
+  Object.defineProperty(area, "clientWidth", { get: () => width, configurable: true });
+  const splitter = view.root.querySelector<HTMLElement>('[role="separator"][aria-label="Editor group width"]')!;
+  const press = async (n: number) => {
+    for (let i = 0; i < n; i++) await settled(() => splitter.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  };
+  const share = () => {
+    const r = app.state.layout.ratios;
+    return (r[0]! / r.reduce((a, b) => a + b, 0)) * width;
+  };
+
+  // 160px to the right: the merged group has 867px, so it can give that.
+  await press(10);
+  assert.ok(Math.abs(share() - (1300 / 3 + 160)) < 1, `the first group is ${share()}px`);
+  const [, a, b] = app.state.layout.ratios;
+  assert.ok(Math.abs(a! - b!) < 1e-9, "the change was not spread over the merged groups");
+  assert.match(splitter.getAttribute("aria-valuenow")!, /^4[56]$/);
+
+  // Room for two groups of 360px but not three: it still moves, here up to
+  // the 360px a group keeps.
+  app.store.set({ layout: three });
+  await settled();
+  width = 1000;
+  await press(1);
+  assert.ok(Math.abs(share() - 360) < 1, `in a narrower area the first group is ${share()}px`);
+});
+
+// The phone's push-tap: a fake service worker carries the tap message.
+function fakeServiceWorker(): EventTarget {
+  const sw = new (window as unknown as { EventTarget: typeof EventTarget }).EventTarget();
+  Object.defineProperty(navigator, "serviceWorker", { value: sw, configurable: true });
+  return sw;
+}
+
+test("a push tap opens the one waiting session once the sessions load, and only once", { timeout: 20000 }, async (t) => {
+  fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Moves", { state: "working" });
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  // Drawn before the sessions are known. Adaptive takes ?from=push out of the
+  // address and passes it on (tested with the desk below).
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {}, fromPush: true })));
+  t.after(() => view.unmount());
+  const title = () => view.root.querySelector("h1")?.textContent;
+  await until(() => title() === "Prunes");
+  // Back on the list, a later change to the sessions does not open it again.
+  await settled(() => button(view.root, "‹ Back").click());
+  await settled(() => host.setSession(s.id, { tool: "Edit" }));
+  await settled();
+  assert.notEqual(title(), "Prunes");
+});
+
+test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {
+  const sw = fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!app.state.sessions);
+  await settled(() => button(view.root, "Files").click());
+  const current = () => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent;
+  assert.equal(current(), "Files");
+  // The page is open when the notification is tapped.
+  await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
+  assert.equal(current(), "Sessions");
+  assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
+});
+
+test("the usage popover says it is open, keeps Esc after its switch saves, and leaves the focus where you clicked", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.usage);
+  const outside = document.createElement("input");
+  document.body.appendChild(outside);
+  t.after(() => outside.remove());
+  const view = await mount(h(App.Provider, { value: app }, h(UsageButton, {})));
+  t.after(() => view.unmount());
+  const chip = view.root.querySelector<HTMLButtonElement>(".usage .chip")!;
+  assert.equal(chip.getAttribute("aria-expanded"), "false");
+  await settled(() => chip.click());
+  assert.equal(chip.getAttribute("aria-expanded"), "true");
+  const pop = () => view.root.querySelector<HTMLElement>(".usage-pop");
+
+  // The switch is disabled while it saves; the browser then drops its focus.
+  let release = () => {};
+  app.setStatusLine = () => new Promise<void>((r) => (release = r));
+  const toggle = pop()!.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  toggle.focus();
+  await settled(() => toggle.click());
+  toggle.blur();
+  await settled(() => release());
+  assert.ok(pop()!.contains(document.activeElement), "the focus is back in the popover");
+  await settled(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.equal(pop(), null);
+  assert.ok(document.activeElement === chip, "Esc gives the focus back to the chip");
+
+  // Closed by a click elsewhere, the focus stays where the click put it.
+  await settled(() => chip.click());
+  await settled(() => {
+    outside.focus();
+    outside.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  });
+  assert.equal(pop(), null);
+  assert.ok(document.activeElement === outside, "the focus stays where the click put it");
+});
+
+test("the arrow keys, Home and End move the focus along a tab strip", { timeout: 20000 }, async (t) => {
+  const closed: string[] = [];
+  const strip = h(
+    "div",
+    { role: "tablist" },
+    ["a", "b", "c"].map((name, i) => h(TabControl, { key: name, title: name, selected: i === 0, onClose: () => closed.push(name) })),
+  );
+  const view = await mount(strip);
+  t.after(() => view.unmount());
+  const tabs = [...view.root.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const at = () => tabs.indexOf(document.activeElement as HTMLElement);
+  const press = (key: string) => settled(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  tabs[0]!.focus();
+  await press("ArrowRight");
+  assert.equal(at(), 1);
+  await press("End");
+  assert.equal(at(), 2);
+  await press("ArrowRight");
+  assert.equal(at(), 0, "Right wraps to the first");
+  await press("ArrowLeft");
+  assert.equal(at(), 2, "Left wraps to the last");
+  await press("Home");
+  assert.equal(at(), 0);
+  // Delete still closes the focused tab.
+  await press("Delete");
+  assert.deepEqual(closed, ["a"]);
+});
+
+// A page opened by a tap on a push notification is marked ?from=push. The
+// phone took the mark out of the address; the desk left it there.
+test("the desk takes the push mark out of the address too", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/?from=push#k");
+  t.after(() => window.happyDOM.setURL("http://localhost/"));
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  app.store.set({ width: "wide" });
+  const view = await mount(h(App.Provider, { value: app }, h(Adaptive, { desk: () => h("p", null, "desk") })));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent ?? "", /desk/);
+  assert.equal(location.search + location.hash, "#k");
+});
+
+// Pressed as Safari does: the button gets the pointer and the click, not the focus.
+async function press(b: HTMLElement): Promise<void> {
+  await settled(() => {
+    b.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    b.click();
+  });
+}
+const key = (k: string) => settled(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
+
+test("a dialog gives the focus back to the button that opened it, though the click did not focus it", { timeout: 20000 }, async (t) => {
+  function Opens() {
+    const [open, setOpen] = useState(false);
+    return h("div", null, [
+      h("button", { type: "button", class: "opens", onClick: () => setOpen(true) }, "Rename"),
+      open && h(Dialog, { title: "Rename", onCancel: () => setOpen(false), actions: h("button", { type: "button" }, "Save"), children: null }),
+    ]);
+  }
+  const view = await mount(h(Opens, {}));
+  t.after(() => view.unmount());
+  const opens = view.root.querySelector<HTMLElement>(".opens")!;
+  await press(opens);
+  assert.ok(view.root.querySelector(".dialog")?.contains(document.activeElement), "the dialog has the focus");
+  await key("Escape");
+  assert.equal(view.root.querySelector(".dialog"), null);
+  assert.ok(document.activeElement === opens, "the focus is back on Rename");
+});
+
+test("a menu with no item enabled still closes on Esc", { timeout: 20000 }, async (t) => {
+  function Opens() {
+    const menu = useMenu();
+    return h("div", null, [
+      h("button", { type: "button", class: "opens", onClick: (e: Event) => menu.open(e, [{ label: "End", run: () => {}, disabled: true }]) }, "Session menu"),
+      menu.node,
+    ]);
+  }
+  const view = await mount(h(Opens, {}));
+  t.after(() => view.unmount());
+  const opens = view.root.querySelector<HTMLElement>(".opens")!;
+  await press(opens);
+  const menu = () => view.root.querySelector(".menu");
+  assert.ok(menu()?.contains(document.activeElement), "the menu has the focus");
+  await key("Escape");
+  assert.equal(menu(), null);
+  assert.ok(document.activeElement === opens, "the focus is back on the menu button");
+});
+
+// The phone listed a session it had just started before reading the list
+// again; the desk did not, and a list that could not be read left its new
+// tab saying the session was gone.
+test("a session started on the desk is shown even if the list cannot be read again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  app.switchProject(p.id);
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: "/work/orchard" })));
+  t.after(() => view.unmount());
+  host.failing.add("sessions.list");
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => app.activeTab()?.kind === "session");
+  const tab = app.activeTab();
+  assert.ok(tab?.kind === "session" && app.state.sessions?.some((s) => s.id === tab.sessionId), "the new session is not listed");
+});
+
+// The host leaves an open conversation out of Earlier, but the list was read
+// only once, so one just resumed was still offered.
+test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier = [{ conversationId: "c-1", title: "Planting", updatedAt: "2026-12-01T10:00:00Z" }];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  app.switchProject(p.id);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  await until(() => view.root.textContent!.includes("Planting"));
+  const reads = () => host.calls.filter((c) => c.method === "sessions.listEarlier").length;
+  const before = reads();
+  host.earlier = [];
+  await settled(() => button(view.root, "Resume").click());
+  await until(() => reads() > before);
+  await until(() => view.root.textContent!.includes("No earlier conversations"));
+});
+
+// Turning push off on a browser that cannot push did nothing, and the host
+// went on pushing to this device.
+test("push is turned off at the host even where the browser cannot push", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.push = { key: "k", self: "d1", devices: [{ id: "d1", name: "This phone", kinds: { waiting: true, finished: false, error: true } }] };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(PushDevices, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('input[role="switch"]'));
+  const on = view.root.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  assert.ok(on.checked && !on.disabled);
+  await settled(() => on.click());
+  await until(() => host.calls.some((c) => c.method === "push.unsubscribe"));
+  assert.deepEqual(host.push.devices, []);
+});
+
+// Start refused an effort level on an older Claude Code, after the form had
+// shown the command as if it would run.
+test("the new session form says beside the command why a start would be refused", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  app.switchProject(p.id);
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: "/work/orchard" })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("pre.runs"));
+  await until(() => view.root.querySelector(".field-error")?.textContent === host.previewNote);
+});

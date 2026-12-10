@@ -60,17 +60,16 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 			return res, api.Errorf(proto.CodeForbidden, "a watching device cannot read a shell opened with no project")
 		}
 		res.Terminal = t.Info()
-		res.Replay = t.ReplayLen()
-		// The most a reader can come to hold.
-		release, err := c.Reserve(proto.TermReplaySize + maxBacklog)
+		// What the reader holds is counted as it grows, so that a connection
+		// can attach many terminals and only the ones behind use memory.
+		// Attached here, so that the replay length given is what is sent.
+		r, replay, err := t.AttachBudget(Budget(c.Reserve))
 		if err != nil {
 			return res, err
 		}
+		res.Replay = replay
+		// Closed when the stream is over, whether or not it started.
 		res.Stream, err = c.Stream(ctx, func(s *api.Stream) error {
-			// Attached here, so that a stream which never starts leaves no
-			// reader behind.
-			r := t.Attach()
-			defer r.Close()
 			for {
 				out, err := r.Next(s.Context())
 				switch {
@@ -85,9 +84,9 @@ func Register(srv *api.Server, m *Manager, resolve func(proto.CheckoutParams) (s
 					return nil // the client reset the stream or went
 				}
 			}
-		}, release)
+		}, r.Close)
 		if err != nil {
-			release()
+			r.Close()
 		}
 		return res, err
 	}))

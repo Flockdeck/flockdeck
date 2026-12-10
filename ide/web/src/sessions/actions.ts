@@ -54,9 +54,11 @@ export function rename(app: Controller, s: Session): void {
   });
 }
 
-export async function resume(app: Controller, projectId: string, conversationId: string): Promise<void> {
+/** Opens an earlier conversation, or with fork a new session on a copy of it. */
+export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
   await app.attempt(async () => {
-    const s = await app.transport.call("sessions.resume", { projectId, conversationId, ...termSize });
+    const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, ...termSize });
+    app.keepSession(s);
     await app.loadSessions();
     app.openSession(s.id);
   });
@@ -72,11 +74,34 @@ export async function upload(app: Controller, projectId: string, file: File, ses
   return r.path;
 }
 
+/** Why an image cannot be attached to the session now, or undefined. */
+export const whyNoAttach = (s: Session): string | undefined =>
+  s.state === "exited" ? "The session has exited" : !s.termId ? "The session is not running" : undefined;
+
 /** The path is pasted into the terminal's input, not sent. */
 export async function attachToSession(app: Controller, s: Session, file: File): Promise<void> {
   await app.attempt(async () => {
+    // The file picker can stay open while the session restarts or stops.
+    const now = () => app.state.sessions?.find((x) => x.id === s.id) ?? s;
+    const before = whyNoAttach(now());
+    if (before) throw new Error(`${before}. Resume it, then attach the image.`);
     const path = await upload(app, s.projectId, file, s.id);
-    if (s.termId) await app.transport.call("term.input", { id: s.termId, data: /\s/.test(path) ? `"${path}" ` : `${path} ` });
+    const termId = now().termId;
+    if (!termId) throw new Error(`The session stopped. The image is at ${path}.`);
+    await app.transport.call("term.input", { id: termId, data: /\s/.test(path) ? `"${path}" ` : `${path} ` });
+  });
+}
+
+/**
+ * Sends Escape to the session's terminal, which stops Claude's turn or
+ * closes its menu. A touch screen has no Esc key, and on the desk the
+ * terminal may not have the focus.
+ */
+export async function sendEscape(app: Controller, s: Session): Promise<void> {
+  await app.attempt(async () => {
+    const termId = (app.state.sessions?.find((x) => x.id === s.id) ?? s).termId;
+    if (!termId) throw new Error("The session is not running.");
+    await app.transport.call("term.input", { id: termId, data: "\x1b" });
   });
 }
 
@@ -96,7 +121,7 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: "Rename...", run: () => rename(app, s), disabled },
     { label: exited ? "Resume" : "Restart", run: () => restart(app, s), disabled },
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
-    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || exited },
+    { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s) },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
     { label: "End session...", run: () => end(app, s), disabled: disabled || exited, separated: true, danger: true },
   ];

@@ -7,10 +7,10 @@ import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
-import { attachToSession, end, rename, restart, resume, sessionMenu } from "./actions.ts";
+import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach } from "./actions.ts";
 import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
-import { headLine } from "../usage/model.ts";
+import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 
 function useSession(id: string): Session | undefined | null {
@@ -49,10 +49,13 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             </Button>
           )}
           <span class="grow" />
+          <Button small variant="link" disabledReason={app.whyReadOnly ?? whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
+            Press Esc
+          </Button>
           <Button
             small
             variant="link"
-            disabledReason={app.whyReadOnly ?? (s.state === "exited" ? "The session has exited" : undefined)}
+            disabledReason={app.whyReadOnly ?? whyNoAttach(s)}
             onClick={() => picker.current?.click()}
           >
             Attach image
@@ -101,11 +104,18 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const s = useSession(sessionId);
   const stats = useStats();
-  const { projects = [], conn } = useAppState();
+  const { projects = [], conn, usage: reported } = useAppState();
   const [earlier, setEarlier] = useState<EarlierConversation[]>([]);
   useEffect(() => {
     if (!s || app.readOnly) return;
-    void app.attempt(async () => setEarlier((await app.transport.call("sessions.listEarlier", { projectId: s.projectId })).conversations));
+    let current = true;
+    void app.attempt(async () => {
+      const { conversations } = await app.transport.call("sessions.listEarlier", { projectId: s.projectId });
+      if (current) setEarlier(conversations);
+    });
+    return () => {
+      current = false;
+    };
   }, [s?.projectId, conn.status]);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
@@ -116,7 +126,8 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
     ["Background work", s.background > 0 ? String(s.background) : "none"],
     ["Process", usage ? processLine(usage) : "not running"],
     ["Session id", s.id],
-    ["Model and mode", `${s.model || "Claude's own"}, ${s.permissionMode || "your setting"} (set at start; change with /model)`],
+    ["Model and mode", modelLine(s.model, reported?.sessions.find((x) => x.id === sessionId)?.model, s.permissionMode)],
+    ["Effort", s.effort ? `${s.effort} (set at start)` : "your setting"],
     ["Started", `by ${s.startedBy}`],
     ["Folder", s.checkout],
   ];

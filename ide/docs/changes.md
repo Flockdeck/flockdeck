@@ -6,6 +6,221 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+Fixes from the December audit, not yet in a release.
+
+Window, host and remote access:
+
+- The desktop window starts the host again when it stops answering, after a
+  crash for example. A host quit from Settings, or with Ctrl+C or a stop
+  signal, is not started again.
+- A window started from a terminal inside Flockdeck on Windows no longer
+  closes when that terminal or the host ends.
+- At start the host removes files that a crash left half-written in its
+  folder.
+- A push notification the relay could not take is tried again for up to 3
+  minutes, and counts as sent only once the relay took it.
+- Turning remote access off, and changing routes, no longer waits on a relay
+  the host is not connected to. Account details give up after 5 seconds.
+- Verifying an email for a new relay keeps the old relay and its credential
+  until the new one is ready.
+- The daily update check is tried again after a failure, and the day is counted
+  by the clock, not by time awake.
+- On Linux and the BSDs with no display, `flockdeck` starts nothing and says to
+  run `flockdeck serve` or use remote access. With `FLOCKDECK_NO_OPEN` set it
+  starts the host there and opens nothing.
+- The desktop window and `flockdeck` open the host's page only once the host at
+  the address in `host.json` proves it holds the token, without the token being
+  sent. Another program that took the port of a host that died is not given the
+  token. A 1.0.x host that is still running is opened as before.
+- With no desktop window installed, `flockdeck` returns once it has opened the
+  browser, rather than waiting for the browser to close.
+- After Quit, the desktop window says to close it and open Flockdeck again,
+  rather than to run `flockdeck serve`.
+- A pairing link stays open when the pairing fails at the end, for example
+  when the device list cannot be saved, and the notice about that device is
+  dropped.
+- A push is no longer tried again once the device has turned that kind of
+  notification off. Turning "Push to this device" off in a browser that cannot
+  push now tells the host.
+- When another program holds `host.log` so that it cannot be moved aside, the
+  host keeps the older logs, writes on in the same file and tries again a
+  minute later.
+- On macOS, `install.sh` says when the old Flockdeck.app is still in
+  `~/Applications`. It can be deleted once it is not running.
+- `install.ps1` no longer runs the old application's updater when one was left
+  in the folder.
+- A paired browser no longer keeps every ended remote connection in memory.
+
+Terminals:
+
+- A terminal whose stream the host dropped is attached again, and one whose
+  process ended says so.
+- Terminals stay on screen when the remote connection is replaced.
+- A terminal's backlog counts against the connection's memory as it grows, and
+  a replay starts at the beginning of a line.
+
+Sessions and images:
+
+- Each project has its own folder for attached images, and every session is
+  given it, so "Attach image..." works after a restart. Images are deleted 30
+  days after they were attached.
+- An image cannot be attached to a session with no process.
+- The conversation before a `/clear` can be resumed, and another project's
+  earlier conversations are not listed.
+- Settings, Notifications has "Also when a session finishes its turn", off by
+  default.
+- Tabs of sessions that ended while disconnected are closed, and the team is
+  told when a session ends.
+- The "is waiting" notice goes once the session moves on, and the last turn's
+  interrupt notice no longer ends the next turn.
+- Session, role and project names cannot hold hidden characters. An imported
+  project name with one falls back to the folder's name.
+- The session preview shows the role's model.
+- New session has an Effort choice, from low to max, kept when the session is
+  restarted. It needs Claude Code 2.1.341 or later.
+- New session also offers the `auto` and `dontAsk` permission modes.
+- Earlier conversations have Fork next to Resume. It starts a new session on a
+  copy of the conversation and leaves the original as it was, even while it is
+  open in another session. It needs Claude Code 2.1.341 or later.
+- With "Read limits from the status line" on, the session header shows the
+  model the session runs on now, so a change made with `/model` shows. Session
+  info gives the model it started with when the two differ.
+- The session header has a "Press Esc" button, which sends Escape to Claude.
+- Sessions of a closed project are listed under "Other folders" in Sessions,
+  by project, each with Reopen folder. Opening one of those sessions, from the
+  list or its notice, offers to reopen the folder.
+- "End them and close" also ends the project's sessions that have stopped.
+- Usage drops a session once it has ended, also one that ended before its
+  first report.
+- An ended session reports its exit code rather than -1.
+- Resume and Fork start the session on the project's model. A fork of a
+  conversation that is open takes that session's model and effort.
+- A fork restarted before anything was said in it forks the conversation again
+  rather than starting an empty one.
+- A helper starts at its parent's effort.
+- The session preview says when Start would refuse the command, such as an
+  effort or a fork on a Claude Code older than 2.1.341, or no Claude Code.
+- On the desk, Next waiting and the waiting list go from the session that has
+  waited longest, as the phone does, and Next waiting passes over sessions of
+  closed projects.
+- Earlier is read again after Resume or Fork, so a conversation just resumed is
+  no longer offered.
+- A session started on the desk opens even when the session list cannot be read
+  straight after.
+- A session that goes on working after "Interrupted" is no longer marked idle
+  when the host fell behind reading its screen.
+- A helper resumed by hand keeps its result in the team.
+- On a watch-only device, New session and a conflict tab say "This device can
+  only watch." instead of showing an empty form or an error.
+
+Files and editor:
+
+- The file tree can be used with the keyboard, and lists a Windows junction as
+  a link.
+- A renamed file keeps its tab and its place; a deleted file says so plainly
+  and its conflict tab closes.
+- An editor keeps its undo and cursor when its tab is switched away.
+- A file replaced from disk takes the new line endings; a binary, too large or
+  missing file is read again when it changes.
+- Moving a folder into itself is refused with a plain message, also when the
+  names differ only in letter case on Windows and macOS.
+- A text search stops at the number of hits shown.
+- Search covers every file of a large checkout, not only the first 50,000, and
+  a hit opens at the match rather than at the start of its line.
+- A file tab goes to the place it was opened at once; going back to the tab or
+  reloading no longer moves the cursor there again.
+- A link to a folder inside the project can be opened in the tree. A link that
+  leads into the host's state folder is refused, and so is a change made through
+  a link into `.git`.
+- In a project opened through a link or junction, the junctions inside it can
+  be listed and read, and language server renames and quick fixes are no
+  longer refused as outside the checkout.
+- Moving a folder into itself through a link to it is refused with a plain
+  message.
+- On Windows and macOS, a file opened under two letter cases is one document
+  for the language server.
+- A search pattern that matches no text at places in a line, such as `\b`, no
+  longer hits every line. A hit is the first match of some text.
+- A file that grew past what the connection can take while it was read gets a
+  plain refusal rather than "something went wrong".
+- On a watch-only device, listing and searching the files of a large project is
+  much faster on Windows.
+- On Windows a name ending in a dot or a space is refused.
+- In a file with mixed line endings, errors, hover, definitions and jumps from
+  search land on the right line.
+- A definition or hover asked for while the editor is still sending its text
+  is answered about the new text.
+- Language servers look for changes on disk every 30 seconds rather than every
+  5, which is less disk work in a large checkout.
+- When the window narrows, editor groups past the room it has are drawn as one,
+  and that group's tabs end with "2 groups merged". Its tabs have the usual tab
+  menu.
+- Shift+F6, or Rename on the hover card, renames a symbol through the language
+  server. The edits are made in the open files and left unsaved.
+- The editor offers completions from the language server as you type, and on
+  Ctrl+Space.
+- When a server names more than one definition, they are listed in the results
+  dock.
+- A server's list of problems made for an older text is dropped, so problems
+  are no longer drawn on the wrong line while you type.
+- Search in files has "Whole word" and "Regex" (RE2) next to "Match case". A
+  pattern that does not compile says why.
+- Left, Right, Home and End move along the tabs of the editor groups and the
+  docks.
+- Closing a dialog or a menu gives the focus back to what opened it, also in
+  Safari. A menu with every item disabled still closes on Esc.
+- The usage popover gives the focus back to its button when it closes.
+- A worktree folder removed and made again at the same path is still watched.
+
+Git, worktrees and checks:
+
+- A merge commit's selection is checked before anything is staged, and a file
+  with an unresolved conflict cannot be staged.
+- A new worktree's branch name is checked against every branch, and what was
+  open on a removed worktree is closed.
+- The branch diff reads quoted paths, and a diff opens the file in its own
+  checkout.
+- Previewing a merge says when another merge is under way.
+- The review checks count a skipped file whose name is not plain ASCII.
+- The Projects buttons say why they are disabled.
+- Changes has Unstage, which takes a file out of the commit and leaves the file
+  on disk as it is.
+- Reverting the new files of a new folder also removes the folders left empty.
+  Folders git tracks files in are kept.
+- A commit made outside the IDE in a repository with reftable refs shows in
+  Worktrees.
+- The review reads checks and the merge preview again only when a session in
+  its checkout stops working.
+- After switching project, Review shows the open project's checks rather than
+  those of a worktree of the last one.
+- On Windows, checks run the system's `cmd.exe`, not the first one on PATH.
+
+Other:
+
+- A `config.json` value of the wrong type falls back to its default; the
+  other settings still read.
+- A shortcut swap that takes Alt away from a terminal shortcut is refused.
+- The phone companion keeps clear of the notch and status bar, and reads its
+  worktree merge cards again after git changes.
+- The phone's Start has Options, closed at first, with model, role, permission
+  mode and effort.
+- Tapping a push notification opens the session that is waiting when there is
+  exactly one, and the session list otherwise. The tap goes to a window showing
+  the phone client when there is one.
+- After the host restarts, the sign-in tab no longer keeps a terminal the host
+  has closed.
+- The phone lists the session that has waited longest first under "Needs you".
+- On the phone, a session with no process offers Resume, and a session the
+  phone is showing no longer raises a notification of its own.
+- A card answered at the desk while the phone was offline still says so when
+  the phone reconnects.
+- Starting or resuming on the phone no longer stays on "Starting..." when the
+  session list cannot be read straight after.
+- The spawn MCP server stays up after a request line over 1 MB.
+- Exit codes are no longer hidden in the logs.
+
 ## v1.0.3 (10 December 2026)
 
 Subscribing from Flockdeck 1.0. See the

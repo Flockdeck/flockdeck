@@ -1,8 +1,8 @@
 import { changedLines } from "../src/editor/changed.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { CheckRun } from "../../proto/ts/proto.ts";
-import { branchFiles, checkCounts, status } from "../src/review/model.ts";
+import type { CheckRun, Session } from "../../proto/ts/proto.ts";
+import { branchFiles, checkCounts, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
 
 const run = (patch: Partial<CheckRun> = {}): CheckRun => ({ projectId: "p", commit: "c", name: "a", command: "x", exit: 0, startedAt: "", logFile: "a", ...patch });
 
@@ -27,4 +27,43 @@ test("checks are counted by what became of them", () => {
 
 test("the lines a diff added are the ones marked", () => {
   assert.deepEqual(changedLines("@@ -1,3 +1,4 @@\n a\n-b\n+B\n+c\n d\n"), [2, 3]);
+});
+
+test("a branch diff names files git quoted", () => {
+  // git quotes a path with non-ASCII bytes (core.quotePath) as octal escapes.
+  const diff = 'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\n@@ -1 +1 @@\n-a\n+b\ndiff --git "a/t\\tab" "b/t\\tab"\n@@ -1 +1 @@\n+c\n';
+  assert.deepEqual(branchFiles(diff).map((f) => f.path), ["café.txt", "t\tab"]);
+});
+
+test("a review reads again for its own checkout and the branch it merges into", () => {
+  const root = "C:\\work\\orchard";
+  const tree = { projectId: "p", checkout: "C:\\work\\orchard-wt\\moves" };
+  const own = { projectId: "p", checkout: "" };
+  assert.equal(vcsTouches({ projectId: "p", checkout: "C:/work/orchard-wt/moves/" }, tree, root), true);
+  assert.equal(vcsTouches({ projectId: "p", checkout: "C:\\work\\orchard-wt\\other" }, tree, root), false);
+  // A merge into the project's branch changes what every worktree would merge.
+  assert.equal(vcsTouches({ projectId: "p" }, tree, root), true);
+  assert.equal(vcsTouches({ projectId: "q" }, tree, root), false);
+  assert.equal(vcsTouches({ projectId: "p", checkout: root }, own, root), true);
+
+  const session = (id: string, checkout: string, state: Session["state"]) => ({ id, projectId: "p", checkout, state }) as Session;
+  const wt = "C:\\work\\orchard-wt\\moves";
+  const stopped = stoppedWorking([session("a", wt, "working"), session("b", wt, "idle")], tree, () => root);
+  // A turn that ends in the checkout reads again, once.
+  assert.equal(stopped(session("a", wt, "idle")), true);
+  assert.equal(stopped(session("a", wt, "idle")), false);
+  // Changes while idle or waiting do not.
+  assert.equal(stopped(session("b", wt, "waiting")), false);
+  assert.equal(stopped(session("b", wt, "waiting")), false);
+  assert.equal(stopped(session("b", wt, "working")), false);
+  assert.equal(stopped(session("b", wt, "waiting")), true);
+  // Starting counts as working; a new session first seen idle does not.
+  assert.equal(stopped(session("c", wt, "starting")), false);
+  assert.equal(stopped(session("c", wt, "exited")), true);
+  assert.equal(stopped(session("d", wt, "idle")), false);
+  // Another checkout's session does not.
+  assert.equal(stopped(session("e", root, "working")), false);
+  assert.equal(stopped(session("e", root, "idle")), false);
+  const inRoot = stoppedWorking([session("f", root, "working")], { projectId: "p", checkout: "" }, () => root);
+  assert.equal(inRoot(session("f", root, "idle")), true);
 });

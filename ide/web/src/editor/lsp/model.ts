@@ -12,6 +12,8 @@ interface FileProblems {
 }
 
 export interface Usages {
+  /** Usages of a name, or the places it is defined when there are several. */
+  kind?: "definitions";
   query: string;
   checkout: string;
   locations: LSPLocation[];
@@ -67,8 +69,8 @@ export class Lsp {
   #buffers: Buffers;
   #mayAsk: () => boolean;
   #delay: number;
-  /** The text the host was last given, by file key. */
-  #sent = new Map<string, { ref: FileRef; text: string }>();
+  /** The text the host was last given, by file key, and when it has it. */
+  #sent = new Map<string, { ref: FileRef; text: string; done: Promise<void> }>();
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #offs: (() => void)[];
 
@@ -147,16 +149,22 @@ export class Lsp {
     clearTimeout(this.#timers.get(key));
     const b = this.#buffers.get(key);
     if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return;
-    if (this.#sent.get(key)?.text === b.text) return;
+    // Sent already, maybe not yet taken: a question asked now must wait for it,
+    // or the host could answer it about the text before.
+    const sent = this.#sent.get(key);
+    if (sent?.text === b.text) return sent.done;
     // A character is at most three bytes, so most files need no counting.
     if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) return;
-    this.#sent.set(key, { ref: b.ref, text: b.text });
-    try {
-      const r = await this.#transport.call("lsp.sync", { ...b.ref, text: b.text });
-      if (r.server.language) this.#server(r.server);
-    } catch {
-      this.#sent.delete(key); // sent again with the next change
-    }
+    const done = this.#transport.call("lsp.sync", { ...b.ref, text: b.text }).then(
+      (r) => {
+        if (r.server.language) this.#server(r.server);
+      },
+      () => {
+        if (this.#sent.get(key)?.done === done) this.#sent.delete(key); // sent again with the next change
+      },
+    );
+    this.#sent.set(key, { ref: b.ref, text: b.text, done });
+    return done;
   }
 
   async #at(ref: FileRef, p: LSPPosition) {
@@ -172,6 +180,18 @@ export class Lsp {
     return this.#transport.call("lsp.definition", await this.#at(ref, p));
   }
 
+  /**
+   * Where a name is defined. One place is returned to go to; several (an
+   * overload, the implementations of an interface method) are listed with the
+   * usages instead, and none is returned.
+   */
+  async definitions(ref: FileRef, p: LSPPosition, query: string): Promise<{ to?: LSPLocation; listed: boolean }> {
+    const r = await this.definition(ref, p);
+    if (r.locations.length <= 1) return { ...(r.locations[0] ? { to: r.locations[0] } : {}), listed: false };
+    this.store.set({ usages: { kind: "definitions", query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated } });
+    return { listed: true };
+  }
+
   async usages(ref: FileRef, p: LSPPosition, query: string): Promise<Usages> {
     const r = await this.#transport.call("lsp.references", await this.#at(ref, p));
     const usages = { query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated };
@@ -182,6 +202,15 @@ export class Lsp {
   async actions(ref: FileRef, from: LSPPosition, to: LSPPosition): Promise<LSPAction[]> {
     await this.flush(fileKey(ref));
     return (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
+  }
+
+  async completion(ref: FileRef, p: LSPPosition) {
+    return this.#transport.call("lsp.completion", await this.#at(ref, p));
+  }
+
+  /** The edits that rename what is at a place, for apply. */
+  async rename(ref: FileRef, p: LSPPosition, newName: string): Promise<LSPAction> {
+    return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
   }
 
   async symbols(projectId: string, checkout: string, query: string) {

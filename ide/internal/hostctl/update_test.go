@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,4 +75,74 @@ func TestDailyHonoursTheOffSwitch(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Error("the daily check is running")
 	}
+}
+
+type fakeLatest struct {
+	mu     sync.Mutex
+	checks int
+	fail   bool
+}
+
+func (f *fakeLatest) CheckLatest(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.checks++
+	if f.fail {
+		return errors.New("the release list could not be reached")
+	}
+	return nil
+}
+
+func (f *fakeLatest) State() update.State {
+	return update.State{Latest: "v1.2.0", Available: true}
+}
+
+func (f *fakeLatest) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.checks
+}
+
+// A check that fails is made again at the next look, not a day later, and the
+// day between checks is read from the wall clock.
+func TestDailyRetriesAndCountsTheDayByTheClock(t *testing.T) {
+	f := &fakeLatest{fail: true}
+	var mu sync.Mutex
+	clock := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	now := func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
+	advance := func(d time.Duration) { mu.Lock(); clock = clock.Add(d); mu.Unlock() }
+	told := make(chan string, 4)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go daily(ctx, f, func() bool { return true }, func(v string) { told <- v }, now, time.Millisecond, time.Millisecond)
+
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for !ok() {
+			if time.Now().After(deadline) {
+				t.Fatal("timed out waiting for", what)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	waitFor("retries after a failed check", func() bool { return f.count() >= 3 })
+	f.mu.Lock()
+	f.fail = false
+	f.mu.Unlock()
+	select {
+	case v := <-told:
+		if v != "v1.2.0" {
+			t.Fatal(v)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a check that worked told nothing")
+	}
+	n := f.count()
+	time.Sleep(20 * time.Millisecond)
+	if f.count() != n {
+		t.Fatalf("checked again within the day: %d then %d", n, f.count())
+	}
+	advance(checkDay)
+	waitFor("the check a day later", func() bool { return f.count() > n })
 }

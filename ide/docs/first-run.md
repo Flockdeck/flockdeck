@@ -91,7 +91,20 @@ It prints the version.
 
 The installer puts both programs in `%LOCALAPPDATA%\Programs\Flockdeck IDE`,
 for you only, and adds Flockdeck to the Start menu, which opens the desktop
-window.
+window. It does not add that folder to your PATH, so a command such as
+`flockdeck serve` or `flockdeck remote` has to be given with its full path:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Flockdeck IDE\flockdeck.exe" version
+```
+
+`install.ps1` (`irm https://flockdeck.ai/install.ps1 | iex`) adds its folder to
+your PATH instead.
+
+To run the installer again, over an installed copy, close the desktop window
+first and quit the host (Settings, Updates, "Stop every session and quit").
+The installer cannot replace a program that is running, and quitting the host
+leaves the window open.
 
 If Windows shows "Windows protected your PC" when you open the installer or
 one of the programs, click More info, then Run anyway.
@@ -167,7 +180,11 @@ changes each time the host starts, and so does the token.
 
 The desktop window, `flockdeck-app` (Flockdeck in the Start menu after the
 installer), starts the host if none is running and shows the page itself, so
-no address is printed. Closing the window leaves the host running.
+no address is printed. It, and `flockdeck` with no command, open the page only
+once the host at the address in `host.json` proves it holds the token (see
+channel.md, "Local host check"). Closing the window leaves the host running. While the
+window is open, it starts the host again when the host has not answered for
+10 seconds, after a crash for example, unless the host was quit (see Stop).
 
 The part after `#` is the access token. Treat it like a password: anyone on
 this computer who has it can use your sessions and terminals. The browser does
@@ -196,7 +213,10 @@ missing. It still runs; Go files get no language server.
    (a new branch in its own folder) is selected first and needs a branch name;
    Start session stays grey and says "Name the branch" until you type one. To
    work in the project folder itself, pick the button named after the project
-   and "(shared)", then Start session. The form shows the exact `claude` command it
+   and "(shared)", then Start session. Model, Permission mode and Effort are
+   passed to Claude as they are; leave them on Claude's own default and "Your
+   setting" to use your Claude settings. Effort needs Claude Code 2.1.341 or
+   later. The form shows the exact `claude` command it
    will run. The session opens in a tab with Claude's terminal, and its state
    ("working", "waiting", "finished") shows on the tab.
 
@@ -233,7 +253,8 @@ missing. It still runs; Go files get no language server.
 
 7. Usage. Click Usage at the top right. It lists each session's context,
    cost, CPU and memory, and has one switch, "Read limits from the status line". Limits show for Pro and Max sign-ins, cost only with
-   an API key, and only for sessions started after you turn it on.
+   an API key, and only for sessions started after you turn it on. With it on,
+   the session header also shows the model each session runs on now.
 
 8. Settings. Settings is the upper of the two icons at the bottom left; the
    lower one is the terminal. Sections: Appearance, keys,
@@ -297,13 +318,21 @@ how many sessions are running; their current turns are lost and the
 conversations can be resumed. The host exits and the page shows a "Lost connection to
 <computer>" box: Flockdeck was quit and its sessions were stopped, and to use it
 again, run `flockdeck serve` and open the address it prints. A new host has a
-new token, so the tab then asks for that address.
+new token, so the tab then asks for that address. In the desktop window the box
+says instead to close the window and open Flockdeck again, which starts the
+host.
+
+Ctrl+C in the window where `flockdeck serve` runs also quits the host, and so
+does stopping its service. An open desktop window does not start a host that
+was quit. Starting Flockdeck again from the window's shortcut or with
+`flockdeck` does.
 
 ## Reset
 
 Everything the IDE keeps is in one folder: `%APPDATA%\flockdeck-ide` on
-Windows. It holds open projects, sessions, settings, the audit log, logs and
-device keys. To start again from the first screen, stop the host, then:
+Windows. It holds open projects, sessions, settings, the audit log, logs,
+device keys and the images attached to sessions, one folder per project.
+Images are deleted 30 days after they were attached, when the host starts. To start again from the first screen, stop the host, then:
 
 ```powershell
 Remove-Item -Recurse -Force "$env:APPDATA\flockdeck-ide"

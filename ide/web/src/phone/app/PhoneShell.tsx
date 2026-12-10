@@ -30,13 +30,16 @@ import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import { baseOf } from "../../files/ops.ts";
+import { answerAsks, onPushTap, takePushTap, tapTarget } from "./pushTap.ts";
 
 interface PhoneProps {
   /** Leaves the companion for the desktop client. */
   onFullIde: () => void;
+  /** The page was opened by a tap on a push notification. */
+  fromPush?: boolean;
 }
 
-export function PhoneShell({ onFullIde }: PhoneProps) {
+export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   const app = useApp();
   const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppState();
   const nav = useMemo(createNav, []);
@@ -63,12 +66,27 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
     if (open && toast?.sessionId === open.id) app.store.set({ toast: undefined });
   }, [toast, open?.id]);
 
+  // What is on screen here, not the desk's tabs, decides what is notified.
+  const shownId = useRef<string | undefined>(undefined);
+  shownId.current = open?.id;
   useEffect(() => {
     app.onNotificationClick = openSession;
+    app.showing = () => (shownId.current ? [shownId.current] : []);
     return () => {
       app.onNotificationClick = undefined;
+      app.showing = undefined;
     };
   }, []);
+  // A push notification tapped: acted on once the sessions are known.
+  const [tapped, setTapped] = useState(!!fromPush);
+  useEffect(() => onPushTap(() => setTapped(true)), []);
+  useEffect(() => {
+    if (!tapped || !sessions) return;
+    setTapped(false);
+    const id = tapTarget(sessions);
+    if (id) openSession(id);
+    else nav.set({ tab: "sessions", screen: undefined });
+  }, [tapped, sessions]);
   const cards = screen?.kind === "session" && screen.cards === true;
   const setCards = (on: boolean) => open && nav.set({ screen: { kind: "session", sessionId: open.id, cards: on } });
   const asked = open ? openCount(requests, open.id) : 0;
@@ -169,7 +187,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
         {!screen && <Logo />}
         {screen && (
           <button type="button" class="phone-back" onClick={() => p.nav.set({ screen: undefined })}>
-            ‹ Back
+            <span aria-hidden="true">‹</span> Back
           </button>
         )}
         <h1>{p.title}</h1>
@@ -190,6 +208,13 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
 export function Adaptive(p: { desk: () => ComponentChildren }) {
   const { width } = useAppState();
   const [full, setFull] = useState(false);
+  // The mark of a page opened by a tap leaves the address whichever client
+  // is shown; only the phone acts on it.
+  const [fromPush] = useState(() => !!globalThis.location && takePushTap(location, (url) => history.replaceState(null, "", url)));
   // Chosen once on a narrow screen, the desktop client stays.
-  return width === "phone" && !full ? <PhoneShell onFullIde={() => setFull(true)} /> : <>{p.desk()}</>;
+  const phone = width === "phone" && !full;
+  const isPhone = useRef(phone);
+  isPhone.current = phone;
+  useEffect(() => answerAsks(() => isPhone.current), []);
+  return phone ? <PhoneShell onFullIde={() => setFull(true)} fromPush={fromPush} /> : <>{p.desk()}</>;
 }
