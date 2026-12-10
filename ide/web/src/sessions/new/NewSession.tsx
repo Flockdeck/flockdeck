@@ -5,7 +5,7 @@ import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorT
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, checkoutName, imageTypes, models, setupURL, termSize } from "../model.ts";
+import { branchError, checkoutName, efforts, imageTypes, models, setupURL, termSize } from "../model.ts";
 
 const modes = [
   { value: "", label: "Your setting" },
@@ -26,6 +26,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [roleId, setRole] = useState("");
   const [roles, setRoles] = useState<AgentRole[]>([]);
   const [mode, setMode] = useState("");
+  const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState<{ name: string; path: string }[]>([]);
   const [imageProblem, setImageProblem] = useState<string>();
@@ -72,6 +73,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
     model: model || undefined,
     roleId: roleId || undefined,
     permissionMode: mode || undefined,
+    effort: effort || undefined,
     newBranch: worktree ? branch : undefined,
     images: images.length ? images.map((i) => i.path) : undefined,
     ...termSize,
@@ -91,7 +93,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, worktree, branch, images, conn.status]);
+  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.whyReadOnly ?? bad;
@@ -187,6 +189,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       </div>
       <Select label="Model" value={model} options={models} onInput={setModel} />
       <Select label="Permission mode" value={mode} options={modes} onInput={setMode} />
+      <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
       <TextArea label="First message" value={prompt} onInput={setPrompt} />
       <div class="actions">
         <Button small onClick={() => picker.current?.click()}>

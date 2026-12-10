@@ -6,7 +6,8 @@ import { Controller, keepRequests, memoryStorage, settledKept } from "../src/app
 import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { attachToSession, whyNoAttach } from "../src/sessions/actions.ts";
+import { attachToSession, resume, whyNoAttach } from "../src/sessions/actions.ts";
+import { efforts } from "../src/sessions/model.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -165,4 +166,27 @@ test("a session just started is listed at once, even if the list cannot be read 
   assert.equal(app.state.sessions?.length, 1);
   assert.equal(app.state.sessions?.[0]?.name, "New");
   app.dispose();
+});
+
+test("Fork asks the host for a new session on a copy and opens it", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier.push({ conversationId: "c-old", title: "Retry button", updatedAt: "2026-12-01T10:00:00Z" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.store.set({ projectId: p.id });
+  await resume(app, p.id, "c-old", true);
+  const call = host.calls.find((c) => c.method === "sessions.resume");
+  assert.equal(call?.params.fork, true);
+  const opened = app.activeTab();
+  const s = app.state.sessions?.find((x) => opened?.kind === "session" && x.id === opened.sessionId);
+  assert.equal(s?.name, "Fork of Retry button");
+  // Resume says nothing of a fork.
+  await resume(app, p.id, "c-old");
+  assert.equal(host.calls.filter((c) => c.method === "sessions.resume").at(-1)?.params.fork, undefined);
+  app.dispose();
+});
+
+test("the effort levels offered are the ones claude takes", () => {
+  assert.deepEqual(efforts.map((e) => e.value), ["", "low", "medium", "high", "xhigh", "max"]);
 });

@@ -846,3 +846,70 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 		t.Errorf("the project's folder went: %v", err)
 	}
 }
+
+// The effort a session starts with is passed to claude, shown in the preview
+// and kept for a restart. A value claude does not know is refused.
+func TestEffortIsPassedAndKeptForARestart(t *testing.T) {
+	f := newFixture(t)
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Effort: "high"}
+	// An older claude may not have --effort.
+	if _, err := f.Start(context.Background(), p); err == nil || !strings.Contains(err.Error(), "2.1.341") {
+		t.Fatalf("started with --effort on 2.1.337: %v", err)
+	}
+	f.version.version = "2.1.341 (Claude Code)"
+	preview, err := f.Preview(p)
+	if err != nil || !strings.Contains(preview.Command, "--effort high") {
+		t.Fatalf("%+v %v", preview, err)
+	}
+	s := f.start(t, p)
+	if s.Effort != "high" {
+		t.Errorf("the session does not say its effort: %+v", s)
+	}
+	if _, err := f.Restart(context.Background(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i, started := range f.terms.started {
+		argv := started.spec.Argv
+		if j := slices.Index(argv, "--effort"); j < 0 || argv[j+1] != "high" {
+			t.Errorf("launch %d: %v", i, argv)
+		}
+	}
+	p.Effort = "extreme"
+	if _, err := f.Start(context.Background(), p); err == nil {
+		t.Error("started with an effort claude does not have")
+	}
+}
+
+// A fork is a new session on a copy of the conversation, which may be open
+// in another session; the copy takes the new session's id.
+func TestAForkIsANewSessionOnACopy(t *testing.T) {
+	f := newFixture(t)
+	f.version.version = "2.1.341 (Claude Code)"
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "aaaa.jsonl"), []byte(`{"type":"user","message":{"content":"Add a retry button"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	open, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fork, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa", Fork: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fork.ID == open.ID || fork.ConversationID != fork.ID || fork.Name != "Fork of Add a retry button" || len(f.List()) != 2 {
+		t.Fatalf("%+v", fork)
+	}
+	argv := f.terms.started[1].spec.Argv
+	want := []string{"--resume", "aaaa", "--fork-session", "--session-id", fork.ID}
+	if i := slices.Index(argv, "--resume"); i < 0 || !slices.Equal(argv[i:i+5], want) {
+		t.Errorf("forked with %v", argv)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "none", Fork: true}); err == nil {
+		t.Error("forked what is not stored")
+	}
+}

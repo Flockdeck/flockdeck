@@ -190,11 +190,11 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     );
   }, [projectId, conn.status]);
 
-  const resume = async (conversationId: string) => {
+  const resume = async (conversationId: string, fork = false) => {
     setBusy(conversationId);
     setError(undefined);
     try {
-      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, ...termSize });
+      const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, fork: fork || undefined, ...termSize });
       app.keepSession(s);
       await app.loadSessions();
       p.onStarted(s.id);
@@ -219,13 +219,22 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
           <span>
             {c.title}, {day(new Date(c.updatedAt))}
           </span>
-          <Button
-            busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
-            disabledReason={app.readOnly || (busy && busy !== c.conversationId) ? "Not available now" : undefined}
-            onClick={() => void resume(c.conversationId)}
-          >
-            Resume
-          </Button>
+          <span class="phone-earlier-actions">
+            <Button
+              busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
+              disabledReason={app.readOnly || (busy && busy !== c.conversationId) ? "Not available now" : undefined}
+              onClick={() => void resume(c.conversationId)}
+            >
+              Resume
+            </Button>
+            <Button
+              variant="link"
+              disabledReason={app.readOnly || busy ? "Not available now" : undefined}
+              onClick={() => void resume(c.conversationId, true)}
+            >
+              Fork
+            </Button>
+          </span>
         </div>
       ))}
     </>

@@ -127,6 +127,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
     ["Process", usage ? processLine(usage) : "not running"],
     ["Session id", s.id],
     ["Model and mode", modelLine(s.model, reported?.sessions.find((x) => x.id === sessionId)?.model, s.permissionMode)],
+    ["Effort", s.effort ? `${s.effort} (set at start)` : "your setting"],
     ["Started", `by ${s.startedBy}`],
     ["Folder", s.checkout],
   ];

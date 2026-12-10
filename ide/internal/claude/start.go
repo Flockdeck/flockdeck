@@ -30,6 +30,14 @@ var minVersion = [3]int{2, 1, 269}
 
 var permissionModes = []string{"default", "manual", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions"}
 
+// efforts are the values of --effort. Claude only warns about another one.
+var efforts = []string{"low", "medium", "high", "xhigh", "max"}
+
+// optionsVersion is the Claude Code --effort and a fork (--resume with
+// --fork-session and --session-id) were checked with. An older one may not
+// have them, so they are refused before it is run.
+var optionsVersion = [3]int{2, 1, 341}
+
 // hookEvents are what the settings subscribe to.
 var hookEvents = []string{
 	"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "Notification",
@@ -122,8 +130,10 @@ type launch struct {
 	id      string
 	project string
 	resume  string // conversation to resume, or empty for a new one
+	fork    bool   // resume a copy, whose id is id
 	model   string
 	mode    string
+	effort  string
 	prompt  string
 	images  []string
 	role    string
@@ -147,9 +157,13 @@ func (m *Manager) args(l launch) []string {
 			args = append(args, "--add-dir", dir)
 		}
 	}
-	if l.resume != "" {
+	switch {
+	case l.resume != "" && l.fork:
+		// The copy takes the session's id, so the host knows it from the start.
+		args = append(args, "--resume", l.resume, "--fork-session", "--session-id", l.id)
+	case l.resume != "":
 		args = append(args, "--resume", l.resume)
-	} else {
+	default:
 		args = append(args, "--session-id", l.id)
 	}
 	args = append(args, "--settings", m.settingsPath(l.id))
@@ -158,6 +172,9 @@ func (m *Manager) args(l launch) []string {
 	}
 	if l.mode != "" {
 		args = append(args, "--permission-mode", l.mode)
+	}
+	if l.effort != "" {
+		args = append(args, "--effort", l.effort)
 	}
 	if role, ok := m.role(l.role); ok {
 		if role.Briefing != "" {
@@ -182,6 +199,9 @@ func (m *Manager) check(p proto.SessionStartParams) error {
 	}
 	if p.PermissionMode != "" && !slices.Contains(permissionModes, p.PermissionMode) {
 		return api.Errorf(proto.CodeInvalid, "that is not a permission mode")
+	}
+	if p.Effort != "" && !slices.Contains(efforts, p.Effort) {
+		return api.Errorf(proto.CodeInvalid, "that is not an effort level")
 	}
 	if len(p.Prompt) > maxPrompt {
 		return api.Errorf(proto.CodeInvalid, "the prompt is over %d KB", maxPrompt>>10)
@@ -217,7 +237,7 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 		return proto.SessionPreview{}, err
 	}
 	words := []string{"claude"}
-	for _, a := range m.args(launch{id: "<new>", project: p.ProjectID, role: p.RoleID, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
+	for _, a := range m.args(launch{id: "<new>", project: p.ProjectID, role: p.RoleID, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}) {
 		if m.goos == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
 			words = append(words, a) // quoting would double every backslash
 			continue
@@ -369,6 +389,19 @@ func (m *Manager) CheckModel(model string) error {
 // run starts claude for s in a terminal. The caller holds m.mu, so that no
 // hook of the new process is read before s says which launch it is.
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
+	if l.effort != "" || l.fork {
+		m.version.Lock()
+		ok := atLeast(m.version.version, optionsVersion)
+		m.version.Unlock()
+		if !ok {
+			what := "An effort level"
+			if l.fork {
+				what = "Forking a conversation"
+			}
+			return api.Errorf(proto.CodeClaude, "%s needs Claude Code %d.%d.%d or later. Update it with `claude update`.",
+				what, optionsVersion[0], optionsVersion[1], optionsVersion[2])
+		}
+	}
 	cards := m.offersCards()
 	role, _ := m.role(s.RoleID)
 	l.role, l.project = s.RoleID, s.ProjectID
@@ -446,7 +479,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	id := newID()
 	s := &session{Session: proto.Session{
 		ID: id, ConversationID: id, ProjectID: p.ProjectID, Checkout: dir,
-		Model: p.Model, PermissionMode: p.PermissionMode, StartedBy: "user", FilesTouched: []string{},
+		Model: p.Model, PermissionMode: p.PermissionMode, Effort: p.Effort, StartedBy: "user", FilesTouched: []string{},
 		RoleID: p.RoleID, ParentID: parentID,
 	}}
 	if parentID != "" {
@@ -463,7 +496,7 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	err = m.run(s, exe, launch{id: id, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}, p.Cols, p.Rows)
+	err = m.run(s, exe, launch{id: id, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}, p.Cols, p.Rows)
 	if err != nil {
 		m.removeSettings(id)
 		if p.NewBranch != "" {
@@ -499,7 +532,7 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	defer func() { s.busy = false }()
-	l := launch{id: s.ID, model: s.Model, mode: s.PermissionMode}
+	l := launch{id: s.ID, model: s.Model, mode: s.PermissionMode, effort: s.Effort}
 	switch {
 	case transcriptPath(s.Checkout, s.ConversationID) != "":
 		l.resume = s.ConversationID
@@ -521,6 +554,38 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 	return s.view(), nil
 }
 
+// fork starts a session on a copy of an earlier conversation. The copy's id is
+// the session's, so a restart resumes the copy and not the original.
+func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.Session, error) {
+	var none proto.Session
+	found, err := m.conversation(p.ProjectID, p.ConversationID)
+	if err != nil {
+		return none, err
+	}
+	exe, err := m.program(ctx)
+	if err != nil {
+		return none, err
+	}
+	id := newID()
+	s := &session{named: true, Session: proto.Session{
+		ID: id, ConversationID: id, ProjectID: p.ProjectID,
+		Checkout: found.checkout, Name: shorten("Fork of " + found.title), StartedBy: "user", FilesTouched: []string{},
+	}}
+	if found.title == "" {
+		s.Name = "Fork"
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true}, p.Cols, p.Rows); err != nil {
+		m.removeSettings(id)
+		return none, err
+	}
+	m.sessions = append(m.sessions, s)
+	m.save()
+	m.changed(s)
+	return s.view(), nil
+}
+
 // Restart ends a session's process and starts it again.
 func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error) {
 	s, old, err := m.claim(id)
@@ -532,11 +597,14 @@ func (m *Manager) Restart(ctx context.Context, id string) (proto.Session, error)
 }
 
 // Resume opens an earlier conversation. One that already has a running session
-// returns that session.
+// returns that session. With Fork it starts a new session on a copy instead.
 func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (proto.Session, error) {
 	var none proto.Session
 	if !validID(p.ConversationID) {
 		return none, api.Errorf(proto.CodeInvalid, "that is not a conversation")
+	}
+	if p.Fork {
+		return m.fork(ctx, p)
 	}
 	m.mu.Lock()
 	var have *session

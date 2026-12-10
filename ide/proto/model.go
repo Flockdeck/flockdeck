@@ -60,6 +60,7 @@ type Session struct {
 	RoleID         string       `json:"roleId,omitempty"`
 	Model          string       `json:"model,omitempty"`
 	PermissionMode string       `json:"permissionMode,omitempty"`
+	Effort         string       `json:"effort,omitempty"` // --effort it was started with
 	ParentID       string       `json:"parentId,omitempty"`
 	State          SessionState `json:"state"`
 	WaitingFor     WaitKind     `json:"waitingFor,omitempty"`
