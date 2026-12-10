@@ -11,6 +11,7 @@ import { EditorArea } from "../src/app/Shell.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
 import { UsageButton } from "../src/usage/Usage.tsx";
+import { Tab as TabControl } from "../src/controls/index.ts";
 import type { Tab } from "../src/app/layout.ts";
 import { DiffTab } from "../src/changes/Changes.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
@@ -290,4 +291,32 @@ test("the usage popover says it is open, keeps Esc after its switch saves, and l
   });
   assert.equal(pop(), null);
   assert.ok(document.activeElement === outside, "the focus stays where the click put it");
+});
+
+test("the arrow keys, Home and End move the focus along a tab strip", { timeout: 20000 }, async (t) => {
+  const closed: string[] = [];
+  const strip = h(
+    "div",
+    { role: "tablist" },
+    ["a", "b", "c"].map((name, i) => h(TabControl, { key: name, title: name, selected: i === 0, onClose: () => closed.push(name) })),
+  );
+  const view = await mount(strip);
+  t.after(() => view.unmount());
+  const tabs = [...view.root.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const at = () => tabs.indexOf(document.activeElement as HTMLElement);
+  const press = (key: string) => settled(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  tabs[0]!.focus();
+  await press("ArrowRight");
+  assert.equal(at(), 1);
+  await press("End");
+  assert.equal(at(), 2);
+  await press("ArrowRight");
+  assert.equal(at(), 0, "Right wraps to the first");
+  await press("ArrowLeft");
+  assert.equal(at(), 2, "Left wraps to the last");
+  await press("Home");
+  assert.equal(at(), 0);
+  // Delete still closes the focused tab.
+  await press("Delete");
+  assert.deepEqual(closed, ["a"]);
 });
