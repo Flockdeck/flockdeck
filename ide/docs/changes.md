@@ -6,9 +6,7 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## Unreleased
-
-Fixes from the December audit, not yet in a release.
+## v1.0.4 (10 December 2026)
 
 Removed, now that Flockdeck no longer keeps older versions working:
 
@@ -137,10 +135,6 @@ Window, host and remote access:
 - When another program holds `host.log` so that it cannot be moved aside, the
   host keeps the older logs, writes on in the same file and tries again a
   minute later.
-- On macOS, `install.sh` says when the old Flockdeck.app is still in
-  `~/Applications`. It can be deleted once it is not running.
-- `install.ps1` no longer runs the old application's updater when one was left
-  in the folder.
 - A paired browser no longer keeps every ended remote connection in memory.
 
 Terminals:
