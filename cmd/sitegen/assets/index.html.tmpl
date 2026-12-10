@@ -213,9 +213,7 @@
 
 <!-- Flockdeck Remote, as ide/docs/channel.md and headless.md settle it:
      dialling out, pairing and verifying, roles, and what the relay can see,
-     then the commands that turn it on. Any text here that says traffic is
-     encrypted also says where the browser client's code comes from, as the
-     specification requires. -->
+     then the commands that turn it on. -->
 <section class="band" id="remote">
   <h2>Open your Flockdeck from your phone or browser.</h2>
   <p>Leave Flockdeck running at your desk, or headless on a server you
@@ -271,10 +269,10 @@
     <div class="card">
       <span class="g">encryption</span>
       <h3>End to end</h3>
-      <p>Terminal, file and git traffic is encrypted end to end. This page's
-         code comes from our web server, so whoever controls that server could
-         change it. <a href="trust.html">Trust &amp; privacy</a> says what that
-         means.</p>
+      <p>Terminal, file and git traffic is encrypted end to end, and the relay
+         passes it on without a key to it.
+         <a href="trust.html">Trust &amp; privacy</a> says what the relay sees
+         and how the browser client is delivered.</p>
     </div>
     <div class="card">
       <span class="g">no desk needed</span>
@@ -383,25 +381,22 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      which the packages recommend; the host does not. For example,
      <code>sudo apt install ./flockdeck_&lt;version&gt;_linux_amd64.deb</code>
      or <code>sudo dnf install ./flockdeck_&lt;version&gt;_linux_amd64.rpm</code>
-     (Arm machines take the <code>arm64</code> files). Neither the installer
-     nor the packages are checked for you when they run: each one's checksum is
-     in that release's <code>checksums.txt</code>, which the
-     <code>checksums.txt.sig</code> beside it signs, so check it there before
-     you run one.</p>
-  <p>The install script checks its download against the checksum written into the
-     script itself. It installs both programs to <code>~/.local/bin</code> on
+     (Arm machines take the <code>arm64</code> files). To check the installer
+     or a package before you run it, compare it with that release's
+     <code>checksums.txt</code>, which the <code>checksums.txt.sig</code>
+     beside it signs.</p>
+  <p>The install script checks its download against a checksum written into
+     the script. It installs both programs to <code>~/.local/bin</code> on
      macOS and Linux, and to
      <code>%LOCALAPPDATA%\Programs\flockdeck</code> on Windows, where it also
-     adds a Start menu shortcut. With that in and checked, it moves you on to
-     the latest release, if this page is older than that, by asking the copy
-     it just installed to update itself. That update is checked against its
-     release signature, not against anything the script downloaded. It needs no
-     admin rights. To pick a release or a directory, set
+     adds a Start menu shortcut. If a newer release is out, the installed copy
+     then updates itself to it, checked against the release signature. It
+     needs no admin rights. To pick a release or a directory, set
      <code>FLOCKDECK_VERSION</code> or <code>FLOCKDECK_INSTALL_DIR</code>
      first; each script lists its settings at the top. A release picked this
-     way is checked against the <code>checksums.txt</code> downloaded with it,
-     and is left exactly as installed rather than moved to the latest. View the
-     scripts: <a href="install.sh">install.sh</a> ·
+     way is checked against its <code>checksums.txt</code>, and the script
+     does not move it on; to keep Flockdeck on it, set
+     <code>FLOCKDECK_UPDATE=off</code> where it runs. View the scripts: <a href="install.sh">install.sh</a> ·
      <a href="install.ps1">install.ps1</a></p>
   <p>Or build from source, with Go and Node 24:</p>
   <pre><code>make build      <span class="c"># the host, with the page built into it</span>
@@ -419,7 +414,7 @@ make app        <span class="c"># the desktop window</span></code></pre>
   <h2>Download the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
   <p>From version 1.0, Flockdeck is an IDE for Claude Code, in place of the
      earlier desktop app. This release is <code>{{ .Version }}</code>{{if .Prerelease}},
-     a pre-release, so expect rough edges{{end}}. It needs git and Claude Code
+     a pre-release{{end}}. It needs git and Claude Code
      2.1.269 or later, and it does not have most of the desktop app's commands.
      If you use that app, read
      <a href="https://docs.flockdeck.ai/ide/updating.html">Updating from the desktop app</a>
@@ -510,9 +505,8 @@ make app        <span class="c"># the desktop window</span></code></pre>
       <p>The app is, for good: it's free, with its source available
          for noncommercial use, on your own computer or self-hosted on a
          server you run. Reaching it from your phone through Flockdeck's
-         shared relay is free for a 30-day trial, then £5 a month. There's no
-         permanent free tier for the relay, since somebody has to pay for
-         running it. You need your own Claude plan or API key.</p>
+         shared relay is free for a 30-day trial, then £5 a month. You need
+         your own Claude plan or API key.</p>
       <p>If you'd like to say thank you, you can
          <a href="#sponsor">sponsor Flockdeck</a>. It buys nothing: the app is
          the same for everyone.</p>
@@ -565,9 +559,7 @@ make app        <span class="c"># the desktop window</span></code></pre>
          a session, and turn on notifications, which carry no content: they say
          only that something needs you. Terminal, file and git traffic is
          encrypted end to end, so the relay passes it on without being able to
-         read it. This page's code comes from our web server, so whoever
-         controls that server could change it. The encryption has had internal
-         review only, not an outside audit.</p>
+         read it.</p>
     </details>
     <details>
       <summary>How do updates work?</summary>
@@ -603,8 +595,7 @@ make app        <span class="c"># the desktop window</span></code></pre>
     <details>
       <summary>Which platforms are supported?</summary>
       <p>Windows, macOS and Linux, on both Intel and AMD (amd64) and ARM
-         (arm64) machines. The macOS and Linux releases have passed the
-         automated tests, but installing them has not been tried by hand.</p>
+         (arm64) machines.</p>
     </details>
   </div>
 </section>

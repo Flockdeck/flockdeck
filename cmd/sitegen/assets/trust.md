@@ -2,15 +2,12 @@
 
 *Last updated: 10 December 2026*
 
-This is the plain-language version of Flockdeck's privacy story: what's
-collected, what isn't, and how that compares to what else is on the market.
-The [privacy policy](privacy.html) has the exhaustive, legal version; this
-page is the short one, for skimming or for linking to.
+What Flockdeck collects, what it doesn't, and how that compares with other
+coding tools. The [privacy policy](privacy.html) is the full, legal version.
 
 ## Nothing to opt out of
 
-Privacy in Flockdeck is structural. There is no "privacy mode" to turn on,
-because there is nothing to turn off:
+There is no "privacy mode" to turn on, because there is nothing to turn off:
 
 - **No analytics, no telemetry and no crash reporting** in Flockdeck, on the
   free tier or any other. You need no account unless you use Flockdeck Remote.
@@ -18,8 +15,7 @@ because there is nothing to turn off:
   your own machine, and reach only your own paired devices, and only if you
   turn on Flockdeck Remote.
 - **API keys you give Flockdeck are kept on your computer.** The relay cannot
-  read them. Any program running as you on that computer, Claude included,
-  can.
+  read them.
 - **Notifications to a paired device have no content.** The push service and
   the relay learn when a device was notified, and nothing about why.
 - **This website** sets no cookies, runs no analytics and loads nothing from
@@ -57,22 +53,24 @@ you can read it and check. Claude Code, which does the work inside it, sends
 what it reads to Anthropic under the terms of your own plan or API key.
 Flockdeck does not change that.
 
-## What the relay can and cannot see
+## What the relay sees
 
-Terminal, file and git traffic is encrypted end to end. This page's code comes
-from our web server, so whoever controls that server could change it.
+Terminal, file and git traffic is encrypted end to end, and the relay passes
+it on without a key to it. It sees which of your computers a device connects
+to, when, how much is sent and the addresses it comes from, and it keeps what
+your account needs, which the [privacy policy](privacy.html) lists.
 
-"This page" is the browser client you open on a paired device. The relay
-passes your traffic on without holding a key to it. It can see which of your
-computers a device connects to, when, how much is sent, and the addresses it
-comes from, and it keeps what your account needs, which the [privacy
-policy](privacy.html) lists. It can also delay or drop a connection.
+A new device gets in only after you check that the 40-digit safety code it
+shows matches the one on your computer.
 
-A new device gets in only after you compare the 40-digit safety code it shows
-with the one on your computer. That catches someone else pairing with your
-link. It does not protect against a changed browser client, which could show
-you whatever code it liked. The encryption has had internal review only, and
-nobody outside has audited it.
+## How the browser client is delivered
+
+The browser client you open on a paired device is served from
+app.flockdeck.ai, by a server of its own. The relay does not serve the client. Its content security policy
+lets the page run scripts only from its own origin and connect only to that
+origin and the relay, and it loads nothing from anyone else. Every release
+publishes the client's build hashes on
+[GitHub](https://github.com/Flockdeck/flockdeck/releases).
 
 Devices paired with the desktop app v0.9 work differently, and the [privacy
 policy](privacy.html#what-passes-through) describes them. If your

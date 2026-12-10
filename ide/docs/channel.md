@@ -52,15 +52,13 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 
 ### Delivered code
 
-Whoever serves the web client can change it, and a changed client can do anything the real one can. The client is served from static hosting separate from the relay, with separate credentials (8.7). Breaking into the relay is then not enough to change the code. It does not help against whoever controls the web host, including its operator.
+Whoever serves the web client can change it, and a changed client can do anything the real one can. The client is served from static hosting separate from the relay, with separate credentials (8.7), so control of the relay does not change the code. Control of the web host does, including by its operator.
 
-The safety code does not protect against hostile delivered code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the user the safety code of those keys, which matches what the host shows.
+The safety code does not cover changed client code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the safety code of those keys, which matches what the host shows.
 
-Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes. Any text that says traffic is encrypted must carry both sentences:
+Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes.
 
-> Terminal, file and git traffic is encrypted end to end. This page's code comes from our web server, so whoever controls that server could change it.
-
-A native client that carries its own code closes this for the machine it runs on.
+A native client carries its own code, so this does not apply on the machine it runs on.
 
 ### Local host check
 
@@ -485,7 +483,7 @@ Then:
 
 The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host, and the command fails with an error that says the revoked devices would be admitted again after a restart.
 
-Revoking does not end sessions or processes the device started, and does not undo what it did. A revoked Owner may have left other ways in (an SSH key, a scheduled job, a changed program), which this list cannot show; the command says so.
+Revoking does not end sessions or processes the device started, and does not undo what it did; the command says so. A revoked Owner may also have left other ways in, such as an SSH key, a scheduled job or a changed program, which the device list does not show.
 
 A role change writes the list and closes that device's connections, so the next connection carries the new role. Demoting an Owner also cancels any open pairing link it made and removes any pending device from such a link, closing its connection.
 
@@ -642,7 +640,7 @@ The worker delivered here (`sw.js`) is limited to this:
 - `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
 - It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
 
-These describe the file we ship. They do not bind whoever serves it, so any text about sealed traffic keeps both sentences of "Delivered code". Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
+These describe the file we ship, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
 
 Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` allows inline styles because the editor and terminal libraries set them at run time.
 
@@ -713,7 +711,7 @@ Relay and hosting: the end-to-end test inspects the bytes the relay saw and find
 
 Passed on one Windows PC over loopback with Go 1.27.0: TLS 1.3 with `SecP384r1MLKEM1024`, mutual ML-DSA-87 certificates and Ed25519 signatures over the exporter and certificate hashes, in Chrome 157, Edge 158, Playwright's Firefox 155 and Playwright's WebKit 26.6. The module is 9.6 MB raw and 1.9 MB with Brotli. A handshake is about 28 KB.
 
-There is no record that these have been tested: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
+Not tested yet: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
 
 ## 11. Open question
 

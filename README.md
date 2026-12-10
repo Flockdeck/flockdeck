@@ -53,9 +53,8 @@ Linux and macOS.
 ```
 
 It prints one address, such as `http://127.0.0.1:63942/#token=...`. Open the
-whole address in a browser. The part after `#` is an access token: anyone on
-this computer with it can use your sessions and terminals, so do not paste it
-anywhere. The port and token change each time the host starts. `--addr
+whole address in a browser. The part after `#` is an access token to your
+sessions and terminals, so keep it to yourself. The port and token change each time the host starts. `--addr
 127.0.0.1:8080` picks a fixed port; the host only listens on loopback.
 
 The first screen asks for a project. Type the full path of a git folder and

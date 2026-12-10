@@ -399,7 +399,7 @@ func TestInstallSectionOffersEveryFormat(t *testing.T) {
 		"sudo apt install ./flockdeck_<version>_linux_amd64.deb",
 		"sudo dnf install ./flockdeck_<version>_linux_amd64.rpm",
 		"GTK 4 and WebKitGTK",
-		"each one's checksum is in that release's checksums.txt, which the checksums.txt.sig beside it signs",
+		"compare it with that release's checksums.txt, which the checksums.txt.sig beside it signs",
 		"The install scripts above leave no download mark",
 	} {
 		if !strings.Contains(text, want) {

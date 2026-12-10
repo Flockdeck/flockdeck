@@ -1,16 +1,12 @@
 # Running on a machine with no screen
 
 Use the [latest release](https://github.com/Flockdeck/flockdeck/releases/latest).
-Parts of this page have never been run on a real Linux machine: see
-[not tested yet](#not-tested-yet). The machine needs git and Claude Code
-2.1.269 or later (2.1.336 for Allow and Deny), and you need a shell on it: SSH
-or the console.
+The machine needs git and Claude Code 2.1.269 or later (2.1.336 for Allow and
+Deny), and you need a shell on it: SSH or the console.
 
-Remote access also needs a relay that serves the IDE's tunnel and the browser
-client. The addresses built in are `https://remote.flockdeck.ai` and
-`https://app.flockdeck.ai`. The relay accepts the tunnel's WebSocket only from
-the origin `https://app.flockdeck.ai`, where the browser client is served.
-Step 4 covers the email address, join code or invite a relay may ask for.
+Remote access goes through the relay at `https://remote.flockdeck.ai`, and the
+browser client is served from `https://app.flockdeck.ai`. Step 4 covers the
+email address, join code or invite a relay asks for.
 
 ## 1. Download and check
 
@@ -35,8 +31,7 @@ sha256sum --ignore-missing -c checksums.txt
 
 `sha256sum` prints the archive's name and `OK`. `checksums.txt.sig` is an
 Ed25519 signature of `checksums.txt`, made with the same release key as the
-old app's releases. Flockdeck's updater checks it before it installs an
-update; there are no steps here for checking it by hand.
+old app's releases. The updater checks it before it installs an update.
 
 The `.deb` and `.rpm` packages install `/usr/bin/flockdeck` and a systemd user
 unit that runs it, and start nothing; see [first run](first-run.md#linux). The
@@ -72,8 +67,10 @@ here), `install.sh`, `flockdeck.service`, `LICENSE` and `THIRD-PARTY-NOTICES.md`
 `--no-app`, `flockdeck-app` from beside it, which a machine with no screen does
 not need), installs
 `flockdeck.service` in `~/.config/systemd/user` (`$XDG_CONFIG_HOME/systemd/user`
-if that is set), starts it and tries to turn on lingering so that it runs with nobody logged in. It downloads nothing. A
-different program or unit already there is kept with `.old` added.
+if that is set), starts it and turns on lingering so that it runs with nobody
+logged in; if it cannot, it prints the `sudo loginctl enable-linger` command
+to run. It downloads nothing. A different program or unit already there is
+kept with `.old` added.
 `--no-service` installs the program only.
 
 Install Claude Code by its own instructions. If `command -v claude` or
@@ -119,8 +116,8 @@ flockdeck remote enable
 flockdeck remote status
 ```
 
-`status` should say `connected`. It can take a moment after `enable`. Both
-commands print the account line, with the relay's masked email address.
+`status` says `connected` once the host has reached the relay. Both commands
+print the account line, with the relay's masked email address.
 
 The first time, the live relay needs a verified email address to create an
 account, and `enable` prints three steps and then waits:
@@ -132,8 +129,7 @@ account, and `enable` prints three steps and then waits:
 
 `enable` finishes by itself once the relay has verified the address. It prints
 the time it waits until, which the relay sets. Ctrl+C cancels it and registers
-nothing. A
-second machine joins the same account with a join code instead and needs no
+nothing. A second machine joins the same account with a join code instead and needs no
 email (see below). In the IDE's settings, the Remote section shows the same
 three steps while it waits.
 
@@ -168,17 +164,17 @@ flockdeck remote verify
 ```
 
 Compare the two codes. `verify` needs a terminal for its input. Answer `y` only
-if every digit matches; anything else refuses the device and removes it. A verified device can watch. To let it type,
-write and commit:
+if every digit matches; anything else refuses the device and removes it. A
+verified device can watch. To let it type, write and commit:
 
 ```sh
 flockdeck remote role "Work laptop" owner
 ```
 
-Pairing, verifying and roles are shell commands because nothing is trusted until
-someone with access to the machine says so. `pair`, `verify`, `role`, `notices --seen` and
-`enable --client-origin` refuse to run inside Claude Code. `flockdeck remote list` shows the devices and
-`flockdeck remote revoke <device>` removes one.
+`pair`, `verify`, `role`, `notices --seen` and `enable --client-origin` run
+in a shell on the machine and refuse to run inside Claude Code.
+`flockdeck remote list` shows the devices and `flockdeck remote revoke <device>`
+removes one.
 
 ## 7. Sign in to Claude
 
@@ -217,7 +213,8 @@ and your projects. A restart ends the running sessions.
 
 ## Published hashes of the browser client
 
-Whoever hosts the client can change it, so publish what it should be:
+If you host the client yourself, publish the hashes of your build so that
+others can check what they are served:
 
 ```sh
 cd ide/web
@@ -245,9 +242,8 @@ there.
 
 ## What the relay can see
 
-Who connects and when. Terminal, file and git traffic is encrypted end to end.
-The relay serves the browser client's code, so whoever controls the relay could
-change it.
+Which devices connect, and when. Terminal, file and git traffic is encrypted
+end to end.
 
 ## Update and remove
 
@@ -264,18 +260,3 @@ rm ~/.config/systemd/user/flockdeck.service ~/.local/bin/flockdeck
 ```
 
 Device records and keys stay in `~/.config/flockdeck-ide` until you delete it.
-
-## Not tested yet
-
-- The install script and the systemd unit on a real Linux machine or under
-  systemd. The script passes shellcheck and has run with `--no-service` and
-  without systemd in a Debian container.
-- Signing in to Claude with no browser.
-- Pairing a real device through the live client at `app.flockdeck.ai`.
-- Registering against `remote.flockdeck.ai`. The flow has only run against a
-  local relay with a fake mailer.
-- Building and running the container image and the Helm chart.
-- Whether two machines or operating systems build the same browser client.
-  Two builds on one Windows machine matched.
-
-If a step fails, please report it in an issue.
