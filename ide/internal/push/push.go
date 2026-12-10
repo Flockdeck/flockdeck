@@ -235,7 +235,7 @@ var errGone = errors.New("the browser's subscription has ended; turn push on aga
 
 func (s *Service) send(ctx context.Context, relay Relay, d trust.PushDevice) error {
 	if !validEndpoint(d.Sub.Endpoint) {
-		return errors.New("not sending to an endpoint that is not a known push service")
+		return errors.New("the device's push address is not a known push service")
 	}
 	gone, err := relay.Push(ctx, d.Sub.Endpoint)
 	if err != nil || !gone {

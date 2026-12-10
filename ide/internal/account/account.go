@@ -144,7 +144,7 @@ func handlers(o Options) methods {
 					return proto.RemoteState{}, api.ErrAtThisComputer
 				}
 			default:
-				return proto.RemoteState{}, api.Errorf(proto.CodeInvalid, "pairing by email is off, link+code or link")
+				return proto.RemoteState{}, api.Errorf(proto.CodeInvalid, "email pairing is off, link+code or link")
 			}
 			if err := o.Tunnel.SetEmailPairing(ctx, p.Mode); err != nil {
 				return proto.RemoteState{}, api.Errorf(proto.CodeUnavailable, "%v", err)

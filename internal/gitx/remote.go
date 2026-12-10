@@ -48,8 +48,8 @@ func Push(dir string) (string, error) {
 	}
 	out, err := runVerbose(dir, args...)
 	if err != nil && strings.Contains(err.Error(), "not be found on any remote") {
-		return "", &gitError{"this push records a submodule's commits that are not on the submodule's own remote yet, " +
-			"so nobody fetching it could get them. Push the submodule first -- from its own folder -- then push here."}
+		return "", &gitError{"this push records submodule commits that are not on the submodule's remote yet. " +
+			"Push the submodule first, from its own folder, then push here."}
 	}
 	// git's own explanation of a rejected push is the part cut from a toast,
 	// leaving "failed to push some refs" and nothing about what to do. The

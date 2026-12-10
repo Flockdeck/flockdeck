@@ -388,7 +388,7 @@ func TestWarningListsWhatRunsAndWhere(t *testing.T) {
 		{Kind: "hook", Name: "pre-commit", Sum: "a", Where: "/r/.git/hooks"},
 	}}, nil)
 	text := v.Warning("commit and push")
-	for _, want := range []string{"git commit and push", "core.sshcommand = ssh -i k (in /r/.git/config)", "hook pre-commit (in /r/.git/hooks)", "has not asked you about them before"} {
+	for _, want := range []string{"git commit and push", "core.sshcommand = ssh -i k (in /r/.git/config)", "hook pre-commit (in /r/.git/hooks)", "you have not accepted them before"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("warning lacks %q:\n%s", want, text)
 		}

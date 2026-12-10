@@ -160,6 +160,6 @@ func awaitVerified(ctx context.Context, relayURL, code string) error {
 }
 
 var (
-	errGone    = errors.New("the relay no longer has this registration. It may have expired, or the confirmation code may have been entered wrongly too many times. Run flockdeck remote enable again")
+	errGone    = errors.New("the relay no longer has this registration. Run flockdeck remote enable again")
 	errExpired = errors.New("the email was not verified in time and the registration has expired. Run flockdeck remote enable again")
 )

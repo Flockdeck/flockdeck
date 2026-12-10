@@ -369,8 +369,8 @@ func PushPinned(dir string, pin RemotePin, expect PushExpect) (string, error) {
 	out, err := runVerbose(dir, args...)
 	if err != nil {
 		if strings.Contains(err.Error(), "not be found on any remote") {
-			return "", &gitError{"this push records a submodule's commits that are not on the submodule's own remote yet, " +
-				"so nobody fetching it could get them. Push the submodule first -- from its own folder -- then push here."}
+			return "", &gitError{"this push records submodule commits that are not on the submodule's remote yet. " +
+				"Push the submodule first, from its own folder, then push here."}
 		}
 		if strings.Contains(err.Error(), "[rejected]") {
 			return "", &gitError{"push rejected: the remote has commits this branch does not. Pull them in, then push again."}
