@@ -219,7 +219,11 @@ func TestPruningDropsOldVersionsThenTheOldestPastTheSizeLimit(t *testing.T) {
 	f.save("c.go", "aaaa", you)
 	f.save("b.go", "bbbb", you)
 	f.save("a.go", "aaaa", you) // the same content as c.go's counts once
+	// Two distinct contents, and the log lines of the three newest versions.
 	f.lim.Bytes = 8
+	for _, rel := range []string{"a.go", "b.go", "c.go"} {
+		f.lim.Bytes += Entry{Dir: dir, Path: rel}.logBytes()
+	}
 	if err := f.Prune(); err != nil {
 		t.Fatal(err)
 	}
@@ -239,6 +243,20 @@ func TestPruningDropsOldVersionsThenTheOldestPastTheSizeLimit(t *testing.T) {
 	}
 	if got := len(f.reopen(t).Folder(dir, "")); got != 3 {
 		t.Errorf("%d files after reopening", got)
+	}
+}
+
+// Every version is a line of the log, so versions that repeat a content
+// still count towards the size limit. A file switched between two contents
+// all day must not grow the log without end.
+func TestVersionsOfRepeatedContentCountTowardsTheLimit(t *testing.T) {
+	f := newFixture(t)
+	f.lim.Bytes = 64 << 10
+	for i := range 3000 {
+		f.save("flip.go", []string{"on", "off"}[i%2], you)
+	}
+	if n := len(f.File(dir, "flip.go")); n > 1000 {
+		t.Errorf("%d versions of two contents are kept under a 64 KB limit", n)
 	}
 }
 
