@@ -9,7 +9,8 @@ import { FakeHost } from "../src/net/fake.ts";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { TreeRow } from "../src/controls/index.ts";
-import { treeKey } from "../src/files/ops.ts";
+import { renamedIn, treeKey } from "../src/files/ops.ts";
+import { tabId } from "../src/app/layout.ts";
 
 const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;
 
@@ -98,4 +99,23 @@ test("a new worktree's branch name is checked against every branch", () => {
   const taken = takenBranches(worktrees, ["main", "release", "moves"]);
   assert.deepEqual(taken.sort(), ["main", "moves", "release"]);
   assert.match(branchError("release", taken) ?? "", /already exists/);
+});
+
+test("a rename keeps the tab where it was, and folders open under their new name", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "src/a.txt": "a", "b.txt": "b", "c.txt": "c" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  app.open({ kind: "file", path: "b.txt", checkout: "" });
+  app.open({ kind: "file", path: "src/a.txt", checkout: "" });
+  app.open({ kind: "file", path: "c.txt", checkout: "" });
+  app.split(tabId({ kind: "file", path: "c.txt", checkout: "" }));
+  const where = () => app.state.layout.groups.map((g) => g.tabs.map((t) => ("path" in t ? t.path : "")));
+  const before = where();
+  app.pathMoved("", "src", "lib");
+  assert.deepEqual(where(), before.map((g) => g.map((p) => p.replace(/^src\//, "lib/"))));
+
+  const open = renamedIn(new Set(["", "src", "src/deep", "srcx"]), "src", "lib");
+  assert.deepEqual([...open].sort(), ["", "lib", "lib/deep", "srcx"]);
+  app.dispose();
 });

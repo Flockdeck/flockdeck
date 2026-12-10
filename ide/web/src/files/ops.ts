@@ -39,3 +39,7 @@ export function treeKey(key: string, row: { dir: boolean; expanded: boolean }): 
       return undefined;
   }
 }
+
+/** The open folders after one of them, or a folder above them, is renamed. */
+export const renamedIn = (open: ReadonlySet<string>, from: string, to: string): Set<string> =>
+  new Set([...open].map((p) => (p !== "" && within(p, from) ? to + p.slice(from.length) : p)));

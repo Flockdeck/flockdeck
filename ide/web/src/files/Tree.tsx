@@ -12,7 +12,7 @@ import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
-import { baseOf, dirOf, join, nameError, treeKey, within } from "./ops.ts";
+import { baseOf, dirOf, join, nameError, renamedIn, treeKey, within } from "./ops.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { plural } from "../app/text.ts";
 
@@ -132,6 +132,7 @@ export function FileTree() {
         const to = join(dirOf(edit.path), name);
         await app.transport.call("files.rename", { ...base, path: edit.path, to });
         app.pathMoved(checkout, edit.path, to);
+        setOpen((o) => renamedIn(o, edit.path, to));
         load(dirOf(edit.path));
       } else {
         const path = join(edit.dir, name);
