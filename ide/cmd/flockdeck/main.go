@@ -98,7 +98,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return updateCommand(ctx, args[1:], stdout, stderr)
 	case fetchAppCommand:
 		return fetchApp(ctx)
-	case "version":
+	case "version", "--version", "-version":
 		fmt.Fprintln(stdout, version)
 		return 0
 	case "help", "-h", "--help":
