@@ -101,10 +101,10 @@ func (p Program) Line() string {
 	case "hook":
 		s = "hook " + clean(p.Name, 60) + " (in " + clean(p.Where, maxWhereRunes) + ")"
 	case "unreadable":
-		s = "something Flockdeck could not read, which git may still run: " + clean(p.Where, maxWhereRunes) +
+		s = "something Flockdeck could not read, which git can still run: " + clean(p.Where, maxWhereRunes) +
 			" (" + clean(p.Value, maxValueRunes) + ")"
 	case "unscannable":
-		s = "Flockdeck could not finish reading this repository, so git may run something it did not see: " +
+		s = "Flockdeck could not read all of this repository's configuration: " +
 			clean(p.Value, maxValueRunes) + " (" + clean(p.Where, maxWhereRunes) + ")"
 	case "limit":
 		s = "more than Flockdeck looks through: " + clean(p.Value, maxValueRunes) + " (in " + clean(p.Where, maxWhereRunes) + ")"
@@ -1493,12 +1493,12 @@ func (v Verdict) Lines() []string {
 func (v Verdict) Intro(action string) string {
 	var b strings.Builder
 	if v.First {
-		b.WriteString("This repository's git configuration or hooks make git run a program, and Flockdeck has not asked you about them before. ")
+		b.WriteString("This repository's git configuration or hooks make git run a program, and you have not accepted them before. ")
 	} else {
 		b.WriteString("This repository's git configuration or hooks were changed to run a program since you last accepted them. ")
 	}
-	b.WriteString("Flockdeck is about to run git " + action + ". If you or your tools set these up, continue. " +
-		"If you did not, an agent may have written them: look at the files named before you go on. It would run:")
+	b.WriteString("Flockdeck is about to run git " + action + ". Continue if you or your tools set these up; " +
+		"if not, look at the files named first. It would run:")
 	return b.String()
 }
 
