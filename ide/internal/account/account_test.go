@@ -61,9 +61,6 @@ func TestOnlyTheMachineTurnsRemoteOn(t *testing.T) {
 	if _, err := h.set(ctx, nil, proto.RemoteSetParams{Enabled: true, Relay: "https://other"}); err == nil || f.enabled != "" {
 		t.Fatal("a device pointed the host at another relay", err)
 	}
-	if _, err := h.emailPairing(ctx, nil, proto.EmailPairingParams{Mode: "link"}); err == nil {
-		t.Fatal("a device turned pairing by email on")
-	}
 	st, err := h.set(ctx, nil, proto.RemoteSetParams{})
 	if err != nil || st.Enabled {
 		t.Fatal(st, err)

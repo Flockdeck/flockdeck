@@ -36,4 +36,6 @@ test("merges and restarts are worded for people", () => {
   assert.equal(e("merge", "3f9c1a2b44 into main"), "Merged commit 3f9c1a2 into main");
   assert.equal(e("restart", ""), "Restarted Flockdeck");
   assert.equal(e("key_set", "ANTHROPIC_API_KEY"), "Saved the API key ANTHROPIC_API_KEY");
+  assert.equal(e("remove desktop", "lab-02"), "Removed lab-02 from the account");
+  assert.equal(e("join code", ""), "Made a join code for another computer");
 });

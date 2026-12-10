@@ -251,10 +251,6 @@ export interface EarlierList {
   conversations: EarlierConversation[];
 }
 
-export interface EmailPairingParams {
-  mode: string;
-}
-
 export interface Empty {
 }
 
@@ -642,9 +638,6 @@ export interface RelayAccount {
   plan?: string;
   subscribed: boolean;
   desktops: number;
-  devices: number;
-  signIn?: string;
-  emailPairing?: string;
 }
 
 export interface RemoteSetParams {
@@ -1107,7 +1100,6 @@ export interface Methods {
   "remote.get": { params: Empty; result: RemoteState };
   "remote.set": { params: RemoteSetParams; result: RemoteState };
   "remote.retry": { params: Empty; result: Empty };
-  "remote.emailPairing": { params: EmailPairingParams; result: RemoteState };
   "remote.billingLink": { params: BillingLinkParams; result: BillingLink };
   "remote.desktops": { params: Empty; result: DesktopList };
   "remote.removeDesktop": { params: RemoveDesktopParams; result: RemovedDesktop };
@@ -1246,7 +1238,6 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "remote.get": "owner",
   "remote.set": "owner",
   "remote.retry": "owner",
-  "remote.emailPairing": "owner",
   "remote.billingLink": "owner",
   "remote.desktops": "owner",
   "remote.removeDesktop": "owner",

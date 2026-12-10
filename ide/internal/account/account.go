@@ -16,9 +16,9 @@ import (
 
 // Info is what the relay says of this computer's account.
 type Info struct {
-	Email, Plan, SignIn, EmailPairing string
-	Subscribed                        bool
-	Desktops, Devices                 int
+	Email, Plan string
+	Subscribed  bool
+	Desktops    int
 }
 
 // ErrNotRegistered is the answer when this computer has no credential at a relay.
@@ -32,7 +32,6 @@ var ErrBillingUnsupported = errors.New("this relay cannot open billing from here
 type Tunnel interface {
 	trust.Remote
 	Details(ctx context.Context) (Info, error)
-	SetEmailPairing(ctx context.Context, mode string) error
 	BillingLink(ctx context.Context) (string, time.Time, error)
 	Retry()
 	Desktops
@@ -80,18 +79,16 @@ func state(ctx context.Context, o Options) proto.RemoteState {
 		out.AccountError = err.Error()
 	default:
 		out.Account = &proto.RelayAccount{
-			Email: a.Email, Plan: a.Plan, Subscribed: a.Subscribed, Desktops: a.Desktops, Devices: a.Devices,
-			SignIn: a.SignIn, EmailPairing: a.EmailPairing,
+			Email: a.Email, Plan: a.Plan, Subscribed: a.Subscribed, Desktops: a.Desktops,
 		}
 	}
 	return out
 }
 
 type methods struct {
-	get          func(context.Context, *api.Conn, proto.Empty) (proto.RemoteState, error)
-	set          func(context.Context, *api.Conn, proto.RemoteSetParams) (proto.RemoteState, error)
-	emailPairing func(context.Context, *api.Conn, proto.EmailPairingParams) (proto.RemoteState, error)
-	billingLink  func(context.Context, *api.Conn, proto.BillingLinkParams) (proto.BillingLink, error)
+	get         func(context.Context, *api.Conn, proto.Empty) (proto.RemoteState, error)
+	set         func(context.Context, *api.Conn, proto.RemoteSetParams) (proto.RemoteState, error)
+	billingLink func(context.Context, *api.Conn, proto.BillingLinkParams) (proto.BillingLink, error)
 }
 
 // Register answers the remote.* methods, and returns the account's desktops
@@ -104,7 +101,6 @@ func Register(srv *api.Server, o Options) *Service {
 		return proto.Empty{}, nil
 	}))
 	srv.Handle("remote.set", api.Func(m.set))
-	srv.Handle("remote.emailPairing", api.Func(m.emailPairing))
 	srv.Handle("remote.billingLink", api.Func(m.billingLink))
 	s := New(o)
 	registerDesktops(srv, s)
@@ -177,22 +173,6 @@ func handlers(o Options) methods {
 				target = st.Relay
 			}
 			o.Record(ctx, "remote on", target)
-			return state(ctx, o), nil
-		},
-		emailPairing: func(ctx context.Context, _ *api.Conn, p proto.EmailPairingParams) (proto.RemoteState, error) {
-			switch p.Mode {
-			case "off":
-			case "link+code", "link":
-				if !o.Local(ctx) {
-					return proto.RemoteState{}, api.ErrAtThisComputer
-				}
-			default:
-				return proto.RemoteState{}, api.Errorf(proto.CodeInvalid, "email pairing is off, link+code or link")
-			}
-			if err := o.Tunnel.SetEmailPairing(ctx, p.Mode); err != nil {
-				return proto.RemoteState{}, api.Errorf(proto.CodeUnavailable, "%v", err)
-			}
-			o.Record(ctx, "email pairing", p.Mode)
 			return state(ctx, o), nil
 		},
 		billingLink: func(ctx context.Context, _ *api.Conn, p proto.BillingLinkParams) (proto.BillingLink, error) {

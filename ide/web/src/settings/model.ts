@@ -1,6 +1,6 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
-import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+import type { Desktop, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 import { plural, sentence, versionName } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -108,10 +108,9 @@ export function accountRows(s: RemoteState): [string, string][] {
   const a = s.account;
   if (!a) return [];
   return [
-    ["Account", a.email ?? ""],
+    ["Account", a.email || "No email address"],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
-    ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
-    ["Linked", `${plural(a.desktops, "computer")}, ${plural(a.devices, "browser")}`],
+    ["Linked", plural(a.desktops, "computer")],
   ];
 }
 
@@ -160,10 +159,7 @@ export const importedProjectsText = (n: number): string =>
 
 /** Said on a machine that had the previous version of the app, until dismissed. */
 export const cutoverNotice =
-  "This version has no msg, inbox, task or baton commands. The team commands are still in v0.9.4; set FLOCKDECK_UPDATE=off there to stop updates.";
-
-/** Where the relay's own account and billing pages are. */
-export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
+  "This version has no msg, inbox, task or baton commands. The previous version still has them; set FLOCKDECK_UPDATE=off there to keep it from updating.";
 
 /** A new tab, as far as Billing uses one. */
 export interface BillingTab {
@@ -176,12 +172,10 @@ export interface BillingTab {
 export interface BillingBrowser {
   /** A blank tab, or null where none can be opened. */
   tab(): BillingTab | null;
-  /** Opens a page as a link to it would. */
-  page(url: string): void;
 }
 
 /** Said when the relay has no billing link to give. */
-export const billingElsewhere = "This relay cannot open billing from here. Its own page needs a browser that is paired with the relay.";
+export const billingElsewhere = "This relay has no billing to open.";
 
 /**
  * The Billing button. The host asks the relay for a link that signs this
@@ -192,10 +186,9 @@ export const billingElsewhere = "This relay cannot open billing from here. Its o
  * tab is opened before asking, while the click still counts, or a browser
  * blocks it as a pop-up; its opener is cut before it goes anywhere.
  *
- * A relay with no such link has its own page opened instead. The answer is
- * what to tell the user, if anything.
+ * The answer is what to tell the user, if anything.
  */
-export async function openBilling(host: Pick<Transport, "call">, local: boolean, browser: BillingBrowser, page: string | undefined): Promise<string | undefined> {
+export async function openBilling(host: Pick<Transport, "call">, local: boolean, browser: BillingBrowser): Promise<string | undefined> {
   const tab = local ? null : browser.tab();
   if (!local && !tab) throw new Error("No new tab could be opened. Allow pop-ups for this page, then try again.");
   if (tab) tab.opener = null;
@@ -205,29 +198,38 @@ export async function openBilling(host: Pick<Transport, "call">, local: boolean,
     tab.location.replace(link.url!);
     return undefined;
   } catch (e) {
-    if ((e as { code?: string }).code === "not_found" && page) {
-      if (tab) tab.location.replace(page);
-      else browser.page(page);
-      return billingElsewhere;
-    }
     tab?.close();
+    if ((e as { code?: string }).code === "not_found") return billingElsewhere;
     throw e;
   }
 }
 
 /**
- * The "Join code for another computer". A code is made on the relay's
- * page, which needs a browser paired with the relay and an account to add the
- * computer to. A code to use is entered here, and only while remote access is
- * off on this machine: turning it on is when the host registers, and a host
- * that has registered does not use one.
+ * The "Join code for another computer". The host asks the relay for a code
+ * once this computer is on an account. A code from another computer is
+ * entered here only while remote access is off on this machine: turning it on
+ * is when the host registers, and a host that has registered does not use one.
  */
-export function joinCode(s: RemoteState): { create?: string; createReason?: string; enter: boolean } {
+export function joinCode(s: RemoteState): { reason?: string; enter: boolean } {
   const enter = s.local && !s.enabled;
-  if (!s.enabled) return { createReason: "Turn remote access on first", enter };
-  if (!s.account) return { createReason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
-  const create = accountPage(s);
-  return create ? { create, enter } : { createReason: "No relay is set", enter };
+  if (!s.enabled) return { reason: "Turn remote access on first", enter };
+  if (!s.account) return { reason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
+  return { enter };
 }
+
+/** The command that puts another computer on the account with code. */
+export const joinCommand = (code: string) => `FLOCKDECK_REMOTE_JOIN=${code} flockdeck remote enable`;
+
+/** A desktop's state, as its row shows it. */
+export function desktopState(d: Desktop): string {
+  if (d.online) return "Online";
+  return d.lastSeen ? `Last seen ${new Date(d.lastSeen).toLocaleString()}` : "Not seen yet";
+}
+
+/** Whether e is the answer of a host too old to have the method, such as 1.0.3. */
+export const olderHost = (e: unknown) => (e as { code?: string }).code === "invalid" && (e as Error).message === "unknown method";
+
+/** Said in place of what a host that is too old cannot do. */
+export const olderHostText = (where: string) => `Update Flockdeck on ${where} to see and remove the desktops on this account, and to make join codes here.`;
 
 export const updateFailedText = (error: string) => `${sentence(error)} Nothing was changed.`;

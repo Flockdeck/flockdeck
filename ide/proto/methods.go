@@ -125,7 +125,6 @@ var Methods = []Method{
 	owner("remote.get", Empty{}, RemoteState{}),
 	owner("remote.set", RemoteSetParams{}, RemoteState{}),
 	owner("remote.retry", Empty{}, Empty{}),
-	owner("remote.emailPairing", EmailPairingParams{}, RemoteState{}),
 	owner("remote.billingLink", BillingLinkParams{}, BillingLink{}),
 	owner("remote.desktops", Empty{}, DesktopList{}),
 	owner("remote.removeDesktop", RemoveDesktopParams{}, RemovedDesktop{}),

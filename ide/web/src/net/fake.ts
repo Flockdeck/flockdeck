@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus
+  type AuditEntry, type Change, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -35,8 +35,14 @@ export class FakeHost {
   settings: Settings = defaults;
   remote: RemoteState = {
     enabled: true, connected: true, relay: "https://remote.flockdeck.ai", clientOrigin: "https://app.flockdeck.ai", local: true,
-    account: { email: "j***@example.com", plan: "Pro", subscribed: true, desktops: 1, devices: 2, signIn: "Example sign-in", emailPairing: "off" },
+    account: { email: "j***@example.com", plan: "Pro", subscribed: true, desktops: 2 },
   };
+  desktops: Desktop[] = [
+    { id: "me", name: "build-01", online: true, self: true },
+    { id: "lab", name: "lab-02", online: false, self: false, lastSeen: "2026-12-01T09:00:00Z" },
+  ];
+  /** Methods answered as a host that does not have them, such as 1.0.3, answers. */
+  unknown: string[] = [];
   log: string[] = [];
   role: Role = "owner";
   machine = "build-01";
@@ -306,6 +312,7 @@ export class FakeHost {
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
       };
     };
+    if (this.unknown.includes(method)) throw new HostError("invalid", "unknown method");
     switch (method) {
       case "hello":
         link.greeted = true;
@@ -496,8 +503,18 @@ export class FakeHost {
         return {};
       case "remote.billingLink":
         return { ...(p.open ? {} : { url: "https://billing.example/start?t=fake" }), opened: p.open, expiresAt: new Date(Date.now() + 600_000).toISOString() };
-      case "remote.emailPairing":
-        return (this.remote = { ...this.remote, account: { ...this.remote.account!, emailPairing: p.mode } });
+      case "remote.desktops":
+        return { desktops: this.desktops };
+      case "remote.removeDesktop": {
+        const d = this.desktops.find((x) => x.id === p.id);
+        if (!d) throw new HostError("not_found", "That desktop is not on the account any more.");
+        this.desktops = this.desktops.filter((x) => x !== d);
+        if (d.self) this.remote = { ...this.remote, enabled: false, connected: false, account: undefined };
+        else this.remote = { ...this.remote, account: { ...this.remote.account!, desktops: this.desktops.length } };
+        return { left: d.self };
+      }
+      case "remote.joinCode":
+        return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
       case "host.updateStatus":
       case "host.checkUpdate":
       case "host.restart":

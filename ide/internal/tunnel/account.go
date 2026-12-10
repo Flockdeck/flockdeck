@@ -28,12 +28,11 @@ func (e *refusal) Error() string { return e.text }
 func (r *Remote) Details(ctx context.Context) (account.Info, error) {
 	var info account.Info
 	// Settings waits on this, so a relay that does not answer costs seconds,
-	// not a request timeout for each of the calls.
+	// not a request timeout.
 	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
 	defer cancel()
 	var answer struct {
 		Desktops   int    `json:"desktops"`
-		Devices    int    `json:"devices"`
 		Subscribed bool   `json:"subscribed"`
 		Email      string `json:"email"`
 		Plan       *struct {
@@ -44,32 +43,11 @@ func (r *Remote) Details(ctx context.Context) (account.Info, error) {
 		return info, err
 	}
 	info.Email, info.Subscribed = printable(answer.Email), answer.Subscribed
-	info.Desktops, info.Devices = answer.Desktops, answer.Devices
+	info.Desktops = answer.Desktops
 	if answer.Plan != nil {
 		info.Plan = printable(answer.Plan.Name)
 	}
-	// Either may be missing on a relay that does not offer it.
-	var pairing struct {
-		Available bool   `json:"available"`
-		Mode      string `json:"mode"`
-	}
-	if r.relay(ctx, http.MethodGet, "host/email-pairing", nil, &pairing) == nil && pairing.Available {
-		info.EmailPairing = printable(pairing.Mode)
-	}
-	var config struct {
-		SignIn *struct {
-			Provider string `json:"provider"`
-		} `json:"signIn"`
-	}
-	if r.relay(ctx, http.MethodGet, "config", nil, &config) == nil && config.SignIn != nil {
-		info.SignIn = printable(config.SignIn.Provider)
-	}
 	return info, nil
-}
-
-// SetEmailPairing sets whether a device can ask to pair by email.
-func (r *Remote) SetEmailPairing(ctx context.Context, mode string) error {
-	return r.relay(ctx, http.MethodPut, "host/email-pairing", map[string]string{"mode": mode}, nil)
 }
 
 // BillingLink asks the relay for a link to this account's subscribe or billing

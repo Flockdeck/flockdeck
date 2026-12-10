@@ -109,8 +109,8 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 		if _, err := r.Details(ctx); err == nil || strings.Contains(err.Error(), cred) {
 			t.Fatal(err)
 		}
-		if err := r.SetEmailPairing(ctx, "open"); err == nil {
-			t.Fatal("a redirected PUT counted as done")
+		if err := r.RemoveDesktop(ctx, "lab", nil); err == nil {
+			t.Fatal("a redirected DELETE counted as done")
 		}
 		if leaked.Load() != 0 {
 			t.Fatal("the redirect target was called")

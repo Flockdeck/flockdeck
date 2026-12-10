@@ -49,10 +49,6 @@ type RelayAccount struct {
 	Plan       string `json:"plan,omitempty"`
 	Subscribed bool   `json:"subscribed"`
 	Desktops   int    `json:"desktops"`
-	Devices    int    `json:"devices"`
-	SignIn     string `json:"signIn,omitempty"` // the single sign-on provider
-	// EmailPairing is off, link+code or link; empty on a relay without it.
-	EmailPairing string `json:"emailPairing,omitempty"`
 }
 
 // RemoteSetParams turns remote access on or off. An empty Relay keeps the one
@@ -63,11 +59,6 @@ type RemoteSetParams struct {
 	Relay   string `json:"relay,omitempty"`
 	Join    string `json:"join,omitempty"`
 	Invite  string `json:"invite,omitempty"`
-}
-
-// EmailPairingParams sets pairing by email.
-type EmailPairingParams struct {
-	Mode string `json:"mode"`
 }
 
 // BillingLinkParams asks for the relay's subscribe or billing page. Open has
