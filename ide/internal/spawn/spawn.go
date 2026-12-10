@@ -21,7 +21,6 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
@@ -89,6 +88,7 @@ type Team struct {
 	broadcast func(string, any)
 	log       *log.Logger
 	sessions  Sessions
+	checkout  Checkout
 
 	mu       sync.Mutex
 	children map[string]*child
@@ -107,6 +107,8 @@ type Options struct {
 	Project   func(id string) (proto.Project, error)
 	Broadcast func(string, any)
 	Log       *log.Logger
+	// Checkout reads what helpers changed. Nil means Git.
+	Checkout Checkout
 }
 
 // Open reads the stored results.
@@ -117,9 +119,12 @@ func Open(o Options) (*Team, error) {
 	if o.Log == nil {
 		o.Log = log.New(io.Discard, "", 0)
 	}
+	if o.Checkout == nil {
+		o.Checkout = Git{}
+	}
 	t := &Team{
 		dir: filepath.Join(o.StateDir, "results"), roles: o.Roles, project: o.Project,
-		broadcast: o.Broadcast, log: o.Log, children: map[string]*child{}, starting: map[string]int{},
+		broadcast: o.Broadcast, log: o.Log, checkout: o.Checkout, children: map[string]*child{}, starting: map[string]int{},
 		moved: make(chan struct{}), now: time.Now, askFor: askFor,
 	}
 	if err := os.MkdirAll(t.dir, 0o700); err != nil {
@@ -270,10 +275,10 @@ func (t *Team) Event(s proto.Session, final string) {
 // finished stores a helper's answer with what it changed.
 func (t *Team) finished(c *child, finish int, final, checkout, base string, dirty map[string]string) {
 	defer t.bg.Done()
-	branch, commits, files := changes(checkout, base)
+	branch, commits, files := t.checkout.Changes(checkout, base)
 	files = slices.DeleteFunc(files, func(name string) bool {
 		before, ok := dirty[name]
-		return ok && contentHash(checkout, name) == before
+		return ok && t.checkout.Hash(checkout, name) == before
 	})
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -342,11 +347,10 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 			return "", err
 		}
 	}
-	base, _ := gitx.ReadOnly(ctx, parent.Checkout, "rev-parse", "HEAD")
-	base = strings.TrimSpace(base)
+	base := t.checkout.Head(ctx, parent.Checkout)
 	var dirty map[string]string
 	if a.Worktree == "" {
-		dirty = dirtyAt(parent.Checkout, base)
+		dirty = t.dirtyAt(parent.Checkout, base)
 	}
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout},

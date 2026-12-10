@@ -1,6 +1,6 @@
 package spawn
 
-// What a helper changed in its checkout, read from git when it finishes.
+// What a helper changed in its checkout, read when it finishes.
 
 import (
 	"context"
@@ -15,8 +15,30 @@ import (
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
-// changes is what git says a helper did since base.
-func changes(dir, base string) (branch string, commits, files []string) {
+// Checkout reads a checkout: what is checked out and what changed. Git is the
+// one the host uses.
+type Checkout interface {
+	// Head is the commit checked out in dir, or "" when there is none.
+	Head(ctx context.Context, dir string) string
+	// Changes is the branch, and the commits and files changed since base.
+	// Untracked files count as changed.
+	Changes(dir, base string) (branch string, commits, files []string)
+	// Hash is a hash of a file in dir named as Changes names it, or "" when it
+	// cannot be read.
+	Hash(dir, name string) string
+}
+
+// Git reads checkouts with git.
+type Git struct{}
+
+// Head runs git rev-parse HEAD.
+func (Git) Head(ctx context.Context, dir string) string {
+	out, _ := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
+	return strings.TrimSpace(out)
+}
+
+// Changes asks git what a helper did since base, at most 200 of each.
+func (Git) Changes(dir, base string) (branch string, commits, files []string) {
 	commits, files = []string{}, []string{}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -46,21 +68,20 @@ func changes(dir, base string) (branch string, commits, files []string) {
 
 // dirtyAt is what is already changed in dir since base, with a hash of each
 // file's content, so that a helper sharing the folder is not given it.
-func dirtyAt(dir, base string) map[string]string {
-	_, _, files := changes(dir, base)
+func (t *Team) dirtyAt(dir, base string) map[string]string {
+	_, _, files := t.checkout.Changes(dir, base)
 	if len(files) == 0 {
 		return nil
 	}
 	dirty := make(map[string]string, len(files))
 	for _, name := range files {
-		dirty[name] = contentHash(dir, name)
+		dirty[name] = t.checkout.Hash(dir, name)
 	}
 	return dirty
 }
 
-// contentHash is a hash of a file in dir named as git names it, or empty when
-// it cannot be read.
-func contentHash(dir, name string) string {
+// Hash is a SHA-256 of the file's content.
+func (Git) Hash(dir, name string) string {
 	f, err := os.Open(filepath.Join(dir, filepath.FromSlash(name)))
 	if err != nil {
 		return ""

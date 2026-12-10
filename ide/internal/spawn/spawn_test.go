@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -76,7 +77,7 @@ func newTeam(t *testing.T, dir string, unasked bool) (*Team, *fakeSessions) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	team, err := Open(Options{StateDir: dir, Roles: roles, Project: func(string) (proto.Project, error) {
+	team, err := Open(Options{StateDir: dir, Roles: roles, Checkout: &fakeCheckout{}, Project: func(string) (proto.Project, error) {
 		return proto.Project{ID: "p", SpawnUnasked: unasked}, nil
 	}})
 	if err != nil {
@@ -85,6 +86,33 @@ func newTeam(t *testing.T, dir string, unasked bool) (*Team, *fakeSessions) {
 	f := &fakeSessions{list: []proto.Session{lead}}
 	team.Bind(f)
 	return team, f
+}
+
+// fakeCheckout is a checkout whose changed files are set by the test, by name
+// and content, with no commits.
+type fakeCheckout struct {
+	mu      sync.Mutex
+	changed map[string]string
+}
+
+func (c *fakeCheckout) set(changed map[string]string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.changed = changed
+}
+
+func (c *fakeCheckout) Head(context.Context, string) string { return "" }
+
+func (c *fakeCheckout) Changes(string, string) (string, []string, []string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return "", []string{}, slices.Sorted(maps.Keys(c.changed))
+}
+
+func (c *fakeCheckout) Hash(_, name string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.changed[name]
 }
 
 func start(t *testing.T, team *Team, task string) string {
@@ -378,7 +406,31 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 // in the real Claude test: a helper that only answered "banana" listed the
 // parent session's main.go and out.txt as its own changes.
 func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
-	root := t.TempDir()
+	team, _ := newTeam(t, t.TempDir(), true)
+	checkout := team.checkout.(*fakeCheckout)
+	// Before the helper starts: another session's uncommitted work.
+	checkout.set(map[string]string{"left.go": "parent", "edited.go": "parent", "parent.txt": "parent", "gone.go": ""})
+	id, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The helper changes a file the parent had changed, and adds one.
+	checkout.set(map[string]string{"left.go": "parent", "edited.go": "helper", "parent.txt": "parent", "gone.go": "", "helper.txt": "helper"})
+	finish(team, id, "done")
+
+	r := team.Results("lead").Results
+	if len(r) != 1 {
+		t.Fatalf("%+v", r)
+	}
+	if got, want := r[0].Files, []string{"edited.go", "helper.txt"}; !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
+	}
+}
+
+// Git reports the commits since base and every changed file, untracked ones
+// included, and a file's hash follows its content.
+func TestGitReadsWhatChanged(t *testing.T) {
+	root, g := t.TempDir(), Git{}
 	git := func(args ...string) {
 		t.Helper()
 		gittest.Run(t, root, args...)
@@ -390,38 +442,36 @@ func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
 		}
 	}
 	git("init", "-q", "-b", "main")
-	write("left.go", "package a\n")
-	write("edited.go", "package a\n")
-	write("gone.go", "package a\n")
+	write("kept.go", "package a\n")
+	write("gone.go", "package b\n")
 	git("add", "-A")
 	git("commit", "-qm", "init")
-	// Before the helper starts: another session's uncommitted work.
-	write("left.go", "package a // parent\n")
-	write("edited.go", "package a // parent\n")
-	write("parent.txt", "parent\n")
+	base := g.Head(context.Background(), root)
+	if base == "" {
+		t.Fatal("no head")
+	}
+	write("committed.go", "package a\n")
+	git("add", "committed.go")
+	git("commit", "-qm", "second")
 	if err := os.Remove(filepath.Join(root, "gone.go")); err != nil {
 		t.Fatal(err)
 	}
+	write("new.txt", "new\n")
 
-	team, _ := newTeam(t, t.TempDir(), true)
-	parent := lead
-	parent.Checkout = root
-	id, err := team.Spawn(context.Background(), parent, SpawnArgs{Task: "a"})
-	if err != nil {
-		t.Fatal(err)
+	branch, commits, files := g.Changes(root, base)
+	if branch != "main" || len(commits) != 1 || !strings.HasSuffix(commits[0], " second") {
+		t.Errorf("branch %q, commits %v", branch, commits)
 	}
-	// The helper changes a file the parent had changed, and adds one.
-	write("edited.go", "package a // helper\n")
-	write("helper.txt", "helper\n")
-	finish(team, id, "done")
-
-	r := team.Results("lead").Results
-	if len(r) != 1 {
-		t.Fatalf("%+v", r)
-	}
-	got := slices.Sorted(slices.Values(r[0].Files))
-	if want := []string{"edited.go", "helper.txt"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(slices.Values(files)), []string{"committed.go", "gone.go", "new.txt"}; !slices.Equal(got, want) {
 		t.Errorf("files %v, want %v", got, want)
+	}
+	before := g.Hash(root, "new.txt")
+	write("new.txt", "changed\n")
+	if after := g.Hash(root, "new.txt"); before == "" || after == before {
+		t.Errorf("hash %q then %q", before, after)
+	}
+	if g.Hash(root, "gone.go") != "" {
+		t.Error("a missing file has a hash")
 	}
 }
 
