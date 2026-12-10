@@ -302,4 +302,11 @@ func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	if (Checkouts{}).Exists(repo, "gone.go") || !(Checkouts{}).Exists(repo, "main.go") {
 		t.Error("Exists is wrong")
 	}
+	// A file restored after its folder was deleted gets the folder back.
+	if err := (Checkouts{}).Write(repo, "gone/deeper/x.go", "", []byte("x")); err != nil || !(Checkouts{}).Exists(repo, "gone/deeper/x.go") {
+		t.Errorf("restoring into a deleted folder: %v", err)
+	}
+	if err := (Checkouts{}).Write(repo, "gone/y.go", "", []byte("y")); err != nil {
+		t.Errorf("restoring beside a folder that is there: %v", err)
+	}
 }

@@ -2,10 +2,12 @@ package history
 
 import (
 	"context"
+	"path"
 	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
@@ -70,8 +72,16 @@ func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
 // argBytes is how much of a git command line one batch of paths takes.
 const argBytes = 16 << 10
 
-// Write saves a file as the editor does.
+// Write saves a file as the editor does. A file that must not exist yet gets
+// back the folders it was in, which may have been deleted with it.
 func (Checkouts) Write(dir, rel, expected string, data []byte) error {
+	if folder := path.Dir(rel); expected == "" && folder != "." {
+		parts := strings.Split(folder, "/")
+		for i := range parts {
+			// One that is there already is refused, and left as it is.
+			_ = files.Create(dir, strings.Join(parts[:i+1], "/"), proto.KindDir)
+		}
+	}
 	return files.Write(dir, rel, expected, data)
 }
 
