@@ -24,14 +24,14 @@ What has not:
 - Code signing. The programs have no Authenticode signature or Apple
   notarization, so Windows and macOS warn the first time you open one.
 
-[first-run.md](docs/first-run.md) lists what does not work yet in more detail.
+[docs/releasing.md](docs/releasing.md#not-tested-yet) has the full list.
 
 ## Install
 
-- With a screen: [docs/first-run.md](docs/first-run.md) covers download,
+- With a screen: [First run](https://docs.flockdeck.ai/ide/first-run.html) covers download,
   checking the files, install, start and a first try of each part.
 - Without one (a server, a container, a machine you reach over SSH):
-  [docs/headless.md](docs/headless.md).
+  [A machine with no screen](https://docs.flockdeck.ai/ide/headless.html).
 
 You need git and Claude Code 2.1.269 or later on your PATH, signed in. Allow
 and Deny cards need 2.1.336 or later.
@@ -82,6 +82,6 @@ rebuild the TypeScript types.
   encryption, pairing, revocation and the relay API.
 - [docs/releasing.md](docs/releasing.md): how a release is made and what remote
   access needs deployed.
-- [docs/language-servers.md](docs/language-servers.md): how the host finds
-  language servers.
+- [Language servers](https://docs.flockdeck.ai/ide/language-servers.html), on the docs site: how the
+  host finds language servers.
 - [docs/changes.md](docs/changes.md): what each release contains.

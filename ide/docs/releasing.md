@@ -90,7 +90,7 @@ The live relay needs a verified email address to create an account, so the first
 `flockdeck remote enable` needs an address you can read.
 
 For another relay, build the client with its address and see
-[headless.md](headless.md#your-own-relay).
+[your own relay](https://docs.flockdeck.ai/ide/headless.html#your-own-relay).
 
 ## Not tested yet
 
