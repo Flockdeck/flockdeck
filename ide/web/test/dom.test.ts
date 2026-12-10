@@ -423,3 +423,22 @@ test("a menu with no item enabled still closes on Esc", { timeout: 20000 }, asyn
   assert.equal(menu(), null);
   assert.ok(document.activeElement === opens, "the focus is back on the menu button");
 });
+
+// The phone listed a session it had just started before reading the list
+// again; the desk did not, and a list that could not be read left its new
+// tab saying the session was gone.
+test("a session started on the desk is shown even if the list cannot be read again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  app.switchProject(p.id);
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: "/work/orchard" })));
+  t.after(() => view.unmount());
+  host.failing.add("sessions.list");
+  await settled(() => button(view.root, "Start session").click());
+  await until(() => app.activeTab()?.kind === "session");
+  const tab = app.activeTab();
+  assert.ok(tab?.kind === "session" && app.state.sessions?.some((s) => s.id === tab.sessionId), "the new session is not listed");
+});
