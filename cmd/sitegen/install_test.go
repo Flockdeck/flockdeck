@@ -276,7 +276,7 @@ func installCases() []installCase {
 		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "9.9.7"},
 			from: "gh", version: "v9.9.7", says: "downloading it from GitHub instead"},
 		{name: "a release of the old app", env: map[string]string{"FLOCKDECK_VERSION": "0.9.4"},
-			says: "v0.9.4 is the old app, which this script does not install", never: []string{"dl", "gh"}},
+			says: "this script installs v1.0.0 or later, not v0.9.4", never: []string{"dl", "gh"}},
 		{name: "another release chosen by hand", env: map[string]string{"FLOCKDECK_VERSION": "v9.9.8"},
 			from: "dl", version: "v9.9.8", says: "checking v9.9.8 against its checksums.txt", never: []string{"gh"}},
 		{name: "a mirror", env: map[string]string{"FLOCKDECK_DOWNLOAD": "%s/mirror/"},
