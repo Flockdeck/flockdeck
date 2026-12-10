@@ -1,0 +1,77 @@
+// Components drawn to HTML. Their stylesheets load as empty modules
+// (scripts/css-stub.mjs), so this runs without a browser.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
+import { Frame } from "../src/phone/app/PhoneShell.tsx";
+import { createNav } from "../src/phone/app/nav.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { ProjectsTab } from "../src/projects/ProjectsTab.tsx";
+import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { SessionTab } from "../src/sessions/SessionTab.tsx";
+import { sendEscape } from "../src/sessions/actions.ts";
+
+const settle = () => new Promise((r) => setTimeout(r, 30));
+
+test("the phone's Back button is read as Back", () => {
+  const nav = createNav();
+  nav.set({ screen: { kind: "file", path: "a.txt" } });
+  const html = render(h(Frame, { nav, title: "a.txt", children: null }));
+  assert.match(html, /<span aria-hidden="true">‹<\/span> Back/);
+});
+
+test("Projects says why its buttons are off: not connected is not watch-only", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  // Before the first answer the window is connecting, so read-only.
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  app.store.set({ projects: host.projects });
+  const html = render(h(App.Provider, { value: app }, h(ProjectsTab, {})));
+  assert.match(html, /title="Not connected"/);
+  assert.doesNotMatch(html, /can only watch/);
+  app.dispose();
+});
+
+test("sessions of a closed project are listed under Other folders, and its folder opens again", async () => {
+  const host = new FakeHost();
+  const keep = host.addProject("orchard", "/work/orchard");
+  const gone = host.addProject("quince", "/work/quince");
+  host.addSession(keep.id, "Moves");
+  host.addSession(gone.id, "Left running");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  // Closed elsewhere: the host keeps its sessions running.
+  await app.transport.call("projects.close", { id: gone.id });
+  app.store.set({ projects: (await app.transport.call("projects.list", {})).projects });
+  const html = render(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  assert.match(html, /Other folders/);
+  assert.match(html, /quince/);
+  assert.match(html, /Left running/);
+  assert.match(html, /Reopen folder/);
+  await app.reopenProject(gone.id);
+  assert.ok(app.state.projects?.some((p) => p.id === gone.id));
+  assert.doesNotMatch(render(h(App.Provider, { value: app }, h(SessionsTool, {}))), /Other folders/);
+  app.dispose();
+});
+
+test("the session header has an Esc button that sends Escape to the session's terminal", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  assert.match(render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id }))), />Press Esc</);
+  const sent: unknown[] = [];
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((method: string, params: unknown) => {
+    if (method === "term.input") sent.push(params);
+    return call(method as never, params as never);
+  }) as typeof app.transport.call;
+  await sendEscape(app, s);
+  assert.deepEqual(sent, [{ id: "t1", data: "\x1b" }]);
+  app.dispose();
+});

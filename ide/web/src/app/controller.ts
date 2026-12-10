@@ -111,6 +111,7 @@ export const signInCommand = "claude auth login";
 const statusDelay = 250;
 
 const layoutKey = (id: string) => "flockdeck.layout." + id;
+const rootsKey = "flockdeck.projectRoots";
 
 /** How many answered requests of one session are kept, newest first. */
 export const settledKept = 20;
@@ -189,7 +190,7 @@ export class Controller {
       }),
       transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.refreshStatusSoon()),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store));
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#rememberRoots());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -722,6 +723,41 @@ export class Controller {
       } else layout = closeTab(layout, tabId(t));
     }
     this.setLayout(layout);
+  }
+
+  // Each project's folder, as last listed. A closed project's sessions keep
+  // running, and its folder is how it is opened again: a session's own folder
+  // may be a worktree, which would open as a project of its own.
+  #rememberRoots(): () => void {
+    let seen = this.state.projects;
+    return this.store.subscribe(() => {
+      const projects = this.state.projects;
+      if (projects === seen) return;
+      seen = projects;
+      if (!projects?.length) return;
+      const roots = { ...this.#roots(), ...Object.fromEntries(projects.map((p) => [p.id, { name: p.name, root: p.root }])) };
+      this.#storage.setItem(rootsKey, JSON.stringify(roots));
+    });
+  }
+
+  #roots(): Record<string, { name: string; root: string }> {
+    return this.#json<Record<string, { name: string; root: string }>>(rootsKey) ?? {};
+  }
+
+  /** The name and folder of a project this window has seen, open or not. */
+  knownProject(id: string): { name: string; root: string } | undefined {
+    return this.#roots()[id];
+  }
+
+  /** Opens a closed project's folder again, which brings its sessions back under it. */
+  async reopenProject(id: string): Promise<void> {
+    const known = this.knownProject(id);
+    if (!known) {
+      this.open({ kind: "projects" });
+      return this.say("This window does not know that project's folder. Open it again here.");
+    }
+    const error = await this.openProject(known.root);
+    if (error) this.say(`${known.root}: ${error}`);
   }
 
   /** A worktree's folder was removed: nothing stays open on it. */

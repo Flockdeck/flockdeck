@@ -90,6 +90,19 @@ export async function attachToSession(app: Controller, s: Session, file: File): 
   });
 }
 
+/**
+ * Sends Escape to the session's terminal, which stops Claude's turn or
+ * closes its menu. A touch screen has no Esc key, and on the desk the
+ * terminal may not have the focus.
+ */
+export async function sendEscape(app: Controller, s: Session): Promise<void> {
+  await app.attempt(async () => {
+    const termId = (app.state.sessions?.find((x) => x.id === s.id) ?? s).termId;
+    if (!termId) throw new Error("The session is not running.");
+    await app.transport.call("term.input", { id: termId, data: "\x1b" });
+  });
+}
+
 /** Opens the system file picker for an image to attach. */
 function pickImage(app: Controller, s: Session): void {
   const input = document.createElement("input");

@@ -7,7 +7,7 @@ import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
-import { attachToSession, end, rename, restart, resume, sessionMenu, whyNoAttach } from "./actions.ts";
+import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach } from "./actions.ts";
 import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
 import { headLine } from "../usage/model.ts";
@@ -49,6 +49,9 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             </Button>
           )}
           <span class="grow" />
+          <Button small variant="link" disabledReason={app.whyReadOnly ?? whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
+            Press Esc
+          </Button>
           <Button
             small
             variant="link"
