@@ -5,6 +5,7 @@ import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
 import { useApp, useAppState, useDelayed } from "./ctx.ts";
 import { arrowFocus } from "./arrows.ts";
+import { opener } from "../controls/opener.ts";
 
 export function Loading(p: { text: string }) {
   return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
@@ -44,7 +45,7 @@ interface MenuAt {
 function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
+    const back = opener();
     const el = box.current!;
     // Keep the menu inside the window.
     el.style.left = Math.max(0, Math.min(at.x, innerWidth - el.offsetWidth - 8)) + "px";
@@ -56,7 +57,7 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
     document.addEventListener("pointerdown", outside, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
-      if (el.contains(document.activeElement) || document.activeElement === document.body) opener?.focus();
+      if (el.contains(document.activeElement) || document.activeElement === document.body) back?.focus();
     };
   }, []);
   const onKeyDown = (e: KeyboardEvent) => {
