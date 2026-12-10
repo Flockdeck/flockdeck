@@ -212,3 +212,27 @@ func TestALinkToAFolderCanBeListed(t *testing.T) {
 		t.Error("wrote into git's folder through a link")
 	}
 }
+
+// A project opened through a junction or link to its real folder: a junction
+// inside it names its target by the real path, which was read as outside the
+// project, so the folder it leads to could not be opened.
+func TestAnInnerJunctionWorksInAProjectOpenedThroughOne(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions are Windows")
+	}
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	put(t, real, "sub/f.txt", "f")
+	opened := filepath.Join(base, "opened")
+	for _, j := range [][2]string{{opened, real}, {filepath.Join(real, "j"), filepath.Join(real, "sub")}} {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", j[0], j[1]).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	if data, _, err := Read(opened, "j/f.txt"); err != nil || string(data) != "f" {
+		t.Fatalf("read %q, %v", data, err)
+	}
+	if _, err := Tree(opened, "j"); err != nil {
+		t.Fatal(err)
+	}
+}

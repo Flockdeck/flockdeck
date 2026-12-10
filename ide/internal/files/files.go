@@ -148,7 +148,7 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 			return "", api.Errorf(proto.CodeInvalid, "too many links")
 		}
 		if filepath.IsAbs(to) {
-			to, err = filepath.Rel(base, to)
+			to, err = inside(base, to)
 		} else {
 			to = filepath.Join(done, to)
 		}
@@ -159,6 +159,33 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 		done = "."
 	}
 	return done, nil
+}
+
+// inside is the absolute target to relative to the checkout at base. A
+// checkout opened through a link or junction, or by a short name, is found by
+// its folder as well as its name: a junction inside it names its target by the
+// real path.
+func inside(base, to string) (string, error) {
+	rel, err := filepath.Rel(base, to)
+	if err == nil && filepath.IsLocal(rel) {
+		return rel, nil
+	}
+	self, serr := os.Stat(base)
+	if serr != nil {
+		return rel, err
+	}
+	for up := to; ; {
+		if fi, serr := os.Stat(up); serr == nil && os.SameFile(fi, self) {
+			if r, rerr := filepath.Rel(up, to); rerr == nil && filepath.IsLocal(r) {
+				return r, nil
+			}
+		}
+		next := filepath.Dir(up)
+		if next == up {
+			return rel, err
+		}
+		up = next
+	}
 }
 
 // fsError turns an error of the file system into one for the client. os.Root
