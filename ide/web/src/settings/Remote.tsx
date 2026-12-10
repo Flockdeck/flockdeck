@@ -4,10 +4,11 @@
 import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
+import { Banner, Button, Input, Placeholder, Select, Switch, ErrorText } from "../controls/index.ts";
 import { useApp } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
+import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
 import { accountPage, accountRows, importedNotice, joinCode } from "./model.ts";
 
@@ -197,37 +198,15 @@ export function Remote() {
       )}
 
       {asking === "off" && (
-        <Dialog
-          title="Turn remote access off?"
-          onCancel={() => setAsking(undefined)}
-          actions={
-            <>
-              <Button variant="primary-danger" onClick={() => (setAsking(undefined), set(false))}>
-                Turn off
-              </Button>
-              <Button onClick={() => setAsking(undefined)}>Cancel</Button>
-            </>
-          }
-        >
+        <RemoteConfirm title="Turn remote access off?" action="Turn off" variant="primary-danger" onConfirm={() => (setAsking(undefined), set(false))} onCancel={() => setAsking(undefined)}>
           <p>All remote devices disconnect.</p>
           {!state.local && <p>You are on one of them, so you will lose this connection. Only someone at {app.machine} can turn it on again.</p>}
-        </Dialog>
+        </RemoteConfirm>
       )}
       {asking === "relay" && (
-        <Dialog
-          title="Change relay?"
-          onCancel={() => setAsking(undefined)}
-          actions={
-            <>
-              <Button variant="primary" onClick={() => (setAsking(undefined), set(true, relay.trim()))}>
-                Change relay
-              </Button>
-              <Button onClick={() => setAsking(undefined)}>Cancel</Button>
-            </>
-          }
-        >
+        <RemoteConfirm title="Change relay?" action="Change relay" variant="primary" onConfirm={() => (setAsking(undefined), set(true, relay.trim()))} onCancel={() => setAsking(undefined)}>
           <p>Every device has to pair again.</p>
-        </Dialog>
+        </RemoteConfirm>
       )}
       {pairing && <Devices onClose={() => setPairing(false)} />}
     </div>

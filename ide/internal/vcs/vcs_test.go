@@ -176,6 +176,26 @@ func TestCommitOnlyTheChosenPaths(t *testing.T) {
 	wantStatus(t, work, "A. other.txt")
 }
 
+func TestCommitOfALineEndingChangeSaysThereIsNothing(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "config", "core.autocrlf", "true")
+	write(t, work, "a.txt", "one\n")
+	git(t, work, "add", "a.txt")
+	git(t, work, "commit", "--allow-empty", "-m", "base")
+	// A checkout writes CRLF; the same text goes back with LF.
+	if err := os.Remove(filepath.Join(work, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	git(t, work, "checkout", "--", "a.txt")
+	write(t, work, "a.txt", "one\n")
+	wantStatus(t, work, ".M a.txt")
+
+	_, err := Commit(ctx, work, []string{"a.txt"}, "m", "")
+	if pe := code(t, err, proto.CodeGit); pe.Message != "Git found nothing to commit in the files you ticked." || pe.Detail != "" {
+		t.Errorf("commit: %+v", pe)
+	}
+}
+
 func TestStageAndStagedDeletion(t *testing.T) {
 	work, _ := repos(t)
 	write(t, work, "a.txt", "two\n")

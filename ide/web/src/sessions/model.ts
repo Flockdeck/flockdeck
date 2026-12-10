@@ -43,6 +43,12 @@ export function processLine(s: SessionStats): string {
 
 export const checkoutName = (s: Pick<Session, "checkout">) => s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
 
+/** A file's breadcrumb. One from a worktree names it, so it does not read as the project folder's copy. */
+export function crumbPath(project: { name: string; root: string } | undefined, checkout: string, path: string): string {
+  const worktree = checkout && checkout !== project?.root ? checkoutName({ checkout }) : undefined;
+  return [project?.name, worktree, ...path.split("/")].filter(Boolean).join(" / ");
+}
+
 /** Waiting sessions, newest first. */
 export const waiting = (sessions: Session[]) =>
   sessions.filter((s) => s.state === "waiting").sort((a, b) => b.stateSince.localeCompare(a.stateSince));

@@ -386,7 +386,7 @@ export class Controller {
       if (err.code === "unavailable" && this.state.conn.status !== "connected") return; // the dialog says so
       // A folder outside git is an answer, and only the host's words tell it from a missing project.
       if (err.code === "not_found" && /not a git/i.test(err.message)) this.store.set({ status: "nogit", statusError: undefined });
-      else this.store.set({ statusError: err.detail ? `${err.message}\n${err.detail}` : err.message });
+      else this.store.set({ statusError: withDetail(err) });
     }
   }
 
@@ -515,7 +515,7 @@ export class Controller {
       if (here()) this.store.set({ commitMessage: "", unchecked: new Set() });
     } catch (e) {
       const err = e as HostError;
-      const text = err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : err.detail ? `${err.message}\n${err.detail}` : err.message;
+      const text = err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : withDetail(err);
       if (here()) this.store.set({ gitError: text });
     }
     this.store.set({ gitBusy: undefined });

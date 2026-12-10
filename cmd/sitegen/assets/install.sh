@@ -188,7 +188,7 @@ detect_os() {
 		Darwin) echo darwin ;;
 		# Git Bash, MSYS2 and Cygwin: Windows, which has its own installer.
 		MINGW* | MSYS* | CYGWIN*) die "on Windows, install from PowerShell instead: irm https://flockdeck.ai/install.ps1 | iex" ;;
-		*) die "no release is built for $(uname -s); with Go installed, go install github.com/jmwri/flockdeck@latest builds it from source" ;;
+		*) die "no release is built for $(uname -s); see https://github.com/Flockdeck/flockdeck/releases for the systems that have one" ;;
 	esac
 }
 
@@ -294,7 +294,7 @@ main() {
 	# bundle: the old application's macOS Flockdeck.app. Anything else is
 	# programs, flockdeck and flockdeck-app, put in a directory like Linux's.
 	# The old application's Linux archive also carries an icon, for the
-	# desktop entry below, which the IDE's does not.
+	# desktop entry below. The IDE's does not.
 	layout=programs
 	if [ "$os" = darwin ] && tar -tzf "$tmp/$archive" | grep -q '^\(\./\)\{0,1\}Flockdeck\.app/'; then
 		layout=bundle
@@ -305,8 +305,7 @@ main() {
 		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck || die "could not unpack $archive"
 		# The window is not in a release from before it, and is not missed.
 		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck-app 2>/dev/null || true
-		# Releases from before the icon was added have no flockdeck.png; the
-		# desktop entry below is skipped when it is missing.
+		# Not every release has an icon; the desktop entry below does without.
 		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck.png 2>/dev/null || true
 		# The old application put its macOS programs in ~/Applications, as an
 		# app. These are programs for PATH.
@@ -377,8 +376,12 @@ main() {
 		data_home=$(trim_slashes "${XDG_DATA_HOME:-$HOME/.local/share}")
 		icon="$data_home/icons/flockdeck.png"
 		entry="$data_home/applications/flockdeck.desktop"
-		if mkdir -p "$data_home/icons" "$data_home/applications" 2>/dev/null &&
-			cp "$tmp/flockdeck.png" "$icon" 2>/dev/null; then
+		if mkdir -p "$data_home/applications" 2>/dev/null; then
+			# Icon is optional in a desktop entry. One left by an earlier
+			# release is still used.
+			if [ -f "$tmp/flockdeck.png" ]; then
+				mkdir -p "$data_home/icons" 2>/dev/null && cp "$tmp/flockdeck.png" "$icon" 2>/dev/null || true
+			fi
 			# Exec's argument quoting rules are the reserved-character set
 			# shell_word already handles a superset of (it also quotes a few
 			# characters, such as ~, that Exec does not require quoted, which
@@ -388,9 +391,9 @@ main() {
 				printf '[Desktop Entry]\n'
 				printf 'Type=Application\n'
 				printf 'Name=Flockdeck\n'
-				printf 'Comment=Run coding agents side by side, each in its own pane\n'
+				printf 'Comment=An IDE for Claude Code\n'
 				printf 'Exec=%s\n' "$(shell_word "$dir/flockdeck")"
-				printf 'Icon=%s\n' "$icon"
+				if [ -f "$icon" ]; then printf 'Icon=%s\n' "$icon"; fi
 				printf 'Terminal=false\n'
 				printf 'Categories=Development;Utility;\n'
 			} >"$entry" 2>/dev/null; then
@@ -399,7 +402,7 @@ main() {
 				say "could not write an app-menu entry at $entry; flockdeck still runs fine from $dir/flockdeck"
 			fi
 		else
-			say "could not install an app-menu icon under $data_home; flockdeck still runs fine from $dir/flockdeck"
+			say "could not write an app-menu entry under $data_home; flockdeck still runs fine from $dir/flockdeck"
 		fi
 	fi
 

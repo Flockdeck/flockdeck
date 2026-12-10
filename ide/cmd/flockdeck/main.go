@@ -43,9 +43,10 @@ import (
 // version is set by the linker.
 var version = "dev"
 
-const usage = `usage: flockdeck [-C <dir>] | <command>
+const usage = `usage: flockdeck [<command>]
 
   (no command)                 open Flockdeck, starting the host if needed
+  -C <dir>                     the same, for old shortcuts; <dir> is ignored
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
   mcp                          give a Claude session the tools to start helpers
@@ -98,7 +99,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return updateCommand(ctx, args[1:], stdout, stderr)
 	case fetchAppCommand:
 		return fetchApp(ctx)
-	case "version":
+	case "version", "--version", "-version":
 		fmt.Fprintln(stdout, version)
 		return 0
 	case "help", "-h", "--help":

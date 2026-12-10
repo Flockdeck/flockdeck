@@ -31,6 +31,16 @@ func TestTheOldAppsCommandsSayTheyAreNotHere(t *testing.T) {
 	}
 }
 
+// The v0.9 app printed its version for --version and -version.
+func TestTheOldVersionFlagsStillAnswer(t *testing.T) {
+	for _, arg := range []string{"--version", "-version"} {
+		var out, errOut strings.Builder
+		if code := run(context.Background(), []string{arg}, nil, &out, &errOut); code != 0 || out.String() != version+"\n" {
+			t.Errorf("%s: exit %d, %q %q", arg, code, out.String(), errOut.String())
+		}
+	}
+}
+
 func TestVersionAndUpdateExist(t *testing.T) {
 	var out, errOut strings.Builder
 	if code := run(context.Background(), []string{"version"}, nil, &out, &errOut); code != 0 || out.String() != version+"\n" {

@@ -6,6 +6,7 @@ import { Button } from "../src/controls/Button.tsx";
 import { StripeButton } from "../src/controls/Buttons.tsx";
 import { Input } from "../src/controls/Field.tsx";
 import { Tab } from "../src/controls/Rows.tsx";
+import { RemoteConfirm } from "../src/settings/RemoteConfirm.tsx";
 
 test("a disabled button gives its reason", () => {
   const html = render(h(Button, { disabledReason: "No project is open", children: "Start session" }));
@@ -36,4 +37,10 @@ test("a waiting tab says so in words", () => {
   const html = render(h(Tab, { title: "Move addresses", selected: false, waiting: true }));
   assert.match(html, /tab-waiting/);
   assert.ok(html.includes('<span class="tab-badge">waiting</span>'));
+});
+
+test("a remote access confirmation focuses Cancel, not the action", () => {
+  const html = render(h(RemoteConfirm, { title: "Turn remote access off?", action: "Turn off", variant: "primary-danger", onConfirm: () => {}, onCancel: () => {}, children: "x" }));
+  assert.match(html, /data-initial-focus[^>]*>Cancel</);
+  assert.equal(html.match(/data-initial-focus/g)?.length, 1);
 });
