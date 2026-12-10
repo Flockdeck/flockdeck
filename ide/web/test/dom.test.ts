@@ -1,0 +1,120 @@
+// Components in a browser DOM (happy-dom): what needs effects, events and
+// re-renders to show.
+import "./dom.ts";
+import { after, test, mock } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { Toast } from "../src/app/Overlays.tsx";
+import { DiffTab } from "../src/changes/Changes.tsx";
+import { NewSession } from "../src/sessions/new/NewSession.tsx";
+import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { act } from "preact/test-utils";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+/** Waits, letting renders and effects run, until ok() holds. */
+async function until(ok: () => boolean, ms = 10000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await settled();
+  }
+}
+
+test("a notice held when it went does not hold the next one", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Toast, { onOpen: undefined })));
+  t.after(() => view.unmount());
+  await settled(() => app.store.set({ toast: { title: "Moves is waiting", text: "Bash", sessionId: s.id } }));
+  // The pointer is on the notice when Open is pressed. Opening the session
+  // takes the notice away, and a removed element fires no pointerleave.
+  await settled(() => view.root.querySelector(".toast")!.dispatchEvent(new PointerEvent("pointerenter")));
+  await settled(() => button(view.root, "Open").click());
+  assert.equal(app.activeTab()?.kind, "session");
+  assert.equal(app.state.toast, undefined);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    // Flushed at once: a settle would wait on a timer that is mocked.
+    act(() => app.store.set({ toast: { title: "Tests finished", text: "" } }));
+    mock.timers.tick(8000);
+    assert.equal(app.state.toast, undefined, "the next notice timed out");
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("Open file on a diff opens the file in the diff's checkout, not the one now open", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.txt": "new\n" });
+  host.diffs.set("a.txt", "@@ -1 +1 @@\n-old\n+new\n");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  // The diff is of a worktree; the window has since gone back to the main checkout.
+  const tab = { kind: "diff" as const, path: "a.txt", checkout: "/work/orchard-fix" };
+  app.store.set({ checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab })));
+  t.after(() => view.unmount());
+  await settled();
+  await settled(() => button(view.root, "Open file").click());
+  const open = app.activeTab();
+  assert.equal(open?.kind, "file");
+  assert.equal(open?.kind === "file" && open.checkout, "/work/orchard-fix");
+});
+
+test("the new-session form opened while away reads its roles and branches on reconnect", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  host.down = true;
+  host.disconnect();
+  await until(() => app.state.conn.status !== "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: undefined })));
+  t.after(() => view.unmount());
+  const roles = () => [...view.root.querySelectorAll("option")].map((o) => o.textContent);
+  assert.ok(roles().includes("No role") && !roles().includes("worker"));
+  host.down = false;
+  await until(() => app.state.conn.status === "connected");
+  await settled();
+  assert.ok(roles().includes("worker"), `roles after reconnect: ${roles().join(", ")}`);
+});
+
+test("Earlier does not show the last project's conversations while the new one's are read", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("quince", "/work/quince");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.switchProject(a.id);
+  // Each project's list, the second held until released.
+  let release = () => {};
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = (async (method: string, params: { projectId?: string }) => {
+    if (method !== "sessions.listEarlier") return call(method as never, params as never);
+    const title = params.projectId === a.id ? "Planting the orchard" : "Pruning the quince";
+    if (params.projectId === b.id) await new Promise<void>((r) => (release = r));
+    return { conversations: [{ conversationId: "c-" + title, title, updatedAt: "2026-12-01T10:00:00Z" }] };
+  }) as typeof app.transport.call;
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  await until(() => view.root.textContent!.includes("Planting the orchard"));
+  await settled(() => app.switchProject(b.id));
+  assert.equal(app.state.projectId, b.id);
+  assert.doesNotMatch(view.root.textContent!, /Planting the orchard/);
+  await settled(() => release());
+  assert.match(view.root.textContent!, /Pruning the quince/);
+});
