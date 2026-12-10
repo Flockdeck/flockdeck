@@ -15,8 +15,12 @@ type Checkouts struct{}
 
 var _ Source = Checkouts{}
 
-// Read returns a file, refusing one larger than MaxSize without reading it.
+// Read returns a file, refusing one larger than MaxSize without reading it,
+// and git's own files however they are reached.
 func (Checkouts) Read(dir, rel string) ([]byte, error) {
+	if files.InGit(dir, rel) {
+		return nil, ErrNotKept
+	}
 	if n, err := files.Size(dir, rel); err != nil {
 		return nil, err
 	} else if n > MaxSize {
@@ -33,26 +37,38 @@ func (Checkouts) Exists(dir, rel string) bool {
 }
 
 // Ignored asks git which of rels it ignores. A folder that is not a
-// repository ignores nothing.
+// repository ignores nothing. The paths go in batches that keep each command
+// line well under Windows' limit.
 func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	args := []string{"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"}
-	for _, r := range rels {
-		args = append(args, ":(literal)"+r)
-	}
-	out, err := gitx.ReadOnly(ctx, dir, args...)
-	if err != nil {
-		return nil
-	}
 	ignored := map[string]bool{}
-	for p := range strings.SplitSeq(out, "\x00") {
-		if p != "" {
-			ignored[p] = true
+	for len(rels) > 0 {
+		args := []string{"ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--"}
+		n := 0
+		for _, r := range rels {
+			if n > 0 && n+len(r) > argBytes {
+				break
+			}
+			args = append(args, ":(literal)"+r)
+			n += len(r) + 12
+		}
+		rels = rels[len(args)-6:]
+		out, err := gitx.ReadOnly(ctx, dir, args...)
+		if err != nil {
+			return ignored
+		}
+		for p := range strings.SplitSeq(out, "\x00") {
+			if p != "" {
+				ignored[p] = true
+			}
 		}
 	}
 	return ignored
 }
+
+// argBytes is how much of a git command line one batch of paths takes.
+const argBytes = 16 << 10
 
 // Write saves a file as the editor does.
 func (Checkouts) Write(dir, rel, expected string, data []byte) error {

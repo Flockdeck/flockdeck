@@ -36,6 +36,11 @@ var Methods = []Method{
 	owner("files.reveal", PathParams{}, Empty{}),
 	owner("files.upload", WriteParams{}, StreamResult{}),
 
+	watch("history.list", PathParams{}, HistoryList{}),
+	watch("history.folder", PathParams{}, HistoryFolder{}),
+	watch("history.read", HistoryParams{}, ReadResult{}),
+	owner("history.restore", HistoryParams{}, Empty{}),
+
 	owner("term.open", TermOpenParams{}, Terminal{}),
 	watch("term.list", ProjectParams{}, TermList{}),
 	watch("term.attach", IDParams{}, TermAttachResult{}),

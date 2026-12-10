@@ -254,6 +254,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |
 | `files.upload` | Owner | |
+| `history.list` | Watch | A file's kept versions, newest first. Refused inside `.git` as `files.read` is |
+| `history.folder` | Watch | The files under a folder with versions kept, deleted ones included |
+| `history.read` | Watch | One version, as a stream like `files.read`'s |
+| `history.restore` | Owner | Keeps the file as it is, then writes the version back |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |

@@ -22,6 +22,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/hostctl"
 	"github.com/jmwri/flockdeck/ide/internal/hostlog"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
@@ -182,14 +183,19 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	projects.ImportOld(oldAppDir(dir))
-	go files.Register(host, projects).Run(ctx)
-	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	prefs := settings.Register(host, projects)
+	local, err := openHistory(dir, prefs)
+	if err != nil {
+		return fail(err)
+	}
+	history.Register(host, local, projects.Checkout)
+	go files.Register(host, projects, local).Run(ctx)
+	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()
 	defer terms.CloseAll()
 	term.Register(host, terms, projects.Checkout)
-	vcs.Register(host, projects.Checkout)
+	vcs.Register(host, projects.Checkout, local)
 	servers := lsp.New(lsp.Options{Resolve: projects.Checkout, Broadcast: host.Broadcast, Log: logger})
 	defer servers.Close()
 	lsp.Register(host, servers)
@@ -199,7 +205,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	defer runner.Close()
 	checks.Register(host, runner, projects.Checkout, devices.Record)
-	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record)
+	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record, local)
 	self, err := os.Executable()
 	if err != nil {
 		return fail(err)
@@ -231,7 +237,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Keys:     apiKeys.Env,
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
-		Log: logger, Status: book,
+		Log: logger, Status: book, History: local,
 		Broadcast: func(event string, data any) {
 			host.Broadcast(event, data)
 			pushes.Observe(event, data)
@@ -374,4 +380,23 @@ func listenLoopback(addr string) (net.Listener, error) {
 		return nil, fmt.Errorf("--addr must be a loopback IP address such as 127.0.0.1, not %q", host)
 	}
 	return net.Listen("tcp", addr)
+}
+
+// openHistory opens the local history kept in the state folder, bounded by
+// the limits in the settings as they are at each prune.
+func openHistory(dir string, prefs *settings.Store) (*history.Book, error) {
+	store, err := history.OpenDisk(filepath.Join(dir, "history"))
+	if err != nil {
+		return nil, err
+	}
+	return history.Open(history.Options{
+		Store: store, Source: history.Checkouts{}, Now: time.Now,
+		Limits: func() history.Limits {
+			s, err := prefs.Get()
+			if err != nil {
+				s = settings.Defaults()
+			}
+			return history.Limits{Age: time.Duration(s.History.KeepDays) * 24 * time.Hour, Bytes: int64(s.History.MaxMB) << 20}
+		},
+	})
 }

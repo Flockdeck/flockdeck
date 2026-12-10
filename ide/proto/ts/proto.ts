@@ -31,6 +31,7 @@ export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
+export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AgentRole {
   id: string;
@@ -309,6 +310,44 @@ export interface Helper {
   state: SessionState;
   finished: boolean;
   readByParent: boolean;
+}
+
+export interface HistoryAuthor {
+  kind: AuthorKind;
+  name?: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  path: string;
+  at: string;
+  by: HistoryAuthor;
+  size: number;
+  restored?: boolean;
+}
+
+export interface HistoryFile {
+  latest: HistoryEntry;
+  count: number;
+  exists: boolean;
+}
+
+export interface HistoryFolder {
+  files: HistoryFile[];
+}
+
+export interface HistoryList {
+  entries: HistoryEntry[];
+}
+
+export interface HistoryParams extends CheckoutParams {
+  path: string;
+  id: string;
+}
+
+export interface HistorySettings {
+  keepDays: number;
+  maxMB: number;
 }
 
 export interface HostNotice {
@@ -824,6 +863,7 @@ export interface Settings {
   shortcuts: Record<string, string>;
   terminal: TerminalSettings;
   updateCheck: boolean;
+  history: HistorySettings;
 }
 
 export interface SettingsPatch {
@@ -831,6 +871,7 @@ export interface SettingsPatch {
   shortcuts?: Record<string, string>;
   terminal?: TerminalSettings;
   updateCheck?: boolean;
+  history?: HistorySettings;
 }
 
 export interface SpawnAskParams {
@@ -1003,6 +1044,10 @@ export interface Methods {
   "files.download": { params: PathParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
   "files.upload": { params: WriteParams; result: StreamResult };
+  "history.list": { params: PathParams; result: HistoryList };
+  "history.folder": { params: PathParams; result: HistoryFolder };
+  "history.read": { params: HistoryParams; result: ReadResult };
+  "history.restore": { params: HistoryParams; result: Empty };
   "term.open": { params: TermOpenParams; result: Terminal };
   "term.list": { params: ProjectParams; result: TermList };
   "term.attach": { params: IDParams; result: TermAttachResult };
@@ -1139,6 +1184,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.download": "owner",
   "files.reveal": "owner",
   "files.upload": "owner",
+  "history.list": "watch",
+  "history.folder": "watch",
+  "history.read": "watch",
+  "history.restore": "owner",
   "term.open": "owner",
   "term.list": "watch",
   "term.attach": "watch",

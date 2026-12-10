@@ -39,7 +39,8 @@ func InGit(dir, rel string) bool {
 	}
 }
 
-func watchMayRead(c *api.Conn, dir, rel string) error {
+// MayRead refuses a device that can only watch a read inside .git.
+func MayRead(c *api.Conn, dir, rel string) error {
 	if c.Role() != proto.RoleOwner && InGit(dir, rel) {
 		return api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
 	}

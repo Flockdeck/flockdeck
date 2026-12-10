@@ -2,6 +2,7 @@ package history
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -155,6 +156,8 @@ func TestChangesWhileGitRunsAreGits(t *testing.T) {
 	}
 	f.src.Put(dir, "a.go", []byte("as committed"))
 	f.Changed(dir, []string{"a.go"})
+	f.save("c.go", "kept before", you)
+	f.src.Put(dir, "c.go", []byte("pulled, in a folder not watched"))
 	done()
 	f.now = f.now.Add(time.Second)
 	f.src.Put(dir, "b.go", []byte("merged in"))
@@ -165,6 +168,9 @@ func TestChangesWhileGitRunsAreGits(t *testing.T) {
 	git := proto.HistoryAuthor{Kind: proto.AuthorGit}
 	if got := f.File(dir, "a.go")[0].By; got != git {
 		t.Errorf("a.go during git: %+v", got)
+	}
+	if got := f.File(dir, "c.go"); len(got) != 2 || got[0].By != git {
+		t.Errorf("c.go: %+v", got)
 	}
 	if got := f.File(dir, "b.go"); got[1].By != git || got[0].By != nobody {
 		t.Errorf("b.go: %+v", got)
@@ -274,9 +280,18 @@ func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	write("run.log", []byte("x"))
 	write("main.go", []byte("package main"))
 	write("big.txt", bytes.Repeat([]byte("a"), MaxSize+1))
-	got := Checkouts{}.Ignored(repo, []string{"dist/app.js", "run.log", "main.go", "with space.go"})
+	// More paths than fit one command line: the ignored ones are at the end.
+	var many []string
+	for i := range 2000 {
+		many = append(many, fmt.Sprintf("src/a-long-folder-name/file-%d.go", i))
+	}
+	many = append(many, "dist/app.js", "run.log", "main.go", "with space.go")
+	got := Checkouts{}.Ignored(repo, many)
 	if !got["dist/app.js"] || !got["run.log"] || got["main.go"] || len(got) != 2 {
 		t.Errorf("ignored: %v", got)
+	}
+	if _, err := (Checkouts{}).Read(repo, ".git/config"); err != ErrNotKept {
+		t.Errorf("read git's own file: %v", err)
 	}
 	if _, err := (Checkouts{}).Read(repo, "big.txt"); err != ErrNotKept {
 		t.Errorf("read a file over the limit: %v", err)

@@ -185,7 +185,9 @@ func (b *Book) Changed(dir string, rels []string) {
 }
 
 // Git marks a git command running in dir and keeps rels, the files it names,
-// as they are before it. The returned func marks it ended.
+// as they are before it. The returned func marks it ended and keeps, as
+// git's, what it changed of the files with versions kept: the watcher sees
+// only the folders a client has open.
 func (b *Book) Git(dir string, rels []string) (done func()) {
 	b.RecordAll(dir, rels, proto.HistoryAuthor{})
 	b.mu.Lock()
@@ -193,12 +195,27 @@ func (b *Book) Git(dir string, rels []string) (done func()) {
 	b.mu.Unlock()
 	return func() {
 		b.mu.Lock()
-		defer b.mu.Unlock()
 		if b.gitNow[dir]--; b.gitNow[dir] <= 0 {
 			delete(b.gitNow, dir)
 		}
 		b.gitTill[dir] = b.o.Now().Add(gitFor)
+		known := b.paths(dir)
+		b.mu.Unlock()
+		b.RecordAll(dir, known, proto.HistoryAuthor{Kind: proto.AuthorGit})
 	}
+}
+
+// paths is every file of dir with versions kept.
+func (b *Book) paths(dir string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range b.entries {
+		if e.Dir == dir && !seen[e.Path] {
+			seen[e.Path] = true
+			out = append(out, e.Path)
+		}
+	}
+	return out
 }
 
 func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restored bool) {

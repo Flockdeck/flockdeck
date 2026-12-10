@@ -30,7 +30,7 @@ func served(t *testing.T, root string) (*api.Server, proto.CheckoutParams) {
 		t.Fatal(err)
 	}
 	srv := api.New(api.Options{})
-	Register(srv, projects)
+	Register(srv, projects, nil)
 	return srv, proto.CheckoutParams{ProjectID: project.ID}
 }
 
