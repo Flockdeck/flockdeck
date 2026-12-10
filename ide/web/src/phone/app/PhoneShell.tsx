@@ -146,7 +146,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
         query={query}
         onQuery={(q) => (setQuery(q), file && nav.set({ screen: undefined }))}
         onOpen={openFile}
-        file={file && <File key={file.path} path={file.path} line={file.line} />}
+        file={file && <File key={file.path} path={file.path} line={file.line} onOpenFile={openFile} />}
       />
     );
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;

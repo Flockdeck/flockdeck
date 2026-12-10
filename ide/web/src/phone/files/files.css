@@ -46,3 +46,27 @@
 .phone-file-search .input {
   flex: 1;
 }
+.phone-histories {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.phone-histories-bar,
+.phone-file-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-12);
+  border-bottom: 1px solid var(--ln);
+}
+/* The versions above the comparison, not beside it. */
+.phone-histories .history {
+  flex-direction: column;
+}
+.phone-histories .history-list {
+  width: auto;
+  max-height: 40%;
+  border-right: 0;
+  border-bottom: 1px solid var(--ln);
+}

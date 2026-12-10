@@ -1,4 +1,5 @@
-// Read a file and make a small edit. No code intelligence.
+// Read a file and make a small edit, and look back through its local history
+// and git history. No code intelligence.
 import { useEffect, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
@@ -9,21 +10,42 @@ import { Compare } from "../../editor/Compare.tsx";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { Changed } from "../../files/FileTabs.tsx";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
+import { Histories, type HistoryView } from "./Histories.tsx";
 
-export function File(p: { path: string; line?: number | undefined }) {
+export function File(p: { path: string; line?: number | undefined; onOpenFile: (path: string) => void }) {
   const app = useApp();
   const { conn, projectId } = useAppState();
   const ref = app.fileRef({ path: p.path, checkout: "" });
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];
   const [comparing, setComparing] = useState(false);
+  const [looking, setLooking] = useState<HistoryView>();
   const connected = conn.status === "connected";
   useEffect(() => {
     if (connected && projectId) void app.buffers.open(ref);
   }, [key, connected]);
 
+  if (looking) {
+    return (
+      <Histories
+        first={looking}
+        onClose={() => setLooking(undefined)}
+        onOpenFile={(path) => (path === p.path ? setLooking(undefined) : p.onOpenFile(path))}
+      />
+    );
+  }
+  const heads = (
+    <div class="phone-file-head">
+      <Button small onClick={() => setLooking({ kind: "history", path: p.path, checkout: "" })}>
+        Local history
+      </Button>
+      <Button small onClick={() => setLooking({ kind: "gitLog", path: p.path, checkout: "" })}>
+        Git history
+      </Button>
+    </div>
+  );
   if (!buffer || buffer.status === "loading") return <Loading text="Opening..." />;
-  if (buffer.status === "binary") return <Placeholder>This file is not text</Placeholder>;
+  if (buffer.status === "binary") return <div class="phone-file">{heads}<Placeholder>This file is not text</Placeholder></div>;
   if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
   if (buffer.status === "error") return <Banner tone="error" title="Cannot open file">{buffer.error}</Banner>;
 
@@ -31,6 +53,7 @@ export function File(p: { path: string; line?: number | undefined }) {
   const compare = comparing && buffer.disk !== undefined;
   return (
     <div class="phone-file">
+      {heads}
       {buffer.disk && (
         <Changed
           tabKey={key}
