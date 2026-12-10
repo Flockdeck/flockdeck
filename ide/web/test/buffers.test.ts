@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { Changed } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, conflictEditor, editorBuffer, fileKey, isDirty } from "../src/files/buffers.ts";
@@ -115,4 +120,27 @@ test("a file that could not be edited is read again when it changes", async () =
   await x.buffers.changedOnDisk(x.key);
   assert.equal(x.get().text, "back\n");
   x.t.close();
+});
+
+test("a deleted file says what was lost, and closing it leaves no tab waiting", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "one\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  const tab = { kind: "file" as const, path: "a.txt", checkout: "" };
+  app.open(tab);
+  const key = fileKey(app.fileRef(tab));
+  await app.buffers.open(app.fileRef(tab));
+  host.files.get(p.id)!.delete("a.txt");
+  await app.buffers.changedOnDisk(key);
+  const banner = () => render(h(App.Provider, { value: app }, h(Changed, { tabKey: key, buffer: app.buffers.get(key)!, tab })));
+  // Clean: nothing of the user's is at stake.
+  assert.match(banner(), /The file was deleted\./);
+  assert.doesNotMatch(banner(), /unsaved/);
+  app.buffers.edit(key, "mine\n");
+  assert.match(banner(), /deleted while you had unsaved edits/);
+  app.pathMoved("", "a.txt");
+  assert.equal(app.state.layout.groups.flatMap((g) => g.tabs).length, 0);
+  assert.equal(app.buffers.get(key), undefined);
+  app.dispose();
 });

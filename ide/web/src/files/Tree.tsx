@@ -12,7 +12,8 @@ import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { fileKey, isDirty } from "./buffers.ts";
-import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
+import { baseOf, dirOf, join, nameError, renamedIn, treeKey, within } from "./ops.ts";
+import { arrowFocus } from "../app/arrows.ts";
 import { plural } from "../app/text.ts";
 
 // The two letter tag of a script file.
@@ -131,6 +132,7 @@ export function FileTree() {
         const to = join(dirOf(edit.path), name);
         await app.transport.call("files.rename", { ...base, path: edit.path, to });
         app.pathMoved(checkout, edit.path, to);
+        setOpen((o) => renamedIn(o, edit.path, to));
         load(dirOf(edit.path));
       } else {
         const path = join(edit.dir, name);
@@ -172,6 +174,25 @@ export function FileTree() {
   const create = (kind: "file" | "dir", dir: string) => {
     if (!open.has(dir)) toggle(dir);
     setEdit({ kind, dir });
+  };
+
+  // Arrows move between rows, Right and Left open and close folders, F2 renames, Delete deletes.
+  const keyDown = (e: KeyboardEvent, path: string, entry: Entry | undefined) => {
+    const dir = !entry || entry.kind === "dir";
+    const move = treeKey(e.key, { dir, expanded: open.has(path) });
+    if (!move) return;
+    const row = e.currentTarget as HTMLElement;
+    const rows = [...(row.closest(".tool-body")?.querySelectorAll<HTMLElement>(".tree-row") ?? [])];
+    e.preventDefault();
+    if (move === "next" || move === "previous") arrowFocus(move === "next" ? "ArrowDown" : "ArrowUp", rows, row);
+    else if (move === "first") rows[0]?.focus();
+    else if (move === "last") rows.at(-1)?.focus();
+    else if (move === "expand" || move === "collapse") toggle(path);
+    else if (move === "parent") {
+      if (entry) rows.find((r) => r.dataset.path === dirOf(path))?.focus();
+    } else if (!entry || app.readOnly) return;
+    else if (move === "rename") setEdit({ kind: "rename", path });
+    else remove(path, entry.kind === "dir");
   };
 
   const items = (path: string, entry: Entry | undefined): MenuItem[] => {
@@ -238,6 +259,8 @@ export function FileTree() {
                   depth={depth}
                   selected={selected === path}
                   expanded={isDir ? expanded : undefined}
+                  path={path}
+                  onKeyDown={(e) => keyDown(e, path, entry)}
                   onClick={() => {
                     setSelected(path);
                     if (isDir) toggle(path);
@@ -276,7 +299,7 @@ export function FileTree() {
         </Button>
       </ToolHeader>
       <div class="tool-body" onContextMenu={(e) => menu.open(e, items("", undefined))}>
-        <TreeRow depth={0} expanded={open.has("")} onClick={() => toggle("")}>
+        <TreeRow depth={0} expanded={open.has("")} path="" onKeyDown={(e) => keyDown(e, "", undefined)} onClick={() => toggle("")}>
           <span class="twist" aria-hidden="true">
             {open.has("") ? "▾" : "▸"}
           </span>

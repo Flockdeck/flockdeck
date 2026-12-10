@@ -54,13 +54,21 @@ function Merges() {
         () => wanted() && setChecks(undefined),
       );
     };
+    // A merge, or a worktree made or removed, changes which branches are left to merge.
+    const readTrees = () => {
+      const wanted = askTrees();
+      app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
+        (r) => wanted() && setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
+        () => wanted() && setTrees([]),
+      );
+    };
     read();
-    const wanted = askTrees();
-    app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
-      (r) => wanted() && setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
-      () => wanted() && setTrees([]),
-    );
-    return app.transport.on("check.changed", (r) => r.projectId === projectId && read());
+    readTrees();
+    const offs = [
+      app.transport.on("check.changed", (r) => r.projectId === projectId && read()),
+      app.transport.on("vcs.changed", (e) => e.projectId === projectId && readTrees()),
+    ];
+    return () => offs.forEach((off) => off());
   }, [conn.status]);
   const line = checksLine(checks);
   return (

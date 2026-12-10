@@ -709,15 +709,19 @@ export class Controller {
    */
   pathMoved(checkout: string, path: string, to?: string): void {
     let layout = this.state.layout;
-    const reopen: Tab[] = [];
+    const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
       if (!(t.kind === "file" || t.kind === "compare" || t.kind === "diff" || t.kind === "conflict") || t.checkout !== checkout || !within(t.path, path)) continue;
       if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
-      if (to !== undefined && t.kind === "file") reopen.push({ kind: "file", path: to + t.path.slice(path.length), checkout });
-      layout = closeTab(layout, tabId(t));
+      const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
+      // A renamed file keeps its place among the tabs, unless it is open there already.
+      if (renamed && !open.has(tabId(renamed))) {
+        const id = tabId(t);
+        layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? renamed : x)) })) };
+        open.add(tabId(renamed));
+      } else layout = closeTab(layout, tabId(t));
     }
     this.setLayout(layout);
-    for (const t of reopen) this.open(t);
   }
 
   /** A worktree's folder was removed: nothing stays open on it. */
