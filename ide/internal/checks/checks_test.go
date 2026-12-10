@@ -245,3 +245,21 @@ func TestFilesOutsideTheCommitStopAPass(t *testing.T) {
 		write(t, dir, "conftest.py", "x")
 	}
 }
+
+// git quotes a name with characters outside ASCII unless told not to, and the
+// quoted name is not a file: a skipped file named so still counts.
+func TestSkippedFileWithAQuotedNameCounts(t *testing.T) {
+	ctx := context.Background()
+	r, err := Open(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := repo(t, two)
+	const name = "conftëst.py"
+	write(t, dir, name, "x")
+	commit(t, dir, "two")
+	git(t, dir, "update-index", "--skip-worktree", name)
+	if s, _ := r.Get(ctx, "p", dir); !s.Dirty {
+		t.Fatal("a skipped file with a quoted name did not count")
+	}
+}
