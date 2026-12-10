@@ -616,3 +616,31 @@ func TestAPromptIsRefusedForTheRightReason(t *testing.T) {
 		}
 	}
 }
+
+type statesTeam struct {
+	fakeTeam
+	states map[string]proto.SessionState
+}
+
+func (f *statesTeam) Event(s proto.Session, final string) {
+	f.fakeTeam.Event(s, final)
+	f.states[s.ID] = s.State
+}
+
+// A helper ended by the user must not stay "working" in the team's tree.
+func TestEndingASessionTellsTheTeam(t *testing.T) {
+	f := newFixture(t)
+	team := &statesTeam{states: map[string]proto.SessionState{}}
+	f.o.Team = team
+	s := f.start(t, proto.SessionStartParams{RoleID: "worker"})
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	if team.states[s.ID] != proto.StateWorking {
+		t.Fatalf("team saw %q", team.states[s.ID])
+	}
+	if err := f.End(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if team.states[s.ID] != proto.StateExited {
+		t.Fatalf("after end the team saw %q", team.states[s.ID])
+	}
+}

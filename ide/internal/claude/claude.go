@@ -334,6 +334,11 @@ func (m *Manager) End(id string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closeRequests(s.ID, proto.OutcomeExpired)
+	// watch skips a session being ended, so the team hears of the end here; a
+	// helper would otherwise stay "working" in the tree.
+	s.setState(proto.StateExited)
+	s.ExitCode, s.Tool, s.PID, s.Background = &code, "", 0, 0
+	m.tell(s)
 	m.sessions = slices.DeleteFunc(m.sessions, func(x *session) bool { return x == s })
 	m.removeSettings(s.ID)
 	m.save()
