@@ -212,19 +212,31 @@ func open(o js.Value, dial func(context.Context, net.Conn, *secure.Identity) (*s
 	id := identity(o.Get("seed"), o.Get("ed25519Public"), o.Get("sign"))
 	raw := &tunnel{send: o.Get("send"), shut: o.Get("close"), more: make(chan struct{}, 1)}
 	ctx, cancel := context.WithCancel(context.Background())
-	return map[string]any{
-		"push": js.FuncOf(guard(func(a []js.Value) any { raw.push(fromJS(a[0]), nil); return nil })),
-		"end":  js.FuncOf(guard(func([]js.Value) any { raw.push(nil, io.EOF); return nil })),
-		"abort": js.FuncOf(guard(func([]js.Value) any {
+	fn, drop := register(map[string]func([]js.Value) any{
+		"push": func(a []js.Value) any { raw.push(fromJS(a[0]), nil); return nil },
+		"end":  func([]js.Value) any { raw.push(nil, io.EOF); return nil },
+		"abort": func([]js.Value) any {
 			cancel()
 			raw.Close()
 			return nil
-		})),
+		},
+	})
+	return map[string]any{
+		"push":  fn("push"),
+		"end":   fn("end"),
+		"abort": fn("abort"),
 		"channel": promise(func() (any, error) {
 			c, role, err := dial(ctx, raw, id)
 			if err != nil {
+				cancel()
+				drop()
 				return nil, err
 			}
+			go func() {
+				<-c.Done()
+				cancel()
+				drop()
+			}()
 			return channel(c, role), nil
 		}),
 	}
@@ -233,10 +245,8 @@ func open(o js.Value, dial func(context.Context, net.Conn, *secure.Identity) (*s
 func channel(c *secure.Conn, role string) any {
 	var reading sync.Mutex
 	ctx := context.Background()
-	return map[string]any{
-		"role": role,
-		"host": keysToJS(c.Peer()),
-		"read": js.FuncOf(func(js.Value, []js.Value) any {
+	fn, drop := register(map[string]func([]js.Value) any{
+		"read": func([]js.Value) any {
 			return promise(func() (any, error) {
 				reading.Lock()
 				defer reading.Unlock()
@@ -246,19 +256,72 @@ func channel(c *secure.Conn, role string) any {
 				}
 				return toJS(b), nil
 			})
-		}),
+		},
 		// Written before it returns, so that messages keep their order.
-		"write": js.FuncOf(func(_ js.Value, a []js.Value) any {
+		"write": func(a []js.Value) any {
 			err := c.Write(ctx, fromJS(a[0]))
 			if err != nil {
 				return js.Global().Get("Promise").Call("reject", jsError(errorCode(err), err))
 			}
 			return js.Global().Get("Promise").Call("resolve")
-		}),
-		"close":   js.FuncOf(func(js.Value, []js.Value) any { c.Close(); return nil }),
+		},
+		"close": func([]js.Value) any { c.Close(); return nil },
+	})
+	go func() {
+		<-c.Done()
+		drop()
+	}()
+	return map[string]any{
+		"role":    role,
+		"host":    keysToJS(c.Peer()),
+		"read":    fn("read"),
+		"write":   fn("write"),
+		"close":   fn("close"),
 		"replace": when(c.Replace()),
 		"closed":  when(c.Done()),
 	}
+}
+
+// A connection's functions are not made with js.FuncOf each, which would
+// keep the connection for the life of the page unless released, and a
+// released function answers undefined where the page expects a promise.
+// They are bound with Function.prototype.bind to one shared function, which
+// finds what to do by the connection's number. Once the connection has
+// ended its entry goes, and the page may go on calling: a read or a write is
+// refused, anything else does nothing.
+var (
+	handlesMu  sync.Mutex
+	handles    = map[int]map[string]func([]js.Value) any{}
+	nextHandle int
+	shared     = js.FuncOf(guard(func(a []js.Value) any {
+		handlesMu.Lock()
+		f := handles[a[0].Int()][a[1].String()]
+		handlesMu.Unlock()
+		if f != nil {
+			return f(a[2:])
+		}
+		if name := a[1].String(); name == "read" || name == "write" {
+			return js.Global().Get("Promise").Call("reject", jsError("protocol", errors.New("the connection has ended")))
+		}
+		return nil
+	}))
+)
+
+// register keeps fns under a new number. fn is the page's function for one of
+// them; drop forgets them all.
+func register(fns map[string]func([]js.Value) any) (fn func(name string) js.Value, drop func()) {
+	handlesMu.Lock()
+	nextHandle++
+	n := nextHandle
+	handles[n] = fns
+	handlesMu.Unlock()
+	fn = func(name string) js.Value { return shared.Call("bind", js.Null(), n, name) }
+	drop = func() {
+		handlesMu.Lock()
+		delete(handles, n)
+		handlesMu.Unlock()
+	}
+	return fn, drop
 }
 
 func when(ch <-chan struct{}) js.Value {
