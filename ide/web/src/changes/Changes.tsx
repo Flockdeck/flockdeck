@@ -1,7 +1,7 @@
 // The changed files, commit, push, pull and fetch, and the side by side diff.
 // Review opens in a tab of its own.
 import { Fragment } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Change, DiffResult, HunkAction } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
@@ -271,6 +271,20 @@ function Half({ cell, sign, at }: { cell: Cell | undefined; sign: "-" | "+"; at?
 }
 
 const hunkLabel: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert..." };
+const hunkVerb: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert" };
+
+/**
+ * Where the focus goes once a hunk action has redrawn the diff. The hunk acted
+ * on is usually gone, and its button with it, so the focus would fall to the
+ * page: it goes to the hunk now in that place, or the last, or Open file.
+ */
+function focusAfterHunk(box: HTMLElement, n: number): void {
+  const at = document.activeElement;
+  if (at && at !== document.body && at.isConnected) return;
+  const hunks = [...box.querySelectorAll(".diff-hunk")];
+  const hunk = hunks[Math.min(n, hunks.length - 1)];
+  (hunk?.querySelector<HTMLElement>("button:not(:disabled)") ?? box.querySelector<HTMLElement>(".crumbs button:not(:disabled)"))?.focus();
+}
 
 export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const app = useApp();
@@ -301,6 +315,17 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   // Comments are on the change under review, not on a commit.
   const lines = useMemo(() => (tab.commit ? [] : rowLines(tab.path, rows)), [rows, tab.commit]);
   const commenting = useCommenting(tab.checkout, lines);
+  const box = useRef<HTMLDivElement>(null);
+  // The hunk acted on, and the diff it was acted on in, until the diff after it is drawn.
+  const acted = useRef<{ n: number; was: typeof diff }>(undefined);
+  // Every render, not on diff alone: a confirmation still open holds the focus
+  // until it closes, and gives it back to a button that may be gone.
+  useEffect(() => {
+    const a = acted.current;
+    if (!a || diff === a.was || !box.current || document.querySelector("[role=dialog]")) return;
+    acted.current = undefined;
+    focusAfterHunk(box.current, a.n);
+  });
 
   if (!diff) return <Loading text="Opening..." />;
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
@@ -308,6 +333,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const actions = change && side ? hunkActions(change, side) : [];
   const runHunk = (action: HunkAction, hunk: number) => {
     const run = async () => {
+      acted.current = { n: hunk, was: diff };
       await app.transport.call("vcs.hunk", { projectId: projectId!, checkout: tab.checkout, path: tab.path, action, hunk, version: diff.version ?? "" });
       await app.refreshStatus();
     };
@@ -325,9 +351,10 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
         : "Uncommitted change. Left: HEAD. Right: on disk.";
   const lineAt = (cell: Cell | undefined, sign: "-" | "+") => (tab.commit ? undefined : cellAt(tab.path, cell, sign));
   let hunks = 0;
+  const hunkCount = rows.filter((r) => r.hunk !== undefined).length;
   return (
     <CommentsProvider value={commenting}>
-      <div class="diff">
+      <div class="diff" ref={box}>
         <div class="crumbs">
           <span title={tab.path}>{where}</span>
           <span class="grow" />
@@ -356,7 +383,14 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
                 <div class="diff-hunk" key={i}>
                   <span class="grow">{r.hunk}</span>
                   {actions.map((a) => (
-                    <Button key={a} small variant="link" disabledReason={app.whyReadOnly} onClick={() => runHunk(a, n)}>
+                    <Button
+                      key={a}
+                      small
+                      variant="link"
+                      label={`${hunkVerb[a]} hunk ${n + 1} of ${hunkCount}`}
+                      disabledReason={app.whyReadOnly}
+                      onClick={() => runHunk(a, n)}
+                    >
                       {hunkLabel[a]}
                     </Button>
                   ))}

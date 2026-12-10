@@ -53,6 +53,11 @@ test("Stage on the second hunk sends that hunk with the version of the diff show
   assert.equal(asked.unstaged, true, "what is not staged is shown first");
   const stage = [...view.root.querySelectorAll(".diff-hunk button")].filter((b) => b.textContent === "Stage");
   assert.equal(stage.length, 2);
+  // Every hunk has a Stage button, so each names which hunk it is.
+  assert.deepEqual(
+    stage.map((b) => b.getAttribute("aria-label")),
+    ["Stage hunk 1 of 2", "Stage hunk 2 of 2"],
+  );
   await settled(() => (stage[1] as HTMLButtonElement).click());
   const sent = host.calls.find((c) => c.method === "vcs.hunk")!.params;
   assert.deepEqual([sent.action, sent.hunk, sent.version, sent.path], ["stage", 1, "v1", "a.txt"]);
@@ -74,4 +79,17 @@ test("Revert on a hunk asks first", { timeout: 20000 }, async (t) => {
   assert.ok(dialog && dialog.kind === "confirm" && dialog.danger);
   await settled(() => (dialog as { run: () => Promise<void> }).run());
   assert.equal(host.calls.find((c) => c.method === "vcs.hunk")?.params.action, "revert");
+});
+
+test("once a hunk is staged and its button is gone, the focus goes to the hunk now in its place, not the page", { timeout: 20000 }, async (t) => {
+  const { host, view } = await diffTab(t, change(".", "M"));
+  const last = [...view.root.querySelectorAll<HTMLButtonElement>(".diff-hunk button")].filter((b) => b.textContent === "Stage")[1]!;
+  // Staged, the second hunk leaves the diff of what is not staged.
+  host.diffs.set("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n");
+  last.focus();
+  await settled(() => last.click());
+  await settled();
+  assert.ok(!last.isConnected, "the button acted on is still there");
+  const now = document.activeElement as HTMLElement;
+  assert.ok(now.getAttribute("aria-label") === "Stage hunk 1 of 1", now.outerHTML);
 });
