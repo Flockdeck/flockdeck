@@ -81,8 +81,21 @@ func Serve(program string) error { return Start(program, "serve") }
 
 // Start runs program with no console window, not ended with its parent.
 func Start(program string, args ...string) error {
+	err := start(program, args, false)
+	if err != nil && breakawayRefused(err) {
+		// A job that does not let its processes leave, such as another
+		// program's terminal: started inside it, as before.
+		err = start(program, args, true)
+	}
+	return err
+}
+
+func start(program string, args []string, inJob bool) error {
 	cmd := exec.Command(program, args...)
 	Detach(cmd)
+	if inJob && !stayInJob(cmd) {
+		return errors.New("desk: nothing to retry")
+	}
 	sysproc.NoWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		return err

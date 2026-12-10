@@ -167,7 +167,9 @@ changes each time the host starts, and so does the token.
 
 The desktop window, `flockdeck-app` (Flockdeck in the Start menu after the
 installer), starts the host if none is running and shows the page itself, so
-no address is printed. Closing the window leaves the host running.
+no address is printed. Closing the window leaves the host running. While the
+window is open, it starts the host again when the host has not answered for
+10 seconds, after a crash for example, unless the host was quit (see Stop).
 
 The part after `#` is the access token. Treat it like a password: anyone on
 this computer who has it can use your sessions and terminals. The browser does
@@ -299,11 +301,17 @@ conversations can be resumed. The host exits and the page shows a "Lost connecti
 again, run `flockdeck serve` and open the address it prints. A new host has a
 new token, so the tab then asks for that address.
 
+Ctrl+C in the window where `flockdeck serve` runs also quits the host, and so
+does stopping its service. An open desktop window does not start a host that
+was quit. Starting Flockdeck again from the window's shortcut or with
+`flockdeck` does.
+
 ## Reset
 
 Everything the IDE keeps is in one folder: `%APPDATA%\flockdeck-ide` on
-Windows. It holds open projects, sessions, settings, the audit log, logs and
-device keys. To start again from the first screen, stop the host, then:
+Windows. It holds open projects, sessions, settings, the audit log, logs,
+device keys and the images attached to sessions, one folder per project.
+Images are deleted 30 days after they were attached, when the host starts. To start again from the first screen, stop the host, then:
 
 ```powershell
 Remove-Item -Recurse -Force "$env:APPDATA\flockdeck-ide"
