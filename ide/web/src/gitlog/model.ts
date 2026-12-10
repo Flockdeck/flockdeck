@@ -1,5 +1,5 @@
 // The git log: commits as the views show them.
-import type { CommitInfo } from "../../../proto/ts/proto.ts";
+import type { BranchList, CommitInfo } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Tab } from "../app/layout.ts";
 import { day } from "../app/time.ts";
@@ -19,6 +19,16 @@ export function whenText(iso: string, now = new Date()): string {
 }
 
 type GitLogTab = Extract<Tab, { kind: "gitLog" }>;
+
+/** What a git log lists, above it. */
+export function logHeading(t: GitLogTab): string {
+  const of = t.ref ? `Commits of ${t.ref}` : "Commits";
+  if (t.path) return `${of} that changed ${t.path}`;
+  return t.ref ? of : "Commits of this checkout";
+}
+
+/** The choices of the git log's branch picker: this checkout first, then each branch. */
+export const branchOptions = (b: BranchList) => [{ value: "", label: "This checkout" }, ...b.branches.map((name) => ({ value: name, label: name }))];
 
 export function gitLogTitle(t: GitLogTab): string {
   if (t.path) return `${baseOf(t.path)} git log`;

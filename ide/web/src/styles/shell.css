@@ -275,6 +275,11 @@ p {
   color: var(--mu);
   font-size: var(--fs-2);
 }
+.gitlog-branch {
+  flex: none;
+  max-width: 320px;
+  padding: 0 var(--s-12) var(--s-8);
+}
 .editor {
   flex: 1;
   min-height: 0;

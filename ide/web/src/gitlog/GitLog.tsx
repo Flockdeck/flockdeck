@@ -1,13 +1,13 @@
 // The git log of a checkout, a branch or a file, and one commit's changed files.
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Banner, Button, Placeholder, Select } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
-import { byline, shortId } from "./model.ts";
+import { branchOptions, byline, logHeading, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -41,7 +41,8 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   return (
     <div class="diff">
       {menu.node}
-      <div class="crumbs">{tab.path ? `Commits that changed ${tab.path}` : tab.ref ? `Commits of ${tab.ref}` : "Commits of this checkout"}</div>
+      <div class="crumbs">{logHeading(tab)}</div>
+      <BranchPick tab={tab} />
       {page.commits.length === 0 && <Placeholder>No commits yet.</Placeholder>}
       <div class="diff-rows" role="list">
         {page.commits.map((c) => (
@@ -69,6 +70,22 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
 }
 
 const statusWord: Record<string, string> = { A: "added", M: "changed", D: "deleted", R: "renamed", C: "copied", T: "type changed" };
+
+/** Picks whose log to read: this checkout's, or a branch's, which opens as its own log. */
+function BranchPick({ tab }: { tab: TabOf<"gitLog"> }) {
+  const app = useApp();
+  const open = useOpen();
+  const { projectId } = useAppState();
+  const branches = useLoad(() => app.transport.call("vcs.branches", { projectId: projectId! }), [projectId]);
+  // Without the names, the log of this checkout is still there to read.
+  if (!branches.value) return null;
+  const pick = (ref: string) => open({ kind: "gitLog", checkout: tab.checkout, ...(tab.path ? { path: tab.path } : {}), ...(ref ? { ref } : {}) });
+  return (
+    <div class="gitlog-branch">
+      <Select label="Branch" value={tab.ref ?? ""} options={branchOptions(branches.value)} onInput={pick} />
+    </div>
+  );
+}
 
 export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const app = useApp();

@@ -69,6 +69,8 @@ export class FakeHost {
   diffs = new Map<string, string>();
   /** The log, newest first, read logPage commits at a time. */
   commits: CommitInfo[] = [];
+  /** The logs of other branches, by name. */
+  branchCommits = new Map<string, CommitInfo[]>();
   logPage = 100;
   /** The files of each commit, by id. */
   commitFiles = new Map<string, CommitFile[]>();
@@ -726,7 +728,7 @@ export class FakeHost {
         return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false, version: "v1" };
       case "vcs.log": {
         const at = Number(p.cursor ?? 0);
-        const list = this.commits.filter((c) => !p.path || this.commitFiles.get(c.id)?.some((f) => f.path === p.path));
+        const list = (p.ref ? (this.branchCommits.get(p.ref) ?? []) : this.commits).filter((c) => !p.path || this.commitFiles.get(c.id)?.some((f) => f.path === p.path));
         const next = at + this.logPage < list.length ? String(at + this.logPage) : undefined;
         return { commits: list.slice(at, at + this.logPage), next };
       }

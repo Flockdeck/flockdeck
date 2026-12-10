@@ -8,11 +8,13 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { tabMenu } from "../src/app/TabStrip.tsx";
 import { tabId, type Tab } from "../src/app/layout.ts";
+import { Histories } from "../src/phone/files/Histories.tsx";
 import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { DiffTab } from "../src/changes/Changes.tsx";
 import { whenText } from "../src/gitlog/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import type { Role } from "../../proto/ts/proto.ts";
 import { button, mount, settled, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -26,8 +28,9 @@ const commit = (n: number) => ({
   subject: "Change " + n,
 });
 
-async function setup() {
+async function setup(role: Role = "owner") {
   const host = new FakeHost();
+  host.role = role;
   host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
   host.commits = [commit(3), commit(2), commit(1)];
   host.commitFiles.set(commit(2).id, [{ path: "a.txt", status: "M" }]);
@@ -97,4 +100,48 @@ test("a date shows its year only when it is not this year's", () => {
   const now = new Date("2026-06-01T00:00:00Z");
   assert.doesNotMatch(whenText("2026-03-02T10:00:00Z", now), /2026/);
   assert.match(whenText("2025-03-02T10:00:00Z", now), /2025/);
+});
+
+/** The branch picker, once the branch names have arrived. */
+async function picker(root: HTMLElement): Promise<HTMLSelectElement> {
+  for (let i = 0; i < 50 && !root.querySelector(".gitlog-branch select"); i++) await settled();
+  return root.querySelector<HTMLSelectElement>(".gitlog-branch select")!;
+}
+
+test("a watch device picks a branch, and its log opens as its own tab", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup("watch");
+  t.after(() => app.dispose());
+  host.branches = ["main", "side"];
+  host.branchCommits.set("side", [{ ...commit(4), subject: "On side" }]);
+  const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => view.unmount());
+  await settled();
+  const select = await picker(view.root);
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["This checkout", "main", "side"]);
+  select.value = "side";
+  await settled(() => select.dispatchEvent(new Event("input", { bubbles: true })));
+  assert.equal(tabId(app.activeTab()!), tabId({ kind: "gitLog", checkout: "", ref: "side" }));
+});
+
+test("on the phone a branch's log opens on top, and Back returns to the checkout's", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  host.branches = ["main", "side"];
+  host.branchCommits.set("side", [{ ...commit(4), subject: "On side" }]);
+  host.commitFiles.set(commit(4).id, [{ path: "a.txt", status: "M" }]);
+  const view = await mount(
+    h(App.Provider, { value: app }, h(Histories, { first: { kind: "gitLog", checkout: "", path: "a.txt" }, onClose: () => {}, onOpenFile: () => {} })),
+  );
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+  await settled();
+  assert.ok(text().includes("Commits that changed a.txt") && text().includes("Change 2"), text());
+  const select = await picker(view.root);
+  select.value = "side";
+  await settled(() => select.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled();
+  assert.ok(text().includes("Commits of side that changed a.txt") && text().includes("On side"), text());
+  assert.equal(view.root.querySelector<HTMLSelectElement>(".gitlog-branch select")!.value, "side");
+  await settled(() => button(view.root, "Back").click());
+  assert.ok(text().includes("Commits that changed a.txt"), text());
 });
