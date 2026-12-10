@@ -103,7 +103,24 @@ Files and editor:
 - Language servers look for changes on disk every 30 seconds rather than every
   5, which is less disk work in a large checkout.
 - When the window narrows, editor groups past the room it has are drawn as one,
-  and that group's tabs end with "2 groups merged".
+  and that group's tabs end with "2 groups merged". Its tabs have the usual tab
+  menu.
+- Shift+F6, or Rename on the hover card, renames a symbol through the language
+  server. The edits are made in the open files and left unsaved.
+- The editor offers completions from the language server as you type, and on
+  Ctrl+Space.
+- When a server names more than one definition, they are listed in the results
+  dock.
+- A server's list of problems made for an older text is dropped, so problems
+  are no longer drawn on the wrong line while you type.
+- Search in files has "Whole word" and "Regex" (RE2) next to "Match case". A
+  pattern that does not compile says why.
+- Left, Right, Home and End move along the tabs of the editor groups and the
+  docks.
+- Closing a dialog or a menu gives the focus back to what opened it, also in
+  Safari. A menu with every item disabled still closes on Esc.
+- The usage popover gives the focus back to its button when it closes.
+- A worktree folder removed and made again at the same path is still watched.
 
 Git, worktrees and checks:
 
@@ -135,7 +152,10 @@ Other:
 - The phone's Start has Options, closed at first, with model, role, permission
   mode and effort.
 - Tapping a push notification opens the session that is waiting when there is
-  exactly one, and the session list otherwise.
+  exactly one, and the session list otherwise. The tap goes to a window showing
+  the phone client when there is one.
+- After the host restarts, the sign-in tab no longer keeps a terminal the host
+  has closed.
 - The phone lists the session that has waited longest first under "Needs you".
 - On the phone, a session with no process offers Resume, and a session the
   phone is showing no longer raises a notification of its own.
