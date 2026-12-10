@@ -54,3 +54,15 @@ export function button(root: HTMLElement, label: string): HTMLButtonElement {
   if (!b) throw new Error(`no button "${label}" in ${root.innerHTML.slice(0, 300)}`);
   return b as HTMLButtonElement;
 }
+
+/** The page's clipboard, for the length of one test. */
+export function clipboard(t: { after(f: () => void): void }, readText: () => Promise<string>) {
+  const written: string[] = [];
+  const was = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { readText, writeText: async (s: string) => void written.push(s) },
+  });
+  t.after(() => (was ? Object.defineProperty(navigator, "clipboard", was) : delete (navigator as { clipboard?: unknown }).clipboard));
+  return written;
+}

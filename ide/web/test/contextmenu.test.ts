@@ -18,7 +18,7 @@ import { EditorView } from "@codemirror/view";
 import type { LSPPosition } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, clipboard, mount, settled, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -33,18 +33,6 @@ const shiftF10 = (el: Element) => el.dispatchEvent(new KeyboardEvent("keydown", 
 
 const menuOf = (root: ParentNode) => root.querySelector<HTMLElement>("[role=menu]");
 const labels = (root: ParentNode) => [...(menuOf(root)?.querySelectorAll("[role=menuitem]") ?? [])].map((b) => b.querySelector("span")!.textContent);
-
-/** The page's clipboard, for the length of one test. */
-function clipboard(t: { after(f: () => void): void }, readText: () => Promise<string>) {
-  const written: string[] = [];
-  const was = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { readText, writeText: async (s: string) => void written.push(s) },
-  });
-  t.after(() => (was ? Object.defineProperty(navigator, "clipboard", was) : delete (navigator as { clipboard?: unknown }).clipboard));
-  return written;
-}
 
 test("the browser's menu never shows, and a place with nothing to offer shows none", async (t) => {
   const view = await mount([h("p", { id: "plain" }, "Some words"), h(ContextMenus, null)]);

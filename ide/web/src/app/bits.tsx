@@ -197,11 +197,11 @@ export async function copyOrSay(text: string, say: (text: string) => void): Prom
   return ok;
 }
 
-/** A menu item that copies text, below a line. */
-export const copyItem = (label: string, text: string, say: (text: string) => void): MenuItem => ({
+/** A menu item that copies text, below a line. copied runs once the text is on the clipboard. */
+export const copyItem = (label: string, text: string, say: (text: string) => void, copied?: () => void): MenuItem => ({
   label,
   separated: true,
-  run: () => void copyOrSay(text, say),
+  run: () => void copyOrSay(text, say).then((ok) => ok && copied?.()),
 });
 
 /** What to do when the browser will not paste: the keys, or on a touch screen the keyboard's own paste. */

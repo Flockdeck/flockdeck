@@ -37,6 +37,19 @@ export function ErrorText(p: { as?: "div" | "span" | "p"; children: ComponentChi
   );
 }
 
+/**
+ * Words only a screen reader hears, such as how many more results loaded.
+ * Keep it on the page for as long as its view is, and change only its text: a
+ * live region that arrives with its words already in it may not be read out.
+ */
+export function Announce(p: { text: string }) {
+  return (
+    <p class="sr" role="status">
+      {p.text}
+    </p>
+  );
+}
+
 /** What a list or tree shows while it loads or when it is empty. */
 export function Placeholder(p: { children: ComponentChildren }) {
   return <div class="placeholder">{p.children}</div>;
