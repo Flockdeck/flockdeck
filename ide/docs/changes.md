@@ -19,6 +19,8 @@ Removed, now that Flockdeck no longer keeps older versions working:
   gone. Turn remote access on to register.
 - The old app's commands, such as `flockdeck msg` and `flockdeck task`, now get
   "unknown command" like any other, not a note that 1.0 removed them.
+- The desktop window and `flockdeck` no longer open a 1.0.3 host by its page
+  header. A host has to prove it holds the token.
 
 Local history:
 
@@ -98,8 +100,8 @@ Window, host and remote access:
   starts the host there and opens nothing.
 - The desktop window and `flockdeck` check that the host at the address in
   `host.json` holds the token before they open its page, so a program that took
-  the port of a host that died is not given the token. A 1.0.x host that is
-  still running is opened as before.
+  the port of a host that died is not given the token. A 1.0.3 host that is
+  still running is not opened; quit it and start Flockdeck again.
 - With no desktop window installed, `flockdeck` returns once it has opened the
   browser, rather than waiting for the browser to close.
 - After Quit, the desktop window says to close it and open Flockdeck again,
