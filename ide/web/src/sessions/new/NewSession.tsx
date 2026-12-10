@@ -5,14 +5,7 @@ import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorT
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
-import { branchError, checkoutName, efforts, imageTypes, models, setupURL, termSize } from "../model.ts";
-
-const modes = [
-  { value: "", label: "Your setting" },
-  { value: "default", label: "default" },
-  { value: "acceptEdits", label: "acceptEdits" },
-  { value: "plan", label: "plan" },
-];
+import { branchError, checkoutName, efforts, imageTypes, models, permissionModes, setupURL, termSize } from "../model.ts";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
@@ -188,7 +181,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
         </Button>
       </div>
       <Select label="Model" value={model} options={models} onInput={setModel} />
-      <Select label="Permission mode" value={mode} options={modes} onInput={setMode} />
+      <Select label="Permission mode" value={mode} options={permissionModes} onInput={setMode} />
       <Select label="Effort" value={effort} options={efforts} onInput={setEffort} />
       <TextArea label="First message" value={prompt} onInput={setPrompt} />
       <div class="actions">

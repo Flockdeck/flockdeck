@@ -100,6 +100,17 @@ export const models = [
   { value: "haiku", label: "haiku" },
 ];
 
+/** The permission modes a session can start in. Empty passes none: the
+ * user's setting. bypassPermissions is left out on purpose. */
+export const permissionModes = [
+  { value: "", label: "Your setting" },
+  { value: "default", label: "default" },
+  { value: "acceptEdits", label: "acceptEdits" },
+  { value: "plan", label: "plan" },
+  { value: "auto", label: "auto" },
+  { value: "dontAsk", label: "dontAsk" },
+];
+
 /** The values of claude's --effort. Empty passes none: the user's setting. */
 export const efforts = [
   { value: "", label: "Your setting" },

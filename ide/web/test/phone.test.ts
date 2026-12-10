@@ -12,7 +12,8 @@ import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { counts, diffLines } from "../src/phone/review/diffLines.ts";
-import { startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
+import { optionsLine, startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
+import { permissionModes } from "../src/sessions/model.ts";
 import { keyData, keys, sayData } from "../src/phone/term/keys.ts";
 
 const session = (id: string, state: Session["state"], extra: Partial<Session> = {}): Session => ({
@@ -125,4 +126,10 @@ test("the phone keeps clear of the notch and status bar when added to the home s
   // ...so the companion pads itself by the insets.
   const phone = read("src/phone/app/phone.css").match(/\.phone \{[^}]*\}/)![0];
   for (const side of ["top", "left", "right"]) assert.match(phone, new RegExp(`safe-area-inset-${side}`));
+});
+
+test("the start options say what is set, and offer the modes but not bypassPermissions", () => {
+  assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "defaults");
+  assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
+  assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
 });

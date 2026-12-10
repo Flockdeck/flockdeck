@@ -12,6 +12,7 @@ import type { Tab } from "../src/app/layout.ts";
 import { DiffTab } from "../src/changes/Changes.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
@@ -172,4 +173,42 @@ test("a group that holds others' tabs at medium width says how many groups it me
   assert.deepEqual(notes(), []);
   await settled(() => app.store.set({ width: "narrow" }));
   assert.deepEqual(notes(), []);
+});
+
+test("the phone starts a session with the model, mode and effort chosen under Options", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projects: host.projects, projectId: p.id });
+  let started = "";
+  const view = await mount(h(App.Provider, { value: app }, h(Start, { onStarted: (id: string) => (started = id) })));
+  t.after(() => view.unmount());
+  const options = view.root.querySelector("details.phone-options") as HTMLDetailsElement;
+  assert.ok(options && !options.open, "the options start closed");
+  assert.match(options.querySelector("summary")!.textContent!, /defaults/);
+  const choose = (label: string, value: string) => {
+    const l = [...view.root.querySelectorAll("label")].find((x) => x.textContent?.trim() === label);
+    const select = document.getElementById(l!.htmlFor) as HTMLSelectElement;
+    assert.ok([...select.options].some((o) => o.value === value), `${label} offers ${value}`);
+    select.value = value;
+    select.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  // The branch is named from the first message.
+  await settled(() => {
+    const text = view.root.querySelector("textarea")!;
+    text.value = "Add a retry button";
+    text.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settled(() => {
+    choose("Model", "opus");
+    choose("Permission mode", "auto");
+    choose("Effort", "high");
+  });
+  assert.match(options.querySelector("summary")!.textContent!, /opus, auto, high effort/);
+  await settled(() => button(view.root, "Start").click());
+  await until(() => started !== "");
+  const call = host.calls.find((c) => c.method === "sessions.start");
+  assert.deepEqual([call?.params.model, call?.params.permissionMode, call?.params.effort], ["opus", "auto", "high"]);
 });
