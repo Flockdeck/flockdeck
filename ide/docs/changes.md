@@ -2,12 +2,35 @@
 
 Releases are tagged `v*` from `v1.0.0`. The five before it were tagged
 `ide-v0.1.0-rc.1`, `ide-v0.1.0`, `ide-v0.1.1`, `ide-v0.1.2` and `ide-v0.1.3`,
-and are GitHub pre-releases. Each list follows the merged pull requests in that
-release's notes. Numbers are pull requests in Flockdeck/flockdeck.
+and are GitHub pre-releases. The lists follow the merged pull requests
+in each release's notes, in plain words. Numbers are pull requests in
+Flockdeck/flockdeck.
 
 ## Unreleased
 
-Fixes from the December audit, not yet released.
+- Settings > Remote and account > Delete account, and `flockdeck remote
+  delete-account`, delete the relay account with every computer on it once
+  "delete" is typed. Remote access turns off on each, and paired devices are
+  kept. While a subscription runs, both say to cancel it from Billing first,
+  because deleting the account does not cancel it. The host answers
+  `remote.deleteAccount` for Owners at this computer only, so a device
+  connected through the relay cannot delete the account.
+- Text pasted into a terminal, by keys or from the menu, keeps no control
+  characters but tab and line breaks, so copied text cannot end the paste
+  early and press keys.
+- Local history finds a change made outside Flockdeck, as in a shell,
+  within about 15 seconds anywhere in the project, and the first one to a
+  file keeps the committed version before it. A change made while a
+  session's Bash command runs is credited to that session, or to no one when
+  two sessions' commands were running there.
+- The git log and a commit's view show which session made a commit, as
+  "by" and its name after the author, when the host saw one session's Bash
+  command make it or a helper with its own worktree finish with it. These
+  are kept as long as local history keeps versions.
+- Reformat code formats Python with ruff, which basedpyright cannot do.
+  Install it with `pip install ruff`. It follows the project's
+  `pyproject.toml`, `ruff.toml` or `.ruff.toml`, and is taken from your PATH,
+  never from inside the project. Its lint problems are not shown.
 
 An idle host does less:
 
@@ -19,19 +42,41 @@ An idle host does less:
 - Language servers are told of changes on disk less often while nothing
   changes, down to every 5 minutes. A request still checks the disk first.
 
-Removed with support for the old app and earlier releases:
+## v1.0.5 (10 December 2026)
 
-- The first run no longer brings over projects from the old app. The notice
-  about the old app's missing commands is gone, and so is
-  `projects.dismissCutover`.
-- The host no longer carries over the old app's relay account. The account
-  notice in Settings and the `imported` field of `remote.get` are gone. Turn
-  remote access on to register.
+v1.0.4 was tagged without the security fixes below and never released. This is that release with them.
+
+Security fixes for features new in this release:
+
+- Text sent to a session keeps no control characters except tab and newline,
+  so a quoted line in a review comment cannot close the paste and press keys.
+  Comment text with control characters is refused, and drafts are capped.
+- Blame no longer runs a repository's text conversion or clean filter, reads
+  no ignore-revs file, and refuses files of 5 MB or more.
+- Recording file reads in local history goes through one bounded queue rather
+  than a new background job per read.
+- Join codes and removing another desktop work only at a computer on the
+  account, not from a device through the relay. A device may still remove the
+  desktop it is connected to.
+- Replace in files refuses a preview or change past 5 MB of output, and stops
+  between files when cancelled.
+- When git cannot say which files a repository ignores, local history keeps
+  nothing from it. Its log now counts towards its size limit.
+- A language server on a PATH folder that links into the project is not
+  started.
+
+Removed, now that Flockdeck no longer keeps older versions working:
+
+- The first run no longer brings over projects from the old app, and the
+  notice about its missing commands is gone, with `projects.dismissCutover`.
+- The host no longer carries over the old app's relay account, so the
+  account notice in Settings and the `imported` field of `remote.get` are
+  gone. Turn remote access on to register.
 - The old app's commands, such as `flockdeck msg` and `flockdeck task`, now get
-  "unknown command" like any other unknown command.
+  "unknown command" like any other, not a note that 1.0 removed them.
 - The desktop window and `flockdeck` no longer open a 1.0.3 host by its page
   header. A host has to prove it holds the token.
-- `hello` no longer answers with a `features` list. Nothing set or read it.
+- `hello` no longer answers with a `features` list, which nothing set or read.
 - Tags `ide-v*`, the line before v1.0.0, are no longer built, signed or
   offered as updates, and `.github/workflows/ide-release.yml` is gone. A copy
   still on an `ide-v*` build installs v1.0.0 or later by hand.
@@ -43,14 +88,17 @@ Removed with support for the old app and earlier releases:
   `flockdeck` package.
 - The privacy policy no longer describes bringing over the old app's relay
   account and projects.
-- The updater drops the old app's paths: its own GitHub lookups of the latest
-  release, a named release and the release list; the signed release and recall
-  lists, which the site never published; and the Windows console twin
-  `flockdeck-chat.exe`.
+- The updater no longer carries the old app's paths: its own GitHub lookups
+  of the latest release, a named release and the release list, the signed
+  release and recall lists the site never published, and the Windows console
+  twin `flockdeck-chat.exe`.
 - `flockdeck -C <dir>`, kept for the old app's shortcuts, is now an unknown
   command. `flockdeck` with no command still opens Flockdeck.
-- The site's Enterprise card no longer has the `#private-relays` anchor,
-  which only an old release linked to.
+- The site's Enterprise card no longer carries the `#private-relays` anchor
+  that v0.2.9 linked to.
+- `cmd/sitegen` takes one release, `-release` with `-checksums`, for both the
+  install scripts and the download section. `-ide-release` and
+  `-ide-checksums` are gone.
 
 Local history:
 
@@ -58,19 +106,11 @@ Local history:
   in its own folder on this computer. A version is kept when a file is
   opened, saved, renamed or deleted, when a Claude session edits it, when
   git changes it (a revert, pull, merge or resolved conflict), and when it
-  changes on disk. A change made outside Flockdeck, as in a shell, is found
-  within about 15 seconds anywhere in the project, and the first one to a
-  file keeps the committed version before it. A change made while a
-  session's Bash command runs is credited to that session, or to no one when
-  two sessions' commands were running there. Git's own files, files git
-  ignores, and files that are binary or over 1 MB are not kept.
+  changes on disk. Git's own files, files git ignores, and files that are
+  binary or over 1 MB are not kept.
 - "Local history" in a file's tab menu or the file tree's menu lists the
-  file's versions, each with when it was written and by whom: you, a
-  session by name, or git. Choosing one shows it beside the file as it is now.
-- The git log and a commit's view show which session made a commit, as
-  "by" and its name after the author, when the host saw one session's Bash
-  command make it or a helper with its own worktree finish with it. These
-  are kept as long as local history keeps versions.
+  file's versions with when each was written and by whom: you, a session
+  by name, or git. Choosing one shows it beside the file as it is now.
 - "Restore this version" puts a version back. The file as it was is kept
   first, so a restore can be undone the same way. A device that can only
   watch sees the history but cannot restore.
@@ -92,16 +132,16 @@ Desktops on the account:
 - Settings > Remote and account lists the desktops on the account, each with a
   Remove button that asks first. Create code makes a join code here and shows
   the command to run on the other computer.
-- Settings no longer links to the relay's own pages, which only browsers
+- Settings no longer sends you to the relay's own pages, which only browsers
   paired with the relay could use. Manage account, Sign in, Send invite, Pair
-  by email and Single sign-on are gone. Linked counts only the desktops, and a
+  by email and Single sign-on are gone, Linked counts only the desktops, and a
   relay with no billing says so. The host drops `remote.emailPairing`.
 - Settings reads the account again when its window gets the focus back.
 
 New:
 
 - Comments on a diff. In the branch's diff, a file's uncommitted diff and the
-  phone's diff, click a line number to comment on that line, or Shift-click a
+  phone's diff, click a line's number to comment on it, or Shift-click a
   second number to comment on the lines between. "Send to" types every draft
   comment of the worktree into the session working there as one prompt, which
   names each file and line. Drafts are kept on the host until they are sent,
@@ -117,50 +157,46 @@ New:
 
 Window, host and remote access:
 
-- The desktop window restarts the host when it stops answering, for example
-  after a crash. A host quit from Settings, or with Ctrl+C or a stop
+- The desktop window starts the host again when it stops answering, after a
+  crash for example. A host quit from Settings, or with Ctrl+C or a stop
   signal, is not started again.
 - A window started from a terminal inside Flockdeck on Windows no longer
   closes when that terminal or the host ends.
 - At start the host removes files that a crash left half-written in its
   folder.
-- A push notification the relay could not take is retried for up to 3
-  minutes, and counts as sent only once the relay takes it.
+- A push notification the relay could not take is tried again for up to 3
+  minutes, and counts as sent only once the relay took it.
 - Turning remote access off, and changing routes, no longer waits on a relay
   the host is not connected to. Account details give up after 5 seconds.
 - Verifying an email for a new relay keeps the old relay and its credential
   until the new one is ready.
-- The daily update check is retried after a failure, and the day is counted
-  by the clock instead of by time awake.
+- The daily update check is tried again after a failure, and the day is counted
+  by the clock, not by time awake.
 - On Linux and the BSDs with no display, `flockdeck` starts nothing and says to
   run `flockdeck serve` or use remote access. With `FLOCKDECK_NO_OPEN` set it
   starts the host there and opens nothing.
 - The desktop window and `flockdeck` check that the host at the address in
-  `host.json` holds the token before they open its page. A program that took
-  the port of a host that died does not get the token. A 1.0.3 host that is
+  `host.json` holds the token before they open its page, so a program that took
+  the port of a host that died is not given the token. A 1.0.3 host that is
   still running is not opened; quit it and start Flockdeck again.
 - With no desktop window installed, `flockdeck` returns once it has opened the
-  browser, instead of waiting for the browser to close.
+  browser, rather than waiting for the browser to close.
 - After Quit, the desktop window says to close it and open Flockdeck again,
-  instead of to run `flockdeck serve`.
+  rather than to run `flockdeck serve`.
 - A pairing link stays open when the pairing fails at the end, for example
-  when the device list cannot be saved. The notice about that device is
+  when the device list cannot be saved, and the notice about that device is
   dropped.
-- A push is no longer retried once the device has turned that kind of
+- A push is no longer tried again once the device has turned that kind of
   notification off. Turning "Push to this device" off in a browser that cannot
   push now tells the host.
 - When another program holds `host.log` so that it cannot be moved aside, the
-  host keeps the older logs, goes on writing to the same file and tries again a
+  host keeps the older logs, writes on in the same file and tries again a
   minute later.
-- On macOS, `install.sh` says when the old Flockdeck.app is still in
-  `~/Applications`. It can be deleted once it is not running.
-- `install.ps1` no longer runs the old application's updater when one was left
-  in the folder.
 - A paired browser no longer keeps every ended remote connection in memory.
 
 Terminals:
 
-- A terminal whose stream the host dropped is attached again. A terminal whose
+- A terminal whose stream the host dropped is attached again, and one whose
   process ended says so.
 - Terminals stay on screen when the remote connection is replaced.
 - A terminal's backlog counts against the connection's memory as it grows, and
@@ -174,10 +210,10 @@ Sessions and images:
 - An image cannot be attached to a session with no process.
 - The conversation before a `/clear` can be resumed, and another project's
   earlier conversations are not listed.
-- Settings > Notifications has "Also when a session finishes its turn", off by
+- Settings, Notifications has "Also when a session finishes its turn", off by
   default.
-- Tabs of sessions that ended while disconnected are closed. The team is told
-  when a session ends.
+- Tabs of sessions that ended while disconnected are closed, and the team is
+  told when a session ends.
 - The "is waiting" notice goes once the session moves on, and the last turn's
   interrupt notice no longer ends the next turn.
 - Session, role and project names cannot hold hidden characters. An imported
@@ -187,7 +223,7 @@ Sessions and images:
   restarted. It needs Claude Code 2.1.341 or later.
 - New session also offers the `auto` and `dontAsk` permission modes.
 - Earlier conversations have Fork next to Resume. It starts a new session on a
-  copy of the conversation and leaves the original unchanged, even while it is
+  copy of the conversation and leaves the original as it was, even while it is
   open in another session. It needs Claude Code 2.1.341 or later.
 - With "Read limits from the status line" on, the session header shows the
   model the session runs on now, so a change made with `/model` shows. Session
@@ -197,16 +233,16 @@ Sessions and images:
   by project, each with Reopen folder. Opening one of those sessions, from the
   list or its notice, offers to reopen the folder.
 - "End them and close" also ends the project's sessions that have stopped.
-- Usage drops a session once it has ended, including one that ended before its
+- Usage drops a session once it has ended, also one that ended before its
   first report.
-- An ended session reports its exit code instead of -1.
+- An ended session reports its exit code rather than -1.
 - Resume and Fork start the session on the project's model. A fork of a
   conversation that is open takes that session's model and effort.
 - A fork restarted before anything was said in it forks the conversation again
-  instead of starting an empty one.
+  rather than starting an empty one.
 - A helper starts at its parent's effort.
-- The session preview says when Start would refuse the command: an effort or
-  a fork on a Claude Code older than 2.1.341, or no Claude Code at all.
+- The session preview says when Start would refuse the command, such as an
+  effort or a fork on a Claude Code older than 2.1.341, or no Claude Code.
 - On the desk, Next waiting and the waiting list go from the session that has
   waited longest, as the phone does, and Next waiting passes over sessions of
   closed projects.
@@ -214,7 +250,7 @@ Sessions and images:
   no longer offered.
 - A session started on the desk opens even when the session list cannot be read
   straight after.
-- A session that keeps working after "Interrupted" is no longer marked idle
+- A session that goes on working after "Interrupted" is no longer marked idle
   when the host fell behind reading its screen.
 - A helper resumed by hand keeps its result in the team.
 - On a watch-only device, New session and a conflict tab say "This device can
@@ -224,17 +260,17 @@ Files and editor:
 
 - The file tree can be used with the keyboard, and lists a Windows junction as
   a link.
-- A renamed file keeps its tab and its place. A deleted file says so and its
-  conflict tab closes.
+- A renamed file keeps its tab and its place; a deleted file says so plainly
+  and its conflict tab closes.
 - An editor keeps its undo and cursor when its tab is switched away.
-- A file replaced from disk takes the new line endings. A binary, too large or
+- A file replaced from disk takes the new line endings; a binary, too large or
   missing file is read again when it changes.
-- Moving a folder into itself is refused with a plain message, including when
-  the names differ only in letter case on Windows and macOS.
+- Moving a folder into itself is refused with a plain message, also when the
+  names differ only in letter case on Windows and macOS.
 - A text search stops at the number of hits shown.
 - Search covers every file of a large checkout, not only the first 50,000, and
-  a hit opens at the match instead of at the start of its line.
-- A file tab goes to the place it was opened at once. Going back to the tab or
+  a hit opens at the match rather than at the start of its line.
+- A file tab goes to the place it was opened at once; going back to the tab or
   reloading no longer moves the cursor there again.
 - A link to a folder inside the project can be opened in the tree. A link that
   leads into the host's state folder is refused, and so is a change made through
@@ -249,7 +285,7 @@ Files and editor:
 - A search pattern that matches no text at places in a line, such as `\b`, no
   longer hits every line. A hit is the first match of some text.
 - A file that grew past what the connection can take while it was read gets a
-  plain refusal instead of "something went wrong".
+  plain refusal rather than "something went wrong".
 - On a watch-only device, listing and searching the files of a large project is
   much faster on Windows.
 - On Windows a name ending in a dot or a space is refused.
@@ -257,51 +293,46 @@ Files and editor:
   search land on the right line.
 - A definition or hover asked for while the editor is still sending its text
   is answered about the new text.
-- Language servers check for changes on disk every 30 seconds instead of every
+- Language servers look for changes on disk every 30 seconds rather than every
   5, which is less disk work in a large checkout.
-- When the window is too narrow for every editor group, the groups that do not
-  fit are drawn as one. That group's tabs end with "2 groups merged" and have
-  the usual tab menu.
+- When the window narrows, editor groups past the room it has are drawn as one,
+  and that group's tabs end with "2 groups merged". Its tabs have the usual tab
+  menu.
 - Shift+F6, or Rename on the hover card, renames a symbol through the language
   server. The edits are made in the open files and left unsaved.
 - The editor offers completions from the language server as you type, and on
   Ctrl+Space.
 - When a server names more than one definition, they are listed in the results
   dock.
-- A server's list of problems for an older version of the text is dropped, so
-  problems are no longer drawn on the wrong line while you type.
+- A server's list of problems made for an older text is dropped, so problems
+  are no longer drawn on the wrong line while you type.
 - Search in files has "Whole word" and "Regex" (RE2) next to "Match case". A
   pattern that does not compile says why.
 - Left, Right, Home and End move along the tabs of the editor groups and the
   docks.
 - Closing a dialog or a menu gives the focus back to what opened it, also in
-  Safari. A menu whose items are all disabled still closes on Esc.
+  Safari. A menu with every item disabled still closes on Esc.
 - The usage popover gives the focus back to its button when it closes.
 - A worktree folder removed and made again at the same path is still watched.
 - The editor takes more than one caret. Alt+click adds one, Alt+Shift+drag or
   a middle-button drag selects a column, Alt+J selects the word and then adds
-  each next occurrence, Shift+Alt+J removes the newest one, and
-  Ctrl+Alt+Shift+J selects every occurrence. While the editor has the focus,
-  Alt+J is the editor's. Elsewhere it still goes to the next session that needs
-  you.
+  each next occurrence, Shift+Alt+J takes the newest one out again, and
+  Ctrl+Alt+Shift+J selects every occurrence. Alt+J is the editor's while it has
+  the focus; elsewhere it still goes to the next session that needs you.
 - The editor folds code. Click a marker beside the line numbers, or press
-  Ctrl+- to fold the block the caret is in and Ctrl+= to unfold it. With Shift
+  Ctrl+- to fold the block the caret is in and Ctrl+= to unfold it; with Shift
   they fold and unfold every block. Where the language server names the
-  foldable lines, its folds are used, and the syntax gives the rest. Settings
+  foldable lines, its folds are used, and the syntax folds the rest. Settings
   has a switch for the fold markers.
 - Ctrl+Alt+L, or Reformat code in the editor's menu, formats the selection or
   the whole file through the language server. The edits are one change, which
-  one undo reverses, and are left unsaved.
+  one undo takes back, and are left unsaved.
 - Python files get errors, hover, completion, definitions, usages and rename
   from basedpyright. Install it with `pip install basedpyright`. It checks in
   standard mode unless the project's `pyrightconfig.json` or `pyproject.toml`
   sets another. It uses the Python on your PATH, never one inside the project.
   To use the packages of a project's virtual environment, name it with
   `venvPath` and `venv` in `pyrightconfig.json` or `[tool.basedpyright]`.
-- Reformat code formats Python with ruff, which basedpyright cannot do.
-  Install it with `pip install ruff`. It follows the project's
-  `pyproject.toml`, `ruff.toml` or `.ruff.toml`, and is taken from your PATH,
-  never from inside the project. Its lint problems are not shown.
 
 Git, worktrees and checks:
 
@@ -322,8 +353,8 @@ Git, worktrees and checks:
   Worktrees.
 - The review reads checks and the merge preview again only when a session in
   its checkout stops working.
-- After switching project, Review shows the open project's checks instead of
-  those of a worktree of the previous project.
+- After switching project, Review shows the open project's checks rather than
+  those of a worktree of the last one.
 - On Windows, checks run the system's `cmd.exe`, not the first one on PATH.
 - The git log shows the commits of a checkout, a branch or one file, with
   author and date, a page at a time. Open it with Git log in Changes, Show git
@@ -334,24 +365,24 @@ Git, worktrees and checks:
 - Annotate with git blame, in the editor's menu, shows beside each line the
   date and author of the commit that last changed it. Click one, or use Show
   commit in the menu, to open that commit. Lines you have edited and not
-  committed show as not committed, including before you save.
+  committed show as not committed, also before you save.
 - A diff of an uncommitted change has Stage and Revert on each hunk, and
   Unstage on each hunk of what is staged. When a file has both, Not staged and
   Staged switch between them. Revert asks first. A hunk whose file changed
-  after the diff was shown is refused. Open the diff again and retry.
+  after the diff was shown is refused; look at the diff again.
 
 Other:
 
-- A `config.json` value of the wrong type falls back to its default, and the
-  other settings are still read.
+- A `config.json` value of the wrong type falls back to its default; the
+  other settings still read.
 - A shortcut swap that takes Alt away from a terminal shortcut is refused.
 - The phone companion keeps clear of the notch and status bar, and reads its
   worktree merge cards again after git changes.
-- The phone's Start has Options, collapsed at first, with model, role,
-  permission mode and effort.
+- The phone's Start has Options, closed at first, with model, role, permission
+  mode and effort.
 - Tapping a push notification opens the session that is waiting when there is
-  exactly one, and the session list otherwise. If a window is showing the
-  phone client, the tap goes to it.
+  exactly one, and the session list otherwise. The tap goes to a window showing
+  the phone client when there is one.
 - After the host restarts, the sign-in tab no longer keeps a terminal the host
   has closed.
 - The phone lists the session that has waited longest first under "Needs you".
@@ -404,7 +435,7 @@ Fixes to v1.0.0. See the [release notes](../../docs/releases/v1.0.1.md).
 
 ## v1.0.0 (9 December 2026)
 
-The IDE replaces the old Flockdeck app. Changes since
+The IDE becomes the next version of Flockdeck. Changes since
 `ide-v0.1.3`:
 
 - Releases are tagged `v*`, and the updater offers them to copies of the old
@@ -412,7 +443,7 @@ The IDE replaces the old Flockdeck app. Changes since
 - Launcher: `flockdeck` with no command, or with `-C <dir>`, starts the host if
   needed and opens the window or the browser (#848).
 - An update from the old app brings across the remote access account and up to
-  10 recent projects, and only reads the old app's folder (#848).
+  10 recent projects. The old app's folder is only read (#848).
 - The old app's agent commands say that they are gone, and the window shows a
   notice once after updating (#848).
 - A copy with no desktop window downloads the one for its release, checks its
@@ -431,16 +462,16 @@ Before you update:
 
 ## ide-v0.1.3 (9 December 2026)
 
-- Files: `files.Size` now refuses the IDE's state directory like the other
-  file calls, so asking for a file's size no longer tells a device which names
-  exist there (#838). A folder spelled `.GIT` is
+- Files: asking for a file's size no longer tells a device which names exist
+  in the IDE's state directory, because `files.Size` now refuses that
+  directory like the other file calls do (#838). A folder spelled `.GIT` is
   now treated as git's folder on Windows and macOS, in the file tree, the
   watcher and the file list, and `files.reveal` refuses the state directory and
   `.git` (#840).
 - Settings rows wrap in narrow panes (#835).
-- Docs: `first-run.md` and `headless.md` checked against the code and
+- Docs: `first-run.md` and `headless.md` were checked against the code and
   corrected (#839), and seven wording gaps found by running the Windows zip on
-  a clean machine fixed (#840). `ide/README.md` is new (#836), and the docs
+  a clean machine were fixed (#840). `ide/README.md` is new (#836), and the docs
   now point at `ide-v0.1.2` (#834).
 - Build: the Windows and macOS Host step has its own timeouts (#837).
 
@@ -450,8 +481,8 @@ Before you update:
   a relay that makes an account only for a verified email. It prints the
   relay's page and a confirmation code, waits while you confirm the address,
   and registers once the relay has verified it (#833).
-- A 401 from the relay's account calls is reported as a refused credential, as
-  on the tunnel (#833).
+- A 401 from the relay's account calls is reported as a refused credential,
+  as it already was on the tunnel (#833).
 - Account: the relay's URL is checked before the credential is sent to it
   (#831).
 - Push: the host checks a device's push endpoint against the known push
@@ -460,11 +491,11 @@ Before you update:
 
 ## ide-v0.1.1 (9 December 2026)
 
-- Phone: finger-drag scrolling, and a warning to confirm when a device has the
-  same name as another (#826).
+- Phone: finger-drag scrolling, and a warning gate when a device has the same
+  name as another (#826).
 - Keyboard and screen reader use: tab strips, splitters and terminal focus
   can be reached and read (#828).
-- Audit log: refusals of unknown keys no longer name the key, and count as one
+- Audit log: refusals of unknown keys no longer name the key; they count as one
   cause (#825).
 - Docs now point at `ide-v0.1.0` (#824).
 
@@ -476,9 +507,9 @@ Before you update:
 - Passkeys: RS256 as well as ES256 (#820). When a passkey does not confirm a
   grant, the message says so (#817).
 - Push: a test notification that was not sent says why (#818).
-- Install: installing "the newest" is refused when it is not newer than what
-  is running (#813).
-- Build and release: the tools the IDE's build and release run are pinned (#814);
+- Install: an install of "the newest" that is not newer than what is running
+  is refused (#813).
+- Build and release: what the IDE's build and release run is pinned (#814);
   the required Windows and macOS checks report on every pull request (#816);
   a race in the waiting-connection limit test is fixed (#821).
 - Docs and site: IDE downloads on the landing page (#811), a first-run guide
@@ -487,8 +518,8 @@ Before you update:
 
 ## ide-v0.1.0-rc.1 (7 December 2026)
 
-The first IDE release. It replaces the old desktop app (#809). The notes list
-#777 to #810. The main parts:
+The first IDE release. It replaces the old desktop app (#809); the notes list
+#777 to #810, of which the main parts are:
 
 - Structured panes: subagent text and background-task state (#782), files put
   back when a pane goes back to a prompt (#783), a retry notice (#785, #787),

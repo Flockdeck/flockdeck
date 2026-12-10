@@ -4,7 +4,8 @@ import { useEffect, useRef } from "preact/hooks";
 import { EditorState } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { MergeView } from "@codemirror/merge";
-import { language, look } from "./CodeEditor.tsx";
+import { look } from "./CodeEditor.tsx";
+import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
 export function Compare(p: { path: string; left: string; right: string; wrap?: boolean; names?: [left: string, right: string] }) {
   const host = useRef<HTMLDivElement>(null);
@@ -14,7 +15,7 @@ export function Compare(p: { path: string; left: string; right: string; wrap?: b
       extensions: [
         lineNumbers(),
         p.wrap ? EditorView.lineWrapping : [],
-        language(p.path),
+        syntaxOf(p.path),
         look,
         EditorState.readOnly.of(true),
         EditorView.contentAttributes.of({ "aria-label": name }),
@@ -25,7 +26,14 @@ export function Compare(p: { path: string; left: string; right: string; wrap?: b
       b: side(p.right, p.names?.[1] ?? "Your unsaved text"),
       parent: host.current!,
     });
-    return () => view.destroy();
+    let live = true;
+    for (const side of [view.a, view.b]) {
+      loadSyntax(p.path, () => side.state, (language) => live && side.dispatch({ effects: syntax.reconfigure(language) }));
+    }
+    return () => {
+      live = false;
+      view.destroy();
+    };
   }, [p.path, p.left, p.right, p.names?.[0], p.names?.[1]]);
   return <div class="editor editor-compare" ref={host} />;
 }

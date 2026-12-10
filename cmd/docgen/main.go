@@ -21,13 +21,15 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jmwri/flockdeck/internal/brand"
+	"github.com/jmwri/flockdeck/internal/siteout"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	gmhtml "github.com/yuin/goldmark/renderer/html"
 )
 
-//go:embed assets/*.tmpl assets/docs.css assets/favicon.svg assets/favicon.ico assets/apple-touch-icon.png assets/fonts
+//go:embed assets/*.tmpl assets/docs.css
 var assets embed.FS
 
 const (
@@ -154,7 +156,7 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	}
 	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/")}
 
-	layout, err := template.New("layout").Funcs(template.FuncMap{"mark": func() template.HTML { return wordmark }}).
+	layout, err := template.New("layout").Funcs(template.FuncMap{"mark": func() template.HTML { return brand.Wordmark }}).
 		ParseFS(assets, "assets/layout.html.tmpl")
 	if err != nil {
 		return fmt.Errorf("parse the layout: %w", err)
@@ -193,29 +195,21 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	if err != nil {
 		return err
 	}
+	if css, err = brand.WithTokens(siteout.LF(css)); err != nil {
+		return fmt.Errorf("docs.css: %w", err)
+	}
 	files["docs.css"] = css
 
 	binary := map[string][]byte{}
-	for _, name := range []string{"favicon.svg", "favicon.ico", "apple-touch-icon.png"} {
-		body, err := assets.ReadFile("assets/" + name)
-		if err != nil {
-			return err
-		}
-		binary[name] = body
-	}
-	fonts, err := assets.ReadDir("assets/fonts")
+	branded, err := brand.Assets()
 	if err != nil {
 		return err
 	}
-	for _, e := range fonts {
-		body, err := assets.ReadFile("assets/fonts/" + e.Name())
-		if err != nil {
-			return err
-		}
-		if strings.HasSuffix(e.Name(), ".txt") {
-			files["fonts/"+e.Name()] = body
+	for _, a := range branded {
+		if a.Text {
+			files[a.Name] = a.Body
 		} else {
-			binary["fonts/"+e.Name()] = body
+			binary[a.Name] = a.Body
 		}
 	}
 
@@ -223,12 +217,12 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		return fmt.Errorf("create the output directory: %w", err)
 	}
 	for name, body := range files {
-		if err := write(out, name, lf(body)); err != nil {
+		if err := siteout.Write(out, name, siteout.LF(body)); err != nil {
 			return err
 		}
 	}
 	for name, body := range binary {
-		if err := write(out, name, body); err != nil {
+		if err := siteout.Write(out, name, body); err != nil {
 			return err
 		}
 	}
@@ -264,17 +258,6 @@ func removeStalePages(out string, written map[string][]byte) error {
 				return fmt.Errorf("remove the stale page %s: %w", name, err)
 			}
 		}
-	}
-	return nil
-}
-
-func write(out, name string, body []byte) error {
-	path := filepath.Join(out, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("create the folder for %s: %w", name, err)
-	}
-	if err := os.WriteFile(path, body, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
 	}
 	return nil
 }
@@ -359,7 +342,7 @@ func loadSection(dir, listName string, order []string) ([]docPage, error) {
 			return nil, fmt.Errorf("%s.md: no top-level heading", slug)
 		}
 		var b bytes.Buffer
-		if err := pageMD.Convert(lf(src), &b); err != nil {
+		if err := pageMD.Convert(siteout.LF(src), &b); err != nil {
 			return nil, fmt.Errorf("render %s.md: %w", slug, err)
 		}
 		html := links.ReplaceAllString(b.String(), `href="$1.html$2"`)
@@ -442,16 +425,3 @@ var ledeAfterH1 = regexp.MustCompile(`(?s)(</h1>\s*)<p>`)
 func ledeParagraph(htmlText string) string {
 	return ledeAfterH1.ReplaceAllString(htmlText, `${1}<p class="doc-lede">`)
 }
-
-// wordmark is the mark at 20px, the same geometry as flockdeck-site's.
-const wordmark template.HTML = `<svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true">` +
-	`<circle fill="#93A1A9" cx="9" cy="5.5" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="16" cy="10.75" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="16" cy="21.25" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="9" cy="26.5" r="3.3"/>` +
-	`<circle fill="#4FD1DB" cx="23" cy="16" r="3.3"/>` +
-	`</svg>`
-
-// lf is text with Windows line endings made plain ones, so the site is the
-// same bytes whichever machine generates it.
-func lf(b []byte) []byte { return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) }

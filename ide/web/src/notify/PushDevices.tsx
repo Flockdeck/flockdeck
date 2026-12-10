@@ -1,8 +1,10 @@
 // "Push to devices": this device's switch, and what each
 // subscribed device is told about.
-import { useEffect, useState } from "preact/hooks";
-import type { PushKinds, PushStatus } from "../../../proto/ts/proto.ts";
+import { useState } from "preact/hooks";
+import type { PushKinds } from "../../../proto/ts/proto.ts";
+import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { Button, Switch } from "../controls/index.ts";
 import { pushBrowser, subscribe, unsubscribe } from "./push.ts";
 
@@ -16,30 +18,24 @@ const columns = [
 export function PushDevices() {
   const app = useApp();
   const { conn } = useAppState();
-  const [status, setStatus] = useState<PushStatus>();
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string>();
+  const loaded = useLoad(() => app.transport.call("push.status", {}), []);
+  const action = useAction();
+  const busy = !!action.busy;
+  const [note, setNote] = useState<string>();
   const owner = conn.status === "connected" && conn.hello.role === "owner";
 
   // A host without push answers with an error, and the section stays away.
-  const load = () => app.transport.call("push.status", {}).then(setStatus, () => setStatus(undefined));
-  useEffect(() => void load(), [conn.status]);
+  const status = loaded.error ? undefined : loaded.value;
   if (!status) return null;
 
   const mine = status.devices.some((d) => d.id === status.self);
   const browser = pushBrowser();
+  // The switches show the host's state, so it is read again before they move.
   const run = async (act: () => Promise<unknown>, done?: string) => {
-    setBusy(true);
-    setSaid(undefined);
-    try {
-      await act();
-      setSaid(done);
-    } catch (e) {
-      setSaid((e as Error).message);
-    }
-    await load();
-    setBusy(false);
+    setNote(undefined);
+    if (await action.run(() => act().finally(loaded.again))) setNote(done);
   };
+  const said = action.error ?? note;
   const here = (on: boolean) =>
     run(async () => {
       if (!on) {
@@ -47,12 +43,12 @@ export function PushDevices() {
         // subscription of its own to remove, but the host may still hold one
         // for this device.
         await app.transport.call("push.unsubscribe", {});
-        if (browser) await unsubscribe(browser, app.machine, localStorage);
+        if (browser) await unsubscribe(browser, app.machine, app.storage);
         return;
       }
       if (!browser) return;
       if ((await app.notifier.ask()) !== "granted") throw new Error("Notifications are blocked. Allow them in your browser settings.");
-      const endpoint = await subscribe(browser, status.key, app.machine, localStorage);
+      const endpoint = await subscribe(browser, status.key, app.machine, app.storage);
       await app.transport.call("push.subscribe", { endpoint, kinds: defaults });
     });
 

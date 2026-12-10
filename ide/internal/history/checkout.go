@@ -44,8 +44,9 @@ func (Checkouts) Exists(dir, rel string) bool {
 }
 
 // Ignored asks git which of rels it ignores. A folder that is not a
-// repository ignores nothing. The paths go in batches that keep each command
-// line well under Windows' limit.
+// repository ignores nothing; in a repository git cannot answer for, every
+// path counts as ignored, so nothing is kept that git would have hidden. The
+// paths go in batches that keep each command line well under Windows' limit.
 func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -60,11 +61,17 @@ func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
 			args = append(args, ":(literal)"+r)
 			n += len(r) + 12
 		}
-		rels = rels[len(args)-6:]
+		asked := len(args) - 6
 		out, err := gitx.ReadOnly(ctx, dir, args...)
 		if err != nil {
+			if gitx.IsRepo(dir) {
+				for _, r := range rels {
+					ignored[r] = true
+				}
+			}
 			return ignored
 		}
+		rels = rels[asked:]
 		for p := range strings.SplitSeq(out, "\x00") {
 			if p != "" {
 				ignored[p] = true

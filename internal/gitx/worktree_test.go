@@ -11,13 +11,10 @@ import (
 // newRepo creates a repository with one commit and returns its path.
 func newRepo(t testing.TB) string {
 	t.Helper()
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	dir := t.TempDir()
-	// Registered after the folder, so it runs before the folder is removed: a refresh
-	// of this checkout that outlives its caller is still writing into .git.
-	t.Cleanup(func() { waitRepoQuiet(t, dir) })
 
 	steps := [][]string{
 		{"init", "--initial-branch=main"},
@@ -81,10 +78,9 @@ func TestStatusOfReportsWorkingTreeState(t *testing.T) {
 	}
 }
 
-// TestStatusCountsAgreeWithTheFileList covers the number in a pane header
-// against the panel below it: git collapses a new directory into a single
-// entry unless it is asked for every file.
-func TestStatusCountsAgreeWithTheFileList(t *testing.T) {
+// TestStatusCountsEveryFileInANewDirectory: git collapses a new directory into
+// a single entry unless it is asked for every file.
+func TestStatusCountsEveryFileInANewDirectory(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 
@@ -97,22 +93,8 @@ func TestStatusCountsAgreeWithTheFileList(t *testing.T) {
 		}
 	}
 
-	st := StatusOf(repo)
-	files, err := Changes(repo)
-	if err != nil {
-		t.Fatalf("changes: %v", err)
-	}
-	var listed int
-	for _, f := range files {
-		if f.Untracked {
-			listed++
-		}
-	}
-	if st.Untracked != listed {
-		t.Errorf("header says %d untracked, the panel lists %d", st.Untracked, listed)
-	}
-	if listed != 3 {
-		t.Errorf("expected the three files in the new directory, got %d", listed)
+	if st := StatusOf(repo); st.Untracked != 3 {
+		t.Errorf("status counts %d untracked, want the three files in the new directory", st.Untracked)
 	}
 }
 
@@ -120,7 +102,7 @@ func TestStatusCountsAgreeWithTheFileList(t *testing.T) {
 // git reports the head as "(initial)", which is not a commit id.
 func TestStatusOfEmptyRepository(t *testing.T) {
 	t.Parallel()
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	dir := t.TempDir()
@@ -146,7 +128,7 @@ func TestStatusOfEmptyRepository(t *testing.T) {
 // an ordinary branch with commits on it.
 func TestCurrentBranchOnUnbornAndDetachedHeads(t *testing.T) {
 	t.Parallel()
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 
@@ -159,11 +141,6 @@ func TestCurrentBranchOnUnbornAndDetachedHeads(t *testing.T) {
 	}
 	if got := CurrentBranch(empty); got != "main" {
 		t.Errorf("branch of an empty repository = %q, want main", got)
-	}
-	// It is not a base, though: "main" names no commit yet, and a worktree
-	// asked to start from it fails, where one given no base starts empty.
-	if got := DefaultBase(empty); got != "" {
-		t.Errorf("default base = %q, want none", got)
 	}
 
 	// A detached checkout has no branch at all.
@@ -212,20 +189,11 @@ func TestStatusDuringARebaseKeepsTheBranchName(t *testing.T) {
 		t.Errorf("branch = %q, want topic -- the branch being rebased", st.Branch)
 	}
 
-	// A new worktree started while the rebase is stopped must not be based on
-	// the commit the replay is sitting on, which is nowhere once it finishes.
-	if got := DefaultBase(repo); got != "topic" {
-		t.Errorf("default base = %q mid-rebase, want topic", got)
-	}
-
 	// A plain detached checkout has no branch to name, and must not borrow one.
 	gitRun(t, repo, "rebase", "--abort")
 	gitRun(t, repo, "checkout", "--detach", "main")
 	if st := StatusOf(repo); st.Branch != "" {
 		t.Errorf("branch = %q on a plain detached HEAD, want empty", st.Branch)
-	}
-	if got := DefaultBase(repo); got != "HEAD" {
-		t.Errorf("default base = %q when detached and not rebasing, want HEAD", got)
 	}
 }
 
@@ -262,9 +230,6 @@ func TestADetachedRebaseIsNoBranch(t *testing.T) {
 	if st := StatusOf(repo); !st.Detached || st.Branch != "" || st.Operation != "rebasing" {
 		t.Errorf("status = %+v; want detached and rebasing, with no branch", st)
 	}
-	if got := DefaultBase(repo); got == "detached HEAD" {
-		t.Errorf("default base = %q, which is no reference", got)
-	}
 }
 
 // TestNoDirectoryIsNotThisProcessesDirectory covers a caller that has lost
@@ -276,7 +241,7 @@ func TestADetachedRebaseIsNoBranch(t *testing.T) {
 // nobody asked about.
 func TestNoDirectoryIsNotThisProcessesDirectory(t *testing.T) {
 	t.Parallel()
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	// The test binary runs inside this project, which is itself a repository,
@@ -293,9 +258,6 @@ func TestNoDirectoryIsNotThisProcessesDirectory(t *testing.T) {
 	}
 	if st := StatusOf(""); st.Branch != "" || st.Head != "" {
 		t.Errorf("status of nowhere = %+v, want nothing", st)
-	}
-	if _, err := Changes(""); err == nil {
-		t.Error("listing changes with no directory should fail")
 	}
 	if _, err := Diff("", "README.md"); err == nil {
 		t.Error("diffing with no directory should fail")
@@ -317,7 +279,7 @@ func TestWorktreeLifecycle(t *testing.T) {
 	wtPath := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-feature")
 	t.Cleanup(func() { os.RemoveAll(wtPath) })
 
-	if err := AddFrom(repo, wtPath, "feature-x", ""); err != nil {
+	if err := AddNewBranchFrom(repo, wtPath, "feature-x", ""); err != nil {
 		t.Fatalf("add worktree: %v", err)
 	}
 
@@ -380,52 +342,6 @@ func TestWorktreeLifecycle(t *testing.T) {
 	}
 }
 
-// TestIsWorktreeTellsALinkedWorktreeFromTheMainCheckout covers what a startup
-// sweep for a stale worktree-owning process asks before it ends anything: a
-// process still sitting in the project's own checkout is not its to reap,
-// only one in a linked worktree, which is the only kind ever removed out from
-// under whatever is still running in it.
-func TestIsWorktreeTellsALinkedWorktreeFromTheMainCheckout(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-
-	if is, err := IsWorktree(repo); err != nil || is {
-		t.Errorf("IsWorktree(main checkout) = %v, %v; want false, nil", is, err)
-	}
-
-	sub := filepath.Join(repo, "sub")
-	if err := os.Mkdir(sub, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if is, err := IsWorktree(sub); err != nil || is {
-		t.Errorf("IsWorktree(subfolder of the main checkout) = %v, %v; want false, nil", is, err)
-	}
-
-	wtPath := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-feature")
-	t.Cleanup(func() { os.RemoveAll(wtPath) })
-	if err := AddFrom(repo, wtPath, "feature-x", ""); err != nil {
-		t.Fatalf("add worktree: %v", err)
-	}
-	if is, err := IsWorktree(wtPath); err != nil || !is {
-		t.Errorf("IsWorktree(linked worktree) = %v, %v; want true, nil", is, err)
-	}
-
-	// A fan-out started from a subfolder works below the worktree's own root;
-	// see sameFolderIn in internal/server/spawn.go. IsWorktree is asked about
-	// exactly that folder, and has to find the worktree it is under.
-	wtSub := filepath.Join(wtPath, "sub")
-	if err := os.Mkdir(wtSub, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if is, err := IsWorktree(wtSub); err != nil || !is {
-		t.Errorf("IsWorktree(subfolder of a linked worktree) = %v, %v; want true, nil", is, err)
-	}
-
-	if is, err := IsWorktree(t.TempDir()); err != nil || is {
-		t.Errorf("IsWorktree(no repository at all) = %v, %v; want false, nil", is, err)
-	}
-}
-
 // TestWorktreeArgumentsAreNotReadAsOptions covers the path and the starting
 // point, both of which arrive from the window and neither of which git tells
 // apart from one of its own flags.
@@ -436,7 +352,7 @@ func TestWorktreeArgumentsAreNotReadAsOptions(t *testing.T) {
 	// "--force" as a starting point is the dangerous shape: read as an option
 	// it is not refused, it is obeyed, and the worktree starts from HEAD with
 	// a forced checkout instead of from wherever was asked for.
-	err := AddFrom(repo, filepath.Join(t.TempDir(), "wt"), "from-a-flag", "--force")
+	err := AddNewBranchFrom(repo, filepath.Join(t.TempDir(), "wt"), "from-a-flag", "--force")
 	if err == nil {
 		t.Error("a starting point named like an option should be refused, not obeyed")
 	}
@@ -445,7 +361,7 @@ func TestWorktreeArgumentsAreNotReadAsOptions(t *testing.T) {
 	}
 
 	// A path beginning with a dash is a path, awkward as it is.
-	if err := AddFrom(repo, "-dashed", "dashed", ""); err != nil {
+	if err := AddNewBranchFrom(repo, "-dashed", "dashed", ""); err != nil {
 		t.Fatalf("a worktree at a dash-leading path: %v", err)
 	}
 	wts, err := List(repo)
@@ -475,7 +391,7 @@ func TestPathsAgreeAcrossCalls(t *testing.T) {
 	wtPath := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-paths")
 	t.Cleanup(func() { os.RemoveAll(wtPath) })
 
-	if err := AddFrom(repo, wtPath, "paths", ""); err != nil {
+	if err := AddNewBranchFrom(repo, wtPath, "paths", ""); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 
@@ -520,7 +436,7 @@ func TestRemoveDirtyWorktreeNeedsForce(t *testing.T) {
 	wtPath := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-dirty")
 	t.Cleanup(func() { os.RemoveAll(wtPath) })
 
-	if err := AddFrom(repo, wtPath, "dirty-branch", ""); err != nil {
+	if err := AddNewBranchFrom(repo, wtPath, "dirty-branch", ""); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(wtPath, "README.md"), []byte("edited\n"), 0o600); err != nil {
@@ -543,7 +459,7 @@ func TestRemoveWorktreeAlreadyDeleted(t *testing.T) {
 	repo := newRepo(t)
 	wtPath := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-vanished")
 
-	if err := AddFrom(repo, wtPath, "vanished", ""); err != nil {
+	if err := AddNewBranchFrom(repo, wtPath, "vanished", ""); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	if err := os.RemoveAll(wtPath); err != nil {
@@ -568,15 +484,15 @@ func TestRemoveWorktreeAlreadyDeleted(t *testing.T) {
 // path can reach when the path is not a worktree at all.
 //
 // Removing a directory that is not there is answered with a prune, and a prune
-// takes the record of every worktree whose directory is missing -- an external
-// drive that is unplugged, a network share that is down. A path git has never
+// takes the record of every worktree whose directory is missing (an external
+// drive that is unplugged, a network share that is down). A path git has never
 // heard of must not be able to set that off, and it never removed anything, so
 // it should not report success either.
 func TestRemoveOfAnUnknownPathLeavesOtherRecordsAlone(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 	offline := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-offline")
-	if err := AddFrom(repo, offline, "offline", ""); err != nil {
+	if err := AddNewBranchFrom(repo, offline, "offline", ""); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(offline) })
@@ -597,29 +513,6 @@ func TestRemoveOfAnUnknownPathLeavesOtherRecordsAlone(t *testing.T) {
 	}
 	if len(wts) != 2 {
 		t.Errorf("the unrelated worktree's record was pruned: %d records left, want 2", len(wts))
-	}
-}
-
-// TestAddFromExistingBranchChecksItOut covers the "branch without a worktree"
-// shortcut.
-func TestAddFromExistingBranchChecksItOut(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-
-	cmd := exec.Command("git", "branch", "existing")
-	cmd.Dir = repo
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("create branch: %v: %s", err, out)
-	}
-
-	wtPath := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-existing")
-	t.Cleanup(func() { os.RemoveAll(wtPath) })
-
-	if err := AddFrom(repo, wtPath, "existing", ""); err != nil {
-		t.Fatalf("add from existing branch: %v", err)
-	}
-	if got := StatusOf(wtPath).Branch; got != "existing" {
-		t.Errorf("worktree is on %q, want existing", got)
 	}
 }
 
@@ -666,13 +559,13 @@ func TestDefaultWorktreePathIsUsable(t *testing.T) {
 // a worktree at a path where there is now nothing to see.
 //
 // The suggested path looked free, and `git worktree add` then refused it as "a
-// missing but already registered worktree" -- an error about a path the person
+// missing but already registered worktree": an error about a path the person
 // never chose and cannot see.
 func TestDefaultWorktreePathAvoidsRecordsAsWellAsDirectories(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
 	first := DefaultWorktreePath(repo, "shared")
-	if err := AddFrom(repo, first, "shared", ""); err != nil {
+	if err := AddNewBranchFrom(repo, first, "shared", ""); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	// Deleted by hand, as happens; the record stays behind.
@@ -686,7 +579,7 @@ func TestDefaultWorktreePathAvoidsRecordsAsWellAsDirectories(t *testing.T) {
 		t.Fatalf("suggested %q again, which git still has a record of", next)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(next) })
-	if err := AddFrom(repo, next, "second", ""); err != nil {
+	if err := AddNewBranchFrom(repo, next, "second", ""); err != nil {
 		t.Errorf("a worktree at the suggested path: %v", err)
 	}
 }
@@ -697,7 +590,7 @@ func TestPruneRemovesStaleRecords(t *testing.T) {
 	repo := newRepo(t)
 	wtPath := filepath.Join(filepath.Dir(repo), filepath.Base(repo)+"-gone")
 
-	if err := AddFrom(repo, wtPath, "gone", ""); err != nil {
+	if err := AddNewBranchFrom(repo, wtPath, "gone", ""); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	// Delete the directory behind git's back, as happens in practice.
@@ -763,32 +656,9 @@ func TestRemoveOfALockedWorktreeSaysHowToUnlockIt(t *testing.T) {
 	}
 }
 
-// TestDefaultBaseOfAFreshRepositoryIsEmpty: the panel pre-fills the base with
-// this, and "main" before anything is committed to it names no commit, so
-// every new worktree in a fresh repository failed.
-func TestDefaultBaseOfAFreshRepositoryIsEmpty(t *testing.T) {
-	t.Parallel()
-	if !Available() {
-		t.Skip("git is not installed")
-	}
-	repo := t.TempDir()
-	gitRun(t, repo, "init", "-q", "--initial-branch=main")
-	base := DefaultBase(repo)
-	if base != "" {
-		t.Errorf("default base = %q before the first commit, want none", base)
-	}
-	err := AddFrom(repo, filepath.Join(t.TempDir(), "wt"), "topic", base)
-	if err != nil && strings.Contains(err.Error(), "invalid reference") {
-		t.Errorf("a worktree from the offered base failed: %v", err)
-	}
-	if got := DefaultBase(newRepo(t)); got != "main" {
-		t.Errorf("default base = %q in a repository with a commit, want its branch", got)
-	}
-}
-
 // TestAGoneUpstreamIsNoUpstream: a branch whose upstream was deleted on the
-// remote and pruned here was reported as tracking it, level, 0 and 0 -- over
-// a commit that had never been pushed.
+// remote and pruned here was reported as tracking it, level, 0 and 0, over a
+// commit that had never been pushed.
 func TestAGoneUpstreamIsNoUpstream(t *testing.T) {
 	t.Parallel()
 	origin := t.TempDir()
@@ -813,29 +683,6 @@ func TestAGoneUpstreamIsNoUpstream(t *testing.T) {
 	}
 }
 
-// TestABranchHeldByADeletedWorktreeSaysToPrune: git said only that the branch
-// was "already used by worktree at" a directory that was not there, after a
-// line of its own progress, and nothing about how to get past it.
-func TestABranchHeldByADeletedWorktreeSaysToPrune(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	gone := filepath.Join(t.TempDir(), "gone")
-	gitRun(t, repo, "worktree", "add", "-q", "-b", "feature", gone)
-	if err := os.RemoveAll(gone); err != nil {
-		t.Fatal(err)
-	}
-	err := AddFrom(repo, filepath.Join(t.TempDir(), "again"), "feature", "")
-	if err == nil || !strings.Contains(err.Error(), "Prune") || strings.Contains(err.Error(), "Preparing") {
-		t.Errorf("err = %v, want it to say Prune clears the stale record", err)
-	}
-	if _, err := Prune(repo); err != nil {
-		t.Fatal(err)
-	}
-	if err := AddFrom(repo, filepath.Join(t.TempDir(), "again"), "feature", ""); err != nil {
-		t.Errorf("after pruning, the branch should check out again: %v", err)
-	}
-}
-
 // TestRemovingABusyWorktreeSaysWhatIsLeft: on Windows a file held open in the
 // worktree lets git drop its record and then fail to delete the folder, with
 // "Invalid argument"; pressing remove again answers only that it is not a
@@ -857,29 +704,6 @@ func TestRemovingABusyWorktreeSaysWhatIsLeft(t *testing.T) {
 	err = Remove(repo, wt, true)
 	if err == nil || !strings.Contains(err.Error(), "could not be deleted") || !strings.Contains(err.Error(), wt) {
 		t.Errorf("err = %v, want it to say the folder is left and why", err)
-	}
-}
-
-// TestABranchNameGitRefusesSaysWhyAndOffersOne: git said only that the name
-// was "not a valid branch name", after a line of its own progress.
-func TestABranchNameGitRefusesSaysWhyAndOffersOne(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	for name, want := range map[string]string{
-		"my feature": `"my-feature" would do`,
-		"wip:today":  `"wip-today" would do`,
-		"topic.lock": `"topic" would do`,
-		"trailing/":  `"trailing" would do`,
-	} {
-		err := AddFrom(repo, filepath.Join(t.TempDir(), "wt"), name, "")
-		if err == nil || !strings.Contains(err.Error(), "cannot be a branch name") ||
-			!strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "Preparing") {
-			t.Errorf("%q: err = %v, want the reason and %s", name, err, want)
-		}
-	}
-	// A name git takes is untouched.
-	if err := AddFrom(repo, filepath.Join(t.TempDir(), "wt"), "feature/ok-1", ""); err != nil {
-		t.Errorf("a valid name was refused: %v", err)
 	}
 }
 
@@ -955,7 +779,7 @@ func TestABranchStartedFromARemoteOneDoesNotTrackIt(t *testing.T) {
 	gitRun(t, repo, "push", "-q", "-u", "origin", "main")
 
 	wt := filepath.Join(t.TempDir(), "fx")
-	if err := AddFrom(repo, wt, "feature-x", "origin/main"); err != nil {
+	if err := AddNewBranchFrom(repo, wt, "feature-x", "origin/main"); err != nil {
 		t.Fatal(err)
 	}
 	if got := UpstreamOf(wt); got != "" {
@@ -982,19 +806,6 @@ func TestDefaultWorktreePathIgnoresATrailingSeparator(t *testing.T) {
 	}
 	if filepath.Dir(got) != filepath.Dir(repo) {
 		t.Errorf("suggested %q is not beside %q", got, repo)
-	}
-}
-
-// TestABranchAlreadyCheckedOutSaysWhere: git's answer led with its own
-// progress and said the branch was "already used by worktree at" a path,
-// without the way on.
-func TestABranchAlreadyCheckedOutSaysWhere(t *testing.T) {
-	t.Parallel()
-	repo := newRepo(t)
-	err := AddFrom(repo, filepath.Join(t.TempDir(), "again"), "main", "")
-	if err == nil || !strings.Contains(err.Error(), "already checked out in") ||
-		!strings.Contains(err.Error(), "open an agent there") || strings.Contains(err.Error(), "Preparing") {
-		t.Errorf("err = %v, want where it is checked out and what to do", err)
 	}
 }
 

@@ -5,9 +5,10 @@
 // paying per token wants money; somebody on a subscription pays the same
 // whatever happens and is stopped by a usage window instead, so for them the
 // headline is how much of the window is used and when it resets. Both numbers
-// come from the agents themselves -- Claude Code hands its status line the session's cost and
-// the subscription's windows -- and nothing here is fetched from anywhere: the
-// figures arrive over the loopback hook server and never leave the machine.
+// come from the agents themselves (Claude Code hands its status line the
+// session's cost and the subscription's windows), and nothing here is fetched
+// from anywhere: the figures arrive over the loopback hook server and never
+// leave the machine.
 //
 // Nothing here is billed truth. A price is Flockdeck's table or the agent's
 // own list price, and the interface marks every figure derived from one as an
@@ -17,7 +18,6 @@ package spend
 import (
 	"math"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 )
@@ -52,10 +52,10 @@ type Cost struct {
 	Known bool `json:"known,omitempty"`
 	// Source is "table" for tokens priced from Flockdeck's own table, and
 	// "agent" for a figure the agent reported about itself at its own list
-	// prices -- Claude Code's session cost is one. On a cost that is not
-	// Known it says why, where the agent knows: "gateway" for calls through
-	// an address of the user's own, which charges what it charges whatever
-	// the model is listed at.
+	// prices, as Claude Code's session cost is. On a cost that is not Known it
+	// says why, where the agent knows: "gateway" for calls through an address
+	// of the user's own, which charges what it charges whatever the model is
+	// listed at.
 	Source string `json:"source,omitempty"`
 	// Checked is the date the price table was read from the vendor's page, for
 	// a "table" cost.
@@ -205,13 +205,13 @@ func (b *Book) Add(r Report, now time.Time) {
 		}
 		w.Seen = now
 		// A limit is the account's, so a reading from any pane on it is the
-		// whole of it -- but not always the newest. Claude Code hands a pane's
-		// status line the windows from that session's last answer, and an idle
-		// pane whose line refreshes sent back a figure the other panes on the
-		// login had long since passed, which every one of them then showed "as
-		// of just now". Within one window usage only rises, so the larger figure
-		// is the fresher; a later reset time is a new window, whose reading
-		// replaces the old one however low it is.
+		// whole of it. It is not always the newest, though. Claude Code hands
+		// a pane's status line the windows from that session's last answer,
+		// and an idle pane whose line refreshes sent back a figure the other
+		// panes on the login had long since passed, which every one of them
+		// then showed "as of just now". Within one window usage only rises, so
+		// the larger figure is the fresher; a later reset time is a new
+		// window, whose reading replaces the old one however low it is.
 		//
 		// The same figure again is a fresh reading only from a pane that has
 		// just been answered. From one sitting idle it is the old reading sent
@@ -312,67 +312,12 @@ type PaneView struct {
 	Partial bool `json:"partial,omitempty"`
 }
 
-// Context is what an agent says about its spend through the Agent Client
-// Protocol's usage_update: how much of its context window is used, how big the
-// window is, and optionally a cost. It carries no token split and no account
-// windows, which is why a pane that reports only this is Partial.
-type Context struct {
-	Used, Size int64
-	// Cost is a running total for the session, 0 when the agent gave none (a
-	// free tier reports 0, and so does an agent that does not price). Currency
-	// is its ISO 4217 code. An empty currency is not assumed to be dollars: the
-	// cost is then taken as not reported, since a figure in an unknown currency
-	// added to dollars would be wrong in a way nobody could see.
-	Cost     float64
-	Currency string
-}
-
 // MaxSessionCost is the largest cost, in the agent's currency, that a
 // usage_update is believed to carry for one session. A figure above it, and one
 // that is not a finite number, is taken as not reported: no real session costs a
 // million dollars, and a larger number only exists to overflow the sums and the
 // JSON made from them.
 const MaxSessionCost = 1e6
-
-// WithContext adds a structured pane's usage_update report to what the book
-// holds for it, which is nothing unless it is also a pane the hook server hears
-// from. It returns nil when the report says nothing and v is nil. The report
-// replaces rather than adds: the agent's figures are the session's own running
-// ones.
-//
-// The figures come from an agent and are checked first. A negative Used or Size
-// is taken as 0. A cost that is not finite, is not above zero, is above
-// MaxSessionCost, has no currency, or rounds to nothing in dollars is not
-// reported, and the view then has no cost and no "agent" source. A Used above
-// Size is shown as given, since both are the agent's own words. Spend is not
-// carried across a restart of the pane: a new process reports from zero, so a
-// team's total can fall, which is why a total with a partial pane is a floor.
-func WithContext(v *PaneView, c Context) *PaneView {
-	if v == nil {
-		v = &PaneView{}
-	} else {
-		cp := *v
-		v = &cp
-	}
-	v.Partial = true
-	v.ContextUsed, v.ContextSize = max(c.Used, 0), max(c.Size, 0)
-	cur := strings.ToUpper(strings.TrimSpace(c.Currency))
-	if c.Cost > 0 && c.Cost <= MaxSessionCost && !math.IsNaN(c.Cost) && cur != "" {
-		if cur == "USD" {
-			// A ten-thousandth of a dollar is finer than the header writes.
-			if usd := math.Round(c.Cost*1e4) / 1e4; usd > 0 {
-				v.USD = usd
-				v.Source = "agent"
-			}
-		} else {
-			v.Cost, v.Currency = c.Cost, cur
-		}
-	}
-	if v.USD == 0 && v.Cost == 0 && v.ContextUsed == 0 && v.ContextSize == 0 && v.Tokens == 0 && len(v.Windows) == 0 {
-		return nil
-	}
-	return v
-}
 
 // WindowView is one window as the header draws it.
 type WindowView struct {

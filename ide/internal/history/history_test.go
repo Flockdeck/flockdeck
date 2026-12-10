@@ -229,7 +229,11 @@ func TestPruningDropsOldVersionsThenTheOldestPastTheSizeLimit(t *testing.T) {
 	f.save("c.go", "aaaa", you)
 	f.save("b.go", "bbbb", you)
 	f.save("a.go", "aaaa", you) // the same content as c.go's counts once
+	// Two distinct contents, and the log lines of the three newest versions.
 	f.lim.Bytes = 8
+	for _, rel := range []string{"a.go", "b.go", "c.go"} {
+		f.lim.Bytes += Entry{Dir: dir, Path: rel}.logBytes()
+	}
 	if err := f.Prune(); err != nil {
 		t.Fatal(err)
 	}
@@ -252,6 +256,20 @@ func TestPruningDropsOldVersionsThenTheOldestPastTheSizeLimit(t *testing.T) {
 	}
 }
 
+// Every version is a line of the log, so versions that repeat a content
+// still count towards the size limit. A file switched between two contents
+// all day must not grow the log without end.
+func TestVersionsOfRepeatedContentCountTowardsTheLimit(t *testing.T) {
+	f := newFixture(t)
+	f.lim.Bytes = 64 << 10
+	for i := range 3000 {
+		f.save("flip.go", []string{"on", "off"}[i%2], you)
+	}
+	if n := len(f.File(dir, "flip.go")); n > 1000 {
+		t.Errorf("%d versions of two contents are kept under a 64 KB limit", n)
+	}
+}
+
 func TestAFolderListsItsFilesDeletedOnesIncluded(t *testing.T) {
 	f := newFixture(t)
 	f.save("src/a.go", "a", you)
@@ -270,6 +288,30 @@ func TestAFolderListsItsFilesDeletedOnesIncluded(t *testing.T) {
 
 // Checkouts asks git which files it ignores, and reads no file too large to
 // keep.
+// When git cannot say what a repository ignores, nothing in it is kept: an
+// ignored .env or build output must not be copied into the history because
+// git failed.
+func TestARepositoryGitCannotReadKeepsNothing(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "-C", repo, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".git", "index"), []byte("not an index"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := Checkouts{}.Ignored(repo, []string{".env", "main.go"})
+	if !got[".env"] || !got["main.go"] {
+		t.Errorf("ignored with a broken index: %v", got)
+	}
+	// A folder that is no repository ignores nothing.
+	if got := (Checkouts{}).Ignored(t.TempDir(), []string{"main.go"}); len(got) != 0 {
+		t.Errorf("ignored outside a repository: %v", got)
+	}
+}
+
 func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

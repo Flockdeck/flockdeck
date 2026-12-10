@@ -1,6 +1,5 @@
 // The device list's rules, apart from how it is drawn.
-import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
-import type { Transport } from "../net/transport.ts";
+import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
 
@@ -29,10 +28,6 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
 }
 
 /**
- * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
- * set when this window quit the host, which stopped every session with it.
- */
-/**
  * Whether this page is in the desktop window, which marks the address it
  * opens (desk.AppURL in the host).
  */
@@ -40,6 +35,10 @@ export function inDesktopWindow(search = globalThis.location?.search ?? ""): boo
   return new URLSearchParams(search).get("window") === "app";
 }
 
+/**
+ * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
+ * set when this window quit the host, which stopped every session with it.
+ */
 export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false, inWindow = false): string {
   const why = quit
     ? inWindow
@@ -78,12 +77,7 @@ export function noticeText(n: DeviceNotice, devices: readonly Device[]): string 
  */
 export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: boolean; needsPasskey: boolean; hasProof: boolean }) {
   const compared = !g.needsCode || (g.hasCode && g.ticked);
-  return { passkey: compared, grant: compared && (!g.needsPasskey || g.hasProof) };
+  const proved = !g.needsPasskey || g.hasProof;
+  const why = !compared && !proved ? "Tick the box and use your passkey first" : !compared ? "Tick the box first" : !proved ? "Use your passkey first" : undefined;
+  return { passkey: compared, grant: compared && proved, whyNotGrant: why };
 }
-
-/** Reads the list. A read that works clears the error of one that did not. */
-export const readDevices = (transport: Transport, set: (list: DeviceList) => void, setError: (e: string | undefined) => void) =>
-  transport.call("devices.list", {}).then(
-    (list) => (set(list), setError(undefined)),
-    (e: Error) => setError(e.message),
-  );

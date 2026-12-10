@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
-import type { TeamState } from "../../../proto/ts/proto.ts";
+import type { AgentRole, TeamState } from "../../../proto/ts/proto.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import type { Transport } from "../net/transport.ts";
 
 /**
@@ -35,4 +36,10 @@ export function useTeam(): TeamState | undefined {
     return followTeam(app.transport, setTeam);
   }, [conn.status]);
   return team;
+}
+
+/** The roles a new session may take; none when they cannot be read. */
+export function useRoles(deps: unknown[] = [], skip = false): AgentRole[] {
+  const app = useApp();
+  return useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles, () => []), deps, { skip }).value ?? [];
 }

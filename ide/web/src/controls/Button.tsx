@@ -16,6 +16,12 @@ interface ButtonProps {
   initialFocus?: boolean;
   /** One of a set of choices, and whether it is the one chosen. */
   pressed?: boolean;
+  /**
+   * The name a screen reader says, when the text alone does not say which one
+   * of several alike it is ("Remove desk-2" for a row's "Remove"). It starts
+   * with the text, so that speech input can still name the button by it.
+   */
+  label?: string;
   children: ComponentChildren;
 }
 
@@ -36,6 +42,7 @@ export function Button(p: ButtonProps) {
       title={p.disabledReason}
       aria-busy={p.busyLabel !== undefined ? true : undefined}
       aria-pressed={p.pressed}
+      aria-label={p.label}
       data-initial-focus={p.initialFocus}
       onClick={p.onClick}
     >

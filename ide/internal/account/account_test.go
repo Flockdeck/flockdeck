@@ -134,6 +134,8 @@ type desktops struct {
 	calls   []string
 	joinErr error
 	left    chan struct{} // closed by Unregister, when set
+	info    Info
+	delErr  error
 }
 
 func (d *desktops) Desktops(context.Context) ([]Desktop, error) { return d.list, nil }
@@ -148,6 +150,11 @@ func (d *desktops) Unregister(context.Context) error {
 		close(d.left)
 	}
 	return nil
+}
+func (d *desktops) Details(context.Context) (Info, error) { return d.info, nil }
+func (d *desktops) DeleteAccount(context.Context) (int, error) {
+	d.calls = append(d.calls, "delete account")
+	return len(d.list), d.delErr
 }
 func (d *desktops) JoinCode(context.Context) (string, time.Time, error) {
 	return "ABCD-EFGH", time.Date(2026, 12, 10, 21, 0, 0, 0, time.UTC), d.joinErr
@@ -230,13 +237,31 @@ func TestDesktopsNeedARegisteredComputer(t *testing.T) {
 	d, s, _ := newDesktops()
 	d.joinErr = ErrNotRegistered
 	var coded *proto.Error
-	if _, _, err := s.JoinCode(context.Background()); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
+	if _, _, err := s.JoinCode(context.Background(), true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
 		t.Fatal(err)
 	}
 	d.joinErr = nil
-	code, expires, err := s.JoinCode(context.Background())
+	code, expires, err := s.JoinCode(context.Background(), true)
 	if err != nil || code != "ABCD-EFGH" || !expires.Equal(time.Date(2026, 12, 10, 21, 0, 0, 0, time.UTC)) {
 		t.Fatal(code, expires, err)
+	}
+}
+
+// A device through the relay may take its own desktop off the account, but
+// may not take another off, make a code that adds one or delete the account:
+// what changes the account beyond the computer it reached stays at a computer
+// on it, so a lost or stolen device cannot.
+func TestADeviceChangesOnlyTheDesktopItReached(t *testing.T) {
+	d, s, recorded := newDesktops()
+	var coded *proto.Error
+	if _, err := s.RemoveDesktop(context.Background(), "lab", false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || d.calls != nil {
+		t.Fatal("a device removed another desktop:", err, d.calls)
+	}
+	if code, _, err := s.JoinCode(context.Background(), false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || code != "" {
+		t.Fatal("a device made a join code:", code, err)
+	}
+	if _, err := s.DeleteAccount(context.Background(), "delete", false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || d.calls != nil || *recorded != nil {
+		t.Fatal("a device deleted the account:", err, d.calls, *recorded)
 	}
 }
 
@@ -256,5 +281,38 @@ func TestRemoveDesktopByNameOrNothing(t *testing.T) {
 	var coded *proto.Error
 	if _, err := s.RemoveDesktop(context.Background(), "Lab", true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict || d.calls != nil {
 		t.Fatal(err, d.calls)
+	}
+}
+
+// The account goes only on the typed word, and a subscribed one is refused
+// before any device is disconnected, with what to do instead.
+func TestDeletingTheAccount(t *testing.T) {
+	d, s, recorded := newDesktops()
+	var coded *proto.Error
+	for _, typed := range []string{"", "yes", "Delete"} {
+		if _, err := s.DeleteAccount(context.Background(), typed, true); !errors.As(err, &coded) || coded.Code != proto.CodeInvalid {
+			t.Fatalf("typed %q: %v", typed, err)
+		}
+	}
+	d.info.Subscribed = true
+	if _, err := s.DeleteAccount(context.Background(), "delete", true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict || !strings.Contains(coded.Message, "Cancel it from Billing first") {
+		t.Fatal(err)
+	}
+	if d.calls != nil || *recorded != nil {
+		t.Fatal("something happened before the refusal:", d.calls, *recorded)
+	}
+	d.info.Subscribed = false
+	n, err := s.DeleteAccount(context.Background(), " delete\n", true)
+	if err != nil || n != 2 || strings.Join(d.calls, ",") != "delete account,disconnect" || strings.Join(*recorded, ",") != "delete account:" {
+		t.Fatal(n, err, d.calls, *recorded)
+	}
+	// The relay can still refuse, if a subscription started since it was asked.
+	// Then the devices keep their connections and the audit log has no delete.
+	d.calls, d.delErr, *recorded = nil, ErrSubscribed, nil
+	if _, err := s.DeleteAccount(context.Background(), "delete", true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
+		t.Fatal(err)
+	}
+	if strings.Join(d.calls, ",") != "delete account" || *recorded != nil {
+		t.Fatal("a refused delete disconnected or was recorded:", d.calls, *recorded)
 	}
 }

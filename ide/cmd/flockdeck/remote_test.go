@@ -30,8 +30,10 @@ func unmarked(t *testing.T) {
 
 func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
 	unmarked(t)
-	if code, out := command(t, "y\n", "verify"); code == 0 || !strings.Contains(out, "terminal") {
-		t.Error("verify with a pipe as input:", out)
+	for _, op := range []string{"verify", "delete-account"} {
+		if code, out := command(t, "y\n", op); code == 0 || !strings.Contains(out, "terminal") {
+			t.Error(op, "with a pipe as input:", out)
+		}
 	}
 	t.Setenv(term.Marker, "1")
 	if code, out := command(t, "", "pair"); code == 0 || !strings.Contains(out, "IDE terminal") {
@@ -40,7 +42,7 @@ func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
 	t.Setenv(term.Marker, "")
 	for _, marker := range claudeMarkers {
 		t.Setenv(marker, "1")
-		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"remove"}} {
+		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"remove"}, {"delete-account"}} {
 			if code, out := command(t, "", args...); code == 0 || !strings.Contains(out, "Claude Code") {
 				t.Error(marker, args, out)
 			}

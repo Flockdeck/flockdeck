@@ -36,6 +36,10 @@ export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type AuthorKind = "" | "you" | "session" | "git";
 
+export interface AccountDeleted {
+  desktops: number;
+}
+
 export interface AddCommentParams extends CheckoutParams, LineRange {
   body: string;
 }
@@ -223,6 +227,10 @@ export interface ConflictList {
 
 export interface CreateParams extends PathParams {
   kind: EntryKind;
+}
+
+export interface DeleteAccountParams {
+  confirm: string;
 }
 
 export interface DeleteCommentsParams extends CheckoutParams {
@@ -1322,6 +1330,7 @@ export interface Methods {
   "remote.desktops": { params: Empty; result: DesktopList };
   "remote.removeDesktop": { params: RemoveDesktopParams; result: RemovedDesktop };
   "remote.joinCode": { params: Empty; result: JoinCode };
+  "remote.deleteAccount": { params: DeleteAccountParams; result: AccountDeleted };
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
@@ -1414,7 +1423,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
   "vcs.push": "owner",
-  "vcs.branches": "owner",
+  "vcs.branches": "watch",
   "vcs.worktrees.list": "owner",
   "vcs.worktrees.create": "owner",
   "vcs.worktrees.remove": "owner",
@@ -1476,6 +1485,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "remote.desktops": "owner",
   "remote.removeDesktop": "owner",
   "remote.joinCode": "owner",
+  "remote.deleteAccount": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
   "settings.setModel": "owner",

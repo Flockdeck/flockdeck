@@ -13,15 +13,15 @@ import (
 // The git on PATH is usually not git itself. Git for Windows puts cmd\git.exe
 // there, a small program that sets up the environment and starts
 // mingw64\bin\git.exe to do the work, and scoop and Chocolatey install shims
-// that do the same. A deadline killed only the process it had started -- the
-// wrapper -- and left the real git running, holding the checkout, the console
+// that do the same. A deadline killed only the process it had started (the
+// wrapper) and left the real git running, holding the checkout, the console
 // Windows gave it and git's output. A checkout that hung gained one more every
 // time the pane headers were refreshed, fifteen seconds apart, for as long as
 // it stayed stuck.
 //
 // So git is started in a job object of its own, which everything it starts
 // joins, and giving up on it ends the job: the wrapper, git, and whatever git
-// had started -- a hook, ssh, a credential helper. The job is not told to end
+// had started (a hook, ssh, a credential helper). The job is not told to end
 // its processes when it is closed. Flockdeck exiting in the middle of a commit
 // must not kill git halfway through writing the index and leave its lock
 // behind for every git after it to trip over.
@@ -190,28 +190,23 @@ func (t *procTree) running() uint32 {
 	return info.ActiveProcesses
 }
 
-// settle is called once git has been waited for, and returns a channel closed
-// once every process in the job has exited; the job is closed then.
+// settle is called once git has been waited for, and closes the job once every
+// process in it has exited.
 //
 // A command that finished on its own is not waited on any further: whatever it
 // left running in the background is left to run, as it always was. One that
 // was ended is given up to pipeGrace here, which is ordinarily far more than
 // it needs, and beyond that is watched in the background. Ending a process
 // only starts its end, and one stuck on a network drive that has gone away
-// ends only when that gives up, which is what the channel is for: the
-// checkout is not asked about again until then (see Exited).
-func (t *procTree) settle(ended bool) <-chan struct{} {
+// ends only when that gives up.
+func (t *procTree) settle(ended bool) {
 	if t.job == 0 {
-		return alreadyGone
+		return
 	}
-	gone := make(chan struct{})
-	release := func() {
-		_ = syscall.CloseHandle(t.job)
-		close(gone)
-	}
+	release := func() { _ = syscall.CloseHandle(t.job) }
 	if !ended {
 		release()
-		return gone
+		return
 	}
 	for deadline := time.Now().Add(pipeGrace); t.running() > 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -221,9 +216,8 @@ func (t *procTree) settle(ended bool) <-chan struct{} {
 				}
 				release()
 			}()
-			return gone
+			return
 		}
 	}
 	release()
-	return gone
 }

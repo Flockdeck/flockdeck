@@ -3,16 +3,19 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { tabMenu } from "../src/app/Shell.tsx";
+import { tabMenu } from "../src/app/TabStrip.tsx";
 import { tabId, type Tab } from "../src/app/layout.ts";
+import { Histories } from "../src/phone/files/Histories.tsx";
 import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
-import { DiffTab } from "../src/changes/Changes.tsx";
+import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { whenText } from "../src/gitlog/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import type { Role } from "../../proto/ts/proto.ts";
+import { button, clipboard, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -25,8 +28,9 @@ const commit = (n: number) => ({
   subject: "Change " + n,
 });
 
-async function setup() {
+async function setup(role: Role = "owner") {
   const host = new FakeHost();
+  host.role = role;
   host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
   host.commits = [commit(3), commit(2), commit(1)];
   host.commitFiles.set(commit(2).id, [{ path: "a.txt", status: "M" }]);
@@ -44,20 +48,29 @@ test("Load more adds the next page of the log under the first", { timeout: 20000
   await settled();
   const shown = () => [...view.root.querySelectorAll(".change-path")].map((b) => b.textContent);
   assert.deepEqual(shown(), ["Change 3", "Change 2"]);
-  await settled(() => button(view.root, "Load more").click());
+  const more = button(view.root, "Load more");
+  more.focus();
+  await settled(() => more.click());
   assert.deepEqual(shown(), ["Change 3", "Change 2", "Change 1"]);
+  // Load more is gone with the last page; the focus goes on to what it loaded, and a screen reader hears how much.
+  assert.ok(document.activeElement === button(view.root, "Change 1"), document.activeElement?.outerHTML);
+  assert.ok(view.root.querySelector("[role=status]")?.textContent === "1 more commit loaded.");
   assert.equal(host.calls.filter((c) => c.method === "vcs.log").at(-1)?.params.cursor, "2");
   assert.equal(view.root.textContent?.includes("Load more"), false, "the last page has no more");
   await settled(() => button(view.root, "Change 1").click());
   assert.equal(tabId(app.activeTab()!), tabId({ kind: "commit", checkout: "", commit: commit(1).id }));
 });
 
-test("a file of a commit opens that commit's diff of it", { timeout: 20000 }, async (t) => {
+test("a commit says when its id is copied, and a file of it opens that commit's diff of it", { timeout: 20000 }, async (t) => {
   const { host, app } = await setup();
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(CommitTab, { tab: { kind: "commit", checkout: "", commit: commit(2).id } })));
   t.after(() => view.unmount());
   await settled();
+  const written = clipboard(t, async () => "");
+  await settled(() => button(view.root, `Copy id ${commit(2).id.slice(0, 8)}`).click());
+  assert.deepEqual(written, [commit(2).id]);
+  assert.ok(view.root.querySelector("[role=status]")?.textContent === "Copied the commit id.", "a screen reader hears that it copied");
   await settled(() => button(view.root, "a.txt").click());
   const tab = app.activeTab() as Extract<Tab, { kind: "diff" }>;
   assert.deepEqual(tab, { kind: "diff", path: "a.txt", checkout: "", commit: commit(2).id });
@@ -113,4 +126,48 @@ test("a commit a session made says so by its author, and one no session is known
   t.after(() => shown.unmount());
   await settled();
   assert.match(shown.root.querySelector(".crumbs")?.textContent ?? "", /^Ada by Figs, /);
+});
+
+/** The branch picker, once the branch names have arrived. */
+async function picker(root: HTMLElement): Promise<HTMLSelectElement> {
+  for (let i = 0; i < 50 && !root.querySelector(".gitlog-branch select"); i++) await settled();
+  return root.querySelector<HTMLSelectElement>(".gitlog-branch select")!;
+}
+
+test("a watch device picks a branch, and its log opens as its own tab", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup("watch");
+  t.after(() => app.dispose());
+  host.branches = ["main", "side"];
+  host.branchCommits.set("side", [{ ...commit(4), subject: "On side" }]);
+  const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => view.unmount());
+  await settled();
+  const select = await picker(view.root);
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["This checkout", "main", "side"]);
+  select.value = "side";
+  await settled(() => select.dispatchEvent(new Event("input", { bubbles: true })));
+  assert.equal(tabId(app.activeTab()!), tabId({ kind: "gitLog", checkout: "", ref: "side" }));
+});
+
+test("on the phone a branch's log opens on top, and Back returns to the checkout's", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  host.branches = ["main", "side"];
+  host.branchCommits.set("side", [{ ...commit(4), subject: "On side" }]);
+  host.commitFiles.set(commit(4).id, [{ path: "a.txt", status: "M" }]);
+  const view = await mount(
+    h(App.Provider, { value: app }, h(Histories, { first: { kind: "gitLog", checkout: "", path: "a.txt" }, onClose: () => {}, onOpenFile: () => {} })),
+  );
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+  await until(() => text().includes("Change 2"));
+  assert.ok(text().includes("Commits that changed a.txt"), text());
+  const select = await picker(view.root);
+  select.value = "side";
+  await settled(() => select.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled();
+  assert.ok(text().includes("Commits of side that changed a.txt") && text().includes("On side"), text());
+  assert.equal(view.root.querySelector<HTMLSelectElement>(".gitlog-branch select")!.value, "side");
+  await settled(() => button(view.root, "Back").click());
+  assert.ok(text().includes("Commits that changed a.txt"), text());
 });

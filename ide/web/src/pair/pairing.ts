@@ -1,10 +1,13 @@
-// Pairing, from the link to the stored pin (sections 5.2 and 5.5).
+// Pairing, from the link to the stored pin (ide/docs/channel.md sections 5.2 and 5.5).
 import { carry, dialMachine, troubleOf, type Remote } from "../net/remote/connect.ts";
 import { cleanName, fromBase64url } from "../net/remote/text.ts";
 import { codeOf, type Channel, type Dialing, type Keys } from "../net/remote/secure.ts";
 import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts";
 import type { PairLink } from "./link.ts";
 import type { Passkey } from "./passkey.ts";
+
+/** What a failed pairing says, unless it has a reason of its own. channel.md 5.6 quotes it. */
+export const linkFailed = "This link no longer works. On the machine, run flockdeck remote pair for a new link.";
 
 export type PairState =
   | { step: "creating" }

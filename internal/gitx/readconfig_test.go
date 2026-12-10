@@ -12,52 +12,33 @@ import (
 )
 
 // editedRepo is a repository on main whose .gitattributes sends every file through
-// the filter and diff driver named evil (neither is defined yet), with a branch feat
-// to merge, and a tracked file edited in the working tree so that git has to compare
-// it with the index.
-func editedRepo(t *testing.T) (dir, feat string) {
+// the filter and diff driver named evil (neither is defined yet), and a tracked
+// file edited in the working tree so that git has to compare it with the index.
+func editedRepo(t *testing.T) string {
 	t.Helper()
-	dir = newRepo(t)
+	dir := newRepo(t)
 	writeIn(t, dir, ".gitattributes", "* filter=evil diff=evil\n")
 	writeIn(t, dir, "tracked.txt", "one\n")
 	gitRun(t, dir, "add", "-A")
 	gitRun(t, dir, "commit", "-q", "-m", "attributes")
-	gitRun(t, dir, "checkout", "-q", "-b", "feat")
-	feat = commitIn(t, dir, "feat.txt", "feat\n", "feat")
-	gitRun(t, dir, "checkout", "-q", "main")
 	// A different size and time, so that git cannot take the file as unchanged
 	// without reading it.
 	writeIn(t, dir, "tracked.txt", "one and a good deal more\n")
-	return dir, feat
+	return dir
 }
 
 // readEntryPoints calls each way the program reads a checkout without being asked
 // to change it, and says which one ran the program of the marker file m, if any.
-func readEntryPoints(t *testing.T, dir, feat, m string, diffs ...string) {
+func readEntryPoints(t *testing.T, dir, m string, diffs ...string) {
 	t.Helper()
 	if len(diffs) == 0 {
 		diffs = []string{"tracked.txt"}
 	}
-	ctx := context.Background()
-	common, err := CommonDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := NewScratch(common)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = s.Close() }()
 	steps := []struct {
 		name string
 		call func()
 	}{
 		{"StatusOf", func() { StatusOf(dir) }},
-		{"StatusWithin", func() { _, _ = StatusWithin(dir, commandTimeout) }},
-		{"Changes", func() { _, _ = Changes(dir) }},
-		{"lineCounts", func() { lineCounts(ctx, dir) }},
-		{"Snapshot", func() { _, _ = Snapshot(ctx, dir, s, BaseOf(ctx, dir), true) }},
-		{"MergeInto", func() { _, _ = MergeInto(ctx, dir, "main", feat, "merge") }},
 	}
 	for _, p := range diffs {
 		steps = append(steps, struct {
@@ -100,7 +81,7 @@ func TestARepositoryThatConfiguresAProgramIsNotReadWithIt(t *testing.T) {
 			gitRun(t, dir, "config", "filter.evil.clean", "git-lfs clean -- %f && touch "+m)
 		},
 	} {
-		dir, feat := editedRepo(t)
+		dir := editedRepo(t)
 		m := marker(t)
 		set(t, dir, m)
 
@@ -111,49 +92,7 @@ func TestARepositoryThatConfiguresAProgramIsNotReadWithIt(t *testing.T) {
 		if st := StatusOf(dir); !st.Unreadable || st.Branch != "" {
 			t.Errorf("%s: status = %+v, want an unreadable checkout and nothing else", name, st)
 		}
-		readEntryPoints(t, dir, feat, m)
-		if _, err := os.Stat(m); err == nil {
-			t.Errorf("%s: the program ran", name)
-		}
-	}
-}
-
-// The standard filters of Git LFS, a program that is only a text conversion or a
-// smudge filter, and a repository with none of these are read as before.
-func TestARepositoryWithoutAProgramToRunOnAReadIsReadAsBefore(t *testing.T) {
-	for name, set := range map[string]func(t *testing.T, dir, m string){
-		"nothing": func(t *testing.T, dir, m string) {},
-		"the standard filters of Git LFS and its data": func(t *testing.T, dir, m string) {
-			installLFSFilters(t, dir)
-			gitRun(t, dir, "config", "lfs.repositoryformatversion", "0")
-			gitRun(t, dir, "config", "lfs.url", "https://example.com/x.git/info/lfs")
-		},
-		"a text conversion": func(t *testing.T, dir, m string) {
-			gitRun(t, dir, "config", "diff.evil.textconv", "touch "+m+" && cat")
-		},
-		"an external diff": func(t *testing.T, dir, m string) {
-			gitRun(t, dir, "config", "diff.external", "touch "+m)
-		},
-		"a smudge filter": func(t *testing.T, dir, m string) {
-			gitRun(t, dir, "config", "filter.evil.smudge", "touch "+m+" && cat")
-		},
-	} {
-		dir, _ := editedRepo(t)
-		m := marker(t)
-		set(t, dir, m)
-		if err := UnsafeReadConfig(context.Background(), dir); err != nil {
-			t.Errorf("%s: UnsafeReadConfig = %v", name, err)
-		}
-		st := StatusOf(dir)
-		if st.Unreadable || st.Branch != "main" || st.Dirty != 1 {
-			t.Errorf("%s: status = %+v, want main with one changed file", name, st)
-		}
-		if ch, err := Changes(dir); err != nil || len(ch) != 1 || ch[0].Path != "tracked.txt" {
-			t.Errorf("%s: changes = %+v, %v", name, ch, err)
-		}
-		if d, err := Diff(dir, "tracked.txt"); err != nil || !strings.Contains(d, "a good deal more") {
-			t.Errorf("%s: diff = %q, %v", name, d, err)
-		}
+		readEntryPoints(t, dir, m)
 		if _, err := os.Stat(m); err == nil {
 			t.Errorf("%s: the program ran", name)
 		}
@@ -187,9 +126,6 @@ func TestASubmodulesOwnConfigIsNotRunByAReadOfTheRepositoryAroundIt(t *testing.T
 		t.Skipf("submodules are not usable here: %v: %s", err, out)
 	}
 	gitRun(t, outer, "commit", "-q", "-m", "add the submodule")
-	gitRun(t, outer, "checkout", "-q", "-b", "feat")
-	feat := commitIn(t, outer, "feat.txt", "feat\n", "feat")
-	gitRun(t, outer, "checkout", "-q", "main")
 
 	mod := filepath.Join(outer, "mod")
 	m := marker(t)
@@ -200,7 +136,7 @@ func TestASubmodulesOwnConfigIsNotRunByAReadOfTheRepositoryAroundIt(t *testing.T
 	if err := UnsafeReadConfig(context.Background(), outer); err != nil {
 		t.Fatalf("the repository around it has nothing to refuse: %v", err)
 	}
-	readEntryPoints(t, outer, feat, m, "tracked.txt", "mod")
+	readEntryPoints(t, outer, m, "tracked.txt", "mod")
 	if _, err := os.Stat(m); err == nil {
 		t.Error("the submodule's clean filter ran")
 	}
@@ -281,4 +217,43 @@ func withGlobalFilter(t *testing.T, name string, lines ...string) {
 		t.Fatal(err)
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", path)
+}
+
+// The standard filters of Git LFS, a program that is only a text conversion or a
+// smudge filter, and a repository with none of these are read as before.
+func TestARepositoryWithoutAProgramToRunOnAReadIsReadAsBefore(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T, dir, m string){
+		"nothing": func(t *testing.T, dir, m string) {},
+		"the standard filters of Git LFS and its data": func(t *testing.T, dir, m string) {
+			installLFSFilters(t, dir)
+			gitRun(t, dir, "config", "lfs.repositoryformatversion", "0")
+			gitRun(t, dir, "config", "lfs.url", "https://example.com/x.git/info/lfs")
+		},
+		"a text conversion": func(t *testing.T, dir, m string) {
+			gitRun(t, dir, "config", "diff.evil.textconv", "touch "+m+" && cat")
+		},
+		"an external diff": func(t *testing.T, dir, m string) {
+			gitRun(t, dir, "config", "diff.external", "touch "+m)
+		},
+		"a smudge filter": func(t *testing.T, dir, m string) {
+			gitRun(t, dir, "config", "filter.evil.smudge", "touch "+m+" && cat")
+		},
+	} {
+		dir := editedRepo(t)
+		m := marker(t)
+		set(t, dir, m)
+		if err := UnsafeReadConfig(context.Background(), dir); err != nil {
+			t.Errorf("%s: UnsafeReadConfig = %v", name, err)
+		}
+		st := StatusOf(dir)
+		if st.Unreadable || st.Branch != "main" || st.Dirty != 1 {
+			t.Errorf("%s: status = %+v, want main with one changed file", name, st)
+		}
+		if d, err := Diff(dir, "tracked.txt"); err != nil || !strings.Contains(d, "a good deal more") {
+			t.Errorf("%s: diff = %q, %v", name, d, err)
+		}
+		if _, err := os.Stat(m); err == nil {
+			t.Errorf("%s: the program ran", name)
+		}
+	}
 }

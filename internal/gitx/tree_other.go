@@ -39,4 +39,4 @@ func (t *procTree) end() {
 }
 
 // settle has nothing left to wait for: exec has already waited for git.
-func (t *procTree) settle(bool) <-chan struct{} { return alreadyGone }
+func (t *procTree) settle(bool) {}

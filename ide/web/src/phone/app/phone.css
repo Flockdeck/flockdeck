@@ -95,6 +95,10 @@
 .phone .btn-small {
   min-width: var(--target-phone);
 }
+/* A long press opens the desk's menus too. */
+.phone .menu-item {
+  min-height: var(--target-phone);
+}
 .phone .input,
 .phone select,
 .phone textarea {

@@ -1,8 +1,9 @@
 // The editor's own rules, apart from the page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { eolOf, newEndings } from "../src/editor/CodeEditor.tsx";
+import { loadSyntax, syntax, syntaxOf } from "../src/editor/syntax.ts";
 
 test("text that comes back with other line endings gets a new editor state", () => {
   assert.equal(eolOf("a\r\nb\r\n"), "\r\n");
@@ -14,4 +15,19 @@ test("text that comes back with other line endings gets a new editor state", () 
   // Kept in one state, the \r would stay in each line.
   const kept = lf.update({ changes: { from: 0, to: lf.doc.length, insert: lf.toText("a\r\nb\r\n") } }).state;
   assert.equal(kept.doc.line(1).text, "a\r");
+});
+
+test("a language loads when its first file opens, and the next file of its kind has it at once", async () => {
+  let state = EditorState.create({ extensions: syntaxOf("a.go") });
+  assert.deepEqual(syntax.get(state), [], "go was there before any go file opened");
+  const applied = await new Promise<Extension>((done) => loadSyntax("a.go", () => state, done));
+  state = state.update({ effects: syntax.reconfigure(applied) }).state;
+  const next = EditorState.create({ extensions: syntaxOf("b.go") });
+  assert.ok(syntax.get(next) === applied);
+  // A state that has it already is not given it again, and a kind with no language is never given one.
+  let calls = 0;
+  loadSyntax("b.go", () => next, () => calls++);
+  loadSyntax("notes.txt", () => next, () => calls++);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(calls, 0);
 });

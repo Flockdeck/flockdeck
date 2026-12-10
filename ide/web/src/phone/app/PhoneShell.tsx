@@ -3,7 +3,6 @@
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import "./phone.css";
-import "@xterm/xterm/css/xterm.css";
 import "../sessions/sessions.css";
 import "../term/term.css";
 import "../start/start.css";
@@ -19,7 +18,7 @@ import { checkoutName } from "../../sessions/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { More } from "../more/More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
-import { PhoneTerminal } from "../term/PhoneTerminal.tsx";
+import { lazy } from "../../app/lazy.tsx";
 import { Start } from "../start/Start.tsx";
 import { File } from "../files/File.tsx";
 import { Search } from "../files/Search.tsx";
@@ -29,7 +28,7 @@ import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import { baseOf } from "../../files/ops.ts";
-import { answerAsks, onPushTap, takePushTap, tapTarget } from "./pushTap.ts";
+import { onPushTap, tapTarget } from "./pushTap.ts";
 
 interface PhoneProps {
   /** Leaves the companion for the desktop client. */
@@ -37,6 +36,9 @@ interface PhoneProps {
   /** The page was opened by a tap on a push notification. */
   fromPush?: boolean;
 }
+
+// A session's terminal loads its code, with xterm.js, the first time one opens.
+const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   const app = useApp();
@@ -146,7 +148,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
         query={query}
         onQuery={(q) => (setQuery(q), file && nav.set({ screen: undefined }))}
         onOpen={openFile}
-        file={file && <File key={file.path} path={file.path} line={file.line} />}
+        file={file && <File key={file.path} path={file.path} line={file.line} onOpenFile={openFile} />}
       />
     );
   else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
@@ -200,19 +202,4 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
       </nav>
     </div>
   );
-}
-
-/** The desktop window, or the companion on a narrow screen. */
-export function Adaptive(p: { desk: () => ComponentChildren }) {
-  const { width } = useAppState();
-  const [full, setFull] = useState(false);
-  // The mark of a page opened by a tap leaves the address whichever client
-  // is shown; only the phone acts on it.
-  const [fromPush] = useState(() => !!globalThis.location && takePushTap(location, (url) => history.replaceState(null, "", url)));
-  // Chosen once on a narrow screen, the desktop client stays.
-  const phone = width === "phone" && !full;
-  const isPhone = useRef(phone);
-  isPhone.current = phone;
-  useEffect(() => answerAsks(() => isPhone.current), []);
-  return phone ? <PhoneShell onFullIde={() => setFull(true)} fromPush={fromPush} /> : <>{p.desk()}</>;
 }

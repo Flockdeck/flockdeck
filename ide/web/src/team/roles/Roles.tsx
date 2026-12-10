@@ -1,8 +1,10 @@
 // The roles table and the dialog that makes or changes one.
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import type { AgentRole } from "../../../../proto/ts/proto.ts";
 import { Button, Checkbox, Dialog, Input, Select, TextArea, ErrorText } from "../../controls/index.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useAction } from "../../app/action.ts";
+import { useApp } from "../../app/ctx.ts";
+import { useLoad } from "../../app/load.ts";
 import { modelOptions } from "../../sessions/model.ts";
 
 const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
@@ -10,19 +12,9 @@ const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
 function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void }) {
   const app = useApp();
   const [role, setRole] = useState(p.role);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const saving = useAction();
   const set = (patch: Partial<AgentRole>) => setRole((r) => ({ ...r, ...patch }));
-  const act = async (f: () => Promise<{ roles: AgentRole[] }>) => {
-    setSaving(true);
-    setError(undefined);
-    try {
-      p.done((await f()).roles);
-    } catch (e) {
-      setError((e as Error).message);
-      setSaving(false);
-    }
-  };
+  const save = () => saving.run(async () => p.done((await app.transport.call("team.roles.save", role)).roles));
   const remove = () => {
     app.store.set({
       dialog: {
@@ -45,8 +37,8 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
         <>
           <Button
             variant="primary"
-            disabledReason={saving ? "Saving..." : !role.name.trim() ? "Name the role" : undefined}
-            onClick={() => void act(() => app.transport.call("team.roles.save", role))}
+            disabledReason={saving.busy ? "Saving..." : !role.name.trim() ? "Name the role" : undefined}
+            onClick={() => void save()}
           >
             Save
           </Button>
@@ -59,7 +51,7 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
         </>
       }
     >
-      <Input label="Name" value={role.name} onInput={(name) => set({ name })} error={error} />
+      <Input label="Name" value={role.name} onInput={(name) => set({ name })} error={saving.error} />
       <Select label="Model" value={role.model ?? ""} options={modelOptions(role.model)} onInput={(model) => set({ model: model || undefined })} />
       <Checkbox label="Can start helpers" checked={role.maySpawn} onChange={(maySpawn) => set({ maySpawn })} />
       <TextArea label="Briefing" value={role.briefing} onInput={(briefing) => set({ briefing })} />
@@ -69,23 +61,15 @@ function RoleDialog(p: { role: AgentRole; done: (roles?: AgentRole[]) => void })
 
 export function Roles() {
   const app = useApp();
-  const { conn } = useAppState();
-  const [roles, setRoles] = useState<AgentRole[]>();
+  const list = useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles), [], { skip: app.watchOnly });
+  const roles = list.value;
   const [editing, setEditing] = useState<AgentRole>();
-  const [error, setError] = useState<string>();
   const why = app.whyReadOnly;
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly) return;
-    app.transport.call("team.roles.list", {}).then(
-      (r) => setRoles(r.roles),
-      (e: Error) => setError(e.message),
-    );
-  }, [conn.status]);
   if (app.watchOnly) return null;
   return (
     <>
       <b>Roles</b>
-      {error && <ErrorText>{error}</ErrorText>}
+      {list.error && <ErrorText>{list.error}</ErrorText>}
       {!!roles?.length && (
         <table class="table">
           <thead>
@@ -127,7 +111,7 @@ export function Roles() {
         <RoleDialog
           role={editing}
           done={(r) => {
-            if (r) setRoles(r);
+            if (r) list.set(r);
             setEditing(undefined);
           }}
         />

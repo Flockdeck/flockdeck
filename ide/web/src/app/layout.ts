@@ -126,8 +126,8 @@ function tidy(l: Layout): Layout {
 }
 
 /**
- * A file tab without the place it was opened at, once the cursor is there. Kept,
- * the place would take the cursor back to it whenever the tab is shown again,
+ * A file tab without the place it was opened at, once the cursor is there.
+ * Otherwise showing the tab again would take the cursor back to that place,
  * and opening the same place again would not move it.
  */
 export function landTab(l: Layout, id: string): Layout {
@@ -159,11 +159,6 @@ export function splitRight(l: Layout, id: string): Layout {
   const groups = [...l.groups];
   groups.splice(at.group, 1, { tabs: rest, active: Math.max(0, at.index - 1) }, { tabs: [tab], active: 0 });
   return { groups, focused: at.group + 1, ratios: groups.map(() => 1) };
-}
-
-/** The layout a narrow window draws: every tab in one group. */
-export function oneGroup(l: Layout): Layout {
-  return fitGroups(l, 1).layout;
 }
 
 /**

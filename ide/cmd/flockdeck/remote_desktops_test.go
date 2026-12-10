@@ -32,6 +32,11 @@ func onAccount(answer string) (*remoteCmd, *bytes.Buffer, *[]trust.Request) {
 		case op == "remove":
 			removed = append(removed, q)
 			return trust.Reply{Left: q.ID == "me"}, nil
+		case op == "delete-account" && !q.Yes:
+			return trust.Reply{Deletable: &trust.Deletable{Email: "j***@example.com", Plan: "Pro", Desktops: len(list)}}, nil
+		case op == "delete-account":
+			removed = append(removed, q)
+			return trust.Reply{Deleted: len(list)}, nil
 		}
 		return trust.Reply{}, nil
 	}}
@@ -91,5 +96,31 @@ func TestRemoteRemoveTakesOneName(t *testing.T) {
 	unmarked(t)
 	if code, out := command(t, "", "remove", "a", "b"); code != 2 || !strings.Contains(out, "remove [desktop]") {
 		t.Error("two names:", out)
+	}
+}
+
+// The account goes only when the word is typed, and the text says what goes
+// with it before anything is asked.
+func TestRemoteDeleteAccountAsksForTheWord(t *testing.T) {
+	for _, typed := range []string{"\n", "y\n", "yes\n"} {
+		c, out, deleted := onAccount(typed)
+		if err := c.run(context.Background(), "delete-account", nil, trust.Request{}, false); err != nil || len(*deleted) != 0 {
+			t.Fatal(typed, err, *deleted)
+		}
+		if !strings.Contains(out.String(), "Nothing was deleted.") {
+			t.Fatal(out)
+		}
+	}
+	c, out, deleted := onAccount("delete\n")
+	if err := c.run(context.Background(), "delete-account", nil, trust.Request{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(*deleted) != 1 || (*deleted)[0].Confirm != "delete" {
+		t.Fatal(*deleted)
+	}
+	for _, want := range []string{"for j***@example.com (Pro)", "its 2 desktops, this computer included", "Type delete", "The account is deleted, with 2 desktops."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in %q", want, out)
+		}
 	}
 }

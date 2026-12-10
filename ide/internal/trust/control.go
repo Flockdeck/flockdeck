@@ -92,6 +92,8 @@ type Request struct {
 	ID          string     `json:"id,omitempty"`
 	Role        proto.Role `json:"role,omitempty"`
 	IDs         []string   `json:"ids,omitempty"`
+	// Confirm is what the person typed to delete the account.
+	Confirm string `json:"confirm,omitempty"`
 }
 
 // Reply is the answer to a remote command.
@@ -107,6 +109,17 @@ type Reply struct {
 	// remove. Left is set when remove took this computer off the account.
 	Desktops []Desktop `json:"desktops,omitempty"`
 	Left     bool      `json:"left,omitempty"`
+	// Deletable answers delete-account without Yes with what it would
+	// remove, and Deleted with Yes how many desktops went.
+	Deletable *Deletable `json:"deletable,omitempty"`
+	Deleted   int        `json:"deleted,omitempty"`
+}
+
+// Deletable is the relay account the commands would delete. Email is masked.
+type Deletable struct {
+	Email    string `json:"email,omitempty"`
+	Plan     string `json:"plan,omitempty"`
+	Desktops int    `json:"desktops"`
 }
 
 // Desktop is a computer on the relay account, as the commands show it.
@@ -126,6 +139,10 @@ type Desktops interface {
 	// Remove takes the desktop id off the account; left is set when it was
 	// this computer.
 	Remove(ctx context.Context, id string) (left bool, err error)
+	// Deletable is what deleting the account would remove, or why it cannot be.
+	Deletable(ctx context.Context) (Deletable, error)
+	// DeleteAccount deletes the account once confirm is what was typed.
+	DeleteAccount(ctx context.Context, confirm string) (desktops int, err error)
 }
 
 // ErrNoHost is the answer to a command that only a running host can do.
@@ -236,7 +253,7 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		return r, s.Err()
 	case "seen":
 		return r, s.SeeNotices(q.IDs)
-	case "desktops", "remove":
+	case "desktops", "remove", "delete-account":
 		if c.Desktops == nil {
 			return r, ErrNoHost
 		}
@@ -276,6 +293,12 @@ func (c *Control) desktops(ctx context.Context, op string, q Request) (Reply, er
 	switch {
 	case op == "desktops":
 		r.Desktops, err = c.Desktops.Desktops(ctx)
+	case op == "delete-account" && !q.Yes:
+		var d Deletable
+		d, err = c.Desktops.Deletable(ctx)
+		r.Deletable = &d
+	case op == "delete-account":
+		r.Deleted, err = c.Desktops.DeleteAccount(ctx, q.Confirm)
 	case !q.Yes:
 		var d Desktop
 		d, err = c.Desktops.Find(ctx, q.ID)

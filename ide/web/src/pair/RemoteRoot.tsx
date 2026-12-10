@@ -19,8 +19,8 @@ import { HomeScreenHint, homeScreenText } from "../phone/pair/hint.tsx";
 import { CodeStep } from "./CodeStep.tsx";
 import { parseFragment, parseLink, type PairLink } from "./link.ts";
 import { enrolPasskey } from "./passkey.ts";
-import { Adaptive } from "../phone/app/PhoneShell.tsx";
-import { resumePairing, startPairing, type Pairing, type PairState } from "./pairing.ts";
+import { Adaptive } from "../phone/app/Adaptive.tsx";
+import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "./pairing.ts";
 
 type Screen =
   | { at: "machines" }
@@ -219,7 +219,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
     case "failed":
       return page(
         "Pairing failed",
-        <p>{state.reason ?? "The link expired or the machine refused this device. Run flockdeck remote pair on the machine for a new link."}</p>,
+        <p>{state.reason ?? linkFailed}</p>,
         back,
       );
     case "mismatch":

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { memoryStorage } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { subscribe, unsubscribe, type PushBrowser } from "../src/notify/push.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
 import { answerAsks, askMessage, takePushTap, tapMessage, tapTarget } from "../src/phone/app/pushTap.ts";

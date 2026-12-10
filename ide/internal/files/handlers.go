@@ -31,6 +31,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	if h == nil {
 		h = noHistory{}
 	}
+	keepOpened := newOpened(h)
 	w := NewWatcher(func(e proto.FilesChanged) {
 		srv.Broadcast("files.changed", e)
 		if dir, err := p.Checkout(e.CheckoutParams); err == nil {
@@ -126,7 +127,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		}
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
 		// A file opened is kept as it is, so its first change can be undone.
-		go h.Record(dir, path.Clean(q.Path), proto.HistoryAuthor{})
+		keepOpened.add(dir, path.Clean(q.Path))
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			// A client that resets the stream has stopped wanting it.
 			_, _ = s.Write(data)
@@ -212,12 +213,12 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		}
 		return PreviewReplace(ctx, dir, ReplacementOf(q))
 	}))
-	srv.Handle("files.replace", api.Func(func(_ context.Context, _ *api.Conn, q proto.ReplaceParams) (proto.ReplaceResult, error) {
+	srv.Handle("files.replace", api.Func(func(ctx context.Context, _ *api.Conn, q proto.ReplaceParams) (proto.ReplaceResult, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err != nil {
 			return proto.ReplaceResult{}, err
 		}
-		return Replace(dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
+		return Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
 	}))
 
 	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {

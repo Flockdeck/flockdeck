@@ -66,6 +66,9 @@ export function sideBySide(diff: string): Row[] {
   return rows;
 }
 
+/** The numbers of the lines on disk that a unified diff added or changed. */
+export const changedLines = (diff: string): number[] => sideBySide(diff).flatMap((r) => (r.right?.changed ? [r.right.line] : []));
+
 const untracked = (c: Change) => c.index === "?" || c.worktree === "?";
 
 /** The word shown beside a changed file in the tree. */

@@ -29,6 +29,11 @@ type Desktops interface {
 	Unregister(ctx context.Context) error
 	// JoinCode makes a one-time code that puts another computer on the account.
 	JoinCode(ctx context.Context) (code string, expires time.Time, err error)
+	// DeleteAccount deletes the account with every desktop on it, this
+	// computer included, then forgets this computer's credential and turns
+	// remote access off. It returns how many desktops went. A subscribed
+	// account is ErrSubscribed.
+	DeleteAccount(ctx context.Context) (desktops int, err error)
 }
 
 // Service is the account's desktops.
@@ -47,6 +52,8 @@ func failed(err error) error {
 		return api.Errorf(proto.CodeConflict, "This computer is not on a relay account. Turn remote access on first.")
 	case errors.Is(err, ErrNoSuchDesktop):
 		return api.Errorf(proto.CodeNotFound, "That desktop is not on the account any more.")
+	case errors.Is(err, ErrSubscribed):
+		return api.Errorf(proto.CodeConflict, subscribedText)
 	}
 	return api.Errorf(proto.CodeUnavailable, "%v", err)
 }
@@ -64,13 +71,17 @@ func (s *Service) Desktops(ctx context.Context) ([]Desktop, error) {
 }
 
 // RemoveDesktop takes a desktop off the account, and nothing it added. ref is
-// its id or name, and empty for this computer. When it is this computer, left
-// is true: local says whether the asker is at this computer, and one that is
-// not is answered before its connection, which goes through the relay, closes.
+// its id or name, and empty for this computer. local says whether the asker is
+// at this computer; one that is not may remove only this computer. When it is
+// this computer, left is true, and an asker through the relay is answered
+// before its connection closes.
 func (s *Service) RemoveDesktop(ctx context.Context, ref string, local bool) (left bool, err error) {
 	found, err := s.Find(ctx, ref)
 	if err != nil {
 		return false, err
+	}
+	if !found.Self && !local {
+		return false, api.ErrAtThisComputer
 	}
 	s.o.Record(ctx, "remove desktop", found.Name)
 	if !found.Self {
@@ -122,8 +133,12 @@ func (s *Service) leave(ctx context.Context) error {
 	return s.o.Tunnel.Unregister(ctx)
 }
 
-// JoinCode makes a code that puts another computer on this account.
-func (s *Service) JoinCode(ctx context.Context) (string, time.Time, error) {
+// JoinCode makes a code that puts another computer on this account. Only an
+// asker at this computer may: local says whether it is.
+func (s *Service) JoinCode(ctx context.Context, local bool) (string, time.Time, error) {
+	if !local {
+		return "", time.Time{}, api.ErrAtThisComputer
+	}
 	code, expires, err := s.o.Tunnel.JoinCode(ctx)
 	if err != nil {
 		return "", time.Time{}, failed(err)

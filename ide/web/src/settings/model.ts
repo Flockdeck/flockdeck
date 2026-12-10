@@ -1,6 +1,6 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
-import type { Desktop, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+import type { Desktop, RelayAccount, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 import { plural, sentence, versionName } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -147,6 +147,27 @@ export function accountRows(s: RemoteState): [string, string][] {
   ];
 }
 
+/** What the person types to delete the account. The host checks it too. */
+export const confirmDelete = "delete";
+
+/** Why the account cannot be deleted from here, if it cannot. Only a computer
+ * on the account may delete it, so a lost or stolen device cannot. */
+export function deleteReason(a: RelayAccount, local: boolean): string | undefined {
+  if (!local) return "Delete the account from a computer on the account";
+  if (a.subscribed) return "Cancel the subscription from Billing first";
+  return undefined;
+}
+
+/** What deleting the relay account removes, for its confirmation. */
+export function deleteAccountText(a: RelayAccount, machine: string): string[] {
+  const whose = a.email ? `The relay account for ${a.email}` : "The relay account";
+  return [
+    `${whose} is deleted, with its ${plural(a.desktops, "computer")}, ${machine} included.`,
+    "Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. Paired devices are kept.",
+    "This cannot be undone.",
+  ];
+}
+
 const sessions = (n: number) => (n === 1 ? "1 session is" : `${n} sessions are`);
 
 export function versionLine(s: UpdateStatus): string {
@@ -184,14 +205,14 @@ export const quitText = (open: number): string =>
   open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
 /** A new tab, as far as Billing uses one. */
-export interface BillingTab {
+interface BillingTab {
   opener: unknown;
   location: { replace(url: string): void };
   close(): void;
 }
 
 /** What Billing needs of the browser the page is in. */
-export interface BillingBrowser {
+interface BillingBrowser {
   /** A blank tab, or null where none can be opened. */
   tab(): BillingTab | null;
 }
@@ -231,11 +252,13 @@ export async function openBilling(host: Pick<Transport, "call">, local: boolean,
  * once this computer is on an account. A code from another computer is
  * entered here only while remote access is off on this machine: turning it on
  * is when the host registers, and a host that has registered does not use one.
+ * A code is made only at a computer on the account, not from a device.
  */
 export function joinCode(s: RemoteState): { reason?: string; enter: boolean } {
   const enter = s.local && !s.enabled;
   if (!s.enabled) return { reason: "Turn remote access on first", enter };
   if (!s.account) return { reason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
+  if (!s.local) return { reason: "Make a join code on a computer on the account", enter };
   return { enter };
 }
 

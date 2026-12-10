@@ -37,9 +37,26 @@ export function ErrorText(p: { as?: "div" | "span" | "p"; children: ComponentChi
   );
 }
 
+/**
+ * Words only a screen reader hears, such as how many more results loaded.
+ * Keep it on the page for as long as its view is, and change only its text: a
+ * live region that arrives with its words already in it may not be read out.
+ */
+export function Announce(p: { text: string }) {
+  return (
+    <p class="sr" role="status">
+      {p.text}
+    </p>
+  );
+}
+
 /** What a list or tree shows while it loads or when it is empty. */
-export function Placeholder(p: { children: ComponentChildren }) {
-  return <div class="placeholder">{p.children}</div>;
+export function Placeholder(p: { children: ComponentChildren; status?: boolean }) {
+  return (
+    <div class="placeholder" role={p.status ? "status" : undefined}>
+      {p.children}
+    </div>
+  );
 }
 
 /** Whether a key press or mouse press on a tab asks to close it: Delete, or the middle button. */
@@ -51,7 +68,7 @@ export function closesTab(e: { key?: string; button?: number }): boolean {
  * Where an arrow key moves among n tabs from the one at i: Left and Right
  * step and wrap, Home and End go to the ends. Undefined for any other key.
  */
-export function tabStep(key: string, i: number, n: number): number | undefined {
+function tabStep(key: string, i: number, n: number): number | undefined {
   if (n === 0) return undefined;
   if (key === "ArrowRight") return (i + 1) % n;
   if (key === "ArrowLeft") return (i - 1 + n) % n;

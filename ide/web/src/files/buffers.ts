@@ -187,7 +187,7 @@ export class Buffers {
       r = await this.#read(before.ref);
     } catch (e) {
       const err = e as HostError;
-      // Anything else is passing: the next change or the next save reports it.
+      // Other errors are not kept: the next change or save reports them.
       if (err.code !== "too_large" && err.code !== "invalid") return;
       const now = this.get(key);
       if (!now || now.saving) return;

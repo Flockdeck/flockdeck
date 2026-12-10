@@ -1,8 +1,11 @@
 // The desktops on the relay account, and the join code that adds one.
-import { useEffect, useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
+import { refocusWhenGone } from "../app/dockfocus.ts";
 import { sentence } from "../app/text.ts";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
@@ -12,25 +15,17 @@ import { desktopState, joinCode, joinCommand } from "./model.ts";
 export function JoinCodeRow({ state }: { state: RemoteState }) {
   const app = useApp();
   const [code, setCode] = useState<JoinCode>();
-  const [failed, setFailed] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const making = useAction();
   const { reason } = joinCode(state);
-  const make = () => {
-    setBusy(true);
-    setFailed(undefined);
-    app.transport
-      .call("remote.joinCode", {})
-      .then(setCode, (e: Error) => setFailed(sentence(e.message)))
-      .finally(() => setBusy(false));
-  };
+  const make = () => void making.run(async () => setCode(await app.transport.call("remote.joinCode", {})));
   return (
     <>
       <Row label="Join code for another computer" help="Puts another computer on this account.">
-        <Button small disabledReason={reason} disabled={app.readOnly} busyLabel={busy ? "Making..." : undefined} onClick={make}>
+        <Button small disabledReason={reason} disabled={app.readOnly} busyLabel={making.busy ? "Making..." : undefined} onClick={make}>
           Create code
         </Button>
       </Row>
-      {failed && <ErrorText as="p">{failed}</ErrorText>}
+      {making.error && <ErrorText as="p">{sentence(making.error)}</ErrorText>}
       {code && !reason && (
         <div class="settings-rows" role="status">
           <p>
@@ -44,53 +39,61 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
   );
 }
 
-/** The desktops on the account, each with its Remove button. loads counts the reads of the remote state, so that each read the list too. */
+/** The desktops on the account, each with its Remove button. loads counts the reads of the remote state, and each one reads the list again. */
 export function Desktops({ state, loads, onChanged }: { state: RemoteState; loads: number; onChanged: () => void }) {
   const app = useApp();
-  const [list, setList] = useState<Desktop[]>();
-  const [failed, setFailed] = useState<string>();
   const [asking, setAsking] = useState<Desktop>();
-  const [busy, setBusy] = useState(false);
-  const load = () => {
-    setFailed(undefined);
-    app.transport.call("remote.desktops", {}).then(
-      (r) => setList(r.desktops),
-      (e: Error) => setFailed(sentence(e.message)),
-    );
-  };
-  useEffect(load, [loads]);
+  const removing = useAction();
+  const busy = !!removing.busy;
+  const desktops = useLoad(() => {
+    // A failed removal is old news once the list is read again.
+    removing.setError(undefined);
+    return app.transport.call("remote.desktops", {}).then((r) => r.desktops);
+  }, [loads]);
+  const list = desktops.value;
+  const rows = useRef<HTMLUListElement>(null);
   const remove = (d: Desktop) => {
     setAsking(undefined);
-    setBusy(true);
-    app.transport
-      .call("remote.removeDesktop", { id: d.id })
-      .then(
-        () => (setList((l) => l?.filter((x) => x.id !== d.id)), onChanged()),
-        (e: Error) => setFailed(sentence(e.message)),
-      )
-      .finally(() => setBusy(false));
+    // The row goes, with the Remove button the dialog gives the focus back to:
+    // the focus goes on to the row below, or else the one above.
+    const row = [...(rows.current?.children ?? [])].find((li) => (li as HTMLElement).dataset.desktop === d.id);
+    const near = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>("button");
+    void removing.run(async () => {
+      await app.transport.call("remote.removeDesktop", { id: d.id });
+      desktops.set((l) => (l ?? []).filter((x) => x.id !== d.id));
+      if (row) refocusWhenGone(row, near);
+      onChanged();
+    });
   };
 
+  const failed = desktops.error && sentence(desktops.error);
+  const error = removing.error ? sentence(removing.error) : failed;
   let body;
   if (failed && !list)
     body = (
       <>
         <ErrorText as="p">{failed}</ErrorText>
-        <Button onClick={load}>Retry</Button>
+        <Button onClick={() => void desktops.again()}>Retry</Button>
       </>
     );
   else if (!list) body = <Placeholder>Loading...</Placeholder>;
   else
     body = (
       <>
-        {failed && <ErrorText as="p">{failed}</ErrorText>}
-        <ul class="settings-desktops">
+        {error && <ErrorText as="p">{error}</ErrorText>}
+        <ul class="settings-desktops" aria-label="Desktops on the account" ref={rows}>
           {list.map((d) => (
-            <li key={d.id}>
+            <li key={d.id} data-desktop={d.id}>
               <span class="grow">
                 <b>{d.name}</b> <span class="muted">{d.self ? (state.local ? "This computer" : "You are connected to this one") : desktopState(d)}</span>
               </span>
-              <Button small disabled={app.readOnly || busy} onClick={() => setAsking(d)}>
+              <Button
+                small
+                label={`Remove ${d.name}`}
+                disabledReason={d.self || state.local ? undefined : "Remove other desktops from a computer on the account"}
+                disabled={app.readOnly || busy}
+                onClick={() => setAsking(d)}
+              >
                 Remove
               </Button>
             </li>

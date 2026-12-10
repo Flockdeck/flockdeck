@@ -82,8 +82,8 @@ func TestEveryProcessHidesItsWindow(t *testing.T) {
 					check(decl.Name.Name, decl.Body)
 				}
 			case *ast.GenDecl:
-				// A function can also be a value -- var run = func() {...} --
-				// and one of those starts processes just as well.
+				// A function can also be a value (var run = func() {...}), and
+				// one of those starts processes just as well.
 				for _, spec := range decl.Specs {
 					if vs, ok := spec.(*ast.ValueSpec); ok && len(vs.Names) > 0 {
 						check(vs.Names[0].Name, vs)

@@ -33,19 +33,19 @@ func containTree(int) tree { return tree{} }
 // it would at a window being closed, and then killed.
 //
 // It is the session and not the process group because an interactive shell
-// puts each job in a group of its own: signalling the pane's group reached
-// the shell and left a job that ignores the hangup (nohup, a trap) running.
-// On Linux the session's members are found in /proc. Elsewhere -- macOS --
-// there is no way to list them from the standard library alone, so only the
-// pane's own group is signalled, and such a job does outlive the pane there.
+// puts each job in a group of its own: signalling the pane's group reached the
+// shell and left a job that ignores the hangup (nohup, a trap) running. On
+// Linux the session's members are found in /proc. Elsewhere (macOS) there is
+// no way to list them from the standard library alone, so only the pane's own
+// group is signalled, and such a job does outlive the pane there.
 //
-// A process that has made a session of its own on purpose -- a daemon, an
-// editor's window started from a shell -- has left the session, and is left
+// A process that has made a session of its own on purpose (a daemon, an
+// editor's window started from a shell) has left the session, and is left
 // alone as a terminal closing leaves it.
 //
 // While the pane's process has not been reaped its id cannot be anybody
-// else's. Once it has -- a shell told `exit`, with a job still running -- what
-// it left is found through signalLeftBehind instead.
+// else's. Once it has (a shell told `exit`, with a job still running), what it
+// left is found through signalLeftBehind instead.
 //
 // reaped must be non-nil and closed when the caller's Wait for p returns. That
 // is how End knows whether p's id can be someone else's. With a nil reaped
@@ -100,25 +100,8 @@ func signalLeftBehind(sid int, sig syscall.Signal) bool {
 	return found
 }
 
-// KillTree ends pid and everything left in its session, the same way End
-// ends a pane's own process tree -- see signalSession -- except that pid was
-// never this run's own process, so there is no reaped channel to wait on: SIGHUP is
-// given hangupGrace to be noticed before SIGKILL follows.
-//
-// go-pty makes a pane's process the leader of a session of its own, and pid
-// is read back exactly as it was recorded at that moment, so it is still fit
-// to signal as one here. It is exported for a startup sweep to call directly,
-// once it has already confirmed pid still names the same process it was
-// recorded under (see store.ProcessAlive and store.ProcessStartedAt);
-// nothing here repeats that check. See internal/workspace's reaper.
-func KillTree(pid int) {
-	signalSession(pid, syscall.SIGHUP)
-	time.Sleep(hangupGrace)
-	signalSession(pid, syscall.SIGKILL)
-}
-
 // prepare makes the process the leader of a session of its own, which
-// everything it starts stays in, so End and KillTree can find all of it.
+// everything it starts stays in, so End can find all of it.
 func prepare(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}

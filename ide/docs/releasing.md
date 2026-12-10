@@ -13,14 +13,14 @@ the tag without it.
 ## The site's install scripts
 
 `install.sh` and `install.ps1` on flockdeck.ai install the release they were
-generated with, checked against that release's checksums, which are written
-into them. They then move to the latest with `flockdeck update`. The workflow
-does not regenerate the site. After a plain release, run
-`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt`
-(add `-ide-release` and `-ide-checksums` for the downloads section) with the
-release's `checksums.txt` and its `checksums.txt.sig` beside it, and deploy the
-site's image. Until then a fresh install gets the earlier release and updates
-itself, and the download section lists the earlier files.
+generated with, checked against that release's checksums written into them,
+and then move to the latest with `flockdeck update`. The workflow does not
+regenerate the site. After a plain release, generate it with
+`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt`,
+using the release's `checksums.txt` with its `checksums.txt.sig` beside it,
+and deploy the site's image. The same release fills in the install scripts
+and the download section. Until then a fresh install gets the earlier release and
+updates itself, and the download section lists the earlier files.
 
 ## Candidates and withdrawing
 

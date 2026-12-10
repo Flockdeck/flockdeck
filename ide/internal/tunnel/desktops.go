@@ -58,6 +58,32 @@ func (r *Remote) Unregister(ctx context.Context) error {
 	if err != nil && !errors.Is(err, ErrCredential) && !errors.Is(err, account.ErrNotRegistered) {
 		return err
 	}
+	return r.forget(ctx)
+}
+
+// DeleteAccount deletes this computer's account with every desktop on it,
+// then forgets the credential as Unregister does. A relay that already
+// refuses the credential has deleted the account; one that answers 409 is
+// refusing an account with a running subscription. Anything else leaves
+// everything as it was.
+func (r *Remote) DeleteAccount(ctx context.Context) (int, error) {
+	var answer struct {
+		Desktops int `json:"desktops"`
+	}
+	err := r.relay(ctx, http.MethodDelete, "host/account", nil, &answer)
+	var refused *refusal
+	switch {
+	case errors.As(err, &refused) && refused.status == http.StatusConflict:
+		return 0, account.ErrSubscribed
+	case err != nil && !errors.Is(err, ErrCredential) && !(refused != nil && refused.status == http.StatusNotFound):
+		return 0, err
+	}
+	return answer.Desktops, r.forget(ctx)
+}
+
+// forget turns remote access off and drops the credential, so that turning it
+// on again registers afresh.
+func (r *Remote) forget(ctx context.Context) error {
 	if err := r.Disable(ctx); err != nil {
 		return err
 	}

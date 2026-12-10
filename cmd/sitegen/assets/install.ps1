@@ -111,7 +111,7 @@ function Install-Flockdeck {
     # Releases are tagged v1.2.3, and a version is as often written without
     # the v; either finds the release rather than a download that is not there.
     if ($version -notmatch '^v') { $version = "v$version" }
-    if ($version -like 'v0.*') { throw "flockdeck: $version is the old app, which this script does not install; give v1.0.0 or later" }
+    if ($version -like 'v0.*') { throw "flockdeck: this script installs v1.0.0 or later, not $version" }
     $pinned = $version -ceq $release
 
     $dir = if ($env:FLOCKDECK_INSTALL_DIR) { $env:FLOCKDECK_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\flockdeck' }

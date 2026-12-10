@@ -1,29 +1,62 @@
-// Read a file and make a small edit. No code intelligence.
-import { useEffect, useState } from "preact/hooks";
+// Read a file and make a small edit, and look back through its local history
+// and git history. No code intelligence.
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { Banner, Button, Placeholder } from "../../controls/index.ts";
-import { CodeEditor } from "../../editor/CodeEditor.tsx";
-import { Compare } from "../../editor/Compare.tsx";
+import { CodeEditor, Compare } from "../../editor/views.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { Changed } from "../../files/FileTabs.tsx";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
+import { Histories, type HistoryView } from "./Histories.tsx";
 
-export function File(p: { path: string; line?: number | undefined }) {
+export function File(p: { path: string; line?: number | undefined; onOpenFile: (path: string) => void }) {
   const app = useApp();
   const { conn, projectId } = useAppState();
   const ref = app.fileRef({ path: p.path, checkout: "" });
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];
   const [comparing, setComparing] = useState(false);
+  const [looking, setLooking] = useState<HistoryView>();
   const connected = conn.status === "connected";
+  // Back from a history gives the focus to the button that opened it, drawn again.
+  const head = useRef<HTMLDivElement>(null);
+  const opened = useRef<HistoryView["kind"]>(undefined);
+  useEffect(() => {
+    if (looking || !opened.current) return;
+    head.current?.querySelectorAll("button")[opened.current === "history" ? 0 : 1]?.focus();
+    opened.current = undefined;
+  }, [looking]);
+  const look = (view: HistoryView) => {
+    opened.current = view.kind;
+    setLooking(view);
+  };
   useEffect(() => {
     if (connected && projectId) void app.buffers.open(ref);
   }, [key, connected]);
 
+  if (looking) {
+    return (
+      <Histories
+        first={looking}
+        onClose={() => setLooking(undefined)}
+        onOpenFile={(path) => (path === p.path ? setLooking(undefined) : p.onOpenFile(path))}
+      />
+    );
+  }
+  const heads = (
+    <div class="phone-file-head" ref={head}>
+      <Button small onClick={() => look({ kind: "history", path: p.path, checkout: "" })}>
+        Local history
+      </Button>
+      <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout: "" })}>
+        Git history
+      </Button>
+    </div>
+  );
   if (!buffer || buffer.status === "loading") return <Loading text="Opening..." />;
-  if (buffer.status === "binary") return <Placeholder>This file is not text</Placeholder>;
+  if (buffer.status === "binary") return <div class="phone-file">{heads}<Placeholder>This file is not text</Placeholder></div>;
   if (buffer.status === "tooLarge") return <Placeholder>Too large to edit. The limit is {MaxFileSize >> 20} MB.</Placeholder>;
   if (buffer.status === "error") return <Banner tone="error" title="Cannot open file">{buffer.error}</Banner>;
 
@@ -31,6 +64,7 @@ export function File(p: { path: string; line?: number | undefined }) {
   const compare = comparing && buffer.disk !== undefined;
   return (
     <div class="phone-file">
+      {heads}
       {buffer.disk && (
         <Changed
           tabKey={key}

@@ -265,9 +265,9 @@ func SetSiteForTest(url string) func() {
 // compiled-in key and it names the version asked for.
 //
 // The site's per-version files are written once, when the release is
-// published, and kept forever (Site's own layout comment), so this works for
-// any version still hosted -- Fetch's use of it -- as well as for the one
-// latest.json currently names.
+// published, and kept forever (Site's own layout comment). So this works for
+// any version still hosted, which is what Fetch uses it for, as well as for
+// the one latest.json currently names.
 func releaseFromSite(ctx context.Context, version string) (*Release, error) {
 	keys := TrustedKeys()
 	if len(keys) == 0 {

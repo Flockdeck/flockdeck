@@ -7,8 +7,9 @@ import (
 )
 
 type fakeDesktops struct {
-	removed []string
-	local   bool
+	removed   []string
+	local     bool
+	confirmed []string
 }
 
 func (f *fakeDesktops) Desktops(context.Context) ([]Desktop, error) {
@@ -23,6 +24,14 @@ func (f *fakeDesktops) Find(_ context.Context, ref string) (Desktop, error) {
 func (f *fakeDesktops) Remove(ctx context.Context, id string) (bool, error) {
 	f.removed, f.local = append(f.removed, id), IsLocal(ctx)
 	return true, nil
+}
+
+func (f *fakeDesktops) Deletable(context.Context) (Deletable, error) {
+	return Deletable{Email: "j***@example.com", Desktops: 2}, nil
+}
+func (f *fakeDesktops) DeleteAccount(_ context.Context, confirm string) (int, error) {
+	f.confirmed = append(f.confirmed, confirm)
+	return 2, nil
 }
 
 // Remove without yes names what it would remove, so the command can ask; with
@@ -44,9 +53,25 @@ func TestDesktopCommands(t *testing.T) {
 	if err != nil || !r.Left || len(f.removed) != 1 || !f.local {
 		t.Fatal(r, err, f.removed, f.local)
 	}
-	for _, op := range []string{"desktops", "remove"} {
+	for _, op := range []string{"desktops", "remove", "delete-account"} {
 		if _, err := (&Control{}).Do(ctx, op, Request{Yes: true}); !errors.Is(err, ErrNoHost) {
 			t.Error(op, err)
 		}
+	}
+}
+
+// delete-account without yes says what would go and deletes nothing; with yes
+// it passes on what the person typed.
+func TestDeleteAccountCommand(t *testing.T) {
+	f := &fakeDesktops{}
+	c := &Control{Desktops: f}
+	ctx := context.Background()
+	r, err := c.Do(ctx, "delete-account", Request{})
+	if err != nil || r.Deletable == nil || r.Deletable.Desktops != 2 || f.confirmed != nil {
+		t.Fatal(r, err, f.confirmed)
+	}
+	r, err = c.Do(ctx, "delete-account", Request{Yes: true, Confirm: "delete"})
+	if err != nil || r.Deleted != 2 || len(f.confirmed) != 1 || f.confirmed[0] != "delete" {
+		t.Fatal(r, err, f.confirmed)
 	}
 }

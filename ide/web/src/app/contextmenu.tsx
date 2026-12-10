@@ -1,19 +1,22 @@
 // Flockdeck's own context menus. The browser's menu never shows over the app:
 // a surface with items of its own opens its menu (useMenu), and everywhere
-// else this layer opens a menu that fits what was clicked, or none.
+// else this layer opens a menu that fits what was clicked or long-pressed, or
+// none. The one exception is a long press on text that is not selected: the
+// browser selects the word under the finger and shows its handles, and a
+// second long press on the selection opens this menu.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { copyOrSay, menuPlace, pasteOrSay, useMenu, type MenuItem } from "./bits.tsx";
 import { fieldOf, insertText, isField, type Field } from "./fields.ts";
 
 /** Whether a key opens the menu for the focused item. */
-export const opensMenu = (e: KeyboardEvent) =>
+const opensMenu = (e: KeyboardEvent) =>
   (e.key === "ContextMenu" && !e.ctrlKey && !e.altKey && !e.metaKey) || (e.key === "F10" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey);
 
 const selected = (el: Field | HTMLElement) =>
-  isField(el) ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0) : (getSelection()?.toString() ?? "");
+  isField(el) ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0) : (document.getSelection()?.toString() ?? "");
 
 /** Cut, copy, paste and select all for a text field. */
-export function fieldItems(el: Field | HTMLElement, say: (text: string) => void): MenuItem[] {
+function fieldItems(el: Field | HTMLElement, say: (text: string) => void): MenuItem[] {
   const locked = isField(el) ? el.readOnly || el.disabled : !el.isContentEditable;
   const secret = el instanceof HTMLInputElement && el.type === "password";
   const text = selected(el);
@@ -27,18 +30,28 @@ export function fieldItems(el: Field | HTMLElement, say: (text: string) => void)
       run: () => {
         el.focus();
         if (isField(el)) el.select();
-        else getSelection()?.selectAllChildren(el);
+        else document.getSelection()?.selectAllChildren(el);
       },
     },
   ];
 }
 
-/** The menu for a place with no menu of its own: a field, a link or selected text. */
-export function fallbackItems(target: EventTarget | null, say: (text: string) => void): MenuItem[] {
+/** The selected text, when target is part of the selection. */
+function selectionAt(target: EventTarget | null): string {
+  const s = document.getSelection();
+  if (!s || s.isCollapsed || s.rangeCount === 0 || !(target instanceof Node)) return "";
+  return s.getRangeAt(0).intersectsNode(target) ? s.toString() : "";
+}
+
+/**
+ * The menu for a place with no menu of its own: a field, a link or selected
+ * text. A touch offers to copy only the selection it pressed on.
+ */
+function fallbackItems(target: EventTarget | null, say: (text: string) => void, touch: boolean): MenuItem[] {
   const field = fieldOf(target);
   if (field) return fieldItems(field, say);
   const items: MenuItem[] = [];
-  const text = getSelection()?.toString() ?? "";
+  const text = touch ? selectionAt(target) : (document.getSelection()?.toString() ?? "");
   if (text) items.push({ label: "Copy", run: () => void copyOrSay(text, say) });
   const link = target instanceof Element ? target.closest<HTMLAnchorElement>("a[href]") : null;
   if (link) {
@@ -50,9 +63,12 @@ export function fallbackItems(target: EventTarget | null, say: (text: string) =>
   return items;
 }
 
-/** What a long press on a phone may keep: selecting text, and a field's own menu. */
-const keepsTouch = (target: EventTarget | null) =>
-  !!fieldOf(target) || (target instanceof Element && !target.closest("button, a, [role=tab], [role=menuitem], [role=option], [role=treeitem], [role=button], .row"));
+/** Whether a long press here is the browser's, to select the word under the finger with its handles. */
+const selectsWord = (target: EventTarget | null) =>
+  !fieldOf(target) &&
+  !selectionAt(target) &&
+  target instanceof Element &&
+  !target.closest("button, a, [role=tab], [role=menuitem], [role=option], [role=treeitem], [role=button], .row");
 
 /**
  * Takes over right click, the ContextMenu key and Shift+F10 for the whole
@@ -93,11 +109,10 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
     };
     const onLast = (e: MouseEvent) => {
       const touch = (e as PointerEvent).pointerType === "touch" || Date.now() - touched < 1500;
-      // A long press on text selects it, and in a field brings its own menu.
-      if (touch && keepsTouch(e.target)) return;
+      if (touch && selectsWord(e.target)) return;
       if (e.defaultPrevented) return;
       e.preventDefault();
-      const items = touch ? [] : fallbackItems(e.target, say);
+      const items = fallbackItems(e.target, say, touch);
       if (items.length > 0) show.current(menuPlace(e, e.target instanceof Element ? e.target : undefined), items);
     };
     addEventListener("keydown", onKey, true);

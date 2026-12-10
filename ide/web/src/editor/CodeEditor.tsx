@@ -11,13 +11,6 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
-import { javascript } from "@codemirror/lang-javascript";
-import { go } from "@codemirror/lang-go";
-import { json } from "@codemirror/lang-json";
-import { css } from "@codemirror/lang-css";
-import { html } from "@codemirror/lang-html";
-import { markdown } from "@codemirror/lang-markdown";
-import { python } from "@codemirror/lang-python";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
 import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
@@ -30,21 +23,7 @@ import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
 import { formatCode } from "./lsp/format.ts";
-
-export function language(path: string): Extension {
-  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  if (["js", "mjs", "cjs"].includes(ext)) return javascript();
-  if (ext === "jsx") return javascript({ jsx: true });
-  if (["ts", "mts", "cts"].includes(ext)) return javascript({ typescript: true });
-  if (ext === "tsx") return javascript({ typescript: true, jsx: true });
-  if (ext === "go") return go();
-  if (ext === "json") return json();
-  if (ext === "css") return css();
-  if (ext === "html" || ext === "htm") return html();
-  if (ext === "md" || ext === "markdown") return markdown();
-  if (ext === "py") return python();
-  return [];
-}
+import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
 const highlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.modifier], color: "#ffffff", fontWeight: "700" },
@@ -157,7 +136,7 @@ function create(box: Box, markers: boolean): EditorState {
       EditorState.tabSize.of(4),
       editorKeys(editorCommands, isMac()),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-      language(p.path),
+      syntaxOf(p.path),
       intelligence(() => box.current.intelligence),
       look,
       EditorView.contentAttributes.of({ "aria-label": p.path }),
@@ -195,7 +174,10 @@ export function CodeEditor(props: CodeEditorProps) {
     const v = new EditorView({ state: usable ? old.state : create(box, markers), parent: host.current! });
     view.current = v;
     v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
+    let live = true;
+    loadSyntax(props.path, () => v.state, (language) => live && v.dispatch({ effects: syntax.reconfigure(language) }));
     return () => {
+      live = false;
       // Not for a file that was closed, which is why the editor is going.
       if (buffers.get(editorBuffer(props.id))) buffers.editors.set(props.id, { state: v.state, box });
       v.destroy();

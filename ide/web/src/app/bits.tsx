@@ -9,7 +9,8 @@ import { opener } from "../controls/opener.ts";
 import { fieldOf } from "./fields.ts";
 
 export function Loading(p: { text: string }) {
-  return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
+  // A status, so a screen reader says what is loading when it takes a while.
+  return useDelayed() ? <Placeholder status>{p.text}</Placeholder> : null;
 }
 
 /** A state dot. Its shape differs by state, and it is named. */
@@ -47,7 +48,7 @@ interface MenuAt {
 let opened = 0;
 
 /** A popup menu. Arrows move, Enter chooses, Esc and a click outside close. */
-export function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
+function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const back = opener();
@@ -197,7 +198,16 @@ export async function copyOrSay(text: string, say: (text: string) => void): Prom
   return ok;
 }
 
-export const pasteHint = () => `Press ${isMac() ? "Cmd" : "Ctrl"}+V to paste`;
+/** A menu item that copies text, below a line. copied runs once the text is on the clipboard. */
+export const copyItem = (label: string, text: string, say: (text: string) => void, copied?: () => void): MenuItem => ({
+  label,
+  separated: true,
+  run: () => void copyOrSay(text, say).then((ok) => ok && copied?.()),
+});
+
+/** What to do when the browser will not paste: the keys, or on a touch screen the keyboard's own paste. */
+export const pasteHint = () =>
+  globalThis.matchMedia?.("(pointer: coarse)")?.matches ? "The browser did not allow pasting. Paste from your keyboard instead." : `Press ${isMac() ? "Cmd" : "Ctrl"}+V to paste`;
 
 /**
  * Reads the clipboard into put. Reading needs the browser's permission, and

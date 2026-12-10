@@ -24,9 +24,9 @@ const commandTimeout = 20 * time.Second
 // of a branch with any history behind it, a fetch of a repository nobody has
 // cloned recently, or any of it over a link that is having a bad day. Killing
 // those part way through and reporting a hang is worse than waiting, and
-// nothing is waiting on them -- they run off the UI thread and tell the panel
-// when they are done. Asking for a password is already refused outright, so
-// the hang these guard against cannot happen here in the first place.
+// nothing is waiting on them, since they run off the UI thread and tell the
+// panel when they are done. Asking for a password is already refused outright,
+// so the hang these guard against cannot happen here in the first place.
 //
 // A commit gets it too, for its hooks, which are just as free to take their time.
 //
@@ -41,8 +41,8 @@ var networkTimeout = 10 * time.Minute
 // it: the checkout runs in a child git starts, which goes on writing files
 // after its parent has gone, and the worktree it leaves is registered, locked
 // "initializing", with the new branch checked out in it, so that the branch
-// cannot be deleted. Nothing is waiting on it -- a fan-out makes its worktrees
-// off the UI thread -- so it is given as long as a push.
+// cannot be deleted. Nothing is waiting on it (a fan-out makes its worktrees
+// off the UI thread), so it is given as long as a push.
 //
 // It is a variable so a test can shorten it; nothing else assigns to it.
 var worktreeTimeout = 10 * time.Minute
@@ -138,19 +138,19 @@ func runVerbose(dir string, args ...string) (string, error) {
 	out := outb.String()
 	if err != nil {
 		msg := err.Error()
-		// A remote that wants a login, on a machine with no credential
-		// helper to supply one, is refused a prompt here -- there is no
-		// terminal to type into -- and git says only that it "could not read
-		// Username ... terminal prompts disabled". Saying how to get past it
-		// is the useful part: sign in once where git can ask.
+		// A remote that wants a login, on a machine with no credential helper
+		// to supply one, is refused a prompt here because there is no terminal
+		// to type into, and git says only that it "could not read Username ...
+		// terminal prompts disabled". Saying how to get past it is the useful
+		// part: sign in once where git can ask.
 		if strings.Contains(msg, "terminal prompts disabled") {
 			return "", &gitError{"the remote " + quotedURL(msg) + "wants a login, and git cannot ask for one from inside Flockdeck. " +
 				"Sign in once from a terminal in " + dir + " (git fetch will do), or set up a credential helper; the panel then uses the saved login."}
 		}
 		// ssh is kept from asking anything here (see batchSSH), and what it
 		// says instead is its own shorthand followed by git's advice to check
-		// the access rights -- the wrong lead for a host it has simply not
-		// been told to trust, or a key it could not unlock.
+		// the access rights. That is the wrong lead for a host it has simply
+		// not been told to trust, or a key it could not unlock.
 		if strings.Contains(msg, "Host key verification failed") && !strings.Contains(msg, "HOST IDENTIFICATION HAS CHANGED") {
 			return "", &gitError{"ssh has not been told to trust " + unknownHost(msg) + "yet, and cannot ask whether to from inside Flockdeck. " +
 				"Run git fetch once from a terminal in " + dir + " and answer yes when ssh asks; the panel then connects."}
@@ -170,9 +170,9 @@ func runVerbose(dir string, args ...string) (string, error) {
 //
 // GIT_TERMINAL_PROMPT stops only git's own prompts. ssh opens the terminal
 // itself to ask whether to trust a host it has not seen, or for a key's
-// passphrase, so a run started from a terminal was asked there -- where nobody
-// was looking -- and waited all of networkTimeout for an answer. BatchMode
-// makes ssh fail at once instead, saying why.
+// passphrase, so a run started from a terminal was asked there, where nobody
+// was looking, and waited all of networkTimeout for an answer. BatchMode makes
+// ssh fail at once instead, saying why.
 //
 // A user who has chosen an ssh command of their own keeps it: GIT_SSH_COMMAND
 // or GIT_SSH in the environment, or core.sshCommand in git's config, which is
@@ -205,8 +205,8 @@ func quotedURL(msg string) string {
 	return url + " "
 }
 
-// cleanProgress collapses git's in-place progress lines -- "Writing objects:
-// 33%\rWriting objects: 100%, done." -- down to the state they finished in.
+// cleanProgress collapses git's in-place progress lines ("Writing objects:
+// 33%\rWriting objects: 100%, done.") down to the state they finished in.
 func cleanProgress(s string) string {
 	var kept []string
 	for _, line := range strings.Split(s, "\n") {
@@ -233,8 +233,8 @@ func runCapture(parent context.Context, timeout time.Duration, dir string, args 
 // runWithInput is runCapture with input given to git on stdin, for what is too
 // long to go on its command line: Windows allows one of about 32,000
 // characters, and a commit message an agent wrote past that failed to start
-// git at all -- "The filename or extension is too long" -- after everything
-// had already been staged.
+// git at all ("The filename or extension is too long") after everything had
+// already been staged.
 func runWithInput(timeout time.Duration, dir, input string, args ...string) (string, string, error) {
 	var out bytes.Buffer
 	errText, err := runTo(context.Background(), timeout, dir, strings.NewReader(input), &out, args...)
@@ -278,10 +278,10 @@ func gitEnv(extra []string) []string {
 // that go out to the network (see batchSSH).
 func runToEnv(parent context.Context, timeout time.Duration, dir string, env []string, in io.Reader, out output, args ...string) (string, error) {
 	// An empty Dir does not mean "no repository" to exec: it means the
-	// directory this process happens to be running in. Flockdeck is often started
-	// from inside a checkout of something, so a caller that lost track of
-	// which working tree it meant -- a review panel opened with no project
-	// open, a pane whose directory never got set -- would have been answered
+	// directory this process happens to be running in. Flockdeck is often
+	// started from inside a checkout of something, so a caller that lost track
+	// of which working tree it meant (a review panel opened with no project
+	// open, a pane whose directory never got set) would have been answered
 	// with a real status for an entirely unrelated repository, and shown it as
 	// though it were the project's.
 	if strings.TrimSpace(dir) == "" {
@@ -302,8 +302,8 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	cmd := exec.CommandContext(ctx, "git", append(configFor(args), args...)...)
 	cmd.Dir = dir
 	// Flockdeck on Windows is a GUI program with no console of its own, so
-	// without this every one of these -- and the branch labels alone run one
-	// per checkout every fifteen seconds -- would open a terminal window.
+	// without this every one of these would open a terminal window, and the
+	// branch labels alone run one per checkout every fifteen seconds.
 	sysproc.NoWindow(cmd)
 	// Nothing here has a terminal to answer on, so a command that would ask
 	// for a password has to fail instead of sitting until the timeout. Giving
@@ -320,7 +320,7 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	// The deadline kills git and, on Unix, nothing git started. A hook, an ssh
 	// or a credential helper still holding the output pipes kept Run waiting
 	// for them regardless, so a push given up on after ten minutes went on
-	// being waited for until whatever it was stuck on let go -- if it ever did.
+	// being waited for until whatever it was stuck on let go, if it ever did.
 	// This stops waiting for the pipes that long after git itself has gone.
 	cmd.WaitDelay = pipeGrace
 	// On Windows the process started is often a wrapper around git rather
@@ -341,7 +341,7 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	if err == nil {
 		err = cmd.Wait()
 	}
-	gone := tree.settle(ended)
+	tree.settle(ended)
 	if errors.Is(err, exec.ErrWaitDelay) {
 		// git finished, and succeeded; only something it left running in the
 		// background was still holding its output, which git had long since
@@ -350,16 +350,16 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	}
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", &timeoutError{msg: fmt.Sprintf("%s: gave up after %s", gitLabel(args), timeout), gone: gone}
+			return "", &timeoutError{msg: fmt.Sprintf("%s: gave up after %s", gitLabel(args), timeout)}
 		}
 		if parent.Err() != nil {
 			// Which command was running when the caller's own time ran out is said, for
 			// the caller that logs it; errors.Is still finds the context's error.
 			return "", fmt.Errorf("%s: %w", gitLabel(args), parent.Err())
 		}
-		// Some git subcommands explain themselves on stdout rather than
-		// stderr -- "nothing to commit" is the one people hit -- so fall back
-		// to it before showing a bare "exit status 1".
+		// Some git subcommands explain themselves on stdout rather than stderr
+		// ("nothing to commit" is the one people hit), so fall back to it
+		// before showing a bare "exit status 1".
 		msg := strings.TrimSpace(errb.String())
 		if msg == "" {
 			msg = strings.TrimSpace(out.String())
@@ -386,8 +386,8 @@ type commandError struct {
 func (e *commandError) Error() string { return e.msg }
 func (e *commandError) Unwrap() error { return e.err }
 
-// gitLabel names a command for an error message by its subcommand -- "git
-// worktree add", "git push" -- rather than by its whole argument list. The
+// gitLabel names a command for an error message by its subcommand ("git
+// worktree add", "git push") rather than by its whole argument list. The
 // arguments carry absolute paths and whole commit messages, and in a toast
 // they came before, and crowded out, what git had actually said.
 func gitLabel(args []string) string {
@@ -412,10 +412,10 @@ func gitLabel(args []string) string {
 // stands between the reader and what went wrong.
 //
 // So does who owns what, in git's refusal of a repository that belongs to
-// another user: on Windows it names the owner and the current user, a SID on a
-// line of its own under each, and those four lines came before -- and pushed
-// out of the toast -- the `git config --global --add safe.directory` line that
-// is the way past it.
+// another user. On Windows it names the owner and the current user, a SID on a
+// line of its own under each. Those four lines came before the line that is
+// the way past it, `git config --global --add safe.directory`, and pushed it
+// out of the toast.
 func withoutHints(msg string) string {
 	var kept []string
 	owner := false // the line before was one of the ownership report's headings
@@ -443,8 +443,8 @@ func withoutHints(msg string) string {
 //
 // Blank lines are left out rather than counted. git spaces its longer answers
 // out with them, and a commit with no identity set kept "Author identity
-// unknown", "*** Please tell me who you are." and two blank lines -- and not
-// the two commands that would fix it.
+// unknown", "*** Please tell me who you are." and two blank lines, but not the
+// two commands that would fix it.
 func firstLines(msg string, n int) string {
 	var lines []string
 	for _, line := range strings.Split(msg, "\n") {
@@ -464,50 +464,14 @@ func (e *gitError) Error() string { return e.msg }
 
 // timeoutError is a command given up on at its deadline. errors.Is finds
 // context.DeadlineExceeded in it, so a caller can tell a checkout that did not
-// answer in time -- whose last answer is now of unknown age -- from one that
+// answer in time (whose last answer is now of unknown age) from one that
 // answered with an error, such as no longer being a repository.
 type timeoutError struct {
 	msg string
-	// gone is closed once every process the command started has exited.
-	gone <-chan struct{}
 }
 
 func (e *timeoutError) Error() string { return e.msg }
 func (e *timeoutError) Unwrap() error { return context.DeadlineExceeded }
-
-// Exited is closed once every process behind the command has exited.
-func (e *timeoutError) Exited() <-chan struct{} {
-	if e.gone == nil {
-		return alreadyGone
-	}
-	return e.gone
-}
-
-// alreadyGone is a channel that is already closed, for a command with nothing
-// left running.
-var alreadyGone = func() chan struct{} {
-	c := make(chan struct{})
-	close(c)
-	return c
-}()
-
-// Exited returns a channel that is closed once every process a git command
-// failed with err started has exited.
-//
-// A command given up on at its deadline is answered as soon as it has been
-// ended, so that a pane header can say at once that its checkout did not
-// answer, but ending a process only starts its end: one stuck on a network
-// drive that has gone away ends only when the drive gives up. A caller about
-// to ask the same checkout again waits for this first, rather than start
-// another git beside the one still stuck there. For any other error, and for
-// none, it is closed already.
-func Exited(err error) <-chan struct{} {
-	var e interface{ Exited() <-chan struct{} }
-	if errors.As(err, &e) {
-		return e.Exited()
-	}
-	return alreadyGone
-}
 
 // gitHook, when set, is called before each git command is started, with the
 // command's own context and arguments. An error it returns is the command's

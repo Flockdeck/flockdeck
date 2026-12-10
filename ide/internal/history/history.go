@@ -449,8 +449,9 @@ func (b *Book) prune() error {
 	b.pruneCommitsLocked(l.Age)
 	cut := b.o.Now().Add(-l.Age)
 	keep := slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) })
-	// Newest first, the sizes of distinct contents are added up; from the
-	// first version that does not fit, the older ones go.
+	// Newest first, the sizes of distinct contents and of every version's
+	// line in the log are added up; from the first version that does not
+	// fit, the older ones go.
 	sizes := map[string]bool{}
 	var total int64
 	from := 0
@@ -460,6 +461,7 @@ func (b *Book) prune() error {
 			sizes[e.Hash] = true
 			total += e.Size
 		}
+		total += e.logBytes()
 		if total > l.Bytes {
 			from = i + 1
 			break
@@ -475,6 +477,10 @@ func (b *Book) prune() error {
 	b.entries = keep
 	return nil
 }
+
+// logBytes is about what e takes in the log and in memory, so that versions
+// sharing one content still count towards the size limit.
+func (e Entry) logBytes() int64 { return 200 + int64(len(e.Dir)+len(e.Path)) }
 
 // Proto is e as clients see it.
 func (e Entry) Proto() proto.HistoryEntry {

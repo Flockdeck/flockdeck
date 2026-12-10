@@ -1,49 +1,39 @@
 // Worktrees and overlap.
-import { useEffect, useState } from "preact/hooks";
-import type { Overlap, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
+import { useState } from "preact/hooks";
+import type { Overlap, Worktree } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
-import { Loading, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
-import { useApp, useAppState, useLatest } from "../app/ctx.ts";
+import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
+import { useAction } from "../app/action.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
 import { shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
 
 export function Trees() {
   const app = useApp();
-  const { projectId, sessions = [], conn, treeTick } = useAppState();
-  const [list, setList] = useState<WorktreeList>();
-  const [branches, setBranches] = useState<string[]>([]);
+  const { projectId, sessions = [], treeTick } = useAppState();
   const [branch, setBranch] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState<string>();
+  const action = useAction();
   const why = app.whyReadOnly;
   const menu = useMenu();
 
-  const askList = useLatest();
-  const read = async () => {
-    if (!projectId || app.watchOnly) return;
-    const wanted = askList();
-    try {
-      const found = await app.transport.call("vcs.worktrees.list", { projectId });
+  const read = useLoad(
+    async () => {
+      const found = await app.transport.call("vcs.worktrees.list", { projectId: projectId! });
       // A worktree is made on a new branch, so its name is checked against them all.
-      const names = await app.transport.call("vcs.branches", { projectId }).then((r) => r.branches, () => []);
-      if (wanted()) {
-        setList(found);
-        setBranches(names);
-      }
-    } catch (e) {
-      if (wanted()) setError((e as Error).message);
-    }
-  };
-  useEffect(() => {
-    if (conn.status !== "connected") return;
-    void read();
-    return app.transport.on("vcs.changed", (e) => e.projectId === projectId && void read());
-  }, [projectId, conn.status, treeTick]);
+      const branches = await app.transport.call("vcs.branches", { projectId: projectId! }).then((r) => r.branches, () => []);
+      return { list: found, branches };
+    },
+    [projectId, treeTick],
+    { skip: !projectId || app.watchOnly, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
+  );
 
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId));
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
-  if (!list) return error ? <div class="page field-error">{error}</div> : <Loading text="Loading worktrees..." />;
+  if (!read.value) return read.error ? <div class="page field-error">{read.error}</div> : <Loading text="Loading worktrees..." />;
+  const { list, branches } = read.value;
+  const error = action.error ?? read.error;
 
   const here = (w: Worktree) => sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
@@ -64,27 +54,22 @@ export function Trees() {
         ]
       : []),
     ...(w.prunable ? [] : [{ label: "Show git history", run: () => app.open({ kind: "gitLog", checkout: w.main ? "" : w.path }) }]),
-    { label: "Copy path", separated: true, run: () => void copyOrSay(w.path, (t) => app.say(t)) },
+    copyItem("Copy path", w.path, (t) => app.say(t)),
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => remove(w) }] : []),
   ];
 
   const create = async () => {
-    setCreating(true);
-    setError(undefined);
-    try {
+    await action.run(async () => {
       await app.transport.call("vcs.worktrees.create", { projectId: projectId!, branch });
       setBranch("");
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setCreating(false);
-    await read();
+    });
+    await read.again();
   };
 
   const remove = (w: Worktree) => {
     // Its tabs close with it, and unsaved text in them would go too.
     const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && b.ref.checkout === w.path);
-    if (unsaved.length > 0) return setError(`Save or close ${unsaved.map((b) => baseOf(b.ref.path)).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
+    if (unsaved.length > 0) return action.setError(`Save or close ${unsaved.map((b) => baseOf(b.ref.path)).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -96,7 +81,7 @@ export function Trees() {
         run: async () => {
           await app.transport.call("vcs.worktrees.remove", { projectId: projectId!, path: w.path });
           app.checkoutRemoved(w.path);
-          await read();
+          await read.again();
         },
       },
     });
@@ -112,7 +97,7 @@ export function Trees() {
         busy: "Pruning...",
         run: async () => {
           await app.transport.call("vcs.worktrees.prune", { projectId: projectId! });
-          await read();
+          await read.again();
         },
       },
     });
@@ -212,10 +197,10 @@ export function Trees() {
           onInput={(e) => setBranch(e.currentTarget.value)}
         />
         <Button
-          disabledReason={why ?? (creating ? "Creating..." : !branch ? "Name the branch" : problem)}
+          disabledReason={why ?? (action.busy ? "Creating..." : !branch ? "Name the branch" : problem)}
           onClick={() => void create()}
         >
-          {creating ? "Creating..." : "Create worktree"}
+          {action.busy ? "Creating..." : "Create worktree"}
         </Button>
         {stale.length > 0 && (
           <Button disabledReason={why} onClick={prune}>

@@ -5,34 +5,31 @@
 import { createContext } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LineRange, ReviewComment } from "../../../proto/ts/proto.ts";
-import { useApp, useAppState, useLatest } from "../app/ctx.ts";
+import { useAction } from "../app/action.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
+import { opener } from "../controls/opener.ts";
+import { refocus, refocusWhenGone } from "../app/dockfocus.ts";
 import { plural } from "../app/text.ts";
 import { say, whyNotSay } from "../sessions/say.ts";
 import { commentPlace, lineKey, placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
 import { sameCheckout } from "./model.ts";
 import "./review.css";
 
+const noComments: ReviewComment[] = [];
+
 /** The checkout's drafts, read again whenever any device changes them. */
-function useDrafts(checkout: string): { comments: ReviewComment[]; error?: string } {
+function useDrafts(checkout: string): { comments: ReviewComment[]; error?: string | undefined } {
   const app = useApp();
-  const { projectId, conn } = useAppState();
-  const [comments, setComments] = useState<ReviewComment[]>([]);
-  const [error, setError] = useState<string>();
-  const ask = useLatest();
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly || !projectId) return;
-    const read = () => {
-      const wanted = ask();
-      app.transport.call("review.comments", { projectId, checkout }).then(
-        (r) => wanted() && (setComments(r.comments), setError(undefined)),
-        (e: Error) => wanted() && setError(e.message),
-      );
-    };
-    read();
-    return app.transport.on("review.changed", (e) => e.projectId === projectId && sameCheckout(e.checkout ?? "", checkout, app.project?.root ?? "") && read());
-  }, [projectId, checkout, conn.status]);
-  return { comments, error };
+  const { projectId } = useAppState();
+  const drafts = useLoad(() => app.transport.call("review.comments", { projectId: projectId!, checkout }).then((r) => r.comments), [projectId, checkout], {
+    skip: app.watchOnly || !projectId,
+    follow: (again) => [
+      app.transport.on("review.changed", (e) => e.projectId === projectId && sameCheckout(e.checkout ?? "", checkout, app.project?.root ?? "") && again()),
+    ],
+  });
+  return { comments: drafts.value ?? noComments, error: drafts.error };
 }
 
 interface Commenting {
@@ -88,6 +85,7 @@ export function LineNumber({ at, class: cls }: { at: DiffLineAt; class?: string 
     <button
       type="button"
       class={(cls ?? "diff-num") + " is-commentable" + picked}
+      data-line={lineKey(at)}
       aria-label={`Comment on ${at.side === "old" ? "removed " : ""}line ${at.line}`}
       title="Comment on this line. Shift-click another to comment on the lines between."
       onClick={(e) => c.point(at, e.shiftKey)}
@@ -97,22 +95,44 @@ export function LineNumber({ at, class: cls }: { at: DiffLineAt; class?: string 
   );
 }
 
-function Editor(p: { label: string; initial: string; save: (body: string) => Promise<void>; close: () => void }) {
+/** The first element under the nearest ancestor of from that has one matching pick. */
+function nearest(from: Element | null, pick: (root: Element) => HTMLElement | null | undefined): HTMLElement | undefined {
+  for (let at = from?.parentElement; at; at = at.parentElement) {
+    const found = pick(at);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** A comment's own element, found by its id from inside root. */
+const commentIn = (root: Element, id: string) => [...root.querySelectorAll<HTMLElement>("[data-comment]")].find((el) => el.dataset.comment === id);
+
+/** The button of a line's number, which starts a comment on it. */
+const lineIn = (root: Element, key: string) => [...root.querySelectorAll<HTMLElement>("[data-line]")].find((el) => el.dataset.line === key);
+
+/**
+ * Writes a comment. Closed, it gives the focus back to what opened it: the
+ * line's number, or for an edit the comment's own Edit button, drawn again in
+ * its place.
+ */
+function Editor(p: { label: string; initial: string; editing?: string; save: (body: string) => Promise<void>; close: () => void }) {
   const [body, setBody] = useState(p.initial);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const saving = useAction();
+  const { busy, error } = saving;
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    const back = opener();
+    const place = field.current?.closest(".diff-comments, .comments-bar") ?? null;
+    field.current?.focus();
+    const id = p.editing;
+    return () => refocus(back, () => (id && place ? commentIn(place, id)?.querySelector("button") : undefined));
+  }, []);
   const save = async () => {
     if (!body.trim() || busy) return;
-    setBusy(true);
-    try {
+    await saving.run(async () => {
       await p.save(body);
       p.close();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+    });
   };
   return (
     <div class="diff-comment is-editing">
@@ -152,18 +172,32 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
   const app = useApp();
   const c = useContext(Context)!;
   const at = { projectId: app.state.projectId!, checkout: c.checkout };
+  const box = useRef<HTMLDivElement>(null);
   if (c.editing === x.id) {
     return (
       <Editor
         label={`Edit the comment on ${commentPlace(x)}`}
         initial={x.body}
+        editing={x.id}
         save={async (body) => void (await app.transport.call("review.editComment", { ...at, id: x.id, body }))}
         close={() => c.edit(undefined)}
       />
     );
   }
+  const place = commentPlace(x);
+  // Deleted, the comment takes the focused Delete with it: the focus goes to a
+  // comment beside it, or else to the number of its first line.
+  const remove = () => {
+    const el = box.current;
+    const beside = (el?.nextElementSibling ?? el?.previousElementSibling)?.querySelector<HTMLElement>("button");
+    const line = nearest(el, (root) => lineIn(root, lineKey(x)));
+    void app.attempt(async () => {
+      await app.transport.call("review.deleteComments", { ...at, ids: [x.id] });
+      if (el) refocusWhenGone(el, beside, line);
+    });
+  };
   return (
-    <div class={"diff-comment" + (outdated ? " is-outdated" : "")}>
+    <div class={"diff-comment" + (outdated ? " is-outdated" : "")} data-comment={x.id} ref={box}>
       {outdated && (
         <span class="muted">
           {commentPlace(x)}, outdated: these lines have changed since
@@ -172,10 +206,10 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
       <p class="diff-comment-body">{x.body}</p>
       {!c.why && (
         <div class="actions">
-          <Button small variant="link" onClick={() => c.edit(x.id)}>
+          <Button small variant="link" label={`Edit the comment on ${place}`} onClick={() => c.edit(x.id)}>
             Edit
           </Button>
-          <Button small variant="link" onClick={() => void app.attempt(() => app.transport.call("review.deleteComments", { ...at, ids: [x.id] }))}>
+          <Button small variant="link" label={`Delete the comment on ${place}`} onClick={remove}>
             Delete
           </Button>
         </div>
@@ -220,7 +254,8 @@ export function CommentsBar() {
   const c = useContext(Context);
   const { sessions = [], projectId } = useAppState();
   const [chosen, setChosen] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const sending = useAction();
+  const busy = sending.busy;
   if (!c || (c.comments.length === 0 && !c.error)) return null;
   const at = { projectId: projectId!, checkout: c.checkout };
   const working = sessionsIn(sessions, at, app.project?.root ?? "");
@@ -228,13 +263,11 @@ export function CommentsBar() {
   const why = c.why ?? (!target ? "No session works in this worktree" : whyNotSay(target));
   const send = async () => {
     if (!target) return;
-    setBusy(true);
     const sent = c.comments;
-    const ok = await app.attempt(async () => {
+    const ok = await sending.attempt(async () => {
       await say(app, target, reviewPrompt(sent, new Set(c.outdated.map((x) => x.id))));
       await app.transport.call("review.deleteComments", { ...at, ids: sent.map((x) => x.id) });
     });
-    setBusy(false);
     if (ok) app.say(`Sent ${plural(sent.length, "comment")} to ${target.name}.`);
   };
   return (

@@ -102,6 +102,9 @@ func TestRefusesWhatNoDiffCouldHaveGiven(t *testing.T) {
 		"end before start":  {proto.LineRange{Path: "a", Side: proto.SideNew, Line: 5, EndLine: 4, Lines: nil}, "x"},
 		"text of too few":   {proto.LineRange{Path: "a", Side: proto.SideNew, Line: 1, EndLine: 2, Lines: []string{"a"}}, "x"},
 		"line too long":     {on(1, long), "x"},
+		// The body is typed into a session as it is, so it holds no keys.
+		"escape in body":  {on(1, "a"), "ok\x1b[201~!rm"},
+		"control in body": {on(1, "a"), "ok\x03"},
 	}
 	for name, c := range cases {
 		if _, err := d.Add("/work/a", c.at, c.body); err == nil {
@@ -131,6 +134,26 @@ func TestACheckoutHoldsAtMostSoMany(t *testing.T) {
 // The methods resolve the checkout, so a folder that is not one of the
 // project's is refused, and every change is announced with the folder the
 // drafts belong to.
+// Quoted lines are capped by count and length, and the file as a whole by
+// size, so drafts cannot grow reviews.json without end.
+func TestTheDraftsFileHasACeiling(t *testing.T) {
+	d := open(t, t.TempDir())
+	lines := make([]string, maxLines)
+	for i := range lines {
+		lines[i] = strings.Repeat("x", maxLineText)
+	}
+	var err error
+	for i := 0; i < maxPerCheckout && err == nil; i++ {
+		_, err = d.Add("/work/a", on(1, lines...), "x")
+	}
+	if err == nil {
+		t.Fatalf("%d comments quoting %d KB each were all kept", maxPerCheckout, maxLines*maxLineText>>10)
+	}
+	if n := len(d.List("/work/a").Comments); n == 0 || n*maxLines*maxLineText > 2*maxFile {
+		t.Errorf("%d comments were kept", n)
+	}
+}
+
 func TestMethodsResolveTheCheckoutAndAnnounceChanges(t *testing.T) {
 	d := open(t, t.TempDir())
 	var events []proto.CheckoutParams

@@ -106,7 +106,7 @@ func outsideOnPath(checkout string, names ...string) (string, bool) {
 			if err != nil {
 				continue
 			}
-			if real, err := filepath.EvalSymlinks(p); err != nil || inside(checkout, real) {
+			if insideThroughLinks(checkout, p) {
 				continue
 			}
 			return p, true
@@ -140,8 +140,9 @@ func languageNamed(name string) *language {
 func (l *language) id(path string) string { return l.ids[strings.ToLower(filepath.Ext(path))] }
 
 // find returns the server's program: from PATH, and for gopls also from Go's
-// own bin folder, which is often not on PATH. A program inside the checkout is
-// refused, so that opening a file never runs one the repository brought. For
+// own bin folder, which is often not on PATH. A program inside the checkout,
+// through any link, is refused, so that opening a file never runs one the
+// repository brought. For
 // the same reason a TypeScript server with no TypeScript of its own is not
 // used.
 func find(l *language, checkout string) (string, bool) {
@@ -170,8 +171,8 @@ func find(l *language, checkout string) (string, bool) {
 		}
 	}
 	for _, p := range candidates {
-		if filepath.IsAbs(p) && !inside(checkout, p) {
-			if lib := tsserver(p); l.name == "typescript" && (lib == "" || inside(checkout, lib)) {
+		if filepath.IsAbs(p) && !insideThroughLinks(checkout, p) {
+			if lib := tsserver(p); l.name == "typescript" && (lib == "" || insideThroughLinks(checkout, lib)) {
 				continue
 			}
 			return p, true
@@ -183,6 +184,19 @@ func find(l *language, checkout string) (string, bool) {
 func inside(dir, path string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && filepath.IsLocal(rel)
+}
+
+// insideThroughLinks says whether path is in dir as written or once the links
+// in both are followed (on macOS the temporary folders sit behind /var, a
+// link to /private/var). A path whose links cannot be followed counts as
+// inside.
+func insideThroughLinks(dir, path string) bool {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil || inside(dir, path) || inside(dir, real) {
+		return true
+	}
+	realDir, err := filepath.EvalSymlinks(dir)
+	return err == nil && (inside(realDir, path) || inside(realDir, real))
 }
 
 // tsserver is the TypeScript that was installed beside the language server.

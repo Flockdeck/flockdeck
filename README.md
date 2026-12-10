@@ -5,11 +5,6 @@ machine and user, and you use it from a browser on the same computer, from the
 desktop window, or from another device through a relay. The host needs no
 screen.
 
-The earlier desktop app is no longer developed. Its last source is tagged
-`old-app-final`. The IDE reads nothing from the old app's state directory and
-does not delete it. Both programs are named `flockdeck`, so keep them in
-different folders if you keep both.
-
 ## What you need
 
 - Go, the version in `go.mod`
@@ -86,7 +81,7 @@ directory and network.
 | `ide/web` | the client (TypeScript, Preact, Vite) |
 | `ide/wasm` | the browser build of the secure channel |
 | `ide/build` | packaging: archives, installers, icons |
-| `internal` | shared packages: git, process trees, state, self-update, test isolation |
+| `internal` | shared packages: git, process trees, the config directory, self-update, test isolation |
 | `cmd/release` | release checksums and signing |
 | `cmd/docgen`, `cmd/sitegen` | the generators the docs and website repositories build from |
 

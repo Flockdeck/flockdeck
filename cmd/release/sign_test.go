@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/pem"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -82,8 +81,8 @@ func fakeRelease(t *testing.T, version string) string {
 	t.Helper()
 	out := t.TempDir()
 	sums := map[string]string{}
-	for _, p := range platforms {
-		name := fmt.Sprintf("%s_%s_%s_%s%s", binary, version, p.OS, p.Arch, archiveExt(p.OS))
+	for _, p := range selfupdate.Platforms {
+		name := selfupdate.ArchiveName(version, p.OS, p.Arch)
 		path := filepath.Join(out, name)
 		if err := os.WriteFile(path, []byte("the program for "+p.OS+"/"+p.Arch), 0o644); err != nil {
 			t.Fatal(err)
@@ -140,7 +139,7 @@ func TestSignWritesWhatTheUpdaterAccepts(t *testing.T) {
 		}
 		return b
 	}
-	if err := selfupdate.Verify(pub, read("checksums.txt"), read("checksums.txt.sig")); err != nil {
+	if err := selfupdate.VerifyAny([]ed25519.PublicKey{pub}, read("checksums.txt"), read("checksums.txt.sig")); err != nil {
 		t.Errorf("checksums.txt.sig: %v", err)
 	}
 	m, err := selfupdate.CheckManifest([]ed25519.PublicKey{pub}, read("manifest.json"), read("manifest.json.sig"))
@@ -151,7 +150,7 @@ func TestSignWritesWhatTheUpdaterAccepts(t *testing.T) {
 		m.Notes != awkward || !m.Date.Equal(time.Date(2026, 9, 12, 9, 30, 0, 0, time.UTC)) {
 		t.Errorf("manifest.json = %+v", m)
 	}
-	if len(m.Files) != len(platforms)+2 {
+	if len(m.Files) != len(selfupdate.Platforms)+2 {
 		t.Errorf("manifest.json lists %d files, want every archive, checksums.txt and its signature", len(m.Files))
 	}
 	if got := string(read("latest.json")); got != `{"version":"v9.9.9"}`+"\n" {
@@ -236,7 +235,7 @@ func TestSignTakesTheKeyAsTerraformWritesIt(t *testing.T) {
 	}
 	sums, _ := os.ReadFile(filepath.Join(out, "checksums.txt"))
 	sig, _ := os.ReadFile(filepath.Join(out, "checksums.txt.sig"))
-	if err := selfupdate.Verify(pub, sums, sig); err != nil {
+	if err := selfupdate.VerifyAny([]ed25519.PublicKey{pub}, sums, sig); err != nil {
 		t.Errorf("checksums.txt.sig is not Terraform's key's signature: %v", err)
 	}
 }

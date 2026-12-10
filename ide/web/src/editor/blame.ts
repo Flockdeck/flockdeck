@@ -7,15 +7,15 @@ import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { whenText } from "../gitlog/model.ts";
 
 /** For each line, the index of its commit, or null when it is not committed. */
-export type LineCommits = readonly (number | null)[];
+type LineCommits = readonly (number | null)[];
 
-export interface Blame {
+interface Blame {
   commits: readonly CommitInfo[];
   lines: LineCommits;
 }
 
 /** The lines of a blame as read: what lies past its ranges is not committed. */
-export function blameLines(r: BlameResult, count: number): LineCommits {
+function blameLines(r: BlameResult, count: number): LineCommits {
   const lines: (number | null)[] = new Array(count).fill(null);
   for (const range of r.ranges) {
     for (let i = 0; i < range.count; i++) {
@@ -30,7 +30,7 @@ export function blameLines(r: BlameResult, count: number): LineCommits {
  * The lines after changes from before to after. A line a change touched is not
  * committed; a whole line added or deleted moves the rest and leaves them be.
  */
-export function mapLines(lines: LineCommits, changes: ChangeDesc, before: Text, after: Text): LineCommits {
+function mapLines(lines: LineCommits, changes: ChangeDesc, before: Text, after: Text): LineCommits {
   const out: (number | null)[] = [];
   let next = 1; // the first line of before not yet copied
   changes.iterChangedRanges((fromA, toA, fromB, toB) => {
@@ -157,7 +157,6 @@ export function blameGutter(open: (c: CommitInfo) => void) {
     EditorView.theme({
       ".cm-blame": { width: "22ch", cursor: "pointer" },
       ".cm-blame .cm-gutterElement": { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", paddingRight: "1ch" },
-      ".cm-blame-none": { opacity: "0.6" },
     }),
   ];
 }

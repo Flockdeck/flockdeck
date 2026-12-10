@@ -1,9 +1,14 @@
+// The connection to the host: frames and large bodies, reconnecting, a refused
+// token, events, and the address a page takes its token from.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { decodeFrame, encodeFrame } from "../src/net/frames.ts";
+import { tokenIn } from "../src/net/socket.ts";
 import { HostError, readAll, writeAll, type ConnectionState, type Transport } from "../src/net/transport.ts";
+import { fakeDesk, settle } from "./fakedesk.ts";
 
 const until = (t: Transport, status: ConnectionState["status"]) =>
   new Promise<void>((resolve) => {
@@ -79,4 +84,28 @@ test("events reach their listeners", async () => {
   host.setSession(s.id, { state: "waiting" });
   assert.equal((await got as { state: string }).state, "waiting");
   t.close();
+});
+
+test("a restarted host leaves the unsaved text, and a new key reconnects", async () => {
+  const x = await fakeDesk();
+  const ref = x.app.fileRef({ path: "a.txt", checkout: "" });
+  await x.app.buffers.open(ref);
+  x.app.buffers.edit(fileKey(ref), "mine\n");
+  x.host.refuseToken = true;
+  x.host.disconnect();
+  await settle(60);
+  assert.equal(x.t.state.status, "unauthorized");
+  assert.match(x.app.buffers.unsavedText(), /mine/);
+  x.host.refuseToken = false;
+  x.t.retryNow();
+  await settle();
+  assert.equal(x.t.state.status, "connected");
+  assert.equal(x.app.buffers.get(fileKey(ref))!.text, "mine\n");
+  x.done();
+});
+
+test("a new address is taken only for this page", () => {
+  assert.equal(tokenIn(" http://127.0.0.1:5/#token=abc ", "http://127.0.0.1:5"), "abc");
+  assert.equal(tokenIn("http://127.0.0.1:6/#token=abc", "http://127.0.0.1:5"), undefined);
+  assert.equal(tokenIn("abc", "http://127.0.0.1:5"), undefined);
 });

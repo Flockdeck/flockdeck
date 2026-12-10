@@ -76,7 +76,7 @@ var Methods = []Method{
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
 	owner("vcs.push", PushParams{}, GitOutput{}),
-	owner("vcs.branches", ProjectParams{}, BranchList{}),
+	watch("vcs.branches", ProjectParams{}, BranchList{}),
 	owner("vcs.worktrees.list", ProjectParams{}, WorktreeList{}),
 	owner("vcs.worktrees.create", WorktreeCreateParams{}, Worktree{}),
 	owner("vcs.worktrees.remove", WorktreeRemoveParams{}, Empty{}),
@@ -146,6 +146,7 @@ var Methods = []Method{
 	owner("remote.desktops", Empty{}, DesktopList{}),
 	owner("remote.removeDesktop", RemoveDesktopParams{}, RemovedDesktop{}),
 	owner("remote.joinCode", Empty{}, JoinCode{}),
+	owner("remote.deleteAccount", DeleteAccountParams{}, AccountDeleted{}),
 
 	owner("settings.get", Empty{}, Settings{}),
 	owner("settings.set", SettingsPatch{}, Settings{}),

@@ -43,8 +43,8 @@ func TestMain(m *testing.M) {
 }
 
 // A second update put in place before a restart finds the first one's .old
-// still running — the instance started before either update is running from
-// it — and Windows will neither delete that file nor rename anything over it.
+// still running (the instance started before either update is running from
+// it), and Windows will neither delete that file nor rename anything over it.
 // The update has to go in all the same, not send the user off to an
 // administrator shell.
 func TestApplyWhileTheLastReplacedProgramIsStillRunning(t *testing.T) {
@@ -241,9 +241,9 @@ func TestStageUnpacksTheBinaryAndRecordsIt(t *testing.T) {
 	}
 }
 
-// Two downloads can be under way at once -- `flockdeck update` while the
-// application's own check is downloading -- and each began by clearing the
-// one work directory there was, the other's half-written archive with it.
+// Two downloads can be under way at once (`flockdeck update` while the
+// application's own check is downloading), and each began by clearing the one
+// work directory there was, the other's half-written archive with it.
 func TestTwoStagingsAtOnceBothFinish(t *testing.T) {
 	const body = "the new program"
 	name, archive := buildArchive(t, body)
@@ -643,8 +643,8 @@ func TestStageKeepsTheStagedUpdateWhenANewerOneFails(t *testing.T) {
 }
 
 // A download that cannot be put where the staged update is must not cost that
-// update. The staged one was removed first, so a rename that then failed -- on
-// Windows, a virus scanner holding the new program -- left nothing to apply
+// update. The staged one was removed first, so a rename that then failed (on
+// Windows, a virus scanner holding the new program) left nothing to apply
 // while the top bar went on offering it.
 func TestStageKeepsTheStagedUpdateWhenItsReplacementCannotBePutInPlace(t *testing.T) {
 	name, archive := buildArchive(t, "the new program")
@@ -1081,29 +1081,6 @@ func TestGetExplainsARateLimit(t *testing.T) {
 	}
 	if msg := err.Error(); !strings.Contains(msg, "try again after "+reset.Format("15:04")) || strings.Contains(msg, "403") {
 		t.Errorf("err = %q, want it to say when to try again rather than quote the status", msg)
-	}
-}
-
-// What `flockdeck update` says it is about to download is this platform's
-// archive, not whichever asset came first.
-func TestDownloadSizeIsThisPlatformsArchive(t *testing.T) {
-	// The archive is a .zip on Windows and a .tar.gz everywhere else, which is
-	// what cmd/release writes and what assetFor matches; this used to name a
-	// .zip on every OS, which only passed where that happened to be right.
-	ext := ".tar.gz"
-	if runtime.GOOS == "windows" {
-		ext = ".zip"
-	}
-	rel := &Release{Assets: []Asset{
-		{Name: "flockdeck_v9.9.9_plan9_mips.tar.gz", Size: 1},
-		{Name: "flockdeck_v9.9.9_" + runtime.GOOS + "_" + runtime.GOARCH + ext, Size: 7 << 20},
-		{Name: "checksums.txt", Size: 2},
-	}}
-	if got := rel.DownloadSize(); got != 7<<20 {
-		t.Errorf("DownloadSize = %d, want this platform's archive", got)
-	}
-	if got := (&Release{}).DownloadSize(); got != 0 {
-		t.Errorf("DownloadSize of a release with nothing for this platform = %d, want 0", got)
 	}
 }
 

@@ -66,14 +66,19 @@ func testRelease() release {
 }
 
 // testReleaseWithProgram is testRelease for a release whose archives carry
-// program instead of installArchive's plain text -- what the tests that run
-// the installed binary's own `update` give it, since those have to be able to
+// program instead of installArchive's plain text. The tests that run the
+// installed binary's own `update` use it, since they have to be able to
 // execute what the script installs, not merely read its bytes.
 func testReleaseWithProgram(program []byte) release {
-	rel := release{Version: "v9.9.9", Sums: map[string]string{}}
-	for _, name := range archives(rel.Version) {
+	const version = "v9.9.9"
+	sums := releaseSums(version)
+	for _, name := range archives(version) {
 		sum := sha256.Sum256(installArchive(name, program))
-		rel.Sums[name] = hex.EncodeToString(sum[:])
+		sums = regexp.MustCompile(`(?m)^[0-9a-f]{64}  `+regexp.QuoteMeta(name)+`$`).ReplaceAllString(sums, hex.EncodeToString(sum[:])+"  "+name)
+	}
+	rel, err := parseRelease(version, []byte(sums), defaultRepo)
+	if err != nil {
+		panic(err)
 	}
 	return rel
 }
@@ -117,12 +122,12 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	// latest.json, the one file dl.flockdeck.ai carries outside a version's
 	// own directory, and its counterpart on GitHub's API: what the scripts
-	// read to decide whether to move the pinned release they just installed
-	// on to something newer. Neither is signed, matching the real ones
+	// read to decide whether to move the pinned release they just installed on
+	// to something newer. Neither is signed, matching the real ones
 	// (internal/selfupdate/site.go), since nothing here is trusted beyond
-	// deciding whether to ask -- the installed binary's own `update` checks
-	// the release signature. Answering with nothing, the default, is what
-	// every test that does not care about this gets.
+	// deciding whether to ask: the installed binary's own `update` checks the
+	// release signature. Answering with nothing, the default, is what every
+	// test that does not care about this gets.
 	case place == "dl" && rest == "latest.json":
 		if latest == "" {
 			http.NotFound(w, req)
@@ -271,7 +276,7 @@ func installCases() []installCase {
 		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "9.9.7"},
 			from: "gh", version: "v9.9.7", says: "downloading it from GitHub instead"},
 		{name: "a release of the old app", env: map[string]string{"FLOCKDECK_VERSION": "0.9.4"},
-			says: "v0.9.4 is the old app, which this script does not install", never: []string{"dl", "gh"}},
+			says: "this script installs v1.0.0 or later, not v0.9.4", never: []string{"dl", "gh"}},
 		{name: "another release chosen by hand", env: map[string]string{"FLOCKDECK_VERSION": "v9.9.8"},
 			from: "dl", version: "v9.9.8", says: "checking v9.9.8 against its checksums.txt", never: []string{"gh"}},
 		{name: "a mirror", env: map[string]string{"FLOCKDECK_DOWNLOAD": "%s/mirror/"},
@@ -883,10 +888,10 @@ func TestInstallScriptsCarryTheReleaseTheyWereGeneratedFor(t *testing.T) {
 }
 
 // sitegen takes a release's checksums only once the checksums.txt.sig beside
-// them is one of its trusted keys' signature of them -- the primary's, or the
-// standby's once the build trusts that too. They are what every install from
-// the site trusts in place of what it downloads, and checking the signature
-// was a step left to whoever ran sitegen.
+// them is a signature of them by one of its trusted keys: the primary's, or
+// the standby's once the build trusts that too. They are what every install
+// from the site trusts in place of what it downloads, and checking the
+// signature was a step left to whoever ran sitegen.
 func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -900,11 +905,7 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sums strings.Builder
-	for _, a := range archives("v1.2.3") {
-		fmt.Fprintf(&sums, "%s  %s\n", strings.Repeat("ab", 32), a)
-	}
-	signed := []byte(sums.String())
+	signed := []byte(releaseSums("v1.2.3"))
 	trusted := []ed25519.PublicKey{pub, standbyPub}
 	for _, c := range []struct {
 		name      string
@@ -916,7 +917,7 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 		{"signed by the standby key", signed, selfupdate.Sign(standbyKey, signed), trusted, true},
 		{"with no signature beside it", signed, nil, trusted, false},
 		{"signed by another key", signed, selfupdate.Sign(other, signed), trusted, false},
-		{"changed after it was signed", []byte(strings.Replace(string(signed), "ab", "cd", 1)), selfupdate.Sign(key, signed), trusted, false},
+		{"changed after it was signed", []byte(strings.Replace(string(signed), "0", "1", 1)), selfupdate.Sign(key, signed), trusted, false},
 		{"signed by the standby while it is not trusted", signed, selfupdate.Sign(standbyKey, signed), []ed25519.PublicKey{pub}, false},
 		{"read by a build with no release key", signed, selfupdate.Sign(key, signed), nil, false},
 	} {
@@ -930,9 +931,9 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			rel, err := readRelease("v1.2.3", path, c.trusted)
-			if c.ok && (err != nil || len(rel.Sums) != 6) {
-				t.Errorf("readRelease gave %v, %v; want the six checksums", rel, err)
+			rel, err := readRelease("v1.2.3", path, defaultRepo, c.trusted)
+			if c.ok && (err != nil || rel.Version != "v1.2.3") {
+				t.Errorf("readRelease gave %v, %v; want the release", rel, err)
 			}
 			if !c.ok && err == nil {
 				t.Errorf("the checksums were taken")
@@ -946,31 +947,30 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 // or a version that is not a release's tag.
 func TestSitegenWantsTheReleaseAndItsChecksums(t *testing.T) {
 	for _, c := range []struct{ version, path string }{{"", "checksums.txt"}, {"v1.2.3", ""}} {
-		if _, err := readRelease(c.version, c.path, nil); err == nil || !strings.Contains(err.Error(), "-release and -checksums are both required") {
+		if _, err := readRelease(c.version, c.path, defaultRepo, nil); err == nil || !strings.Contains(err.Error(), "-release and -checksums are both required") {
 			t.Errorf("readRelease(%q, %q) = %v; want both asked for", c.version, c.path, err)
 		}
 	}
-	var sums strings.Builder
-	for _, a := range archives("v1.2.3") {
-		fmt.Fprintf(&sums, "%s  %s\r\n", strings.Repeat("ab", 32), a)
-	}
-	rel, err := parseRelease("v1.2.3", []byte(sums.String()))
-	if err != nil || len(rel.Sums) != 6 {
+	sums := strings.ReplaceAll(releaseSums("v1.2.3"), "\n", "\r\n")
+	rel, err := parseRelease("v1.2.3", []byte(sums), defaultRepo)
+	if err != nil || rel.Sums["flockdeck_v1.2.3_windows_arm64.zip"] == "" {
 		t.Errorf("a whole checksums.txt, with CRLF, gave %v, %v", rel, err)
 	}
 	for _, c := range []struct{ version, sums, why string }{
-		{"v1.2.4", sums.String(), "another release's checksums"},
-		{"v1.2.3", strings.Replace(sums.String(), "_windows_arm64", "_windows_386", 1), "an archive missing"},
-		{"v1.2.3", strings.Replace(sums.String(), strings.Repeat("ab", 32)+"  flockdeck_v1.2.3_linux_amd64", "xyz  flockdeck_v1.2.3_linux_amd64", 1), "a checksum that is not one"},
-		{`v1.2.3"; rm -rf ~; "`, sums.String(), "a version that is not a tag"},
+		{"v1.2.4", sums, "another release's checksums"},
+		{"v1.2.3", strings.Replace(sums, "_windows_arm64.zip", "_windows_386.zip", 1), "an archive missing"},
+		{"v1.2.3", regexp.MustCompile(`[0-9a-f]{64}  flockdeck_v1.2.3_linux_amd64.tar.gz`).ReplaceAllString(sums, "xyz  flockdeck_v1.2.3_linux_amd64.tar.gz"), "a checksum that is not one"},
+		{"v1.2.3", strings.Join(strings.Split(sums, "\n")[1:], "\n"), "the installer missing"},
+		{"v0.9.4", releaseSums("v0.9.4"), "a tag of the old app"},
+		{`v1.2.3"; rm -rf ~; "`, sums, "a version that is not a tag"},
 	} {
-		if _, err := parseRelease(c.version, []byte(c.sums)); err == nil {
+		if _, err := parseRelease(c.version, []byte(c.sums), defaultRepo); err == nil {
 			t.Errorf("%s was accepted", c.why)
 		}
 	}
 }
 
-// --- moving the pinned install on to whatever is newest --------------------
+// Moving the pinned install on to whatever is newest.
 
 // updateStubSource stands in for the release the scripts install, in the
 // tests that exercise their own step of moving it on to something newer:
@@ -1036,7 +1036,7 @@ func buildUpdateStub(t *testing.T) []byte {
 func generateForUpdate(t *testing.T, program []byte) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseWithProgram(program), nil); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseWithProgram(program)); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	return dir
@@ -1087,13 +1087,13 @@ func (c updateCase) check(t *testing.T, marker string, out []byte) {
 	}
 }
 
-// install.sh, once the pinned release above is installed and checked, asks
-// it to move itself on to whatever dl.flockdeck.ai's latest.json (or
-// GitHub's own idea of the latest release, once that cannot be read) names
-// as newer -- unless FLOCKDECK_VERSION or FLOCKDECK_DOWNLOAD said to stay
-// put. `flockdeck update` checks the release signature itself, so nothing
-// more is checked here. A failure there is not a failure to install: the
-// script still exits 0, with the pinned release in place.
+// install.sh, once the pinned release above is installed and checked, asks it
+// to move itself on to whatever dl.flockdeck.ai's latest.json (or GitHub's own
+// idea of the latest release, once that cannot be read) names as newer, unless
+// FLOCKDECK_VERSION or FLOCKDECK_DOWNLOAD said to stay put. `flockdeck update`
+// checks the release signature itself, so nothing more is checked here. A
+// failure there is not a failure to install: the script still exits 0, with
+// the pinned release in place.
 func TestInstallShMovesToTheLatestRelease(t *testing.T) {
 	sh := installShRunner(t)
 	stub := buildUpdateStub(t)

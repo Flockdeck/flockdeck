@@ -11,11 +11,11 @@ import (
 // push, pull or fetch over ssh to a host ssh had not seen, or with a key that
 // wants its passphrase. GIT_TERMINAL_PROMPT stops only git's own prompts, so
 // ssh asked on the terminal Flockdeck was started from and waited there for
-// the whole ten-minute deadline. It is now told to fail instead -- but only
-// where the user has not chosen an ssh command of their own, which would be
-// overridden, and which is often what names the key a repository needs.
+// the whole ten-minute deadline. It is now told to fail instead, but only
+// where the user has not chosen an ssh command of their own. That command
+// would be overridden, and it is often what names the key a repository needs.
 func TestNetworkCommandsKeepSSHFromAskingUnlessTheUserChoseTheirOwn(t *testing.T) {
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	// The developer's own git config may choose an ssh command; nothing here

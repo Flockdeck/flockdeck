@@ -4,14 +4,15 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { ReviewComment, Session } from "../../proto/ts/proto.ts";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { DiffTab } from "../src/changes/Changes.tsx";
+import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "../src/review/draftComments.ts";
 import { whyNotSay } from "../src/sessions/say.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -77,14 +78,6 @@ test("nothing is typed into a session that is asking something, starting or gone
   assert.equal(whyNotSay(s({ state: "starting" })), "Moves is still starting");
   assert.equal(whyNotSay(s({ state: "exited", termId: undefined })), "Moves is not running");
 });
-
-async function until(ok: () => boolean, ms = 10000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await settled();
-  }
-}
 
 function type(field: HTMLTextAreaElement, text: string) {
   field.value = text;
@@ -168,4 +161,34 @@ test("the phone's diff numbers its lines, and a tap on one writes a comment the 
   await settled(() => button(view.root, "Comment").click());
   await until(() => host.comments.length === 1);
   assert.deepEqual({ ...host.comments[0], id: "" }, { id: "", path: "a.ts", side: "old", line: 1, endLine: 1, lines: ["old"], body: "Keep it.", checkout: "" });
+});
+
+test("a comment's buttons say which comment, and the focus stays in the diff when its editor closes or it is deleted", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.ts": "one\n" });
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-zero\n+one\n");
+  host.comments.push({ id: "c1", path: "a.ts", side: "new", line: 1, endLine: 1, lines: ["one"], body: "Rename.", checkout: "" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
+  t.after(() => view.unmount());
+  const named = (label: string) => view.root.querySelector<HTMLButtonElement>(`[aria-label='${label}']`);
+  await until(() => !!named("Edit the comment on a.ts:1"));
+
+  // Edit takes the focus to the editor; Escape gives it back to Edit, drawn again.
+  named("Edit the comment on a.ts:1")!.focus();
+  await settled(() => named("Edit the comment on a.ts:1")!.click());
+  const field = view.root.querySelector<HTMLTextAreaElement>("textarea")!;
+  assert.ok(document.activeElement === field);
+  await settled(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await settled();
+  assert.ok(document.activeElement === named("Edit the comment on a.ts:1"), document.activeElement?.outerHTML);
+
+  // Deleted, the comment takes its buttons with it; the focus goes to the number of its line.
+  named("Delete the comment on a.ts:1")!.focus();
+  await settled(() => named("Delete the comment on a.ts:1")!.click());
+  await until(() => !view.root.querySelector(".diff-comment"));
+  await settled();
+  assert.ok(document.activeElement === named("Comment on line 1"), document.activeElement?.outerHTML);
 });
