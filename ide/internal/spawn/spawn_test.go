@@ -671,3 +671,37 @@ func TestOldResultsOfEndedSessionsAreDropped(t *testing.T) {
 		t.Fatalf("the file was left: %v", err)
 	}
 }
+
+// Comparing the working tree runs the clean filter a repository's own
+// configuration names, so while it names one only the commits are compared:
+// the program does not run, and committed changes are still listed.
+func TestGitRunsNoFilterTheRepositoryNames(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, root, "add", "-A")
+	gittest.Run(t, root, "commit", "-qm", "init")
+	base := g.Head(context.Background(), root)
+	if err := os.WriteFile(filepath.Join(root, "b.txt"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, root, "add", "b.txt")
+	gittest.Run(t, root, "commit", "-qm", "second")
+	if err := os.WriteFile(filepath.Join(root, ".gitattributes"), []byte("*.txt filter=x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, root, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, files := g.Changes(root, base)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("listing the changes ran the repository's clean filter")
+	}
+	if !slices.Contains(files, "b.txt") {
+		t.Errorf("files %v leave out the committed b.txt", files)
+	}
+}

@@ -47,7 +47,7 @@ func (Git) Changes(dir, base string) (branch string, commits, files []string) {
 	// split reads git's output in parts ending in sep. Paths are read with -z,
 	// so that a name is as it is on disk and not quoted.
 	split := func(sep string, trim bool, args ...string) []string {
-		out, err := gitx.ReadOnly(ctx, dir, args...)
+		out, err := gitx.ReadOnlyCapped(ctx, dir, maxListing, args...)
 		if err != nil {
 			return nil
 		}
@@ -69,7 +69,13 @@ func (Git) Changes(dir, base string) (branch string, commits, files []string) {
 		commits = append(commits, split("\n", true, "log", "--format=%h %s", base+"..HEAD", "--")...)
 		// --no-renames: a moved or replaced file is listed under the name it
 		// left as well, so a deletion is not hidden from the reviewer.
-		files = append(files, split("\x00", false, "diff", "--name-only", "--no-renames", "-z", base, "--")...)
+		diff := []string{"diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", base}
+		// Comparing the working tree runs the clean filter the repository's own
+		// configuration names. While it names one, only the commits are compared.
+		if gitx.UnsafeReadConfig(ctx, dir) != nil {
+			diff = append(diff, "HEAD")
+		}
+		files = append(files, split("\x00", false, append(diff, "--")...)...)
 	}
 	files = append(files, split("\x00", false, "ls-files", "--others", "--exclude-standard", "-z")...)
 	return branch, commits, files
@@ -100,9 +106,31 @@ func (Git) Made(dir, base string) []string {
 	return strings.Fields(out)
 }
 
-// Hash is a SHA-256 of the file's content.
+// maxListing is the most a listing of commits or files may be. Past it the
+// list is left out rather than held.
+const maxListing = 4 << 20
+
+// Hash is a SHA-256 of the file's content, or of a link's target as git keeps
+// it. Anything else, such as a pipe or a device, is "": reading it might never
+// end.
 func (Git) Hash(dir, name string) string {
-	f, err := os.Open(filepath.Join(dir, filepath.FromSlash(name)))
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return ""
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(path)
+		if err != nil {
+			return ""
+		}
+		sum := sha256.Sum256([]byte(target))
+		return hex.EncodeToString(sum[:])
+	}
+	if !fi.Mode().IsRegular() {
+		return ""
+	}
+	f, err := os.Open(path)
 	if err != nil {
 		return ""
 	}
