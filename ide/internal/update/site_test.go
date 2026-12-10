@@ -91,7 +91,7 @@ func TestAnUnsignedSiteIsNotBelieved(t *testing.T) {
 	if err := u.CheckLatest(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if s := u.State(); s.Latest != "ide-v1.1.0" {
+	if s := u.State(); s.Latest != "v1.1.0" {
 		t.Errorf("%+v", s)
 	}
 }

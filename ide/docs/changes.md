@@ -22,6 +22,9 @@ Removed, now that Flockdeck no longer keeps older versions working:
 - The desktop window and `flockdeck` no longer open a 1.0.3 host by its page
   header. A host has to prove it holds the token.
 - `hello` no longer answers with a `features` list, which nothing set or read.
+- Tags `ide-v*`, the line before v1.0.0, are no longer built, signed or
+  offered as updates, and `.github/workflows/ide-release.yml` is gone. A copy
+  still on an `ide-v*` build installs v1.0.0 or later by hand.
 
 Local history:
 

@@ -87,7 +87,7 @@ func TestFetchWindowLeavesThingsAlone(t *testing.T) {
 	for name, prepare := range map[string]func(*testing.T, *Updater){
 		"turned off":                 func(t *testing.T, u *Updater) { t.Setenv(offEnv, "OFF") },
 		"not a release":              func(_ *testing.T, u *Updater) { u.o.Current = "dev" },
-		"a release the feed lacks":   func(_ *testing.T, u *Updater) { u.o.Current = "ide-v1.7.0" },
+		"a release the feed lacks":   func(_ *testing.T, u *Updater) { u.o.Current = "v1.7.0" },
 		"a window that cannot start": func(*testing.T, *Updater) { loads = func(string) error { return errors.New("no library") } },
 		"no feed":                    func(_ *testing.T, u *Updater) { u.o.api = "http://127.0.0.1:1" },
 	} {

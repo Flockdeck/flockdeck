@@ -479,7 +479,7 @@ func TestThePrivacyPolicyCarriesTheCookieNotice(t *testing.T) {
 }
 
 // licencePlatforms are the platforms a release is built for, as
-// .github/workflows/ide-release.yml builds them.
+// .github/workflows/release.yml builds them.
 var licencePlatforms = []struct{ OS, Arch string }{
 	{"linux", "amd64"}, {"linux", "arm64"},
 	{"darwin", "amd64"}, {"darwin", "arm64"},

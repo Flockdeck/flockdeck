@@ -35,9 +35,6 @@ script never moves them to an older version. A copy that has staged the
 release and not applied it discards it. A copy that has applied it needs a
 newer release.
 
-Tags `ide-v*` still run `.github/workflows/ide-release.yml`, which publishes a
-GitHub pre-release only. Releases before v1.0.0 were made that way.
-
 ## Signing keys
 
 The primary key is made by Terraform (`svc/flockdeck-site/release.tf` in the

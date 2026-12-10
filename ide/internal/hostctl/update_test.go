@@ -41,7 +41,7 @@ func TestOnlyThisComputerQuitsTheHost(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	// A build that is no release installs nothing.
-	if _, err := call("host.install", `{"version":"ide-v9.0.0"}`); err == nil {
+	if _, err := call("host.install", `{"version":"v9.0.0"}`); err == nil {
 		t.Fatal("installed over a development build")
 	}
 
