@@ -230,6 +230,25 @@ func TestRevert(t *testing.T) {
 	}
 }
 
+// Reverting the untracked files of a new folder used to leave the folder.
+func TestRevertOfNewFilesTakesTheirEmptyFolders(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "new/deep/x.txt", "x\n")
+	write(t, work, "new/y.txt", "y\n")
+	write(t, work, "kept/z.txt", "z\n")
+	write(t, work, "kept/w.txt", "w\n")
+	if err := Revert(ctx, work, []string{"new/deep/x.txt", "new/y.txt", "kept/z.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "new")); !os.IsNotExist(err) {
+		t.Errorf("the new folder stayed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "kept", "w.txt")); err != nil {
+		t.Errorf("a folder with something else in it went: %v", err)
+	}
+	wantStatus(t, work, "?? kept/w.txt")
+}
+
 func TestSubfolderCheckout(t *testing.T) {
 	work, _ := repos(t)
 	write(t, work, "sub/in.txt", "1\n")

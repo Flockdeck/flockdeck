@@ -296,8 +296,17 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		}
 		defer root.Close()
 		for _, p := range untracked {
-			if err := root.Remove(filepath.FromSlash(strings.TrimSuffix(p, "/"))); err != nil {
+			name := filepath.FromSlash(strings.TrimSuffix(p, "/"))
+			if err := root.Remove(name); err != nil {
 				return coded(proto.CodeInvalid, "could not delete "+p)
+			}
+			// The folders it was made in go too, while nothing else is in
+			// them: git lists no folder of its own, so one left empty would
+			// stay in the tree with nothing to revert.
+			for dir := filepath.Dir(name); dir != "."; dir = filepath.Dir(dir) {
+				if root.Remove(dir) != nil {
+					break
+				}
 			}
 		}
 	}
