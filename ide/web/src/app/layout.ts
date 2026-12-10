@@ -17,7 +17,7 @@ export type Tab =
   /** With commit, what that commit changed in the file. */
   | { kind: "diff"; path: string; checkout: string; commit?: string }
   /** The commits of a checkout, of a branch, or of one path. */
-  | { kind: "history"; checkout: string; ref?: string; path?: string }
+  | { kind: "gitLog"; checkout: string; ref?: string; path?: string }
   | { kind: "commit"; checkout: string; commit: string }
   | { kind: "compare"; path: string; checkout: string }
   | { kind: "conflict"; path: string; checkout: string }
@@ -48,7 +48,7 @@ export function tabId(t: Tab): string {
     case "compare":
     case "conflict":
       return `${t.kind}:${t.checkout}:${t.path}`;
-    case "history":
+    case "gitLog":
       return `${t.kind}:${t.checkout}:${t.ref ?? ""}:${t.path ?? ""}`;
     case "commit":
       return `${t.kind}:${t.checkout}:${t.commit}`;

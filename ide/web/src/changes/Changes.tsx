@@ -17,7 +17,7 @@ import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
-import { historyItem, shortId } from "../history/model.ts";
+import { gitLogItem, shortId } from "../gitlog/model.ts";
 
 export function ChangesTool() {
   const app = useApp();
@@ -88,7 +88,7 @@ export function ChangesTool() {
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
-    ...(c.index === "?" ? [] : [historyItem((t) => app.open(t), checkout, c.path)]),
+    ...(c.index === "?" ? [] : [gitLogItem((t) => app.open(t), checkout, c.path)]),
     ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
     { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert(c) },
     { label: "Copy path", separated: true, run: () => void copyOrSay(c.path, (t) => app.say(t)) },
@@ -229,7 +229,7 @@ export function ChangesTool() {
             {`Commit ${checked.length}`}
           </Button>
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
-          <Button onClick={() => app.open({ kind: "history", checkout })}>History</Button>
+          <Button onClick={() => app.open({ kind: "gitLog", checkout })}>Git log</Button>
         </div>
       </div>
       <div class="tool-foot changes-git">

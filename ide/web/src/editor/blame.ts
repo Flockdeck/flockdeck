@@ -4,7 +4,7 @@ import { StateEffect, StateField, type ChangeDesc, type Text } from "@codemirror
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
 import { diff } from "@codemirror/merge";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
-import { whenText } from "../history/model.ts";
+import { whenText } from "../gitlog/model.ts";
 
 /** For each line, the index of its commit, or null when it is not committed. */
 export type LineCommits = readonly (number | null)[];

@@ -1,4 +1,4 @@
-// The log of a checkout, a branch or a file, and one commit's changed files.
+// The git log of a checkout, a branch or a file, and one commit's changed files.
 import { useEffect, useState } from "preact/hooks";
 import type { CommitDetail, CommitInfo } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
@@ -14,7 +14,7 @@ interface Page {
   next?: string | undefined;
 }
 
-export function HistoryTab({ tab }: { tab: TabOf<"history"> }) {
+export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const app = useApp();
   const { projectId, conn } = useAppState();
   const [page, setPage] = useState<Page | { error: string }>();
@@ -39,8 +39,8 @@ export function HistoryTab({ tab }: { tab: TabOf<"history"> }) {
     };
   }, [tab.checkout, tab.ref, tab.path, conn.status]);
 
-  if (!page) return <Loading text="Loading history..." />;
-  if ("error" in page) return <Banner tone="error" title="Cannot show the history">{page.error}</Banner>;
+  if (!page) return <Loading text="Loading the git log..." />;
+  if ("error" in page) return <Banner tone="error" title="Cannot show the git log">{page.error}</Banner>;
 
   const loadMore = async () => {
     setMore(true);
@@ -57,13 +57,13 @@ export function HistoryTab({ tab }: { tab: TabOf<"history"> }) {
     { label: "Copy commit id", separated: true, run: () => void copyOrSay(c.id, (t) => app.say(t)) },
   ];
   return (
-    <div class="diff history">
+    <div class="diff">
       {menu.node}
       <div class="crumbs">{tab.path ? `Commits that changed ${tab.path}` : tab.ref ? `Commits of ${tab.ref}` : "Commits of this checkout"}</div>
       {page.commits.length === 0 && <Placeholder>No commits yet.</Placeholder>}
       <div class="diff-rows" role="list">
         {page.commits.map((c) => (
-          <div role="listitem" class="change history-row" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
+          <div role="listitem" class="change" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
             <div class="grow change-names">
               <button type="button" class="change-path" title={c.subject} onClick={() => open(c)}>
                 {c.subject}
@@ -108,7 +108,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   if ("error" in detail) return <Banner tone="error" title="Cannot show the commit">{detail.error}</Banner>;
   const rest = detail.body.slice(detail.subject.length).trim();
   return (
-    <div class="diff history">
+    <div class="diff">
       <div class="crumbs">
         <span>{byline(detail)}</span>
         <span class="grow" />

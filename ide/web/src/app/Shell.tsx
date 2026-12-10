@@ -35,8 +35,8 @@ import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
 import { BranchDiff, MergeTab, ReviewTool } from "../review/Review.tsx";
 import { ReplaceTab } from "../search/Replace.tsx";
 import { reviewTitle } from "../review/model.ts";
-import { CommitTab, HistoryTab } from "../history/History.tsx";
-import { historyItem, historyTitle, shortId } from "../history/model.ts";
+import { CommitTab, GitLogTab } from "../gitlog/GitLog.tsx";
+import { gitLogItem, gitLogTitle, shortId } from "../gitlog/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { shared } from "../trees/model.ts";
 import { UsageButton } from "../usage/Usage.tsx";
@@ -248,8 +248,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     }
     case "diff":
       return { title: baseOf(tab.path) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
-    case "history":
-      return { title: historyTitle(tab) };
+    case "gitLog":
+      return { title: gitLogTitle(tab) };
     case "commit":
       return { title: `Commit ${shortId(tab.commit)}` };
     case "compare":
@@ -305,7 +305,7 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
       disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
     ...(s ? sessionMenu(app, s) : []),
-    ...(tab.kind === "file" ? [historyItem((t) => app.open(t), tab.checkout, tab.path, true)] : []),
+    ...(tab.kind === "file" ? [gitLogItem((t) => app.open(t), tab.checkout, tab.path, true)] : []),
   ];
 }
 
@@ -346,8 +346,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <DiffTab key={tabId(tab)} tab={tab} />;
     case "compare":
       return <CompareTab tab={tab} />;
-    case "history":
-      return <HistoryTab key={tabId(tab)} tab={tab} />;
+    case "gitLog":
+      return <GitLogTab key={tabId(tab)} tab={tab} />;
     case "commit":
       return <CommitTab key={tabId(tab)} tab={tab} />;
     case "conflict":

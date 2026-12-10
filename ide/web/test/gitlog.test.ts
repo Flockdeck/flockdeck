@@ -7,9 +7,9 @@ import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { tabMenu } from "../src/app/Shell.tsx";
 import { tabId, type Tab } from "../src/app/layout.ts";
-import { CommitTab, HistoryTab } from "../src/history/History.tsx";
+import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { DiffTab } from "../src/changes/Changes.tsx";
-import { whenText } from "../src/history/model.ts";
+import { whenText } from "../src/gitlog/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { button, mount, settled, window } from "./dom.ts";
@@ -39,7 +39,7 @@ test("Load more adds the next page of the log under the first", { timeout: 20000
   const { host, app } = await setup();
   t.after(() => app.dispose());
   host.logPage = 2;
-  const view = await mount(h(App.Provider, { value: app }, h(HistoryTab, { tab: { kind: "history", checkout: "" } })));
+  const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
   t.after(() => view.unmount());
   await settled();
   const shown = () => [...view.root.querySelectorAll(".change-path")].map((b) => b.textContent);
@@ -69,13 +69,13 @@ test("a file of a commit opens that commit's diff of it", { timeout: 20000 }, as
   assert.ok(diff.root.textContent?.includes("Left: before. Right: after."));
 });
 
-test("a file tab's menu shows the file's history", { timeout: 20000 }, async (t) => {
+test("a file tab's menu shows the file's git history", { timeout: 20000 }, async (t) => {
   const { app } = await setup();
   t.after(() => app.dispose());
   const file: Tab = { kind: "file", path: "a.txt", checkout: "" };
   app.open(file);
-  tabMenu(app, file, [file]).find((i) => i.label === "Show history")!.run();
-  assert.deepEqual(app.activeTab(), { kind: "history", checkout: "", path: "a.txt" });
+  tabMenu(app, file, [file]).find((i) => i.label === "Show git history")!.run();
+  assert.deepEqual(app.activeTab(), { kind: "gitLog", checkout: "", path: "a.txt" });
 });
 
 test("a commit's diff stays open when the file is deleted or renamed", { timeout: 20000 }, async (t) => {

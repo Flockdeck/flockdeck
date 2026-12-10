@@ -1,4 +1,4 @@
-// Commits and their history, as the views show them.
+// The git log: commits as the views show them.
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Tab } from "../app/layout.ts";
@@ -18,16 +18,16 @@ export function whenText(iso: string, now = new Date()): string {
   return at.getFullYear() === now.getFullYear() ? day(at) : `${day(at)} ${at.getFullYear()}`;
 }
 
-type HistoryTab = Extract<Tab, { kind: "history" }>;
+type GitLogTab = Extract<Tab, { kind: "gitLog" }>;
 
-export function historyTitle(t: HistoryTab): string {
-  if (t.path) return `${baseOf(t.path)} history`;
-  return t.ref ? `${t.ref} history` : "History";
+export function gitLogTitle(t: GitLogTab): string {
+  if (t.path) return `${baseOf(t.path)} git log`;
+  return t.ref ? `${t.ref} git log` : "Git log";
 }
 
-/** The "Show history" item every menu of a file has. */
-export const historyItem = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem => ({
-  label: "Show history",
+/** The "Show git history" item every menu of a file has. */
+export const gitLogItem = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem => ({
+  label: "Show git history",
   separated,
-  run: () => open({ kind: "history", checkout, path }),
+  run: () => open({ kind: "gitLog", checkout, path }),
 });

@@ -14,7 +14,7 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
-import { historyItem } from "../history/model.ts";
+import { gitLogItem } from "../gitlog/model.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 
@@ -304,7 +304,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           changed={changed}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
           fileItems={() => [
-            historyItem((t) => app.open(t), tab.checkout, tab.path),
+            gitLogItem((t) => app.open(t), tab.checkout, tab.path),
             { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
           ]}
           annotate={annotate}
