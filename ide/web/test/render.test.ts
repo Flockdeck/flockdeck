@@ -12,7 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { ProjectsTab } from "../src/projects/ProjectsTab.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
-import { SessionTab } from "../src/sessions/SessionTab.tsx";
+import { SessionInfo, SessionTab } from "../src/sessions/SessionTab.tsx";
 import { sendEscape } from "../src/sessions/actions.ts";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
@@ -125,5 +125,19 @@ test("a card answered at the desk while the phone was away still says so when it
   host.setRequest("r1", { outcome: "answeredAtDesk" });
   await settle();
   assert.match(cards(), /answered or dropped at the desk/);
+  app.dispose();
+});
+
+test("the new session form offers an effort, and Session info says the one a session started with", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Thinks hard", { effort: "xhigh" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.store.set({ projects: host.projects, projectId: project.id });
+  const draw = (node: any) => render(h(App.Provider, { value: app }, node));
+  assert.match(draw(h(NewSession, { checkout: undefined })), /Effort/);
+  const info = draw(h(SessionInfo, { sessionId: s.id }));
+  assert.match(info, /xhigh \(set at start\)/);
   app.dispose();
 });

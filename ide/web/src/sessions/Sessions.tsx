@@ -71,6 +71,10 @@ function Earlier() {
           <Button small disabledReason={app.whyReadOnly} onClick={() => void resume(app, projectId!, c.conversationId)}>
             Resume
           </Button>
+          {/* A new session on a copy: the conversation itself is left as it was. */}
+          <Button small variant="link" disabledReason={app.whyReadOnly} onClick={() => void resume(app, projectId!, c.conversationId, true)}>
+            Fork
+          </Button>
         </div>
       ))}
     </>

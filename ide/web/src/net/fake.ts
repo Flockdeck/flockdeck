@@ -557,6 +557,7 @@ export class FakeHost {
       }
       case "sessions.resume": {
         const c = this.earlier.find((x) => x.conversationId === p.conversationId);
+        if (p.fork) return this.addSession(p.projectId, `Fork of ${c?.title ?? "a conversation"}`);
         return this.addSession(p.projectId, c?.title ?? "Resumed", { conversationId: p.conversationId });
       }
       case "sessions.preview":

@@ -54,9 +54,11 @@ export function rename(app: Controller, s: Session): void {
   });
 }
 
-export async function resume(app: Controller, projectId: string, conversationId: string): Promise<void> {
+/** Opens an earlier conversation, or with fork a new session on a copy of it. */
+export async function resume(app: Controller, projectId: string, conversationId: string, fork = false): Promise<void> {
   await app.attempt(async () => {
-    const s = await app.transport.call("sessions.resume", { projectId, conversationId, ...termSize });
+    const s = await app.transport.call("sessions.resume", { projectId, conversationId, fork: fork || undefined, ...termSize });
+    app.keepSession(s);
     await app.loadSessions();
     app.openSession(s.id);
   });

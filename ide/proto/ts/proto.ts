@@ -724,6 +724,7 @@ export interface Session {
   roleId?: string;
   model?: string;
   permissionMode?: string;
+  effort?: string;
   parentId?: string;
   state: SessionState;
   waitingFor?: WaitKind;
@@ -756,6 +757,7 @@ export interface SessionPreview {
 export interface SessionResumeParams {
   projectId: string;
   conversationId: string;
+  fork?: boolean;
   cols: number;
   rows: number;
 }
@@ -765,6 +767,7 @@ export interface SessionStartParams extends CheckoutParams {
   prompt?: string;
   model?: string;
   permissionMode?: string;
+  effort?: string;
   newBranch?: string;
   roleId?: string;
   images?: string[];

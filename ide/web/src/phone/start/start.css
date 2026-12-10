@@ -28,6 +28,12 @@
   justify-content: space-between;
   gap: var(--s-12);
 }
+.phone-earlier-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  flex-shrink: 0;
+}
 .phone .seg {
   align-self: flex-start;
 }

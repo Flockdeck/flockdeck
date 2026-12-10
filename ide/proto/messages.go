@@ -204,6 +204,7 @@ type SessionStartParams struct {
 	Prompt         string   `json:"prompt,omitempty"`
 	Model          string   `json:"model,omitempty"`
 	PermissionMode string   `json:"permissionMode,omitempty"`
+	Effort         string   `json:"effort,omitempty"` // low, medium, high, xhigh or max
 	NewBranch      string   `json:"newBranch,omitempty"`
 	RoleID         string   `json:"roleId,omitempty"`
 	Images         []string `json:"images,omitempty"` // paths returned by sessions.attachImage
@@ -236,8 +237,11 @@ type SessionStatsList struct {
 type SessionResumeParams struct {
 	ProjectID      string `json:"projectId"`
 	ConversationID string `json:"conversationId"`
-	Cols           int    `json:"cols"`
-	Rows           int    `json:"rows"`
+	// Fork starts a new conversation from a copy of this one, which is left
+	// as it was. It may be open in another session.
+	Fork bool `json:"fork,omitempty"`
+	Cols int  `json:"cols"`
+	Rows int  `json:"rows"`
 }
 
 // EarlierConversation is a past Claude conversation of a project.

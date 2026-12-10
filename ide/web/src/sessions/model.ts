@@ -100,6 +100,16 @@ export const models = [
   { value: "haiku", label: "haiku" },
 ];
 
+/** The values of claude's --effort. Empty passes none: the user's setting. */
+export const efforts = [
+  { value: "", label: "Your setting" },
+  { value: "low", label: "low" },
+  { value: "medium", label: "medium" },
+  { value: "high", label: "high" },
+  { value: "xhigh", label: "xhigh" },
+  { value: "max", label: "max" },
+];
+
 /** The models to choose from, with the one already set even if it is not listed. */
 export const modelOptions = (current = "") => (models.some((m) => m.value === current) ? models : [...models, { value: current, label: current }]);
 
