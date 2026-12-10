@@ -189,6 +189,10 @@ function Install-Flockdeck {
         try { Add-Type -AssemblyName System.IO.Compression.FileSystem } catch { }
         [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp $archive), $unpacked)
         if (-not (Test-Path (Join-Path $unpacked 'flockdeck.exe'))) { throw "flockdeck: $archive has no flockdeck.exe in it" }
+        # Whether this release has a console twin. The IDE's does not, and its
+        # flockdeck.exe is a console program; one the old application left in
+        # the folder is not this release's and must not run its update.
+        $carriesChat = Test-Path (Join-Path $unpacked 'flockdeck-chat.exe')
 
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         # flockdeck-chat.exe is the console twin Claude Code's hook and status
@@ -245,12 +249,16 @@ function Install-Flockdeck {
             } catch { }
         }
         if ($latestVersion -and (Test-ReleaseNewer $latestVersion $version)) {
-            # flockdeck.exe has no console to draw `update`'s progress on;
-            # its twin does, and Apply resolves the program to replace from it.
-            $updater = Join-Path $dir 'flockdeck-chat.exe'
-            if (-not (Test-Path $updater)) { $updater = $dest }
-            & $updater update
-            if ($LASTEXITCODE -ne 0) {
+            # The old application's flockdeck.exe has no console to draw
+            # `update`'s progress on; its twin does, and Apply resolves the
+            # program to replace from it. The IDE's flockdeck.exe is a console
+            # program and has no twin.
+            $updater = if ($carriesChat) { Join-Path $dir 'flockdeck-chat.exe' } else { $dest }
+            # A program that cannot be run at all is a failed update too, not
+            # a failed install: what was installed above stays.
+            $updated = $false
+            try { & $updater update; $updated = $LASTEXITCODE -eq 0 } catch { }
+            if (-not $updated) {
                 Write-Host "flockdeck: could not move to $latestVersion automatically; flockdeck is installed at $version and will offer the update when it runs"
             }
         }
