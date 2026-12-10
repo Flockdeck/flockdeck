@@ -1,0 +1,126 @@
+// Flockdeck's own context menus. The browser's menu never shows over the app:
+// a surface with items of its own opens its menu (useMenu), and everywhere
+// else this layer opens a menu that fits what was clicked, or none.
+import { useEffect, useRef, useState } from "preact/hooks";
+import { Menu, copyOrSay, menuPlace, pasteOrSay, type MenuItem } from "./bits.tsx";
+import { fieldOf, insertText, isField, type Field } from "./fields.ts";
+
+/** Whether a key opens the menu for the focused item. */
+export const opensMenu = (e: KeyboardEvent) =>
+  (e.key === "ContextMenu" && !e.ctrlKey && !e.altKey && !e.metaKey) || (e.key === "F10" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey);
+
+const selected = (el: Field | HTMLElement) =>
+  isField(el) ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0) : (getSelection()?.toString() ?? "");
+
+/** Cut, copy, paste and select all for a text field. */
+export function fieldItems(el: Field | HTMLElement, say: (text: string) => void): MenuItem[] {
+  const locked = isField(el) ? el.readOnly || el.disabled : !el.isContentEditable;
+  const secret = el instanceof HTMLInputElement && el.type === "password";
+  const text = selected(el);
+  return [
+    { label: "Cut", disabled: locked || secret || !text, run: () => void copyOrSay(text, say).then((ok) => ok && insertText(el, "")) },
+    { label: "Copy", disabled: secret || !text, run: () => void copyOrSay(text, say) },
+    { label: "Paste", disabled: locked, run: () => pasteOrSay((t) => insertText(el, t), say) },
+    {
+      label: "Select all",
+      separated: true,
+      run: () => {
+        el.focus();
+        if (isField(el)) el.select();
+        else getSelection()?.selectAllChildren(el);
+      },
+    },
+  ];
+}
+
+/** The menu for a place with no menu of its own: a field, a link or selected text. */
+export function fallbackItems(target: EventTarget | null, say: (text: string) => void): MenuItem[] {
+  const field = fieldOf(target);
+  if (field) return fieldItems(field, say);
+  const items: MenuItem[] = [];
+  const text = getSelection()?.toString() ?? "";
+  if (text) items.push({ label: "Copy", run: () => void copyOrSay(text, say) });
+  const link = target instanceof Element ? target.closest<HTMLAnchorElement>("a[href]") : null;
+  if (link) {
+    items.push(
+      { label: "Open link", separated: items.length > 0, run: () => void open(link.href, "_blank", "noopener") },
+      { label: "Copy link address", run: () => void copyOrSay(link.href, say) },
+    );
+  }
+  return items;
+}
+
+/** What a long press on a phone may keep: selecting text, and a field's own menu. */
+const keepsTouch = (target: EventTarget | null) =>
+  !!fieldOf(target) || (target instanceof Element && !target.closest("button, a, [role=tab], [role=menuitem], [role=option], [role=treeitem], [role=button], .row"));
+
+/**
+ * Takes over right click, the ContextMenu key and Shift+F10 for the whole
+ * page. say shows a short message; without it the layer shows its own.
+ */
+export function ContextMenus(p: { say?: (text: string) => void }) {
+  const [at, setAt] = useState<{ x: number; y: number; items: MenuItem[]; n: number }>();
+  const [note, setNote] = useState<string>();
+  const latest = useRef(p.say);
+  latest.current = p.say;
+  useEffect(() => {
+    let n = 0;
+    let keyed = 0;
+    let touched = 0;
+    const say = (text: string) => (latest.current ? latest.current(text) : setNote(text));
+    const onKey = (e: KeyboardEvent) => {
+      if (!opensMenu(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      keyed = Date.now();
+      const el = document.activeElement ?? document.body;
+      // Inside a menu the key does nothing.
+      if (el.closest("[role=menu]")) return;
+      el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true }));
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (e.pointerType === "touch") touched = Date.now();
+    };
+    // The browser's own event for a key already handled above.
+    const onFirst = (e: MouseEvent) => {
+      if (e.isTrusted && Date.now() - keyed < 1000 && e.button !== 2) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    const onLast = (e: MouseEvent) => {
+      const touch = (e as PointerEvent).pointerType === "touch" || Date.now() - touched < 1500;
+      // A long press on text selects it, and in a field brings its own menu.
+      if (touch && keepsTouch(e.target)) return;
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      const items = touch ? [] : fallbackItems(e.target, say);
+      if (items.length > 0) setAt({ ...menuPlace(e, e.target instanceof Element ? e.target : undefined), items, n: ++n });
+    };
+    addEventListener("keydown", onKey, true);
+    addEventListener("pointerdown", onPointer, true);
+    addEventListener("contextmenu", onFirst, true);
+    addEventListener("contextmenu", onLast);
+    return () => {
+      removeEventListener("keydown", onKey, true);
+      removeEventListener("pointerdown", onPointer, true);
+      removeEventListener("contextmenu", onFirst, true);
+      removeEventListener("contextmenu", onLast);
+    };
+  }, []);
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(undefined), 4000);
+    return () => clearTimeout(t);
+  }, [note]);
+  return (
+    <>
+      {at && <Menu key={at.n} at={at} onClose={() => setAt(undefined)} />}
+      {note && (
+        <div class="menu-note" role="status">
+          {note}
+        </div>
+      )}
+    </>
+  );
+}

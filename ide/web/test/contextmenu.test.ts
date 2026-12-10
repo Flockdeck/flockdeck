@@ -1,0 +1,186 @@
+// Flockdeck's own context menus: the browser's never shows, and each place has
+// a menu that fits it, by pointer or by keyboard.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { useState } from "preact/hooks";
+import { pasteHint } from "../src/app/bits.tsx";
+import { ContextMenus } from "../src/app/contextmenu.tsx";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { FileTree } from "../src/files/Tree.tsx";
+import { terminalItems } from "../src/term/TerminalView.tsx";
+import type { Held } from "../src/term/terminals.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+/** A right click, as the browser sends it. */
+const rightClick = (el: Element, x = 40, y = 30) => {
+  const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y });
+  el.dispatchEvent(e);
+  return e;
+};
+
+const shiftF10 = (el: Element) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+
+const menuOf = (root: ParentNode) => root.querySelector<HTMLElement>("[role=menu]");
+const labels = (root: ParentNode) => [...(menuOf(root)?.querySelectorAll("[role=menuitem]") ?? [])].map((b) => b.querySelector("span")!.textContent);
+
+/** The page's clipboard, for the length of one test. */
+function clipboard(t: { after(f: () => void): void }, readText: () => Promise<string>) {
+  const written: string[] = [];
+  const was = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { readText, writeText: async (s: string) => void written.push(s) },
+  });
+  t.after(() => (was ? Object.defineProperty(navigator, "clipboard", was) : delete (navigator as { clipboard?: unknown }).clipboard));
+  return written;
+}
+
+test("the browser's menu never shows, and a place with nothing to offer shows none", async (t) => {
+  const view = await mount([h("p", { id: "plain" }, "Some words"), h(ContextMenus, null)]);
+  t.after(() => view.unmount());
+  const e = rightClick(view.root.querySelector("#plain")!);
+  await settled();
+  assert.ok(e.defaultPrevented, "the browser's menu was let through");
+  assert.equal(menuOf(view.root), null);
+});
+
+test("a text field gets cut, copy, paste and select all; a paste the browser refuses says which keys to press", async (t) => {
+  let said = "";
+  const written = clipboard(t, () => Promise.reject(new Error("not allowed")));
+  function Field() {
+    const [value, setValue] = useState("apple pear");
+    return h("input", { id: "f", value, onInput: (e: Event) => setValue((e.currentTarget as HTMLInputElement).value) });
+  }
+  const view = await mount([h(Field, {}), h(ContextMenus, { say: (text: string) => (said = text) })]);
+  t.after(() => view.unmount());
+  const input = view.root.querySelector<HTMLInputElement>("#f")!;
+  input.focus();
+  input.setSelectionRange(0, 5);
+  const e = rightClick(input);
+  await settled();
+  assert.ok(e.defaultPrevented);
+  assert.deepEqual(labels(view.root), ["Cut", "Copy", "Paste", "Select all"]);
+  await settled(() => button(menuOf(view.root)!, "Copy").click());
+  assert.deepEqual(written, ["apple"]);
+  assert.equal(menuOf(view.root), null, "choosing closes the menu");
+
+  rightClick(input);
+  await settled();
+  await settled(() => button(menuOf(view.root)!, "Paste").click());
+  assert.equal(said, pasteHint());
+  assert.match(said, /^Press (Ctrl|Cmd)\+V to paste$/);
+});
+
+test("a paste the browser allows goes into the field as typing would", async (t) => {
+  clipboard(t, async () => "plum");
+  let seen = "";
+  const view = await mount([
+    h("input", { id: "f", value: "apple pear", onInput: (e: Event) => (seen = (e.currentTarget as HTMLInputElement).value) }),
+    h(ContextMenus, null),
+  ]);
+  t.after(() => view.unmount());
+  const input = view.root.querySelector<HTMLInputElement>("#f")!;
+  input.focus();
+  input.setSelectionRange(6, 10);
+  rightClick(input);
+  await settled();
+  await settled(() => button(menuOf(view.root)!, "Paste").click());
+  assert.equal(input.value, "apple plum");
+  assert.equal(seen, "apple plum");
+});
+
+test("Shift+F10 opens the menu for the focused field, by the field, and Escape closes it", async (t) => {
+  const view = await mount([h("textarea", { id: "f" }, "words"), h(ContextMenus, null)]);
+  t.after(() => view.unmount());
+  const area = view.root.querySelector<HTMLTextAreaElement>("#f")!;
+  area.focus();
+  await settled(() => shiftF10(area));
+  const menu = menuOf(view.root);
+  assert.ok(menu, "no menu from Shift+F10");
+  // happy-dom has no :enabled, so the menu box takes the focus here; a browser puts it on Paste.
+  assert.ok(menu!.contains(document.activeElement), "the menu has the focus");
+  assert.equal(button(menu!, "Paste").disabled, false);
+  await settled(() => menu!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  assert.equal(menuOf(view.root), null);
+  assert.ok(document.activeElement === area, "the focus is back on the field");
+});
+
+test("the file tree has its own menu, by right click and by keyboard, and its rename field gets the text menu", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, [h(FileTree, {}), h(ContextMenus, null)]));
+  t.after(() => view.unmount());
+  const row = async () => {
+    for (let i = 0; i < 100; i++) {
+      const r = [...view.root.querySelectorAll<HTMLElement>("button")].find((x) => x.textContent?.includes("a.txt"));
+      if (r) return r;
+      await settled();
+    }
+    throw new Error("no row for a.txt");
+  };
+  const e = rightClick(await row());
+  await settled();
+  assert.ok(e.defaultPrevented);
+  const items = labels(view.root);
+  for (const want of ["Open", "Rename...", "Delete...", "Copy path"]) assert.ok(items.includes(want), `${want} missing from ${items.join(", ")}`);
+  await settled(() => menuOf(view.root)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.equal(menuOf(view.root), null);
+
+  (await row()).focus();
+  await settled(() => shiftF10(document.activeElement!));
+  assert.ok(labels(view.root).includes("Rename..."), "no tree menu from Shift+F10");
+  await settled(() => button(menuOf(view.root)!, "Rename...").click());
+  const name = view.root.querySelector<HTMLInputElement>("input")!;
+  assert.ok(name, "no rename field");
+  rightClick(name);
+  await settled();
+  assert.deepEqual(labels(view.root), ["Cut", "Copy", "Paste", "Select all"]);
+});
+
+test("the terminal menu copies the selection, pastes into the terminal, and says which keys to press when paste is refused", async (t) => {
+  const pasted: string[] = [];
+  let selection = "";
+  let cleared = false;
+  const held = {
+    term: {
+      getSelection: () => selection,
+      paste: (s: string) => void pasted.push(s),
+      selectAll: () => (selection = "all of it"),
+      clear: () => (cleared = true),
+      focus: () => {},
+    },
+  } as unknown as Held;
+  const said: string[] = [];
+  const app = { readOnly: false, say: (s: string) => said.push(s) } as unknown as Controller;
+  const one = (label: string) => terminalItems(app, held).find((i) => i.label === label)!;
+  assert.deepEqual(
+    terminalItems(app, held).map((i) => i.label),
+    ["Copy", "Paste", "Select all", "Clear"],
+  );
+  assert.equal(one("Copy").disabled, true, "Copy with nothing selected");
+  one("Select all").run();
+  const written = clipboard(t, async () => "ls\r");
+  one("Copy").run();
+  one("Paste").run();
+  await settled();
+  assert.deepEqual(written, ["all of it"]);
+  assert.deepEqual(pasted, ["ls\r"]);
+  one("Clear").run();
+  assert.ok(cleared);
+  clipboard(t, () => Promise.reject(new Error("not allowed")));
+  one("Paste").run();
+  await settled();
+  assert.deepEqual(said, [pasteHint()]);
+  const watching = { readOnly: true, say: () => {} } as unknown as Controller;
+  assert.equal(terminalItems(watching, held).find((i) => i.label === "Paste")!.disabled, true, "a watch-only device pastes");
+});

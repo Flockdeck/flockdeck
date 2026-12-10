@@ -2,6 +2,7 @@
 import { useState } from "preact/hooks";
 import { Button, Input } from "../controls/index.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import { copyOrSay, useMenu } from "../app/bits.tsx";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 
@@ -45,10 +46,12 @@ export function ProjectsTab() {
   const app = useApp();
   const { projects = [], sessions = [], projectId } = useAppState();
   const why = app.whyReadOnly;
+  const menu = useMenu();
   const rename = (id: string, name: string) =>
     app.store.set({ dialog: { kind: "rename", title: "Rename project", value: name, run: (n) => app.renameProject(id, n) } });
   return (
     <div class="page">
+      {menu.node}
       <OpenFolder label="Open a folder" />
       <table class="table">
         <thead>
@@ -63,7 +66,18 @@ export function ProjectsTab() {
         </thead>
         <tbody>
           {projects.map((x) => (
-            <tr key={x.id} class={x.id === projectId ? "is-current" : undefined}>
+            <tr
+              key={x.id}
+              class={x.id === projectId ? "is-current" : undefined}
+              onContextMenu={(e) =>
+                menu.open(e, [
+                  { label: "Open", run: () => app.switchProject(x.id) },
+                  { label: "Rename...", disabled: !!why, run: () => rename(x.id, x.name) },
+                  { label: "Close", disabled: !!why, run: () => void app.closeProject(x.id) },
+                  { label: "Copy path", separated: true, run: () => void copyOrSay(x.root, (t) => app.say(t)) },
+                ])
+              }
+            >
               <td>
                 <Button variant="link" onClick={() => app.switchProject(x.id)}>
                   {x.name}

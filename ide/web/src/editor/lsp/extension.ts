@@ -252,7 +252,7 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
   return dom;
 }
 
-const wordAt = (state: EditorState, pos: number) => {
+export const wordAt = (state: EditorState, pos: number) => {
   const w = state.wordAt(pos);
   return w ? state.sliceDoc(w.from, w.to) : "";
 };

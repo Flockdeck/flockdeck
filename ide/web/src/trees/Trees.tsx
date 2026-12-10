@@ -2,7 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Overlap, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
-import { Loading } from "../app/bits.tsx";
+import { Loading, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
 import { shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
@@ -17,6 +17,7 @@ export function Trees() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string>();
   const why = app.whyReadOnly;
+  const menu = useMenu();
 
   const askList = useLatest();
   const read = async () => {
@@ -47,6 +48,21 @@ export function Trees() {
   const here = (w: Worktree) => sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
   const stale = list.worktrees.filter((w) => w.prunable);
+  const rowItems = (w: Worktree): MenuItem[] => {
+    const open = !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
+    const branchOnly = !w.main && !w.prunable;
+    return [
+      ...(open ? [{ label: "Open session", disabled: !!why, run: () => app.open({ kind: "newSession", checkout: w.main ? "" : w.path }) }] : []),
+      ...(branchOnly
+        ? [
+            { label: "Review", run: () => (app.setCheckout(w.path), app.showReview(w.path)) },
+            { label: "Changes", run: () => (app.setCheckout(w.path), app.showTool("changes")) },
+          ]
+        : []),
+      { label: "Copy path", separated: true, run: () => void copyOrSay(w.path, (t) => app.say(t)) },
+      ...(branchOnly ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => remove(w) }] : []),
+    ];
+  };
 
   const create = async () => {
     setCreating(true);
@@ -123,6 +139,7 @@ export function Trees() {
           </div>
         </Card>
       ))}
+      {menu.node}
       <h2 class="page-title">Worktrees</h2>
       <table class="table">
         <thead>
@@ -141,7 +158,7 @@ export function Trees() {
           {list.worktrees.map((w) => {
             const mine = list.overlaps.filter((o) => o.a === w.path || o.b === w.path);
             return (
-              <tr key={w.path}>
+              <tr key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
                 <td title={w.path}>{checkoutName({ checkout: w.path })}</td>
                 <td>{w.branch}</td>
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>

@@ -75,10 +75,11 @@ export function Tab(p: {
   waiting?: boolean;
   onSelect?: () => void;
   onClose?: () => void;
+  onMenu?: (e: MouseEvent) => void;
 }) {
   const edge = p.waiting ? " tab-waiting" : !p.selected ? "" : p.focusedGroup ? " tab-focused" : " tab-other";
   return (
-    <div class={"tab" + edge} role="presentation">
+    <div class={"tab" + edge} role="presentation" onContextMenu={p.onMenu}>
       <button
         type="button"
         role="tab"

@@ -3,6 +3,8 @@
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
 import { useApp } from "../app/ctx.ts";
+import { useMenu } from "../app/bits.tsx";
+import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -141,7 +143,9 @@ function create(box: Box): EditorState {
 }
 
 export function CodeEditor(props: CodeEditorProps) {
-  const { buffers } = useApp();
+  const app = useApp();
+  const { buffers } = app;
+  const menu = useMenu();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const latest = useRef<Box>({ current: props });
@@ -195,5 +199,27 @@ export function CodeEditor(props: CodeEditorProps) {
     v.focus();
   }, [props.id, props.line, props.col]);
 
-  return <div class="editor" ref={host} />;
+  const onMenu = (e: MouseEvent) => {
+    const v = view.current;
+    if (!v) return;
+    const m = e as MouseEvent;
+    const pointed = m.clientX > 0 || m.clientY > 0;
+    let pos = v.state.selection.main.head;
+    if (pointed) {
+      // A right click outside the selection moves the cursor there first.
+      const at = v.posAtCoords({ x: m.clientX, y: m.clientY });
+      const { from, to } = v.state.selection.main;
+      if (at !== null && (at < from || at > to)) v.dispatch({ selection: { anchor: at } });
+      if (at !== null) pos = at;
+    }
+    const c = pointed ? undefined : v.coordsAtPos(pos);
+    menu.open(e, editorItems(v, pos, latest.current.current.intelligence, (t) => app.say(t)), c ? { x: c.left, y: c.bottom } : undefined);
+  };
+  return (
+    // The menu is beside CodeMirror's element, which it owns.
+    <div class="editor-menu" onContextMenu={onMenu}>
+      <div class="editor" ref={host} />
+      {menu.node}
+    </div>
+  );
 }

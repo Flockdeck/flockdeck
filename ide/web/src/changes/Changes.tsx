@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
-import { Loading, StatusError, ToolHeader } from "../app/bits.tsx";
+import { Loading, StatusError, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
@@ -20,6 +20,7 @@ export function ChangesTool() {
   const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
+  const menu = useMenu();
 
   useEffect(() => {
     void app.refreshStatus();
@@ -80,10 +81,19 @@ export function ChangesTool() {
   const branch = status.checkout.branch;
   const position = aheadBehind(status.checkout);
 
+  const items = (c: Change): MenuItem[] => [
+    { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
+    { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
+    ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
+    { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert(c) },
+    { label: "Copy path", separated: true, run: () => void copyOrSay(c.path, (t) => app.say(t)) },
+  ];
+
   return (
     <>
       {header}
       <div class="tool-body changes-list">
+        {menu.node}
         <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
           <Card key={s.checkout}>
@@ -140,7 +150,7 @@ export function ChangesTool() {
         )}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
         {changes.map((c) => (
-          <div class="change" key={c.path}>
+          <div class="change" key={c.path} onContextMenu={(e) => menu.open(e, items(c))}>
             <Checkbox
               label={c.path}
               hideLabel

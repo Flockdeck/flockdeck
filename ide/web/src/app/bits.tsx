@@ -3,9 +3,10 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
-import { useApp, useAppState, useDelayed } from "./ctx.ts";
+import { isMac, useApp, useAppState, useDelayed } from "./ctx.ts";
 import { arrowFocus } from "./arrows.ts";
 import { opener } from "../controls/opener.ts";
+import { fieldOf } from "./fields.ts";
 
 export function Loading(p: { text: string }) {
   return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
@@ -39,10 +40,14 @@ interface MenuAt {
   x: number;
   y: number;
   items: MenuItem[];
+  /** A new menu for each open, so that one opened over another is placed again. */
+  n: number;
 }
 
+let opened = 0;
+
 /** A popup menu. Arrows move, Enter chooses, Esc and a click outside close. */
-function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
+export function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const back = opener();
@@ -91,18 +96,33 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   );
 }
 
+/**
+ * Where a menu opens for an event: at the pointer for a click, else by the
+ * element it was opened on (the ContextMenu key and Shift+F10 send no
+ * pointer). A tall element, such as a terminal, has it at its top.
+ */
+export function menuPlace(e: Event, anchor?: Element): { x: number; y: number } {
+  const m = e as MouseEvent;
+  if (e.type === "contextmenu" && (m.clientX > 0 || m.clientY > 0)) return { x: m.clientX, y: m.clientY };
+  const el = anchor ?? (e.currentTarget instanceof Element ? e.currentTarget : e.target instanceof Element ? e.target : document.body);
+  const r = el.getBoundingClientRect();
+  return r.height > 64 ? { x: r.left + 8, y: r.top + 8 } : { x: r.left, y: r.bottom };
+}
+
 export function useMenu() {
   const [at, setAt] = useState<MenuAt>();
   return {
-    open(e: Event, items: MenuItem[]) {
+    /** Opens items for e. at overrides where, as for an editor's cursor. */
+    open(e: Event, items: MenuItem[], place?: { x: number; y: number }) {
+      // A text field gets its own menu, from ContextMenus.
+      if (e.type === "contextmenu" && fieldOf(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
-      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      const m = e as MouseEvent;
-      const pointed = e.type === "contextmenu" && m.clientX > 0;
-      setAt({ x: pointed ? m.clientX : r.left, y: pointed ? m.clientY : r.bottom, items });
+      // A menu shown inside its surface is not the surface.
+      if (e.target instanceof Element && e.target.closest("[role=menu]")) return;
+      setAt({ ...(place ?? menuPlace(e)), items, n: ++opened });
     },
-    node: at ? <Menu at={at} onClose={() => setAt(undefined)} /> : null,
+    node: at ? <Menu key={at.n} at={at} onClose={() => setAt(undefined)} /> : null,
   };
 }
 
@@ -165,6 +185,20 @@ export async function copy(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Copies text for a menu item, and says so when the browser refuses. */
+export async function copyOrSay(text: string, say: (text: string) => void): Promise<boolean> {
+  const ok = await copy(text);
+  if (!ok) say("The browser did not allow copying.");
+  return ok;
+}
+
+export const pasteHint = () => `Press ${isMac() ? "Cmd" : "Ctrl"}+V to paste`;
+
+/** Reads the clipboard into put. Reading needs the browser's permission; without it, says which keys paste. */
+export function pasteOrSay(put: (text: string) => void, say: (text: string) => void): void {
+  navigator.clipboard.readText().then(put, () => say(pasteHint()));
 }
 
 /** Why the git status could not be read, with another try. Nothing when it could. */
