@@ -89,6 +89,7 @@ type server struct {
 	crashes int
 	used    time.Time
 	busy    int             // requests waiting for an answer
+	lost    int             // sweeps in a row that could not resolve the checkout
 	docs    map[string]*doc // by path in the checkout
 	diags   map[string][]rawDiagnostic
 
@@ -201,10 +202,11 @@ func (s *server) missing() string {
 }
 
 // ensure starts s if it is not running or starting. A failed server is left as
-// it is. The caller holds m.mu.
+// it is, and so is one sweep has let go of: started, nothing would stop it.
+// The caller holds m.mu.
 func (m *Manager) ensure(s *server) {
 	s.used = time.Now()
-	if m.closed || s.state == proto.LSPStarting || s.state == proto.LSPRunning || s.state == proto.LSPFailed {
+	if m.closed || s.state == proto.LSPStarting || s.state == proto.LSPRunning || s.state == proto.LSPFailed || m.servers[s.key] != s {
 		return
 	}
 	program, args, ok := m.opts.Program(s.lang.name, s.dir)
@@ -430,7 +432,10 @@ func (m *Manager) sweep() {
 		// Resolving may run git, so no lock is held for it.
 		_, gone := m.opts.Resolve(s.params)
 		m.mu.Lock()
-		if gone != nil {
+		// One failure may be git being busy; a project closed stays closed.
+		if gone == nil {
+			s.lost = 0
+		} else if s.lost++; s.lost >= 2 && m.servers[s.key] == s {
 			m.giveUp(s, proto.LSPStopped, "")
 			delete(m.servers, s.key)
 		}
