@@ -79,6 +79,8 @@ export class FakeHost {
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** Methods that fail with unavailable, as a host that is busy or going away. */
+  failing = new Set<string>();
   #links = new Set<Link>();
   #streams = new Map<number, { link: Link; up?: Up; term?: string }>();
   #nextStream = 1;
@@ -213,6 +215,7 @@ export class FakeHost {
         const need = (methodRoles as Record<string, Role>)[method];
         if (need === undefined) throw new HostError("invalid", "No such method");
         if (need === "owner" && this.role !== "owner") throw new HostError("forbidden", "This device can only watch");
+        if (this.failing.has(method)) throw new HostError("unavailable", "The machine is busy");
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
         const result = this.#method(link, method, params ?? {}, after);
