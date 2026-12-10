@@ -27,6 +27,10 @@ import (
 	"github.com/jmwri/flockdeck/internal/store"
 )
 
+// maxForgotten bounds the ended sessions remembered, which only matter for the
+// moment after each ends.
+const maxForgotten = 64
+
 // One sign-in per host: the limits are its own.
 const account = "claude"
 
@@ -51,6 +55,9 @@ type Book struct {
 	// kept are the limits as the last forgotten session saw them, shown
 	// while no session still known reports any: they are the sign-in's.
 	kept []proto.UsageWindow
+	// forgotten are the sessions Forget dropped, newest last, so that a report
+	// sent just before a session ended does not bring it back.
+	forgotten []string
 }
 
 // Open reads the switch from dir. It is off unless the user turned it on.
@@ -133,8 +140,9 @@ func (b *Book) Report(sessionID string, raw []byte) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.enabled {
-		// A session launched before the switch was turned off.
+	if !b.enabled || slices.Contains(b.forgotten, sessionID) {
+		// A session launched before the switch was turned off, or one that
+		// ended while its last report was on the way.
 		return nil
 	}
 	r := spend.Report{Pane: sessionID, Conversation: p.Conversation, Account: account, Cumulative: true,
@@ -183,6 +191,10 @@ func (b *Book) Forget(sessionID string) {
 	b.order = slices.DeleteFunc(b.order, func(id string) bool { return id == sessionID })
 	delete(b.context, sessionID)
 	delete(b.model, sessionID)
+	b.forgotten = append(b.forgotten, sessionID)
+	if len(b.forgotten) > maxForgotten {
+		b.forgotten = b.forgotten[len(b.forgotten)-maxForgotten:]
+	}
 	b.spend.Retain(func(pane string) bool { return pane != sessionID })
 	b.publish()
 }

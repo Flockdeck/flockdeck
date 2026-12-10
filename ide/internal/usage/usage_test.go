@@ -110,6 +110,18 @@ func TestAnEndedSessionIsForgotten(t *testing.T) {
 		t.Fatalf("a limit that has reset is still shown: %+v", w)
 	}
 	b.Forget("nobody")
+
+	// A report sent just before the session ended does not bring it back,
+	// nor its model.
+	if err := b.Report("a", []byte(`{"cost":{"total_cost_usd":3},"model":{"id":"m"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if u := b.Get(); len(u.Sessions) != 1 || u.Sessions[0].ID != "b" {
+		t.Fatalf("a forgotten session came back: %+v", u.Sessions)
+	}
+	if _, ok := b.model["a"]; ok {
+		t.Fatal("a forgotten session's model was kept")
+	}
 }
 
 // /model in the terminal changes what a session runs on; its status line says
