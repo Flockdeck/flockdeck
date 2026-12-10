@@ -5,8 +5,11 @@ import assert from "node:assert/strict";
 import { EditorState, type Extension } from "@codemirror/state";
 import { codeFolding, foldable, foldedRanges } from "@codemirror/language";
 import { javascript } from "@codemirror/lang-javascript";
+import { indentUnit } from "@codemirror/language";
+import { undo, history } from "@codemirror/commands";
 import { serverFolding } from "../src/editor/lsp/folds.ts";
-import type { LSPFold } from "../../proto/ts/proto.ts";
+import { intelligence, type Intelligence } from "../src/editor/lsp/extension.ts";
+import type { LSPFold, LSPRange, LSPTextEdit } from "../../proto/ts/proto.ts";
 import { EditorView } from "@codemirror/view";
 import { addsCaret, carets, selectsColumn } from "../src/editor/carets.ts";
 import { editorCommands } from "../src/editor/CodeEditor.tsx";
@@ -107,4 +110,56 @@ test("the server's folds come first, follow typing, and one answered for an olde
   answers.shift()!([]); // asked before the "y"
   await settled();
   assert.ok(foldable(view.state, line(1).from, line(1).to), "an answer about an older text was used");
+});
+
+/** A server whose formatting is answered by the test. */
+function formatter() {
+  const asked: { range: LSPRange | undefined; options: { tabSize: number; insertSpaces: boolean } }[] = [];
+  const answers: ((edits: LSPTextEdit[]) => void)[] = [];
+  const on = {
+    format: (range: LSPRange | undefined, options: { tabSize: number; insertSpaces: boolean }) =>
+      new Promise<LSPTextEdit[]>((r) => (asked.push({ range, options }), answers.push(r))),
+    folds: async () => undefined,
+  };
+  return { asked, answers, extension: intelligence(() => on as Pick<Intelligence, "format" | "folds"> as Intelligence) };
+}
+
+const at = (line: number, character: number) => ({ line, character });
+const ctrlAltL = { ctrlKey: true, altKey: true };
+
+test("Ctrl+Alt+L formats the file as one change that one undo takes back, in the file's line endings", async (t) => {
+  const f = formatter();
+  const view = editor(t, "a  \r\nc", 0, [EditorState.lineSeparator.of("\r\n"), indentUnit.of("\t"), history(), f.extension]);
+  view.dispatch({ changes: { from: 3, insert: "b" }, userEvent: "input.type" });
+  assert.ok(press(view, "KeyL", ctrlAltL).defaultPrevented);
+  assert.deepEqual(f.asked, [{ range: undefined, options: { tabSize: 4, insertSpaces: false } }]);
+  // Last first, as a server may send them; the second makes two lines.
+  f.answers[0]!([
+    { range: { start: at(1, 0), end: at(1, 1) }, newText: "c\nd" },
+    { range: { start: at(0, 1), end: at(0, 3) }, newText: " " },
+  ]);
+  await settled();
+  assert.equal(view.state.sliceDoc(), "a b\r\nc\r\nd");
+  undo(view);
+  assert.equal(view.state.sliceDoc(), "a  b\r\nc", "one undo did not take back the whole format, and only it");
+});
+
+test("with a selection only it is formatted, and an answer for a text typed over since is dropped", async (t) => {
+  const f = formatter();
+  const view = editor(t, "one\ntwo\nthree", 0, [indentUnit.of("  "), f.extension]);
+  view.dispatch({ selection: { anchor: 4, head: 7 } });
+  press(view, "KeyL", ctrlAltL);
+  assert.deepEqual(f.asked, [{ range: { start: at(1, 0), end: at(1, 3) }, options: { tabSize: 2, insertSpaces: true } }]);
+  view.dispatch({ changes: { from: 0, insert: "x" } });
+  f.answers[0]!([{ range: { start: at(1, 0), end: at(1, 3) }, newText: "TWO" }]);
+  await settled();
+  assert.equal(view.state.sliceDoc(), "xone\ntwo\nthree");
+});
+
+test("a read-only editor and one without a server are not formatted", (t) => {
+  const f = formatter();
+  const locked = editor(t, "a", 0, [EditorState.readOnly.of(true), f.extension]);
+  assert.equal(press(locked, "KeyL", ctrlAltL).defaultPrevented, false);
+  assert.equal(f.asked.length, 0);
+  assert.equal(press(editor(t, "a"), "KeyL", ctrlAltL).defaultPrevented, false);
 });

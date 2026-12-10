@@ -27,6 +27,7 @@ import { editorBuffer } from "../files/buffers.ts";
 import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
+import { formatCode } from "./lsp/format.ts";
 
 export function language(path: string): Extension {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -103,7 +104,7 @@ interface CodeEditorProps {
 }
 
 /** What each of the editor's own keys does. */
-export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll };
+export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode };
 
 const writable = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];

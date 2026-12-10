@@ -1,9 +1,9 @@
 // Errors, hover, definition, usages and quick fixes in the editor.
-import { StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
+import { Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
-import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPFold, LSPPosition } from "../../../../proto/ts/proto.ts";
+import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPFold, LSPPosition, LSPRange, LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { arrowFocus } from "../../app/arrows.ts";
 import { comboLabel } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -19,6 +19,11 @@ export interface Intelligence {
   /** Asks for a new name for what is at a place, and renames it. */
   rename(at: LSPPosition, word: string): void;
   symbols(): void;
+  /**
+   * The edits that format a range, or the whole file without one. Undefined
+   * when the server could not, which has been said.
+   */
+  format(range: LSPRange | undefined, options: { tabSize: number; insertSpaces: boolean }): Promise<LSPTextEdit[] | undefined>;
   /** The lines that can be folded, or undefined when the server does not say. */
   folds(): Promise<LSPFold[] | undefined>;
   /** What can be written at a place, or undefined for nothing. */
@@ -231,6 +236,13 @@ export function completionSource(on: () => Intelligence | undefined) {
   };
 }
 
+const asker = Facet.define<() => Intelligence | undefined, () => Intelligence | undefined>({
+  combine: (all) => all[0] ?? (() => undefined),
+});
+
+/** How a command of the editor's reaches the window's intelligence. */
+export const askerOf = (state: EditorState) => state.facet(asker);
+
 /** The editor's side. The window is looked up late, as a kept state outlives it. */
 export function intelligence(on: () => Intelligence | undefined): Extension {
   const ask = (view: EditorView, f: (on: Intelligence, at: LSPPosition, pos: number) => void) => {
@@ -241,6 +253,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
     return true;
   };
   return [
+    asker.of(on),
     diagnostics,
     fixes,
     serverFolding(() => on()?.folds()),

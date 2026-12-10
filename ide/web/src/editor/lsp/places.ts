@@ -1,5 +1,5 @@
 // Places in the editor as language servers name them.
-import type { Text } from "@codemirror/state";
+import type { EditorState, Text } from "@codemirror/state";
 import type { LSPPosition } from "../../../../proto/ts/proto.ts";
 
 /*
@@ -82,3 +82,6 @@ export function offsetIn(doc: Text, p: LSPPosition): number {
   if (p.line >= lines.starts.length) return doc.length;
   return Math.min(lines.starts[p.line]! + p.character, lines.ends[p.line]!);
 }
+
+/** Text from outside, with its lines ended as the file ends them. */
+export const asFile = (state: EditorState, text: string) => text.replace(/\r\n?|\n/g, state.lineBreak);

@@ -183,6 +183,9 @@ Files and editor:
   they fold and unfold every block. Where the language server names the
   foldable lines, its folds are used, and the syntax folds the rest. Settings
   has a switch for the fold markers.
+- Ctrl+Alt+L, or Reformat code in the editor's menu, formats the selection or
+  the whole file through the language server. The edits are one change, which
+  one undo takes back, and are left unsaved.
 
 Git, worktrees and checks:
 

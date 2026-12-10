@@ -81,7 +81,7 @@ export function comboLabel(combo: string, mac: boolean): string {
  * editor's, also where the app gives one of them to an action (Alt+J, Next
  * session that needs you).
  */
-export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll";
+export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format";
 
 /** also: other combos that do the same, not shown. */
 export const editorKeyList: { id: EditorKey; label: string; keys: string; also?: string[] }[] = [
@@ -92,7 +92,10 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; also?:
   { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
   { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
   { id: "unfoldAll", label: "Unfold every block", keys: "Mod+Shift+Equal", also: ["Mod+Shift+NumpadAdd"] },
+  { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL" },
 ];
+
+export const editorKey = (id: EditorKey) => editorKeyList.find((k) => k.id === id)!.keys;
 
 const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDHJ]|Digit\d)$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
