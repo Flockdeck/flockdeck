@@ -2,6 +2,7 @@
 import { copyOrSay, pasteOrSay, type MenuItem } from "../app/bits.tsx";
 import type { Controller } from "../app/controller.ts";
 import type { Held } from "./held.ts";
+import { pastable } from "./paste.ts";
 
 /** What the terminal menu needs of the app and of the terminal. */
 type TerminalMenuApp = Pick<Controller, "readOnly" | "say">;
@@ -18,7 +19,7 @@ export function terminalItems(app: TerminalMenuApp, t: TerminalMenuTerm): MenuIt
       disabled: app.readOnly,
       run: () =>
         pasteOrSay((data) => {
-          t.term.paste(data);
+          t.term.paste(pastable(data));
           t.term.focus();
         }, say),
     },

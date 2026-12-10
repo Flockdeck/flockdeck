@@ -15,6 +15,9 @@ Flockdeck/flockdeck.
   because deleting the account does not cancel it. The host answers
   `remote.deleteAccount` for Owners at this computer only, so a device
   connected through the relay cannot delete the account.
+- Text pasted into a terminal, by keys or from the menu, keeps no control
+  characters but tab and line breaks, so copied text cannot end the paste
+  early and press keys.
 
 ## v1.0.5 (10 December 2026)
 
