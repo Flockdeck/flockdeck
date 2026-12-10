@@ -12,6 +12,8 @@ interface FileProblems {
 }
 
 export interface Usages {
+  /** Usages of a name, or the places it is defined when there are several. */
+  kind?: "definitions";
   query: string;
   checkout: string;
   locations: LSPLocation[];
@@ -176,6 +178,18 @@ export class Lsp {
 
   async definition(ref: FileRef, p: LSPPosition) {
     return this.#transport.call("lsp.definition", await this.#at(ref, p));
+  }
+
+  /**
+   * Where a name is defined. One place is returned to go to; several (an
+   * overload, the implementations of an interface method) are listed with the
+   * usages instead, and none is returned.
+   */
+  async definitions(ref: FileRef, p: LSPPosition, query: string): Promise<{ to?: LSPLocation; listed: boolean }> {
+    const r = await this.definition(ref, p);
+    if (r.locations.length <= 1) return { ...(r.locations[0] ? { to: r.locations[0] } : {}), listed: false };
+    this.store.set({ usages: { kind: "definitions", query, checkout: ref.checkout, locations: r.locations, truncated: r.truncated } });
+    return { listed: true };
   }
 
   async usages(ref: FileRef, p: LSPPosition, query: string): Promise<Usages> {

@@ -108,9 +108,10 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         return undefined;
       }
     },
-    definition(at) {
+    definition(at, word) {
       void app.attempt(async () => {
-        const [to] = (await app.lsp.definition(ref, at)).locations;
+        const { to, listed } = await app.lsp.definitions(ref, at, word);
+        if (listed) return app.showResults("usages");
         if (!to) return app.say("No definition found");
         if (to.external) return app.say(`The definition is outside the project: ${to.path}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });

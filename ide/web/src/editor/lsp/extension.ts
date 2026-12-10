@@ -11,7 +11,7 @@ import { isMac } from "../../app/ctx.ts";
 export interface Intelligence {
   /** What is known about a place, or undefined for nothing. */
   hover(at: LSPPosition): Promise<{ text: string; source?: string } | undefined>;
-  definition(at: LSPPosition): void;
+  definition(at: LSPPosition, word: string): void;
   usages(at: LSPPosition, word: string): void;
   /** Asks for a new name for what is at a place, and renames it. */
   rename(at: LSPPosition, word: string): void;
@@ -242,7 +242,7 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
     };
   };
   const at = posAt(view.state.doc, pos);
-  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at));
+  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at, word));
   link(`Find usages  ${comboLabel("Alt+F7", isMac())}`, () => on.usages(at, word));
   link(`Rename  ${comboLabel("Shift+F6", isMac())}`, () => on.rename(at, word));
   link("Go to symbol", () => on.symbols());
@@ -291,7 +291,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
       return { pos, above: false, create: () => ({ dom: card(view, pos, found, word, o) }) };
     }),
     keymap.of([
-      { key: "Mod-b", run: (view) => ask(view, (o, at) => o.definition(at)) },
+      { key: "Mod-b", run: (view) => ask(view, (o, at, pos) => o.definition(at, wordAt(view.state, pos))) },
       { key: "Alt-F7", run: (view) => ask(view, (o, at, pos) => o.usages(at, wordAt(view.state, pos))) },
       { key: "Shift-F6", run: (view) => ask(view, (o, at, pos) => o.rename(at, wordAt(view.state, pos))) },
       {
@@ -326,7 +326,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
         const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos === null || !wordAt(view.state, pos)) return false;
         view.dispatch({ selection: { anchor: pos } });
-        o.definition(posAt(view.state.doc, pos));
+        o.definition(posAt(view.state.doc, pos), wordAt(view.state, pos));
         e.preventDefault();
         return true;
       },

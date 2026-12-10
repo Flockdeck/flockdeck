@@ -40,14 +40,15 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
   const { dockView } = useAppState();
   const { mine, count, usages } = useProblems();
   const files = new Set(usages?.locations.map((l) => l.path)).size;
+  const defined = usages?.kind === "definitions";
   return (
     <section class="dock" aria-label="Results">
       {p.children}
       <div class="dock-head">
-        <h2>{dockView === "usages" ? "Find usages" : "Problems"}</h2>
+        <h2>{dockView === "usages" ? (defined ? "Definitions" : "Find usages") : "Problems"}</h2>
         <div class="tabs" role="tablist">
           {usages && (
-            <Tab title={usages.query || "Usages"} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
+            <Tab title={usages.query || (defined ? "Definitions" : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
           )}
           <Tab title={`Problems ${count}`} selected={dockView === "problems"} focusedGroup onSelect={() => app.store.set({ dockView: "problems" })} />
         </div>
@@ -64,7 +65,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
           <>
             <div>
               <b>{usages.query}</b> {usages.truncated ? "first " : ""}
-              {plural(usages.locations.length, "usage")} in {plural(files, "file")}
+              {plural(usages.locations.length, defined ? "definition" : "usage")} in {plural(files, "file")}
             </div>
             {usages.locations.map((l) => (
               <Row key={`${l.path}:${l.range.start.line}:${l.range.start.character}`} path={l.path} checkout={usages.checkout} line={l.range.start.line} col={l.range.start.character} text={l.preview} external={l.external} />

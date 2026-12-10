@@ -388,6 +388,12 @@ export class FakeHost {
       case "lsp.hover":
         return { text: "const oops: never" };
       case "lsp.definition":
+        // A place at character 9 has two definitions.
+        if (p.character === 9) {
+          const two = [1, 3].map((line) => ({ path: p.path, external: false, range: { start: { line, character: 0 }, end: { line, character: 4 } }, preview: `definition ${line}` }));
+          return { locations: two, truncated: false };
+        }
+      // falls through
       case "lsp.references":
         return { locations: [{ path: p.path, external: false, range: { start: { line: 1, character: 2 }, end: { line: 1, character: 4 } }, preview: "the line" }], truncated: false };
       case "lsp.codeActions": {
