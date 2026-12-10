@@ -55,15 +55,14 @@ func main() {
 	})
 	if dir != "" {
 		// A host that was stopped and started again has a new address, which
-		// the page cannot find for itself. One that failed to start is tried
-		// again, less often.
-		failed := err != nil
+		// the page cannot find for itself. One that failed to start, or that
+		// has gone away (a crash, say), is started again, unless it was quit
+		// from the window's menu or Settings.
+		keep := &desk.Keeper{Dir: dir, Down: 10 * time.Second, Every: 15 * time.Second}
 		go func() {
-			var tried time.Time
 			for range time.Tick(2 * time.Second) {
 				next, ok := desk.URL(dir)
-				if !ok && failed && time.Since(tried) > 15*time.Second {
-					tried = time.Now()
+				if keep.Restart(time.Now(), ok) {
 					if self, err := os.Executable(); err == nil {
 						ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 						next, err = desk.Open(ctx, dir, func() error { return desk.Serve(desk.HostProgram(self)) })
@@ -72,7 +71,7 @@ func main() {
 					}
 				}
 				if ok && next != url {
-					url, failed = next, false
+					url = next
 					window.SetURL(next)
 				}
 			}

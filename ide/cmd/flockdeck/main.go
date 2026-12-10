@@ -145,6 +145,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	defer release()
+	// A window may start this host again by itself from now on.
+	_ = desk.ClearQuit(dir)
 	kept, restarted := takeHandover(dir)
 	if restarted {
 		*addr = kept.Addr
@@ -199,6 +201,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	pushes := push.New(devices, logger)
+	// Before devices.Close: a push that ends reads and may change the list.
+	defer pushes.Close()
 	push.Register(host, pushes)
 	book, err := meter.Open(dir, host.Broadcast)
 	if err != nil {
@@ -266,7 +270,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Changed:  func() { updates.Notify(host, version) },
 	})
 	updates = hostctl.Updates{
-		Updater: updater, Sessions: count, Local: trust.IsLocal, Record: devices.Record, Quit: end,
+		Updater: updater, Sessions: count, Local: trust.IsLocal, Record: devices.Record,
+		// Marked first, so that an open window leaves the host stopped.
+		Quit: func() { _ = desk.MarkQuit(dir); end() },
 	}
 	hostctl.RegisterUpdates(host, version, updates)
 	go hostctl.Daily(ctx, updater,

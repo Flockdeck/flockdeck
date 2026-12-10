@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -54,11 +55,12 @@ func TestARefusedPushSaysWhyInPlainWords(t *testing.T) {
 		status int
 		code   string
 		want   string
+		later  bool // worth sending again
 	}{
-		{http.StatusBadRequest, "bad_request", "does not send to this browser's push service"},
-		{http.StatusForbidden, "plan", "plan"},
-		{http.StatusBadGateway, "push_failed", "push service did not take"},
-		{http.StatusTooManyRequests, "", "could not send"},
+		{http.StatusBadRequest, "bad_request", "does not send to this browser's push service", false},
+		{http.StatusForbidden, "plan", "plan", false},
+		{http.StatusBadGateway, "push_failed", "push service did not take", true},
+		{http.StatusTooManyRequests, "", "could not send", true},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(c.status)
@@ -77,6 +79,10 @@ func TestARefusedPushSaysWhyInPlainWords(t *testing.T) {
 		}
 		if !strings.Contains(msg, c.want) {
 			t.Errorf("%d: %q does not say %q", c.status, msg, c.want)
+		}
+		var temp interface{ Temporary() bool }
+		if got := errors.As(err, &temp) && temp.Temporary(); got != c.later {
+			t.Errorf("%d: temporary %v", c.status, got)
 		}
 	}
 }
