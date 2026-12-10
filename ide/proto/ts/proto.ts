@@ -717,6 +717,8 @@ export interface SearchHit {
 export interface SearchParams extends CheckoutParams {
   query: string;
   caseSensitive: boolean;
+  regex?: boolean;
+  wholeWord?: boolean;
 }
 
 export interface Session {

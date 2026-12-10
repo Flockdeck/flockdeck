@@ -404,10 +404,17 @@ export class FakeHost {
         return {};
       case "files.search": {
         const hits: string[] = [];
-        const norm = (s: string) => (p.caseSensitive ? s : s.toLowerCase());
+        let source = p.regex ? p.query : p.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (p.wholeWord) source = `\\b(?:${source})\\b`;
+        let re: RegExp;
+        try {
+          re = new RegExp(source, p.caseSensitive ? "" : "i");
+        } catch (e) {
+          throw new HostError("invalid", `the pattern is not valid: ${(e as Error).message}`);
+        }
         for (const [path, f] of this.#project(p.projectId)) {
           f.text.split("\n").forEach((line, i) => {
-            const col = norm(line).indexOf(norm(p.query));
+            const col = line.search(re);
             if (col >= 0 && hits.length < 500) hits.push(JSON.stringify({ path, line: i + 1, col: col + 1, text: line }) + "\n");
           });
         }
