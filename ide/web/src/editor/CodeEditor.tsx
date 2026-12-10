@@ -94,13 +94,19 @@ interface CodeEditorProps {
 const writable = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 
+/** The line ending a text is written with, which the editor keeps. */
+export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
+
+/** Whether text from outside needs a new editor state: one line separator is set per state. */
+export const newEndings = (state: EditorState, text: string) => state.facet(EditorState.lineSeparator) !== eolOf(text);
+
 function create(box: Box): EditorState {
   const p = box.current;
   return EditorState.create({
     doc: p.text,
     extensions: [
       // Keep the file's line endings.
-      EditorState.lineSeparator.of(p.text.includes("\r\n") ? "\r\n" : "\n"),
+      EditorState.lineSeparator.of(eolOf(p.text)),
       lineNumbers(),
       changedField,
       highlightActiveLine(),
@@ -157,9 +163,11 @@ export function CodeEditor(props: CodeEditorProps) {
 
   useEffect(() => {
     const v = view.current!;
-    if (v.state.sliceDoc() !== props.text) {
-      v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
-    }
+    if (v.state.sliceDoc() === props.text) return;
+    // A file whose line endings changed on disk (a checkout with autocrlf, a
+    // tool that rewrote it) would keep the old ones and show stray \r.
+    if (newEndings(v.state, props.text)) return v.setState(create(latest.current));
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
   }, [props.revision]);
 
   useEffect(() => {
