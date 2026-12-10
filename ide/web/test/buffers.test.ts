@@ -1,3 +1,5 @@
+// A file's buffer: opening, editing and saving it, and what it keeps when the
+// file changes on disk or a save fails.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
@@ -8,7 +10,9 @@ import { App } from "../src/app/ctx.ts";
 import { Changed } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { HostError } from "../src/net/transport.ts";
 import { Buffers, conflictEditor, editorBuffer, fileKey, isDirty } from "../src/files/buffers.ts";
+import { fakeDesk } from "./fakedesk.ts";
 
 async function setup() {
   const host = new FakeHost();
@@ -144,4 +148,42 @@ test("a deleted file says what was lost, and closing it leaves no tab waiting", 
   assert.equal(app.state.layout.groups.flatMap((g) => g.tabs).length, 0);
   assert.equal(app.buffers.get(key), undefined);
   app.dispose();
+});
+
+for (const [name, failure] of [
+  ["grew past the limit", new HostError("too_large", "the file is over 5 MB")],
+  ["cannot be read", new HostError("invalid", "permission denied")],
+] as const) {
+  test(`a save of a file that ${name} is not silent`, async () => {
+    const x = await fakeDesk();
+    const ref = x.app.fileRef({ path: "a.txt", checkout: "" });
+    const key = fileKey(ref);
+    await x.app.buffers.open(ref);
+    x.app.buffers.edit(key, "mine\n");
+    const call = x.t.call.bind(x.t);
+    x.t.call = ((method: any, params: any) => {
+      if (method === "files.read") return Promise.reject(failure);
+      if (method === "files.write") return Promise.reject(new HostError("conflict", "the file changed on disk"));
+      return call(method, params);
+    }) as typeof x.t.call;
+    assert.equal(await x.app.buffers.save(key), false);
+    const b = x.app.buffers.get(key)!;
+    assert.equal(b.disk?.why, failure.message);
+    assert.equal(b.text, "mine\n");
+    assert.equal(await x.app.buffers.keepMine(key), false);
+    x.done();
+  });
+}
+
+test("a file that became binary is not shown as deleted", async () => {
+  const x = await fakeDesk();
+  const ref = x.app.fileRef({ path: "a.txt", checkout: "" });
+  const key = fileKey(ref);
+  await x.app.buffers.open(ref);
+  x.app.buffers.edit(key, "mine\n");
+  x.host.touch(x.p.id, "a.txt", "\0\0");
+  await x.app.buffers.changedOnDisk(key);
+  assert.match(x.app.buffers.get(key)!.disk?.why ?? "", /text/);
+  assert.notEqual(x.app.buffers.get(key)!.disk?.version, "");
+  x.done();
 });

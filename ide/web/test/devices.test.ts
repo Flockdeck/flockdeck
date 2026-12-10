@@ -1,4 +1,5 @@
-// Pairing and granting access, as the desk shows them.
+// Pairing and granting access: when Grant can be pressed, what the passkey
+// signs, what a failed passkey says, and how the desk shows it.
 import "./dom.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,9 +8,17 @@ import { Controller } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { Grant } from "../src/devices/Grant.tsx";
+import { grantReady } from "../src/devices/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { granting } from "../src/net/remote/grant.ts";
+import type { Bytes, Secure } from "../src/net/remote/secure.ts";
+import { toBase64url } from "../src/net/remote/text.ts";
+import type { Machine, Vault } from "../src/net/remote/vault.ts";
+import type { Transport } from "../src/net/transport.ts";
 import { button, mount, settled } from "./dom.ts";
+
+const fill = (n: number, v: number): Bytes => new Uint8Array(n).fill(v);
 
 test("a pairing link the browser will not copy says so", async (t) => {
   const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
@@ -26,4 +35,91 @@ test("a pairing link the browser will not copy says so", async (t) => {
   await settled(() => button(view.root, "Make link").click());
   await settled(() => button(view.root, "Copy").click());
   assert.match(view.root.textContent ?? "", /The browser did not allow copying/);
+});
+
+test("the passkey cannot be started until the codes are ticked, and Grant says what is missing", () => {
+  const base = { needsCode: true, hasCode: true, ticked: false, needsPasskey: true, hasProof: false };
+  const both = "Tick the box and use your passkey first";
+  assert.deepEqual(grantReady(base), { passkey: false, grant: false, whyNotGrant: both });
+  assert.deepEqual(grantReady({ ...base, hasProof: true }), { passkey: false, grant: false, whyNotGrant: "Tick the box first" });
+  assert.deepEqual(grantReady({ ...base, ticked: true }), { passkey: true, grant: false, whyNotGrant: "Use your passkey first" });
+  assert.deepEqual(grantReady({ ...base, ticked: true, hasProof: true }), { passkey: true, grant: true, whyNotGrant: undefined });
+  // This computer: the tick alone, and no passkey is mentioned.
+  assert.deepEqual(grantReady({ ...base, needsPasskey: false }), { passkey: false, grant: false, whyNotGrant: "Tick the box first" });
+  assert.deepEqual(grantReady({ ...base, ticked: true, needsPasskey: false }), { passkey: true, grant: true, whyNotGrant: undefined });
+  // A link made from a remote device: no code to compare, only the passkey.
+  assert.deepEqual(grantReady({ ...base, needsCode: false }), { passkey: true, grant: false, whyNotGrant: "Use your passkey first" });
+});
+
+test("a grant is signed over the code that was shown", async () => {
+  let signed: Parameters<Secure["grantMessage"]>[0] | undefined;
+  const secure = {
+    safetyCode: () => ["11111"],
+    fingerprint: () => fill(48, 9),
+    publicKeys: () => ({ mldsa: fill(1, 1), ed25519: fill(1, 1), fingerprint: fill(48, 5) }),
+    grantMessage: (g: Parameters<Secure["grantMessage"]>[0]) => ((signed = g), fill(4, 1)),
+    signGrant: () => fill(2, 2),
+  } as unknown as Secure;
+  const vault = { open: async () => fill(32, 3), sign: () => async () => fill(64, 4).buffer } as unknown as Vault;
+  const machine = { id: toBase64url(fill(48, 7)), host: {}, seed: {}, edPublic: fill(32, 1) } as unknown as Machine;
+  let asked: PublicKeyCredentialRequestOptions | undefined;
+  const g = granting(secure, vault, machine, {
+    get: async (o) => {
+      asked = o!.publicKey;
+      const b = fill(3, 8).buffer;
+      return { response: { authenticatorData: b, clientDataJSON: b, signature: b } } as unknown as Credential;
+    },
+  });
+  const calls: [string, unknown][] = [];
+  const transport = {
+    call: async (method: string, params: unknown) => {
+      calls.push([method, params]);
+      return method === "devices.keys"
+        ? { mldsa: toBase64url(fill(8, 1)), ed25519: toBase64url(fill(32, 2)) }
+        : { nonce: toBase64url(fill(32, 6)), passkeyId: toBase64url(fill(4, 4)) };
+    },
+  } as unknown as Transport;
+
+  const target = await g.target(transport, "d1");
+  assert.deepEqual(target.code, ["11111"]);
+  const proof = await g.prove(transport, "devices.setRole", "owner", target);
+  assert.deepEqual(calls[1], ["devices.grantChallenge", { method: "devices.setRole", id: "d1", role: "owner" }]);
+  assert.deepEqual(signed!.target, fill(48, 9));
+  assert.deepEqual(signed!.host, fill(48, 7));
+  assert.deepEqual(signed!.device, fill(48, 5));
+  assert.equal(asked!.userVerification, "required");
+  assert.equal((asked!.challenge as ArrayBuffer).byteLength, 48);
+  assert.equal(proof.mldsaSignature, toBase64url(fill(2, 2)));
+});
+
+test("a passkey that does not confirm says so plainly, not in the browser's words", async () => {
+  const secure = {
+    publicKeys: () => ({ mldsa: fill(1, 1), ed25519: fill(1, 1), fingerprint: fill(48, 5) }),
+    grantMessage: () => fill(4, 1),
+  } as unknown as Secure;
+  const vault = { open: async () => fill(32, 3) } as unknown as Vault;
+  const machine = { id: toBase64url(fill(48, 7)), host: {}, seed: {}, edPublic: fill(32, 1) } as unknown as Machine;
+  const transport = {
+    call: async () => ({ nonce: toBase64url(fill(32, 6)), passkeyId: toBase64url(fill(4, 4)) }),
+  } as unknown as Transport;
+  const raw = "The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/#sctn-privacy-considerations-client.";
+  const failing = (e: unknown) => granting(secure, vault, machine, { get: async () => Promise.reject(e) });
+
+  for (const e of [new DOMException(raw, "NotAllowedError"), new DOMException("x", "AbortError")]) {
+    await assert.rejects(failing(e).prove(transport, "devices.startPairing"), (err: Error) => {
+      assert.doesNotMatch(err.message, /w3\.org|operation either/);
+      assert.match(err.message, /not confirmed/);
+      assert.match(err.message, /Nothing changed/);
+      assert.match(err.message, /try again/i);
+      return true;
+    });
+  }
+  await assert.rejects(failing(new DOMException("weird", "InvalidStateError")).prove(transport, "devices.startPairing"), (err: Error) => {
+    assert.doesNotMatch(err.message, /weird/);
+    assert.match(err.message, /Nothing changed/);
+    assert.match(err.message, /pair this device again/);
+    return true;
+  });
+  const none = granting(secure, vault, machine, { get: async () => null });
+  await assert.rejects(none.prove(transport, "devices.startPairing"), /not confirmed/);
 });

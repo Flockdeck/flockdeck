@@ -1,11 +1,14 @@
+// Git in the window: staging, unstaging and reverting a change, the commit
+// being written, pushing and pulling, and the diff tabs that follow them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Controller } from "../src/app/controller.ts";
-import { canUnstage } from "../src/changes/diff.ts";
-
-const settle = (ms = 20) => new Promise<void>((r) => setTimeout(r, ms));
+import { find, tabId } from "../src/app/layout.ts";
+import { canUnstage, revertText } from "../src/changes/diff.ts";
+import { fileKey } from "../src/files/buffers.ts";
+import { confirmDialog, fakeDesk, settle } from "./fakedesk.ts";
 
 test("Unstage is offered for a staged change that Revert would discard", () => {
   const change = (index: string, worktree: string, conflict = false) => ({ path: "a", index, worktree, conflict });
@@ -35,4 +38,72 @@ test("unstaging asks the host for the change's paths and reads the status again"
   assert.equal(app.state.gitError, undefined);
   app.dispose();
   t.close();
+});
+
+test("a push the host will not send unasked asks, then confirms", async () => {
+  const x = await fakeDesk();
+  x.host.ahead = 1;
+  x.host.pushRisk = "push.default would send more than the current branch";
+  assert.equal(await x.app.git("push"), false);
+  assert.equal(x.host.ahead, 1);
+  const d = confirmDialog(x.app);
+  assert.match(d.text, /push\.default/);
+  await d.run();
+  assert.equal(x.host.ahead, 0);
+  x.done();
+});
+
+test("pull, then push stops when the pull fails and says why", async () => {
+  const x = await fakeDesk();
+  x.host.pullError = "fatal: Not possible to fast-forward";
+  await x.app.pullThenPush();
+  assert.equal(x.called("vcs.push"), 0);
+  assert.match(x.app.state.gitError ?? "", /fast-forward/);
+  x.done();
+});
+
+test("the commit being written does not follow to another checkout or project", async () => {
+  const x = await fakeDesk();
+  const other = x.host.addProject("ferry", "/f", {});
+  await x.app.reload();
+  const write = () => x.app.store.set({ commitMessage: "m", unchecked: new Set(["a.txt"]) });
+  const clean = () => assert.deepEqual([x.app.state.commitMessage, x.app.state.unchecked.size], ["", 0]);
+  write();
+  x.app.setCheckout("/o-tree");
+  clean();
+  write();
+  x.app.switchProject(other.id);
+  clean();
+  x.done();
+});
+
+test("diff tabs close once their change is committed, compare tabs once chosen", async () => {
+  const x = await fakeDesk();
+  x.host.changes.set(x.p.id, [{ path: "a.txt", index: ".", worktree: "M", conflict: false }]);
+  await x.app.refreshStatus();
+  const diff = { kind: "diff", path: "a.txt", checkout: "" } as const;
+  const compare = { kind: "compare", path: "a.txt", checkout: "" } as const;
+  x.app.open(diff);
+  x.host.changes.set(x.p.id, []);
+  await x.app.refreshStatus();
+  assert.equal(find(x.app.state.layout, tabId(diff)), undefined);
+
+  const ref = x.app.fileRef(compare);
+  await x.app.buffers.open(ref);
+  x.app.buffers.edit(fileKey(ref), "mine\n");
+  x.host.touch(x.p.id, "a.txt", "theirs\n");
+  await x.app.buffers.changedOnDisk(fileKey(ref));
+  x.app.open(compare);
+  assert.ok(find(x.app.state.layout, tabId(compare)));
+  await x.app.buffers.keepMine(fileKey(ref));
+  assert.equal(find(x.app.state.layout, tabId(compare)), undefined);
+  x.done();
+});
+
+test("reverting says what is lost, and keeps what is not committed", () => {
+  const added = revertText({ path: "n", index: "A", worktree: ".", conflict: false });
+  assert.equal(added.action, "Unstage");
+  assert.match(added.text, /stays on disk/);
+  assert.match(revertText({ path: "n", index: "R", worktree: ".", from: "o", conflict: false }).text, /o is restored/);
+  assert.equal(revertText({ path: "n", index: "?", worktree: "?", conflict: false }).action, "Delete");
 });
