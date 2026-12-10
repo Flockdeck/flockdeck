@@ -36,6 +36,27 @@ export function treeRows(list: LSPDocumentSymbol[], collapsed: ReadonlySet<strin
   return out;
 }
 
+/** The most of a filtered row's holders shown, in characters. */
+export const maxHolderText = 200;
+
+/**
+ * What holds a filtered row, as "Outer.Inner", innermost kept. A server can
+ * nest symbols thousands deep, and every row naming all of them would be
+ * more text than the page can hold, so the outer ones give way to "...".
+ */
+export function holderText(holders: string[]): string {
+  const all = holders.join(".");
+  if (all.length <= maxHolderText) return all;
+  // Innermost first, while there is room for them and the "...".
+  let text = "";
+  for (let i = holders.length - 1; i >= 0; i--) {
+    const next = text ? `${holders[i]}.${text}` : holders[i]!;
+    if (next.length > maxHolderText - 3) break;
+    text = next;
+  }
+  return `...${text || holders.at(-1)!.slice(-(maxHolderText - 3))}`;
+}
+
 /** The symbols whose names hold query, ignoring case, in order and flat. */
 export function filterRows(list: LSPDocumentSymbol[], query: string): SymbolRow[] {
   const q = query.trim().toLowerCase();

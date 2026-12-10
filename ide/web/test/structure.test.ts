@@ -10,7 +10,7 @@ import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { StructureTool } from "../src/structure/Structure.tsx";
-import { caretRow, filterRows, symbolsAt, treeRows } from "../src/structure/model.ts";
+import { caretRow, filterRows, holderText, maxHolderText, symbolsAt, treeRows } from "../src/structure/model.ts";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -126,4 +126,18 @@ test("the structure says why it has nothing to show", { timeout: 20000 }, async 
   assert.match(text(), /No language server reads this file/);
   await settled(() => app.openFile("b.go"));
   await until(() => text().includes("reports no symbols"));
+});
+
+test("a filtered row names what holds it in a bounded line, innermost kept", () => {
+  // A server may nest symbols thousands deep: naming every holder on every
+  // row would be hundreds of megabytes of text.
+  const name = (i: number) => `n${i}`.padEnd(150, "a");
+  let deep: LSPDocumentSymbol = { name: name(1999), kind: "field", range: span(0, 0, 0, 1), selection: span(0, 0, 0, 1) };
+  for (let i = 1998; i >= 0; i--) deep = { name: name(i), kind: "struct", range: span(0, 0, 0, 1), selection: span(0, 0, 0, 1), children: [deep] };
+  const rows = filterRows([deep], "a");
+  assert.equal(rows.length, 2000);
+  for (const r of rows) assert.ok(holderText(r.holders).length <= maxHolderText, `${holderText(r.holders).length} characters`);
+  assert.ok(holderText(rows.at(-1)!.holders).endsWith(name(1998)));
+  assert.equal(holderText(["Server", "Start"]), "Server.Start");
+  assert.equal(holderText([]), "");
 });

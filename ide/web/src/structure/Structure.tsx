@@ -10,7 +10,7 @@ import { arrowFocus } from "../app/arrows.ts";
 import { fileKey, type FileRef } from "../files/buffers.ts";
 import { treeKey } from "../files/ops.ts";
 import { hasServer } from "../editor/lsp/model.ts";
-import { caretRow, filterRows, symbolsAt, treeRows, type SymbolRow } from "./model.ts";
+import { caretRow, filterRows, holderText, symbolsAt, treeRows, type SymbolRow } from "./model.ts";
 
 // How long typing pauses before the structure is read again.
 const typingPause = 600;
@@ -129,7 +129,7 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
               <span class="tree-name ellipsis">{r.symbol.name}</span>
               <span class="muted ellipsis">
                 {" "}
-                {[filter.trim() && r.holders.join("."), r.symbol.detail || r.symbol.kind].filter(Boolean).join(" · ")}
+                {[filter.trim() && holderText(r.holders), r.symbol.detail || r.symbol.kind].filter(Boolean).join(" · ")}
               </span>
             </TreeRow>
           );
