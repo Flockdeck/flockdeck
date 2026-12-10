@@ -198,7 +198,10 @@ missing. It still runs; Go files get no language server.
    (a new branch in its own folder) is selected first and needs a branch name;
    Start session stays grey and says "Name the branch" until you type one. To
    work in the project folder itself, pick the button named after the project
-   and "(shared)", then Start session. The form shows the exact `claude` command it
+   and "(shared)", then Start session. Model, Permission mode and Effort are
+   passed to Claude as they are; leave them on Claude's own default and "Your
+   setting" to use your Claude settings. Effort needs Claude Code 2.1.341 or
+   later. The form shows the exact `claude` command it
    will run. The session opens in a tab with Claude's terminal, and its state
    ("working", "waiting", "finished") shows on the tab.
 
@@ -235,7 +238,8 @@ missing. It still runs; Go files get no language server.
 
 7. Usage. Click Usage at the top right. It lists each session's context,
    cost, CPU and memory, and has one switch, "Read limits from the status line". Limits show for Pro and Max sign-ins, cost only with
-   an API key, and only for sessions started after you turn it on.
+   an API key, and only for sessions started after you turn it on. With it on,
+   the session header also shows the model each session runs on now.
 
 8. Settings. Settings is the upper of the two icons at the bottom left; the
    lower one is the terminal. Sections: Appearance, keys,
