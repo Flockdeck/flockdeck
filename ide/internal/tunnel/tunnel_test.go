@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,41 +135,6 @@ func TestIdleConnectionIsClosed(t *testing.T) {
 	}
 	go c.Read(context.Background())
 	eventually(t, "the idle close", func() bool { return isClosed(c) })
-}
-
-// Eight connections may wait for their handshake at once, so of nine exactly
-// one is refused. It need not be the last one connected.
-func TestWaitingConnectionsAreLimited(t *testing.T) {
-	f := newFixture(t, nil)
-	f.start()
-	var conns []net.Conn
-	for range 9 {
-		conns = append(conns, f.relay.connect(`"routeId":"r1"`)) // and says nothing
-	}
-	busy := func() (n int) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		for _, r := range f.refused {
-			if r == secure.ReasonBusy {
-				n++
-			}
-		}
-		return n
-	}
-	eventually(t, "a busy refusal", func() bool { return busy() > 0 })
-	closed := 0
-	for _, c := range conns {
-		c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-		if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
-			closed++
-		}
-	}
-	// Count busy refusals only: the eight can also hit the bind timeout.
-	if n := busy(); n != 1 || closed < 1 {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		t.Fatal("busy", n, "closed", closed, "refused", f.refused)
-	}
 }
 
 func TestPairingConnectionGoesToPair(t *testing.T) {

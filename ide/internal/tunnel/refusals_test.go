@@ -87,11 +87,24 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 		}
 	})
 
-	t.Run("plain http to another host", func(t *testing.T) {
-		r := &Remote{set: settings{Relay: "http://relay.example", Credential: cred}}
-		_, err := r.Details(ctx)
-		if err == nil || errors.Is(err, account.ErrNotRegistered) || strings.Contains(err.Error(), cred) {
-			t.Fatal(err)
+	// TestAPIBaseRefusals has every refused URL; this is that the account
+	// calls ask apiBase before sending anything.
+	t.Run("a relay URL that remote enable refuses", func(t *testing.T) {
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+		defer srv.Close()
+		for _, relay := range []string{"http://relay.example", srv.URL + "/elsewhere?x=1"} {
+			r := &Remote{set: settings{Enabled: true, Relay: relay, Credential: cred}}
+			_, err := r.Details(ctx)
+			if err == nil || errors.Is(err, account.ErrNotRegistered) || strings.Contains(err.Error(), cred) {
+				t.Errorf("%s: details: %v", relay, err)
+			}
+			if _, err := r.Account(ctx); err == nil || strings.Contains(err.Error(), cred) {
+				t.Errorf("%s: account: %v", relay, err)
+			}
+		}
+		if hits.Load() != 0 {
+			t.Errorf("the relay was asked %d times", hits.Load())
 		}
 	})
 

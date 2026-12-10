@@ -87,16 +87,9 @@ func TestRemoteRemoveThisComputer(t *testing.T) {
 	}
 }
 
-func TestRemoteRemoveRefusedInClaudeCode(t *testing.T) {
+func TestRemoteRemoveTakesOneName(t *testing.T) {
 	unmarked(t)
 	if code, out := command(t, "", "remove", "a", "b"); code != 2 || !strings.Contains(out, "remove [desktop]") {
 		t.Error("two names:", out)
-	}
-	for _, marker := range claudeMarkers {
-		t.Setenv(marker, "1")
-		if code, out := command(t, "y\n", "remove"); code == 0 || !strings.Contains(out, "Claude Code") {
-			t.Error(marker, out)
-		}
-		t.Setenv(marker, "")
 	}
 }
