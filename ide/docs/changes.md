@@ -6,6 +6,15 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+- Settings > Remote and account > Delete account, and `flockdeck remote
+  delete-account`, delete the relay account with every computer on it once
+  "delete" is typed. Remote access turns off on each, and paired devices are
+  kept. While a subscription runs, both say to cancel it from Billing first,
+  because deleting the account does not cancel it. The host answers
+  `remote.deleteAccount` for Owners.
+
 ## v1.0.5 (10 December 2026)
 
 v1.0.4 was tagged without the security fixes below and never released. This is that release with them.
@@ -93,12 +102,6 @@ Desktops on the account:
   access off. Paired devices are kept. It cannot be run inside Claude Code.
 - The host answers `remote.desktops`, `remote.removeDesktop` and
   `remote.joinCode` for Owners.
-- Settings > Remote and account > Delete account, and `flockdeck remote
-  delete-account`, delete the relay account with every computer on it once
-  "delete" is typed. Remote access turns off on each, and paired devices are
-  kept. While a subscription runs, both say to cancel it from Billing first,
-  because deleting the account does not cancel it. The host answers
-  `remote.deleteAccount` for Owners.
 - Settings > Remote and account lists the desktops on the account, each with a
   Remove button that asks first. Create code makes a join code here and shows
   the command to run on the other computer.
