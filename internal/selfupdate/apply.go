@@ -100,9 +100,8 @@ func replace(src, target string) (undo func() error, err error) {
 	}
 	if err := rename(next, target); err != nil {
 		// Put back what was there. Leaving no program at all under the name
-		// the user starts is far worse than failing to update — and when
-		// even that fails, where the program went is the one thing they
-		// need to be told.
+		// the user starts is far worse than failing to update. When even that
+		// fails, where the program went is the one thing they need to be told.
 		if rerr := rename(old, target); rerr != nil {
 			return nil, fmt.Errorf("put the new version in place: %w; the previous version could not be put back either and is now %s. Rename it to %s to run flockdeck again", err, old, target)
 		}
@@ -119,17 +118,16 @@ func replace(src, target string) (undo func() error, err error) {
 }
 
 // Sweep removes the files previous Applies moved aside, the Companion's as
-// well as the program's. It is
-// called at startup, by which time nothing holds the old program open — or,
-// for one an instance still running is using, fails to and leaves it for next
-// time.
+// well as the program's. It is called at startup, by which time nothing holds
+// the old program open. A file an instance still running is using fails to go,
+// and is left for next time.
 func Sweep(exePath string) {
 	if exePath == "" {
 		return
 	}
 	// Apply moves aside the file a link leads to, not the link, so that is
-	// where its .old is. Started through a link -- which macOS reports as the
-	// link -- this looked beside the link, and the old program stayed on disk.
+	// where its .old is. Started through a link (which macOS reports as the
+	// link), this looked beside the link, and the old program stayed on disk.
 	if p, err := filepath.EvalSymlinks(exePath); err == nil {
 		exePath = p
 	}

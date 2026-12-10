@@ -38,7 +38,7 @@ func modTime(t *testing.T, path string) time.Time {
 // sharing either side asked for, so every read the other instance makes of a
 // layout stops this one saving it. Those holds are usually gone by the first
 // retry, but the tail is long, and past the end of the retries the save is not
-// slow — it is lost, and with it the tabs it was carrying.
+// slow: it is lost, and with it the tabs it was carrying.
 func TestASaveWaitsOutAHoldOnTheFileItReplaces(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("only Windows lets an open file stand in the way of the rename that replaces it")

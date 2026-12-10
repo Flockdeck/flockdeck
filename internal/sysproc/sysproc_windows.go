@@ -7,9 +7,9 @@ import (
 	"syscall"
 )
 
-// createNoWindow is CREATE_NO_WINDOW. The child still gets a console -- a
-// program that writes to one keeps working, and anything it starts in turn
-// shares it rather than being given yet another -- but nobody is shown it.
+// createNoWindow is CREATE_NO_WINDOW. The child still gets a console, but
+// nobody is shown it. A program that writes to one keeps working, and anything
+// it starts in turn shares it rather than being given yet another.
 const createNoWindow = 0x08000000
 
 // NoWindow marks cmd to start without a console window. The caller captures or

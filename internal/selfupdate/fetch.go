@@ -29,9 +29,9 @@ var client = &http.Client{Timeout: requestLimit}
 // given.
 const requestLimit = time.Hour
 
-// stallTimeout is how long a request may go with nothing arriving -- no
-// answer, or no more of its body -- before it is given up on. A variable so a
-// test need not wait it out.
+// stallTimeout is how long a request may go with nothing arriving (no answer,
+// or no more of its body) before it is given up on. A variable so a test need
+// not wait it out.
 var stallTimeout = time.Minute
 
 // stallTimer is what get does with the wait for something to arrive: restart

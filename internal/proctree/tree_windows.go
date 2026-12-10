@@ -16,13 +16,13 @@ import (
 // groups to signal, and killing the one process left everything it had
 // started: a program started with no console of its own ran on after the pane
 // was gone, and one attached to the pane's console only began to end when the
-// console did, after Close had returned -- which for an agent started from a
-// .cmd shim is the agent itself, holding its worktree's folder open while the
-// folder was being removed.
+// console did, after Close had returned. For an agent started from a .cmd
+// shim, that program is the agent itself, holding its worktree's folder open
+// while the folder was being removed.
 //
-// Only console programs are ended. A program with windows of its own -- the
+// Only console programs are ended. A program with windows of its own (the
 // browser an agent opened for a login when none was running yet, an editor
-// started with `code .`, an Explorer window -- is the user's once it is on
+// started with `code .`, an Explorer window) is the user's once it is on
 // screen, and closing a terminal does not close it. Nor are the console
 // programs such a program starts, since they are its and not the pane's: the
 // terminal in an editor started with `code .`, the language servers and git it
@@ -30,15 +30,15 @@ import (
 // before it lets the job go: Flockdeck exiting in the ordinary way must not
 // close somebody's browser either.
 //
-// The job is created with that limit set, though, and it stays set until
-// End clears it. Flockdeck does not always get to run End: a crash, a
-// `taskkill /F`, a wedged shutdown that forceQuit gives up on, a power cut,
+// The job is created with that limit set, though, and it stays set until End
+// clears it. Flockdeck does not always get to run End: a crash,
+// a `taskkill /F`, a wedged shutdown that forceQuit gives up on, a power cut,
 // all end the process without a line of Go running first, the same way they
-// would if the job had never been made. Windows itself closes every handle a
-// dying process still holds, the job's included, and with the limit still set
-// that alone is enough to take the whole job with it -- so a pane's process,
-// and anything it started, cannot outlive Flockdeck by more than the moment it
-// takes the operating system to notice Flockdeck is gone.
+// would if the job had never been made. Windows itself closes every handle a dying process
+// still holds, the job's included, and with the limit still set that alone is
+// enough to take the whole job with it. So a pane's process, and anything it
+// started, cannot outlive Flockdeck by more than the moment it takes the
+// operating system to notice Flockdeck is gone.
 //
 // That still leaves the case the job was never made to begin with:
 // AssignProcessToJobObject can be refused by security software that has
@@ -343,16 +343,16 @@ func (t *Tree) End(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
 	// is over.
 	var ending []syscall.Handle
 	if job == 0 {
-		// containTree could not put the pane's process in a job at all --
-		// AssignProcessToJobObject can be refused by security software that
+		// containTree could not put the pane's process in a job at all
+		// (AssignProcessToJobObject can be refused by security software that
 		// has already put its own children in one, or simply not exist on an
-		// old enough Windows -- so nothing here links the pane to what it
-		// started. This is the failure the job object was brought in to fix
-		// in the first place: killing the one process left everything under
-		// it running, which on Windows meant a worktree's folder stayed open
-		// long after the pane working in it had been closed. Rather than
-		// fall back to that, the machine's whole process table stands in for
-		// the job that could not be made; see killDescendants.
+		// old enough Windows), so nothing here links the pane to what it
+		// started. This is the failure the job object was brought in to fix in
+		// the first place: killing the one process left everything under it
+		// running, which on Windows meant a worktree's folder stayed open long
+		// after the pane working in it had been closed. Rather than fall back
+		// to that, the machine's whole process table stands in for the job
+		// that could not be made; see killDescendants.
 		// Only for the process this Tree was made for, and only while it
 		// has not been reaped: once it has, its id may be another process's,
 		// whose children would be ended instead. A nil reaped is unknown, and
@@ -418,13 +418,13 @@ func (t *Tree) End(p *os.Process, reaped <-chan struct{}, grace time.Duration) {
 		_ = syscall.CloseHandle(h)
 	}
 	if job != 0 {
-		// This is the ordinary path -- End is running, which is what
+		// This is the ordinary path: End is running, which is what
 		// JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE is there for the absence of.
 		// Cleared first, closing the job below takes only what the walk above
 		// left running that was never meant to be spared: a windowed program
 		// is deliberately left out of "ending", and closing the job with the
-		// limit still on would end it anyway, the moment its last handle --
-		// this one -- goes.
+		// limit still on would end it anyway, the moment its last handle (this
+		// one) goes.
 		setKillOnClose(job, false)
 		_ = syscall.CloseHandle(job)
 	}
@@ -442,15 +442,15 @@ func openLimited(pid uint32) (syscall.Handle, bool) {
 }
 
 // killDescendants finds every process the machine's whole process table shows
-// descended from root, starts ending each one that is not left for the user
-// to close by hand -- a program with windows of its own, or anything started
-// under one, by the same rule End applies to a job's own members -- and
-// returns their handles, still open, for the caller to wait on. root itself
-// is not included; the caller ends that one its own way.
+// descended from root, starts ending each one that is not left for the user to
+// close by hand, and returns their handles, still open, for the caller to wait
+// on. What is left for the user is a program with windows of its own, or
+// anything started under one, by the same rule End applies to a job's own
+// members. root itself is not included; the caller ends that one its own way.
 //
-// It is where End falls back to when the pane's process could not be put
-// in a job to track its children by. The process table is all there is left to walk, the way Usage already
-// walks it for CPU and memory.
+// It is where End falls back to when the pane's process could not be put in a
+// job to track its children by. The process table is all there is left to
+// walk, the way Usage already walks it for CPU and memory.
 //
 // A process claiming root, or one already found under it, as its parent but
 // created before it was is not really descended from it: the id it claims has

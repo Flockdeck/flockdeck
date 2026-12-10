@@ -69,12 +69,12 @@ func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 	// it.
 	//
 	// Each download has a work directory of its own. Two can be under way at
-	// once -- `flockdeck update` run while the application's own check is
-	// downloading -- and with one fixed name each began by clearing it: the
+	// once (`flockdeck update` run while the application's own check is
+	// downloading), and with one fixed name each began by clearing it: the
 	// other's half-written archive went, and that one then failed to unpack
-	// it, or on Windows the clearing itself failed on the file held open.
-	// What an interrupted attempt left is cleared once nothing can still be
-	// writing it.
+	// it, or on Windows the clearing itself failed on the file held open. What
+	// an interrupted attempt left is cleared once nothing can still be writing
+	// it.
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -138,7 +138,7 @@ func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 
 // rename is how the updater renames what it stages and what it puts in place:
 // through store.RenameWithRetry, which on Windows waits out a moment's hold on
-// the file -- most often a virus scanner opening a program just written. A
+// the file (most often a virus scanner opening a program just written). A
 // variable so a test can have a rename fail, or be held.
 var rename = store.RenameWithRetry
 
@@ -147,11 +147,11 @@ var rename = store.RenameWithRetry
 //
 // What is staged is moved aside rather than removed first, and put back if the
 // new download cannot be put in its place. Removing it first meant a rename
-// that then failed -- on Windows, a virus scanner still holding the new
-// program it had just been shown -- left nothing staged while the top bar
-// went on offering the update, and the restart it asked for found nothing to
-// apply. The renames are retried for as long as store.RenameWithRetry waits
-// out such a hold, which is gone in moments.
+// that then failed (on Windows, a virus scanner still holding the new program
+// it had just been shown) left nothing staged while the top bar went on
+// offering the update, and the restart it asked for found nothing to apply.
+// The renames are retried for as long as store.RenameWithRetry waits out such
+// a hold, which is gone in moments.
 //
 // The previous download goes into a directory of its own, made now, so that
 // sweepWork, which clears those by age, never takes one that is still to be
@@ -186,9 +186,9 @@ func swapStaging(dir, work, staging string) error {
 // taken for one an interrupted attempt left behind. The archive is created
 // once the answer arrives, and its download is given up on requestLimit after
 // it was asked for; the unpacking that follows writes into the directory again
-// within seconds. So nothing older than requestLimit and a minute more is still
-// being written, and sweepWork, which clears what is older, never takes the
-// work of a download under way -- another process's included.
+// within seconds. So nothing older than requestLimit and a minute more is
+// still being written, and sweepWork, which clears what is older, never takes
+// the work of a download under way, including another process's.
 const abandonedWork = requestLimit + time.Minute
 
 // sweepWork clears the work directories interrupted downloads left in dir: the
@@ -291,8 +291,8 @@ func sumIn(body []byte, name string) (string, error) {
 // that does not say.
 //
 // Nothing past size is read. The hash can only be checked once the body has
-// ended, so a body that never ended -- from a CDN serving something other than
-// the release -- was written to disk for as long as requestLimit allowed, on
+// ended, so a body that never ended (from a CDN serving something other than
+// the release) was written to disk for as long as requestLimit allowed, on
 // every check. The size is signed in the site's manifest, so one byte more is
 // already enough to know the download is not the release.
 func download(ctx context.Context, url, dest, want string, size int64) error {
