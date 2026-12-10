@@ -173,3 +173,29 @@ test("a group that holds others' tabs at medium width says how many groups it me
   await settled(() => app.store.set({ width: "narrow" }));
   assert.deepEqual(notes(), []);
 });
+
+test("a tab of a merged group has the tab menu, and Close others closes the rest of what is drawn", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
+  app.store.set({
+    layout: { groups: [one({ kind: "settings" }), one({ kind: "log" }), one({ kind: "signinHelp" })], focused: 0, ratios: [1, 1, 1] },
+    width: "medium",
+  });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const merged = view.root.querySelectorAll("section.group")[1]!;
+  const log = [...merged.querySelectorAll(".tab-wrap")].find((w) => w.textContent!.includes("Host log"))!;
+  await settled(() => log.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const item = (label: string) => [...view.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith(label));
+  assert.ok(item("Close others"), "the menu opened");
+  assert.equal(item("Close others")!.disabled, false);
+  await settled(() => item("Close others")!.click());
+  // The other merged tab is closed; the group beside it is not part of the strip.
+  const kinds = app.state.layout.groups.flatMap((g) => g.tabs.map((x) => x.kind));
+  assert.deepEqual(kinds.sort(), ["log", "settings"]);
+});
