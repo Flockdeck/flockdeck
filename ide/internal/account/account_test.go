@@ -133,7 +133,7 @@ type desktops struct {
 	cascade []string
 	calls   []string
 	joinErr error
-	left    chan struct{} // closed by Unregister and DeleteAccount, when set
+	left    chan struct{} // closed by Unregister, when set
 	info    Info
 	delErr  error
 }
@@ -154,9 +154,6 @@ func (d *desktops) Unregister(context.Context) error {
 func (d *desktops) Details(context.Context) (Info, error) { return d.info, nil }
 func (d *desktops) DeleteAccount(context.Context) (int, error) {
 	d.calls = append(d.calls, "delete account")
-	if d.left != nil {
-		close(d.left)
-	}
 	return len(d.list), d.delErr
 }
 func (d *desktops) JoinCode(context.Context) (string, time.Time, error) {
@@ -306,13 +303,17 @@ func TestDeletingTheAccount(t *testing.T) {
 	}
 	d.info.Subscribed = false
 	n, err := s.DeleteAccount(context.Background(), " delete\n", true)
-	if err != nil || n != 2 || strings.Join(d.calls, ",") != "disconnect,delete account" || strings.Join(*recorded, ",") != "delete account:" {
+	if err != nil || n != 2 || strings.Join(d.calls, ",") != "delete account,disconnect" || strings.Join(*recorded, ",") != "delete account:" {
 		t.Fatal(n, err, d.calls, *recorded)
 	}
 	// The relay can still refuse, if a subscription started since it was asked.
-	d.calls, d.delErr = nil, ErrSubscribed
+	// Then the devices keep their connections and the audit log has no delete.
+	d.calls, d.delErr, *recorded = nil, ErrSubscribed, nil
 	if _, err := s.DeleteAccount(context.Background(), "delete", true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
 		t.Fatal(err)
+	}
+	if strings.Join(d.calls, ",") != "delete account" || *recorded != nil {
+		t.Fatal("a refused delete disconnected or was recorded:", d.calls, *recorded)
 	}
 }
 

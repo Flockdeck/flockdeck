@@ -37,9 +37,17 @@ func (s *Service) DeleteAccount(ctx context.Context, confirm string, local bool)
 	if _, err := s.Deletable(ctx); err != nil {
 		return 0, err
 	}
+	// The relay first: until it has deleted the account, nothing is recorded
+	// and no device loses its connection, so a refusal leaves all as it was.
+	n, err := s.o.Tunnel.DeleteAccount(ctx)
+	if err != nil {
+		return 0, failed(err)
+	}
 	s.o.Record(ctx, "delete account", "")
-	n, err := s.deleteAccount(ctx)
-	return n, failed(err)
+	if s.o.Disconnect != nil {
+		s.o.Disconnect(ctx)
+	}
+	return n, nil
 }
 
 // Deletable is what deleting the account would remove, and ErrSubscribed's
@@ -51,13 +59,4 @@ func (s *Service) Deletable(ctx context.Context) (Info, error) {
 		err = ErrSubscribed
 	}
 	return info, failed(err)
-}
-
-// deleteAccount disconnects the devices first, while the relay can still be
-// told to drop their routes, then deletes the account.
-func (s *Service) deleteAccount(ctx context.Context) (int, error) {
-	if s.o.Disconnect != nil {
-		s.o.Disconnect(ctx)
-	}
-	return s.o.Tunnel.DeleteAccount(ctx)
 }
