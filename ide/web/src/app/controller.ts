@@ -382,7 +382,8 @@ export class Controller {
 
   #enter(id: string | undefined): void {
     const layout = id ? parseLayout(this.#storage.getItem(layoutKey(id))) : emptyLayout();
-    this.store.set({ projectId: id, checkout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
+    // The checkout Review shows is a folder of the project that was open.
+    this.store.set({ projectId: id, checkout: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.#storage.setItem("flockdeck.project", id);
     void this.#watchProject();
   }

@@ -208,3 +208,18 @@ test("next waiting passes over a session of a closed project", async () => {
   assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: here.id })), "the reachable waiting session was not opened");
   app.dispose();
 });
+
+test("the checkout Review shows is the open project's", async () => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("shed", "/work/shed");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.switchProject(a.id);
+  app.showReview("/work/orchard-wt");
+  assert.equal(app.state.reviewCheckout, "/work/orchard-wt");
+  // Kept, Review asked the next project for the checks of a folder of this one.
+  app.switchProject(b.id);
+  assert.equal(app.state.reviewCheckout, "");
+  app.dispose();
+});
