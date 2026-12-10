@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -42,9 +43,24 @@ func Blame(ctx context.Context, dir, path string) (proto.BlameResult, error) {
 	if tracked == "" {
 		return res, nil
 	}
+	// git reads the whole file and each version of it; the size also refuses a
+	// path that leaves the checkout through a link.
+	if size, err := files.Size(dir, path); err != nil {
+		return res, err
+	} else if size >= proto.MaxFileSize {
+		return res, coded(proto.CodeTooLarge, "this file is too large to annotate")
+	}
+	// Reading the file on disk runs the clean filter the repository's own
+	// configuration names, as a status does.
+	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
+		return res, gitFailed(err)
+	}
 	ctx, cancel := context.WithTimeout(ctx, blameTimeout)
 	defer cancel()
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxBlameRead, "--no-optional-locks", "blame", "--porcelain", "--", path) // blame reads a name, not a pathspec
+	// No textconv driver runs, and no ignore-revs file is read: git quotes a
+	// line of it that is not a commit in its error.
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxBlameRead, "--no-optional-locks",
+		"blame", "--porcelain", "--no-textconv", "--no-ignore-revs-file", "--", path) // blame reads a name, not a pathspec
 	switch {
 	case errors.Is(err, gitx.ErrTooLarge):
 		return res, coded(proto.CodeTooLarge, "this file is too large to annotate")
