@@ -16,7 +16,9 @@ export type Tab =
   | { kind: "log" }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string }
-  | { kind: "conflict"; path: string; checkout: string };
+  | { kind: "conflict"; path: string; checkout: string }
+  /** The search it was opened with, if any. */
+  | { kind: "replace"; query?: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean };
 
 export interface Group {
   tabs: Tab[];

@@ -19,6 +19,12 @@ New:
   names each file and line. Drafts are kept on the host until they are sent,
   so the desk and the phone show the same ones. A comment whose lines have
   changed since is listed as outdated.
+- Replace in files. Open it from Search: "Replace in files" in the actions,
+  or "Replace..." beside a "Text in files" search, which carries the search
+  over. Preview lists every match and what it becomes; untick the ones to
+  keep, then Replace. With Regex on, $1 is the first group. A file that
+  changed since the preview is left as it was and listed, and so is a file
+  open in the editor with unsaved edits.
 
 Window, host and remote access:
 

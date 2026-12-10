@@ -367,6 +367,40 @@ export class FakeHost {
             this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
           }),
         };
+      // Plain text only, matched as typed; the host's own tests cover the rest.
+      case "files.replacePreview":
+        return {
+          files: [...this.#project(p.projectId)]
+            .filter(([path, f]) => !path.endsWith("/") && f.text.includes(p.query))
+            .map(([path, f]) => ({
+              path,
+              version: String(f.version),
+              matches: f.text.split("\n").flatMap((line, n) =>
+                line.split(p.query).slice(1).map((_, i, rest) => {
+                  const before = line.split(p.query).slice(0, i + 1).join(p.query);
+                  return { line: n + 1, col: before.length + 1, before, text: p.query, after: rest.slice(i).join(p.query), with: p.replacement };
+                }),
+              ),
+            })),
+          truncated: false,
+        };
+      case "files.replace": {
+        const files = this.#project(p.projectId);
+        const replaced: { path: string; count: number }[] = [];
+        const refused: { path: string; reason: string }[] = [];
+        for (const pick of p.files as { path: string; version: string; matches: number[] }[]) {
+          const f = files.get(pick.path);
+          if (!f || String(f.version) !== pick.version) {
+            refused.push({ path: pick.path, reason: "it changed since the preview" });
+            continue;
+          }
+          let i = 0;
+          const next = f.text.split(p.query).reduce((out, part, j) => (j === 0 ? part : out + (pick.matches.includes(i++) ? p.replacement : p.query) + part), "");
+          this.touch(p.projectId, pick.path, next);
+          replaced.push({ path: pick.path, count: pick.matches.length });
+        }
+        return { replaced, refused };
+      }
       case "files.names":
         return { paths: [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/")).sort(), truncated: false };
       case "files.watch":

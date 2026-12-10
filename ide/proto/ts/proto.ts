@@ -15,6 +15,7 @@ export const MaxFileSize = 5242880;
 export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
+export const MaxReplaceMatches = 1000;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
