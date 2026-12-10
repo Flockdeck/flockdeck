@@ -629,6 +629,7 @@ The worker delivered here (`sw.js`) is limited to this:
 
 - Handlers for `install`, `push` and `notificationclick`. No fetch handler, no cache, no storage and no imported script. A test reads the file for this.
 - `push` shows the title "Flockdeck" and the body "Something needs you", and reads nothing the push carries.
+- `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
 - It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
 
 These describe the file we ship. They do not bind whoever serves it, so any text about sealed traffic keeps both sentences of "Delivered code". Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.

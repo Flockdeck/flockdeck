@@ -30,6 +30,7 @@ import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import { baseOf } from "../../files/ops.ts";
+import { onPushTap, takePushTap, tapTarget } from "./pushTap.ts";
 
 interface PhoneProps {
   /** Leaves the companion for the desktop client. */
@@ -74,6 +75,16 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
       app.showing = undefined;
     };
   }, []);
+  // A push notification tapped: acted on once the sessions are known.
+  const [tapped, setTapped] = useState(() => !!globalThis.location && takePushTap(location, (url) => history.replaceState(null, "", url)));
+  useEffect(() => onPushTap(() => setTapped(true)), []);
+  useEffect(() => {
+    if (!tapped || !sessions) return;
+    setTapped(false);
+    const id = tapTarget(sessions);
+    if (id) openSession(id);
+    else nav.set({ tab: "sessions", screen: undefined });
+  }, [tapped, sessions]);
   const cards = screen?.kind === "session" && screen.cards === true;
   const setCards = (on: boolean) => open && nav.set({ screen: { kind: "session", sessionId: open.id, cards: on } });
   const asked = open ? openCount(requests, open.id) : 0;
