@@ -786,6 +786,7 @@ export interface SessionUsage {
   id: string;
   contextPercent?: number;
   costUsd?: number;
+  model?: string;
 }
 
 export interface SetRoleParams {

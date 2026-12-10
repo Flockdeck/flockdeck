@@ -10,7 +10,7 @@ import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach } from "./actions.ts";
 import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
-import { headLine } from "../usage/model.ts";
+import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 
 function useSession(id: string): Session | undefined | null {
@@ -104,7 +104,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const s = useSession(sessionId);
   const stats = useStats();
-  const { projects = [], conn } = useAppState();
+  const { projects = [], conn, usage: reported } = useAppState();
   const [earlier, setEarlier] = useState<EarlierConversation[]>([]);
   useEffect(() => {
     if (!s || app.readOnly) return;
@@ -126,7 +126,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
     ["Background work", s.background > 0 ? String(s.background) : "none"],
     ["Process", usage ? processLine(usage) : "not running"],
     ["Session id", s.id],
-    ["Model and mode", `${s.model || "Claude's own"}, ${s.permissionMode || "your setting"} (set at start; change with /model)`],
+    ["Model and mode", modelLine(s.model, reported?.sessions.find((x) => x.id === sessionId)?.model, s.permissionMode)],
     ["Started", `by ${s.startedBy}`],
     ["Folder", s.checkout],
   ];

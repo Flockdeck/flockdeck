@@ -499,18 +499,28 @@ func TestOldResultsOfEndedSessionsAreDropped(t *testing.T) {
 		"gone-recent":  {Result: proto.Result{SessionID: "gone-recent", FinishedAt: recent}, ParentID: "ended"},
 		"gone-running": {Result: proto.Result{SessionID: "gone-running"}, ParentID: "ended"},
 		"lead-old":     {Result: proto.Result{SessionID: "lead-old", FinishedAt: old}, ParentID: "lead"},
+		"resumed-old":  {Result: proto.Result{SessionID: "resumed-old", FinishedAt: old}, ParentID: "ended"},
 	} {
 		b, _ := json.Marshal(r)
 		if err := os.WriteFile(filepath.Join(results, id+".json"), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	team, _ := newTeam(t, dir, true)
+	roles, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := Open(Options{StateDir: dir, Roles: roles})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The helper was resumed by hand, so it is a session of its own now.
+	team.Bind(&fakeSessions{list: []proto.Session{lead, {ID: "resumed-old"}}})
 	var kept []string
 	for _, h := range team.Tree().Helpers {
 		kept = append(kept, h.SessionID)
 	}
-	if !slices.Equal(kept, []string{"gone-recent", "gone-running", "lead-old"}) {
+	if !slices.Equal(kept, []string{"gone-recent", "gone-running", "lead-old", "resumed-old"}) {
 		t.Fatalf("kept %v", kept)
 	}
 	if _, err := os.Stat(filepath.Join(results, "gone-old.json")); !errors.Is(err, os.ErrNotExist) {
