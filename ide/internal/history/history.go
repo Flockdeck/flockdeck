@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -144,11 +145,15 @@ func Open(o Options) (*Book, error) {
 	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{},
 		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[string]*sweepPlan{}}
 	if o.Commits != nil {
+		// Only which session made a commit is lost with a damaged file, so
+		// the host starts without it rather than not at all.
 		made, err := o.Commits.Load()
-		if err != nil {
+		if err != nil && !errors.Is(err, statefile.ErrDamaged) {
 			return nil, err
 		}
-		b.made = made
+		if err == nil {
+			b.made = made
+		}
 	}
 	for _, e := range all {
 		if n, err := strconv.Atoi(e.ID); err == nil && n >= b.next {

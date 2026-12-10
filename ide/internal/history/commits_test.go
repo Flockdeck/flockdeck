@@ -145,3 +145,16 @@ func TestTheReflogRunsNoSignatureProgram(t *testing.T) {
 		t.Fatal("reading the reflog ran the repository's gpg.program")
 	}
 }
+
+// commits.json only says which session made a commit, so a damaged one is
+// started over rather than keeping the host from starting.
+func TestADamagedCommitsFileIsStartedOver(t *testing.T) {
+	f := newFixture(t)
+	path := filepath.Join(t.TempDir(), "commits.json")
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b := f.reopenWith(t, CommitsFile(path)); b.CommitSession("c0") != "" {
+		t.Error("a damaged file credited a commit")
+	}
+}
