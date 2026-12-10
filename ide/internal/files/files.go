@@ -96,11 +96,10 @@ func reach(root *os.Root, dir, c string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Git's own files may be read by the owner, by name or through a link, as
+	// before; a watch-only device is refused them by role on the resolved path.
 	if err := refuse(dir, at); err != nil {
 		return "", err
-	}
-	if at != c && InGit(dir, filepath.ToSlash(at)) {
-		return "", api.Errorf(proto.CodeInvalid, "that link leads into git's own folder")
 	}
 	return at, nil
 }
@@ -273,7 +272,7 @@ func linksToFolder(root *os.Root, dir, name string) bool {
 		return false
 	}
 	fi, err := root.Stat(at)
-	return err == nil && fi.IsDir()
+	return err == nil && fi.IsDir() && !InGit(dir, filepath.ToSlash(at))
 }
 
 func readsAsLink(root *os.Root, name string) bool {

@@ -129,7 +129,7 @@ func TestSizeRefusesTheStateDirectory(t *testing.T) {
 // Links are resolved before os.Root is given a path, so what a junction leads
 // to has to be checked as well as its name: one into the state directory and
 // one into .git, for reading, listing, saving and deleting.
-func TestAJunctionLeadsNeitherIntoTheStateDirectoryNorIntoGit(t *testing.T) {
+func TestAJunctionDoesNotReachTheStateDirectoryOrChangeGit(t *testing.T) {
 	root := t.TempDir()
 	state := filepath.Join(root, "state")
 	put(t, root, "state/host.json", "token")
@@ -140,23 +140,34 @@ func TestAJunctionLeadsNeitherIntoTheStateDirectoryNorIntoGit(t *testing.T) {
 	Protect(state)
 	defer Protect(filepath.Join(root, "nothing"))
 
+	// The state directory is refused through a link for everything.
+	if data, _, err := Read(root, "s/host.json"); err == nil {
+		t.Errorf("read s/host.json: %s", data)
+	}
+	if _, err := Size(root, "s/host.json"); err == nil {
+		t.Error("sized s/host.json")
+	}
+	if res, err := Tree(root, "s"); err == nil {
+		t.Errorf("listed s: %+v", res.Entries)
+	}
+	// Git's own files may be read through a link, as by name, but not changed.
+	if data, _, err := Read(root, "g/config"); err != nil || string(data) != "[core]" {
+		t.Errorf("read g/config: %q, %v", data, err)
+	}
+	if _, err := Size(root, "g/config"); err != nil {
+		t.Errorf("size g/config: %v", err)
+	}
+	for _, p := range []string{"g", "g/hooks"} {
+		if _, err := Tree(root, p); err != nil {
+			t.Errorf("list %s: %v", p, err)
+		}
+	}
 	for _, p := range []string{"s/host.json", "g/config"} {
-		if data, _, err := Read(root, p); err == nil {
-			t.Errorf("read %s: %s", p, data)
-		}
-		if _, err := Size(root, p); err == nil {
-			t.Errorf("sized %s", p)
-		}
 		if err := Write(root, p, "", []byte("x")); err == nil {
 			t.Errorf("wrote %s", p)
 		}
 		if err := Delete(root, p); err == nil {
 			t.Errorf("deleted %s", p)
-		}
-	}
-	for _, p := range []string{"s", "g", "g/hooks"} {
-		if res, err := Tree(root, p); err == nil {
-			t.Errorf("listed %s: %+v", p, res.Entries)
 		}
 	}
 	if get(t, root, "state/host.json") != "token" || get(t, root, ".git/config") != "[core]" {
