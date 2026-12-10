@@ -13,7 +13,8 @@ Flockdeck/flockdeck.
   "delete" is typed. Remote access turns off on each, and paired devices are
   kept. While a subscription runs, both say to cancel it from Billing first,
   because deleting the account does not cancel it. The host answers
-  `remote.deleteAccount` for Owners.
+  `remote.deleteAccount` for Owners at this computer only, so a device
+  connected through the relay cannot delete the account.
 
 ## v1.0.5 (10 December 2026)
 

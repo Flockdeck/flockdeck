@@ -150,13 +150,20 @@ export function accountRows(s: RemoteState): [string, string][] {
 /** What the person types to delete the account. The host checks it too. */
 export const confirmDelete = "delete";
 
+/** Why the account cannot be deleted from here, if it cannot. Only a computer
+ * on the account may delete it, so a lost or stolen device cannot. */
+export function deleteReason(a: RelayAccount, local: boolean): string | undefined {
+  if (!local) return "Delete the account from a computer on the account";
+  if (a.subscribed) return "Cancel the subscription from Billing first";
+  return undefined;
+}
+
 /** What deleting the relay account removes, for its confirmation. */
-export function deleteAccountText(a: RelayAccount, machine: string, local: boolean): string[] {
+export function deleteAccountText(a: RelayAccount, machine: string): string[] {
   const whose = a.email ? `The relay account for ${a.email}` : "The relay account";
   return [
     `${whose} is deleted, with its ${plural(a.desktops, "computer")}, ${machine} included.`,
     "Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. Paired devices are kept.",
-    ...(local ? [] : [`You are connected through the relay, so this connection ends. Only someone at ${machine} can turn remote access on again.`]),
     "This cannot be undone.",
   ];
 }

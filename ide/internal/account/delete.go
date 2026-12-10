@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -26,28 +25,21 @@ const subscribedText = "This account has a subscription, and deleting the accoun
 // computer included, once confirm is ConfirmDelete, and returns how many
 // desktops went. This computer's credential is forgotten and remote access
 // turns off; paired devices are kept. A subscribed account is refused before
-// anything is disconnected. local says whether the asker is at this computer:
-// one that is not is answered before its connection, which goes through the
-// relay, closes.
+// anything is disconnected. Only an asker at this computer may delete the
+// account, local says whether it is, so a lost or stolen device cannot.
 func (s *Service) DeleteAccount(ctx context.Context, confirm string, local bool) (int, error) {
+	if !local {
+		return 0, api.ErrAtThisComputer
+	}
 	if strings.TrimSpace(confirm) != ConfirmDelete {
 		return 0, api.Errorf(proto.CodeInvalid, "Type %s to confirm.", ConfirmDelete)
 	}
-	info, err := s.Deletable(ctx)
-	if err != nil {
+	if _, err := s.Deletable(ctx); err != nil {
 		return 0, err
 	}
 	s.o.Record(ctx, "delete account", "")
-	if local {
-		n, err := s.deleteAccount(ctx)
-		return n, failed(err)
-	}
-	time.AfterFunc(replyFirst, func() {
-		if _, err := s.deleteAccount(context.Background()); err != nil {
-			s.o.Log.Printf("remote: deleting the account: %v", err)
-		}
-	})
-	return info.Desktops, nil
+	n, err := s.deleteAccount(ctx)
+	return n, failed(err)
 }
 
 // Deletable is what deleting the account would remove, and ErrSubscribed's

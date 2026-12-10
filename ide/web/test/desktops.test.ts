@@ -114,10 +114,11 @@ test("a subscribed account cannot be deleted until the subscription is cancelled
   assert.equal(called(host, "remote.deleteAccount").length, 0);
 });
 
-test("deleting the account from a device says the connection ends", async (t) => {
+test("a device cannot delete the account, and the button says where to", async (t) => {
   const host = new FakeHost();
   host.remote = { ...host.remote, local: false, account: { ...host.remote.account!, subscribed: false } };
-  const { root, text } = await open(t, host);
-  await settled(() => button(root, "Delete account").click());
-  assert.ok(text().includes("You are connected through the relay, so this connection ends."), text());
+  const { root } = await open(t, host);
+  const b = button(root, "Delete account");
+  assert.ok(b.disabled && b.title === "Delete the account from a computer on the account", b.title);
+  assert.equal(called(host, "remote.deleteAccount").length, 0);
 });
