@@ -12,8 +12,8 @@ import (
 // TestAddNewBranchTakesBackAWorktreeGivenUpOnPartWay covers `git worktree add
 // -b` killed at its deadline. It had commandTimeout's twenty seconds, which a
 // large repository's checkout outlasts, and what it left was a registered
-// worktree with the new branch checked out in it -- so the branch could not be
-// deleted, and both stayed behind.
+// worktree with the new branch checked out in it, so the branch could not be
+// deleted and both stayed behind.
 //
 // A post-checkout hook that holds git until the test lets it go stands in for
 // a checkout too big to finish: git runs it once the worktree is registered

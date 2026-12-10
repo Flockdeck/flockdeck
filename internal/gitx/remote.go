@@ -37,11 +37,11 @@ func Push(dir string) (string, error) {
 		// and git refuses it as a refspec that "matches more than one".
 		args = append(args, "--set-upstream", remote, "refs/heads/"+branch)
 	}
-	// A commit that records a submodule's new commit, pushed while that
-	// commit is on no remote of the submodule's, points everyone who fetches
-	// it at a commit they cannot get. git checks for that only when asked,
-	// so it is asked -- unless the user has said what they want in
-	// push.recurseSubmodules themselves.
+	// A commit that records a submodule's new commit, pushed while that commit
+	// is on no remote of the submodule's, points everyone who fetches it at a
+	// commit they cannot get. git checks for that only when asked, so it is
+	// asked, unless the user has said what they want in push.recurseSubmodules
+	// themselves.
 	if _, cerr := run(dir, "config", "--get", "push.recurseSubmodules"); cerr != nil {
 		args = append(args, "--recurse-submodules=check")
 	}
@@ -64,11 +64,12 @@ func Push(dir string) (string, error) {
 		}
 		return "", &gitError{"push rejected: the remote has commits this branch does not. Pull them in, then push again."}
 	}
-	// A branch tracking an upstream of another name -- set up in a terminal,
-	// or started from origin/main before new branches stopped tracking their
-	// base -- is refused by the default push.default, and git's explanation
-	// was cut off before the line saying what to do. Asked only once git has
-	// refused, so a setting that pushes to the upstream anyway is left alone.
+	// A branch tracking an upstream of another name is refused by the default
+	// push.default, and git's explanation was cut off before the line saying
+	// what to do. Such a branch is set up in a terminal, or was started from
+	// origin/main before new branches stopped tracking their base. Asked only
+	// once git has refused, so a setting that pushes to the upstream anyway is
+	// left alone.
 	if err != nil && upstream != "" {
 		r, name := splitUpstream(dir, upstream)
 		if name != "" && name != branch {
@@ -76,8 +77,8 @@ func Push(dir string) (string, error) {
 				"Give it one of its own by pushing once from a terminal: git push -u %s %s", branch, upstream, r, branch)}
 		}
 		// An upstream with no remote in front of it is a branch of this
-		// repository -- `git checkout -b feature --track main` makes one --
-		// and git's way out, "git push . HEAD:main", pushes into the local
+		// repository (`git checkout -b feature --track main` makes one), and
+		// git's way out, "git push . HEAD:main", pushes into the local
 		// repository rather than anywhere else.
 		if name == "" {
 			if remote, perr := pushRemote(dir, branch); perr == nil {
@@ -89,9 +90,9 @@ func Push(dir string) (string, error) {
 	return out, err
 }
 
-// splitUpstream parts "origin/feature/x" into its remote and its branch, by the
-// remotes the repository has -- a branch name is free to hold a slash, so the
-// first one is not the place to cut. name is "" when no remote matches.
+// splitUpstream parts "origin/feature/x" into its remote and its branch, by
+// the remotes the repository has. A branch name is free to hold a slash, so
+// the first one is not the place to cut. name is "" when no remote matches.
 func splitUpstream(dir, upstream string) (remote, name string) {
 	for _, r := range Remotes(dir) {
 		if rest, ok := strings.CutPrefix(upstream, r+"/"); ok && len(r) > len(remote) {
@@ -107,12 +108,12 @@ var errDetached = &gitError{"no branch is checked out here (a detached HEAD), so
 // UpstreamOf names the remote branch the checked-out branch tracks, or "" when
 // it tracks nothing.
 //
-// Push is the only thing that needs this, and asking StatusOf made git walk the
-// entire working tree to answer it -- 190ms on a checkout with 20,000 untracked
-// files, against 44ms here -- for a fact that has nothing to do with what is in
-// the working tree. It also meant a status that timed out on a large checkout
-// read as "no upstream", and Push would then set one: on a branch tracking
-// something other than origin, that quietly repoints it.
+// Push is the only thing that needs this, and asking StatusOf made git walk
+// the entire working tree to answer it (190ms on a checkout with 20,000
+// untracked files, against 44ms here) for a fact that has nothing to do with
+// what is in the working tree. It also meant a status that timed out on a
+// large checkout read as "no upstream", and Push would then set one: on a
+// branch tracking something other than origin, that quietly repoints it.
 func UpstreamOf(dir string) string {
 	up, _ := upstreamAsked(dir)
 	return up
@@ -177,10 +178,10 @@ func Pull(dir string) (string, error) {
 	args := []string{"pull", "--ff-only"}
 	// A pull that brings in a teammate's bump of a submodule moves the commit
 	// recorded for it, and without this leaves the submodule's own checkout
-	// where it was. The file list then shows the submodule as changed, and
-	// the next Commit -- made for something else entirely -- staged the old
-	// checkout and quietly undid the bump. With it, the submodules are
-	// checked out at what was pulled; unless the user has said otherwise in
+	// where it was. The file list then shows the submodule as changed, and the
+	// next Commit, made for something else entirely, staged the old checkout
+	// and quietly undid the bump. With it, the submodules are checked out at
+	// what was pulled; unless the user has said otherwise in
 	// submodule.recurse, which git then follows.
 	if _, cerr := run(dir, "config", "--get", "submodule.recurse"); cerr != nil {
 		args = append(args, "--recurse-submodules")
@@ -214,12 +215,12 @@ func pullRun(dir string, args []string) (string, error) {
 
 // Fetch updates the remote-tracking branches.
 //
-// A bare fetch goes to the current branch's remote, which for a branch
-// tracking a local one -- `git checkout -b feature --track main` -- is the
-// repository itself: "From . * branch main -> FETCH_HEAD", nothing brought
-// down from anywhere, and a toast that read like a fetch. Such a branch
-// fetches from the remote a first push would go to instead; every other
-// branch keeps git's own choice.
+// A bare fetch goes to the current branch's remote. For a branch tracking a
+// local one (`git checkout -b feature --track main`) that is the repository
+// itself: "From . * branch main -> FETCH_HEAD", nothing brought down from
+// anywhere, and a toast that read like a fetch. Such a branch fetches from the
+// remote a first push would go to instead; every other branch keeps git's own
+// choice.
 func Fetch(dir string) (string, error) {
 	if branch := CurrentBranch(dir); branch != "" {
 		if out, err := run(dir, "config", "--get", "branch."+branch+".remote"); err == nil && strings.TrimSpace(out) == "." {

@@ -11,9 +11,9 @@ import (
 )
 
 // Scratch is a throwaway object store and a place for scratch indexes. The
-// repository's own object directory is read through as an alternate, and what
-// is written -- the blobs of untracked and edited files, the trees, the
-// snapshot commits and the trees merge-tree makes -- goes into the scratch
+// repository's own object directory is read through as an alternate, and
+// everything written (the blobs of untracked and edited files, the trees, the
+// snapshot commits and the trees merge-tree makes) goes into the scratch
 // directory, which Close removes. The radar makes one per repository per
 // refresh.
 //

@@ -484,8 +484,8 @@ func TestRemoveWorktreeAlreadyDeleted(t *testing.T) {
 // path can reach when the path is not a worktree at all.
 //
 // Removing a directory that is not there is answered with a prune, and a prune
-// takes the record of every worktree whose directory is missing -- an external
-// drive that is unplugged, a network share that is down. A path git has never
+// takes the record of every worktree whose directory is missing (an external
+// drive that is unplugged, a network share that is down). A path git has never
 // heard of must not be able to set that off, and it never removed anything, so
 // it should not report success either.
 func TestRemoveOfAnUnknownPathLeavesOtherRecordsAlone(t *testing.T) {
@@ -559,7 +559,7 @@ func TestDefaultWorktreePathIsUsable(t *testing.T) {
 // a worktree at a path where there is now nothing to see.
 //
 // The suggested path looked free, and `git worktree add` then refused it as "a
-// missing but already registered worktree" -- an error about a path the person
+// missing but already registered worktree": an error about a path the person
 // never chose and cannot see.
 func TestDefaultWorktreePathAvoidsRecordsAsWellAsDirectories(t *testing.T) {
 	t.Parallel()
@@ -657,8 +657,8 @@ func TestRemoveOfALockedWorktreeSaysHowToUnlockIt(t *testing.T) {
 }
 
 // TestAGoneUpstreamIsNoUpstream: a branch whose upstream was deleted on the
-// remote and pruned here was reported as tracking it, level, 0 and 0 -- over
-// a commit that had never been pushed.
+// remote and pruned here was reported as tracking it, level, 0 and 0, over a
+// commit that had never been pushed.
 func TestAGoneUpstreamIsNoUpstream(t *testing.T) {
 	t.Parallel()
 	origin := t.TempDir()

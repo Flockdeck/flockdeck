@@ -12,10 +12,10 @@ import (
 	"strings"
 )
 
-// This file is what the conflict radar (internal/radar) asks of git: a commit
-// holding everything a checkout has -- committed, uncommitted and untracked --
-// made without touching the checkout's index, working tree or refs, and the
-// merge of two such commits, which git does in memory.
+// This file is what the conflict radar (internal/radar) asks of git. It makes
+// a commit holding everything a checkout has (committed, uncommitted and
+// untracked) without touching the checkout's index, working tree or refs, and
+// merges two such commits in memory.
 //
 // What is not verified, because nothing here was run against them: a clean
 // filter or LFS (git add -A runs the filter, and LFS writes its own files under
@@ -28,9 +28,9 @@ import (
 
 // MaxSnapshotFiles bounds how many changed paths a checkout may have and still
 // be compared. It is changes.go's maxCounted for the same reason: a checkout
-// with more than that changed -- a build's output left untracked, a rename of
-// a whole tree -- is not the few files two agents are fighting over, and
-// hashing and diffing it every refresh is the cost the radar must not add.
+// with more than that changed (a build's output left untracked, a rename of a
+// whole tree) is not the few files two agents are fighting over, and hashing
+// and diffing it every refresh is the cost the radar must not add.
 const MaxSnapshotFiles = maxCounted
 
 // ErrTooManyFiles is what Snapshot returns for a checkout past MaxSnapshotFiles.
@@ -66,8 +66,8 @@ type Snap struct {
 	// another checkout adds under one of them meets; see changedPaths.
 	Dirs []string
 	// Paths are the files the checkout changes against the merge base with the
-	// base branch -- committed work counts, not only what is uncommitted --
-	// both names of a rename, and a submodule bumped to another commit.
+	// base branch (committed work counts, not only what is uncommitted), both
+	// names of a rename, and a submodule bumped to another commit.
 	Paths []string
 	// Empty says there is nothing to compare: no change against the base.
 	// Commit, Tree and Paths are then unset.
@@ -87,10 +87,11 @@ type Snap struct {
 // The checkout's own index is never opened for writing and its lock never
 // taken. The scratch index is seeded with a copy of the real one, so git add
 // has a stat cache to skip unchanged files by, which matters on a large
-// checkout; the copy is checked (see indexIsWhole) and, when it cannot be read
-// -- caught mid-write, or a split index whose shared part is elsewhere -- the
-// scratch index starts from HEAD instead. git's own messages are dropped: the
-// CRLF warnings of a Windows checkout are not the radar's to show.
+// checkout. The copy is checked (see indexIsWhole), and when it cannot be
+// read, because it was caught mid-write or is a split index whose shared part
+// is elsewhere, the scratch index starts from HEAD instead. git's own messages
+// are dropped: the CRLF warnings of a Windows checkout are not the radar's to
+// show.
 //
 // An untracked file is in no index, so the stat cache does not help with it:
 // every one is read and hashed again every time. That is why the radar skips a
@@ -134,7 +135,7 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 		out, _, err := runCapture(ctx, commandTimeout, dir, "merge-base", head, base)
 		if err != nil {
 			// Exit status 1 is git saying there is no common history. Anything
-			// else -- a base it cannot find, a timeout -- is no answer, and an
+			// else (a base it cannot find, a timeout) is no answer, and an
 			// answer of "nothing to compare" given for it would be remembered.
 			if exitCode(err) == 1 {
 				// In a shallow clone the history that would be shared may be
@@ -250,10 +251,10 @@ func revParse(ctx context.Context, dir string, env []string, rev string) (string
 	return runEnvOut(ctx, dir, env, "rev-parse", "--verify", "--quiet", rev)
 }
 
-// changedPaths lists what the commit to changes against the commit from, and the
-// directories a file was moved out of. A rename is named by both its paths, so
-// that one agent renaming a file and another editing it still meet in the
-// radar's first filter, and a submodule -- a gitlink, mode 160000 -- is a path
+// changedPaths lists what the commit to changes against the commit from, and
+// the directories a file was moved out of. A rename is named by both its
+// paths, so that one agent renaming a file and another editing it still meet
+// in the radar's first filter. A submodule (a gitlink, mode 160000) is a path
 // like another, so that two panes bumping it differently meet and merge-tree
 // decides.
 //
@@ -313,8 +314,8 @@ func changedPaths(ctx context.Context, dir string, env []string, from, to string
 // MergeTree merges two snapshot commits in memory and returns what git said:
 // the merged tree's id and then, when conflict is set, the conflicted paths,
 // NUL separated. A conflict is the answer git gives with exit status 1 and a
-// tree id first on stdout. Exit 1 with anything else -- git exits 1 for a
-// commit it cannot find too -- and every other non-zero status are errors.
+// tree id first on stdout. Exit 1 with anything else is an error (git exits 1
+// for a commit it cannot find too), and so is every other non-zero status.
 //
 // It runs under scratch, so the merged tree goes into the scratch object
 // store, and in dir, any checkout of the repository. No ref, index or working

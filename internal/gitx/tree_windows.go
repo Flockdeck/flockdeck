@@ -13,15 +13,15 @@ import (
 // The git on PATH is usually not git itself. Git for Windows puts cmd\git.exe
 // there, a small program that sets up the environment and starts
 // mingw64\bin\git.exe to do the work, and scoop and Chocolatey install shims
-// that do the same. A deadline killed only the process it had started -- the
-// wrapper -- and left the real git running, holding the checkout, the console
+// that do the same. A deadline killed only the process it had started (the
+// wrapper) and left the real git running, holding the checkout, the console
 // Windows gave it and git's output. A checkout that hung gained one more every
 // time the pane headers were refreshed, fifteen seconds apart, for as long as
 // it stayed stuck.
 //
 // So git is started in a job object of its own, which everything it starts
 // joins, and giving up on it ends the job: the wrapper, git, and whatever git
-// had started -- a hook, ssh, a credential helper. The job is not told to end
+// had started (a hook, ssh, a credential helper). The job is not told to end
 // its processes when it is closed. Flockdeck exiting in the middle of a commit
 // must not kill git halfway through writing the index and leave its lock
 // behind for every git after it to trip over.

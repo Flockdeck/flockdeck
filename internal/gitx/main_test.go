@@ -12,9 +12,9 @@ import (
 )
 
 // TestMain keeps the tests away from the configuration of the person running
-// them. Their global git configuration -- a diff tool, autocrlf, a default
-// branch, a credential helper that opens a window -- was read by every git the
-// tests started, so a test could pass on one machine and fail on the next for
+// them. Every git the tests started read their global git configuration (a
+// diff tool, autocrlf, a default branch, a credential helper that opens a
+// window), so a test could pass on one machine and fail on the next for
 // reasons in neither the code nor the test. Git is given an empty system
 // configuration and a global one holding only an identity, which a clone needs
 // to commit with and newRepo otherwise sets for each repository it makes.

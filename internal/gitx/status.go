@@ -27,11 +27,11 @@ type Status struct {
 	// Unborn marks a branch with no commits on it yet, where Head is empty
 	// because there is nothing to point at.
 	Unborn bool
-	// Operation names what a detached checkout is in the middle of --
-	// "rebasing" or "bisecting" -- when Branch was read from that operation's
-	// state rather than from HEAD, which names no branch while it runs. A
-	// rebase started from a detached HEAD has no branch to read, and is
-	// "rebasing" with Branch empty.
+	// Operation names what a detached checkout is in the middle of ("rebasing"
+	// or "bisecting") when Branch was read from that operation's state rather
+	// than from HEAD, which names no branch while it runs. A rebase started
+	// from a detached HEAD has no branch to read, and is "rebasing" with
+	// Branch empty.
 	Operation string
 	// Dirty counts tracked files with changes; Untracked counts new files.
 	Dirty     int
@@ -129,17 +129,18 @@ func status(dir string, timeout time.Duration) (Status, error) {
 		case strings.HasPrefix(line, "? "):
 			st.Untracked++
 		case strings.HasPrefix(line, "1 AD "), strings.HasPrefix(line, "2 CD "):
-			// Added -- or copied -- and then deleted, which leaves nothing to
-			// commit; the file list leaves it out, and the count agrees with it.
+			// Added (or copied) and then deleted, which leaves nothing to
+			// commit; the file list leaves it out, and the count agrees with
+			// it.
 		case strings.HasPrefix(line, "1 "), strings.HasPrefix(line, "2 "), strings.HasPrefix(line, "u "):
 			st.Dirty++
 		}
 	}
-	// An upstream git names but cannot count against is one that is gone --
-	// deleted on the remote and pruned here -- and read as 0 and 0 it was
-	// shown as "level with" a branch that no longer exists, over commits
-	// that were never pushed. It is no upstream, as UpstreamOf already said,
-	// and Push sets up another.
+	// An upstream git names but cannot count against is one that is gone:
+	// deleted on the remote and pruned here. Read as 0 and 0 it was shown as
+	// "level with" a branch that no longer exists, over commits that were
+	// never pushed. It is no upstream, as UpstreamOf already said, and Push
+	// sets up another.
 	if !counted {
 		st.Upstream = ""
 	}
@@ -155,7 +156,7 @@ func status(dir string, timeout time.Duration) (Status, error) {
 // Both are done on a detached HEAD, so a checkout in the middle of one reports
 // no branch at all: an agent that stopped on a conflict, or that is halving
 // its way to a bad commit, shows in its pane header and in the review panel as
-// "detached" -- which is true of HEAD and useless to the person looking at it,
+// "detached". That is true of HEAD and useless to the person looking at it,
 // who has not stopped thinking of it as their branch. git keeps the name it
 // will go back to in the state directory, and reads it back for its own
 // "rebasing topic" and "bisecting".
@@ -185,8 +186,8 @@ func operationBranch(ctx context.Context, dir string) (branch, operation string)
 		}
 		// Only a branch's own ref: a rebase started from a detached HEAD
 		// writes the words "detached HEAD" here, which were shown as the
-		// branch's name and offered as the base for a new worktree -- one
-		// git then refused as no reference at all. That rebase is still a
+		// branch's name and offered as the base for a new worktree. git then
+		// refused that base as no reference at all. That rebase is still a
 		// rebase, with no branch to go back to.
 		if ref := strings.TrimSpace(string(data)); strings.HasPrefix(ref, "refs/heads/") {
 			return strings.TrimPrefix(ref, "refs/heads/"), "rebasing"
@@ -211,8 +212,8 @@ func isCommitID(s string) bool {
 	return strings.Trim(s, "0123456789abcdef") == ""
 }
 
-// submoduleWork names the submodules -- among paths, or all of them when none
-// are given -- with work inside them that is not committed there: files changed
+// submoduleWork names the submodules (among paths, or all of them when none
+// are given) with work inside them that is not committed there: files changed
 // or new in the submodule's own working tree, while it still points at the
 // commit this repository records. That work belongs to the submodule's
 // repository, and nothing done in this one can commit it.
