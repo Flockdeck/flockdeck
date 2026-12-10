@@ -185,10 +185,7 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
     case "confirmed":
       return {
         heading: confirmedAt ? `Confirmed ${confirmedAt}` : "Confirmed",
-        lines: [
-          r.kind === "permission" ? `${title} ran.` : r.kind === "plan" ? "Claude went on with the plan." : "Claude got an answer to the question.",
-          "If it was also answered at the desk, Claude does not say whose answer it used.",
-        ],
+        lines: [r.kind === "permission" ? `${title} ran.` : r.kind === "plan" ? "Claude went on with the plan." : "Claude got an answer to the question."],
         tone: "closed",
       };
     case "deniedSent":
@@ -196,7 +193,7 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
         heading: sentHeading,
         lines: [
           `${mine?.decision === "dismiss" ? "Dismiss" : "Deny"}: ${what}`,
-          "If it arrives in time, Claude shows \"Denied by PermissionRequest hook\" and carries on. The reason reaches it as error text.",
+          r.kind === "permission" ? "If it arrives in time, Claude does not run it and carries on." : "If it arrives in time, Claude carries on without it.",
         ],
         tone: "waiting",
       };

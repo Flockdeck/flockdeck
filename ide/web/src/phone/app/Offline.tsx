@@ -6,14 +6,14 @@ import { clock } from "../../app/time.ts";
 
 const lastSeenLine = (seen: Date | undefined) =>
   (seen ? `Last seen ${clock(seen)}. ` : "") +
-  "It may be off or without internet. Its sessions may still be running.";
+  "Check that it is on and online.";
 
 /** The title and line of the unreachable screen. refused: the machine turned
  * this device away, which is what a revoked device sees, so saying the machine
  * may be off would send its user looking in the wrong place. */
 export function unreachableText(machine: string, seen: Date | undefined, refused: boolean): [string, string] {
   return refused
-    ? [`${machine} refused this device`, "It may have been revoked. Still retrying."]
+    ? [`${machine} refused this device`, "If this device was revoked, pair it again. Still retrying."]
     : [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }
 
@@ -22,7 +22,6 @@ export function Connecting() {
   return (
     <div class="phone-page" role="status">
       <b>Connecting to {app.machine}...</b>
-      <p class="muted">Setting up encryption.</p>
     </div>
   );
 }

@@ -53,13 +53,13 @@ test("only one single-choice question gets buttons", () => {
   assert.equal(ask([one, one]).question, undefined);
 });
 
-test("an answer is never called approved, and confirmed says what it cannot know", () => {
+test("an answer is never called approved", () => {
   const mine = { decision: "allow" as const, at: "11:24:06" };
   const sent = settled(request({ outcome: "sent" }), "Edit x", mine)!;
   assert.equal(sent.heading, "Sent 11:24:06");
   assert.doesNotMatch(sent.lines.join(" "), /approved/i);
   const done = settled(request({ outcome: "confirmed" }), "Edit x", mine, "11:24:07")!;
-  assert.match(done.lines.join(" "), /Edit x ran\. .*does not say whose answer/);
+  assert.deepEqual(done.lines, ["Edit x ran."]);
   assert.doesNotMatch(done.lines.join(" "), /approved/i);
   assert.equal(settled(request({}), "x", undefined), undefined);
   assert.match(settled(request({ outcome: "unused" }), "x", mine)!.lines[0]!, /not used/);
@@ -227,4 +227,13 @@ test("a passkey that does not confirm says so plainly, not in the browser's word
   });
   const none = granting(secure, vault, machine, { get: async () => null });
   await assert.rejects(none.prove(transport, "devices.startPairing"), /not confirmed/);
+});
+
+// A dismissed question or plan is not something Claude would run.
+test("a denial in flight says what Claude does without it", () => {
+  const deny = { decision: "deny" as const, at: "11:24:06" };
+  const dismiss = { decision: "dismiss" as const, at: "11:24:06" };
+  assert.match(settled(request({ outcome: "deniedSent" }), "Edit x", deny)!.lines[1]!, /does not run it/);
+  const q = settled(request({ outcome: "deniedSent", kind: "question" }), "x", dismiss)!;
+  assert.deepEqual(q.lines, ["Dismiss: the question", "If it arrives in time, Claude carries on without it."]);
 });

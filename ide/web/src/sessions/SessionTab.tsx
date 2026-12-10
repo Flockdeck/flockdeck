@@ -154,8 +154,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
         </Button>
       </div>
       <p class="muted">
-        Closing a tab leaves the session running. Ending it stops Claude. You can resume the conversation, but not the turn in progress. Status can lag after
-        you press Esc or answer in the terminal.
+        Closing a tab leaves the session running. Ending it stops Claude. You can resume the conversation, but not the turn in progress.
       </p>
       <h3 class="page-title">Earlier conversations</h3>
       {earlier.length === 0 ? (
