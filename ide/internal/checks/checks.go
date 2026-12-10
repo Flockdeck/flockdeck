@@ -68,6 +68,8 @@ type Runner struct {
 	mu    sync.Mutex
 	state saved
 	busy  map[string]bool // checkouts with a run in progress
+
+	checkout Checkout
 }
 
 // Open reads what is stored under stateDir. A run the last host left unfinished
@@ -79,7 +81,7 @@ func Open(stateDir string, broadcast func(string, any), logger *log.Logger) (*Ru
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
 	}
-	r := &Runner{dir: filepath.Join(stateDir, "checks"), broadcast: broadcast, log: logger, busy: map[string]bool{}}
+	r := &Runner{dir: filepath.Join(stateDir, "checks"), broadcast: broadcast, log: logger, busy: map[string]bool{}, checkout: Git{}}
 	r.ctx, r.stop = context.WithCancel(context.Background())
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		return nil, err
@@ -159,11 +161,21 @@ func shown(s string, max int) bool {
 	return strings.TrimSpace(s) != "" && len(s) <= max && !api.Hidden(s, "")
 }
 
-// head is the commit of a checkout and whether the folder differs from it. A
-// file git does not ignore counts, tracked or not: a check could pass on it.
-// So does a tracked file git was told to assume unchanged, or one it was told
-// to skip that is there all the same.
-func head(ctx context.Context, dir string) (commit string, dirty bool, err error) {
+// Checkout reads what a check runs on. Git is the one the host uses.
+type Checkout interface {
+	// Head is the commit checked out in dir and whether the folder differs
+	// from it.
+	Head(ctx context.Context, dir string) (commit string, dirty bool, err error)
+}
+
+// Git reads a checkout with git.
+type Git struct{}
+
+// Head runs rev-parse, status and ls-files. A file git does not ignore counts
+// as a difference, tracked or not: a check could pass on it. So does a tracked
+// file git was told to assume unchanged, or one it was told to skip that is
+// there all the same.
+func (Git) Head(ctx context.Context, dir string) (commit string, dirty bool, err error) {
 	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "HEAD")
 	if err != nil {
 		return "", false, &proto.Error{Code: proto.CodeGit, Message: "this folder has no commit to check", Detail: gitx.ErrorOutput(err)}
@@ -202,7 +214,7 @@ func head(ctx context.Context, dir string) (commit string, dirty bool, err error
 func (r *Runner) Get(ctx context.Context, projectID, dir string) (proto.ChecksState, error) {
 	s := proto.ChecksState{Checks: []proto.CheckDef{}, Runs: []proto.CheckRun{}}
 	var err error
-	if s.Commit, s.Dirty, err = head(ctx, dir); err != nil {
+	if s.Commit, s.Dirty, err = r.checkout.Head(ctx, dir); err != nil {
 		return s, err
 	}
 	defs, hash, err := list(dir)
@@ -254,7 +266,7 @@ func (r *Runner) Allow(projectID, dir, hash string) error {
 // Run starts every check of a checkout, one after another, and returns once
 // they are recorded as running.
 func (r *Runner) Run(ctx context.Context, projectID, dir string) error {
-	commit, dirty, err := head(ctx, dir)
+	commit, dirty, err := r.checkout.Head(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -365,7 +377,7 @@ func (r *Runner) one(dir, commit, id, command string) {
 		// A pass counts only if the checkout is still the commit it ran on.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		now, dirty, err := head(ctx, dir)
+		now, dirty, err := r.checkout.Head(ctx, dir)
 		if exit == 0 && (err != nil || now != commit || dirty) {
 			exit = -1
 			r.note(id, "\n[flockdeck: the checkout changed while this ran, so it does not count]\n")
