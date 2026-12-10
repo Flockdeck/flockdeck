@@ -453,16 +453,16 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 
 | Screen | Text |
 |---|---|
-| b-link title | "Pair with build-01" and "Name this device" |
-| b-link code | "Safety code. Check it matches the one on build-01." |
+| b-link title | "Pair with build-01", with the field "Name this device" |
+| b-link code | "Check this matches build-01." |
 | b-link buttons | "It matches", "It does not match" |
-| b-link waiting | "Waiting to be verified for build-01. Run flockdeck remote verify there." Followed by "Or approve from an Owner device." |
-| b-link failed | "Pairing failed. The link expired or the machine refused this device. Run flockdeck remote pair on build-01 for a new link." |
-| Mismatch after yes | "build-01 may already trust a device with these codes. On build-01, run flockdeck remote revoke and choose Work laptop." |
+| b-link waiting | "Waiting to be verified on build-01", then "Run flockdeck remote verify there." |
+| b-link failed | "Pairing failed", then "This link no longer works. On the machine, run flockdeck remote pair for a new link." |
+| Mismatch after yes | "Revoke this device on build-01", then "build-01 accepted this device before you said the codes did not match. On build-01, run flockdeck remote revoke and choose Work laptop." |
 | Same name, new identity | "You already have a machine called build-01 with a different identity. This is a different machine, or someone pretending to be yours." |
-| Changed host key | "This is not the machine you paired with. The identity key of build-01 changed. Nothing was sent." |
-| h-pair | "Open this link on your phone or laptop. It works once and expires in 10 minutes." |
-| h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" |
+| Changed host key | "This is not the machine you paired with", then "Nothing was sent." While connected: "The identity key of build-01 changed. Nothing was sent." |
+| h-pair | "Open this on your phone or laptop. It works once and expires in 10 minutes.", the link, then "Then run: flockdeck remote verify" |
+| h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" and "It can watch. To let it act: flockdeck remote role "Work laptop" owner" |
 
 The link in the mockup (`/pair#8K2M-QH7D`) is a sample and is too short to carry a secret and a SHA-384 fingerprint. The real link is the one in 5.1.
 

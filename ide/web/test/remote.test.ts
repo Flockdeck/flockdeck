@@ -10,7 +10,8 @@ import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts
 import { createVault, hostId, type KeyValue, type Machine } from "../src/net/remote/vault.ts";
 import { parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
 import { enrolPasskey } from "../src/pair/passkey.ts";
-import { resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
+import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
+import { readFileSync } from "node:fs";
 import { cascade, dismiss, inDesktopWindow, lostText, unseen } from "../src/devices/model.ts";
 
 function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
@@ -412,4 +413,9 @@ test("after Quit the desktop window says to open it again, not to run serve", ()
   const text = lostText("pc", false, 1, true, true);
   assert.match(text, /close this window and open Flockdeck/);
   assert.doesNotMatch(text, /flockdeck serve/);
+});
+
+test("the pairing spec quotes what a failed pairing says", () => {
+  const spec = readFileSync(new URL("../../../../docs/channel.md", import.meta.url), "utf8");
+  assert.ok(spec.includes(`"${linkFailed}"`));
 });

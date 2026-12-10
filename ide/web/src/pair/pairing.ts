@@ -6,6 +6,9 @@ import { hostId, UnsupportedBrowser, type Machine } from "../net/remote/vault.ts
 import type { PairLink } from "./link.ts";
 import type { Passkey } from "./passkey.ts";
 
+/** What a failed pairing says, unless it has a reason of its own. channel.md 5.6 quotes it. */
+export const linkFailed = "This link no longer works. On the machine, run flockdeck remote pair for a new link.";
+
 export type PairState =
   | { step: "creating" }
   /** The safety code is up and neither button has been chosen. */
