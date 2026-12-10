@@ -99,6 +99,10 @@ Not yet run as a user would run them. Check these before saying they work:
 - Pairing a real device, including a phone, through the live relay and
   `app.flockdeck.ai`. The parts are tested separately, and pairing passed
   against a relay run on one computer.
+- The secure channel in real Safari or Firefox, a non-extractable Ed25519 key
+  kept in IndexedDB, WebAuthn with a real authenticator, a client sent to the
+  background and resumed, and long transfers. The channel passed in Chrome,
+  Edge and Playwright's Firefox and WebKit (channel.md section 10).
 - Registering a first machine against `remote.flockdeck.ai` with a real email
   address. The flow has run against a relay on one computer with a fake
   mailer.

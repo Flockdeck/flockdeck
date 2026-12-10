@@ -728,7 +728,7 @@ Relay and hosting: the end-to-end test inspects the bytes the relay saw and find
 
 Passed on one Windows PC over loopback with Go 1.27.0: TLS 1.3 with `SecP384r1MLKEM1024`, mutual ML-DSA-87 certificates and Ed25519 signatures over the exporter and certificate hashes, in Chrome 157, Edge 158, Playwright's Firefox 155 and Playwright's WebKit 26.6. The module is 9.6 MB raw and 1.9 MB with Brotli. A handshake is about 28 KB.
 
-Not yet tested: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
+What has not been tested is listed in [releasing.md](releasing.md#test-status).
 
 ## 11. Open question
 
