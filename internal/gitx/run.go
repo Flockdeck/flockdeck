@@ -341,7 +341,7 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	if err == nil {
 		err = cmd.Wait()
 	}
-	gone := tree.settle(ended)
+	tree.settle(ended)
 	if errors.Is(err, exec.ErrWaitDelay) {
 		// git finished, and succeeded; only something it left running in the
 		// background was still holding its output, which git had long since
@@ -350,7 +350,7 @@ func runToEnv(parent context.Context, timeout time.Duration, dir string, env []s
 	}
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			return "", &timeoutError{msg: fmt.Sprintf("%s: gave up after %s", gitLabel(args), timeout), gone: gone}
+			return "", &timeoutError{msg: fmt.Sprintf("%s: gave up after %s", gitLabel(args), timeout)}
 		}
 		if parent.Err() != nil {
 			// Which command was running when the caller's own time ran out is said, for
@@ -468,46 +468,10 @@ func (e *gitError) Error() string { return e.msg }
 // answered with an error, such as no longer being a repository.
 type timeoutError struct {
 	msg string
-	// gone is closed once every process the command started has exited.
-	gone <-chan struct{}
 }
 
 func (e *timeoutError) Error() string { return e.msg }
 func (e *timeoutError) Unwrap() error { return context.DeadlineExceeded }
-
-// Exited is closed once every process behind the command has exited.
-func (e *timeoutError) Exited() <-chan struct{} {
-	if e.gone == nil {
-		return alreadyGone
-	}
-	return e.gone
-}
-
-// alreadyGone is a channel that is already closed, for a command with nothing
-// left running.
-var alreadyGone = func() chan struct{} {
-	c := make(chan struct{})
-	close(c)
-	return c
-}()
-
-// Exited returns a channel that is closed once every process a git command
-// failed with err started has exited.
-//
-// A command given up on at its deadline is answered as soon as it has been
-// ended, so that a pane header can say at once that its checkout did not
-// answer, but ending a process only starts its end: one stuck on a network
-// drive that has gone away ends only when the drive gives up. A caller about
-// to ask the same checkout again waits for this first, rather than start
-// another git beside the one still stuck there. For any other error, and for
-// none, it is closed already.
-func Exited(err error) <-chan struct{} {
-	var e interface{ Exited() <-chan struct{} }
-	if errors.As(err, &e) {
-		return e.Exited()
-	}
-	return alreadyGone
-}
 
 // gitHook, when set, is called before each git command is started, with the
 // command's own context and arguments. An error it returns is the command's

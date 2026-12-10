@@ -39,17 +39,12 @@ func TestAGitGivenUpOnIsEndedWithEverythingItStarted(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("git waiting on its input was answered %v, want it given up on", err)
 	}
-	select {
-	case <-Exited(err):
-	case <-time.After(10 * time.Second):
-		t.Fatal("what git started was still running ten seconds after it was given up on")
-	}
-	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
 		if _, err := feed.Write([]byte("\n")); err != nil {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("a git process was still reading git's input three seconds after every process it started was said to have gone")
+			t.Fatal("a git process was still reading git's input ten seconds after it was given up on")
 		}
 	}
 }

@@ -25,9 +25,6 @@ func TestMain(m *testing.M) {
 func runTests(m *testing.M) int {
 	depth.Guard()
 	readConfigTTL = 0 // tests change a configuration and ask again
-	if os.Getenv("GITX_FAKE_GIT") == "1" {
-		return fakeGit() // this binary, copied to a file named git (see indexrefresh_test.go)
-	}
 	dir, err := os.MkdirTemp("", "gitx-config-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gitx tests:", err)
@@ -68,7 +65,7 @@ func runTests(m *testing.M) int {
 // running the tests decided which files a test's repository had changed. The
 // one git reads has to be the one beside the tests' own configuration.
 func TestGitReadsTheTestsOwnGlobalIgnore(t *testing.T) {
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	ignore := filepath.Join(filepath.Dir(os.Getenv("GIT_CONFIG_GLOBAL")), "git", "ignore")
@@ -96,7 +93,7 @@ func TestGitReadsTheTestsOwnGlobalIgnore(t *testing.T) {
 // outside: outside any repository, the only configuration file git reads is the
 // global one the tests made.
 func TestGitReadsOnlyTheTestsConfiguration(t *testing.T) {
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	cmd := exec.Command("git", "config", "--list", "--show-origin")
@@ -120,4 +117,10 @@ func TestGitReadsOnlyTheTestsConfiguration(t *testing.T) {
 			t.Errorf("git read %q, a configuration the tests did not make", line)
 		}
 	}
+}
+
+// gitAvailable is whether a test can run git at all.
+func gitAvailable() bool {
+	_, err := exec.LookPath("git")
+	return err == nil
 }
