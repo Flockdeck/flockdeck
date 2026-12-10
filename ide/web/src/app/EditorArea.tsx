@@ -16,7 +16,7 @@ import { Trees } from "../trees/Trees.tsx";
 import { TeamTab } from "../team/TeamTab.tsx";
 // Review is also a tool window, so its code is there from the start.
 import { BranchDiff, MergeTab } from "../review/Review.tsx";
-import { CommitTab, ConflictTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, ReplaceTab, SettingsTab } from "./views.ts";
+import { CommitTab, ConflictTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, ReplaceTab, RunsTab, SettingsTab } from "./views.ts";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;
@@ -55,6 +55,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <Trees />;
     case "team":
       return <TeamTab />;
+    case "runs":
+      return <RunsTab />;
     case "review":
       return <BranchDiff key={tabId(tab)} checkout={tab.checkout} />;
     case "merge":

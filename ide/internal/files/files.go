@@ -358,6 +358,38 @@ func Read(dir, p string) ([]byte, string, error) {
 	return b, Version(b), nil
 }
 
+// Folder is the absolute path of the folder p of the checkout at dir, with its
+// links resolved. It refuses a path that leaves the checkout, one inside git's
+// folder or the state directory, and one that is not a folder.
+func Folder(dir, p string) (string, error) {
+	c, err := Clean(p)
+	if err != nil {
+		return "", err
+	}
+	if err := refuse(dir, c); err != nil {
+		return "", err
+	}
+	var out string
+	err = within(dir, func(root *os.Root) error {
+		at, err := reach(root, dir, c)
+		if err != nil {
+			return err
+		}
+		if fi, err := root.Stat(at); err != nil || !fi.IsDir() {
+			return api.Errorf(proto.CodeInvalid, "%s is not a folder of the checkout", c)
+		}
+		out = filepath.Join(dir, at)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if InGit(dir, filepath.ToSlash(c)) {
+		return "", api.Errorf(proto.CodeInvalid, "a command cannot run inside .git")
+	}
+	return out, nil
+}
+
 // Size is the size of the file at p, for reserving room before Read.
 func Size(dir, p string) (int64, error) {
 	c, err := Clean(p)

@@ -36,6 +36,11 @@ function actions(app: Controller): Row[] {
   add("Changes", () => app.showTool("changes", false), keys("changes"));
   if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
+  add("Run configurations", () => app.open({ kind: "runs" }));
+  if (!app.readOnly) {
+    add(label("rerun"), () => void app.runs.rerun(), keys("rerun"));
+    for (const r of app.state.runs) add(`Run ${r.name}`, () => void app.runs.start(r), r.command);
+  }
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));

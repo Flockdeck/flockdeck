@@ -265,6 +265,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `term.input` | Owner | |
 | `term.resize` | Owner | |
 | `term.close` | Owner | |
+| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret |
+| `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Every change sends `runs.changed` with the project |
+| `runs.delete` | Owner | An id already gone is ignored |
+| `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |

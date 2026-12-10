@@ -52,6 +52,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: baseOf(tab.path) + " conflict", conflict: true };
     case "team":
       return { title: "Team" };
+    case "runs":
+      return { title: "Run configurations" };
     case "review":
       return { title: reviewTitle(tab.checkout) };
     case "merge":

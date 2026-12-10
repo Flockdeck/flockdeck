@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -76,6 +76,8 @@ export class FakeHost {
   commitFiles = new Map<string, CommitFile[]>();
   /** What vcs.blame answers, by path. */
   blames = new Map<string, BlameResult>();
+  /** Run configurations, by project. */
+  runs = new Map<string, RunConfig[]>();
   /** Draft review comments, with the checkout as the client named it. */
   comments: (ReviewComment & { checkout: string })[] = [];
   branches = ["main"];
@@ -543,6 +545,32 @@ export class FakeHost {
       }
       case "term.open": {
         const t = this.#terminal("shell", p.cols, p.rows);
+        this.#shells.set(t.id, p.projectId);
+        return t;
+      }
+      case "runs.list":
+        // As the host does, a watching device is not shown the commands.
+        return { runs: (this.runs.get(p.projectId) ?? []).map((r) => (this.role === "owner" ? r : { ...r, command: "" })) };
+      case "runs.save": {
+        const list = [...(this.runs.get(p.projectId) ?? [])];
+        const run: RunConfig = { ...p.run, id: p.run.id || "r" + this.#nextId++ };
+        const i = list.findIndex((r) => r.id === run.id);
+        if (i >= 0) list[i] = run;
+        else list.push(run);
+        this.runs.set(p.projectId, list);
+        after.push(() => this.emit("runs.changed", { projectId: p.projectId }));
+        return run;
+      }
+      case "runs.delete":
+        this.runs.set(p.projectId, (this.runs.get(p.projectId) ?? []).filter((r) => r.id !== p.id));
+        after.push(() => this.emit("runs.changed", { projectId: p.projectId }));
+        return {};
+      case "runs.start": {
+        const run = this.runs.get(p.projectId)?.find((r) => r.id === p.id);
+        if (!run) throw new HostError("not_found", "that run configuration is gone");
+        if (run.command !== p.command) throw new HostError("conflict", `${run.name} has changed since it was shown; check the command and run it again`);
+        if (p.replace) this.terminals.delete(p.replace);
+        const t = this.#terminal(run.name, p.cols, p.rows, `$ ${run.command}\r\n`);
         this.#shells.set(t.id, p.projectId);
         return t;
       }

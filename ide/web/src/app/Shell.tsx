@@ -55,6 +55,7 @@ function useShortcuts() {
       else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
+      else if (action.type === "rerun") void app.runs.rerun();
       else if (action.type === "replace") {
         if (!app.readOnly) app.open({ kind: "replace" });
       }

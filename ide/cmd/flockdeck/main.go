@@ -29,6 +29,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/review"
+	"github.com/jmwri/flockdeck/ide/internal/runs"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
@@ -260,6 +261,14 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	claude.Register(host, sessions)
 	team.Bind(sessions)
 	spawn.Register(host, team, devices.Record)
+	runBook, err := runs.Open(runs.File(filepath.Join(dir, "runs.json")))
+	if err != nil {
+		return fail(err)
+	}
+	runs.Register(host, runBook, runs.Deps{
+		Resolve: projects.Checkout, Folder: files.Folder, Terminals: term.Runner{M: terms},
+		Record: devices.Record, Broadcast: host.Broadcast,
+	})
 	host.Handle("team.setSpawnAsk", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
 		project, err := projects.SetSpawnAsk(p.ProjectID, p.Ask)
 		if err == nil {

@@ -555,3 +555,23 @@ func TestWatchPollsOnlyWhileAClientHoldsIt(t *testing.T) {
 		t.Errorf("after a client came back: %v", got)
 	}
 }
+
+// Folder resolves a folder of the checkout, and refuses one outside it, git's
+// own, a file, and one that is not there.
+func TestFolderStaysInsideTheCheckout(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "app/main.go", "x")
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{"": dir, "app": filepath.Join(dir, "app")} {
+		if got, err := Folder(dir, p); err != nil || filepath.Clean(got) != filepath.Clean(want) {
+			t.Errorf("%q: %q %v", p, got, err)
+		}
+	}
+	for _, p := range []string{"..", "../x", ".git", "app/main.go", "nope"} {
+		if got, err := Folder(dir, p); err == nil {
+			t.Errorf("%q gave %q", p, got)
+		}
+	}
+}

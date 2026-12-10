@@ -955,6 +955,35 @@ export interface RoleList {
   roles: AgentRole[];
 }
 
+export interface RunConfig {
+  id: string;
+  name: string;
+  command: string;
+  folder?: string;
+}
+
+export interface RunList {
+  runs: RunConfig[];
+}
+
+export interface RunParams {
+  projectId: string;
+  id: string;
+}
+
+export interface RunSaveParams {
+  projectId: string;
+  run: RunConfig;
+}
+
+export interface RunStartParams extends CheckoutParams {
+  id: string;
+  command: string;
+  cols: number;
+  rows: number;
+  replace?: string;
+}
+
 export interface SearchHit {
   path: string;
   line: number;
@@ -1258,6 +1287,10 @@ export interface Methods {
   "term.input": { params: TermInputParams; result: Empty };
   "term.resize": { params: TermResizeParams; result: Empty };
   "term.close": { params: IDParams; result: Empty };
+  "runs.list": { params: ProjectParams; result: RunList };
+  "runs.save": { params: RunSaveParams; result: RunConfig };
+  "runs.delete": { params: RunParams; result: Empty };
+  "runs.start": { params: RunStartParams; result: Terminal };
   "sessions.list": { params: Empty; result: SessionList };
   "sessions.start": { params: SessionStartParams; result: Session };
   "sessions.preview": { params: SessionStartParams; result: SessionPreview };
@@ -1375,6 +1408,7 @@ export interface Events {
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
   "review.changed": CheckoutParams;
+  "runs.changed": ProjectParams;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
@@ -1414,6 +1448,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "term.input": "owner",
   "term.resize": "owner",
   "term.close": "owner",
+  "runs.list": "watch",
+  "runs.save": "owner",
+  "runs.delete": "owner",
+  "runs.start": "owner",
   "sessions.list": "watch",
   "sessions.start": "owner",
   "sessions.preview": "owner",
