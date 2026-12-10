@@ -185,13 +185,15 @@ func head(ctx context.Context, dir string) (commit string, dirty bool, err error
 	}
 	dirty = strings.TrimSpace(status) != ""
 	if !dirty {
-		files, err := gitx.ReadOnly(ctx, dir, "ls-files", "-v")
+		// -z: without it git quotes a name outside ASCII, and the quoted
+		// name is not a file there.
+		files, err := gitx.ReadOnly(ctx, dir, "ls-files", "-v", "-z")
 		if err != nil {
 			return "", false, &proto.Error{Code: proto.CodeGit, Message: "git ls-files failed", Detail: gitx.ErrorOutput(err)}
 		}
 		// A lower-case tag marks an assumed-unchanged file, S one in
 		// skip-worktree. A sparse checkout's skipped files are not there.
-		for _, l := range strings.Split(files, "\n") {
+		for _, l := range strings.Split(files, "\x00") {
 			skipped := strings.HasPrefix(l, "S ")
 			if skipped {
 				_, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(l[2:])))

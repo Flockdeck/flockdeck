@@ -30,14 +30,34 @@ func Register(srv *api.Server, version string, log *hostlog.Log) {
 		if log == nil {
 			return proto.StreamResult{}, missing
 		}
+		// Reserved before the files are read, as files.read does, and again if
+		// the log grew in between.
+		size := log.Size()
+		release, err := c.Reserve(size)
+		if err != nil {
+			return proto.StreamResult{}, err
+		}
+		opened := false
+		defer func() {
+			if !opened {
+				release()
+			}
+		}()
 		data, err := log.All()
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
+		if int64(len(data)) > size {
+			release()
+			if release, err = c.Reserve(int64(len(data))); err != nil {
+				return proto.StreamResult{}, err
+			}
+		}
 		id, err := c.Stream(ctx, func(st *api.Stream) error {
 			_, _ = st.Write(data)
 			return nil
-		})
+		}, release)
+		opened = err == nil
 		return proto.StreamResult{Stream: id}, err
 	}))
 }

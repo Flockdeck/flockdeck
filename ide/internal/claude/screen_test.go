@@ -201,3 +201,23 @@ func TestTypingAtADialogIsStillWaiting(t *testing.T) {
 		t.Fatalf("typing at the dialog: %s", got.State)
 	}
 }
+
+// The notice of an earlier turn, still in the text carried between chunks, does
+// not end the next one.
+func TestAnEarlierInterruptDoesNotEndTheNextTurn(t *testing.T) {
+	f := newFixture(t)
+	terms := &screenTerms{}
+	f.o.Terminals = terms
+	f.quiet = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	out := terms.started[0].out
+	f.Apply(s.ID, launch, Event{Name: "SessionStart", Source: "startup"})
+	out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n")
+	out <- []byte("\x1b[?25h") // taken only once the notice has been read while idle
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "go on"})
+	out <- []byte("\x1b[2K")
+	if waitState(t, f, s.ID, proto.StateIdle, 300*time.Millisecond) {
+		t.Fatal("the last turn's notice made the new turn idle")
+	}
+}

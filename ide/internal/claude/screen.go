@@ -62,6 +62,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		cancel()
 	}()
 	var carry []byte
+	var was proto.SessionState   // the state at the last chunk
 	seen := false                // the interrupted notice, while working
 	var spinning, last time.Time // the spinner, while waiting for a permission
 	gap := m.going * 2 / 3
@@ -80,6 +81,13 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 			}
 			return
 		}
+		state, kind := m.screenState(s, launchID)
+		// A new turn: what the last one wrote, its notice among it, is not
+		// searched again.
+		if state == proto.StateWorking && was != proto.StateWorking {
+			carry = carry[:0]
+		}
+		was = state
 		text := stripEscapes(append(carry, p...))
 		if len(p) >= carryLen {
 			carry = append(carry[:0], p[len(p)-carryLen:]...)
@@ -90,7 +98,6 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 			}
 		}
 		at := time.Now()
-		state, kind := m.screenState(s, launchID)
 		if state != proto.StateWorking {
 			seen = false
 		} else if strings.Contains(text, interruptedWord) {

@@ -4,6 +4,8 @@ package settings
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"regexp"
 	"slices"
 	"sync"
@@ -101,7 +103,10 @@ func (s *Store) Get() (proto.Settings, error) {
 func (s *Store) get() (proto.Settings, error) {
 	// Fields the file does not have keep their defaults.
 	v := Defaults()
-	if err := s.config.Value(key, &v); err != nil {
+	// A value of the wrong type is skipped and the rest is read, so a file
+	// edited by hand cannot leave the settings unreadable and unsettable.
+	var wrongType *json.UnmarshalTypeError
+	if err := s.config.Value(key, &v); err != nil && !errors.As(err, &wrongType) {
 		return Defaults(), err
 	}
 	return valid(v), nil

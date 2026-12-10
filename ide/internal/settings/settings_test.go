@@ -79,3 +79,30 @@ func TestAHandEditedValueGivesWayToTheDefault(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// A value of the wrong JSON type, such as a number where a colour goes, used to
+// fail every settings.get and settings.set, so the page could not repair it.
+func TestAWrongTypeGivesWayToTheDefault(t *testing.T) {
+	for _, raw := range []string{
+		`{"settings":{"accent":5,"terminal":{"scrollback":2000}}}`,
+		`{"settings":{"terminal":{"fontSize":"big","scrollback":2000}}}`,
+		`{"settings":{"shortcuts":["dock"],"terminal":{"scrollback":2000}}}`,
+		`{"settings":"oops"}`,
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "config.json"), []byte(raw), 0o600)
+		s, _ := open(t, dir)
+		got, err := s.Get()
+		if err != nil {
+			t.Errorf("%s: %v", raw, err)
+			continue
+		}
+		if got.Accent != Defaults().Accent || got.Terminal.FontSize != 12.5 || got.Shortcuts == nil {
+			t.Errorf("%s: got %+v", raw, got)
+		}
+		accent := "#b18cff"
+		if got, err := s.Set(proto.SettingsPatch{Accent: &accent}); err != nil || got.Accent != accent {
+			t.Errorf("%s: set gave %+v, %v", raw, got, err)
+		}
+	}
+}

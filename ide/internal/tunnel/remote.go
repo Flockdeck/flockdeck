@@ -164,6 +164,14 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 	}
 	relayURL := strings.TrimSuffix(o.Relay, "/")
 	if relayURL == "" {
+		// The relay a registration waits on, then the one used before.
+		r.mu.Lock()
+		if r.pending != nil {
+			relayURL = r.pending.relay
+		}
+		r.mu.Unlock()
+	}
+	if relayURL == "" {
 		relayURL = set.Relay
 	}
 	if relayURL == "" {
@@ -262,10 +270,16 @@ func (r *Remote) Disable(ctx context.Context) error {
 		// Off already. A settings file would end the import's retries.
 		return nil
 	}
+	// Read before the halt, which ends the connection.
+	up := r.connected() != nil
 	host := r.halt()
 	if host != nil {
 		if _, last := host.Status(); errors.Is(last, ErrCredential) {
 			set.Credential, set.Imported = "", false
+		} else if !up {
+			// The relay opens no tunnel to a host it has no connection
+			// from, and is sent the whole set on the next connect. Asking
+			// an unreachable relay would hold this up for half a minute.
 		} else if err := host.RemoveRoutes(ctx); err != nil {
 			// What the relay still holds opens tunnels that nothing answers.
 			host.cfg.Log.Printf("tunnel: the relay still has the routes: %v", err)
@@ -300,6 +314,8 @@ func (r *Remote) Status() RemoteStatus {
 	if r.pending != nil {
 		v := r.pending.Verify
 		s.Verify = &v
+		// Status names the relay being waited on, as it does once saved.
+		s.Relay = r.pending.relay
 	} else if err == nil && r.verifyErr != nil && !r.set.Enabled {
 		err = r.verifyErr
 	}
@@ -331,21 +347,37 @@ func (r *Remote) OpenRendezvous(ctx context.Context, hash string, ttl time.Durat
 	return ErrDisabled
 }
 
-// CloseRendezvous is Host.CloseRendezvous. While disabled there is none.
+// CloseRendezvous is Host.CloseRendezvous. While disabled there is none, and
+// while the host is not connected the relay cannot pair with it: the link is
+// closed in the host, which refuses a pairing connection then.
 func (r *Remote) CloseRendezvous(ctx context.Context) error {
-	if h := r.running(); h != nil {
+	if h := r.connected(); h != nil {
 		return h.CloseRendezvous(ctx)
 	}
 	return nil
 }
 
-// SetRoutes is Host.SetRoutes. While disabled it does nothing: the whole set
-// goes on the next connect.
+// SetRoutes is Host.SetRoutes. While disabled or not connected it does
+// nothing: the whole set goes on the next connect, before which the relay
+// opens no tunnel. A revoke or disable then does not wait on a relay that
+// cannot be reached.
 func (r *Remote) SetRoutes(ctx context.Context, routes []Route) error {
-	if h := r.running(); h != nil {
+	if h := r.connected(); h != nil {
 		return h.SetRoutes(ctx, routes)
 	}
 	return nil
+}
+
+// connected is the running host while its control connection is up.
+func (r *Remote) connected() *Host {
+	h := r.running()
+	if h == nil {
+		return nil
+	}
+	if up, _ := h.Status(); !up {
+		return nil
+	}
+	return h
 }
 
 func (r *Remote) config(set settings) Config {
@@ -438,7 +470,7 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 func (r *Remote) waiting(relayURL string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.pending != nil && r.set.Relay == relayURL
+	return r.pending != nil && r.pending.relay == relayURL
 }
 
 // cancelWait ends a registration waiting on an email. The caller holds op.
@@ -461,11 +493,12 @@ func (r *Remote) awaitEmail(set settings, s *started, ttl time.Duration, invite 
 	parent := r.parent
 	r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, ttl)
-	w := &pending{Verify: Verify{URL: s.VerifyURL, MatchCode: formatMatchCode(s.MatchCode), Expires: time.Now().Add(ttl)}, cancel: cancel}
+	w := &pending{Verify: Verify{URL: s.VerifyURL, MatchCode: formatMatchCode(s.MatchCode), Expires: time.Now().Add(ttl)}, relay: set.Relay, cancel: cancel}
+	// r.set keeps the relay its credential is for until the new one is
+	// saved: a Disable meanwhile saves r.set, and the account calls send
+	// its credential to its relay.
 	r.mu.Lock()
 	r.pending = w
-	// Status names the relay being waited on, as it does once saved.
-	r.set.Relay = set.Relay
 	r.mu.Unlock()
 	go func() {
 		defer cancel()

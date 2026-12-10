@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -172,7 +173,8 @@ func TestReplayIsBounded(t *testing.T) {
 		all = append(all, chunk...)
 		o.publish(chunk)
 	}
-	got, err := o.attach().Next(context.Background())
+	r, _, _ := o.attach(nil)
+	got, err := r.Next(context.Background())
 	if err != nil || !bytes.Equal(got, all[len(all)-proto.TermReplaySize:]) {
 		t.Fatalf("replay of %d bytes is not the last %d written: %v", len(got), proto.TermReplaySize, err)
 	}
@@ -185,7 +187,7 @@ func TestReplayIsBounded(t *testing.T) {
 
 func TestSlowReaderIsDroppedNotStalled(t *testing.T) {
 	o := &output{replay: ring{buf: make([]byte, 16)}, readers: map[*Reader]struct{}{}}
-	slow := o.attach()
+	slow, _, _ := o.attach(nil)
 	for range maxBacklog/1024 + 2 {
 		o.publish(make([]byte, 1024))
 	}
@@ -206,5 +208,96 @@ func TestTerminalsAreMarkedAndListed(t *testing.T) {
 	readUntil(t, r, regexp.MustCompile(`mark=1`))
 	if pids := m.PIDs(); len(pids) != 1 || pids[0] != tm.PID() {
 		t.Error(pids)
+	}
+}
+
+// A replay buffer that has wrapped starts after the first line break in its
+// oldest bytes, so that it does not open in the middle of an escape sequence,
+// and the length given with it is what the reader is sent.
+func TestReplayStartsAtALine(t *testing.T) {
+	o := &output{replay: ring{buf: make([]byte, 32)}, readers: map[*Reader]struct{}{}}
+	o.publish([]byte("[0;32mhalf\nline two\nline three!!"))
+	r, n, err := o.attach(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.Next(context.Background())
+	if string(got) != "line two\nline three!!" || n != len(got) {
+		t.Fatalf("%q, length %d", got, n)
+	}
+	// Not wrapped: all of it.
+	o = &output{replay: ring{buf: make([]byte, 64)}, readers: map[*Reader]struct{}{}}
+	o.publish([]byte("abc\ndef"))
+	if _, n, _ := o.attach(nil); n != 7 {
+		t.Fatal(n)
+	}
+	// No line break near the start: all of it.
+	o = &output{replay: ring{buf: make([]byte, 8)}, readers: map[*Reader]struct{}{}}
+	o.publish([]byte("0123456789"))
+	if _, n, _ := o.attach(nil); n != 8 {
+		t.Fatal(n)
+	}
+}
+
+type budget struct {
+	mu        sync.Mutex
+	held, max int64
+}
+
+func (b *budget) reserve(n int64) (func(), error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.held+n > b.max {
+		return nil, errors.New("too much is waiting")
+	}
+	b.held += n
+	return sync.OnceFunc(func() { b.mu.Lock(); b.held -= n; b.mu.Unlock() }), nil
+}
+
+func (b *budget) now() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.held
+}
+
+// What a reader holds is counted as it grows and given back as it is read, so
+// a reader that keeps up costs little; one that falls behind its budget is
+// dropped.
+func TestReaderBudgetGrowsWithTheBacklog(t *testing.T) {
+	b := &budget{max: 1 << 20}
+	o := &output{replay: ring{buf: make([]byte, 64)}, readers: map[*Reader]struct{}{}}
+	o.publish([]byte("earlier"))
+	r, _, err := o.attach(b.reserve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.now(); got != budgetStep {
+		t.Fatalf("held %d at attach", got)
+	}
+	ctx := context.Background()
+	if _, err := r.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	o.publish(make([]byte, 100))
+	if _, err := r.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The first chunk has been given back; the second is held until the next
+	// call.
+	if got := b.now(); got != budgetStep {
+		t.Fatalf("held %d while one chunk is out", got)
+	}
+	for range 5 {
+		o.publish(make([]byte, 200<<10))
+	}
+	if _, err := r.Next(ctx); !errors.Is(err, ErrLagged) {
+		t.Fatalf("over budget: %v", err)
+	}
+	r.Close()
+	if got := b.now(); got != 0 {
+		t.Fatalf("held %d after Close", got)
+	}
+	if _, _, err := o.attach(func(int64) (func(), error) { return nil, errors.New("full") }); err == nil {
+		t.Fatal("attached with no room")
 	}
 }

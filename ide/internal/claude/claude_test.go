@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
@@ -207,14 +209,18 @@ func TestHooksOfAnEarlierLaunchAreIgnored(t *testing.T) {
 
 func TestSettingsAndCommandLine(t *testing.T) {
 	f := newFixture(t)
-	p := proto.SessionStartParams{Prompt: "-n is a flag", Model: "opus", PermissionMode: "plan"}
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Prompt: "-n is a flag", Model: "opus", PermissionMode: "plan"}
 	preview, err := f.Preview(p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := f.start(t, p)
 	spec := f.terms.started[0].spec
-	want := []string{"--session-id", s.ID, "--settings", f.settingsPath(s.ID), "--model", "opus", "--permission-mode", "plan", "--", "-n is a flag"}
+	uploads := f.projectAttachments("p")
+	if fi, err := os.Stat(uploads); err != nil || !fi.IsDir() {
+		t.Fatalf("the uploads folder given to claude is not there: %v", err)
+	}
+	want := []string{"--add-dir", uploads, "--session-id", s.ID, "--settings", f.settingsPath(s.ID), "--model", "opus", "--permission-mode", "plan", "--", "-n is a flag"}
 	if !slices.Equal(spec.Argv[1:], want) {
 		t.Errorf("argv %v", spec.Argv[1:])
 	}
@@ -337,7 +343,7 @@ func TestResumeAndEarlier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.ID != "aaaa" || s.Name != "Add a retry button" || !slices.Equal(f.terms.started[0].spec.Argv[1:3], []string{"--resume", "aaaa"}) {
+	if s.ID != "aaaa" || s.Name != "Add a retry button" || !slices.Equal(f.terms.started[0].spec.Argv[3:5], []string{"--resume", "aaaa"}) {
 		t.Errorf("%+v %v", s, f.terms.started[0].spec.Argv)
 	}
 	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"}); err != nil || len(f.terms.started) != 1 {
@@ -416,14 +422,15 @@ func TestTheHookCommandReachesTheReceiverOnlyWithTheToken(t *testing.T) {
 func TestBadImagesAreRefused(t *testing.T) {
 	f := newFixture(t)
 	for _, p := range []proto.AttachImageParams{
-		{Name: "a.exe", Size: 1}, {Name: "a.png", Size: proto.MaxImageSize + 1}, {Name: "a.png"},
+		{ProjectID: "p", Name: "a.exe", Size: 1}, {ProjectID: "p", Name: "a.png", Size: proto.MaxImageSize + 1},
+		{ProjectID: "p", Name: "a.png"}, {ProjectID: "../p", Name: "a.png", Size: 1}, {Name: "a.png", Size: 1},
 	} {
 		if _, err := f.imagePath(p); err == nil {
 			t.Errorf("accepted %+v", p)
 		}
 	}
 	png := "\x89PNG\r\n\x1a\n0000"
-	path, err := f.imagePath(proto.AttachImageParams{Name: "../../shot.PNG", Size: int64(len(png))})
+	path, err := f.imagePath(proto.AttachImageParams{ProjectID: "p", Name: "../../shot.PNG", Size: int64(len(png))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -433,7 +440,7 @@ func TestBadImagesAreRefused(t *testing.T) {
 	if err := saveImage(strings.NewReader(png), path, int64(len(png))); err != nil {
 		t.Fatal(err)
 	}
-	if !f.isAttachment(path) || f.isAttachment(f.root) {
+	if !f.isAttachment("p", path) || f.isAttachment("p", f.root) || f.isAttachment("other", path) {
 		t.Error("attachment check")
 	}
 }
@@ -536,6 +543,8 @@ func (f *fakeTeam) Role(id string) (proto.AgentRole, bool) {
 		return proto.AgentRole{ID: id, MaySpawn: true, Briefing: "Delegate."}, true
 	case "worker":
 		return proto.AgentRole{ID: id, Briefing: "Work."}, true
+	case "reviewer":
+		return proto.AgentRole{ID: id, Model: "haiku"}, true
 	}
 	return proto.AgentRole{}, false
 }
@@ -614,5 +623,226 @@ func TestAPromptIsRefusedForTheRightReason(t *testing.T) {
 		if _, err := f.Preview(proto.SessionStartParams{Prompt: prompt}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q, got %v", want, err)
 		}
+	}
+}
+
+type statesTeam struct {
+	fakeTeam
+	states map[string]proto.SessionState
+}
+
+func (f *statesTeam) Event(s proto.Session, final string) {
+	f.fakeTeam.Event(s, final)
+	f.states[s.ID] = s.State
+}
+
+// A helper ended by the user must not stay "working" in the team's tree.
+func TestEndingASessionTellsTheTeam(t *testing.T) {
+	f := newFixture(t)
+	team := &statesTeam{states: map[string]proto.SessionState{}}
+	f.o.Team = team
+	s := f.start(t, proto.SessionStartParams{RoleID: "worker"})
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "go"})
+	if team.states[s.ID] != proto.StateWorking {
+		t.Fatalf("team saw %q", team.states[s.ID])
+	}
+	if err := f.End(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if team.states[s.ID] != proto.StateExited {
+		t.Fatalf("after end the team saw %q", team.states[s.ID])
+	}
+}
+
+// Uploads are held whole in memory, so one connection may not open them
+// without end.
+func TestImageUploadsCountAgainstTheConnection(t *testing.T) {
+	f := newFixture(t)
+	srv := api.New(api.Options{})
+	Register(srv, f.Manager)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	refused := false
+	for range 32 {
+		e := c.Call("sessions.attachImage", proto.AttachImageParams{ProjectID: "p", Name: "a.png", Size: proto.MaxImageSize}, nil)
+		if e != nil {
+			if e.Code != proto.CodeUnavailable {
+				t.Fatalf("refused with %+v", e)
+			}
+			refused = true
+			break
+		}
+	}
+	if !refused {
+		t.Fatal("32 uploads of the largest image were all let through")
+	}
+}
+
+// After /clear a session holds a new conversation under its old id. The one it
+// cleared is listed as earlier and must still open.
+func TestTheConversationBeforeAClearCanBeResumed(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"type":"user","message":{"content":"Fix the build"}}`
+	if err := os.WriteFile(filepath.Join(dir, s.ID+".jsonl"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := newID()
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "SessionStart", Source: "clear", SessionID: after})
+	list, err := f.Earlier("p")
+	if err != nil || len(list.Conversations) != 1 || list.Conversations[0].ConversationID != s.ID {
+		t.Fatalf("earlier %+v %v", list, err)
+	}
+	r, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: s.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ID == s.ID || r.ConversationID != s.ID {
+		t.Fatalf("resumed as %+v", r)
+	}
+	argv := f.terms.started[1].spec.Argv
+	if i := slices.Index(argv, "--resume"); i < 0 || argv[i+1] != s.ID {
+		t.Fatalf("argv %v", argv)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: s.ID}); err != nil || len(f.terms.started) != 2 {
+		t.Fatalf("a second resume started another: %v", err)
+	}
+}
+
+// A name is shown in the session list and on devices, so it holds nothing a
+// screen would not show.
+func TestNamesHoldNoHiddenCharacters(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	for _, name := range []string{"pay‮exe.txt", "red \x1b[31mname", "a\rb", "zero​width"} {
+		if _, err := f.Rename(s.ID, name); err == nil {
+			t.Errorf("renamed to %q", name)
+		}
+		if _, err := f.Preview(proto.SessionStartParams{Name: name}); err == nil {
+			t.Errorf("a start named %q was let through", name)
+		}
+	}
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "fix‮ the\tbuild\nand more"})
+	if got := f.get(t, s.ID).Name; got != "fix the build" {
+		t.Fatalf("named from the prompt as %q", got)
+	}
+	if got, err := f.Rename(s.ID, "café ☕ 修正"); err != nil || got.Name != "café ☕ 修正" {
+		t.Fatalf("a plain name was refused: %v", err)
+	}
+}
+
+// The New session form shows the preview as the command that will run.
+func TestThePreviewTakesTheRolesModel(t *testing.T) {
+	f := newFixture(t)
+	f.o.Team = &fakeTeam{}
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, RoleID: "reviewer"}
+	preview, err := f.Preview(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, p)
+	argv := f.terms.started[0].spec.Argv
+	if i := slices.Index(argv, "--model"); i < 0 || argv[i+1] != "haiku" {
+		t.Fatalf("started with %v", argv)
+	}
+	if !strings.Contains(preview.Command, "--model haiku") {
+		t.Fatalf("the preview %q is not what ran: %v", preview.Command, argv)
+	}
+	p.RoleID = "nope"
+	if _, err := f.Preview(p); err == nil {
+		t.Fatal("previewed a role that is not there")
+	}
+}
+
+func writeImage(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("\x89PNG\r\n\x1a\n0000"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Each project's sessions may read its own uploads, after a restart too, and
+// the folders made before there was one per project still work.
+func TestUploadsArePerProject(t *testing.T) {
+	f := newFixture(t)
+	mine, err := f.imagePath(proto.AttachImageParams{ProjectID: "p", Name: "a.png", Size: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeImage(t, mine)
+	theirs := filepath.Join(f.projectAttachments("q"), "0123456789abcdef", "image-b.png")
+	writeImage(t, theirs)
+	before := filepath.Join(f.attachments(), "fedcba9876543210", "image-c.png")
+	writeImage(t, before)
+
+	start := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}}
+	start.Images = []string{theirs}
+	if _, err := f.Start(context.Background(), start); err == nil {
+		t.Fatal("started with another project's upload")
+	}
+	start.Images = []string{mine, before}
+	s, err := f.Start(context.Background(), start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirs := func(argv []string) []string {
+		var out []string
+		for i, a := range argv {
+			if a == "--add-dir" {
+				out = append(out, argv[i+1])
+			}
+		}
+		return out
+	}
+	if got := dirs(f.terms.started[0].spec.Argv); !slices.Equal(got, []string{f.projectAttachments("p"), filepath.Dir(before)}) {
+		t.Fatalf("added %v", got)
+	}
+	if _, err := f.Restart(context.Background(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := dirs(f.terms.started[len(f.terms.started)-1].spec.Argv); !slices.Equal(got, []string{f.projectAttachments("p")}) {
+		t.Fatalf("after a restart added %v", got)
+	}
+}
+
+// Uploads are deleted a month after they were made, whichever layout they are
+// in, when the host starts.
+func TestOldUploadsAreSweptAtStart(t *testing.T) {
+	f := newFixture(t)
+	month := time.Now().Add(-31 * 24 * time.Hour)
+	paths := map[string]bool{ // path: kept
+		filepath.Join(f.projectAttachments("p"), "0000000000000001", "image-old.png"): false,
+		filepath.Join(f.projectAttachments("p"), "0000000000000002", "image-new.png"): true,
+		filepath.Join(f.attachments(), "0000000000000003", "image-old.png"):           false,
+		filepath.Join(f.attachments(), "0000000000000004", "image-new.png"):           true,
+	}
+	for path, kept := range paths {
+		writeImage(t, path)
+		if !kept {
+			for _, p := range []string{path, filepath.Dir(path)} {
+				if err := os.Chtimes(p, month, month); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if _, err := New(f.o); err != nil {
+		t.Fatal(err)
+	}
+	for path, kept := range paths {
+		_, err := os.Stat(filepath.Dir(path))
+		if kept != (err == nil) {
+			t.Errorf("%s: kept %v, want %v", path, err == nil, kept)
+		}
+	}
+	if _, err := os.Stat(f.projectAttachments("p")); err != nil {
+		t.Errorf("the project's folder went: %v", err)
 	}
 }
