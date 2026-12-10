@@ -7,7 +7,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
 import { applyEdits, errorCounts, Lsp } from "../src/editor/lsp/model.ts";
-import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
+import { offsetIn, plain, posAt, symbolAt } from "../src/editor/lsp/extension.ts";
 import type { Transport } from "../src/net/transport.ts";
 
 const at = (line: number, character: number) => ({ line, character });
@@ -78,6 +78,26 @@ test("a hover is shown without its markdown", () => {
   const fence = "`".repeat(3);
   const got = plain([fence + "go", "func F()", fence, "", "---", "", "See [`p.F` on pkg](https://x)"].join("\n"));
   assert.equal(got, "func F()\n\nSee p.F on pkg");
+});
+
+// The editor splits a CRLF file only at CRLF, so a stray LF stayed inside its
+// line and every place after it was a line off from what the server said.
+test("places count every line ending, as servers do, also in a file that mixes them", () => {
+  for (const sep of ["\r\n", "\n"]) {
+    const text = sep === "\r\n" ? "a\r\nb\nc\r\nd" : "a\nb\rc\nd";
+    const doc = EditorState.create({ doc: text, extensions: EditorState.lineSeparator.of(sep) }).doc;
+    assert.equal(doc.lines, 3, sep);
+    const d = doc.toString().indexOf("d");
+    assert.deepEqual(posAt(doc, d), at(3, 0), sep);
+    assert.equal(offsetIn(doc, at(3, 0)), d, sep);
+    assert.equal(offsetIn(doc, at(2, 0)), doc.toString().indexOf("c"), sep);
+    assert.deepEqual(posAt(doc, doc.toString().indexOf("c")), at(2, 0), sep);
+    assert.equal(offsetIn(doc, at(1, 9)), doc.toString().indexOf("b") + 1, "kept within its line");
+    assert.equal(offsetIn(doc, at(9, 0)), doc.length);
+  }
+  const plainDoc = EditorState.create({ doc: "x\nyé\nz" }).doc;
+  assert.deepEqual(posAt(plainDoc, 4), at(1, 2));
+  assert.equal(offsetIn(plainDoc, at(2, 0)), 5);
 });
 
 // A question asked while the text was on its way went ahead of it, and was
