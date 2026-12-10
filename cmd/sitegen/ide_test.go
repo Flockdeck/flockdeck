@@ -234,7 +234,7 @@ func TestSitegenChecksTheIDEChecksums(t *testing.T) {
 	}
 }
 
-// The site offers both the IDE and the old desktop app, so the licences page
+// The site offers the IDE and links the old desktop app, so the licences page
 // lists the components of each, in a section of its own, and each leads to
 // the licence at the top of the page.
 func TestLicencesCoverTheIDEAndTheOldApp(t *testing.T) {

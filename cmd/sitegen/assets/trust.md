@@ -1,6 +1,6 @@
 # Trust & privacy
 
-*Last updated: 19 October 2026*
+*Last updated: 10 December 2026*
 
 This is the plain-language version of Flockdeck's privacy story: what's
 collected, what isn't, and how that compares to what else is on the market.
@@ -12,36 +12,31 @@ page is the short one, for skimming or for linking to.
 Privacy in Flockdeck is structural. There is no "privacy mode" to turn on,
 because there is nothing to turn off:
 
-- **No accounts, no analytics, no telemetry and no crash reporting** in the
-  desktop app, on the free tier or any other.
-- **Spend and usage estimates are worked out on your own machine**, from what
-  your agents report about their own usage, and go no further than your own
-  paired devices, and only if you turn on Flockdeck Remote.
-- **The relay never sees your API keys**, unless you type one in yourself
-  through Flockdeck Remote, and never sees the local token the app uses on your
-  own machine.
-- **Push notifications are end-to-end encrypted.** Your desktop encrypts each
-  one with the receiving device's own keys before it leaves your computer;
-  neither the relay nor its push service can read it.
+- **No analytics, no telemetry and no crash reporting** in Flockdeck, on the
+  free tier or any other. You need no account unless you use Flockdeck Remote.
+- **Usage figures stay with you.** They come from what Claude Code reports on
+  your own machine, and reach only your own paired devices, and only if you
+  turn on Flockdeck Remote.
+- **API keys you give Flockdeck are kept on your computer.** The relay cannot
+  read them. Any program running as you on that computer, Claude included,
+  can.
+- **Notifications to a paired device have no content.** The push service and
+  the relay learn when a device was notified, and nothing about why.
 - **This website** sets no cookies, runs no analytics and loads nothing from
   anyone else.
-- **One optional feature sends content to a third party, TypeSafe AI**, and
-  only if you turn it on: status detection sends the last lines of a quiet
-  pane's terminal output. It is off by default, needs a TypeSafe API key
-  you supply yourself (in Settings, or as `TYPESAFE_API_KEY`), and is described in full in the [privacy
-  policy](privacy.html#the-desktop-app). Everything above holds while it is
-  off.
-- **Downloads keep short-lived access logs.** The app, the installer scripts,
-  the update check and the optional lens helper app are served from
-  dl.flockdeck.ai, which keeps standard access logs (IP address, path, time,
-  response code and user agent) for 30 days, stored privately and used only
-  for security, abuse and fixing problems: not for analytics, marketing or
-  profiling, and not shared except as the law requires. The desktop app itself
-  still collects nothing, and none of your code or terminal content is part of
-  a download. lens, which reads your agent session transcripts on your own
-  computer, is fetched only if you choose to install it. See the [privacy
-  policy](privacy.html#downloads-and-update-checks) for the logs and the
-  [lens download](privacy.html#the-desktop-app) for what it may contact.
+- **One optional feature sends content to a third party, TypeSafe AI**, and it
+  is only in the desktop app v0.9, if you turn it on there: status detection
+  sends the last lines of a quiet pane's terminal output. Version 1.0 does not
+  have it. It is described in full in the [privacy
+  policy](privacy.html#the-desktop-app).
+- **Downloads keep short-lived access logs.** The programs, the installer
+  scripts and the update check are served from dl.flockdeck.ai (as is the lens
+  helper app that v0.9 can install), which keeps standard access logs (IP
+  address, path, time, response code and user agent) for 30 days, stored
+  privately and used only for security, abuse and fixing problems: not for
+  analytics, marketing or profiling, and not shared except as the law
+  requires. None of your code or terminal content is part of a download. See
+  the [privacy policy](privacy.html#downloads-and-update-checks).
 - **Nobody's data is sold**, and nothing is used to train a model, anyone
   else's or Flockdeck's own, and there is no model here to train.
 
@@ -56,35 +51,34 @@ Business and Enterprise plans are exempt automatically. Several other coding
 assistants offer a "zero data retention" mode you can turn on, sometimes only
 on a paid or team plan.
 
-The Flockdeck app itself collects nothing to begin with, on the free tier as on any
-other, so there is no default to opt out of. That isn't a promise about
-a future release; it's what the app already does, and the desktop app's source
-is available, so you can read it and check.
+Flockdeck itself collects nothing to begin with, on the free tier as on any
+other, so there is no default to opt out of, and its source is available, so
+you can read it and check. Claude Code, which does the work inside it, sends
+what it reads to Anthropic under the terms of your own plan or API key.
+Flockdeck does not change that.
 
-## What is, and isn't, end-to-end encrypted, said plainly
+## What the relay can and cannot see
 
-Your terminal input and output through Flockdeck Remote are
-end-to-end encrypted, once the device and the desktop have each registered a
-key. Your terminal output and what you type are then encrypted with keys the
-relay hands out but never holds, so the relay carries them to your other
-devices without being able to read them, even on a relay you run yourself.
-Until both have registered, they are protected by TLS only.
+Terminal, file and git traffic is encrypted end to end. This page's code comes
+from our web server, so whoever controls that server could change it.
 
-The rest still isn't: what each pane's agent has spent, its usage limits,
-which model routing chose for it reach the relay decrypted, over TLS, so it
-can route them. It doesn't record, store or log any of it. The chat view of a
-pane, and the command or question in a permission request, are not sent to a
-phone for now.
+"This page" is the browser client you open on a paired device. The relay
+passes your traffic on without holding a key to it. It can see which of your
+computers a device connects to, when, how much is sent, and the addresses it
+comes from, and it keeps what your account needs, which the [privacy
+policy](privacy.html) lists. It can also delay or drop a connection.
 
-This defeats an honestly-run relay. Against one that's been actively
-compromised and tampered with to swap the keys it hands out at pairing, that
-alone isn't enough. A swap like that needs an out-of-band check, and Flockdeck Remote
-has one: the device and the desktop can each show a code for the other
-(Verify, under Devices on the phone and in the desktop's Flockdeck Remote
-settings), and comparing them by eye is what catches a relay that has swapped
-keys. If your organisation's rules don't allow a third party in that position
-at all, Flockdeck Enterprise, coming soon, will let you run the relay on your
-own infrastructure: see [Enterprise](./#enterprise).
+A new device gets in only after you compare the 40-digit safety code it shows
+with the one on your computer. That catches someone else pairing with your
+link. It does not protect against a changed browser client, which could show
+you whatever code it liked. The encryption has had internal review only, and
+nobody outside has audited it.
+
+Devices paired with the desktop app v0.9 work differently, and the [privacy
+policy](privacy.html#what-passes-through) describes them. If your
+organisation's rules don't allow a third party's server in the path at all,
+Flockdeck Enterprise, coming soon, will let you run the relay on your own
+infrastructure: see [Enterprise](./#enterprise).
 
 ## The billing service
 
@@ -102,7 +96,7 @@ sale records to be kept, then deleted.
 - [Terms of service](terms.html)
 - [Licences](licences.html): every third-party component, with its licence
   in full.
-- The desktop app's source is available for noncommercial use under the
+- Flockdeck's source is available for noncommercial use under the
   PolyForm Noncommercial licence:
   [github.com/Flockdeck/flockdeck](https://github.com/Flockdeck/flockdeck).
 

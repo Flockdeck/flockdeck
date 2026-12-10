@@ -35,12 +35,16 @@
   h1 em { font-style: normal; color: #4FD1DB; }
   .agents { margin-top: 24px; font: 400 18px/1.55 "JetBrains Mono", monospace; color: #93A1A9; }
   .url { position: absolute; left: 72px; bottom: 56px; font: 500 20px "JetBrains Mono", monospace; color: #4FD1DB; z-index: 1; }
-  .shot {
-    position: absolute; left: 670px; top: 92px; width: 900px;
-    border: 1px solid #2C363D; border-radius: 10px; overflow: hidden;
-    box-shadow: 0 20px 56px -16px rgb(0 0 0 / .75);
+  .branches { position: absolute; right: 72px; top: 190px; width: 440px; display: grid; gap: 18px; list-style: none; padding: 0; }
+  .branches li {
+    display: flex; align-items: center; gap: 14px; padding: 22px 24px;
+    border: 1px solid #2C363D; border-radius: 10px; background: #151C21;
+    font: 400 18px "JetBrains Mono", monospace; color: #93A1A9;
   }
-  .shot img { display: block; width: 100%; }
+  .branches b { font-weight: 500; color: #E6EDF1; }
+  .branches i { width: 12px; height: 12px; border-radius: 50%; background: #4FD1DB; }
+  .branches .waiting { border-color: #E2B341; }
+  .branches .waiting i { border-radius: 0; background: #E2B341; clip-path: polygon(50% 6%, 100% 94%, 0 94%); }
 </style>
 </head>
 <body>
@@ -55,11 +59,15 @@
       </svg>
       Flockdeck
     </div>
-    <div class="kicker"><b>▲</b> <span>2 waiting</span> · 2 working</div>
-    <h1>Give each agent its own <em>worktree</em>.</h1>
-    <p class="agents">Claude Code · Codex · Gemini CLI<br>Aider · opencode</p>
+    <div class="kicker"><b>▲</b> <span>1 waiting</span> · 2 working</div>
+    <h1>Give each session its own <em>worktree</em>.</h1>
+    <p class="agents">An IDE for Claude Code<br>Windows · macOS · Linux</p>
   </div>
   <div class="url">flockdeck.ai</div>
-  <div class="shot"><img src="shots/deck.png" alt=""></div>
+  <ul class="branches">
+    <li><i></i><b>feat/api</b> router.go</li>
+    <li class="waiting"><i></i><b>feat/ui</b> app.css</li>
+    <li><i></i><b>docs/readme</b> README.md</li>
+  </ul>
 </body>
 </html>

@@ -54,7 +54,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jmwri/flockdeck/docs/media"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -69,9 +68,8 @@ import (
 // the site's repository because they carry the archive names cmd/release
 // writes, and the two should change in the same commit.
 //
-// The screenshots are staged captures of the real application. They live
-// here too, so the site builds from the repository alone rather than from
-// whatever image the person running this happens to have lying around.
+// assets/shots holds the pictures the site serves: now only the social card,
+// og.png, which is drawn from assets/og.html.
 //
 // The fonts are the two design/tokens.css names, IBM Plex Sans and JetBrains
 // Mono, each one variable file with its licence beside it. cmd/docgen holds
@@ -81,7 +79,7 @@ import (
 // LICENSE and THIRD-PARTY-NOTICES.md, which a test keeps the same as the
 // originals at the top of the repository; flockdeck-v0.9.md, the old desktop
 // app's THIRD-PARTY-NOTICES.md as tag v0.9.4 has it, kept while the site
-// offers that release; and the notices of flockdeck-remote
+// links that release; and the notices of flockdeck-remote
 // and flockdeck-relay, copied from those repositories. When either of theirs
 // changes, copy it over the one here.
 //
@@ -287,12 +285,12 @@ var pages = []struct {
 	Social                 string
 }{
 	{Path: "", Template: "index.html.tmpl",
-		Title:       "Flockdeck | Coding agents, a git worktree for each",
-		Description: "Flockdeck runs Claude Code, Codex, Gemini or your own model side by side and makes it one step to give each its own git worktree, so parallel agents don't overwrite each other's files. Free, with its source available, for Windows, macOS and Linux. An optional hosted relay lets you use your own Flockdeck from your phone.",
-		Social:      "Run several coding agents in one repo, a git worktree for each, and use them from your phone."},
+		Title:       "Flockdeck | An IDE for Claude Code, a git worktree for each session",
+		Description: "Flockdeck is an IDE for Claude Code that gives each session its own git worktree, so parallel sessions don't overwrite each other's files. Free, with its source available, for Windows, macOS and Linux. An optional hosted relay lets you use your own Flockdeck from your phone.",
+		Social:      "Run several Claude Code sessions in one repo, a git worktree for each, and use them from your phone."},
 	{Path: "trust.html", Template: "doc.html.tmpl", Source: "trust.md",
 		Title:       "Trust & privacy | Flockdeck",
-		Description: "What Flockdeck collects (almost nothing, structurally, not as a paid mode), what isn't end-to-end encrypted yet, and how that compares to the rest of the market.",
+		Description: "What Flockdeck collects (almost nothing, structurally, not as a paid mode), what the relay can and cannot see, and how that compares to the rest of the market.",
 		Social:      "Nothing to opt out of: what Flockdeck collects, what it doesn't, and how that compares."},
 	{Path: "privacy.html", Template: "doc.html.tmpl", Source: "privacy.md",
 		Title:       "Privacy policy | Flockdeck",
@@ -305,7 +303,7 @@ var pages = []struct {
 		Description: "When the Flockdeck relay subscription can be refunded, how to cancel it, and how to ask."},
 	{Path: "licences.html", Template: "licences.html.tmpl",
 		Title:       "Licences | Flockdeck",
-		Description: "The Flockdeck desktop app's licence, and every third-party component in the desktop app, the phone client and the relay, each with its licence in full."},
+		Description: "Flockdeck's licence, and every third-party component in Flockdeck, the phone client and the relay, each with its licence in full."},
 }
 
 // page is what a page's template is given: where the site came from, and
@@ -413,7 +411,7 @@ func run(out, repo, module, url string, rel release, ide *ideRelease) error {
 	for name, body := range files {
 		files[name] = lf(body)
 	}
-	// The screenshots are served beside the page, not from a folder of their own.
+	// The pictures are served beside the page, not from a folder of their own.
 	shots, err := assets.ReadDir("assets/shots")
 	if err != nil {
 		return err
@@ -423,12 +421,6 @@ func run(out, repo, module, url string, rel release, ide *ideRelease) error {
 			return err
 		}
 	}
-
-	// The recording is kept under docs/media, where the README links it, and
-	// served beside the screenshots. Its poster, assets/shots/demo-poster*.png,
-	// is a frame cut from it, so the page shows the poster and fetches the
-	// recording only when a visitor asks to play it.
-	binary["flockdeck-demo.gif"] = media.Demo
 
 	// The fingerprinted names. The fonts come first, because the stylesheet
 	// names them, and its own fingerprint has to cover the names it gives.
@@ -760,8 +752,8 @@ type licences struct {
 	// Desktop, Phone and Relay are the THIRD-PARTY-NOTICES.md of the IDE
 	// (this repository's program now), the phone client and the relay,
 	// rendered. Classic is the old desktop app's, as v0.9.4 shipped it: the
-	// site's install section still offers that release, so its components
-	// stay on the page beside the IDE's.
+	// site still links that release, so its components stay on the page
+	// beside the IDE's.
 	Desktop, Classic, Phone, Relay template.HTML
 	// Fonts are the two typefaces' licences, which the phone client's
 	// notices name as the files beside the fonts rather than reproducing.
@@ -772,7 +764,7 @@ type fontLicence struct{ Name, File, Text string }
 
 // licenceSections are the licences page's contents.
 var licenceSections = []heading{
-	{"flockdeck", "The desktop app's licence"},
+	{"flockdeck", "Flockdeck's licence"},
 	{"desktop", "The Flockdeck IDE"},
 	{"classic", "The desktop app v0.9"},
 	{"phone", "The phone client"},

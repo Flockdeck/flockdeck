@@ -346,13 +346,12 @@ a.wordmark { text-decoration: none; }
 .deck-tally b { font-weight: 500; }
 .deck-tally span:has(> .dot.waiting) { color: var(--waiting); }
 
-.deck-panes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; background: var(--surface); }
+.deck-panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.25rem; padding: 0.25rem; background: var(--surface); }
 .pane {
   min-width: 0; min-height: 172px; display: flex; flex-direction: column;
   border: 1px solid var(--edge); border-radius: var(--radius-sm);
   background: var(--sunken); overflow: hidden;
 }
-.pane.wide { grid-column: 1 / -1; min-height: 116px; }
 /* Where the keyboard is: the border says so, and says nothing else. */
 .pane.focused { border-color: var(--accent); }
 
@@ -818,12 +817,12 @@ pre.has-copy { padding-right: 5.5rem; }
 /* ------------------------------------------------------------ responsive */
 
 @media (max-width: 880px) {
+  .deck-panes { grid-template-columns: 1fr; }
   .relay { grid-template-columns: minmax(0, 1fr); }
   .relay-link { flex-direction: row; gap: 0.75rem; }
   .relay-link .arrow { transform: rotate(90deg); }
 }
 @media (max-width: 660px) {
-  .deck-panes { grid-template-columns: 1fr; }
   .pane { min-height: 140px; }
   .deck-tally { display: none; }
   .band { padding-block: 4.5rem; }

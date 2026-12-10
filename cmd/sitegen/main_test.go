@@ -265,7 +265,7 @@ func TestEveryPageHasTheFooter(t *testing.T) {
 		foot := page[at:]
 		for _, want := range []string{
 			"© 2026 Jim Wright",
-			"The desktop app is free, with its source available for noncommercial use.",
+			"Flockdeck is free, with its source available for noncommercial use.",
 			`href="privacy.html"`, `href="terms.html"`, `href="licences.html"`,
 			`#install"`, `#remote"`, `#faq"`, `#sponsor"`,
 			`href="` + defaultRepo + `/releases"`,
@@ -365,10 +365,10 @@ func TestDownloadButtonsNameTheLatestArchives(t *testing.T) {
 
 // The install section offers every format a release ships, under the right
 // system, and says only what is true of each: the Windows installer is not
-// Authenticode-signed and asks for administrator approval, the packages come
-// from apt or dnf, and none of them is checked as it runs, so the checksum
-// in the release's signed checksums.txt is where to look. Nor does it still
-// call the install scripts "installers", which would now name two things.
+// Authenticode-signed and installs for one user (ide/build/windows), the
+// packages come from apt or dnf, and none of them is checked as it runs, so
+// the checksum in the release's signed checksums.txt is where to look. Nor
+// does it call the install scripts "installers", which would name two things.
 func TestInstallSectionOffersEveryFormat(t *testing.T) {
 	_, page := home(t)
 	start := strings.Index(page, `id="install"`)
@@ -394,8 +394,8 @@ func TestInstallSectionOffersEveryFormat(t *testing.T) {
 	text = strings.Join(strings.Fields(text), " ")
 	for _, want := range []string{
 		"It is not code-signed",
-		"asks for administrator approval",
-		"Program Files",
+		"with no administrator prompt",
+		`%LOCALAPPDATA%\Programs\Flockdeck IDE`,
 		"sudo apt install ./flockdeck_<version>_linux_amd64.deb",
 		"sudo dnf install ./flockdeck_<version>_linux_amd64.rpm",
 		"GTK 4 and WebKitGTK",
@@ -795,11 +795,7 @@ func TestTrailingSlashIsNotDoubled(t *testing.T) {
 // that the page does not jump about as each one arrives.
 func TestImagesHaveTextAndSize(t *testing.T) {
 	_, page := home(t)
-	imgs := imgTag.FindAllString(page, -1)
-	if len(imgs) == 0 {
-		t.Fatal("no images on the page")
-	}
-	for _, img := range imgs {
+	for _, img := range imgTag.FindAllString(page, -1) {
 		for _, attr := range []string{` alt="`, ` width="`, ` height="`} {
 			if !strings.Contains(img, attr) {
 				t.Errorf("%s has no%s…\"", img, strings.TrimSuffix(attr, `"`))
@@ -920,7 +916,7 @@ func TestEveryLinkedFileCarriesItsFingerprint(t *testing.T) {
 		checked++
 	}
 	if checked < 10 {
-		t.Errorf("only %d fingerprinted files are linked; the stylesheet, both fonts and the screenshots should be", checked)
+		t.Errorf("only %d fingerprinted files are linked; the stylesheet and both fonts should be", checked)
 	}
 }
 
@@ -931,7 +927,7 @@ func TestEveryLinkedFileCarriesItsFingerprint(t *testing.T) {
 // its own is left alone.
 func TestARegenerationLeavesNothingStale(t *testing.T) {
 	dir := t.TempDir()
-	stale := []string{"site.css", "deck.png", "site.0123456789.css", "fonts/ibm-plex-sans.abcdef0123.woff2", "fonts/ibm-plex-sans.woff2"}
+	stale := []string{"site.css", "fonts/jetbrains-mono.woff2", "site.0123456789.css", "fonts/ibm-plex-sans.abcdef0123.woff2", "fonts/ibm-plex-sans.woff2"}
 	kept := []string{"Dockerfile", "nginx.conf", "README.md", "notes.1234.txt"}
 	for _, name := range append(append([]string{}, stale...), kept...) {
 		path := filepath.Join(dir, filepath.FromSlash(name))
@@ -1408,81 +1404,5 @@ func TestRemoteIsDescribedAsAnAddOnNotATunnel(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(strings.Fields(pages["refunds.html"]), " "), "the Flockdeck Remote subscription") {
 		t.Error("the refund policy does not name the Flockdeck Remote subscription")
-	}
-}
-
-// The recording is several megabytes, so it must not be fetched on first
-// paint. The page shows a still, and the GIF sits in a closed details with a
-// lazy loading attribute, where a browser does not fetch it until it is opened.
-// recordingProblems says what is wrong with a page's markup for that.
-func recordingProblems(page string) []string {
-	var bad []string
-	i := strings.Index(page, "<details class=\"play\"")
-	if i < 0 {
-		return []string{"the page has no recording"}
-	}
-	end := strings.Index(page[i:], "</details>")
-	if end < 0 {
-		return []string{"the recording's details is never closed"}
-	}
-	block := page[i : i+end]
-	if open := regexp.MustCompile(`^<details\b[^>]*\sopen\b`).MatchString(block); open {
-		bad = append(bad, "the recording's details starts open, so the GIF is fetched with the page")
-	}
-	if strings.Contains(page[:i], ".gif") {
-		bad = append(bad, "the GIF is linked before the recording's details, where a browser would fetch it")
-	}
-	if regexp.MustCompile(`(?i)<link[^>]*(preload|prefetch)[^>]*\.gif`).MatchString(page) ||
-		regexp.MustCompile(`(?i)<link[^>]*\.gif[^>]*(preload|prefetch)`).MatchString(page) {
-		bad = append(bad, "a preload or prefetch link names the GIF, so it is fetched with the page")
-	}
-	if s := regexp.MustCompile(`(?s)<summary\b.*?</summary>`).FindString(block); s == "" {
-		bad = append(bad, "the recording's details has no summary")
-	} else if strings.Contains(s, ".gif") {
-		bad = append(bad, "the GIF is inside the summary, which is shown while the details is closed")
-	}
-	gif := regexp.MustCompile(`<img\b[^>]*flockdeck-demo\.[0-9a-f]{10}\.gif[^>]*>`).FindString(block)
-	switch {
-	case gif == "":
-		bad = append(bad, "the recording's details has no GIF in it")
-	case !strings.Contains(gif, ` loading="lazy"`):
-		bad = append(bad, "the GIF is not loading=lazy, so a browser may fetch it before the details is opened")
-	}
-	return bad
-}
-
-func TestTheRecordingIsNotFetchedUntilPlayed(t *testing.T) {
-	_, page := home(t)
-	for _, p := range recordingProblems(page) {
-		t.Error(p)
-	}
-
-	// Each way of getting it wrong has to be caught, with its own message.
-	gif := regexp.MustCompile(`flockdeck-demo\.[0-9a-f]{10}\.gif`).FindString(page)
-	if gif == "" {
-		t.Fatal("the page links no GIF")
-	}
-	poster := regexp.MustCompile(`<img src="demo-poster\.[0-9a-f]{10}\.png"`).FindString(page)
-	for _, m := range []struct{ name, want, from, to string }{
-		{"the GIF as the poster inside the summary", "inside the summary", poster, `<img src="` + gif + `"`},
-		{"the details open", "starts open", `<details class="play"`, `<details class="play" open`},
-		{"lazy loading dropped from the GIF", "not loading=lazy", `<img src="` + gif + `" width="999" height="609" loading="lazy"`, `<img src="` + gif + `" width="999" height="609"`},
-		{"a preload link", "preload or prefetch", "</head>", `<link rel="preload" as="image" href="` + gif + `"></head>`},
-		{"the GIF linked above the details", "before the recording", `<section class="band shot" id="see">`, `<img src="` + gif + `" alt="" width="1" height="1"><section class="band shot" id="see">`},
-	} {
-		if m.from == "" || !strings.Contains(page, m.from) {
-			t.Errorf("%s: the page has no %q to change, so this check proves nothing", m.name, m.from)
-			continue
-		}
-		broken := strings.Replace(page, m.from, m.to, 1)
-		found := false
-		for _, p := range recordingProblems(broken) {
-			if strings.Contains(p, m.want) {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("%s is not reported (want a problem containing %q, got %v)", m.name, m.want, recordingProblems(broken))
-		}
 	}
 }
