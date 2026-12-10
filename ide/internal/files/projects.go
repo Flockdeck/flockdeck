@@ -215,7 +215,7 @@ func (p *Projects) Open(path string) (proto.Project, error) {
 func (p *Projects) Rename(id, name string) (proto.Project, error) {
 	name = strings.TrimSpace(name)
 	if !projectName(name) {
-		return proto.Project{}, api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line, with none a screen would not show", maxProjectName)
+		return proto.Project{}, api.Errorf(proto.CodeInvalid, "a name is 1 to %d visible characters on one line", maxProjectName)
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

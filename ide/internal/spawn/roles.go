@@ -100,7 +100,7 @@ func (r *Roles) Save(x proto.AgentRole) error {
 	x.Briefing = strings.TrimSpace(x.Briefing)
 	switch {
 	case x.Name == "" || len(x.Name) > 40 || api.Hidden(x.Name, ""):
-		return api.Errorf(proto.CodeInvalid, "a name is 1 to 40 characters on one line, with none a screen would not show")
+		return api.Errorf(proto.CodeInvalid, "a name is 1 to 40 visible characters on one line")
 	case !ValidModel(x.Model):
 		return api.Errorf(proto.CodeInvalid, "that is not a model name")
 	case len(x.Briefing) > maxBriefing || strings.ContainsRune(x.Briefing, 0):

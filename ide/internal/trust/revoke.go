@@ -92,7 +92,7 @@ type Revoked struct {
 }
 
 // RevokeWarning is what a revoke cannot undo.
-const RevokeWarning = "Sessions and processes it started are still running, and what it did is not undone. A revoked Owner may have left other ways in (an SSH key, a scheduled job, a changed program) that this list cannot show."
+const RevokeWarning = "Sessions and processes it started keep running, and what it did is not undone."
 
 // Revoke removes a device and every device it added or verified (section 6.3).
 // With ErrNotSaved the removal has still happened in this host.
