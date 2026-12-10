@@ -119,22 +119,33 @@ func (m *Manager) writeSettings(id, dir string, cards, spawns bool) error {
 
 // launch is one command line of claude.
 type launch struct {
-	id     string
-	resume string // conversation to resume, or empty for a new one
-	model  string
-	mode   string
-	prompt string
-	images []string
-	role   string
+	id      string
+	project string
+	resume  string // conversation to resume, or empty for a new one
+	model   string
+	mode    string
+	prompt  string
+	images  []string
+	role    string
 }
 
 // args is the only builder of claude's arguments, so the preview shows what is
 // run.
 func (m *Manager) args(l launch) []string {
 	var args []string
-	if len(l.images) > 0 {
-		// Claude may read the uploads without asking.
-		args = append(args, "--add-dir", m.attachments())
+	// Claude may read the project's uploads without asking, including those
+	// attached after the start or a restart, and no other project's.
+	dirs := []string{m.projectAttachments(l.project)}
+	for _, image := range l.images {
+		// One from before there were folders per project.
+		if dir := filepath.Dir(image); !slices.Contains(dirs, dir) && filepath.Dir(dir) == m.attachments() {
+			dirs = append(dirs, dir)
+		}
+	}
+	if validID(l.project) {
+		for _, dir := range dirs {
+			args = append(args, "--add-dir", dir)
+		}
 	}
 	if l.resume != "" {
 		args = append(args, "--resume", l.resume)
@@ -182,7 +193,7 @@ func (m *Manager) check(p proto.SessionStartParams) error {
 		return api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line", maxName)
 	}
 	for _, image := range p.Images {
-		if !m.isAttachment(image) {
+		if !m.isAttachment(p.ProjectID, image) {
 			return api.Errorf(proto.CodeInvalid, "attach images before starting")
 		}
 	}
@@ -206,7 +217,7 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 		return proto.SessionPreview{}, err
 	}
 	words := []string{"claude"}
-	for _, a := range m.args(launch{id: "<new>", role: p.RoleID, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
+	for _, a := range m.args(launch{id: "<new>", project: p.ProjectID, role: p.RoleID, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
 		if m.goos == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
 			words = append(words, a) // quoting would double every backslash
 			continue
@@ -360,7 +371,13 @@ func (m *Manager) CheckModel(model string) error {
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	cards := m.offersCards()
 	role, _ := m.role(s.RoleID)
-	l.role = s.RoleID
+	l.role, l.project = s.RoleID, s.ProjectID
+	if validID(s.ProjectID) {
+		// --add-dir of a folder that is not there stops claude.
+		if err := os.MkdirAll(m.projectAttachments(s.ProjectID), 0o700); err != nil {
+			return err
+		}
+	}
 	if err := m.writeSettings(s.ID, s.Checkout, cards, role.MaySpawn); err != nil {
 		return err
 	}

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -145,9 +146,40 @@ func Open(o Options) (*Team, error) {
 	return t, nil
 }
 
+// keepFor is how long a finished helper's record is kept once its parent
+// session is gone.
+const keepFor = 7 * 24 * time.Hour
+
 // Bind gives the team the sessions it starts helpers in. It is called once,
-// before anything else.
-func (t *Team) Bind(s Sessions) { t.sessions = s }
+// before anything else, and forgets the helpers nobody can ask about any more.
+func (t *Team) Bind(s Sessions) {
+	t.sessions = s
+	t.prune()
+}
+
+// prune drops the records of helpers that finished more than keepFor ago and
+// whose parent session is gone, so that they do not pile up in the state
+// directory and in every team.changed.
+func (t *Team) prune() {
+	parents := map[string]bool{}
+	for _, s := range t.sessions.List() {
+		parents[s.ID] = true
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for id, c := range t.children {
+		finished, err := time.Parse(time.RFC3339, c.FinishedAt)
+		if err != nil || parents[c.ParentID] || t.now().Sub(finished) <= keepFor {
+			continue
+		}
+		err = os.Remove(filepath.Join(t.dir, filepath.Base(id)+".json"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.log.Printf("spawn: removing an old result: %v", err)
+			continue
+		}
+		delete(t.children, id)
+	}
+}
 
 // MaySpawn says whether a role's sessions get the tools.
 func (t *Team) MaySpawn(roleID string) bool {

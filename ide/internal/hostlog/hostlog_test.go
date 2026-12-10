@@ -88,3 +88,16 @@ func TestTheLogComesBackAfterAFailedRotation(t *testing.T) {
 		t.Fatal("a closed log opened its file again")
 	}
 }
+
+func TestAnExitCodeIsKept(t *testing.T) {
+	for _, plain := range []string{"claude exited with exit code: 1", "status code=404", "code 3"} {
+		if got := Scrub(plain); got != plain {
+			t.Errorf("%q became %q", plain, got)
+		}
+	}
+	for _, secret := range []string{"code=4/0AeanS0abc-def", "?code=Zx81kQ92&state=1", `"code": "a1b2c3d4e5"`} {
+		if got := Scrub(secret); !strings.Contains(got, "[hidden]") {
+			t.Errorf("%q was kept", got)
+		}
+	}
+}
