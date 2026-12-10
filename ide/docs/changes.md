@@ -27,6 +27,13 @@ Window, host and remote access:
   until the new one is ready.
 - The daily update check is tried again after a failure, and the day is counted
   by the clock, not by time awake.
+- On Linux and the BSDs with no display, `flockdeck` starts nothing and says to
+  run `flockdeck serve` or use remote access.
+- On macOS, `install.sh` says when the old Flockdeck.app is still in
+  `~/Applications`. It can be deleted once it is not running.
+- `install.ps1` no longer runs the old application's updater when one was left
+  in the folder.
+- A paired browser no longer keeps every ended remote connection in memory.
 
 Terminals:
 
@@ -50,8 +57,25 @@ Sessions and images:
   told when a session ends.
 - The "is waiting" notice goes once the session moves on, and the last turn's
   interrupt notice no longer ends the next turn.
-- Session and role names cannot hold hidden characters.
+- Session, role and project names cannot hold hidden characters. An imported
+  project name with one falls back to the folder's name.
 - The session preview shows the role's model.
+- New session has an Effort choice, from low to max, kept when the session is
+  restarted. It needs Claude Code 2.1.341 or later.
+- New session also offers the `auto` and `dontAsk` permission modes.
+- Earlier conversations have Fork next to Resume. It starts a new session on a
+  copy of the conversation and leaves the original as it was, even while it is
+  open in another session. It needs Claude Code 2.1.341 or later.
+- With "Read limits from the status line" on, the session header shows the
+  model the session runs on now, so a change made with `/model` shows. Session
+  info gives the model it started with when the two differ.
+- The session header has a "Press Esc" button, which sends Escape to Claude.
+- Sessions of a closed project are listed under "Other folders" in Sessions,
+  by project, each with Reopen folder.
+- Usage drops a session once it has ended.
+- A helper resumed by hand keeps its result in the team.
+- On a watch-only device, New session and a conflict tab say "This device can
+  only watch." instead of showing an empty form or an error.
 
 Files and editor:
 
@@ -62,8 +86,24 @@ Files and editor:
 - An editor keeps its undo and cursor when its tab is switched away.
 - A file replaced from disk takes the new line endings; a binary, too large or
   missing file is read again when it changes.
-- Moving a folder into itself is refused with a plain message.
+- Moving a folder into itself is refused with a plain message, also when the
+  names differ only in letter case on Windows and macOS.
 - A text search stops at the number of hits shown.
+- Search covers every file of a large checkout, not only the first 50,000, and
+  a hit opens at the match rather than at the start of its line.
+- A file tab goes to the place it was opened at once; going back to the tab or
+  reloading no longer moves the cursor there again.
+- A link to a folder inside the project can be opened in the tree. A link that
+  leads into `.git` or the host's state folder is refused.
+- On Windows a name ending in a dot or a space is refused.
+- In a file with mixed line endings, errors, hover, definitions and jumps from
+  search land on the right line.
+- A definition or hover asked for while the editor is still sending its text
+  is answered about the new text.
+- Language servers look for changes on disk every 30 seconds rather than every
+  5, which is less disk work in a large checkout.
+- When the window narrows, editor groups past the room it has are drawn as one,
+  and that group's tabs end with "2 groups merged".
 
 Git, worktrees and checks:
 
@@ -76,6 +116,14 @@ Git, worktrees and checks:
 - Previewing a merge says when another merge is under way.
 - The review checks count a skipped file whose name is not plain ASCII.
 - The Projects buttons say why they are disabled.
+- Changes has Unstage, which takes a file out of the commit and leaves the file
+  on disk as it is.
+- Reverting the new files of a new folder also removes the folders left empty.
+- A commit made outside the IDE in a repository with reftable refs shows in
+  Worktrees.
+- The review reads checks and the merge preview again only when a session in
+  its checkout stops working.
+- On Windows, checks run the system's `cmd.exe`, not the first one on PATH.
 
 Other:
 
@@ -84,6 +132,17 @@ Other:
 - A shortcut swap that takes Alt away from a terminal shortcut is refused.
 - The phone companion keeps clear of the notch and status bar, and reads its
   worktree merge cards again after git changes.
+- The phone's Start has Options, closed at first, with model, role, permission
+  mode and effort.
+- Tapping a push notification opens the session that is waiting when there is
+  exactly one, and the session list otherwise.
+- The phone lists the session that has waited longest first under "Needs you".
+- On the phone, a session with no process offers Resume, and a session the
+  phone is showing no longer raises a notification of its own.
+- A card answered at the desk while the phone was offline still says so when
+  the phone reconnects.
+- Starting or resuming on the phone no longer stays on "Starting..." when the
+  session list cannot be read straight after.
 - The spawn MCP server stays up after a request line over 1 MB.
 - Exit codes are no longer hidden in the logs.
 
