@@ -435,6 +435,34 @@ func TestEveryPageStartsWithASkipLink(t *testing.T) {
 	}
 }
 
+// The site describes the current release only. The old desktop app and its
+// features (other agents, panes, TypeSafe status detection, the lens helper)
+// are gone from every page, and the policy must not go back to saying the app
+// runs entirely on your computer when it reaches the relay and git remotes.
+func TestNoPageDescribesTheOldDesktopApp(t *testing.T) {
+	_, pages := generate(t)
+	for name, page := range pages {
+		text := strings.Join(strings.Fields(page), " ")
+		for _, gone := range []string{"0.9", "TypeSafe", "desktop app", "#upgrading", "lens helper", "Codex", "Gemini", "entirely on your computer"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("%s still has %q", name, gone)
+			}
+		}
+	}
+	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
+	for _, want := range []string{
+		"It runs Claude Code, which you install and sign in to yourself",
+		"<strong>end-to-end encrypted</strong> between them",
+		"40-digit safety code",
+		"push with no content",
+		"app.flockdeck.ai",
+	} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("privacy.html does not say %q", want)
+		}
+	}
+}
+
 // The site sets no cookies, so it needs no banner: the privacy policy's
 // section on cookies is its cookie notice, and has to be there to be linked
 // to.
@@ -1251,21 +1279,17 @@ func TestThePrivacyPolicyStatesTheRelaysRetention(t *testing.T) {
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
 		"An account</strong> is kept while it is paid for, or while anything on it has been used in the last 90 days",
-		"a desktop connecting, a paired device being used, a registration, a desktop joining, or a desktop being removed",
-		"Otherwise the account is deleted, with its desktops and devices and the confirmed email address, and we do not warn you by email first",
-		"A desktop that enrolled and never connected is removed after seven days, and only that desktop",
+		"a computer connecting, a registration, a computer joining, or a computer being removed",
+		"Otherwise the account is deleted, with its computers and the confirmed email address, and we do not warn you by email first",
+		"A computer that enrolled and never connected is removed after seven days, and only that computer",
 		"One that has connected is not removed for being quiet",
-		"Removing a desktop, the last one included, removes only that desktop. It never deletes the account",
+		"Removing a computer, the last one included, removes only that computer. It never deletes the account",
 		"an account that never subscribed is deleted once nothing on it has been used for 90 days",
-		"flockdeck remote delete-account",
-		"It refuses while a subscription is running",
-		"cancel the subscription in the Paddle customer portal first",
-		"keep the account",
+		"It does not cancel a subscription, so cancel that first in Paddle's customer portal",
+		"keeps the computer enrolled and the account as it is",
 		"The relay never stores the match code in readable form, only a one-way hash",
-		"If you confirm an address that already has an account, the new desktop is added to that account",
-		"A desktop joined your Flockdeck account",
-		"A push notice to your paired devices",
-		"once for each notice that a desktop joined or an account was made",
+		"If you confirm an address that already has an account, the new computer is added to that account",
+		"once for each notice that a computer joined or an account was made",
 	} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("privacy.html does not say %q", want)
