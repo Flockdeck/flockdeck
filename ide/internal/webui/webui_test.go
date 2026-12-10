@@ -1,6 +1,9 @@
 package webui
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,5 +71,70 @@ func TestTheManifestMayBeRead(t *testing.T) {
 	}
 	if got := w.Header().Get("Content-Type"); got != "application/manifest+json" {
 		t.Errorf("type %q", got)
+	}
+}
+
+func gzipped(t *testing.T, s string) []byte {
+	var b bytes.Buffer
+	z := gzip.NewWriter(&b)
+	if _, err := io.WriteString(z, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+// The build writes name.gz beside a file; a browser that takes gzip gets that,
+// one that does not gets the file, and caches keep the two apart.
+func TestSendsTheGzippedCopyToABrowserThatTakesIt(t *testing.T) {
+	script := "let client = 1;"
+	h := handler(fstest.MapFS{
+		"index.html":       {Data: []byte("<p>client</p>")},
+		"index.html.gz":    {Data: gzipped(t, "<p>client</p>")},
+		"assets/a-1.js":    {Data: []byte(script)},
+		"assets/a-1.js.gz": {Data: gzipped(t, script)},
+		"assets/f-1.woff2": {Data: []byte("font")},
+	})
+	for _, c := range []struct {
+		path, accept, encoding, vary, body, contentType string
+	}{
+		{"/assets/a-1.js", "gzip, deflate, br", "gzip", "Accept-Encoding", script, "javascript"},
+		{"/assets/a-1.js", "GZIP;q=0.5", "gzip", "Accept-Encoding", script, "javascript"},
+		{"/assets/a-1.js", "*", "gzip", "Accept-Encoding", script, "javascript"},
+		{"/assets/a-1.js", "", "", "Accept-Encoding", script, "javascript"},
+		{"/assets/a-1.js", "br", "", "Accept-Encoding", script, "javascript"},
+		{"/assets/a-1.js", "gzip;q=0", "", "Accept-Encoding", script, "javascript"},
+		{"/assets/a-1.js", "gzip; q=0.0", "", "Accept-Encoding", script, "javascript"},
+		{"/", "gzip", "gzip", "Accept-Encoding", "<p>client</p>", "text/html"},
+		// Nothing to choose between, so nothing varies.
+		{"/assets/f-1.woff2", "gzip", "", "", "font", ""},
+	} {
+		r := httptest.NewRequest("GET", c.path, nil)
+		if c.accept != "" {
+			r.Header.Set("Accept-Encoding", c.accept)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		got := w.Header()
+		body := w.Body.String()
+		if got.Get("Content-Encoding") == "gzip" {
+			z, err := gzip.NewReader(w.Body)
+			if err != nil {
+				t.Fatalf("%s (%q): %v", c.path, c.accept, err)
+			}
+			b, _ := io.ReadAll(z)
+			body = string(b)
+		}
+		if w.Code != 200 || got.Get("Content-Encoding") != c.encoding || got.Get("Vary") != c.vary || body != c.body {
+			t.Errorf("%s (%q): %d, encoding %q, vary %q, body %q", c.path, c.accept, w.Code, got.Get("Content-Encoding"), got.Get("Vary"), body)
+		}
+		if !strings.Contains(got.Get("Content-Type"), c.contentType) {
+			t.Errorf("%s (%q): type %q", c.path, c.accept, got.Get("Content-Type"))
+		}
+		if !strings.Contains(got.Get("Content-Security-Policy"), "script-src 'self'") {
+			t.Errorf("%s (%q): policy %q", c.path, c.accept, got.Get("Content-Security-Policy"))
+		}
 	}
 }
