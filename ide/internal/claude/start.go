@@ -536,6 +536,10 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 	switch {
 	case transcriptPath(s.Checkout, s.ConversationID) != "":
 		l.resume = s.ConversationID
+	case s.ForkOf != "" && s.ConversationID == s.ID && transcriptPath(s.Checkout, s.ForkOf) != "":
+		// A fork whose copy is not stored yet, as before anything was said in
+		// it: copied again, or the restart would start an empty conversation.
+		l.resume, l.fork = s.ForkOf, true
 	case s.ConversationID != s.ID:
 		// Nothing was said since /clear; start the session over.
 		s.ConversationID = s.ID
@@ -568,7 +572,7 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 	}
 	id := newID()
 	s := &session{named: true, Session: proto.Session{
-		ID: id, ConversationID: id, ProjectID: p.ProjectID,
+		ID: id, ConversationID: id, ProjectID: p.ProjectID, ForkOf: p.ConversationID,
 		Checkout: found.checkout, Name: shorten("Fork of " + found.title), StartedBy: "user", FilesTouched: []string{},
 	}}
 	if found.title == "" {

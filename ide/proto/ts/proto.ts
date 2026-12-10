@@ -743,6 +743,7 @@ export interface Session {
   model?: string;
   permissionMode?: string;
   effort?: string;
+  forkOf?: string;
   parentId?: string;
   state: SessionState;
   waitingFor?: WaitKind;

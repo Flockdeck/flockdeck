@@ -966,3 +966,49 @@ func TestAResumedOrForkedConversationRunsOnTheProjectsModel(t *testing.T) {
 		t.Fatalf("a fork of a closed conversation ran on %q", got)
 	}
 }
+
+// A fork restarted before its copy was stored started an empty conversation,
+// and the context it was a fork of was gone.
+func TestAForkRestartedBeforeItsCopyIsStoredIsForkedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.version.version = "2.1.341 (Claude Code)"
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(id string) {
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(`{"type":"user","message":{"content":"Add a retry button"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("aaaa")
+	fork, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa", Fork: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fork.ForkOf != "aaaa" {
+		t.Fatalf("the fork does not say what it is of: %+v", fork)
+	}
+	tail := func(n int) []string {
+		argv := f.terms.started[n].spec.Argv
+		i := slices.Index(argv, "--resume")
+		if i < 0 {
+			return nil
+		}
+		return argv[i:min(len(argv), i+5)]
+	}
+	if _, err := f.Restart(context.Background(), fork.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tail(1), []string{"--resume", "aaaa", "--fork-session", "--session-id", fork.ID}; !slices.Equal(got, want) {
+		t.Fatalf("restarted with %v, want %v", got, want)
+	}
+	write(fork.ID)
+	if _, err := f.Restart(context.Background(), fork.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := tail(2); len(got) < 2 || got[1] != fork.ID || slices.Contains(got, "--fork-session") {
+		t.Fatalf("a stored copy was not resumed: %v", f.terms.started[2].spec.Argv)
+	}
+}
