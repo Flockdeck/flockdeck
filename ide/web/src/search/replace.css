@@ -1,0 +1,48 @@
+/* Replace in files: the search, then each file's matches to pick from. */
+.replace-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  max-width: 720px;
+}
+.replace-head {
+  position: sticky;
+  top: calc(-1 * var(--s-16));
+  z-index: 1;
+  padding: var(--s-8) 0;
+  background: var(--ed);
+}
+.replace-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.replace-match {
+  display: grid;
+  grid-template-columns: auto 5ch minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--s-6);
+  padding-left: var(--s-20);
+}
+.replace-line {
+  text-align: right;
+}
+.replace-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.replace-text del {
+  background: var(--del);
+}
+.replace-text ins {
+  background: var(--add);
+  text-decoration: none;
+}
+.replace-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.replace-outcome ul {
+  margin: 0;
+}

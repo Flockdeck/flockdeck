@@ -258,6 +258,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `history.folder` | Watch | The files under a folder with versions kept, deleted ones included |
 | `history.read` | Watch | One version, as a stream like `files.read`'s |
 | `history.restore` | Owner | Keeps the file as it is, then writes the version back |
+| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
+| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
@@ -295,6 +297,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
 | `vcs.mergeAbort` | Owner | |
+| `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
+| `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
+| `review.editComment` | Owner | |
+| `review.deleteComments` | Owner | An id already gone is ignored: two devices can send the same drafts |
 | `lsp.status` | Watch | |
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |
@@ -304,6 +310,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.codeActions` | Owner | |
 | `lsp.rename` | Owner | |
 | `lsp.completion` | Owner | |
+| `lsp.format` | Owner | |
+| `lsp.folds` | Owner | |
 | `lsp.symbols` | Owner | |
 | `lsp.restart` | Owner | |
 | `checks.get` | Watch | |
@@ -337,8 +345,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `remote.get` | Owner | |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
-| `remote.emailPairing` | Owner | |
 | `remote.billingLink` | Owner | |
+| `remote.desktops` | Owner | The computers on the relay account, this one marked `self` |
+| `remote.removeDesktop` | Owner | Takes one desktop off the account and never the ones it added: the host sends the relay `{"cascade":[]}`. Removing this computer deletes its credential and turns remote access off, and a device that asked through the relay is answered first and then disconnected, as with `remote.set` off. Paired devices are kept |
+| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account |
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |
 | `settings.setModel` | Owner | |

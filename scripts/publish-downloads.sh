@@ -1,7 +1,6 @@
 #!/bin/sh
-# Publish a release to dl.flockdeck.ai, the DigitalOcean Space behind
-# DigitalOcean's CDN that the updater, the install scripts and the site
-# download from first. GitHub carries every release as well; the release
+# Publish a release to dl.flockdeck.ai, the object storage behind the CDN
+# that the updater, the install scripts and the site download from first. GitHub carries every release as well; the release
 # workflow publishes it there before this runs.
 #
 #   scripts/publish-downloads.sh v1.4.0 [dist]
@@ -21,11 +20,9 @@
 #
 # Read from the environment:
 #
-#   DO_SPACES_KEY, DO_SPACES_SECRET  a key that can write the bucket
-#   DO_SPACES_BUCKET                 the bucket
-#   DO_SPACES_REGION                 its region, such as lon1
-#   DO_SPACES_ENDPOINT               the S3 endpoint; by default
-#                                    https://$DO_SPACES_REGION.digitaloceanspaces.com
+#   DOWNLOADS_KEY, DOWNLOADS_SECRET  a key that can write the bucket
+#   DOWNLOADS_BUCKET                 the bucket
+#   DOWNLOADS_ENDPOINT               the bucket's S3-compatible endpoint URL
 #   FLOCKDECK_DL_URL                 where the bucket is served to everyone;
 #                                    https://dl.flockdeck.ai by default
 #   FLOCKDECK_CHECK_WAIT             seconds between tries at reading a file
@@ -47,7 +44,7 @@ case "$version" in *-*) pre=1 ;; esac
 
 # Everything missing is named at once, so one run says all there is to set.
 missing=
-for name in DO_SPACES_KEY DO_SPACES_SECRET DO_SPACES_BUCKET DO_SPACES_REGION; do
+for name in DOWNLOADS_KEY DOWNLOADS_SECRET DOWNLOADS_BUCKET DOWNLOADS_ENDPOINT; do
 	[ -n "$(printenv "$name" || true)" ] || missing="$missing $name"
 done
 [ -z "$missing" ] || die "not set:$missing"
@@ -83,18 +80,18 @@ grep -qF "\"version\": \"$version\"" "$dist/manifest.json" ||
 grep -qF "\"version\":\"$version\"" "$dist/latest.json" ||
 	die "$dist/latest.json does not name $version; sign the release again"
 
-bucket=$DO_SPACES_BUCKET
-endpoint=${DO_SPACES_ENDPOINT:-"https://$DO_SPACES_REGION.digitaloceanspaces.com"}
+bucket=$DOWNLOADS_BUCKET
+endpoint=$DOWNLOADS_ENDPOINT
 public=${FLOCKDECK_DL_URL:-https://dl.flockdeck.ai}
 public=${public%/}
 
-export AWS_ACCESS_KEY_ID="$DO_SPACES_KEY"
-export AWS_SECRET_ACCESS_KEY="$DO_SPACES_SECRET"
-# Spaces takes the region from the endpoint; this only has to be one the
+export AWS_ACCESS_KEY_ID="$DOWNLOADS_KEY"
+export AWS_SECRET_ACCESS_KEY="$DOWNLOADS_SECRET"
+# The store takes the region from the endpoint; this only has to be one the
 # request can be signed for.
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 # Since 2.23 the aws CLI adds checksums to every upload by default, which not
-# every S3-compatible store accepts. Spaces and MinIO need none of them.
+# every S3-compatible store accepts. The downloads bucket and MinIO need none of them.
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
 export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 export AWS_EC2_METADATA_DISABLED=true
@@ -151,8 +148,8 @@ content_type() {
 
 # put uploads a file readable by anyone -- the bucket itself is private and
 # cannot be listed, so only what is put here is public -- with how long it may
-# be cached: Cache-Control for browsers and the CDN, and the max-age pairing
-# DigitalOcean's CDN documents for its edge servers.
+# be cached: Cache-Control for browsers and the CDN, and the max-age metadata
+# the CDN reads for its edge servers.
 put() { # file key max-age cache-control
 	say "uploading $2"
 	aws s3 cp "$1" "s3://$bucket/$2" --endpoint-url "$endpoint" --only-show-errors \

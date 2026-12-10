@@ -28,6 +28,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/keys"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/push"
+	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
@@ -206,6 +207,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer runner.Close()
 	checks.Register(host, runner, projects.Checkout, devices.Record)
 	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record, local)
+	drafts, err := review.Open(dir)
+	if err != nil {
+		return fail(err)
+	}
+	review.Register(host, drafts, projects.Checkout, host.Broadcast)
 	self, err := os.Executable()
 	if err != nil {
 		return fail(err)

@@ -208,6 +208,21 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return proto.StreamResult{Stream: id}, err
 	}))
 
+	srv.Handle("files.replacePreview", api.Func(func(ctx context.Context, _ *api.Conn, q proto.ReplacePreviewParams) (proto.ReplacePreview, error) {
+		dir, err := p.Checkout(q.CheckoutParams)
+		if err != nil {
+			return proto.ReplacePreview{}, err
+		}
+		return PreviewReplace(ctx, dir, ReplacementOf(q))
+	}))
+	srv.Handle("files.replace", api.Func(func(_ context.Context, _ *api.Conn, q proto.ReplaceParams) (proto.ReplaceResult, error) {
+		dir, err := p.Checkout(q.CheckoutParams)
+		if err != nil {
+			return proto.ReplaceResult{}, err
+		}
+		return Replace(dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
+	}))
+
 	srv.Handle("files.watch", api.Func(func(_ context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q)
 		if err == nil {

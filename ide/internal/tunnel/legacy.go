@@ -12,7 +12,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 )
 
-// The previous app (v0.9.x) kept its remote account in remote.json in its own
+// The previous app kept its remote account in remote.json in its own
 // state directory. Its host token is the same kind of credential the IDE's
 // channel takes, so a person who updates keeps the account, and with it the
 // plan and the subscription, by carrying that token over once.

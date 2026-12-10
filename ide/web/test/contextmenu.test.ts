@@ -217,7 +217,7 @@ test("a long press on a phone keeps selecting text and a field's own menu, and s
   assert.equal(menuOf(view.root), null, "a touch opened a desktop menu");
 });
 
-test("the editor menu keeps the file's line endings, offers code intelligence only with a server, and cuts nothing read-only", async (t) => {
+test("the editor menu keeps the file's line endings, offers code intelligence only with a server, and changes nothing read-only", async (t) => {
   const written = clipboard(t, async () => "a\nb");
   const editor = (readOnly = false) => {
     const state = EditorState.create({
@@ -251,7 +251,10 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
     rename: (at: LSPPosition, word: string) => void asked.push(["rename", at, word]),
   };
   const served = editorItems(editor(), 5, on, say);
-  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Find usages", "Rename..."]);
+  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Find usages", "Rename...", "Reformat code"]);
+  const blank = new EditorView({ state: EditorState.create({ doc: "  " }), parent: document.body });
+  t.after(() => blank.destroy());
+  assert.deepEqual(editorItems(blank, 1, on, say).slice(4).map((i) => i.label), ["Reformat code"], "no word at the place");
   one(served, "Go to definition").run();
   assert.deepEqual(asked, [["definition", { line: 1, character: 1 }, "two"]]);
 
@@ -259,6 +262,7 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
   assert.equal(one(locked, "Cut").disabled, true, "a read-only editor can cut");
   assert.equal(one(locked, "Paste").disabled, true, "a read-only editor can paste");
   assert.equal(one(locked, "Rename...").disabled, true, "a read-only editor can rename");
+  assert.equal(one(locked, "Reformat code").disabled, true, "a read-only editor can reformat");
   assert.equal(one(locked, "Copy").disabled, false);
   assert.deepEqual(said, []);
 });

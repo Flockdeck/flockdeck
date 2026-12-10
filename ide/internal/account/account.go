@@ -11,22 +11,37 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
-	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
+
+// Info is what the relay says of this computer's account.
+type Info struct {
+	Email, Plan string
+	Subscribed  bool
+	Desktops    int
+}
+
+// ErrNotRegistered is the answer when this computer has no credential at a relay.
+var ErrNotRegistered = errors.New("this computer is not registered with a relay")
+
+// ErrBillingUnsupported is the answer of a relay with no billing, and of one
+// too old to have the route.
+var ErrBillingUnsupported = errors.New("this relay cannot open billing from here")
 
 // Tunnel is remote access as the running host has it.
 type Tunnel interface {
 	trust.Remote
-	Details(ctx context.Context) (tunnel.AccountInfo, error)
-	SetEmailPairing(ctx context.Context, mode string) error
+	Details(ctx context.Context) (Info, error)
 	BillingLink(ctx context.Context) (string, time.Time, error)
 	Retry()
+	Desktops
 }
 
 // Options are what the methods need of the host.
 type Options struct {
 	Tunnel Tunnel
+	// DefaultRelay is the relay shown while none has been chosen.
+	DefaultRelay string
 	// Local reports whether a call came from this computer.
 	Local  func(ctx context.Context) bool
 	Record func(ctx context.Context, action, target string)
@@ -55,31 +70,30 @@ func state(ctx context.Context, o Options) proto.RemoteState {
 		out.Verify = &proto.RemoteVerify{URL: st.Verify.URL, MatchCode: st.Verify.MatchCode, Expires: st.Verify.Expires.Format(time.RFC3339)}
 	}
 	if out.Relay == "" {
-		out.Relay = tunnel.DefaultRelay
+		out.Relay = o.DefaultRelay
 	}
 	a, err := o.Tunnel.Details(ctx)
 	switch {
-	case errors.Is(err, tunnel.ErrNotRegistered):
+	case errors.Is(err, ErrNotRegistered):
 	case err != nil:
 		out.AccountError = err.Error()
 	default:
 		out.Account = &proto.RelayAccount{
-			Email: a.Email, Plan: a.Plan, Subscribed: a.Subscribed, Desktops: a.Desktops, Devices: a.Devices,
-			SignIn: a.SignIn, EmailPairing: a.EmailPairing,
+			Email: a.Email, Plan: a.Plan, Subscribed: a.Subscribed, Desktops: a.Desktops,
 		}
 	}
 	return out
 }
 
 type methods struct {
-	get          func(context.Context, *api.Conn, proto.Empty) (proto.RemoteState, error)
-	set          func(context.Context, *api.Conn, proto.RemoteSetParams) (proto.RemoteState, error)
-	emailPairing func(context.Context, *api.Conn, proto.EmailPairingParams) (proto.RemoteState, error)
-	billingLink  func(context.Context, *api.Conn, proto.BillingLinkParams) (proto.BillingLink, error)
+	get         func(context.Context, *api.Conn, proto.Empty) (proto.RemoteState, error)
+	set         func(context.Context, *api.Conn, proto.RemoteSetParams) (proto.RemoteState, error)
+	billingLink func(context.Context, *api.Conn, proto.BillingLinkParams) (proto.BillingLink, error)
 }
 
-// Register answers the remote.* methods.
-func Register(srv *api.Server, o Options) {
+// Register answers the remote.* methods, and returns the account's desktops
+// for the commands.
+func Register(srv *api.Server, o Options) *Service {
 	m := handlers(o)
 	srv.Handle("remote.get", api.Func(m.get))
 	srv.Handle("remote.retry", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
@@ -87,8 +101,33 @@ func Register(srv *api.Server, o Options) {
 		return proto.Empty{}, nil
 	}))
 	srv.Handle("remote.set", api.Func(m.set))
-	srv.Handle("remote.emailPairing", api.Func(m.emailPairing))
 	srv.Handle("remote.billingLink", api.Func(m.billingLink))
+	s := New(o)
+	registerDesktops(srv, s)
+	return s
+}
+
+func registerDesktops(srv *api.Server, s *Service) {
+	srv.Handle("remote.desktops", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.DesktopList, error) {
+		list, err := s.Desktops(ctx)
+		out := proto.DesktopList{Desktops: make([]proto.Desktop, 0, len(list))}
+		for _, d := range list {
+			w := proto.Desktop{ID: d.ID, Name: d.Name, Online: d.Online, Self: d.Self}
+			if !d.LastSeen.IsZero() {
+				w.LastSeen = d.LastSeen.UTC().Format(time.RFC3339)
+			}
+			out.Desktops = append(out.Desktops, w)
+		}
+		return out, err
+	}))
+	srv.Handle("remote.removeDesktop", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RemoveDesktopParams) (proto.RemovedDesktop, error) {
+		left, err := s.RemoveDesktop(ctx, p.ID, s.o.Local(ctx))
+		return proto.RemovedDesktop{Left: left}, err
+	}))
+	srv.Handle("remote.joinCode", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.JoinCode, error) {
+		code, expires, err := s.JoinCode(ctx)
+		return proto.JoinCode{Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339)}, err
+	}))
 }
 
 func handlers(o Options) methods {
@@ -136,25 +175,9 @@ func handlers(o Options) methods {
 			o.Record(ctx, "remote on", target)
 			return state(ctx, o), nil
 		},
-		emailPairing: func(ctx context.Context, _ *api.Conn, p proto.EmailPairingParams) (proto.RemoteState, error) {
-			switch p.Mode {
-			case "off":
-			case "link+code", "link":
-				if !o.Local(ctx) {
-					return proto.RemoteState{}, api.ErrAtThisComputer
-				}
-			default:
-				return proto.RemoteState{}, api.Errorf(proto.CodeInvalid, "email pairing is off, link+code or link")
-			}
-			if err := o.Tunnel.SetEmailPairing(ctx, p.Mode); err != nil {
-				return proto.RemoteState{}, api.Errorf(proto.CodeUnavailable, "%v", err)
-			}
-			o.Record(ctx, "email pairing", p.Mode)
-			return state(ctx, o), nil
-		},
 		billingLink: func(ctx context.Context, _ *api.Conn, p proto.BillingLinkParams) (proto.BillingLink, error) {
 			link, expires, err := o.Tunnel.BillingLink(ctx)
-			if errors.Is(err, tunnel.ErrBillingUnsupported) {
+			if errors.Is(err, ErrBillingUnsupported) {
 				// The client tells this apart by its code.
 				return proto.BillingLink{}, api.Errorf(proto.CodeNotFound, "%v", err)
 			}

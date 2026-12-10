@@ -7,11 +7,11 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/trust"
-	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -43,8 +43,8 @@ func (f *fake) BillingLink(context.Context) (string, time.Time, error) {
 	return "https://billing.example/start?t=secret", time.Date(2026, 12, 10, 6, 10, 0, 0, time.UTC), f.billing
 }
 
-func (f *fake) Details(context.Context) (tunnel.AccountInfo, error) {
-	return tunnel.AccountInfo{}, tunnel.ErrNotRegistered
+func (f *fake) Details(context.Context) (Info, error) {
+	return Info{}, ErrNotRegistered
 }
 
 func TestOnlyTheMachineTurnsRemoteOn(t *testing.T) {
@@ -60,9 +60,6 @@ func TestOnlyTheMachineTurnsRemoteOn(t *testing.T) {
 	ctx := context.Background()
 	if _, err := h.set(ctx, nil, proto.RemoteSetParams{Enabled: true, Relay: "https://other"}); err == nil || f.enabled != "" {
 		t.Fatal("a device pointed the host at another relay", err)
-	}
-	if _, err := h.emailPairing(ctx, nil, proto.EmailPairingParams{Mode: "link"}); err == nil {
-		t.Fatal("a device turned pairing by email on")
 	}
 	st, err := h.set(ctx, nil, proto.RemoteSetParams{})
 	if err != nil || st.Enabled {
@@ -121,9 +118,143 @@ func TestBillingLink(t *testing.T) {
 		t.Errorf("recorded %v", recorded)
 	}
 
-	recorded, f.billing = nil, tunnel.ErrBillingUnsupported
+	recorded, f.billing = nil, ErrBillingUnsupported
 	var coded *proto.Error
 	if _, err := ask(true); !errors.As(err, &coded) || coded.Code != proto.CodeNotFound || recorded != nil {
 		t.Fatal(err, recorded)
+	}
+}
+
+// desktops is a relay account as the tunnel sees it, keeping what was asked of
+// it in order.
+type desktops struct {
+	fake
+	list    []Desktop
+	cascade []string
+	calls   []string
+	joinErr error
+	left    chan struct{} // closed by Unregister, when set
+}
+
+func (d *desktops) Desktops(context.Context) ([]Desktop, error) { return d.list, nil }
+func (d *desktops) RemoveDesktop(_ context.Context, id string, cascade []string) error {
+	d.cascade = cascade
+	d.calls = append(d.calls, "remove "+id)
+	return nil
+}
+func (d *desktops) Unregister(context.Context) error {
+	d.calls = append(d.calls, "unregister")
+	if d.left != nil {
+		close(d.left)
+	}
+	return nil
+}
+func (d *desktops) JoinCode(context.Context) (string, time.Time, error) {
+	return "ABCD-EFGH", time.Date(2026, 12, 10, 21, 0, 0, 0, time.UTC), d.joinErr
+}
+
+func newDesktops() (*desktops, *Service, *[]string) {
+	d := &desktops{list: []Desktop{{ID: "me", Name: "Desk", Self: true}, {ID: "lab", Name: "Lab"}}}
+	var recorded []string
+	s := New(Options{
+		Tunnel: d, Local: func(context.Context) bool { return true },
+		Record:     func(_ context.Context, action, target string) { recorded = append(recorded, action+":"+target) },
+		Disconnect: func(context.Context) { d.calls = append(d.calls, "disconnect") },
+		Log:        log.New(io.Discard, "", 0),
+	})
+	return d, s, &recorded
+}
+
+// The relay removes every desktop a removed one added unless it is told
+// otherwise, so the core always names none.
+func TestRemovingAnotherDesktopTakesOnlyThatOne(t *testing.T) {
+	d, s, recorded := newDesktops()
+	left, err := s.RemoveDesktop(context.Background(), "lab", true)
+	if err != nil || left {
+		t.Fatal(left, err)
+	}
+	if d.cascade == nil || len(d.cascade) != 0 {
+		t.Fatalf("cascade %#v, want an empty list", d.cascade)
+	}
+	if strings.Join(d.calls, ",") != "remove lab" || strings.Join(*recorded, ",") != "remove desktop:Lab" {
+		t.Fatal(d.calls, *recorded)
+	}
+	var coded *proto.Error
+	if _, err := s.RemoveDesktop(context.Background(), "ghost", true); !errors.As(err, &coded) || coded.Code != proto.CodeNotFound {
+		t.Fatal("an unknown desktop:", err)
+	}
+}
+
+// This computer leaves through its own route, which never cascades, after its
+// devices are disconnected while the relay can still be told.
+func TestRemovingThisComputerAtTheMachine(t *testing.T) {
+	d, s, _ := newDesktops()
+	left, err := s.RemoveDesktop(context.Background(), "me", true)
+	if err != nil || !left {
+		t.Fatal(left, err)
+	}
+	if strings.Join(d.calls, ",") != "disconnect,unregister" {
+		t.Fatal(d.calls)
+	}
+}
+
+// A device that removes this computer is answered before its connection, which
+// goes through the relay, is closed.
+func TestRemovingThisComputerFromADeviceAnswersFirst(t *testing.T) {
+	replyFirst = 20 * time.Millisecond
+	d, s, _ := newDesktops()
+	d.left = make(chan struct{})
+	var mu sync.Mutex
+	s.o.Disconnect = func(context.Context) { mu.Lock(); d.calls = append(d.calls, "disconnect"); mu.Unlock() }
+	left, err := s.RemoveDesktop(context.Background(), "me", false)
+	mu.Lock()
+	before := len(d.calls)
+	mu.Unlock()
+	if err != nil || !left || before != 0 {
+		t.Fatal("the device was not answered first:", left, err, before)
+	}
+	select {
+	case <-d.left:
+	case <-time.After(5 * time.Second):
+		t.Fatal("this computer stayed on the account")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if strings.Join(d.calls, ",") != "disconnect,unregister" {
+		t.Fatal(d.calls)
+	}
+}
+
+// Before remote access was ever on there is no account to ask.
+func TestDesktopsNeedARegisteredComputer(t *testing.T) {
+	d, s, _ := newDesktops()
+	d.joinErr = ErrNotRegistered
+	var coded *proto.Error
+	if _, _, err := s.JoinCode(context.Background()); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
+		t.Fatal(err)
+	}
+	d.joinErr = nil
+	code, expires, err := s.JoinCode(context.Background())
+	if err != nil || code != "ABCD-EFGH" || !expires.Equal(time.Date(2026, 12, 10, 21, 0, 0, 0, time.UTC)) {
+		t.Fatal(code, expires, err)
+	}
+}
+
+// The command names a desktop by id or name, and no name is this computer. A
+// name two desktops share is refused rather than guessed.
+func TestRemoveDesktopByNameOrNothing(t *testing.T) {
+	d, s, _ := newDesktops()
+	d.list = append(d.list, Desktop{ID: "lab2", Name: "lab"})
+	if _, err := s.RemoveDesktop(context.Background(), "desk", true); err != nil || strings.Join(d.calls, ",") != "disconnect,unregister" {
+		t.Fatal(err, d.calls)
+	}
+	d.calls = nil
+	if left, err := s.RemoveDesktop(context.Background(), "", true); err != nil || !left {
+		t.Fatal(left, err)
+	}
+	d.calls = nil
+	var coded *proto.Error
+	if _, err := s.RemoveDesktop(context.Background(), "Lab", true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict || d.calls != nil {
+		t.Fatal(err, d.calls)
 	}
 }

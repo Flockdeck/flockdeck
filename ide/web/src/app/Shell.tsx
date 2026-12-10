@@ -34,6 +34,7 @@ import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
 import { BranchDiff, MergeTab, ReviewTool } from "../review/Review.tsx";
+import { ReplaceTab } from "../search/Replace.tsx";
 import { reviewTitle } from "../review/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { shared } from "../trees/model.ts";
@@ -273,6 +274,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: reviewTitle(tab.checkout) };
     case "merge":
       return { title: "Confirm merge" };
+    case "replace":
+      return { title: "Replace in files" };
     case "settings":
       return { title: "Settings" };
     case "log":
@@ -365,6 +368,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <BranchDiff key={tabId(tab)} checkout={tab.checkout} />;
     case "merge":
       return <MergeTab key={tabId(tab)} checkout={tab.checkout} />;
+    case "replace":
+      return <ReplaceTab key={JSON.stringify(tab)} tab={tab} />;
     case "settings":
       return <SettingsTab />;
     case "log":

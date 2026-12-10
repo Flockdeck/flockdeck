@@ -113,7 +113,8 @@ For each account:
 
 The account has no name or password. The email address is the one you typed
 on the relay's confirmation page, never in Flockdeck itself. It is kept for as
-long as the account is and deleted with it, and is sent to Postmark to mail you
+long as the account is and deleted with it, and is sent to our email delivery
+provider to mail you
 the confirmation link and the notices described under [Joining an account by
 email](#joining-an-account-by-email), as [Who else is
 involved](#who-else-is-involved) describes. An account made before the relay
@@ -306,8 +307,8 @@ may get its content delivery network's security cookie, as
 ## Downloads and update checks
 
 Flockdeck's programs, the installer scripts and the update check
-(`latest.json`) are all served from dl.flockdeck.ai. It is a DigitalOcean Space behind DigitalOcean's
-content delivery network, and it keeps standard access logs. Each entry
+(`latest.json`) are all served from dl.flockdeck.ai. It is object storage
+behind a content delivery network, and it keeps standard access logs. Each entry
 records the address the request came from (its IP address), the path
 requested, the time, the response code and the user agent.
 
@@ -342,7 +343,8 @@ Sponsoring buys no features, support or priority.
   on for. The basis is performance of a
   contract (the relay's [terms](terms.html)).
 - **To confirm an email address when a relay asks for one:** the address you
-  type on the confirmation page, which is sent to Postmark to mail you a link and
+  type on the confirmation page, which is sent to our email delivery provider
+  to mail you a link and
   then kept on the account it confirmed. The purposes are to check that whoever
   enrols a computer can read that address before an account is made, to find the
   account again when the same address is confirmed on another computer, and to
@@ -366,19 +368,19 @@ Sponsoring buys no features, support or priority.
 
 ## Who else is involved
 
-The relay and this website are hosted by DigitalOcean, in its London region.
-DigitalOcean provides the servers, the database and DNS, and serves releases
-and update downloads from dl.flockdeck.ai through its content delivery
-network, which answers from locations around the world. DigitalOcean also
-keeps dl.flockdeck.ai's access logs for us, as [Downloads and update
+The relay and this website are hosted by a cloud hosting provider, in the
+United Kingdom. It provides the servers, the database and DNS, and serves
+releases and update downloads from dl.flockdeck.ai through a content delivery
+network, which answers from locations around the world. The hosting provider
+also keeps dl.flockdeck.ai's access logs for us, as [Downloads and update
 checks](#downloads-and-update-checks) describes, and the network sees each
-request's address as it passes. That network is
-Cloudflare's, and Cloudflare sets a short-lived security cookie, `__cf_bm`,
-on downloads from dl.flockdeck.ai to tell people from bots. It is strictly
-necessary, it is set by Cloudflare rather than by Flockdeck, and Flockdeck's
-update checks send no cookies. GitHub mirrors every release. TLS certificates come from Let's Encrypt,
-which receives no personal data about you. These providers process data on
-our behalf or as independent services, under their own terms.
+request's address as it passes. The network sets a short-lived security
+cookie on downloads from dl.flockdeck.ai to tell people from bots.
+It is strictly necessary, it is set by the network rather than by Flockdeck,
+and Flockdeck's update checks send no cookies. GitHub mirrors every release.
+TLS certificates come from a certificate authority, which receives no personal
+data about you. These providers process data on our behalf or as independent
+services, under their own terms.
 
 If you turn on notifications on a device, each notification goes through the
 push service that device's browser uses: Google's for Chrome and most
@@ -388,18 +390,19 @@ address, and when it was sent. You
 chose that service when you chose your browser, and it works under its own
 terms.
 
-When a relay asks you to confirm an email address, the address goes to
-Postmark, our email provider, once for each confirmation email and once for
-each notice that a computer joined or an account was made, so that Postmark can
-send you the message. Postmark sees the address and the message. It works under
-its own terms.
+When a relay asks you to confirm an email address, the address goes to an
+email delivery provider once for each confirmation email and once for each
+notice that a computer joined or an account was made, so that it can send you
+the message. The provider sees the address and the message. It works under its
+own terms.
 
-The billing service is hosted by DigitalOcean too, in the same region as the
-relay. Paddle sells the subscription as the merchant of record and is a
+The billing service is hosted by the same cloud hosting provider, in the United
+Kingdom too. Paddle sells the subscription as the merchant of record and is a
 separate controller of what its checkout collects, as [Who takes the
 payment](#who-takes-the-payment) describes.
 
-DigitalOcean, GitHub and Postmark are United States companies. Where your data is
+The cloud hosting provider, the content delivery network, the email delivery
+provider and GitHub are United States companies. Where your data is
 handled outside the UK, it is protected by the safeguards UK law requires,
 such as the UK International Data Transfer Addendum or the UK–US data bridge.
 

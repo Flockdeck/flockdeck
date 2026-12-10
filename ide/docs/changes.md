@@ -30,6 +30,41 @@ Local history:
 - Settings > General > Local history sets how long versions are kept (30
   days by default) and how much space they take (256 MB by default).
 
+Desktops on the account:
+
+- `flockdeck remote desktops` lists the computers on the relay account, and
+  `flockdeck remote remove [desktop]` takes one off it after asking. Only that
+  desktop goes; the desktops and devices it added stay. With no name it
+  removes this computer, which deletes its relay credential and turns remote
+  access off. Paired devices are kept. It cannot be run inside Claude Code.
+- The host answers `remote.desktops`, `remote.removeDesktop` and
+  `remote.joinCode` for Owners.
+- Settings > Remote and account lists the desktops on the account, each with a
+  Remove button that asks first. Create code makes a join code here and shows
+  the command to run on the other computer. On a 1.0.3 host both say to update
+  Flockdeck instead.
+- Settings no longer sends you to the relay's own pages, which only browsers
+  paired with the relay could use. Manage account, Sign in, Send invite, Pair
+  by email and Single sign-on are gone, Linked counts only the desktops, and a
+  relay with no billing says so. The host drops `remote.emailPairing`.
+- Settings reads the account again when its window gets the focus back.
+
+New:
+
+- Comments on a diff. In the branch's diff, a file's uncommitted diff and the
+  phone's diff, click a line's number to comment on it, or Shift-click a
+  second number to comment on the lines between. "Send to" types every draft
+  comment of the worktree into the session working there as one prompt, which
+  names each file and line. Drafts are kept on the host until they are sent,
+  so the desk and the phone show the same ones. A comment whose lines have
+  changed since is listed as outdated.
+- Replace in files. Open it from Search: "Replace in files" in the actions,
+  or "Replace..." beside a "Text in files" search, which carries the search
+  over. Preview lists every match and what it becomes; untick the ones to
+  keep, then Replace. With Regex on, $1 is the first group. A file that
+  changed since the preview is left as it was and listed, and so is a file
+  open in the editor with unsaved edits.
+
 Window, host and remote access:
 
 - The desktop window starts the host again when it stops answering, after a
@@ -193,6 +228,23 @@ Files and editor:
   Safari. A menu with every item disabled still closes on Esc.
 - The usage popover gives the focus back to its button when it closes.
 - A worktree folder removed and made again at the same path is still watched.
+- The editor takes more than one caret. Alt+click adds one, Alt+Shift+drag or
+  a middle-button drag selects a column, Alt+J selects the word and then adds
+  each next occurrence, Shift+Alt+J takes the newest one out again, and
+  Ctrl+Alt+Shift+J selects every occurrence. Alt+J is the editor's while it has
+  the focus; elsewhere it still goes to the next session that needs you.
+- The editor folds code. Click a marker beside the line numbers, or press
+  Ctrl+- to fold the block the caret is in and Ctrl+= to unfold it; with Shift
+  they fold and unfold every block. Where the language server names the
+  foldable lines, its folds are used, and the syntax folds the rest. Settings
+  has a switch for the fold markers.
+- Ctrl+Alt+L, or Reformat code in the editor's menu, formats the selection or
+  the whole file through the language server. The edits are one change, which
+  one undo takes back, and are left unsaved.
+- Python files get errors, hover, completion, definitions, usages and rename
+  from basedpyright. Install it with `pip install basedpyright`. It checks in
+  standard mode unless the project's `pyrightconfig.json` or `pyproject.toml`
+  sets another.
 
 Git, worktrees and checks:
 
@@ -281,7 +333,7 @@ Fixes to v1.0.0. See the [release notes](../../docs/releases/v1.0.1.md).
 
 ## v1.0.0 (9 December 2026)
 
-The IDE becomes the next version of Flockdeck, after v0.9.4. Changes since
+The IDE becomes the next version of Flockdeck. Changes since
 `ide-v0.1.3`:
 
 - Releases are tagged `v*`, and the updater offers them to copies of the old
@@ -303,8 +355,8 @@ Before you update:
 
 - Phones and other paired devices have to pair again.
 - `msg`, `inbox`, `task` and `baton` are not in this version. If your agents
-  coordinate with them, stay on v0.9.4 and set `FLOCKDECK_UPDATE=off` before it
-  updates. See the [release notes](../../docs/releases/v1.0.0.md).
+  coordinate with them, stay on the earlier Flockdeck and set
+  `FLOCKDECK_UPDATE=off` before it updates. See the [release notes](../../docs/releases/v1.0.0.md).
 
 ## ide-v0.1.3 (9 December 2026)
 

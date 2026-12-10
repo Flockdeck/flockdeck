@@ -12,7 +12,7 @@ pushed, tagged or published, and the workflow has never run on GitHub.
 | `v0.x`, `v1`, `v1.0` | refused before the build | nothing | |
 | `ide-v*` | `ide-release.yml`, unchanged: pre-release, never latest | nothing | |
 
-`releases.json` is not written. v0.9.4 reads it for its version picker, but no
+`releases.json` is not written. The earlier Flockdeck reads it for its version picker, but no
 release ever published one (the address answers 403 today), so the picker uses
 GitHub's list. `latest.json` and the per-version `manifest.json` are what the
 update itself needs.
@@ -31,7 +31,7 @@ One name differs from `ide-release.yml`: the installer is
 `windows-installer.exe`, as every v release has called it, because the site's
 button links `/latest/flockdeck_windows-installer.exe`.
 
-v0.9.4 takes the file ending `_<os>_<arch>.zip` (Windows) or `.tar.gz`, needs
+The earlier Flockdeck takes the file ending `_<os>_<arch>.zip` (Windows) or `.tar.gz`, needs
 the `flockdeck_v1.0.0_` prefix, and reads `flockdeck(.exe)` from the archive's
 root. `pack` puts it there. The zip has no `flockdeck-chat.exe`, so an
 updated Windows copy keeps the old one beside the new program.
@@ -55,7 +55,7 @@ and update the image pin.
   Windows programs have file and product version 1.0.0.0.
 - nfpm 2.43.0: deb and rpm versions are `1.0.0~rc.1` and `1.0.0`.
 - `cmd/release -sums` and `-sign -test-key` on a v1.0.0 directory (real Windows
-  amd64 zip, stand-ins for the rest), then the v0.9.4 `selfupdate` code with
+  amd64 zip, stand-ins for the rest), then the earlier Flockdeck's `selfupdate` code with
   the throwaway key: `Latest`, `Stage` and `Apply` passed from the site and,
   with the site failing, from a fake GitHub. The applied program prints
   `v1.0.0`. The key and the test were deleted.
@@ -66,10 +66,10 @@ GitHub.
 
 ## Repository settings
 
-Read on 9 Dec 2026, nothing to change: the `release` environment allows the
-tags `v*` and `ide-v*` and holds `FLOCKDECK_SIGNING_KEY`, `DO_SPACES_KEY`,
-`DO_SPACES_SECRET`, `DO_SPACES_BUCKET` and `DO_SPACES_REGION`; Actions is
-enabled.
+The `release` environment allows the tags `v*` and `ide-v*` and holds the
+secrets `FLOCKDECK_SIGNING_KEY`, `DOWNLOADS_KEY`, `DOWNLOADS_SECRET` and
+`DOWNLOADS_BUCKET`, and the variable `DOWNLOADS_ENDPOINT` (the bucket's
+S3-compatible endpoint URL). Actions is enabled.
 
 ## By hand
 
@@ -82,7 +82,7 @@ Before the tag:
 After v1.0.0:
 
 1. Mark `ide-v0.1.3` (and any other `ide-v*` release not marked) as a
-   pre-release, so v0.9.4's version picker does not offer it.
+   pre-release, so the earlier Flockdeck's version picker does not offer it.
 2. Regenerate flockdeck-site and flockdeck-docs. The old workflow's
    `followups` job was not brought back: its scripts went with the old app,
    and sitegen still has a separate `-ide-release` section.

@@ -35,6 +35,8 @@ var Methods = []Method{
 	owner("files.download", PathParams{}, ReadResult{}),
 	owner("files.reveal", PathParams{}, Empty{}),
 	owner("files.upload", WriteParams{}, StreamResult{}),
+	owner("files.replacePreview", ReplacePreviewParams{}, ReplacePreview{}),
+	owner("files.replace", ReplaceParams{}, ReplaceResult{}),
 
 	watch("history.list", PathParams{}, HistoryList{}),
 	watch("history.folder", PathParams{}, HistoryFolder{}),
@@ -82,6 +84,11 @@ var Methods = []Method{
 	owner("vcs.resolve", ResolveParams{}, Empty{}),
 	owner("vcs.mergeAbort", CheckoutParams{}, Empty{}),
 
+	owner("review.comments", CheckoutParams{}, ReviewCommentList{}),
+	owner("review.addComment", AddCommentParams{}, ReviewCommentList{}),
+	owner("review.editComment", EditCommentParams{}, ReviewCommentList{}),
+	owner("review.deleteComments", DeleteCommentsParams{}, ReviewCommentList{}),
+
 	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
 	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),
 	owner("lsp.close", PathParams{}, Empty{}),
@@ -91,6 +98,8 @@ var Methods = []Method{
 	owner("lsp.codeActions", LSPRangeParams{}, LSPActions{}),
 	owner("lsp.rename", LSPRenameParams{}, LSPAction{}),
 	owner("lsp.completion", LSPPositionParams{}, LSPCompletion{}),
+	owner("lsp.format", LSPFormatParams{}, LSPEdits{}),
+	owner("lsp.folds", PathParams{}, LSPFolds{}),
 	owner("lsp.symbols", LSPSymbolsParams{}, LSPSymbols{}),
 	owner("lsp.restart", LSPRestartParams{}, Empty{}),
 
@@ -130,8 +139,10 @@ var Methods = []Method{
 	owner("remote.get", Empty{}, RemoteState{}),
 	owner("remote.set", RemoteSetParams{}, RemoteState{}),
 	owner("remote.retry", Empty{}, Empty{}),
-	owner("remote.emailPairing", EmailPairingParams{}, RemoteState{}),
 	owner("remote.billingLink", BillingLinkParams{}, BillingLink{}),
+	owner("remote.desktops", Empty{}, DesktopList{}),
+	owner("remote.removeDesktop", RemoveDesktopParams{}, RemovedDesktop{}),
+	owner("remote.joinCode", Empty{}, JoinCode{}),
 
 	owner("settings.get", Empty{}, Settings{}),
 	owner("settings.set", SettingsPatch{}, Settings{}),
@@ -169,6 +180,7 @@ var Events = []Event{
 	{"lsp.status", LSPServer{}},
 	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
+	{"review.changed", CheckoutParams{}},
 	{"team.changed", TeamState{}},
 	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
@@ -189,6 +201,7 @@ var Enums = []any{
 	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeTimedOut, OutcomeUnused, OutcomeUnknown},
 	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
 	[]EntryKind{KindFile, KindDir, KindSymlink},
+	[]DiffSide{SideNew, SideOld},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},

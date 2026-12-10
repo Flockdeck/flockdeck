@@ -15,6 +15,8 @@ type language struct {
 	install string            // how to get it, said when it is missing
 	ids     map[string]string // file extension to LSP language id
 	markers []string          // files at the root that mean the language is used
+	// settings answer the server's workspace/configuration, by section.
+	settings map[string]any
 }
 
 var languages = []*language{
@@ -32,6 +34,16 @@ var languages = []*language{
 			".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascriptreact",
 		},
 		markers: []string{"tsconfig.json", "jsconfig.json", "package.json"},
+	},
+	{
+		name: "python", command: "basedpyright-langserver", args: []string{"--stdio"},
+		install: "pip install basedpyright",
+		ids:     map[string]string{".py": "python", ".pyi": "python"},
+		markers: []string{"pyproject.toml", "pyrightconfig.json", "setup.py", "setup.cfg", "requirements.txt"},
+		// basedpyright checks strictly by default, which marks most lines of
+		// a project written without types. A project's own pyrightconfig.json
+		// or pyproject.toml still sets its mode.
+		settings: map[string]any{"basedpyright.analysis": map[string]any{"typeCheckingMode": "standard"}},
 	},
 }
 

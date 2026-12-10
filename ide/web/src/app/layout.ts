@@ -18,7 +18,9 @@ export type Tab =
   | { kind: "compare"; path: string; checkout: string }
   | { kind: "conflict"; path: string; checkout: string }
   | { kind: "history"; path: string; checkout: string }
-  | { kind: "folderHistory"; path: string; checkout: string };
+  | { kind: "folderHistory"; path: string; checkout: string }
+  /** The search it was opened with, if any. */
+  | { kind: "replace"; query?: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean };
 
 export interface Group {
   tabs: Tab[];
