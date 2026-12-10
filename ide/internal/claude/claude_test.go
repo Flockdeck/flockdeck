@@ -1033,3 +1033,52 @@ func TestThePreviewSaysWhatStartWouldRefuse(t *testing.T) {
 		t.Fatalf("a note for a new enough Claude: %q", got.Note)
 	}
 }
+
+// slowTerm finishes a moment after Close returns, as a host terminal does
+// while it reads the last of the output; its exit code is known only then.
+type slowTerm struct{ *fakeTerm }
+
+func (s slowTerm) Close() error {
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		s.fakeTerm.Close()
+	}()
+	return nil
+}
+
+func (s slowTerm) ExitCode() int {
+	select {
+	case <-s.done:
+		return s.code
+	default:
+		return -1
+	}
+}
+
+type slowTerms struct{ fakeTerms }
+
+func (f *slowTerms) Start(s term.Spec) (Terminal, error) {
+	t, _ := f.fakeTerms.Start(s)
+	t.(*fakeTerm).code = 3
+	return slowTerm{t.(*fakeTerm)}, nil
+}
+
+// End read the exit code as Close returned, before the terminal had it, so
+// an ended session always said -1.
+func TestEndReportsTheExitCode(t *testing.T) {
+	f := newFixture(t)
+	f.o.Terminals = &slowTerms{}
+	var exited []proto.SessionExited
+	f.o.Broadcast = func(_ string, data any) {
+		if e, ok := data.(proto.SessionExited); ok {
+			exited = append(exited, e)
+		}
+	}
+	s := f.start(t, proto.SessionStartParams{})
+	if err := f.End(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(exited) != 1 || exited[0].ExitCode != 3 || !exited[0].Ended {
+		t.Fatalf("exited %+v", exited)
+	}
+}
