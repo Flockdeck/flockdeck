@@ -4,7 +4,7 @@ A tag `v1.0.0` or later runs `.github/workflows/release.yml`. It publishes the
 packages for each platform, `checksums.txt` and its signature, the signed
 `manifest.json`, and the remote browser client (`flockdeck_<tag>_web.tar.gz`)
 with its hashes (`flockdeck_<tag>_web_hashes.txt`), to GitHub and to
-dl.flockdeck.ai. Installed copies of the earlier Flockdeck update to it.
+dl.flockdeck.ai.
 
 Before pushing a plain tag, commit `docs/releases/<tag>.md`. It becomes the
 GitHub release's text and the notes in the update prompt, and the workflow

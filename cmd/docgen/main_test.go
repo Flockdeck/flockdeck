@@ -147,16 +147,16 @@ func TestPlainMarkdownKeepsUnderscoresInNames(t *testing.T) {
 // else in the output is.
 func TestRemoveStalePages(t *testing.T) {
 	out := t.TempDir()
-	for _, f := range []string{"app/panes.html", "app/layout.html", "self-hosting/old.html", "ide/old.html", "index.html", "app/keep.txt"} {
+	for _, f := range []string{"ide/panes.html", "ide/layout.html", "self-hosting/old.html", "index.html", "ide/keep.txt"} {
 		if err := write(out, f, []byte("x")); err != nil {
 			t.Fatal(err)
 		}
 	}
-	written := map[string][]byte{"app/layout.html": nil, "index.html": nil}
+	written := map[string][]byte{"ide/layout.html": nil, "index.html": nil}
 	if err := removeStalePages(out, written); err != nil {
 		t.Fatal(err)
 	}
-	for f, want := range map[string]bool{"app/panes.html": false, "self-hosting/old.html": false, "ide/old.html": false, "app/layout.html": true, "index.html": true, "app/keep.txt": true} {
+	for f, want := range map[string]bool{"ide/panes.html": false, "self-hosting/old.html": false, "ide/layout.html": true, "index.html": true, "ide/keep.txt": true} {
 		_, err := os.Stat(filepath.Join(out, f))
 		if (err == nil) != want {
 			t.Errorf("%s present = %v, want %v", f, err == nil, want)
@@ -224,14 +224,8 @@ func TestRun(t *testing.T) {
 	self, ide := section(selfHostOrder), section(ideOrder)
 
 	out := t.TempDir()
-	if err := write(out, "app/getting-started.html", []byte("the earlier app")); err != nil {
-		t.Fatal(err)
-	}
 	if err := run(out, self, ide, defaultURL, defaultRepo); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(out, "app", "getting-started.html")); err == nil {
-		t.Error("the old app page is still there")
 	}
 	home, err := os.ReadFile(filepath.Join(out, "index.html"))
 	if err != nil {
@@ -240,9 +234,6 @@ func TestRun(t *testing.T) {
 	ideAt, selfAt := bytes.Index(home, []byte(`href="/ide/install.html"`)), bytes.Index(home, []byte(`href="/self-hosting/overview.html"`))
 	if ideAt < 0 || selfAt < 0 || ideAt > selfAt {
 		t.Error("the home page does not link Using Flockdeck first, then self-hosting")
-	}
-	if bytes.Contains(home, []byte("/app/")) {
-		t.Error("the home page links the old app pages")
 	}
 	page, err := os.ReadFile(filepath.Join(out, "self-hosting", "overview.html"))
 	if err != nil {

@@ -44,38 +44,19 @@ type releases struct {
 	latest   string          // what dl.flockdeck.ai's latest.json names; "" answers with nothing
 	ghLatest string          // what GitHub's "latest release" API names; "" answers with nothing
 	program  []byte          // the program the archives carry; installArchive's plain text if nil
-	noIcon   bool            // the Linux archives carry no flockdeck.png, as the IDE's do not
-	noChat   bool            // the Windows archives carry no flockdeck-chat.exe, as the IDE's do not
 	asked    []string
 	served   []string // the places an archive was served from
 }
 
 var archiveName = regexp.MustCompile(`^flockdeck_(v[^_]+)_([a-z]+)_([a-z0-9]+)\.(tar\.gz|zip)$`)
 
-// darwinBundleExe is where install.sh puts the program inside Flockdeck.app,
-// relative to the directory the bundle itself is installed into.
-const darwinBundleExe = "Flockdeck.app/Contents/MacOS/flockdeck"
-
 // installedExe is where install.sh puts the program under bin, the
-// directory it was told (or defaulted) to install into: install.sh's own
-// detect_os decides this at run time from the real machine's uname, so the
-// tests that run it, all on runtime.GOOS since installShRunner skips
-// Windows, need the same split to know where to look afterward.
-func installedExe(bin string) string {
-	if runtime.GOOS == "darwin" {
-		return filepath.Join(bin, filepath.FromSlash(darwinBundleExe))
-	}
-	return filepath.Join(bin, "flockdeck")
-}
+// directory it was told (or defaulted) to install into.
+func installedExe(bin string) string { return filepath.Join(bin, "flockdeck") }
 
 // defaultInstallDir is where install.sh installs without FLOCKDECK_INSTALL_DIR
 // set, given HOME.
-func defaultInstallDir(home string) string {
-	if runtime.GOOS == "darwin" {
-		return filepath.Join(home, "Applications")
-	}
-	return filepath.Join(home, ".local", "bin")
-}
+func defaultInstallDir(home string) string { return filepath.Join(home, ".local", "bin") }
 
 // testRelease is the release the tests generate the site for: v9.9.9, which
 // the site and GitHub both have, with the checksums of its archives as they
@@ -89,15 +70,9 @@ func testRelease() release {
 // the installed binary's own `update` give it, since those have to be able to
 // execute what the script installs, not merely read its bytes.
 func testReleaseWithProgram(program []byte) release {
-	return testReleaseOf(program, true)
-}
-
-// testReleaseOf is testReleaseWithProgram, with or without the console twin
-// in the Windows archives.
-func testReleaseOf(program []byte, chat bool) release {
 	rel := release{Version: "v9.9.9", Sums: map[string]string{}}
 	for _, name := range archives(rel.Version) {
-		sum := sha256.Sum256(installArchive4(name, program, true, chat))
+		sum := sha256.Sum256(installArchive(name, program))
 		rel.Sums[name] = hex.EncodeToString(sum[:])
 	}
 	return rel
@@ -117,8 +92,7 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 	onSite, down, stalled, tampered, forged, latest, ghLatest, program :=
 		r.onSite, r.down, r.stalled, r.tampered, r.forged, r.latest, r.ghLatest, r.program
 	r.mu.Unlock()
-	noIcon, noChat := r.noIcon, r.noChat
-	archiveOf := func(name string) []byte { return installArchive4(name, program, !noIcon, !noChat) }
+	archiveOf := func(name string) []byte { return installArchive(name, program) }
 
 	place, rest, _ := strings.Cut(strings.TrimPrefix(req.URL.Path, "/"), "/")
 	if place == "gh" {
@@ -221,22 +195,10 @@ func (r *releases) servedFrom() []string {
 }
 
 // installArchive is the archive of that name: the same bytes every time,
-// holding a program that names its version.
-func installArchive(name string) []byte {
-	return installArchiveWithProgram(name, nil, true)
-}
-
-// installArchiveWithProgram is installArchive, except the archive holds
-// program in place of the usual plain text, when program is not nil. The
-// tests that ask the script to run what it just installed need a real
-// executable there; every other test only ever reads the file back.
-func installArchiveWithProgram(name string, program []byte, withIcon bool) []byte {
-	return installArchive4(name, program, withIcon, true)
-}
-
-// installArchive4 is installArchiveWithProgram, with or without the console
-// twin a Windows archive of the old application carries beside a program.
-func installArchive4(name string, program []byte, withIcon, withChat bool) []byte {
+// holding a program that names its version, or program when it is not nil.
+// The tests that ask the script to run what it just installed need a real
+// executable there; every other test only reads the file back.
+func installArchive(name string, program []byte) []byte {
 	var buf bytes.Buffer
 	m := archiveName.FindStringSubmatch(name)
 	body := program
@@ -247,48 +209,13 @@ func installArchive4(name string, program []byte, withIcon, withChat bool) []byt
 		zw := zip.NewWriter(&buf)
 		w, _ := zw.Create("flockdeck.exe")
 		w.Write(body)
-		if program != nil && withChat {
-			// Real releases carry the console twin beside the program
-			// (selfupdate.chatName); the tests that run what the script
-			// installs need it there too, to exercise install.ps1 running
-			// `update` through it.
-			w, _ = zw.Create("flockdeck-chat.exe")
-			w.Write(body)
-		}
 		zw.Close()
 		return buf.Bytes()
 	}
-
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	if m[2] == "darwin" {
-		// A real macOS archive carries a whole Flockdeck.app rather than a
-		// bare binary (cmd/release's own buildDarwinBundle); install.sh
-		// unpacks it the same way, naming the bundle directory instead of a
-		// single file.
-		for _, dir := range []string{"Flockdeck.app/", "Flockdeck.app/Contents/", "Flockdeck.app/Contents/MacOS/", "Flockdeck.app/Contents/Resources/"} {
-			tw.WriteHeader(&tar.Header{Name: dir, Typeflag: tar.TypeDir, Mode: 0o755, Format: tar.FormatPAX})
-		}
-		tw.WriteHeader(&tar.Header{Name: darwinBundleExe, Mode: 0o755, Size: int64(len(body)), Format: tar.FormatPAX})
-		tw.Write(body)
-		icon := []byte("not really an icns, just something for install.sh to find")
-		tw.WriteHeader(&tar.Header{Name: "Flockdeck.app/Contents/Resources/AppIcon.icns", Mode: 0o644, Size: int64(len(icon)), Format: tar.FormatPAX})
-		tw.Write(icon)
-		plist := []byte("not really a plist, just something for install.sh to find")
-		tw.WriteHeader(&tar.Header{Name: "Flockdeck.app/Contents/Info.plist", Mode: 0o644, Size: int64(len(plist)), Format: tar.FormatPAX})
-		tw.Write(plist)
-	} else {
-		tw.WriteHeader(&tar.Header{Name: "flockdeck", Mode: 0o755, Size: int64(len(body)), Format: tar.FormatPAX})
-		tw.Write(body)
-		// install.sh unpacks this alongside the binary on Linux, for the
-		// desktop entry it writes; a real archive's is cmd/release's copy of
-		// build/appicon.png, but nothing here reads these bytes as an image.
-		if withIcon {
-			icon := []byte("not really a png, just something for install.sh to find")
-			tw.WriteHeader(&tar.Header{Name: "flockdeck.png", Mode: 0o644, Size: int64(len(icon)), Format: tar.FormatPAX})
-			tw.Write(icon)
-		}
-	}
+	tw.WriteHeader(&tar.Header{Name: "flockdeck", Mode: 0o755, Size: int64(len(body)), Format: tar.FormatPAX})
+	tw.Write(body)
 	tw.Close()
 	gz.Close()
 	return buf.Bytes()
@@ -341,8 +268,10 @@ func installCases() []installCase {
 		{name: "from the site", from: "dl", version: "v9.9.9", never: []string{"gh"}},
 		{name: "the site out of reach", setup: func(r *releases) { r.down = true },
 			from: "gh", version: "v9.9.9", says: "downloading it from GitHub instead"},
-		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "0.1.0"},
-			from: "gh", version: "v0.1.0", says: "downloading it from GitHub instead"},
+		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "9.9.7"},
+			from: "gh", version: "v9.9.7", says: "downloading it from GitHub instead"},
+		{name: "a release of the old app", env: map[string]string{"FLOCKDECK_VERSION": "0.9.4"},
+			says: "v0.9.4 is the old app, which this script does not install", never: []string{"dl", "gh"}},
 		{name: "another release chosen by hand", env: map[string]string{"FLOCKDECK_VERSION": "v9.9.8"},
 			from: "dl", version: "v9.9.8", says: "checking v9.9.8 against its checksums.txt", never: []string{"gh"}},
 		{name: "a mirror", env: map[string]string{"FLOCKDECK_DOWNLOAD": "%s/mirror/"},
@@ -522,13 +451,7 @@ func TestInstallShTakesADirectoryWithASlashOnTheEnd(t *testing.T) {
 			if _, err := os.Stat(want); err != nil {
 				t.Errorf("nothing installed at %s: %v\n%s", want, err, out)
 			}
-			// macOS never prints a PATH-based "start it with": a
-			// double-clickable Flockdeck.app is opened from
-			// Spotlight, or from the install folder in Finder, instead.
 			wantSaid := "start it with: flockdeck\n"
-			if runtime.GOOS == "darwin" {
-				wantSaid = "open it from Spotlight, or from "
-			}
 			if !strings.Contains(string(out), wantSaid) ||
 				strings.Contains(string(out), "not on your PATH") || strings.Contains(string(out), "not this one") {
 				t.Errorf("HOME=%s, FLOCKDECK_INSTALL_DIR=%s, and %s on PATH said:\n%s", homeVar, installDir, onPath, out)
@@ -657,9 +580,6 @@ func TestInstallShGivesUpOnTheSiteInSeconds(t *testing.T) {
 // into two words when pasted.
 func TestInstallShQuotesThePathItSaysToStart(t *testing.T) {
 	sh := installShRunner(t)
-	if runtime.GOOS == "darwin" {
-		t.Skip("macOS opens Flockdeck.app from Launchpad, Spotlight or Finder; it never prints a PATH-shadowed start command")
-	}
 	dir, _ := generate(t)
 	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
 	if err != nil {
@@ -694,14 +614,9 @@ func TestInstallShQuotesThePathItSaysToStart(t *testing.T) {
 	}
 }
 
-// On Linux, install.sh unpacks the icon its archive carries alongside the
-// binary and gives it, and a .desktop file, to $HOME/.local/share (or
-// XDG_DATA_HOME), so Flockdeck shows up in an app menu without anyone
-// needing to know it can also be started from a shell. macOS gets neither of
-// those from here: Flockdeck.app already gets the same Dock/Spotlight/
-// Launchpad visibility on its own, with no XDG-style entry to write -- the
-// same run of this script on a macOS test runner has to confirm exactly
-// that nothing was written here, not just skip checking it.
+// On Linux, install.sh writes a .desktop file to $HOME/.local/share (or
+// XDG_DATA_HOME), so Flockdeck shows up in an app menu without anyone needing
+// to know it can also be started from a shell. It writes none elsewhere.
 func TestInstallShAddsALinuxDesktopEntry(t *testing.T) {
 	sh := installShRunner(t)
 	dir, _ := generate(t)
@@ -725,12 +640,9 @@ func TestInstallShAddsALinuxDesktopEntry(t *testing.T) {
 	}
 
 	entry := filepath.Join(home, ".local", "share", "applications", "flockdeck.desktop")
-	icon := filepath.Join(home, ".local", "share", "icons", "flockdeck.png")
 	if runtime.GOOS != "linux" {
-		for _, p := range []string{entry, icon} {
-			if _, err := os.Stat(p); err == nil {
-				t.Errorf("%s exists on %s, which install.sh never writes an XDG-style desktop entry or icon for", p, runtime.GOOS)
-			}
+		if _, err := os.Stat(entry); err == nil {
+			t.Errorf("%s exists on %s, which install.sh never writes an XDG-style desktop entry for", entry, runtime.GOOS)
 		}
 		return
 	}
@@ -746,28 +658,8 @@ func TestInstallShAddsALinuxDesktopEntry(t *testing.T) {
 	if !strings.Contains(string(body), "Name=Flockdeck") || !strings.Contains(string(body), want) {
 		t.Errorf("%s = %q, want it to name Flockdeck and %q", entry, body, want)
 	}
-	if _, err := os.Stat(icon); err != nil {
-		t.Errorf("no icon at %s: %v", icon, err)
-	}
-
-	// An archive with no icon still gets its entry. v9.9.8 is not pinned, so
-	// it is checked against checksums served to match.
-	r.mu.Lock()
-	r.noIcon = true
-	r.mu.Unlock()
-	if err := os.RemoveAll(filepath.Join(home, ".local", "share")); err != nil {
-		t.Fatal(err)
-	}
-	cmd = exec.Command(sh, path)
-	cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+bin, "FLOCKDECK_VERSION=v9.9.8")
-	if out, err = cmd.CombinedOutput(); err != nil {
-		t.Fatalf("install without an icon: %v\n%s", err, out)
-	}
-	if body, err = os.ReadFile(entry); err != nil {
-		t.Fatalf("no desktop entry without an icon: %v\n%s", err, out)
-	}
-	if strings.Contains(string(body), "Icon=") || strings.Contains(string(out), "could not") {
-		t.Errorf("entry = %q, and the script said:\n%s", body, out)
+	if strings.Contains(string(body), "Icon=") {
+		t.Errorf("%s = %q, which names an icon no release carries", entry, body)
 	}
 }
 
@@ -1180,9 +1072,7 @@ func updateCases() []updateCase {
 
 // check is what an updateCase asks of one run: the freshly installed
 // binary's `update` ran, or did not, exactly as c says, recorded in marker
-// rather than read from out, since a script that ran it through a program
-// with no console of its own (install.ps1, with no flockdeck-chat.exe to
-// prefer) may have nothing of its output to show.
+// rather than read from out, which may not show the program's own output.
 func (c updateCase) check(t *testing.T, marker string, out []byte) {
 	t.Helper()
 	mode, readErr := os.ReadFile(marker)
@@ -1237,9 +1127,7 @@ func TestInstallShMovesToTheLatestRelease(t *testing.T) {
 	}
 }
 
-// install.ps1 does the same, asking through flockdeck-chat.exe, which has a
-// console to draw `update`'s progress on where flockdeck.exe has none (see
-// cli.md's `chat` section).
+// install.ps1 does the same.
 func TestInstallPs1MovesToTheLatestRelease(t *testing.T) {
 	ps := installPs1Runner(t)
 	stub := buildUpdateStub(t)
@@ -1271,47 +1159,4 @@ func TestInstallPs1MovesToTheLatestRelease(t *testing.T) {
 			c.check(t, marker, out)
 		})
 	}
-}
-
-// An update from the old application leaves its flockdeck-chat.exe in the
-// folder, and the IDE's archive has none to replace it. install.ps1 ran
-// `update` through that one, the old application's, rather than through the
-// flockdeck.exe it had just installed; one that does not run stopped the
-// install with an error after the new release was in place.
-func TestInstallPs1UpdatesWithWhatItInstalled(t *testing.T) {
-	ps := installPs1Runner(t)
-	stub := buildUpdateStub(t)
-	dir := t.TempDir()
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseOf(stub, false), nil); err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	shipped, err := os.ReadFile(filepath.Join(dir, "install.ps1"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := newReleases(t)
-	r.latest, r.program, r.noChat = "v9.9.10", stub, true
-	script := pointAt(t, string(shipped), r, ps1Addresses)
-	home := t.TempDir()
-	path := filepath.Join(home, "install.ps1")
-	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(home, "bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// The old application's, which cannot run here.
-	if err := os.WriteFile(filepath.Join(bin, "flockdeck-chat.exe"), []byte("the old application"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	marker := filepath.Join(home, "marker")
-	cmd := exec.Command(ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path)
-	cmd.Env = append(installEnv(r, nil), "FLOCKDECK_INSTALL_DIR="+bin, "FLOCKDECK_NO_MODIFY_PATH=1",
-		"FAKE_UPDATE_MODE=ok", "FAKE_UPDATE_MARKER="+marker)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("install exited %v\n%s", err, out)
-	}
-	updateCase{mode: "ok"}.check(t, marker, out)
 }

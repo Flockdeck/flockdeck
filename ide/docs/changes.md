@@ -25,6 +25,14 @@ Removed, now that Flockdeck no longer keeps older versions working:
 - Tags `ide-v*`, the line before v1.0.0, are no longer built, signed or
   offered as updates, and `.github/workflows/ide-release.yml` is gone. A copy
   still on an `ide-v*` build installs v1.0.0 or later by hand.
+- `install.sh` and `install.ps1` install only v1.0.0 and later. They refuse a
+  `v0.*` version, no longer install a macOS `Flockdeck.app` in
+  `~/Applications` or say to delete one, no longer copy an icon for the Linux
+  menu entry, and no longer run `update` through `flockdeck-chat.exe`.
+- The `.deb` and `.rpm` no longer declare a conflict with the old app's
+  `flockdeck` package.
+- The privacy policy no longer describes bringing over the old app's relay
+  account and projects.
 
 Local history:
 
