@@ -8,6 +8,7 @@ export const CommitTab = lazy(() => import("../gitlog/GitLog.tsx").then((m) => m
 export const FileHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FileHistory));
 export const FolderHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FolderHistory));
 export const ConflictTab = lazy(() => import("../conflict/ConflictTab.tsx").then((m) => m.ConflictTab));
+export const RunsTab = lazy(() => import("../runs/RunsTab.tsx").then((m) => m.RunsTab));
 export const ReplaceTab = lazy(() => import("../search/Replace.tsx").then((m) => m.ReplaceTab));
 export const SettingsTab = lazy(() => import("../settings/Settings.tsx").then((m) => m.SettingsTab));
 export const LogTab = lazy(() => import("../settings/Help.tsx").then((m) => m.LogTab));

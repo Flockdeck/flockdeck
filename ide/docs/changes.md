@@ -8,6 +8,12 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- Run configurations: a project keeps named commands, each run in a new
+  terminal in a folder of the checkout open, from the Run configurations tab
+  or the command box. Alt+F10 runs the last one again and replaces its
+  terminal. A command that changed since it last ran is shown first, not run.
+  The host keeps them in its state directory and never reads them from a
+  repository. A watching device sees their names only.
 - Settings > Remote and account > Delete account, and `flockdeck remote
   delete-account`, delete the relay account with every computer on it once
   "delete" is typed. Remote access turns off on each, and paired devices are

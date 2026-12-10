@@ -21,7 +21,7 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "files" | "sessions" | "changes" | "worktrees" | "team"
-  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace";
+  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -38,6 +38,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
+  { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", terminal: true },
 ];
 
 export const bindingOf = (id: Shortcut, changed: Bindings): string =>

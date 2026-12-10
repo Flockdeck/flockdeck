@@ -1,5 +1,5 @@
 // Window state and the actions that change it.
-import type { Change, PendingRequest, Project, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
+import type { Change, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
@@ -11,6 +11,7 @@ import { nextWaiting, termSize } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
+import { Runs, type LastRun } from "../runs/runs.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
@@ -67,6 +68,9 @@ export interface State {
   /** The terminal of the Sign in to Claude tab. */
   signinTerm: string | undefined;
   dockActive: string | undefined;
+  /** The project's run configurations. */
+  runs: RunConfig[];
+  lastRun: LastRun | undefined;
   command: { chip: string; find?: boolean } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
@@ -123,6 +127,7 @@ export class Controller {
   readonly #requests: Requests;
   readonly #settings: HostSettings;
   readonly #shells: Shells;
+  readonly runs: Runs;
 
   constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
     this.transport = transport;
@@ -137,7 +142,7 @@ export class Controller {
       tool: isSmall(width) ? undefined : "files",
       reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: isSmall(width) ? false : (sizes.dockOpen ?? false),
-      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
+      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, runs: [], lastRun: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
     });
@@ -150,6 +155,12 @@ export class Controller {
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
+    this.runs = new Runs({
+      store, transport, readOnly, attempt, say,
+      showDock: () => (this.store.set({ dockView: "terminal" }), this.setSizes({ dockOpen: true })),
+      dropTerminal: (id) => this.#dropTerminal(id),
+      showList: () => this.open({ kind: "runs" }),
+    });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
       transport.on("host.notice", (n) => {
@@ -171,6 +182,7 @@ export class Controller {
         this.#git.refreshStatusSoon();
       }),
       transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.#git.refreshStatusSoon()),
+      transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
     this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store));
     if (transport.state.status === "connected") this.#connection(transport.state);
@@ -360,6 +372,7 @@ export class Controller {
   async #watchProject(): Promise<void> {
     const { projectId, checkout } = this.state;
     await this.#shells.load(projectId ?? "");
+    await this.runs.load(projectId ?? "");
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {

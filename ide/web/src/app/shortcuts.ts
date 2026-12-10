@@ -10,6 +10,7 @@ export type Action =
   | { type: "waiting"; step: 1 | -1 }
   | { type: "save" }
   | { type: "replace" }
+  | { type: "rerun" }
   | { type: "help" }
   | { type: "escape" };
 
@@ -41,6 +42,8 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "dock" };
       case "replace":
         return { type: "replace" };
+      case "rerun":
+        return { type: "rerun" };
       case "waitingNext":
         return { type: "waiting", step: 1 };
       case "waitingPrev":
