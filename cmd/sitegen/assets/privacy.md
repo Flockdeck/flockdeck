@@ -19,7 +19,7 @@ If you have a question or a request, email **privacy@flockdeck.ai**.
   devices reach them through the relay, end-to-end encrypted.
 - **The relay is optional.** It is used only if you turn on Flockdeck Remote. It
   keeps what it needs to connect your devices to your computers: names, random
-  identifiers, timestamps, public keys, and your account's plan. When a relay
+  identifiers, timestamps and your account's plan. When a relay
   asks you to confirm an email address before it adds a computer, it also
   keeps the address that confirmed the account, and uses it to find that
   account when the same address is confirmed on another computer. It keeps no
@@ -111,8 +111,7 @@ long as the account is and deleted with it, and is sent to our email delivery
 provider to mail you
 the confirmation link and the notices described under [Joining an account by
 email](#joining-an-account-by-email), as [Who else is
-involved](#who-else-is-involved) describes. An account made before the relay
-asked for an address has none. When you pay, the relay learns only your plan
+involved](#who-else-is-involved) describes. When you pay, the relay learns only your plan
 and its date from the billing service, as [Paying for Flockdeck
 Remote](#paying-for-flockdeck-remote) describes, and not the address you give
 Paddle.
@@ -122,7 +121,13 @@ For each computer you connect:
 - a random identifier;
 - the name you gave it (by default, your computer's name);
 - when it was added and when it last connected;
+- how it joined the account: by email, or with a join code, and then which
+  computer made the code;
 - a credential that proves it is yours, stored only as a one-way hash.
+
+A join code, made on one computer to add another, is kept as a one-way hash
+with the computer that made it, until it is used or expires after ten
+minutes.
 
 The devices you pair are recorded on your computer, not on the relay. While
 your computer is connected, the relay holds in memory a one-way hash of each
@@ -217,26 +222,28 @@ If the email cannot be sent, the join still goes ahead.
   keeps the account as it was for 90 days, so that subscribing restores it.
   After that it is kept only for as long as it is in use, as the previous
   bullet says.
-- **Pairing links** expire after ten minutes.
+- **Pairing links and join codes** expire after ten minutes.
 
-To have everything the relay holds about you deleted, or a computer removed
-from your account, email **privacy@flockdeck.ai** from the confirmed address,
-or say which computer is on the account. Deleting the account erases it, its
-computers and the confirmed email address. It does not cancel a subscription,
-so cancel that first in Paddle's customer portal (Billing, in Flockdeck's
-Settings, Remote and account). Turning Flockdeck Remote off (`flockdeck remote
-disable`) keeps the computer enrolled and the account as it is.
+To remove a computer from your account, use Remove beside it in Flockdeck's
+Settings, under Remote and account, Desktops, or run `flockdeck remote remove`
+on any computer on the account, naming the computer, or with no name to remove
+the one you run it on. Removing the last computer starts the 90 days after
+which an unused, unpaid account is deleted. To have the account and everything
+the relay holds about you deleted at once, email **privacy@flockdeck.ai** from
+the confirmed address, or say which computer is on the account. Deleting the
+account erases it, its computers and the confirmed email address. It does not
+cancel a subscription, so cancel that first in Paddle's customer portal
+(Billing, in the same Settings page). Turning Flockdeck Remote off
+(`flockdeck remote disable`) keeps the computer enrolled and the account as it
+is.
 
 ### Cookies
 
-The relay's own web pages at remote.flockdeck.ai set cookies only on a
-browser that signs in to them there, which pairing a device in Flockdeck
-does not do. Such a browser gets a sign-in cookie, `__Host-fdr_session`. It is
-strictly necessary for those pages to work, lasts up to 30 days from when it
-was last used, and is removed when you sign out. None of the relay's cookies
-is used for tracking or shared with anyone. The billing service sets no
-cookies; Paddle's checkout and customer portal are on Paddle's own site, under
-Paddle's policy.
+The relay sets no cookies. Its only web pages are the two that confirm an
+email address, at remote.flockdeck.ai/verify and /auth/verify, and they store
+nothing in your browser. The billing service sets no cookies either; Paddle's
+checkout and customer portal are on Paddle's own site, under Paddle's
+policy.
 
 ## Paying for Flockdeck Remote
 
@@ -414,11 +421,9 @@ Under UK data protection law you have the right to:
 
 Your paired devices are kept on your computer, and you can rename or revoke
 them in Flockdeck yourself. For anything the relay or the billing service
-holds, email **privacy@flockdeck.ai**. An account made before the relay asked
-for an address has none, so we may ask you to prove a computer is yours, for
-example from the computer itself. For an account
-made with a confirmed email address, we may ask you to confirm that address
-again. Records of payments
+holds, email **privacy@flockdeck.ai**. For an account with a confirmed email
+address, we may ask you to confirm that address again. For one without, we may
+ask you to prove a computer is yours, for example from the computer itself. Records of payments
 cannot be deleted before the law allows, but everything else about a
 subscription can be. For what Paddle holds, ask Paddle.
 

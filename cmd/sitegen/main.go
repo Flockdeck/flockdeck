@@ -77,9 +77,9 @@ import (
 //
 // assets/licences holds what the licences page is made of: this repository's
 // LICENSE and THIRD-PARTY-NOTICES.md, which a test keeps the same as the
-// originals at the top of the repository, and the notices of flockdeck-remote
-// and flockdeck-relay, copied from those repositories. When either of theirs
-// changes, copy it over the one here.
+// originals at the top of the repository, and the notices of flockdeck-relay,
+// copied from that repository. When its notices change, copy them over the
+// ones here.
 //
 //go:embed assets/*.tmpl assets/*.md assets/site.css assets/install.sh assets/install.ps1 assets/shots/*.png assets/fonts assets/licences
 var assets embed.FS
@@ -747,11 +747,10 @@ func plainText(n ast.Node, src []byte) string {
 type licences struct {
 	// Own is Flockdeck's LICENSE.
 	Own string
-	// Desktop, Phone and Relay are the THIRD-PARTY-NOTICES.md of the IDE
-	// (this repository's program), the relay's web pages and the relay, rendered.
-	Desktop, Phone, Relay template.HTML
-	// Fonts are the two typefaces' licences, which the relay's web pages'
-	// notices name as the files beside the fonts rather than reproducing.
+	// Desktop and Relay are the THIRD-PARTY-NOTICES.md of the IDE (this
+	// repository's program) and of the relay, rendered.
+	Desktop, Relay template.HTML
+	// Fonts are the licences of this website's two typefaces.
 	Fonts []fontLicence
 }
 
@@ -761,7 +760,6 @@ type fontLicence struct{ Name, File, Text string }
 var licenceSections = []heading{
 	{"flockdeck", "Flockdeck's licence"},
 	{"desktop", "The Flockdeck IDE"},
-	{"phone", "The relay's web pages"},
 	{"relay", "The relay"},
 	{"website", "This website"},
 	{"agents", "Agents"},
@@ -779,14 +777,12 @@ func loadLicences() (*licences, error) {
 	l := &licences{Own: string(own)}
 	// Each notices file's own licence is the section of the page that says
 	// what it is: Flockdeck's is the PolyForm Noncommercial licence at the
-	// top, and those of the relay's web pages and the relay are proprietary,
-	// as their sections say.
+	// top, and the relay's is proprietary, as its section says.
 	for _, n := range []struct {
 		file, licence string
 		into          *template.HTML
 	}{
 		{"licences/flockdeck.md", "#flockdeck", &l.Desktop},
-		{"licences/flockdeck-remote.md", "#phone", &l.Phone},
 		{"licences/flockdeck-relay.md", "#relay", &l.Relay},
 	} {
 		src, err := read(n.file)
@@ -831,8 +827,8 @@ func noticesMD(licence string) goldmark.Markdown {
 // links to its own repository's LICENSE go to licence instead, the section of
 // the page that says what that licence is: the file on its own sits beside
 // that LICENSE, and on the page it does not. Only Flockdeck's is the
-// PolyForm Noncommercial licence at the top, so those of the relay's web
-// pages and the relay, which are proprietary, must not be sent there.
+// PolyForm Noncommercial licence at the top, so the relay's, which is
+// proprietary, must not be sent there.
 type noticesShape struct{ licence string }
 
 func (s noticesShape) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {

@@ -238,9 +238,9 @@ func TestSitegenChecksTheIDEChecksums(t *testing.T) {
 func TestLicencesCoverTheIDE(t *testing.T) {
 	_, pages := generate(t)
 	page := pages["licences.html"]
-	from, to := strings.Index(page, `id="desktop"`), strings.Index(page, `id="phone"`)
+	from, to := strings.Index(page, `id="desktop"`), strings.Index(page, `id="relay"`)
 	if from < 0 || to < from {
-		t.Fatal("licences.html has no IDE section before the phone client's")
+		t.Fatal("licences.html has no IDE section before the relay's")
 	}
 	ide := page[from:to]
 	for _, want := range []string{"coder/websocket", "CodeMirror"} {

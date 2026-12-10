@@ -16,8 +16,8 @@
     <h1>Licences</h1>
     <p class="doc-lede">Flockdeck is free, with its source available for
        noncommercial use. This page gives its licence, then every third-party
-       component that Flockdeck, its browser client, the relay and the relay's
-       web pages are built with, each with its
+       component that Flockdeck, its browser client and the relay are built
+       with, each with its
        licence and its copyright holder.
        Open <em>Full licence text</em> under any of them to read that licence
        in full.</p>
@@ -35,20 +35,6 @@
        app.flockdeck.ai is the same web client, built from the same source.</p>
     {{.Licences.Desktop}}
 
-    <h2 id="phone">The relay's web pages</h2>
-    <p>The pages the relay serves itself at remote.flockdeck.ai, such as its
-       account and sign-in pages. They are compiled into the relay. They are proprietary:
-       © 2026 Jim Wright, all rights reserved. These are the third-party
-       components they are built with, each under its own licence.</p>
-    {{.Licences.Phone}}
-    <h3 id="phone-fonts">The fonts' licence</h3>
-    <p>Both typefaces are under the SIL Open Font License, Version 1.1, and
-       each comes with its own copy of it, reproduced here.</p>
-    {{range .Licences.Fonts}}
-    <h4>{{.Name}} — SIL Open Font License 1.1</h4>
-    <details class="licence-text"><summary>Full licence text</summary><pre><code>{{.Text}}</code></pre></details>
-    {{end}}
-
     <h2 id="relay">The relay</h2>
     <p>The server that connects your devices to your desktops, as it runs at
        remote.flockdeck.ai. It is proprietary: © 2026 Jim Wright, all rights
@@ -57,12 +43,16 @@
     {{.Licences.Relay}}
 
     <h2 id="website">This website</h2>
-    <p>flockdeck.ai is set in IBM Plex Sans and JetBrains Mono, the phone
-       pages' two typefaces, served from the site itself under the
-       <a href="#phone-fonts">SIL Open Font License 1.1</a>. Their licences are
-       also beside the fonts, as <a href="fonts/OFL-IBMPlexSans.txt">OFL-IBMPlexSans.txt</a>
+    <p>flockdeck.ai is set in IBM Plex Sans and JetBrains Mono, served from
+       the site itself. Both are under the SIL Open Font License, Version 1.1,
+       and each comes with its own copy of it, reproduced below and beside the
+       fonts, as <a href="fonts/OFL-IBMPlexSans.txt">OFL-IBMPlexSans.txt</a>
        and <a href="fonts/OFL-JetBrainsMono.txt">OFL-JetBrainsMono.txt</a>.
        Everything else on the site is Flockdeck's own.</p>
+    {{range .Licences.Fonts}}
+    <h4>{{.Name}} — SIL Open Font License 1.1</h4>
+    <details class="licence-text"><summary>Full licence text</summary><pre><code>{{.Text}}</code></pre></details>
+    {{end}}
 
     <h2 id="agents">Agents</h2>
     <p>Flockdeck runs Claude Code, which you install yourself. Claude Code is
