@@ -29,8 +29,13 @@ export type WaitKind = "permission" | "question" | "plan" | "spawn";
 export type Outcome = "open" | "sent" | "confirmed" | "deniedSent" | "answeredAtDesk" | "expired" | "timedOut" | "unused" | "unknown";
 export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
+export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
+
+export interface AddCommentParams extends CheckoutParams, LineRange {
+  body: string;
+}
 
 export interface AgentRole {
   id: string;
@@ -183,6 +188,10 @@ export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
 
+export interface DeleteCommentsParams extends CheckoutParams {
+  ids: string[];
+}
+
 export interface Device {
   id: string;
   name: string;
@@ -237,6 +246,11 @@ export interface EarlierConversation {
 
 export interface EarlierList {
   conversations: EarlierConversation[];
+}
+
+export interface EditCommentParams extends CheckoutParams {
+  id: string;
+  body: string;
 }
 
 export interface EmailPairingParams {
@@ -474,6 +488,14 @@ export interface LSPTextEdit {
   newText: string;
 }
 
+export interface LineRange {
+  path: string;
+  side: DiffSide;
+  line: number;
+  endLine: number;
+  lines: string[];
+}
+
 export interface LogTail {
   lines: string[];
 }
@@ -706,6 +728,15 @@ export interface Result {
 
 export interface ResultList {
   results: Result[];
+}
+
+export interface ReviewComment extends LineRange {
+  id: string;
+  body: string;
+}
+
+export interface ReviewCommentList {
+  comments: ReviewComment[];
 }
 
 export interface RevokeResult {
@@ -1040,6 +1071,10 @@ export interface Methods {
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
   "vcs.mergeAbort": { params: CheckoutParams; result: Empty };
+  "review.comments": { params: CheckoutParams; result: ReviewCommentList };
+  "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
+  "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
+  "review.deleteComments": { params: DeleteCommentsParams; result: ReviewCommentList };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -1111,6 +1146,7 @@ export interface Events {
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
+  "review.changed": CheckoutParams;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
@@ -1176,6 +1212,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
   "vcs.mergeAbort": "owner",
+  "review.comments": "owner",
+  "review.addComment": "owner",
+  "review.editComment": "owner",
+  "review.deleteComments": "owner",
   "lsp.status": "watch",
   "lsp.sync": "owner",
   "lsp.close": "owner",

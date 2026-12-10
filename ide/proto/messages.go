@@ -312,6 +312,59 @@ type DiffResult struct {
 	Truncated bool   `json:"truncated"`
 }
 
+// DiffSide says which file of a diff a line number counts in: the file as
+// changed, or the one before, for a line the change removed.
+type DiffSide string
+
+const (
+	SideNew DiffSide = "new"
+	SideOld DiffSide = "old"
+)
+
+// LineRange is lines Line to EndLine of Path, on one side of a diff. Lines is
+// their text when the comment was written, so a client can tell that they
+// have changed since.
+type LineRange struct {
+	Path    string   `json:"path"`
+	Side    DiffSide `json:"side"`
+	Line    int      `json:"line"`
+	EndLine int      `json:"endLine"`
+	Lines   []string `json:"lines"`
+}
+
+// ReviewComment is a draft comment on lines of a checkout's diff. The host
+// keeps it until it is sent to a session or deleted.
+type ReviewComment struct {
+	ID string `json:"id"`
+	LineRange
+	Body string `json:"body"`
+}
+
+// ReviewCommentList is a checkout's draft comments, oldest first.
+type ReviewCommentList struct {
+	Comments []ReviewComment `json:"comments"`
+}
+
+// AddCommentParams adds a draft comment to a checkout.
+type AddCommentParams struct {
+	CheckoutParams
+	LineRange
+	Body string `json:"body"`
+}
+
+// EditCommentParams changes the text of a draft comment.
+type EditCommentParams struct {
+	CheckoutParams
+	ID   string `json:"id"`
+	Body string `json:"body"`
+}
+
+// DeleteCommentsParams deletes draft comments. An id already gone is ignored.
+type DeleteCommentsParams struct {
+	CheckoutParams
+	IDs []string `json:"ids"`
+}
+
 // PathsParams stages, unstages or reverts paths.
 type PathsParams struct {
 	CheckoutParams

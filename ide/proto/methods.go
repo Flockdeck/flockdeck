@@ -77,6 +77,11 @@ var Methods = []Method{
 	owner("vcs.resolve", ResolveParams{}, Empty{}),
 	owner("vcs.mergeAbort", CheckoutParams{}, Empty{}),
 
+	owner("review.comments", CheckoutParams{}, ReviewCommentList{}),
+	owner("review.addComment", AddCommentParams{}, ReviewCommentList{}),
+	owner("review.editComment", EditCommentParams{}, ReviewCommentList{}),
+	owner("review.deleteComments", DeleteCommentsParams{}, ReviewCommentList{}),
+
 	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
 	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),
 	owner("lsp.close", PathParams{}, Empty{}),
@@ -164,6 +169,7 @@ var Events = []Event{
 	{"lsp.status", LSPServer{}},
 	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
+	{"review.changed", CheckoutParams{}},
 	{"team.changed", TeamState{}},
 	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
@@ -184,6 +190,7 @@ var Enums = []any{
 	[]Outcome{OutcomeOpen, OutcomeSent, OutcomeConfirmed, OutcomeDeniedSent, OutcomeAnsweredAtDesk, OutcomeExpired, OutcomeTimedOut, OutcomeUnused, OutcomeUnknown},
 	[]Decision{DecisionAllow, DecisionDeny, DecisionChoice, DecisionApprovePlan, DecisionDismiss},
 	[]EntryKind{KindFile, KindDir, KindSymlink},
+	[]DiffSide{SideNew, SideOld},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
 }

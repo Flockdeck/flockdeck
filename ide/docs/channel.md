@@ -291,6 +291,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
 | `vcs.mergeAbort` | Owner | |
+| `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
+| `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
+| `review.editComment` | Owner | |
+| `review.deleteComments` | Owner | An id already gone is ignored: two devices can send the same drafts |
 | `lsp.status` | Watch | |
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |
