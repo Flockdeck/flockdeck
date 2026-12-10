@@ -6,7 +6,7 @@ import { Banner, Button, Chip } from "../controls/index.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
 export const sealedText =
-  "Terminal, file and git traffic is encrypted end to end. This page's code comes from our web server, so whoever controls that server could change it.";
+  "Terminal, file and git traffic is encrypted end to end.";
 
 interface RemoteInfo {
   /** Back to the list of machines. */

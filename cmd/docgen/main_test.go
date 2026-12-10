@@ -147,16 +147,16 @@ func TestPlainMarkdownKeepsUnderscoresInNames(t *testing.T) {
 // else in the output is.
 func TestRemoveStalePages(t *testing.T) {
 	out := t.TempDir()
-	for _, f := range []string{"app/panes.html", "app/layout.html", "self-hosting/old.html", "ide/old.html", "index.html", "app/keep.txt"} {
+	for _, f := range []string{"ide/panes.html", "ide/layout.html", "self-hosting/old.html", "index.html", "ide/keep.txt"} {
 		if err := write(out, f, []byte("x")); err != nil {
 			t.Fatal(err)
 		}
 	}
-	written := map[string][]byte{"app/layout.html": nil, "index.html": nil}
+	written := map[string][]byte{"ide/layout.html": nil, "index.html": nil}
 	if err := removeStalePages(out, written); err != nil {
 		t.Fatal(err)
 	}
-	for f, want := range map[string]bool{"app/panes.html": false, "self-hosting/old.html": false, "ide/old.html": false, "app/layout.html": true, "index.html": true, "app/keep.txt": true} {
+	for f, want := range map[string]bool{"ide/panes.html": false, "self-hosting/old.html": false, "ide/layout.html": true, "index.html": true, "ide/keep.txt": true} {
 		_, err := os.Stat(filepath.Join(out, f))
 		if (err == nil) != want {
 			t.Errorf("%s present = %v, want %v", f, err == nil, want)
@@ -208,53 +208,42 @@ func TestIDEPagesAreAllListed(t *testing.T) {
 	}
 }
 
-// A run with no content/ide writes the two sections it always did, and one
-// with it adds the IDE section to the nav and the home page.
-func TestRunWithAndWithoutIDEPages(t *testing.T) {
-	self := t.TempDir()
-	for _, slug := range selfHostOrder {
-		if err := os.WriteFile(filepath.Join(self, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
-			t.Fatal(err)
+// A run writes "Using Flockdeck" first, then self-hosting, links both from
+// the home page and every sidebar, and deletes the old desktop app's pages.
+// Without the Using Flockdeck pages it writes nothing.
+func TestRun(t *testing.T) {
+	section := func(order []string) string {
+		dir := t.TempDir()
+		for _, slug := range order {
+			if err := os.WriteFile(filepath.Join(dir, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
+		return dir
 	}
+	self, ide := section(selfHostOrder), section(ideOrder)
 
 	out := t.TempDir()
-	if err := run(out, self, filepath.Join(out, "no-such-dir"), defaultURL, defaultRepo); err != nil {
+	if err := run(out, self, ide, defaultURL, defaultRepo); err != nil {
 		t.Fatal(err)
 	}
 	home, err := os.ReadFile(filepath.Join(out, "index.html"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(home, []byte(ideTitle)) {
-		t.Error("the home page names the IDE section with no IDE pages")
+	ideAt, selfAt := bytes.Index(home, []byte(`href="/ide/install.html"`)), bytes.Index(home, []byte(`href="/self-hosting/overview.html"`))
+	if ideAt < 0 || selfAt < 0 || ideAt > selfAt {
+		t.Error("the home page does not link Using Flockdeck first, then self-hosting")
 	}
-	if _, err := os.Stat(filepath.Join(out, "ide")); err == nil {
-		t.Error("an ide folder was written with no IDE pages")
+	page, err := os.ReadFile(filepath.Join(out, "self-hosting", "overview.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(page, []byte(`ide/install.html`)) || !bytes.Contains(page, []byte(ideTitle)) {
+		t.Error("a self-hosting page's sidebar does not link the Using Flockdeck pages")
 	}
 
-	ide := t.TempDir()
-	for _, slug := range ideOrder {
-		if err := os.WriteFile(filepath.Join(ide, slug+".md"), []byte("# "+slug+"\n\nText.\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	out = t.TempDir()
-	if err := run(out, self, ide, defaultURL, defaultRepo); err != nil {
-		t.Fatal(err)
-	}
-	home, err = os.ReadFile(filepath.Join(out, "index.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(home, []byte(`href="/ide/install.html"`)) {
-		t.Error("the home page does not link the IDE pages")
-	}
-	page, err := os.ReadFile(filepath.Join(out, "app", "getting-started.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(page, []byte(`ide/install.html`)) {
-		t.Error("an app page's sidebar does not link the IDE pages")
+	if err := run(t.TempDir(), self, filepath.Join(out, "no-such-dir"), defaultURL, defaultRepo); err == nil {
+		t.Error("a run with no Using Flockdeck pages: no error")
 	}
 }

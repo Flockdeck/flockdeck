@@ -1,6 +1,6 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
-import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
+import type { Desktop, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 import { plural, sentence, versionName } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -9,6 +9,8 @@ export const defaults: Settings = {
   shortcuts: {},
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
+  history: { keepDays: 30, maxMB: 256 },
+  editor: { foldGutter: true },
 };
 
 export const accents = [
@@ -19,7 +21,7 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "files" | "sessions" | "changes" | "worktrees" | "team"
-  | "dock" | "waitingNext" | "waitingPrev" | "save";
+  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -35,6 +37,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", terminal: true },
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
+  { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
 ];
 
 export const bindingOf = (id: Shortcut, changed: Bindings): string =>
@@ -50,23 +53,53 @@ interface Pressed {
 
 /**
  * The combo a key press is, by its code so that macOS Option does not turn a
- * letter into a symbol. Undefined for a press that cannot be a shortcut.
+ * letter into a symbol: Mod, Alt and Shift in that order, then the code.
+ * Undefined with the other of Ctrl and Cmd held, which no combo uses.
  */
+export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
+  const mod = mac ? e.metaKey : e.ctrlKey;
+  if (mac ? e.ctrlKey : e.metaKey) return undefined;
+  return (mod ? "Mod+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey ? "Shift+" : "") + e.code;
+}
+
+/** The combo a key press is, or undefined for a press that cannot be a shortcut. */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
   if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2]))$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
-  const other = mac ? e.ctrlKey : e.metaKey;
-  if (other || mod === e.altKey) return undefined;
-  return (mod ? "Mod+" : "Alt+") + (e.shiftKey ? "Shift+" : "") + e.code;
+  if (mod === e.altKey) return undefined;
+  return pressedCombo(e, mac);
 }
+
+const symbols: Record<string, string> = { Minus: "-", Equal: "=" };
 
 export function comboLabel(combo: string, mac: boolean): string {
-  const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : p.replace(/^(Key|Digit)/, "")));
+  const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
   // Ctrl and Cmd read with a space, as the toolbar writes them.
-  return parts.join(parts[0] === "Alt" || parts.length > 2 ? "+" : " ");
+  return parts.join(parts[0] === "Alt" || parts.length > 2 || /^\W$/.test(parts.at(-1)!) ? "+" : " ");
 }
 
-const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDHJ]|Digit\d)$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+/**
+ * The code editor's own keys. While an editor has the focus they are the
+ * editor's, also where the app gives one of them to an action (Alt+J, Next
+ * session that needs you).
+ */
+export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format";
+
+/** also: other combos that do the same, not shown. */
+export const editorKeyList: { id: EditorKey; label: string; keys: string; also?: string[] }[] = [
+  { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyJ" },
+  { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyJ" },
+  { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyJ" },
+  { id: "fold", label: "Fold the block at the caret", keys: "Mod+Minus", also: ["Mod+NumpadSubtract"] },
+  { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
+  { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
+  { id: "unfoldAll", label: "Unfold every block", keys: "Mod+Shift+Equal", also: ["Mod+Shift+NumpadAdd"] },
+  { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL" },
+];
+
+export const editorKey = (id: EditorKey) => editorKeyList.find((k) => k.id === id)!.keys;
+
+const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Digit\d)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 
@@ -108,10 +141,9 @@ export function accountRows(s: RemoteState): [string, string][] {
   const a = s.account;
   if (!a) return [];
   return [
-    ["Account", a.email ?? ""],
+    ["Account", a.email || "No email address"],
     ["Plan", a.plan || (a.subscribed ? "Subscribed" : "No plan")],
-    ["Single sign-on", a.signIn ? `Set by this relay: ${a.signIn}` : "Not set up on this relay"],
-    ["Linked", `${plural(a.desktops, "computer")}, ${plural(a.devices, "browser")}`],
+    ["Linked", plural(a.desktops, "computer")],
   ];
 }
 
@@ -151,20 +183,6 @@ export function restartText(b: Busy): string {
 export const quitText = (open: number): string =>
   open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
-/** Shown while the account in use is the one the previous version of the app had. */
-export const importedNotice = "The account from the previous version was kept. Devices paired with it must pair again.";
-
-/** Said once, when the host has carried projects over from the previous version of the app. */
-export const importedProjectsText = (n: number): string =>
-  `${n === 1 ? "1 project was" : `${n} projects were`} brought over from the previous version. Nothing in the old app's folder was changed.`;
-
-/** Said on a machine that had the previous version of the app, until dismissed. */
-export const cutoverNotice =
-  "This version has no msg, inbox, task or baton commands. The team commands are still in v0.9.4; set FLOCKDECK_UPDATE=off there to stop updates.";
-
-/** Where the relay's own account and billing pages are. */
-export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
-
 /** A new tab, as far as Billing uses one. */
 export interface BillingTab {
   opener: unknown;
@@ -176,12 +194,10 @@ export interface BillingTab {
 export interface BillingBrowser {
   /** A blank tab, or null where none can be opened. */
   tab(): BillingTab | null;
-  /** Opens a page as a link to it would. */
-  page(url: string): void;
 }
 
 /** Said when the relay has no billing link to give. */
-export const billingElsewhere = "This relay cannot open billing from here. Its own page needs a browser that is paired with the relay.";
+export const billingElsewhere = "This relay has no billing to open.";
 
 /**
  * The Billing button. The host asks the relay for a link that signs this
@@ -192,10 +208,9 @@ export const billingElsewhere = "This relay cannot open billing from here. Its o
  * tab is opened before asking, while the click still counts, or a browser
  * blocks it as a pop-up; its opener is cut before it goes anywhere.
  *
- * A relay with no such link has its own page opened instead. The answer is
- * what to tell the user, if anything.
+ * The answer is what to tell the user, if anything.
  */
-export async function openBilling(host: Pick<Transport, "call">, local: boolean, browser: BillingBrowser, page: string | undefined): Promise<string | undefined> {
+export async function openBilling(host: Pick<Transport, "call">, local: boolean, browser: BillingBrowser): Promise<string | undefined> {
   const tab = local ? null : browser.tab();
   if (!local && !tab) throw new Error("No new tab could be opened. Allow pop-ups for this page, then try again.");
   if (tab) tab.opener = null;
@@ -205,29 +220,33 @@ export async function openBilling(host: Pick<Transport, "call">, local: boolean,
     tab.location.replace(link.url!);
     return undefined;
   } catch (e) {
-    if ((e as { code?: string }).code === "not_found" && page) {
-      if (tab) tab.location.replace(page);
-      else browser.page(page);
-      return billingElsewhere;
-    }
     tab?.close();
+    if ((e as { code?: string }).code === "not_found") return billingElsewhere;
     throw e;
   }
 }
 
 /**
- * The "Join code for another computer". A code is made on the relay's
- * page, which needs a browser paired with the relay and an account to add the
- * computer to. A code to use is entered here, and only while remote access is
- * off on this machine: turning it on is when the host registers, and a host
- * that has registered does not use one.
+ * The "Join code for another computer". The host asks the relay for a code
+ * once this computer is on an account. A code from another computer is
+ * entered here only while remote access is off on this machine: turning it on
+ * is when the host registers, and a host that has registered does not use one.
  */
-export function joinCode(s: RemoteState): { create?: string; createReason?: string; enter: boolean } {
+export function joinCode(s: RemoteState): { reason?: string; enter: boolean } {
   const enter = s.local && !s.enabled;
-  if (!s.enabled) return { createReason: "Turn remote access on first", enter };
-  if (!s.account) return { createReason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
-  const create = accountPage(s);
-  return create ? { create, enter } : { createReason: "No relay is set", enter };
+  if (!s.enabled) return { reason: "Turn remote access on first", enter };
+  if (!s.account) return { reason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
+  return { enter };
 }
+
+/** The command that puts another computer on the account with code. */
+export const joinCommand = (code: string) => `FLOCKDECK_REMOTE_JOIN=${code} flockdeck remote enable`;
+
+/** A desktop's state, as its row shows it. */
+export function desktopState(d: Desktop): string {
+  if (d.online) return "Online";
+  return d.lastSeen ? `Last seen ${new Date(d.lastSeen).toLocaleString()}` : "Not seen yet";
+}
+
 
 export const updateFailedText = (error: string) => `${sentence(error)} Nothing was changed.`;

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
-	"strconv"
 	"strings"
 )
 
@@ -48,8 +47,8 @@ func Push(dir string) (string, error) {
 	}
 	out, err := runVerbose(dir, args...)
 	if err != nil && strings.Contains(err.Error(), "not be found on any remote") {
-		return "", &gitError{"this push records a submodule's commits that are not on the submodule's own remote yet, " +
-			"so nobody fetching it could get them. Push the submodule first -- from its own folder -- then push here."}
+		return "", &gitError{"this push records submodule commits that are not on the submodule's remote yet. " +
+			"Push the submodule first, from its own folder, then push here."}
 	}
 	// git's own explanation of a rejected push is the part cut from a toast,
 	// leaving "failed to push some refs" and nothing about what to do. The
@@ -247,12 +246,6 @@ func unknownHost(msg string) string {
 	return host + " "
 }
 
-// HasRemote reports whether the repository has anywhere to push to. A
-// substring test for "origin" used to be enough here, but it also matched a
-// remote merely named "my-origin" and missed a repository whose only remote is
-// called something else entirely.
-func HasRemote(dir string) bool { return len(Remotes(dir)) > 0 }
-
 // Remotes lists the configured remote names.
 func Remotes(dir string) []string {
 	out, err := run(dir, "remote")
@@ -287,57 +280,6 @@ func pushDest(dir string) (remote, name string, ok bool) {
 		remote, name = r, branch
 	}
 	return remote, name, true
-}
-
-// PushTarget names where a push of the checked-out branch would go: the remote
-// the branch tracks, else the one Push would pick, with its push URL. It is ""
-// when there is no branch or no remote. A person is shown it before a push they
-// did not start themselves is run (the sealed phone socket).
-func PushTarget(dir string) string {
-	remote, name, ok := pushDest(dir)
-	if !ok {
-		return ""
-	}
-	url, _ := run(dir, "remote", "get-url", "--push", remote)
-	return remote + " " + strings.TrimSpace(url) + " (branch " + name + ")"
-}
-
-// HeadSHA is the commit the checked-out branch is at, or "" when there is none
-// (a branch with no commits yet, or a folder that is not a repository).
-func HeadSHA(dir string) string {
-	out, err := run(dir, "rev-parse", "--verify", "-q", "HEAD")
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(out)
-}
-
-// PushAhead counts the commits a push of the checked-out branch would send: those
-// not yet on the branch's upstream, or, with none, on any branch of the remote a
-// first push would go to. An error means it could not be read. A branch with no
-// commit yet (an unborn HEAD) sends none: the commit a request makes is the
-// first, and is not counted here.
-func PushAhead(dir string) (int, error) {
-	if HeadSHA(dir) == "" && CurrentBranch(dir) != "" {
-		return 0, nil
-	}
-	args := []string{"rev-list", "--count", "@{u}..HEAD"}
-	if UpstreamOf(dir) == "" {
-		remote, _, ok := pushDest(dir)
-		if !ok {
-			return 0, errors.New("no remote to count against")
-		}
-		args = []string{"rev-list", "--count", "HEAD", "--not", "--remotes=" + remote}
-	}
-	out, err := run(dir, args...)
-	if err != nil {
-		return 0, err
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(out))
-	if err != nil {
-		return 0, err
-	}
-	return n, nil
 }
 
 // errConfigRead is a setting that could not be read, as opposed to one that is

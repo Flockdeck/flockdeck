@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -15,6 +16,9 @@ type language struct {
 	install string            // how to get it, said when it is missing
 	ids     map[string]string // file extension to LSP language id
 	markers []string          // files at the root that mean the language is used
+	// configure gives the answers to the server's workspace/configuration
+	// for a checkout, by section, or why the server cannot run there.
+	configure func(checkout string) (map[string]any, string)
 }
 
 var languages = []*language{
@@ -33,6 +37,59 @@ var languages = []*language{
 		},
 		markers: []string{"tsconfig.json", "jsconfig.json", "package.json"},
 	},
+	{
+		name: "python", command: "basedpyright-langserver", args: []string{"--stdio"},
+		install:   "pip install basedpyright",
+		ids:       map[string]string{".py": "python", ".pyi": "python"},
+		markers:   []string{"pyproject.toml", "pyrightconfig.json", "setup.py", "setup.cfg", "requirements.txt"},
+		configure: pythonSettings,
+	},
+}
+
+// pythonSettings name the Python that basedpyright runs to learn the import
+// paths. Left to itself it would run .venv/bin/python or .venv\Scripts\python.exe
+// from the checkout, or "python" found from the checkout's folder, before any
+// file is shown. A python.pythonPath from the client overrides that and any
+// venvPath, venv or pythonPath in pyrightconfig.json or pyproject.toml. A venv
+// the project's config names is still read for its site-packages, as folders.
+func pythonSettings(checkout string) (map[string]any, string) {
+	python, ok := interpreter(checkout)
+	if !ok {
+		return nil, "Python is not on PATH outside this project. Install Python, then restart the Python server."
+	}
+	return map[string]any{
+		"python": map[string]any{"pythonPath": python},
+		// basedpyright checks strictly by default, which marks most lines of
+		// a project written without types. A project's own pyrightconfig.json
+		// or pyproject.toml still sets its mode.
+		"basedpyright": map[string]any{"analysis": map[string]any{"typeCheckingMode": "standard"}},
+	}, ""
+}
+
+// interpreter is the first Python on PATH that is not inside the checkout,
+// through any link. basedpyright tries python3 first except on Windows, where
+// python3 may be the store's installer.
+func interpreter(checkout string) (string, bool) {
+	names := []string{"python3", "python"}
+	if runtime.GOOS == "windows" {
+		names = []string{"python"}
+	}
+	for _, name := range names {
+		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+			if !filepath.IsAbs(dir) || inside(checkout, dir) {
+				continue
+			}
+			p, err := exec.LookPath(filepath.Join(dir, name))
+			if err != nil {
+				continue
+			}
+			if real, err := filepath.EvalSymlinks(p); err != nil || inside(checkout, real) {
+				continue
+			}
+			return p, true
+		}
+	}
+	return "", false
 }
 
 func languageOf(path string) *language {

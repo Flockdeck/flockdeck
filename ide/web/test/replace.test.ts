@@ -1,0 +1,92 @@
+// Replace in files: what is picked, and the tab that previews and replaces.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import type { ReplacePreview } from "../../proto/ts/proto.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { fileKey } from "../src/files/buffers.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { picksOf } from "../src/search/picks.ts";
+import { ReplaceTab } from "../src/search/Replace.tsx";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+test("the matches picked are all but those taken out, in files with no unsaved edits", () => {
+  const m = { line: 1, col: 1, before: "", text: "a", after: "", with: "b" };
+  const preview: ReplacePreview = {
+    files: [
+      { path: "a.ts", version: "1", matches: [m, m, m] },
+      { path: "b.ts", version: "2", matches: [m] },
+      { path: "c.ts", version: "3", matches: [m] },
+    ],
+    truncated: false,
+  };
+  assert.deepEqual(picksOf(preview, new Set(["a.ts#1", "b.ts#0"]), new Set(["c.ts"])), [{ path: "a.ts", version: "1", matches: [0, 2] }]);
+});
+
+async function until(ok: () => boolean, ms = 10000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await settled();
+  }
+}
+
+function type(root: HTMLElement, label: string, text: string) {
+  const id = [...root.querySelectorAll("label")].find((l) => l.textContent === label)!.getAttribute("for")!;
+  const field = [...root.querySelectorAll("input")].find((x) => x.id === id) as HTMLInputElement;
+  field.value = text;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+test("Replace in files replaces the picked matches, and leaves a file changed since and one with unsaved edits", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old x old\n", "b.ts": "old\n", "c.ts": "old\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const open = { projectId: p.id, checkout: "", path: "c.ts" };
+  await app.buffers.open(open);
+  app.buffers.edit(fileKey(open), "old, edited\n");
+
+  const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
+  t.after(() => view.unmount());
+  await settled(() => type(view.root, "Replace with", "new"));
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => view.root.textContent!.includes("4 matches in 3 files"));
+  assert.match(view.root.textContent!, /Unsaved edits in the editor/);
+
+  // The first match in a.ts is taken out.
+  const first = view.root.querySelector(".replace-file .replace-match input") as HTMLInputElement;
+  await settled(() => first.click());
+  host.touch(p.id, "b.ts", "old, changed\n");
+  await settled(() => button(view.root, "Replace 2").click());
+  await until(() => !!view.root.querySelector(".replace-outcome"));
+
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old x new\n");
+  assert.equal(host.files.get(p.id)!.get("b.ts")!.text, "old, changed\n");
+  assert.equal(host.files.get(p.id)!.get("c.ts")!.text, "old\n");
+  const said = view.root.querySelector(".replace-outcome")!.textContent!;
+  assert.match(said, /Replaced 1 match in 1 file\./);
+  assert.match(said, /b\.ts: it changed since the preview/);
+  assert.match(said, /unsaved edits in the editor:c\.ts/);
+});
+
+test("a preview is not replaced once the search has changed since", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.ts": "old\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => view.root.textContent!.includes("1 match in 1 file"));
+  assert.ok(!button(view.root, "Replace 1").disabled);
+  await settled(() => type(view.root, "Replace with", "new"));
+  assert.ok(button(view.root, "Replace 1").disabled);
+});

@@ -43,6 +43,30 @@ type workspaceEdit struct {
 	} `json:"documentChanges"`
 }
 
+// capabilities are the requests a server said it answers, of those that
+// clients need not assume.
+type capabilities struct {
+	formatting, rangeFormatting, folding bool
+}
+
+func (c *capabilities) UnmarshalJSON(b []byte) error {
+	var raw struct {
+		Formatting      json.RawMessage `json:"documentFormattingProvider"`
+		RangeFormatting json.RawMessage `json:"documentRangeFormattingProvider"`
+		Folding         json.RawMessage `json:"foldingRangeProvider"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	// Each is true or its options.
+	offered := func(v json.RawMessage) bool {
+		s := string(v)
+		return s != "" && s != "false" && s != "null"
+	}
+	*c = capabilities{formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding)}
+	return nil
+}
+
 func (s *server) uri(path string) string {
 	return toURI(filepath.Join(s.dir, filepath.FromSlash(path)))
 }
@@ -73,6 +97,10 @@ func initParams(s *server, program string) any {
 				"definition":         map[string]any{},
 				"references":         map[string]any{},
 				"rename":             map[string]any{},
+				"formatting":         map[string]any{},
+				"rangeFormatting":    map[string]any{},
+				// Whole lines, as the editor folds them.
+				"foldingRange": map[string]any{"lineFoldingOnly": true},
 				// Plain text only: no snippets, and edits beside the one at
 				// the place (auto-imports) are not asked for.
 				"completion": map[string]any{"completionItem": map[string]any{"snippetSupport": false}},
@@ -93,15 +121,22 @@ func initParams(s *server, program string) any {
 	}
 }
 
-// onCall answers a server. It is never let change a file.
-func (s *server) onCall(method string, params json.RawMessage) (any, *rpcError) {
+// onCall answers a server, with settings for its workspace/configuration. It
+// is never let change a file.
+func (s *server) onCall(settings map[string]any, method string, params json.RawMessage) (any, *rpcError) {
 	switch method {
 	case "workspace/configuration":
 		var p struct {
-			Items []any `json:"items"`
+			Items []struct {
+				Section string `json:"section"`
+			} `json:"items"`
 		}
 		_ = json.Unmarshal(params, &p)
-		return make([]any, min(len(p.Items), 100)), nil
+		out := make([]any, min(len(p.Items), 100))
+		for i := range out {
+			out[i] = settings[p.Items[i].Section]
+		}
+		return out, nil
 	case "workspace/workspaceFolders":
 		return s.folders(), nil
 	case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":

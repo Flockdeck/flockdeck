@@ -100,25 +100,8 @@ func signalLeftBehind(sid int, sig syscall.Signal) bool {
 	return found
 }
 
-// KillTree ends pid and everything left in its session, the same way End
-// ends a pane's own process tree -- see signalSession -- except that pid was
-// never this run's own process, so there is no reaped channel to wait on: SIGHUP is
-// given hangupGrace to be noticed before SIGKILL follows.
-//
-// go-pty makes a pane's process the leader of a session of its own, and pid
-// is read back exactly as it was recorded at that moment, so it is still fit
-// to signal as one here. It is exported for a startup sweep to call directly,
-// once it has already confirmed pid still names the same process it was
-// recorded under (see store.ProcessAlive and store.ProcessStartedAt);
-// nothing here repeats that check. See internal/workspace's reaper.
-func KillTree(pid int) {
-	signalSession(pid, syscall.SIGHUP)
-	time.Sleep(hangupGrace)
-	signalSession(pid, syscall.SIGKILL)
-}
-
 // prepare makes the process the leader of a session of its own, which
-// everything it starts stays in, so End and KillTree can find all of it.
+// everything it starts stays in, so End can find all of it.
 func prepare(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}

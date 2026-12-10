@@ -712,6 +712,9 @@ button.status-item.is-bad {
   background: var(--del);
 }
 .diff-hunk {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
   padding: 0 var(--s-12);
   background: var(--pn);
   color: var(--mu);
@@ -728,6 +731,22 @@ button.status-item.is-bad {
   border: 1px solid var(--pop);
   border-radius: var(--r-pop);
   box-shadow: var(--shadow-pop);
+}
+.editor-menu {
+  display: contents;
+}
+/* A short message from a context menu, where the page has no toasts. */
+.menu-note {
+  position: fixed;
+  bottom: var(--s-16);
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+  padding: var(--s-10) var(--s-12);
+  background: var(--toast);
+  border: 1px solid var(--pop);
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-toast);
 }
 .menu-item {
   justify-content: space-between;
@@ -1096,4 +1115,16 @@ button.status-item.is-offscreen {
   align-items: center;
   gap: var(--s-8);
   padding: var(--s-4) var(--s-10);
+}
+
+.commit-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding: var(--s-8) var(--s-10);
+  border-bottom: 1px solid var(--ln);
+}
+.btn-link[aria-pressed="true"] {
+  color: var(--tx);
+  text-decoration: underline;
 }

@@ -6,6 +6,7 @@ import { loadSecure } from "../net/remote/secure.ts";
 import { createVault, indexedKeyValue } from "../net/remote/vault.ts";
 import { takeFragment } from "./link.ts";
 import { incomingLinks, RemoteRoot } from "./RemoteRoot.tsx";
+import { ContextMenus } from "../app/contextmenu.tsx";
 
 export async function startRemote(relay: string, root: HTMLElement): Promise<void> {
   // Read, and out of the address, before anything is waited for.
@@ -18,7 +19,13 @@ export async function startRemote(relay: string, root: HTMLElement): Promise<voi
   try {
     const remote = { secure: await loadSecure(), vault: createVault(indexedKeyValue()), tunnels: relayTunnels(relay) };
     root.textContent = "";
-    render(<RemoteRoot remote={remote} incoming={incoming} />, root);
+    render(
+      <>
+        <RemoteRoot remote={remote} incoming={incoming} />
+        <ContextMenus />
+      </>,
+      root,
+    );
   } catch {
     root.textContent = "This page did not load completely. Reload it. It needs a current browser.";
   }

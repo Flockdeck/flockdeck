@@ -38,8 +38,8 @@ const (
 )
 
 // ErrUnproven is what Open says of an address it will not open.
-var ErrUnproven = errors.New("the program at the Flockdeck host's address did not prove it is this computer's Flockdeck host. " +
-	"If an older Flockdeck is running, quit it (or end flockdeck in the task manager) and start Flockdeck again")
+var ErrUnproven = errors.New("another program is answering at the Flockdeck host's address. " +
+	"If an older Flockdeck is running, quit it (or end flockdeck in Task Manager) and start Flockdeck again")
 
 // URL is the page of the host that host.json in dir names, if that host
 // answers and proves it holds the token.
@@ -76,31 +76,10 @@ func Probe(dir string) (string, Found) {
 		return "", NoHost
 	}
 	resp.Body.Close()
-	if !state.ValidProof(info.Token, challenge, resp.Header.Get(state.ProofHeader)) &&
-		!(resp.StatusCode == http.StatusNotFound && legacyHost(c, info.Addr)) {
+	if !state.ValidProof(info.Token, challenge, resp.Header.Get(state.ProofHeader)) {
 		return "", Unproven
 	}
 	return PageURL(info.Addr, info.Token), ThisHost
-}
-
-// legacyCSP is the Content-Security-Policy that the pages of every 1.0.x host
-// carry (ide/internal/webui at v1.0.0 to v1.0.3), word for word.
-const legacyCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
-	"img-src 'self' data: blob:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-
-// legacyHost reports whether the program at addr looks like a 1.0.x host,
-// which has no proof path: someone who installed a new Flockdeck over a
-// running one would otherwise be told to restart it. It is a weaker check
-// than the proof, so it takes the exact page header and nothing less.
-//
-// This can go once 1.0.x hosts are gone.
-func legacyHost(c *http.Client, addr string) bool {
-	resp, err := c.Get("http://" + addr + "/")
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode == http.StatusOK && resp.Header.Get("Content-Security-Policy") == legacyCSP
 }
 
 // PageURL is the address to open. The token goes in the fragment, which the

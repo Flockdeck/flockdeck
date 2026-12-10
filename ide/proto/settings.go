@@ -8,8 +8,17 @@ type Settings struct {
 	// "Alt+KeyJ" or "Mod+KeyP", where Mod is Ctrl, or Cmd on a Mac.
 	Shortcuts map[string]string `json:"shortcuts"`
 	Terminal  TerminalSettings  `json:"terminal"`
+	Editor    EditorSettings    `json:"editor"`
 	// UpdateCheck looks for a release once a day. Nothing installs by itself.
-	UpdateCheck bool `json:"updateCheck"`
+	UpdateCheck bool            `json:"updateCheck"`
+	History     HistorySettings `json:"history"`
+}
+
+// HistorySettings bound the local history: versions older than KeepDays go,
+// then the oldest until what is kept fits in MaxMB.
+type HistorySettings struct {
+	KeepDays int `json:"keepDays"`
+	MaxMB    int `json:"maxMB"`
 }
 
 // TerminalSettings are how terminals are drawn.
@@ -21,11 +30,18 @@ type TerminalSettings struct {
 	ScreenReader bool    `json:"screenReader"`
 }
 
+// EditorSettings are how code editors are drawn.
+type EditorSettings struct {
+	FoldGutter bool `json:"foldGutter"` // fold markers beside the line numbers
+}
+
 // SettingsPatch changes the fields it carries and leaves the rest.
 type SettingsPatch struct {
 	Accent *string `json:"accent,omitempty"`
 	// Shortcuts replaces every changed shortcut; an empty map restores all.
 	Shortcuts   *map[string]string `json:"shortcuts,omitempty"`
 	Terminal    *TerminalSettings  `json:"terminal,omitempty"`
+	Editor      *EditorSettings    `json:"editor,omitempty"`
 	UpdateCheck *bool              `json:"updateCheck,omitempty"`
+	History     *HistorySettings   `json:"history,omitempty"`
 }

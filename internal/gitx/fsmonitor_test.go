@@ -29,11 +29,8 @@ func TestGitRunsNoFsmonitorCommandARepositoryNames(t *testing.T) {
 	}
 
 	StatusOf(repo)
-	if _, err := StatusWithin(repo, commandTimeout); err != nil {
-		t.Fatalf("status: %v", err)
-	}
-	if _, err := Changes(repo); err != nil {
-		t.Fatalf("changes: %v", err)
+	if _, err := Diff(repo, "README.md"); err != nil {
+		t.Fatalf("diff: %v", err)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("git run by Flockdeck ran the command the repository's core.fsmonitor names")

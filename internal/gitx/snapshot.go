@@ -16,7 +16,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -56,11 +55,6 @@ var ErrMidOperation = errors.New("in the middle of an operation")
 // common with the base: the commits that would be shared may be ones it does not
 // have, so "nothing in common" is not something it can say.
 var ErrShallow = errors.New("a shallow clone cannot say whether its history is shared with the base")
-
-// ErrNoBase is what ResolveBase returns when it can find no base branch to
-// measure work from: no main worktree on a branch with commits, no default
-// branch recorded for the repository, and no branch called main or master.
-var ErrNoBase = errors.New("no base branch was found")
 
 // Scratch is a throwaway object store and a place for scratch indexes. The
 // repository's own object directory is read through as an alternate, and what
@@ -153,23 +147,6 @@ func NewScratch(commonDir string) (*Scratch, error) {
 	return &Scratch{root: root, env: env}, nil
 }
 
-// SweepScratch removes scratch directories older than age, left by a run that
-// was killed before it could close them. Directories newer than that may be
-// another running instance's.
-func SweepScratch(age time.Duration) { sweepScratch(os.TempDir(), age) }
-
-func sweepScratch(root string, age time.Duration) {
-	matches, _ := filepath.Glob(filepath.Join(root, scratchPrefix+"*"))
-	for _, m := range matches {
-		if info, err := os.Stat(m); err == nil && info.IsDir() && time.Since(info.ModTime()) > age {
-			_ = os.RemoveAll(m)
-		}
-	}
-}
-
-// Root is the scratch directory, for a test to look at.
-func (s *Scratch) Root() string { return s.root }
-
 // Close removes everything the scratch held. The error is for the caller to
 // log: git's object files are read-only, and a file a virus scanner or an
 // indexer holds open cannot be removed on Windows.
@@ -212,15 +189,13 @@ type Snap struct {
 	// Commit, Tree and Paths are then unset.
 	Empty bool
 	// Unrelated says Empty is because the checkout has no history in common with
-	// the base. For a base the main worktree's own branch names that is an
-	// answer; for one guessed by ResolveBaseSource's fallback it is the guess that
-	// was wrong, and nothing has been checked.
+	// the base, so nothing has been checked.
 	Unrelated bool
 }
 
 // Snapshot makes a commit of everything checkout dir has, under scratch.
 //
-// base is a commit the checkout's work is measured from (see BaseOf); empty
+// base is a commit the checkout's work is measured from ; empty
 // measures from the checkout's own HEAD, so only uncommitted work counts.
 // dirty says the checkout has uncommitted or untracked files. Without any, the
 // snapshot is HEAD itself and nothing is hashed.
@@ -587,177 +562,6 @@ func startsWithTreeID(out string) bool {
 		}
 	}
 	return true
-}
-
-// MinMergeTreeGit is the first git whose merge-tree can merge two commits and
-// write the result (--write-tree).
-const MinMergeTreeGit = "2.38"
-
-// gitVersion asks git for its version string. A variable so a test can say
-// what git is.
-var gitVersion = func() (string, error) {
-	out, _, err := runCapture(context.Background(), commandTimeout, os.TempDir(), "--version")
-	return out, err
-}
-
-// versionRetry is how long a probe that failed -- git missing, or its version
-// unreadable -- is believed before it is made again: those can mend while
-// Flockdeck runs, where "git 2.34" cannot.
-const versionRetry = time.Minute
-
-var versionState struct {
-	mu      sync.Mutex
-	known   bool
-	ok      bool
-	why     string
-	until   time.Time // when a failed answer stops being believed; zero never
-	probing bool
-	gen     uint64 // counts the answers that differed from the one before
-	major   int    // the version of git that was read, 0 if none was
-	minor   int
-}
-
-// versionNow is the clock the probe's expiry reads, for the test.
-var versionNow = time.Now
-
-// MergeTreeSupport reports whether this machine's git can predict conflicts,
-// and when it cannot, why, in words for the Settings page. It does not wait
-// for git: the first call starts a probe in the background and says known is
-// false until it has an answer, which is then kept -- for good when git is
-// there but too old, and for a minute when the probe itself failed, after which
-// the next call asks again, still answering with what it knew meanwhile.
-func MergeTreeSupport() (ok bool, why string, known bool) {
-	ok, why, known, _, _ = versionView()
-	return ok, why, known
-}
-
-// versionView is MergeTreeSupport with the number of the answer and whether it
-// is final, all read under one lock: a probe finishing between two reads would
-// otherwise give the old answer with the new number.
-func versionView() (ok bool, why string, known bool, gen uint64, final bool) {
-	versionState.mu.Lock()
-	defer versionState.mu.Unlock()
-	fresh := versionState.known && (versionState.until.IsZero() || versionNow().Before(versionState.until))
-	if !fresh && !versionState.probing {
-		versionState.probing = true
-		go probeVersion()
-	}
-	return versionState.ok, versionState.why, versionState.known, versionState.gen,
-		versionState.known && versionState.until.IsZero()
-}
-
-// WatchMergeTreeSupport waits until the answer MergeTreeSupport gives has
-// changed since the one numbered since (0 before any), and returns it with its
-// number. final says the answer will not change again: a version that was read,
-// where a failed probe is asked again after a minute and may come out
-// differently. It polls, which is what makes a failed answer expire and be
-// asked again, so a caller that keeps watching is told when it mends. The
-// answer, its number and final come from one read. ok is false and known false
-// when done closed first.
-func WatchMergeTreeSupport(since uint64, done <-chan struct{}) (ok bool, why string, gen uint64, final bool, known bool) {
-	for {
-		ok, why, known, gen, final = versionView()
-		if known && gen != since {
-			return ok, why, gen, final, true
-		}
-		// Quick while there is no answer, slow while a failed one is waiting
-		// out its minute.
-		wait := 2 * time.Second
-		if !known {
-			wait = 20 * time.Millisecond
-		}
-		select {
-		case <-done:
-			return false, "", since, false, false
-		case <-time.After(wait):
-		}
-	}
-}
-
-// CheckMergeTree is the probe MergeTreeSupport makes, made now and not kept, for
-// a test or benchmark that needs the answer before going on.
-func CheckMergeTree() (ok bool, why string) {
-	if !Available() {
-		return false, "git is not installed"
-	}
-	out, err := gitVersion()
-	return checkMergeTree(out, err)
-}
-
-// probeVersion asks git for its version and records what that means.
-func probeVersion() {
-	var (
-		ok           bool
-		why          string
-		retry        bool
-		major, minor int
-	)
-	if !Available() {
-		why, retry = "git is not installed", true
-	} else {
-		out, err := gitVersion()
-		ok, why = checkMergeTree(out, err)
-		// Only a version that was read is final.
-		var parsed bool
-		major, minor, parsed = parseGitVersion(out)
-		retry = err != nil || !parsed
-	}
-	versionState.mu.Lock()
-	defer versionState.mu.Unlock()
-	if !versionState.known || versionState.ok != ok || versionState.why != why {
-		versionState.gen++
-	}
-	versionState.known, versionState.ok, versionState.why = true, ok, why
-	versionState.major, versionState.minor = major, minor
-	versionState.until = time.Time{}
-	if retry {
-		versionState.until = versionNow().Add(versionRetry)
-	}
-	versionState.probing = false
-}
-
-// checkMergeTree judges the output of git --version.
-func checkMergeTree(out string, err error) (bool, string) {
-	if err != nil {
-		return false, "could not read the version of git: " + err.Error()
-	}
-	major, minor, ok := parseGitVersion(out)
-	if !ok {
-		return false, fmt.Sprintf("could not read the version of git from %q", strings.TrimSpace(out))
-	}
-	if major < 2 || (major == 2 && minor < 38) {
-		return false, fmt.Sprintf("it needs git %s or newer, and this is git %d.%d", MinMergeTreeGit, major, minor)
-	}
-	return true, ""
-}
-
-// parseGitVersion reads "git version 2.43.0.windows.1" or "git version
-// 2.39.5 (Apple Git-154)".
-func parseGitVersion(s string) (major, minor int, ok bool) {
-	rest, found := strings.CutPrefix(strings.TrimSpace(s), "git version ")
-	if !found {
-		return 0, 0, false
-	}
-	fields := strings.Split(strings.Fields(rest + " ")[0], ".")
-	if len(fields) < 2 {
-		return 0, 0, false
-	}
-	var err error
-	if major, err = strconv.Atoi(fields[0]); err != nil {
-		return 0, 0, false
-	}
-	// "2.38rc1" has its release candidate after the number.
-	digits := fields[1]
-	for i, r := range digits {
-		if r < '0' || r > '9' {
-			digits = digits[:i]
-			break
-		}
-	}
-	if minor, err = strconv.Atoi(digits); err != nil {
-		return 0, 0, false
-	}
-	return major, minor, true
 }
 
 // copyIndexFn is copyIndex, a variable so a test can make it fail once.

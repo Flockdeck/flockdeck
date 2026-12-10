@@ -3,7 +3,7 @@ import type { Change, PendingRequest, Project, Session, Settings, SettingsPatch,
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import { HostError, type ConnectionState, type Transport } from "../net/transport.ts";
-import { defaults, importedProjectsText } from "../settings/model.ts";
+import { defaults } from "../settings/model.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting, termSize } from "../sessions/model.ts";
@@ -66,7 +66,6 @@ export interface State {
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
   /** The notice about the previous version of the app is due. */
-  cutover: boolean;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
@@ -166,7 +165,7 @@ export class Controller {
       tool: isSmall(width) ? undefined : "files",
       reviewCheckout: "", toolWidth: sizes.toolWidth, dockHeight: sizes.dockHeight ?? 160,
       dockOpen: isSmall(width) ? false : (sizes.dockOpen ?? false),
-      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined, cutover: false,
+      dockView: "terminal", dockTerms: [], dockActive: undefined, signinTerm: undefined, command: undefined, dialog: undefined, toast: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, ...noCommit(),
     });
@@ -260,18 +259,9 @@ export class Controller {
     void this.reload();
   }
 
-  async dismissCutover(): Promise<void> {
-    await this.attempt(async () => {
-      await this.transport.call("projects.dismissCutover", {});
-      this.store.set({ cutover: false });
-    });
-  }
-
   async reload(): Promise<void> {
     await this.attempt(async () => {
-      const { projects, imported, cutover } = await this.transport.call("projects.list", {});
-      this.store.set({ cutover: cutover === true });
-      if (imported) this.say(importedProjectsText(imported));
+      const { projects } = await this.transport.call("projects.list", {});
       const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
@@ -793,7 +783,9 @@ export class Controller {
     let layout = this.state.layout;
     const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
-      if (!(t.kind === "file" || t.kind === "compare" || t.kind === "diff" || t.kind === "conflict") || t.checkout !== checkout || !within(t.path, path)) continue;
+      // What a commit changed stays as it was.
+      const live = t.kind === "file" || t.kind === "compare" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
+      if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
       if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
       const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
       // A renamed file keeps its place among the tabs, unless it is open there already.

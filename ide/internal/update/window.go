@@ -17,15 +17,15 @@ import (
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
-// The previous app's updater puts only the program in place, so a copy it
-// updated has no window beside it. The window of the same release is fetched
-// once, verified as an update is; until then the browser serves.
+// A copy installed without its window, such as one put in place by hand, has
+// none beside it. The window of the same release is fetched once, verified as
+// an update is; until then the browser serves.
 
 const offEnv = "FLOCKDECK_UPDATE"
 
 // Off reports whether the environment has turned off what nobody asked for: the
-// daily check and the fetch of a missing window. As in the old app, asking by
-// "flockdeck update" or in Settings still works.
+// daily check and the fetch of a missing window. Asking by "flockdeck update"
+// or in Settings still works.
 func Off() bool { return strings.EqualFold(os.Getenv(offEnv), "off") }
 
 // lastTryFile holds when the window was last fetched for, and how it failed.
@@ -116,7 +116,7 @@ func (u *Updater) fetchWindow(ctx context.Context, target string) error {
 			return errors.New("there is no release of this version")
 		}
 	}
-	staged, err := selfupdate.StageChosen(ctx, rel, u.o.Dir)
+	staged, err := selfupdate.Stage(ctx, rel, u.o.Dir)
 	if err != nil {
 		return err
 	}

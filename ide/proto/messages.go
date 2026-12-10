@@ -9,12 +9,11 @@ type HelloParams struct {
 
 // HelloResult tells the client what it is connected to.
 type HelloResult struct {
-	Major    int      `json:"major"`
-	Minor    int      `json:"minor"`
-	Version  string   `json:"version"`
-	Role     Role     `json:"role"`
-	Machine  string   `json:"machine"`
-	Features []string `json:"features"`
+	Major   int    `json:"major"`
+	Minor   int    `json:"minor"`
+	Version string `json:"version"`
+	Role    Role   `json:"role"`
+	Machine string `json:"machine"`
 }
 
 // IDParams names one project, session or terminal.
@@ -36,13 +35,6 @@ type ProjectParams struct {
 // ProjectList is the open and remembered projects.
 type ProjectList struct {
 	Projects []Project `json:"projects"`
-	// Imported is how many projects were carried over from the previous
-	// version of the app on first run. It is set for the first client to ask
-	// after that and not again.
-	Imported int `json:"imported,omitempty"`
-	// Cutover is set on a machine that had the previous version of the app,
-	// until the person dismisses what is said about the commands it lost.
-	Cutover bool `json:"cutover,omitempty"`
 }
 
 // ProjectOpenParams opens the folder at Path.
@@ -150,6 +142,74 @@ type SearchHit struct {
 	Line int    `json:"line"`
 	Col  int    `json:"col"`
 	Text string `json:"text"`
+}
+
+// ReplacePreviewParams asks what replacing a search's matches would change.
+// With Regex, $1 or ${name} in Replacement is that group of the match, and
+// $$ is a $; without it, Replacement is plain text.
+type ReplacePreviewParams struct {
+	SearchParams
+	Replacement string `json:"replacement"`
+}
+
+// ReplaceMatch is one match, and the line around it: Before, the matched
+// text, then After, each cut short on a long line. With is what replaces it.
+// Col is the 1-based column of the match in UTF-16 units.
+type ReplaceMatch struct {
+	Line   int    `json:"line"`
+	Col    int    `json:"col"`
+	Before string `json:"before"`
+	Text   string `json:"text"`
+	After  string `json:"after"`
+	With   string `json:"with"`
+}
+
+// ReplaceFile is the matches in one file, in order, and the version of the
+// file they were found in.
+type ReplaceFile struct {
+	Path    string         `json:"path"`
+	Version string         `json:"version"`
+	Matches []ReplaceMatch `json:"matches"`
+}
+
+// ReplacePreview is every match, up to MaxReplaceMatches. Truncated says
+// there are more, which a later preview shows.
+type ReplacePreview struct {
+	Files     []ReplaceFile `json:"files"`
+	Truncated bool          `json:"truncated"`
+}
+
+// ReplacePick is the matches of one file to replace, by their place in the
+// preview's list for it, and the version the preview read.
+type ReplacePick struct {
+	Path    string `json:"path"`
+	Version string `json:"version"`
+	Matches []int  `json:"matches"`
+}
+
+// ReplaceParams replaces the matches picked from a preview with the same
+// search and replacement.
+type ReplaceParams struct {
+	ReplacePreviewParams
+	Files []ReplacePick `json:"files"`
+}
+
+// ReplacedFile is a file that was changed, and how many matches were replaced.
+type ReplacedFile struct {
+	Path  string `json:"path"`
+	Count int    `json:"count"`
+}
+
+// RefusedFile is a file left as it was, and why.
+type RefusedFile struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// ReplaceResult says what became of each file picked.
+type ReplaceResult struct {
+	Replaced []ReplacedFile `json:"replaced"`
+	Refused  []RefusedFile  `json:"refused"`
 }
 
 // TermOpenParams starts a shell terminal.
@@ -298,18 +358,172 @@ type StatusResult struct {
 	MergeMessage string `json:"mergeMessage,omitempty"`
 }
 
-// DiffParams asks for the diff of one path: HEAD to the working tree, or with
-// Staged, HEAD to the index.
+// DiffParams asks for the diff of one path: HEAD to the working tree, with
+// Staged HEAD to the index, and with Unstaged the index to the working tree.
+// With Commit, it is what that commit changed in the path, from its first
+// parent, and the other two are not read.
 type DiffParams struct {
 	PathParams
-	Staged bool `json:"staged"`
+	Staged   bool   `json:"staged"`
+	Unstaged bool   `json:"unstaged,omitempty"`
+	Commit   string `json:"commit,omitempty"`
 }
 
-// DiffResult is a unified diff.
+// LogParams asks for commits, newest first: those of Ref (a branch or a commit
+// id, HEAD when empty), and with Path only those that changed it, following it
+// through renames. Limit is at most MaxLogLimit, and 0 means DefaultLogLimit.
+// Cursor is the Next of the page before.
+type LogParams struct {
+	CheckoutParams
+	Ref    string `json:"ref,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+}
+
+// Log page sizes.
+const (
+	DefaultLogLimit = 100
+	MaxLogLimit     = 500
+)
+
+// CommitInfo is one commit. Date is the author date.
+type CommitInfo struct {
+	ID      string   `json:"id"`
+	Parents []string `json:"parents"`
+	Author  string   `json:"author"`
+	Email   string   `json:"email"`
+	Date    string   `json:"date"`
+	Subject string   `json:"subject"`
+}
+
+// LogResult is one page of a log. Next is empty on the last page.
+type LogResult struct {
+	Commits []CommitInfo `json:"commits"`
+	Next    string       `json:"next,omitempty"`
+}
+
+// ShowParams names one commit.
+type ShowParams struct {
+	CheckoutParams
+	Commit string `json:"commit"`
+}
+
+// CommitFile is one path a commit changed, from its first parent. Status is
+// git's letter: A, M, D, R, C or T. From is the earlier path of a rename or copy.
+type CommitFile struct {
+	Path   string `json:"path"`
+	From   string `json:"from,omitempty"`
+	Status string `json:"status"`
+}
+
+// BlameResult says which commit last changed each line of a file as it is on
+// disk. Ranges cover the file's lines in order from line 1; Commit is an index
+// into Commits, or -1 for lines that are not committed. Lines after the last
+// range are not committed, or not listed when Truncated is set.
+type BlameResult struct {
+	Commits   []CommitInfo `json:"commits"`
+	Ranges    []BlameRange `json:"ranges"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+// BlameRange is Count lines from Line, last changed by one commit.
+type BlameRange struct {
+	Line   int `json:"line"`
+	Count  int `json:"count"`
+	Commit int `json:"commit"`
+}
+
+// CommitDetail is a commit with its whole message and the files it changed.
+// Truncated is set when there were more files than are listed.
+type CommitDetail struct {
+	CommitInfo
+	Body      string       `json:"body"`
+	Files     []CommitFile `json:"files"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+// DiffResult is a unified diff. Version names the whole diff read, for
+// vcs.hunk.
 type DiffResult struct {
 	Diff      string `json:"diff"`
 	Binary    bool   `json:"binary"`
 	Truncated bool   `json:"truncated"`
+	Version   string `json:"version,omitempty"`
+}
+
+// HunkAction is what vcs.hunk does with a hunk.
+type HunkAction string
+
+// Hunk actions. Stage and revert take a hunk of the Unstaged diff, unstage one
+// of the Staged diff. Revert puts the working tree back to the index.
+const (
+	HunkStage   HunkAction = "stage"
+	HunkUnstage HunkAction = "unstage"
+	HunkRevert  HunkAction = "revert"
+)
+
+// HunkParams stages, unstages or reverts one hunk of a path's diff: Hunk counts
+// the diff's "@@" headings from 0, and Version is the diff's, refused with a
+// conflict when the diff has changed since.
+type HunkParams struct {
+	PathParams
+	Action  HunkAction `json:"action"`
+	Hunk    int        `json:"hunk"`
+	Version string     `json:"version"`
+}
+
+// DiffSide says which file of a diff a line number counts in: the file as
+// changed, or the one before, for a line the change removed.
+type DiffSide string
+
+const (
+	SideNew DiffSide = "new"
+	SideOld DiffSide = "old"
+)
+
+// LineRange is lines Line to EndLine of Path, on one side of a diff. Lines is
+// their text when the comment was written, so a client can tell that they
+// have changed since.
+type LineRange struct {
+	Path    string   `json:"path"`
+	Side    DiffSide `json:"side"`
+	Line    int      `json:"line"`
+	EndLine int      `json:"endLine"`
+	Lines   []string `json:"lines"`
+}
+
+// ReviewComment is a draft comment on lines of a checkout's diff. The host
+// keeps it until it is sent to a session or deleted.
+type ReviewComment struct {
+	ID string `json:"id"`
+	LineRange
+	Body string `json:"body"`
+}
+
+// ReviewCommentList is a checkout's draft comments, oldest first.
+type ReviewCommentList struct {
+	Comments []ReviewComment `json:"comments"`
+}
+
+// AddCommentParams adds a draft comment to a checkout.
+type AddCommentParams struct {
+	CheckoutParams
+	LineRange
+	Body string `json:"body"`
+}
+
+// EditCommentParams changes the text of a draft comment.
+type EditCommentParams struct {
+	CheckoutParams
+	ID   string `json:"id"`
+	Body string `json:"body"`
+}
+
+// DeleteCommentsParams deletes draft comments. An id already gone is ignored.
+type DeleteCommentsParams struct {
+	CheckoutParams
+	IDs []string `json:"ids"`
 }
 
 // PathsParams stages, unstages or reverts paths.

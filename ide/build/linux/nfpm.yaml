@@ -13,9 +13,6 @@ license: PolyForm Noncommercial 1.0.0
 description: |
   An IDE for working with Claude Code, served by one host per user and used
   from a browser. The host needs no screen.
-# The old app's package is called flockdeck and installs /usr/bin/flockdeck.
-conflicts:
-  - flockdeck
 contents:
   - src: "${BIN}/flockdeck"
     dst: /usr/bin/flockdeck

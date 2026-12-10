@@ -1,11 +1,11 @@
 // The editor tab of a file and its compare view.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { copy, Loading } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
-import { CodeEditor } from "../editor/CodeEditor.tsx";
+import { CodeEditor, type Annotate } from "../editor/CodeEditor.tsx";
 import { Compare } from "../editor/Compare.tsx";
 import { changedLines } from "../editor/changed.ts";
 import type { Intelligence } from "../editor/lsp/extension.ts";
@@ -14,8 +14,9 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
+import { fileHistoryItems } from "../gitlog/model.ts";
 import { crumbPath } from "../sessions/model.ts";
-import { MaxFileSize, type LSPAction } from "../../../proto/ts/proto.ts";
+import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -124,6 +125,19 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async format(range, options) {
+      let edits: LSPTextEdit[] | undefined;
+      await app.attempt(async () => void (edits = await app.lsp.format(ref, options, range)));
+      return edits;
+    },
+    async folds() {
+      // Like hover: without a server the syntax folds, and nothing is said.
+      try {
+        return await app.lsp.folds(ref);
+      } catch {
+        return undefined;
+      }
+    },
     async complete(at) {
       // Like hover: a server that cannot answer offers nothing, and says nothing.
       try {
@@ -181,6 +195,38 @@ function useChangedLines(tab: { path: string; checkout: string }, revision: numb
   return lines;
 }
 
+/**
+ * The blame of a file while on is set, read again when the file is saved or
+ * reloaded and when git's status changes. A refusal turns it off and is said.
+ */
+function useAnnotate(tab: { path: string; checkout: string }, on: boolean, off: () => void, buffer: Buffer | undefined): Annotate | undefined {
+  const app = useApp();
+  const { projectId, status, conn } = useAppState();
+  const [read, setRead] = useState<{ blame: BlameResult; text: string }>();
+  const ready = buffer?.status === "ready";
+  useEffect(() => {
+    if (!on || !ready || conn.status !== "connected") return setRead(undefined);
+    let current = true;
+    // What was on disk when it was asked for, which the blame is of.
+    const text = buffer!.saved;
+    app.transport.call("vcs.blame", { projectId: projectId!, checkout: tab.checkout, path: tab.path }).then(
+      (blame) => current && setRead({ blame, text }),
+      (e: Error) => {
+        if (!current) return;
+        app.say(e.message);
+        off();
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [on, ready, tab.path, tab.checkout, status, conn.status, buffer?.version]);
+  return useMemo(
+    () => read && { ...read, open: (c) => app.open({ kind: "commit", checkout: tab.checkout, commit: c.id }) },
+    [read, tab.checkout],
+  );
+}
+
 function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
   const app = useApp();
   return (
@@ -200,6 +246,8 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const [symbol, setSymbol] = useState("");
   const changed = useChangedLines(tab, buffer?.revision);
+  const [annotating, setAnnotating] = useState(false);
+  const annotate = useAnnotate(tab, annotating, () => setAnnotating(false), buffer);
   const reload = () => {
     app.buffers.forget(key);
     void app.buffers.open(app.fileRef(tab));
@@ -255,6 +303,11 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           diagnostics={problems}
           changed={changed}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
+          fileItems={() => [
+            ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path),
+            { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
+          ]}
+          annotate={annotate}
           onSymbol={setSymbol}
           onChange={(text) => app.buffers.edit(key, text)}
           onCursor={(line, col) => {

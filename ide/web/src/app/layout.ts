@@ -14,9 +14,17 @@ export type Tab =
   | { kind: "merge"; checkout: string }
   | { kind: "settings" }
   | { kind: "log" }
-  | { kind: "diff"; path: string; checkout: string }
+  /** With commit, what that commit changed in the file. */
+  | { kind: "diff"; path: string; checkout: string; commit?: string }
+  /** The commits of a checkout, of a branch, or of one path. */
+  | { kind: "gitLog"; checkout: string; ref?: string; path?: string }
+  | { kind: "commit"; checkout: string; commit: string }
   | { kind: "compare"; path: string; checkout: string }
-  | { kind: "conflict"; path: string; checkout: string };
+  | { kind: "conflict"; path: string; checkout: string }
+  | { kind: "history"; path: string; checkout: string }
+  | { kind: "folderHistory"; path: string; checkout: string }
+  /** The search it was opened with, if any. */
+  | { kind: "replace"; query?: string; caseSensitive?: boolean; wholeWord?: boolean; regex?: boolean };
 
 export interface Group {
   tabs: Tab[];
@@ -36,11 +44,18 @@ export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], active: 0 }], f
 
 export function tabId(t: Tab): string {
   switch (t.kind) {
-    case "file":
     case "diff":
+      return `${t.kind}:${t.checkout}:${t.path}` + (t.commit ? `@${t.commit}` : "");
+    case "file":
     case "compare":
     case "conflict":
+    case "history":
+    case "folderHistory":
       return `${t.kind}:${t.checkout}:${t.path}`;
+    case "gitLog":
+      return `${t.kind}:${t.checkout}:${t.ref ?? ""}:${t.path ?? ""}`;
+    case "commit":
+      return `${t.kind}:${t.checkout}:${t.commit}`;
     case "review":
     case "merge":
       return `${t.kind}:${t.checkout}`;

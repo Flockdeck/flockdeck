@@ -6,7 +6,6 @@ import { toggleDockWithFocus } from "./dockfocus.ts";
 import { Loading, Splitter, useMenu, type MenuItem } from "./bits.tsx";
 import type { Controller } from "./controller.ts";
 import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
-import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab, isSmall } from "./layout.ts";
@@ -15,6 +14,7 @@ import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
 import { useStore } from "./store.ts";
 import { ChangesTool, DiffTab } from "../changes/Changes.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
+import { FileHistory, FolderHistory } from "../history/HistoryTab.tsx";
 import { FileTree } from "../files/Tree.tsx";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
@@ -33,7 +33,10 @@ import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
 import { BranchDiff, MergeTab, ReviewTool } from "../review/Review.tsx";
+import { ReplaceTab } from "../search/Replace.tsx";
 import { reviewTitle } from "../review/model.ts";
+import { CommitTab, GitLogTab } from "../gitlog/GitLog.tsx";
+import { fileHistoryItems, gitLogTitle, shortId } from "../gitlog/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { shared } from "../trees/model.ts";
 import { UsageButton } from "../usage/Usage.tsx";
@@ -80,6 +83,9 @@ function useShortcuts() {
       else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
+      else if (action.type === "replace") {
+        if (!app.readOnly) app.open({ kind: "replace" });
+      }
       else if (action.type === "save") {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
@@ -241,9 +247,17 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: baseOf(tab.path) + (b && isDirty(b) ? " •" : ""), conflict };
     }
     case "diff":
-      return { title: baseOf(tab.path) + " diff" };
+      return { title: baseOf(tab.path) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
+    case "gitLog":
+      return { title: gitLogTitle(tab) };
+    case "commit":
+      return { title: `Commit ${shortId(tab.commit)}` };
     case "compare":
       return { title: baseOf(tab.path) + " compare" };
+    case "history":
+      return { title: baseOf(tab.path) + " history" };
+    case "folderHistory":
+      return { title: (tab.path ? baseOf(tab.path) : "Project") + " history" };
     case "session": {
       const s = app.state.sessions?.find((x) => x.id === tab.sessionId);
       return { title: s?.name ?? "Session", waiting: s?.state === "waiting" };
@@ -268,6 +282,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: reviewTitle(tab.checkout) };
     case "merge":
       return { title: "Confirm merge" };
+    case "replace":
+      return { title: "Replace in files" };
     case "settings":
       return { title: "Settings" };
     case "log":
@@ -292,6 +308,7 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
       run: () => app.split(id),
       disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
+    ...(tab.kind === "file" ? fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true) : []),
     ...(s ? sessionMenu(app, s) : []),
   ];
 }
@@ -333,6 +350,14 @@ function TabBody({ tab }: { tab: Tab }) {
       return <DiffTab key={tabId(tab)} tab={tab} />;
     case "compare":
       return <CompareTab tab={tab} />;
+    case "gitLog":
+      return <GitLogTab key={tabId(tab)} tab={tab} />;
+    case "commit":
+      return <CommitTab key={tabId(tab)} tab={tab} />;
+    case "history":
+      return <FileHistory key={tabId(tab)} tab={tab} />;
+    case "folderHistory":
+      return <FolderHistory key={tabId(tab)} tab={tab} />;
     case "conflict":
       return <ConflictTab key={tabId(tab)} tab={tab} />;
     case "session":
@@ -355,6 +380,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <BranchDiff key={tabId(tab)} checkout={tab.checkout} />;
     case "merge":
       return <MergeTab key={tabId(tab)} checkout={tab.checkout} />;
+    case "replace":
+      return <ReplaceTab key={JSON.stringify(tab)} tab={tab} />;
     case "settings":
       return <SettingsTab />;
     case "log":
@@ -644,7 +671,6 @@ export function Shell() {
       <Sealed />
       <ViewOnly />
       <Offline />
-      <Cutover />
       <div class="middle">
         <Stripe />
         <div class="work">

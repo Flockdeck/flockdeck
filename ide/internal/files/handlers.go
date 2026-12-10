@@ -13,19 +13,36 @@ import (
 // readFile is Read, replaced by a test.
 var readFile = Read
 
+// History keeps earlier versions of files: before a save, rename or delete
+// replaces them, after a save, and whenever the watcher sees them change.
+type History interface {
+	Record(dir, rel string, by proto.HistoryAuthor)
+	Changed(dir string, rels []string)
+}
+
+type noHistory struct{}
+
+func (noHistory) Record(string, string, proto.HistoryAuthor) {}
+func (noHistory) Changed(string, []string)                   {}
+
 // Register adds the projects and files methods to srv. The returned watcher
-// reports files.changed once its Run is called.
-func Register(srv *api.Server, p *Projects) *Watcher {
-	w := NewWatcher(func(e proto.FilesChanged) { srv.Broadcast("files.changed", e) })
+// reports files.changed once its Run is called. h may be nil.
+func Register(srv *api.Server, p *Projects, h History) *Watcher {
+	if h == nil {
+		h = noHistory{}
+	}
+	w := NewWatcher(func(e proto.FilesChanged) {
+		srv.Broadcast("files.changed", e)
+		if dir, err := p.Checkout(e.CheckoutParams); err == nil {
+			h.Changed(dir, e.Paths)
+		}
+	})
 
 	srv.Handle("projects.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProjectList, error) {
-		return proto.ProjectList{Projects: p.List(), Imported: p.TakeImported(), Cutover: p.Cutover()}, nil
+		return proto.ProjectList{Projects: p.List()}, nil
 	}))
 	srv.Handle("projects.closed", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProjectList, error) {
 		return proto.ProjectList{Projects: p.Closed()}, nil
-	}))
-	srv.Handle("projects.dismissCutover", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
-		return proto.Empty{}, p.DismissCutover()
 	}))
 	srv.Handle("projects.open", api.Func(func(_ context.Context, _ *api.Conn, q proto.ProjectOpenParams) (proto.Project, error) {
 		return p.Open(q.Path)
@@ -44,7 +61,7 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 	srv.Handle("files.tree", api.Func(func(_ context.Context, c *api.Conn, q proto.PathParams) (proto.TreeResult, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err == nil {
-			err = watchMayRead(c, dir, q.Path)
+			err = MayRead(c, dir, q.Path)
 		}
 		if err != nil {
 			return proto.TreeResult{}, err
@@ -58,7 +75,7 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 	srv.Handle("files.names", api.Func(func(ctx context.Context, c *api.Conn, q proto.CheckoutParams) (proto.NamesResult, error) {
 		dir, err := p.Checkout(q)
 		if err == nil {
-			err = watchMayRead(c, dir, "")
+			err = MayRead(c, dir, "")
 		}
 		if err != nil {
 			return proto.NamesResult{}, err
@@ -76,7 +93,7 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		if err != nil {
 			return proto.ReadResult{}, err
 		}
-		if err := watchMayRead(c, dir, q.Path); err != nil {
+		if err := MayRead(c, dir, q.Path); err != nil {
 			return proto.ReadResult{}, err
 		}
 		// Reserved before the file is read, and again if it grew.
@@ -108,6 +125,8 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 			release = func() { first(); more() }
 		}
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
+		// A file opened is kept as it is, so its first change can be undone.
+		go h.Record(dir, path.Clean(q.Path), proto.HistoryAuthor{})
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			// A client that resets the stream has stopped wanting it.
 			_, _ = s.Write(data)
@@ -139,7 +158,13 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 			if err != nil {
 				return err
 			}
-			return Write(dir, q.Path, q.ExpectedVersion, data)
+			at := path.Clean(q.Path)
+			h.Record(dir, at, proto.HistoryAuthor{})
+			if err := Write(dir, q.Path, q.ExpectedVersion, data); err != nil {
+				return err
+			}
+			h.Record(dir, at, proto.HistoryAuthor{Kind: proto.AuthorYou})
+			return nil
 		}, release)
 		if err != nil {
 			release()
@@ -158,7 +183,7 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		if _, err := compile(QueryOf(q)); err != nil {
 			return proto.StreamResult{}, err
 		}
-		if err := watchMayRead(c, dir, ""); err != nil {
+		if err := MayRead(c, dir, ""); err != nil {
 			return proto.StreamResult{}, err
 		}
 		skip := watchSkips(c, dir)
@@ -180,6 +205,21 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 		return proto.StreamResult{Stream: id}, err
 	}))
 
+	srv.Handle("files.replacePreview", api.Func(func(ctx context.Context, _ *api.Conn, q proto.ReplacePreviewParams) (proto.ReplacePreview, error) {
+		dir, err := p.Checkout(q.CheckoutParams)
+		if err != nil {
+			return proto.ReplacePreview{}, err
+		}
+		return PreviewReplace(ctx, dir, ReplacementOf(q))
+	}))
+	srv.Handle("files.replace", api.Func(func(_ context.Context, _ *api.Conn, q proto.ReplaceParams) (proto.ReplaceResult, error) {
+		dir, err := p.Checkout(q.CheckoutParams)
+		if err != nil {
+			return proto.ReplaceResult{}, err
+		}
+		return Replace(dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
+	}))
+
 	srv.Handle("files.watch", api.Func(func(_ context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q)
 		if err == nil {
@@ -197,13 +237,18 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 	srv.Handle("files.rename", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err == nil {
+			h.Record(dir, path.Clean(q.Path), proto.HistoryAuthor{})
 			err = Rename(dir, q.Path, q.To)
+		}
+		if err == nil {
+			h.Record(dir, path.Clean(q.To), proto.HistoryAuthor{Kind: proto.AuthorYou})
 		}
 		return proto.Empty{}, err
 	}))
 	srv.Handle("files.delete", api.Func(func(_ context.Context, _ *api.Conn, q proto.PathParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err == nil {
+			h.Record(dir, path.Clean(q.Path), proto.HistoryAuthor{})
 			err = Delete(dir, q.Path)
 		}
 		return proto.Empty{}, err

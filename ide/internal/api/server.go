@@ -50,10 +50,9 @@ func Errorf(code proto.Code, format string, args ...any) *proto.Error {
 
 // Options configures a Server.
 type Options struct {
-	Version  string
-	Machine  string
-	Features []string
-	Log      *log.Logger // nil discards
+	Version string
+	Machine string
+	Log     *log.Logger // nil discards
 	// Token is kept from the host before a restart. Empty makes a fresh one.
 	Token string
 	// OnForbidden is told of a method refused for the connection's role.
@@ -86,9 +85,6 @@ func New(opts Options) *Server {
 	}
 	if opts.Log == nil {
 		opts.Log = log.New(io.Discard, "", 0)
-	}
-	if opts.Features == nil {
-		opts.Features = []string{}
 	}
 	s := &Server{
 		opts:    opts,

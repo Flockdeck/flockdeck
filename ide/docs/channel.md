@@ -46,27 +46,25 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 | Web host that serves a changed service worker | Keep code running in the browser after the page is closed | Nothing in this protocol | See 8.7. It can show notifications with any text and, if it adds a fetch handler, answer the origin's requests |
 | Script injected into the client origin | Use or copy browser keys | Strict content security policy, no third-party script. The Ed25519 key cannot be exported | If it runs, it can use the keys while the page is open and can copy the ML-DSA seed. A copy without the Ed25519 key cannot connect from elsewhere |
 | Any process of the host's user, Claude included | Read host keys and `host.json`, call the local API, run `remote pair` and `remote verify`, edit state files while the host is stopped | Speed bumps only (6.5). Accepted for the first version | Such a process can give itself lasting remote access. Commands and notices record it, but the same process can edit those records |
-| A program that took the port of a host that died | Read the token when the window or launcher opens the page with it | The page is opened only after the host proves it holds the token ("Local host check") | Nothing while a 1.0.x host, which cannot prove itself, is accepted by its page header |
+| A program that took the port of a host that died | Read the token when the window or launcher opens the page with it | The page is opened only after the host proves it holds the token ("Local host check") | Nothing |
 | Watch device | Get more than it was given by reading files or terminal output | The files and git methods refuse the state directory (6.6); `remote pair` will not print into an IDE terminal (5.1) | Anything else a project or terminal shows |
 | Anyone on the internet, no pairing | Flood the relay or the host | Limits in sections 4.6 and 8.6 | A determined flood can deny remote access. The local IDE is unaffected |
 
 ### Delivered code
 
-Whoever serves the web client can change it, and a changed client can do anything the real one can. The client is served from static hosting separate from the relay, with separate credentials (8.7). Breaking into the relay is then not enough to change the code. It does not help against whoever controls the web host, including its operator.
+Whoever serves the web client can change it, and a changed client can do anything the real one can. The client is served from static hosting separate from the relay, with separate credentials (8.7), so control of the relay does not change the code. Control of the web host does, including by its operator.
 
-The safety code does not protect against hostile delivered code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the user the safety code of those keys, which matches what the host shows.
+The safety code does not cover changed client code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the safety code of those keys, which matches what the host shows.
 
-Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes. Any text that says traffic is encrypted must carry both sentences:
+Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes.
 
-> Terminal, file and git traffic is encrypted end to end. This page's code comes from our web server, so whoever controls that server could change it.
-
-A native client that carries its own code closes this for the machine it runs on.
+A native client carries its own code, so this does not apply on the machine it runs on.
 
 ### Local host check
 
 The desktop window and the launcher read the host's address and token from `host.json`. A host that died leaves the file behind, and another program can later listen on that port; opening the page there with the token in the fragment would let that program's page read it. Before opening the page they send `GET /flockdeck/host-proof` to that address, with a random challenge of 32 bytes in hex in the `X-Flockdeck-Challenge` header. The host answers 204 with `X-Flockdeck-Proof`: the hex HMAC-SHA256, keyed with the token, of `flockdeck host proof`, a zero byte and the challenge. The token is never sent. Only a loopback address is asked, redirects are not followed, and the answer is compared in constant time.
 
-A 1.0.x host has no proof path. While those are still running, one that answers the proof path with 404 and whose `GET /` carries the exact Content-Security-Policy every 1.0.x page sends is opened as before. This check is weaker than the proof and goes once 1.0.x hosts are gone. Anything else is not opened: the launcher starts a new host, which takes `host.json` over from a program that does not hold the lock, or says to quit the older host and start Flockdeck again when that host holds it.
+A host that does not prove it holds the token is not opened, a 1.0.3 host included, since it has no proof path: the launcher starts a new host, which takes `host.json` over from a program that does not hold the lock, or says to quit the older host and start Flockdeck again when that host holds it.
 
 ### AES-128
 
@@ -242,7 +240,6 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `projects.open` | Owner | |
 | `projects.rename` | Owner | |
 | `projects.close` | Owner | |
-| `projects.dismissCutover` | Owner | |
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
 | `files.tree` | Watch | |
 | `files.read` | Watch | |
@@ -256,6 +253,12 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |
 | `files.upload` | Owner | |
+| `history.list` | Watch | A file's kept versions, newest first. Refused inside `.git` as `files.read` is |
+| `history.folder` | Watch | The files under a folder with versions kept, deleted ones included |
+| `history.read` | Watch | One version, as a stream like `files.read`'s |
+| `history.restore` | Owner | Keeps the file as it is, then writes the version back |
+| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
+| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
@@ -275,9 +278,13 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `requests.list` | Watch | |
 | `requests.answer` | Owner | |
 | `vcs.status` | Watch | |
-| `vcs.diff` | Watch | |
+| `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
+| `vcs.log` | Watch | Paged: `next` is the cursor for the page after |
+| `vcs.show` | Watch | A commit's message and changed files |
+| `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
+| `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | |
 | `vcs.fetch` | Owner | |
@@ -293,6 +300,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
 | `vcs.mergeAbort` | Owner | |
+| `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
+| `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
+| `review.editComment` | Owner | |
+| `review.deleteComments` | Owner | An id already gone is ignored: two devices can send the same drafts |
 | `lsp.status` | Watch | |
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |
@@ -302,6 +313,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.codeActions` | Owner | |
 | `lsp.rename` | Owner | |
 | `lsp.completion` | Owner | |
+| `lsp.format` | Owner | |
+| `lsp.folds` | Owner | |
 | `lsp.symbols` | Owner | |
 | `lsp.restart` | Owner | |
 | `checks.get` | Watch | |
@@ -335,8 +348,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `remote.get` | Owner | |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
-| `remote.emailPairing` | Owner | |
 | `remote.billingLink` | Owner | |
+| `remote.desktops` | Owner | The computers on the relay account, this one marked `self` |
+| `remote.removeDesktop` | Owner | Takes one desktop off the account and never the ones it added: the host sends the relay `{"cascade":[]}`. Removing this computer deletes its credential and turns remote access off, and a device that asked through the relay is answered first and then disconnected, as with `remote.set` off. Paired devices are kept |
+| `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account |
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |
 | `settings.setModel` | Owner | |
@@ -485,7 +500,7 @@ Then:
 
 The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host, and the command fails with an error that says the revoked devices would be admitted again after a restart.
 
-Revoking does not end sessions or processes the device started, and does not undo what it did. A revoked Owner may have left other ways in (an SSH key, a scheduled job, a changed program), which this list cannot show; the command says so.
+Revoking does not end sessions or processes the device started, and does not undo what it did; the command says so. A revoked Owner may also have left other ways in, such as an SSH key, a scheduled job or a changed program, which the device list does not show.
 
 A role change writes the list and closes that device's connections, so the next connection carries the new role. Demoting an Owner also cancels any open pairing link it made and removes any pending device from such a link, closing its connection.
 
@@ -642,7 +657,7 @@ The worker delivered here (`sw.js`) is limited to this:
 - `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
 - It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
 
-These describe the file we ship. They do not bind whoever serves it, so any text about sealed traffic keeps both sentences of "Delivered code". Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
+These describe the file we ship, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
 
 Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` allows inline styles because the editor and terminal libraries set them at run time.
 
@@ -713,7 +728,7 @@ Relay and hosting: the end-to-end test inspects the bytes the relay saw and find
 
 Passed on one Windows PC over loopback with Go 1.27.0: TLS 1.3 with `SecP384r1MLKEM1024`, mutual ML-DSA-87 certificates and Ed25519 signatures over the exporter and certificate hashes, in Chrome 157, Edge 158, Playwright's Firefox 155 and Playwright's WebKit 26.6. The module is 9.6 MB raw and 1.9 MB with Brotli. A handshake is about 28 KB.
 
-There is no record that these have been tested: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
+Not tested yet: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
 
 ## 11. Open question
 

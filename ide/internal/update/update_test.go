@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 }
 
 // feedTag is the tag of the release the fake feed signs and serves.
-var feedTag = "ide-v1.1.0"
+var feedTag = "v1.1.0"
 
 func program() string {
 	if runtime.GOOS == "windows" {
@@ -96,10 +96,10 @@ func releaseHost(t *testing.T, key ed25519.PrivateKey) *httptest.Server {
 		json.NewEncoder(w).Encode([]map[string]any{
 			{"tag_name": "v0.9.4"}, // the old app's
 			{"tag_name": "v0.10.0"},
-			{"tag_name": "ide-v2.0.0", "draft": true},
-			{"tag_name": "ide-v1.9.0-rc.1", "prerelease": true},
+			{"tag_name": "v2.0.0", "draft": true},
+			{"tag_name": "ide-v1.9.0"}, // the IDE before v1.0.0
 			{"tag_name": "v1.9.0-rc.1", "prerelease": true},
-			{"tag_name": "ide-v1.0.0", "prerelease": true}, // every IDE release is marked so
+			{"tag_name": "v1.0.0"},
 			{"tag_name": feedTag, "assets": assets},
 		})
 	}))
@@ -121,7 +121,7 @@ func setup(t *testing.T, signedByTrusted bool) (*Updater, string, *atomic.Int32,
 	}
 	var working, restarts atomic.Int32
 	u := New(Options{
-		Dir: t.TempDir(), Current: "ide-v1.0.0", Exe: exe, api: releaseHost(t, key).URL, tick: time.Millisecond,
+		Dir: t.TempDir(), Current: "v1.0.0", Exe: exe, api: releaseHost(t, key).URL, tick: time.Millisecond,
 		Sessions: func() (int, int) { return 1, int(working.Load()) },
 		Restart:  func() { restarts.Add(1) },
 	})
@@ -143,40 +143,26 @@ func TestOnlyIDETagsAreReleases(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := u.State()
-	if fmt.Sprint(s.Versions) != "[ide-v1.1.0 ide-v1.0.0]" || s.Latest != "ide-v1.1.0" || !s.Available {
+	if fmt.Sprint(s.Versions) != "[v1.1.0 v1.0.0]" || s.Latest != "v1.1.0" || !s.Available {
 		t.Errorf("%+v", s)
 	}
 }
 
-// From v1.0.0 the IDE is released under a plain tag. A copy still on an ide-
-// tag is offered it, and the old app's v0.x tags are never offered.
+// The IDE is released under plain tags from v1.0.0. The old app's v0.x tags
+// and the IDE's ide-v tags from before v1.0.0 are never offered.
 func TestPlainTagsFromV1AreReleases(t *testing.T) {
-	feedTag = "v1.1.0"
-	t.Cleanup(func() { feedTag = "ide-v1.1.0" })
-	u, exe, _, restarts := setup(t, true)
-	u.o.Current = "ide-v0.1.3"
-	if err := u.Check(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if s := u.State(); fmt.Sprint(s.Versions) != "[v1.1.0 ide-v1.0.0]" || s.Latest != "v1.1.0" || !s.Available {
-		t.Errorf("%+v", s)
-	}
 	for _, c := range []struct {
 		tag, current string
 		newer        bool
 	}{
-		{"v1.0.0", "ide-v0.1.3", true},
-		{"v1.0.0", "v0.9.4", false}, // v0.9.4 is the old app, not a build to update
+		{"v1.0.0", "v0.9.4", false}, // the old app, not a build to update
 		{"v1.0.1", "v1.0.0", true},
 		{"v1.0.0", "v1.0.0", false},
 		{"v1.0.0", "v1.0.1", false},
 		{"v1.10.0", "v1.9.0", true},
-		{"v1.0.0", "ide-v1.0.0", false},
 		{"v1.0.0-rc.1", "v0.9.4", false},
-		{"v0.9.4", "ide-v0.1.3", false}, // the old app's tag, higher than 0.1.3
-		{"v0.10.0", "ide-v0.1.3", false},
-		{"ide-v0.1.3", "ide-v0.1.2", true},
-		{"ide-v0.1.3", "v1.0.0", false},
+		{"ide-v1.0.1", "v1.0.0", false},
+		{"v1.0.1", "ide-v1.0.0", false},
 		{"v1.0.0", "dev", false},
 		{"v1.0.0", "v1.0.0-3-gabcdef0", false},
 		{"v1.0.0", "", false},
@@ -185,14 +171,15 @@ func TestPlainTagsFromV1AreReleases(t *testing.T) {
 			t.Errorf("Newer(%q, %q) = %v, want %v", c.tag, c.current, got, c.newer)
 		}
 	}
-	if !u.Released() {
+	u, exe, _, restarts := setup(t, true)
+	u.o.Current = "ide-v0.1.3"
+	if u.Released() {
 		t.Error("ide-v0.1.3 is a release")
 	}
 	u.o.Current = "v1.0.0"
 	if !u.Released() {
 		t.Error("v1.0.0 is a release")
 	}
-	u.o.Current = "ide-v0.1.3"
 	if err := u.Install(context.Background(), "", false); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +213,7 @@ func TestInstallWaitsForIdleThenRestartsAndApplies(t *testing.T) {
 	if err := u.Install(context.Background(), "", true); err != nil {
 		t.Fatal(err)
 	}
-	if s := u.State(); s.Phase != PhaseWaiting || s.Staged != "ide-v1.1.0" {
+	if s := u.State(); s.Phase != PhaseWaiting || s.Staged != "v1.1.0" {
 		t.Fatalf("%+v", s)
 	}
 	if err := u.Restart(false); err != ErrBusy {
@@ -274,9 +261,9 @@ func TestApplyReplacesTheWindowBesideTheHost(t *testing.T) {
 // A version named is a choice and is still installed.
 func TestTheNewestIsNotInstalledOverALaterBuild(t *testing.T) {
 	u, exe, _, restarts := setup(t, true)
-	u.o.Current = "ide-v1.2.0"
+	u.o.Current = "v1.2.0"
 	if err := u.Install(context.Background(), "", false); err == nil {
-		t.Fatal("installed ide-v1.1.0 over ide-v1.2.0")
+		t.Fatal("installed v1.1.0 over v1.2.0")
 	}
 	if err := u.Apply(); err != nil {
 		t.Fatal(err)
@@ -285,7 +272,7 @@ func TestTheNewestIsNotInstalledOverALaterBuild(t *testing.T) {
 	if s := u.State(); string(b) != "old program" || s.Staged != "" || s.Phase != PhaseIdle || s.Error == "" || restarts.Load() != 0 {
 		t.Errorf("program %q, state %+v", b, s)
 	}
-	if err := u.Install(context.Background(), "ide-v1.1.0", false); err != nil {
+	if err := u.Install(context.Background(), "v1.1.0", false); err != nil {
 		t.Fatal("a version named was refused:", err)
 	}
 }
@@ -302,7 +289,7 @@ func TestAStagedUpdateOfAnotherVersionIsDropped(t *testing.T) {
 	if s := New(o).State(); s.Staged == "" {
 		t.Fatal("dropped by the version that staged it")
 	}
-	o.Current = "ide-v1.2.0"
+	o.Current = "v1.2.0"
 	if s := New(o).State(); s.Staged != "" {
 		t.Fatal("kept", s.Staged)
 	}
@@ -310,25 +297,25 @@ func TestAStagedUpdateOfAnotherVersionIsDropped(t *testing.T) {
 
 func TestTheUpdateCommand(t *testing.T) {
 	u, exe, _, _ := setup(t, true)
-	o := Options{Dir: t.TempDir(), Current: "ide-v1.0.0", Exe: exe, api: u.o.api}
+	o := Options{Dir: t.TempDir(), Current: "v1.0.0", Exe: exe, api: u.o.api}
 	content := func() string { b, _ := os.ReadFile(exe); return string(b) }
 
 	var out strings.Builder
 	if err := Command(context.Background(), o, true, "", &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "ide-v1.1.0 is available") || content() != "old program" {
+	if !strings.Contains(out.String(), "v1.1.0 is available") || content() != "old program" {
 		t.Errorf("check: %q, program %q", out.String(), content())
 	}
 	out.Reset()
 	if err := Command(context.Background(), o, false, "", &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Updated to Flockdeck ide-v1.1.0") || content() != "new program" {
+	if !strings.Contains(out.String(), "Updated to Flockdeck v1.1.0") || content() != "new program" {
 		t.Errorf("update: %q, program %q", out.String(), content())
 	}
 	out.Reset()
-	o.Current = "ide-v1.1.0"
+	o.Current = "v1.1.0"
 	if err := Command(context.Background(), o, false, "", &out); err != nil || !strings.Contains(out.String(), "is up to date") {
 		t.Errorf("a second run: %v %q", err, out.String())
 	}

@@ -394,7 +394,7 @@ test("revoking takes what the device added or verified", () => {
 });
 
 test("an open window that is refused says so, and not that sessions are running", () => {
-  assert.equal(lostText("pc", true, 2), "pc refused this device. It may have been revoked. Reconnecting, attempt 2.");
+  assert.equal(lostText("pc", true, 2), "pc refused this device. If it was revoked, pair it again. Reconnecting, attempt 2.");
   assert.equal(lostText("pc", false, undefined), "Your sessions are still running there. Reconnecting.");
 });
 

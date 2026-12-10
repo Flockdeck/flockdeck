@@ -95,6 +95,10 @@
 
 .settings-body .verify-code { font-family: var(--mono); font-weight: 700; letter-spacing: 0.08em; white-space: nowrap; }
 .settings-body .verify-url { overflow-wrap: anywhere; user-select: all; }
+.settings-body .join-command { font-family: var(--mono); overflow-wrap: anywhere; user-select: all; }
+.settings-desktops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-4); }
+.settings-desktops li { display: flex; align-items: center; gap: var(--s-8); }
+.settings-desktops .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 /* Narrow panes: rows wrap and shrink instead of pushing the page sideways. */
 .settings-body .setting-row, .settings-body .switch { flex-wrap: wrap; }

@@ -16,38 +16,6 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/state"
 )
 
-func TestLaunchArgs(t *testing.T) {
-	for _, c := range []struct {
-		args   []string
-		launch bool
-		bad    bool
-	}{
-		{nil, true, false},
-		{[]string{"-C", "proj"}, true, false},
-		{[]string{"-C=proj"}, true, false},
-		{[]string{"--C", "proj"}, true, false},
-		{[]string{"-C"}, true, true},
-		{[]string{"-C="}, true, true},
-		{[]string{"-C", "proj", "serve"}, false, false},
-		{[]string{"serve"}, false, false},
-		{[]string{"nope"}, false, false},
-		{[]string{"-x"}, false, false},
-		{[]string{"--help"}, false, false},
-	} {
-		launch, bad := launchArgs(c.args)
-		if launch != c.launch || (bad != nil) != c.bad {
-			t.Errorf("%v: got %v %v", c.args, launch, bad)
-		}
-	}
-}
-
-func TestRunNeverPrintsUsageForNoArguments(t *testing.T) {
-	var errOut strings.Builder
-	if code := run(context.Background(), []string{"-C"}, nil, io.Discard, &errOut); code != 2 || !strings.Contains(errOut.String(), "-C needs a directory") {
-		t.Errorf("exit %d, %q", code, errOut.String())
-	}
-}
-
 // fake is a launcher with a state directory of its own and a program in a
 // directory of its own.
 type fake struct {

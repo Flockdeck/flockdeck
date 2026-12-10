@@ -205,8 +205,8 @@ jobs:
       # a candidate under its own version only.
       - name: Publish to dl.flockdeck.ai
         env:
-          DO_SPACES_KEY: ${{ secrets.DO_SPACES_KEY }}
-          DO_SPACES_SECRET: ${{ secrets.DO_SPACES_SECRET }}
-          DO_SPACES_BUCKET: ${{ secrets.DO_SPACES_BUCKET }}
-          DO_SPACES_REGION: ${{ secrets.DO_SPACES_REGION }}
+          DOWNLOADS_KEY: ${{ secrets.DO_SPACES_KEY }}
+          DOWNLOADS_SECRET: ${{ secrets.DO_SPACES_SECRET }}
+          DOWNLOADS_BUCKET: ${{ secrets.DO_SPACES_BUCKET }}
+          DOWNLOADS_ENDPOINT: https://${{ secrets.DO_SPACES_REGION }}.digitaloceanspaces.com
         run: sh scripts/publish-downloads.sh "$TAG" dist

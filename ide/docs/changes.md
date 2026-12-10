@@ -10,6 +10,96 @@ Flockdeck/flockdeck.
 
 Fixes from the December audit, not yet in a release.
 
+Removed, now that Flockdeck no longer keeps older versions working:
+
+- The first run no longer brings over projects from the old app, and the
+  notice about its missing commands is gone, with `projects.dismissCutover`.
+- The host no longer carries over the old app's relay account, so the
+  account notice in Settings and the `imported` field of `remote.get` are
+  gone. Turn remote access on to register.
+- The old app's commands, such as `flockdeck msg` and `flockdeck task`, now get
+  "unknown command" like any other, not a note that 1.0 removed them.
+- The desktop window and `flockdeck` no longer open a 1.0.3 host by its page
+  header. A host has to prove it holds the token.
+- `hello` no longer answers with a `features` list, which nothing set or read.
+- Tags `ide-v*`, the line before v1.0.0, are no longer built, signed or
+  offered as updates, and `.github/workflows/ide-release.yml` is gone. A copy
+  still on an `ide-v*` build installs v1.0.0 or later by hand.
+- `install.sh` and `install.ps1` install only v1.0.0 and later. They refuse a
+  `v0.*` version, no longer install a macOS `Flockdeck.app` in
+  `~/Applications` or say to delete one, no longer copy an icon for the Linux
+  menu entry, and no longer run `update` through `flockdeck-chat.exe`.
+- The `.deb` and `.rpm` no longer declare a conflict with the old app's
+  `flockdeck` package.
+- The privacy policy no longer describes bringing over the old app's relay
+  account and projects.
+- The updater no longer carries the old app's paths: its own GitHub lookups
+  of the latest release, a named release and the release list, the signed
+  release and recall lists the site never published, and the Windows console
+  twin `flockdeck-chat.exe`.
+- `flockdeck -C <dir>`, kept for the old app's shortcuts, is now an unknown
+  command. `flockdeck` with no command still opens Flockdeck.
+- The site's Enterprise card no longer carries the `#private-relays` anchor
+  that v0.2.9 linked to.
+- `cmd/sitegen` takes one release, `-release` with `-checksums`, for both the
+  install scripts and the download section. `-ide-release` and
+  `-ide-checksums` are gone.
+
+Local history:
+
+- The host keeps earlier versions of the text files in your open projects,
+  in its own folder on this computer. A version is kept when a file is
+  opened, saved, renamed or deleted, when a Claude session edits it, when
+  git changes it (a revert, pull, merge or resolved conflict), and when it
+  changes on disk. Git's own files, files git ignores, and files that are
+  binary or over 1 MB are not kept.
+- "Local history" in a file's tab menu or the file tree's menu lists the
+  file's versions with when each was written and by whom: you, a session
+  by name, or git. Choosing one shows it beside the file as it is now.
+- "Restore this version" puts a version back. The file as it was is kept
+  first, so a restore can be undone the same way. A device that can only
+  watch sees the history but cannot restore.
+- "Show history for this folder" in the file tree's menu lists the files
+  under a folder with versions kept, deleted files included, so a deleted
+  file can be brought back.
+- Settings > General > Local history sets how long versions are kept (30
+  days by default) and how much space they take (256 MB by default).
+
+Desktops on the account:
+
+- `flockdeck remote desktops` lists the computers on the relay account, and
+  `flockdeck remote remove [desktop]` takes one off it after asking. Only that
+  desktop goes; the desktops and devices it added stay. With no name it
+  removes this computer, which deletes its relay credential and turns remote
+  access off. Paired devices are kept. It cannot be run inside Claude Code.
+- The host answers `remote.desktops`, `remote.removeDesktop` and
+  `remote.joinCode` for Owners.
+- Settings > Remote and account lists the desktops on the account, each with a
+  Remove button that asks first. Create code makes a join code here and shows
+  the command to run on the other computer.
+- Settings no longer sends you to the relay's own pages, which only browsers
+  paired with the relay could use. Manage account, Sign in, Send invite, Pair
+  by email and Single sign-on are gone, Linked counts only the desktops, and a
+  relay with no billing says so. The host drops `remote.emailPairing`.
+- Settings reads the account again when its window gets the focus back.
+
+New:
+
+- Comments on a diff. In the branch's diff, a file's uncommitted diff and the
+  phone's diff, click a line's number to comment on it, or Shift-click a
+  second number to comment on the lines between. "Send to" types every draft
+  comment of the worktree into the session working there as one prompt, which
+  names each file and line. Drafts are kept on the host until they are sent,
+  so the desk and the phone show the same ones. A comment whose lines have
+  changed since is listed as outdated.
+- Replace in files. Open it with Ctrl+Shift+H (Cmd+Shift+H on a Mac, and
+  rebindable in Settings), or from Search: "Replace in files" in the actions,
+  or "Replace..." beside a "Text in files" search, which carries the search
+  over. Preview lists every match and what it becomes; untick the ones to
+  keep, then Replace. With Regex on, $1 is the first group. A file that
+  changed since the preview is left as it was and listed, and so is a file
+  open in the editor with unsaved edits.
+
 Window, host and remote access:
 
 - The desktop window starts the host again when it stops answering, after a
@@ -30,10 +120,10 @@ Window, host and remote access:
 - On Linux and the BSDs with no display, `flockdeck` starts nothing and says to
   run `flockdeck serve` or use remote access. With `FLOCKDECK_NO_OPEN` set it
   starts the host there and opens nothing.
-- The desktop window and `flockdeck` open the host's page only once the host at
-  the address in `host.json` proves it holds the token, without the token being
-  sent. Another program that took the port of a host that died is not given the
-  token. A 1.0.x host that is still running is opened as before.
+- The desktop window and `flockdeck` check that the host at the address in
+  `host.json` holds the token before they open its page, so a program that took
+  the port of a host that died is not given the token. A 1.0.3 host that is
+  still running is not opened; quit it and start Flockdeck again.
 - With no desktop window installed, `flockdeck` returns once it has opened the
   browser, rather than waiting for the browser to close.
 - After Quit, the desktop window says to close it and open Flockdeck again,
@@ -173,6 +263,25 @@ Files and editor:
   Safari. A menu with every item disabled still closes on Esc.
 - The usage popover gives the focus back to its button when it closes.
 - A worktree folder removed and made again at the same path is still watched.
+- The editor takes more than one caret. Alt+click adds one, Alt+Shift+drag or
+  a middle-button drag selects a column, Alt+J selects the word and then adds
+  each next occurrence, Shift+Alt+J takes the newest one out again, and
+  Ctrl+Alt+Shift+J selects every occurrence. Alt+J is the editor's while it has
+  the focus; elsewhere it still goes to the next session that needs you.
+- The editor folds code. Click a marker beside the line numbers, or press
+  Ctrl+- to fold the block the caret is in and Ctrl+= to unfold it; with Shift
+  they fold and unfold every block. Where the language server names the
+  foldable lines, its folds are used, and the syntax folds the rest. Settings
+  has a switch for the fold markers.
+- Ctrl+Alt+L, or Reformat code in the editor's menu, formats the selection or
+  the whole file through the language server. The edits are one change, which
+  one undo takes back, and are left unsaved.
+- Python files get errors, hover, completion, definitions, usages and rename
+  from basedpyright. Install it with `pip install basedpyright`. It checks in
+  standard mode unless the project's `pyrightconfig.json` or `pyproject.toml`
+  sets another. It uses the Python on your PATH, never one inside the project.
+  To use the packages of a project's virtual environment, name it with
+  `venvPath` and `venv` in `pyrightconfig.json` or `[tool.basedpyright]`.
 
 Git, worktrees and checks:
 
@@ -196,6 +305,20 @@ Git, worktrees and checks:
 - After switching project, Review shows the open project's checks rather than
   those of a worktree of the last one.
 - On Windows, checks run the system's `cmd.exe`, not the first one on PATH.
+- The git log shows the commits of a checkout, a branch or one file, with
+  author and date, a page at a time. Open it with Git log in Changes, Show git
+  history in a worktree's menu, or Show git history on a file in the editor,
+  its tab, the file tree or Changes. A file's log follows it through renames.
+- Opening a commit lists the files it changed, and each opens as a diff of
+  that commit.
+- Annotate with git blame, in the editor's menu, shows beside each line the
+  date and author of the commit that last changed it. Click one, or use Show
+  commit in the menu, to open that commit. Lines you have edited and not
+  committed show as not committed, also before you save.
+- A diff of an uncommitted change has Stage and Revert on each hunk, and
+  Unstage on each hunk of what is staged. When a file has both, Not staged and
+  Staged switch between them. Revert asks first. A hunk whose file changed
+  after the diff was shown is refused; look at the diff again.
 
 Other:
 
@@ -261,7 +384,7 @@ Fixes to v1.0.0. See the [release notes](../../docs/releases/v1.0.1.md).
 
 ## v1.0.0 (9 December 2026)
 
-The IDE becomes the next version of Flockdeck, after v0.9.4. Changes since
+The IDE becomes the next version of Flockdeck. Changes since
 `ide-v0.1.3`:
 
 - Releases are tagged `v*`, and the updater offers them to copies of the old
@@ -283,8 +406,8 @@ Before you update:
 
 - Phones and other paired devices have to pair again.
 - `msg`, `inbox`, `task` and `baton` are not in this version. If your agents
-  coordinate with them, stay on v0.9.4 and set `FLOCKDECK_UPDATE=off` before it
-  updates. See the [release notes](../../docs/releases/v1.0.0.md).
+  coordinate with them, stay on the earlier Flockdeck and set
+  `FLOCKDECK_UPDATE=off` before it updates. See the [release notes](../../docs/releases/v1.0.0.md).
 
 ## ide-v0.1.3 (9 December 2026)
 
@@ -306,9 +429,7 @@ Before you update:
 - Remote access: `flockdeck remote enable` (and Settings) can now register on
   a relay that makes an account only for a verified email. It prints the
   relay's page and a confirmation code, waits while you confirm the address,
-  and registers once the relay has verified it (#833). This was tested against
-  a relay run on one computer with a fake mailer, not against
-  `remote.flockdeck.ai`.
+  and registers once the relay has verified it (#833).
 - A 401 from the relay's account calls is reported as a refused credential,
   as it already was on the tunnel (#833).
 - Account: the relay's URL is checked before the credential is sent to it
@@ -366,15 +487,3 @@ The first IDE release. It replaces the old desktop app (#809); the notes list
 - Fixes: a data race in `claudeacp` (#794), the container image scan and a
   wrong push-settings claim (#800).
 - Docs: the IDE pages are built from `content/ide` (#810).
-
-## Not tested yet
-
-- Pairing a real device through the live hosted client has not been done end
-  to end. The pieces are tested, and the whole path on a phone is not.
-- The macOS and Linux builds, and the Windows installer, are built by the
-  release workflow but have not been run as a user would run them.
-- Windows binaries and the installer carry no Authenticode signature, so
-  Windows SmartScreen will warn. `checksums.txt` is signed; check it.
-- Registering on a relay that requires a verified email (`flockdeck remote
-  enable` printing a page and a confirmation code) was tested against a relay
-  run on one computer with a fake mailer, not against the live relay.

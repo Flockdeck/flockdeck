@@ -1,6 +1,6 @@
 # Refund policy
 
-*Last updated: 6 October 2026*
+*Last updated: 10 December 2026*
 
 This policy covers the one thing Flockdeck sells: the Flockdeck Remote subscription. It sits beside the
 [terms of service](terms.html) and the [privacy policy](privacy.html).
@@ -30,8 +30,8 @@ When it ends, Flockdeck Remote stops until you subscribe.
 
 You can cancel at any time. Cancelling stops future charges. It takes effect at
 the end of the period you have already paid for, and Flockdeck Remote carries on
-until then. To cancel, use Manage subscription in Devices on a paired phone or
-browser, which opens Paddle's customer portal.
+until then. To cancel, press Billing in Flockdeck's Settings, Remote and
+account, which opens Paddle's customer portal.
 
 ## Your legal rights
 
@@ -41,18 +41,18 @@ contract for a digital service, and this policy does not take it away.
 
 ## How to ask
 
-- **Through Paddle.** Use the link in your Paddle receipt, or the Manage
-  subscription or Manage transaction link in your confirmation email, or go to
+- **Through Paddle.** Use the link in your Paddle receipt, the customer
+  portal that Billing opens, or the Manage subscription or Manage transaction
+  link in your confirmation email, or go to
   [paddle.net](https://paddle.net/). Paddle's own terms are its
   [buyer terms](https://www.paddle.com/legal/checkout-buyer-terms).
 - **By writing to us.** Email **privacy@flockdeck.ai**, or write to Jim Wright,
   39 Tilling Close, ME15 6RW, United Kingdom. Say which email address you
   bought with.
 
-## The desktop app
+## Flockdeck itself
 
-The Flockdeck desktop app is free and is not sold, so no refund applies to it.
-It is under the [PolyForm Noncommercial licence](https://github.com/Flockdeck/flockdeck/blob/main/LICENSE);
+Flockdeck is free and is not sold, so no refund applies to it. It is under the [PolyForm Noncommercial licence](https://github.com/Flockdeck/flockdeck/blob/main/LICENSE);
 [the licences page](licences.html) lists the components it uses.
 
 ## Contact

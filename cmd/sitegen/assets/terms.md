@@ -1,20 +1,21 @@
 # Terms of service
 
-*Last updated: 6 October 2026*
+*Last updated: 10 December 2026*
 
-These terms cover the Flockdeck relay at remote.flockdeck.ai and this website.
+These terms cover the Flockdeck relay at remote.flockdeck.ai, the browser
+client at app.flockdeck.ai, and this website.
 They are an agreement between you and Jim Wright, an individual based in the
 United Kingdom ("we"). By turning on Flockdeck Remote with the shared relay, you
 agree to them. If you subscribe, [The subscription](#the-subscription) applies
 to you as well.
 
-**The Flockdeck desktop app is separate.** The desktop app is free, with its
-source available for any noncommercial purpose, under the [PolyForm
-Noncommercial licence](https://github.com/Flockdeck/flockdeck/blob/main/LICENSE).
-That licence, not these terms, governs how you use, copy and change the
-desktop app. The relay and the web client it serves are not covered by that
-licence, or open source at all: they are a service, provided to you under
-these terms.
+**Flockdeck itself is separate.** The Flockdeck program, the browser client
+included, is free, with its source available for any noncommercial purpose,
+under the [PolyForm Noncommercial
+licence](https://github.com/Flockdeck/flockdeck/blob/main/LICENSE). That
+licence, not these terms, governs how you use, copy and change it. The relay
+is not covered by that licence, or open source at all: it is a service,
+provided to you under these terms.
 
 ## The shared relay
 
@@ -23,44 +24,43 @@ is a subscription. Flockdeck Remote lets you open your own Flockdeck window from
 a paired phone, tablet or browser, through Flockdeck's relay. Flockdeck is
 software, not a support or remote-assistance service, and the relay does not
 route anyone's general internet traffic, hide IP addresses, or work as a VPN or
-proxy. The desktop app itself is free, and never needs the relay.
+proxy. Flockdeck itself is free, and never needs the relay.
 
-- **Your desktops, your responsibility.** You are responsible for what runs on
-  your desktops, for the devices you pair, and for keeping them secure. Anyone
-  holding one of your paired devices can reach your desktops through it. A
-  paired device can do anything you can do in Flockdeck, including open
-  terminals and shell panes. If a device is lost, remove it.
-- **Terminal input and output are end-to-end encrypted once the device and
-  the desktop have each registered a key; the rest isn't.** From then on the
-  relay carries your keystrokes and a terminal's output without being able to
-  read them. Until then a terminal is protected by TLS only. It does decrypt, to route them, the state of your panes (status,
-  spend, usage limits, which model routing chose), as the
-  [privacy policy](privacy.html) explains. Don't send anything through it you
-  wouldn't send through a service you trust to that extent.
+- **Your computers, your responsibility.** You are responsible for what runs
+  on your computers, for the devices you pair and the role you give each, and
+  for keeping them secure. Anyone holding one of your paired devices can reach
+  your computer through it, with that device's role. A device with the Owner
+  role can do what you can do in Flockdeck, including type into terminals,
+  change files and commit. If a device is lost, revoke it.
+- **Traffic between a paired device and your computer is end-to-end
+  encrypted.** That includes terminal, file and git traffic. The relay carries
+  it without being able to read it, and sees only which computer a device
+  connects to, when, how much is sent and from which addresses, as the
+  [privacy policy](privacy.html) explains.
 - **Fair use.** The relay is shared, and it has limits on how often accounts
   can be created and devices paired. Please don't try to get around them.
 
 ## The free trial
 
 - **Thirty days,** from when your account is made: when the first of your
-  desktops turns Flockdeck Remote on. An account made before subscriptions began
+  computers turns Flockdeck Remote on. An account made before subscriptions began
   has its thirty days from then.
 - **No payment details** are needed to start it, and **one trial** comes
   with each account.
-- **When it ends,** Flockdeck Remote stops until you subscribe. The desktop app
-  goes on working exactly as before; only reaching it through the relay
+- **When it ends,** Flockdeck Remote stops until you subscribe. Flockdeck
+  goes on working exactly as before on your computer; only reaching it through the relay
   stops.
 - **Nothing is deleted straight away.** An account is kept while anything on
   it has been used in the last 90 days, and for 90 days after a subscription
   ends. Subscribing in that time restores it as it was. An account that has
   not been used for 90 days, and has no subscription, is deleted with its
-  desktops and devices, as the [privacy policy](privacy.html) describes.
+  computers, as the [privacy policy](privacy.html) describes.
 
 ## The subscription
 
 - **What it includes.** Flockdeck Remote through the shared relay for your
-  account's desktops and devices, up to the limits the relay shows, and
-  notifications to your devices when an agent is waiting on you. One price
+  account's computers and devices, up to the limits the relay shows, and
+  notifications to your devices when a session needs you. One price
   covers the whole account.
 - **Who sells it.** You buy the subscription from Paddle (paddle.com), our
   reseller and merchant of record, under [Paddle's buyer
@@ -72,8 +72,8 @@ proxy. The desktop app itself is free, and never needs the relay.
   yearly, until you cancel. If its price is to change, you will be told at
   least 30 days before it renews at the new price, and can cancel before
   then.
-- **Cancelling.** You can cancel at any time from Devices on a paired phone
-  or browser, with Manage subscription, which opens Paddle's customer portal.
+- **Cancelling.** You can cancel at any time in Paddle's customer portal,
+  which Billing opens, in Flockdeck's Settings, Remote and account.
   Flockdeck Remote carries on until the end of the period you have paid for, and
   then stops as it does at the end of a trial. The account is kept for 90 days
   after that, and deleted then if nothing on it has been used in the last 90
@@ -83,7 +83,7 @@ proxy. The desktop app itself is free, and never needs the relay.
   payment is never made, the subscription ends.
 - **Your right to cancel.** Anyone can cancel within 14 days of first
   subscribing and have that first payment refunded in full, without giving a
-  reason. Ask through Manage subscription, or by email. See also the
+  reason. Ask through Paddle's customer portal, or by email. See also the
   [refund policy](refunds.html).
 - **Refunds otherwise.** Apart from that right, and any other the law gives
   you, a period that has begun is not refunded, and that includes every
@@ -94,26 +94,29 @@ proxy. The desktop app itself is free, and never needs the relay.
   (Apple, Google or Mozilla) and depend on your device's settings. We do not
   control either, so we cannot promise that every notification arrives, or
   arrives on time.
-- **If you lose every paired device,** email us: your subscription can be
-  moved to a new account.
+- **If you lose every computer on your account,** email us: your
+  subscription can be moved to a new account.
 
 ## What you must not do
 
 Don't use the relay to:
 
 - break the law, or to help anyone else break it;
-- reach, or try to reach, a desktop, device or account that isn't yours;
+- reach, or try to reach, a computer, device or account that isn't yours;
 - attack, probe, overload or disrupt the relay or its hosting, or anyone
   else's use of it;
-- use the relay for anything other than reaching your own Flockdeck desktops,
+- use the relay for anything other than reaching Flockdeck on your own computers,
   for example to carry other applications' network traffic.
 
 ## Suspension and removal
 
-We may limit, suspend or remove an account, desktop or device that breaks
+We may limit, suspend or remove an account, computer or device that breaks
 these terms or that puts the relay or its users at risk. Where it's
 reasonable, we'll say why. You can stop using the relay at any time by turning
-Flockdeck Remote off, which deletes your data from it.
+Flockdeck Remote off. You can remove a computer from your account yourself,
+in Flockdeck's Settings or with `flockdeck remote remove`. To have the account
+and your data deleted from the relay, email us, as the [privacy
+policy](privacy.html#how-long-it-is-kept) describes.
 
 ## Availability and changes
 
@@ -141,9 +144,9 @@ fraud. If you use the relay as a consumer, you keep your statutory rights.
 
 ## Third-party software and services
 
-Flockdeck runs agents and connects to model providers that you choose, such
-as Claude Code, Codex or Gemini CLI. They are provided by
-others under their own terms and policies, and these terms don't cover them.
+Flockdeck runs Claude Code, which you install and sign in to yourself. Claude
+Code and the model provider behind it are provided by others under their own
+terms and policies, and these terms don't cover them.
 
 ## Changes to these terms
 

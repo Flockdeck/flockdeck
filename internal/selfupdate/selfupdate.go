@@ -5,8 +5,8 @@
 // the application can afford to do the first two at any time and can only ever
 // do the third at a moment of the user's choosing:
 //
-//   - Latest asks what the latest release is, and Newer says whether it is
-//     one to move to; an untagged local build never has one.
+//   - LatestFromSite asks what the latest release is, and Newer says whether
+//     it is one to move to; an untagged local build never has one.
 //   - Stage downloads it, checks it against the published SHA-256, signed by
 //     the release key whether it comes from the site or from GitHub, and
 //     unpacks the binary into the state directory. Nothing about the
@@ -19,30 +19,20 @@
 // Staging is recorded on disk, so an update downloaded in one run is still
 // there to be applied by the next, and a half-finished download is never
 // mistaken for a finished one.
-//
-// On Windows the program has a console twin beside it (chatName), the same
-// program with its PE Subsystem set to console, which Claude Code's hook and
-// status line commands run. Stage and Apply carry it with the program when a
-// release has one, and EnsureChatTwin keeps it exactly in step with the program at every start
-// however the program was put there.
 package selfupdate
 
 import (
 	"archive/tar"
 	"archive/zip"
-	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
-	"debug/pe"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -64,19 +54,6 @@ var binaryName = func() string {
 		return "flockdeck.exe"
 	}
 	return "flockdeck"
-}()
-
-// chatName is the console twin a Windows release carries beside the program,
-// or "" where there is none. It is the same program linked as a console
-// program, which is what Claude Code's hook and status line commands run: Windows
-// attaches no console to a GUI program. It is updated with the
-// program, since the program starts it, and a new program beside an old twin
-// would run hooks of another version.
-var chatName = func() string {
-	if runtime.GOOS == "windows" {
-		return "flockdeck-chat.exe"
-	}
-	return ""
 }()
 
 // Companion is another program a release may carry that is installed beside
@@ -103,10 +80,6 @@ type Release struct {
 	Draft   bool    `json:"draft"`
 	Pre     bool    `json:"prerelease"`
 	Assets  []Asset `json:"assets"`
-	// Published is when the release went out, for a picker to show. GitHub's
-	// API gives it on every release List and Fetch's GitHub path read; one
-	// read from the site carries its manifest's Date instead.
-	Published time.Time `json:"published_at,omitzero"`
 
 	// A release read from the site (latestFromSite) has these as well, and
 	// one read from GitHub's API has none of them: fetchSum finds the
@@ -121,20 +94,11 @@ type Release struct {
 type Pending struct {
 	Version string    `json:"version"`
 	Binary  string    `json:"binary"`
-	Chat    string    `json:"chat,omitempty"` // the staged console twin (chatName), when the release has one
 	Notes   string    `json:"notes,omitempty"`
 	URL     string    `json:"url,omitempty"`
 	Staged  time.Time `json:"staged"`
 	// Companion is the staged Companion, when the release has one.
 	Companion string `json:"companion,omitempty"`
-	// Chosen says this release was staged by naming it, rather than reached
-	// as "the latest": the CLI's `update -version=X`, or the interface's
-	// version picker (StageChosen). A caller deciding whether what is staged
-	// is still safe to apply, or to leave alone rather than replace with
-	// whatever is newest, treats a chosen release as somebody's own decision
-	// and never second-guesses it against Newer the way an ordinary staged
-	// update is -- see cli_update.go's stagedUpdate and checkRound.
-	Chosen bool `json:"chosen,omitempty"`
 }
 
 // client bounds the whole of a request, because an update is never urgent: a
@@ -249,163 +213,6 @@ func stallError(host string) error {
 	return fmt.Errorf("%s stopped sending for %s, so the request was given up on; try again", host, stallTimeout)
 }
 
-// Latest returns the most recent published release: from the site when it
-// answers with a manifest signed by the release key, and otherwise from
-// GitHub, as every release before the site did, with the reason logged.
-//
-// Neither is sent anything but the request itself: no version, no identifier,
-// nothing a server could tell one installation from another by.
-func Latest(ctx context.Context) (*Release, error) {
-	rel, err := latestFromSite(ctx)
-	if err == nil {
-		return rel, nil
-	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	fellBack("could not read the latest release from "+siteHost(), err)
-	return latestFromGitHub(ctx)
-}
-
-// latestFromGitHub asks GitHub's API for the latest release.
-func latestFromGitHub(ctx context.Context) (*Release, error) {
-	resp, err := get(ctx, githubAPIURL+"/repos/"+Repo+"/releases/latest")
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var rel Release
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
-		return nil, fmt.Errorf("read release: %w", err)
-	}
-	// GitHub never gives a pre-release as the latest, but a candidate whose
-	// pre-release mark was taken off by hand is given like any other. The
-	// site refuses a candidate by its version, and so does this, whichever of
-	// the two says it is one.
-	if strings.HasPrefix(rel.Version, "ide-") {
-		return nil, fmt.Errorf("GitHub names %s, which is not this program", rel.Version)
-	}
-	if rel.Pre || prerelease(rel.Version) {
-		return nil, fmt.Errorf("GitHub names %s, a pre-release, which is never the latest", rel.Version)
-	}
-	return &rel, nil
-}
-
-// List returns up to limit of the most recently published releases, newest
-// first, for a picker that lets someone choose a version to install rather
-// than only ever move to the latest one. It reads releases.json from the
-// site first, trusted only once its signature checks -- the same way every
-// other read here does -- and falls back to GitHub's API
-// (/repos/<repo>/releases, not /releases/latest), the reason logged, when
-// that cannot be used: releases.json unpublished, unreachable, or refused.
-//
-// Unlike Latest, which every running copy asks every updateInterval, this is
-// read only when somebody opens the picker, so asking GitHub on the fallback
-// path costs nothing towards the sixty-an-hour unauthenticated limit that
-// the site-first strategy elsewhere exists to spare.
-//
-// Drafts are never returned, and neither are pre-releases, matching how
-// Latest already treats them: this is a list of what somebody could roll
-// back or forward to among shipped releases, not a way to find a candidate
-// build.
-func List(ctx context.Context, limit int) ([]*Release, error) {
-	if limit <= 0 {
-		limit = 10
-	}
-	rels, err := releaseIndexFromSite(ctx, limit)
-	if err == nil {
-		return rels, nil
-	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	fellBack("could not list recent releases from "+siteHost(), err)
-	return listFromGitHub(ctx, limit)
-}
-
-// githubPageSize is the most releases GitHub returns in one page.
-const githubPageSize = 100
-
-// listFromGitHub is List's fallback, and its only source before releases.json
-// existed: GitHub's own listing of recent releases.
-//
-// GitHub is asked for a full page, not limit entries: drafts and pre-releases
-// are dropped after the fact, and asking for exactly limit would hand back
-// fewer than limit releases whenever any of the newest were among them.
-func listFromGitHub(ctx context.Context, limit int) ([]*Release, error) {
-	resp, err := get(ctx, fmt.Sprintf("%s/repos/%s/releases?per_page=%d", githubAPIURL, Repo, githubPageSize))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var rels []*Release
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rels); err != nil {
-		return nil, fmt.Errorf("read releases: %w", err)
-	}
-	out := rels[:0]
-	for _, r := range rels {
-		// ide-v* tags are the IDE, another program with the same asset names
-		// and key.
-		if r.Draft || r.Pre || prerelease(r.Version) || strings.HasPrefix(r.Version, "ide-") {
-			continue
-		}
-		out = append(out, r)
-		if len(out) == limit {
-			break
-		}
-	}
-	return out, nil
-}
-
-// Fetch returns the named release, structured the same way Latest is but
-// naming a specific version rather than deferring to whichever the site or
-// GitHub currently call "latest." It tries the site first, reading
-// <version>/manifest.json(.sig) directly rather than going through
-// latest.json -- the site's per-version files are written once and kept
-// forever, so this works for any version still hosted, published or
-// withdrawn alike -- and falls back to GitHub's
-// /repos/<repo>/releases/tags/<version> the same way Latest falls back to
-// /releases/latest.
-//
-// This is what lets Stage/Apply install a version other than the newest
-// published one: reinstalling the version currently running, or rolling back
-// to one that worked. Fetch itself does not decide whether moving to that
-// version is a good idea -- unlike Latest, it does not refuse a pre-release,
-// since asking for one by name is deliberate -- so a caller that means to
-// only ever move forward keeps gating what Fetch returns with Newer, exactly
-// as Latest's callers already do.
-func Fetch(ctx context.Context, version string) (*Release, error) {
-	rel, err := releaseFromSite(ctx, version)
-	if err == nil {
-		return rel, nil
-	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	fellBack("could not read "+version+" from "+siteHost(), err)
-	return fetchFromGitHub(ctx, version)
-}
-
-// fetchFromGitHub asks GitHub's API for the release tagged version.
-func fetchFromGitHub(ctx context.Context, version string) (*Release, error) {
-	resp, err := get(ctx, githubAPIURL+"/repos/"+Repo+"/releases/tags/"+url.PathEscape(version))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var rel Release
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&rel); err != nil {
-		return nil, fmt.Errorf("read release: %w", err)
-	}
-	if rel.Version != version {
-		return nil, fmt.Errorf("GitHub's release tagged %s reports version %s", version, rel.Version)
-	}
-	return &rel, nil
-}
-
 // assetFor picks the archive built for this platform. The name is the contract
 // with cmd/release, which writes flockdeck_<version>_<os>_<arch>.<ext>, .zip
 // for Windows and .tar.gz for the rest.
@@ -428,13 +235,6 @@ func (r *Release) assetFor(goos, goarch string) (Asset, bool) {
 	return Asset{}, false
 }
 
-// DownloadSize is the size in bytes of the archive Stage would fetch for this
-// platform, or 0 when the release has none or does not say.
-func (r *Release) DownloadSize() int64 {
-	a, _ := r.assetFor(runtime.GOOS, runtime.GOARCH)
-	return a.Size
-}
-
 func (r *Release) checksums() (Asset, bool) { return r.asset(sumsName) }
 
 // asset is the file of the release called name.
@@ -447,16 +247,6 @@ func (r *Release) asset(name string) (Asset, bool) {
 	return Asset{}, false
 }
 
-// Stage downloads the release, checks it and unpacks the binary under dir,
-// with the console twin beside it when the release has one.
-//
-// A release read from the site is downloaded from there, and from GitHub when
-// that fails for any reason, the reason logged. Either way the archive has to
-// match the SHA-256 the release's signed manifest gave for it.
-func Stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
-	return stageWithFallback(ctx, rel, dir, false)
-}
-
 // commitMu keeps two stagings in this process from interleaving the end of
 // their work. Each one swaps the staging folder and then writes pending.json,
 // two separate steps, so with the version picker and the background check
@@ -465,27 +255,20 @@ func Stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 // write are taken in turn, and the later one wins, whole.
 var commitMu sync.Mutex
 
-// stageWithFallback is Stage with the record marked chosen when asked.
-func stageWithFallback(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending, error) {
-	p, err := stage(ctx, rel, dir, chosen)
+// Stage downloads the release, checks it and unpacks the binary under dir,
+// with the Companion beside it when the release has one. Nothing installed
+// changes until Apply.
+//
+// A release read from the site is downloaded from there, and from GitHub when
+// that fails for any reason, the reason logged. Either way the archive has to
+// match the SHA-256 the release's signed manifest gave for it.
+func Stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
+	p, err := stage(ctx, rel, dir)
 	if err == nil || rel.mirror == nil || ctx.Err() != nil || errors.Is(err, ErrNoAsset) {
 		return p, err
 	}
 	fellBack("could not download "+rel.Version+" from "+siteHost(), err)
-	return stage(ctx, rel.mirror, dir, chosen)
-}
-
-// StageChosen is Stage for a release chosen by name rather than reached as
-// "the latest" -- the interface's version picker, which cannot Apply what it
-// stages straight away the way the CLI's own `update -version=X` does, since
-// Apply is never done under a running session (see the package comment):
-// this runs inside the very process whose panes hold the live agents.
-// What it stages is marked Pending.Chosen, so applying it at the next
-// restart, and deciding whether to leave it alone in the meantime, never
-// second-guesses the choice against Newer (see stagedUpdate and checkRound
-// in cli_update.go).
-func StageChosen(ctx context.Context, rel *Release, dir string) (*Pending, error) {
-	return stageWithFallback(ctx, rel, dir, true)
+	return stage(ctx, rel.mirror, dir)
 }
 
 // stage is Stage from the one place rel says.
@@ -493,7 +276,7 @@ func StageChosen(ctx context.Context, rel *Release, dir string) (*Pending, error
 // The download is hashed as it is written rather than read back afterwards, so
 // a file that does not match is never on disk in a state anything could mistake
 // for finished, and a truncated transfer fails here rather than at the swap.
-func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending, error) {
+func stage(ctx context.Context, rel *Release, dir string) (*Pending, error) {
 	asset, ok := rel.assetFor(runtime.GOOS, runtime.GOARCH)
 	if !ok {
 		return nil, ErrNoAsset
@@ -538,18 +321,6 @@ func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending
 	if err := unpack(archive, filepath.Join(work, binaryName), binaryName); err != nil {
 		return nil, err
 	}
-	// A release from before the twin has none, and the program is then
-	// updated on its own, as it always was.
-	haveChat := false
-	if chatName != "" {
-		var missing notInArchive
-		switch err := unpack(archive, filepath.Join(work, chatName), chatName); {
-		case err == nil:
-			haveChat = true
-		case !errors.As(err, &missing):
-			return nil, err
-		}
-	}
 	haveCompanion := false
 	if Companion != "" {
 		var missing notInArchive
@@ -575,7 +346,6 @@ func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending
 	}
 
 	p := &Pending{
-		Chosen:  chosen,
 		Version: rel.Version,
 		Binary:  filepath.Join(staging, binaryName),
 		Notes:   rel.Notes,
@@ -584,9 +354,6 @@ func stage(ctx context.Context, rel *Release, dir string, chosen bool) (*Pending
 	}
 	if haveCompanion {
 		p.Companion = filepath.Join(staging, Companion)
-	}
-	if haveChat {
-		p.Chat = filepath.Join(staging, chatName)
 	}
 	if err := save(dir, p); err != nil {
 		// The staging directory holds this release now, and a record still
@@ -913,11 +680,6 @@ func Load(dir string) (*Pending, bool) {
 	if _, err := os.Stat(p.Binary); err != nil {
 		return nil, false
 	}
-	if p.Chat != "" {
-		if _, err := os.Stat(p.Chat); err != nil {
-			return nil, false
-		}
-	}
 	return &p, true
 }
 
@@ -929,13 +691,12 @@ func Discard(dir string) {
 
 // --- putting it in place --------------------------------------------------
 
-// Apply replaces the running program's file with the staged binary, and on
-// Windows the console twin beside it (chatName) with the staged one.
+// Apply replaces the running program's file with the staged binary, and the
+// Companion beside it, where one is installed, with the staged one.
 //
-// The two go in together or not at all: a new program beside an old twin, or
-// the other way round, would run a console program of another version in its
-// panes. So the twin goes in first and is taken back out if the program then
-// cannot be put in, and the update stays staged for the next attempt.
+// The two go in together or not at all. The Companion goes in first and is
+// taken back out if the program then cannot be put in, and the update stays
+// staged for the next attempt.
 func Apply(dir, exePath string) error {
 	p, ok := Load(dir)
 	if !ok {
@@ -945,22 +706,6 @@ func Apply(dir, exePath string) error {
 	exePath, err := filepath.EvalSymlinks(exePath)
 	if err != nil {
 		return err
-	}
-	// Run as the twin, as `flockdeck-chat update` is, the program to replace
-	// is the one beside it. Taken as the program itself, the twin's file got
-	// the twin and then the program over it: a GUI program where the panes
-	// need the console one, and the program itself left as it was.
-	if chatName != "" && strings.EqualFold(filepath.Base(exePath), chatName) {
-		exePath = filepath.Join(filepath.Dir(exePath), binaryName)
-	}
-
-	var undoChat func() error
-	if p.Chat != "" {
-		undo, err := replace(p.Chat, filepath.Join(filepath.Dir(exePath), chatName))
-		if err != nil {
-			return fmt.Errorf("put the new %s in place: %w", chatName, err)
-		}
-		undoChat = undo
 	}
 	var undoCompanion func() error
 	if p.Companion != "" && Companion != "" {
@@ -975,11 +720,6 @@ func Apply(dir, exePath string) error {
 		if undoCompanion != nil {
 			if uerr := undoCompanion(); uerr != nil {
 				return fmt.Errorf("%w; the new %s, already in place, could not be taken back out either: %v", err, Companion, uerr)
-			}
-		}
-		if undoChat != nil {
-			if uerr := undoChat(); uerr != nil {
-				return fmt.Errorf("%w; the new %s, already in place, could not be taken back out either: %v", err, chatName, uerr)
 			}
 		}
 		return err
@@ -1017,7 +757,7 @@ func replace(src, target string) (undo func() error, err error) {
 		return nil, fmt.Errorf("write the new version beside the old one: %w", err)
 	}
 
-	// The twin is missing from an installation made before there was one.
+	// Nothing is there to move aside.
 	if _, err := os.Lstat(target); errors.Is(err, os.ErrNotExist) {
 		if err := rename(next, target); err != nil {
 			os.Remove(next)
@@ -1059,8 +799,8 @@ func replace(src, target string) (undo func() error, err error) {
 	}, nil
 }
 
-// Sweep removes the files previous Applies moved aside, the console twin's as
-// well as the program's, and what an interrupted EnsureChatTwin left. It is
+// Sweep removes the files previous Applies moved aside, the Companion's as
+// well as the program's. It is
 // called at startup, by which time nothing holds the old program open — or,
 // for one an instance still running is using, fails to and leaves it for next
 // time.
@@ -1077,19 +817,6 @@ func Sweep(exePath string) {
 	sweepAside(exePath)
 	if Companion != "" {
 		sweepAside(filepath.Join(filepath.Dir(exePath), Companion))
-	}
-	if chatName == "" {
-		return
-	}
-	sweepAside(filepath.Join(filepath.Dir(exePath), chatName))
-	// And what an EnsureChatTwin that was cut short left of the twin it was
-	// writing.
-	dir := filepath.Dir(exePath)
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if n := e.Name(); strings.HasPrefix(n, chatName+".") && strings.HasSuffix(n, ".tmp") {
-			os.Remove(filepath.Join(dir, n))
-		}
 	}
 }
 
@@ -1133,126 +860,4 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return os.Chmod(dst, 0o755)
-}
-
-// EnsureChatTwin keeps the console twin (chatName) beside the program at
-// exePath exactly what the program makes of itself (ConsoleTwin), writing it
-// when it is missing or differs.
-//
-// A release carries the twin, but the first update to one is put in place by
-// the release before it, whose updater knows only the program, and an
-// installation made by an install script of before, or by `go install`, has
-// none either: without one the hook and status line commands do not run. And a program
-// replaced by any route that leaves the twin as it was — a copy by hand, an
-// updater of before — would have its panes run a console program of another
-// version, whose hook events, prompts and transcripts can have drifted.
-//
-// Only a file of exactly that name in the program's own directory is ever
-// written, never through a link, a reparse point or anything else that is
-// not a regular file. The new twin is written beside it and renamed over it;
-// a twin a running hook or status line command is using cannot be renamed over on Windows, and
-// is left for the next start, the pane working on meanwhile. It does nothing
-// off Windows, for the twin itself, or for a program that is not a GUI build,
-// which runs in a pane as it is.
-func EnsureChatTwin(exePath string) error {
-	if chatName == "" || exePath == "" {
-		return nil
-	}
-	exePath, err := filepath.EvalSymlinks(exePath)
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(filepath.Base(exePath), binaryName) {
-		return nil
-	}
-	self, err := os.ReadFile(exePath)
-	if err != nil {
-		return err
-	}
-	want, ok := ConsoleTwin(self)
-	if !ok {
-		return nil
-	}
-
-	dir := filepath.Dir(exePath)
-	twin := filepath.Join(dir, chatName)
-	switch fi, err := os.Lstat(twin); {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return err
-	case !fi.Mode().IsRegular():
-		return nil
-	case fi.Size() == int64(len(want)):
-		// The size is compared first, so a stale twin of another build is
-		// told apart without reading it; the same size is read and compared.
-		if have, err := os.ReadFile(twin); err == nil && bytes.Equal(have, want) {
-			return nil
-		}
-	}
-
-	tmp, err := os.CreateTemp(dir, chatName+".*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.Write(want)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmp.Name(), 0o755)
-	}
-	if err == nil {
-		err = rename(tmp.Name(), twin)
-	}
-	if err != nil {
-		// Most often a hook command running from the twin, which Windows will
-		// not let anything be renamed over. The rename waits out a moment's
-		// hold, a scanner's on the file just written, and gives up on this
-		// after a second; the next start tries again.
-		os.Remove(tmp.Name())
-	}
-	return nil
-}
-
-// ConsoleTwin is program with its PE Subsystem field set to console: the
-// console twin of a GUI build, which is all that tells the two apart and all
-// that decides whether Windows gives a pane's process a console. It is false
-// for anything that is not a GUI-subsystem PE file.
-func ConsoleTwin(program []byte) ([]byte, bool) {
-	off, ok := subsystemOffset(program)
-	if !ok || binary.LittleEndian.Uint16(program[off:]) != pe.IMAGE_SUBSYSTEM_WINDOWS_GUI {
-		return nil, false
-	}
-	twin := bytes.Clone(program)
-	binary.LittleEndian.PutUint16(twin[off:], pe.IMAGE_SUBSYSTEM_WINDOWS_CUI)
-	return twin, true
-}
-
-// subsystemOffset is where a PE file keeps its Subsystem field: in the
-// optional header after the PE signature and the file header, 68 bytes in for
-// PE32 and PE32+ alike. It is false for anything that is not a PE file.
-func subsystemOffset(data []byte) (int, bool) {
-	if len(data) < 0x40 || data[0] != 'M' || data[1] != 'Z' {
-		return 0, false
-	}
-	at := int(binary.LittleEndian.Uint32(data[0x3c:]))
-	if at <= 0 || at+24+70 > len(data) || string(data[at:at+4]) != "PE\x00\x00" {
-		return 0, false
-	}
-	if magic := binary.LittleEndian.Uint16(data[at+24:]); magic != 0x10b && magic != 0x20b {
-		return 0, false
-	}
-	return at + 24 + 68, true
-}
-
-// Dir is where updates are staged, given the application's state directory.
-func Dir(state string) (string, error) {
-	dir := filepath.Join(state, "updates")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	return dir, nil
 }

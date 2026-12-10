@@ -5,7 +5,7 @@
 # It downloads the release archive for this machine from dl.flockdeck.ai, or
 # from GitHub, which carries every release too, when that cannot be reached;
 # checks it against the SHA-256 written into this script below; and puts
-# flockdeck.exe, and flockdeck-app.exe when the release has it (v1.0.0 on), in
+# flockdeck.exe and flockdeck-app.exe in
 # %LOCALAPPDATA%\Programs\flockdeck. That is a directory the user owns, which
 # matters later: the application updates itself in place, and it should never
 # need elevation to do it. The directory is added to the user's PATH, and the
@@ -24,7 +24,7 @@
 #
 # Settings, all optional, read from the environment:
 #
-#   FLOCKDECK_VERSION         a release tag such as v0.2.8; by default the
+#   FLOCKDECK_VERSION         a release tag such as v1.0.3; by default the
 #                             release named in $release below, which is moved
 #                             to the latest as above. Any other release is
 #                             checked only against the checksums.txt
@@ -32,7 +32,7 @@
 #                             installed: set this to stay off the latest.
 #                             FLOCKDECK_UPDATE=off for your user also keeps it
 #                             from updating itself later.
-#   FLOCKDECK_INSTALL_DIR     where flockdeck.exe goes
+#   FLOCKDECK_INSTALL_DIR     where the programs go
 #   FLOCKDECK_DOWNLOAD        a mirror to fetch the release files from instead,
 #                             laid out as <mirror>/<version>/<file>. Also
 #                             skips moving to the latest, which a mirror may
@@ -111,6 +111,7 @@ function Install-Flockdeck {
     # Releases are tagged v1.2.3, and a version is as often written without
     # the v; either finds the release rather than a download that is not there.
     if ($version -notmatch '^v') { $version = "v$version" }
+    if ($version -like 'v0.*') { throw "flockdeck: $version is the old app, which this script does not install; give v1.0.0 or later" }
     $pinned = $version -ceq $release
 
     $dir = if ($env:FLOCKDECK_INSTALL_DIR) { $env:FLOCKDECK_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\flockdeck' }
@@ -141,7 +142,7 @@ function Install-Flockdeck {
         # Invoke-WebRequest's own error does not say which file it wanted.
         $names = @($archive)
         if (-not $pinned) {
-            Write-Host "flockdeck: $version is not the release this script was published with ($release), so it is checked only against the checksums.txt downloaded beside it"
+            Write-Host "flockdeck: checking $version against its checksums.txt"
             $names += 'checksums.txt'
         }
         $failure = $null
@@ -189,19 +190,12 @@ function Install-Flockdeck {
         try { Add-Type -AssemblyName System.IO.Compression.FileSystem } catch { }
         [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp $archive), $unpacked)
         if (-not (Test-Path (Join-Path $unpacked 'flockdeck.exe'))) { throw "flockdeck: $archive has no flockdeck.exe in it" }
-        # Whether this release has a console twin. The IDE's does not, and its
-        # flockdeck.exe is a console program; one the old application left in
-        # the folder is not this release's and must not run its update.
-        $carriesChat = Test-Path (Join-Path $unpacked 'flockdeck-chat.exe')
 
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        # flockdeck-chat.exe is the console twin Claude Code's hook and status
-        # line commands run, because flockdeck.exe itself gets no console there. Releases before it
-        # have none, so it goes in when the archive has one and is not missed
-        # when it does not. flockdeck-app.exe, the window, is in the same
-        # position for releases before v1.0.0, and "flockdeck" with no command
-        # opens it from beside the host. The archive's checksum covers all.
-        foreach ($name in 'flockdeck.exe', 'flockdeck-chat.exe', 'flockdeck-app.exe') {
+        # flockdeck-app.exe is the window, which "flockdeck" with no command
+        # opens from beside the host; the host runs without it, in the
+        # browser. The archive's checksum covers both.
+        foreach ($name in 'flockdeck.exe', 'flockdeck-app.exe') {
             $from = Join-Path $unpacked $name
             if (-not (Test-Path $from)) { continue }
             $to = Join-Path $dir $name
@@ -249,15 +243,10 @@ function Install-Flockdeck {
             } catch { }
         }
         if ($latestVersion -and (Test-ReleaseNewer $latestVersion $version)) {
-            # The old application's flockdeck.exe has no console to draw
-            # `update`'s progress on; its twin does, and Apply resolves the
-            # program to replace from it. The IDE's flockdeck.exe is a console
-            # program and has no twin.
-            $updater = if ($carriesChat) { Join-Path $dir 'flockdeck-chat.exe' } else { $dest }
             # A program that cannot be run at all is a failed update too, not
             # a failed install: what was installed above stays.
             $updated = $false
-            try { & $updater update; $updated = $LASTEXITCODE -eq 0 } catch { }
+            try { & $dest update; $updated = $LASTEXITCODE -eq 0 } catch { }
             if (-not $updated) {
                 Write-Host "flockdeck: could not move to $latestVersion automatically; flockdeck is installed at $version and will offer the update when it runs"
             }
@@ -279,7 +268,7 @@ function Install-Flockdeck {
     $run = 'flockdeck'
     $found = Get-Command flockdeck -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($found -and $found.Source -ne $dest) {
-        Write-Host "flockdeck: note: the flockdeck your shell finds first is $($found.Source), not this one"
+        Write-Host "flockdeck: the flockdeck your shell finds first is $($found.Source), not this one"
         $run = $byPath
     }
 

@@ -1,0 +1,398 @@
+// Package history keeps earlier versions of the text files in open projects,
+// so that a change can be compared with what was there before and undone.
+//
+// The Book is the core: what is kept, for how long, and who wrote it. It reads
+// files through a Source and keeps versions in a Store, both ports that the
+// host fills with the checkout on disk and a folder in its state directory.
+package history
+
+import (
+	"bytes"
+	"errors"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+const (
+	// MaxSize is the largest file kept. Larger ones are not text a person
+	// edits by hand often enough to want its history.
+	MaxSize = 1 << 20
+	// sniff is how much of a file is looked at for a NUL, which marks it as
+	// not text.
+	sniff = 8000
+	// claimFor is how long after a version was seen with no known writer a
+	// writer that reports the same content may still claim it: a session's
+	// edit can reach the watcher before the session says it made it.
+	claimFor = 10 * time.Second
+	// gitFor is how long after a git command ends what changes on disk is
+	// taken to be git's.
+	gitFor = 3 * time.Second
+	// pruneEvery is how many new versions are kept between prunes.
+	pruneEvery = 50
+)
+
+// Entry is one kept version. Dir is the checkout's folder and Path the file
+// in it, with forward slashes.
+type Entry struct {
+	ID       string              `json:"id"`
+	Dir      string              `json:"dir"`
+	Path     string              `json:"path"`
+	At       time.Time           `json:"at"`
+	By       proto.HistoryAuthor `json:"by"`
+	Hash     string              `json:"hash"`
+	Size     int64               `json:"size"`
+	Restored bool                `json:"restored,omitempty"`
+}
+
+// Source reads the files of a checkout.
+type Source interface {
+	// Read returns a file's contents, refusing what may not be read: git's
+	// own files, links out of the checkout, the host's state.
+	Read(dir, rel string) ([]byte, error)
+	// Exists says whether the file is there now.
+	Exists(dir, rel string) bool
+	// Ignored returns which of rels git ignores.
+	Ignored(dir string, rels []string) map[string]bool
+	// Write replaces a file if it is still at version expected ("" for one
+	// that must not exist).
+	Write(dir, rel, expected string, data []byte) error
+	// Version identifies contents, as Write's expected does.
+	Version(data []byte) string
+}
+
+// Store keeps versions.
+type Store interface {
+	// Entries returns every version kept, oldest first.
+	Entries() ([]Entry, error)
+	// Add keeps e, and data under e.Hash unless it is there already.
+	Add(e Entry, data []byte) error
+	// Update records a change to an entry already added.
+	Update(e Entry) error
+	// Blob returns the contents kept under hash.
+	Blob(hash string) ([]byte, error)
+	// Keep rewrites the store to hold only keep, and drops the contents no
+	// entry of it names.
+	Keep(keep []Entry) error
+}
+
+// Limits bound what is kept.
+type Limits struct {
+	Age   time.Duration
+	Bytes int64
+}
+
+// Options are what a Book needs.
+type Options struct {
+	Store  Store
+	Source Source
+	Now    func() time.Time
+	// Limits is asked at each prune, so a change in settings applies.
+	Limits func() Limits
+}
+
+// Book is the local history of every checkout.
+type Book struct {
+	o Options
+
+	mu      sync.Mutex
+	entries []Entry // oldest first
+	next    int
+	added   int                  // since the last prune
+	gitTill map[string]time.Time // checkout folder to when git's changes end
+	gitNow  map[string]int       // git commands running in a checkout
+}
+
+// ErrNotFound is the answer for a version that is not kept.
+var ErrNotFound = errors.New("that version is no longer kept")
+
+// ErrNotKept is the answer when the file as it is now cannot be kept first.
+var ErrNotKept = errors.New("the file as it is now is too large or not text, so it cannot be kept before it is replaced")
+
+// Open reads what the store holds and prunes it.
+func Open(o Options) (*Book, error) {
+	all, err := o.Store.Entries()
+	if err != nil {
+		return nil, err
+	}
+	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}}
+	for _, e := range all {
+		if n, err := strconv.Atoi(e.ID); err == nil && n >= b.next {
+			b.next = n + 1
+		}
+	}
+	return b, b.Prune()
+}
+
+// Text reports whether data is kept: small enough, and with no NUL.
+func Text(data []byte) bool {
+	return len(data) <= MaxSize && bytes.IndexByte(data[:min(len(data), sniff)], 0) < 0
+}
+
+// keptPath says whether rel is a path history keeps at all: not git's own.
+func keptPath(rel string) bool {
+	for part := range strings.SplitSeq(rel, "/") {
+		if strings.EqualFold(strings.TrimRight(part, ". "), ".git") {
+			return false
+		}
+	}
+	return rel != "" && rel != "."
+}
+
+// Record keeps the file as it is now, written by by. Nothing is kept for a
+// file that is ignored, not text, too large or gone, or that is the same as
+// its newest version. A known writer of the same content just seen with no
+// writer claims that version.
+func (b *Book) Record(dir, rel string, by proto.HistoryAuthor) {
+	b.RecordAll(dir, []string{rel}, by)
+}
+
+// RecordAll is Record for several files of one checkout, asking git once
+// which are ignored.
+func (b *Book) RecordAll(dir string, rels []string, by proto.HistoryAuthor) {
+	rels = slices.DeleteFunc(slices.Clone(rels), func(r string) bool { return !keptPath(r) })
+	if len(rels) == 0 {
+		return
+	}
+	ignored := b.o.Source.Ignored(dir, rels)
+	for _, rel := range rels {
+		if ignored[rel] {
+			continue
+		}
+		data, err := b.o.Source.Read(dir, rel)
+		if err != nil || !Text(data) {
+			continue
+		}
+		b.add(dir, rel, by, data, false)
+	}
+}
+
+// Changed is Record for files the watcher saw change, whose writer is git if
+// a git command was running in the checkout, or had just ended.
+func (b *Book) Changed(dir string, rels []string) {
+	by := proto.HistoryAuthor{}
+	b.mu.Lock()
+	if b.gitNow[dir] > 0 || b.o.Now().Before(b.gitTill[dir]) {
+		by.Kind = proto.AuthorGit
+	}
+	b.mu.Unlock()
+	b.RecordAll(dir, rels, by)
+}
+
+// Git marks a git command running in dir and keeps rels, the files it names,
+// as they are before it. The returned func marks it ended and keeps, as
+// git's, what it changed of the files with versions kept: the watcher sees
+// only the folders a client has open.
+func (b *Book) Git(dir string, rels []string) (done func()) {
+	b.RecordAll(dir, rels, proto.HistoryAuthor{})
+	b.mu.Lock()
+	b.gitNow[dir]++
+	b.mu.Unlock()
+	return func() {
+		b.mu.Lock()
+		if b.gitNow[dir]--; b.gitNow[dir] <= 0 {
+			delete(b.gitNow, dir)
+		}
+		b.gitTill[dir] = b.o.Now().Add(gitFor)
+		known := b.paths(dir)
+		b.mu.Unlock()
+		b.RecordAll(dir, known, proto.HistoryAuthor{Kind: proto.AuthorGit})
+	}
+}
+
+// paths is every file of dir with versions kept.
+func (b *Book) paths(dir string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range b.entries {
+		if e.Dir == dir && !seen[e.Path] {
+			seen[e.Path] = true
+			out = append(out, e.Path)
+		}
+	}
+	return out
+}
+
+func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restored bool) {
+	hash := b.o.Source.Version(data)
+	now := b.o.Now()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if last, i := b.latest(dir, rel); i >= 0 && last.Hash == hash && !restored {
+		// A writer claims a version seen a moment ago with none.
+		if last.By.Kind == proto.AuthorUnknown && by.Kind != proto.AuthorUnknown && now.Sub(last.At) < claimFor {
+			last.By = by
+			if b.o.Store.Update(last) == nil {
+				b.entries[i] = last
+			}
+		}
+		return
+	}
+	e := Entry{ID: strconv.Itoa(b.next), Dir: dir, Path: rel, At: now, By: by, Hash: hash, Size: int64(len(data)), Restored: restored}
+	if b.o.Store.Add(e, data) != nil {
+		return
+	}
+	b.next++
+	b.entries = append(b.entries, e)
+	if b.added++; b.added >= pruneEvery {
+		_ = b.prune()
+	}
+}
+
+// latest is the newest version of a file, and its index, or -1.
+func (b *Book) latest(dir, rel string) (Entry, int) {
+	for i := len(b.entries) - 1; i >= 0; i-- {
+		if e := b.entries[i]; e.Dir == dir && e.Path == rel {
+			return e, i
+		}
+	}
+	return Entry{}, -1
+}
+
+// File returns a file's versions, newest first.
+func (b *Book) File(dir, rel string) []Entry {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []Entry
+	for i := len(b.entries) - 1; i >= 0; i-- {
+		if e := b.entries[i]; e.Dir == dir && e.Path == rel {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// FolderFile is a file under a folder with its newest version.
+type FolderFile struct {
+	Latest Entry
+	Count  int
+	Exists bool
+}
+
+// Folder returns the files under folder ("" for the whole checkout) that
+// have versions kept, deleted ones included, newest change first.
+func (b *Book) Folder(dir, folder string) []FolderFile {
+	folder = strings.Trim(path.Clean("/"+folder), "/")
+	b.mu.Lock()
+	byPath := map[string]*FolderFile{}
+	var order []string
+	for i := len(b.entries) - 1; i >= 0; i-- {
+		e := b.entries[i]
+		if e.Dir != dir || (folder != "" && !strings.HasPrefix(e.Path, folder+"/")) {
+			continue
+		}
+		f := byPath[e.Path]
+		if f == nil {
+			f = &FolderFile{Latest: e}
+			byPath[e.Path] = f
+			order = append(order, e.Path)
+		}
+		f.Count++
+	}
+	b.mu.Unlock()
+	out := make([]FolderFile, 0, len(order))
+	for _, p := range order {
+		f := byPath[p]
+		f.Exists = b.o.Source.Exists(dir, p)
+		out = append(out, *f)
+	}
+	return out
+}
+
+// Content returns a version of a file and what it held.
+func (b *Book) Content(dir, rel, id string) (Entry, []byte, error) {
+	e, err := b.find(dir, rel, id)
+	if err != nil {
+		return Entry{}, nil, err
+	}
+	data, err := b.o.Store.Blob(e.Hash)
+	return e, data, err
+}
+
+func (b *Book) find(dir, rel, id string) (Entry, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, e := range b.entries {
+		if e.ID == id && e.Dir == dir && e.Path == rel {
+			return e, nil
+		}
+	}
+	return Entry{}, ErrNotFound
+}
+
+// Restore puts a version back. The file as it is now is kept first, so the
+// restore can itself be undone; a file that cannot be kept is not replaced.
+func (b *Book) Restore(dir, rel, id string) error {
+	_, data, err := b.Content(dir, rel, id)
+	if err != nil {
+		return err
+	}
+	expected := ""
+	if b.o.Source.Exists(dir, rel) {
+		now, err := b.o.Source.Read(dir, rel)
+		if err != nil {
+			return err
+		}
+		if !Text(now) {
+			return ErrNotKept
+		}
+		b.add(dir, rel, proto.HistoryAuthor{}, now, false)
+		expected = b.o.Source.Version(now)
+	}
+	if err := b.o.Source.Write(dir, rel, expected, data); err != nil {
+		return err
+	}
+	b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorYou}, data, true)
+	return nil
+}
+
+// Prune drops versions older than the age limit, then the oldest until what
+// is kept fits the size limit. Each content counts once, however many
+// versions share it.
+func (b *Book) Prune() error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.prune()
+}
+
+func (b *Book) prune() error {
+	b.added = 0
+	l := b.o.Limits()
+	cut := b.o.Now().Add(-l.Age)
+	keep := slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) })
+	// Newest first, the sizes of distinct contents are added up; from the
+	// first version that does not fit, the older ones go.
+	sizes := map[string]bool{}
+	var total int64
+	from := 0
+	for i := len(keep) - 1; i >= 0; i-- {
+		e := keep[i]
+		if !sizes[e.Hash] {
+			sizes[e.Hash] = true
+			total += e.Size
+		}
+		if total > l.Bytes {
+			from = i + 1
+			break
+		}
+	}
+	keep = keep[from:]
+	if len(keep) == len(b.entries) {
+		return nil
+	}
+	if err := b.o.Store.Keep(keep); err != nil {
+		return err
+	}
+	b.entries = keep
+	return nil
+}
+
+// Proto is e as clients see it.
+func (e Entry) Proto() proto.HistoryEntry {
+	return proto.HistoryEntry{ID: e.ID, Path: e.Path, At: e.At.UTC().Format(time.RFC3339), By: e.By, Size: e.Size, Restored: e.Restored}
+}

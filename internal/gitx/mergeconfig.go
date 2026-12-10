@@ -20,25 +20,11 @@ import (
 //
 // The person's own configuration, global and system, is not looked at: it is theirs.
 
-// unsafeConfigKeys are the keys that name a program or pull in more configuration.
-// It is a list of the keys known to do this, not a guarantee that no other does.
-// The match is git's own (an extended regular expression over the lower-cased
-// section and variable names).
-const unsafeConfigKeys = `^(merge\..*\.driver|filter\..*\.(smudge|clean|process)|gpg\..*program|include.*|lfs\..*|credential\..*helper|core\.(sshcommand|gitproxy|askpass)|diff\..*\.(textconv|command)|diff\.external)$`
-
 // lfsData are the keys of Git LFS that are only data, which Git LFS and `git lfs
 // install --local` write. The filter is let through, so every other lfs.* key is
 // refused: an extension, a custom transfer agent or anything added later runs a
 // program, and an unknown key fails closed.
 var lfsData = regexp.MustCompile(`^lfs\.(repositoryformatversion|url|pushurl|concurrenttransfers|fetchinclude|fetchexclude|locksverify|setlockablereadonly|activitytimeout|dialtimeout|keepalive|tlstimeout|[a-z][a-z0-9+.-]*://.*\.(access|locksverify))$`)
-
-// UnsafeConfigError says which setting of the repository's own configuration would
-// run a program during a merge.
-type UnsafeConfigError struct{ Key string }
-
-func (e *UnsafeConfigError) Error() string {
-	return fmt.Sprintf("The repository's own configuration sets %s, which would run a program during the merge. Nothing was merged. Remove it from the repository's config, or merge by hand.", cleanKey(e.Key))
-}
 
 // cleanKey is a configuration key as it can be shown: the subsection of a key is
 // whatever the repository's config says, so control, bidirectional and other format
@@ -107,21 +93,4 @@ func allowedConfig(key, value string) bool {
 		return true
 	}
 	return lfsData.MatchString(key)
-}
-
-// UnsafeConfig reports the first setting of dir's repository-local or worktree
-// configuration that would run a program during a merge, or nil when there is none.
-// An error that is not an *UnsafeConfigError means the configuration could not be
-// read, which callers must treat as not safe.
-func UnsafeConfig(ctx context.Context, dir string) error {
-	entries, err := configEntries(ctx, dir, unsafeConfigKeys)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if !allowedConfig(e[0], e[1]) {
-			return &UnsafeConfigError{Key: e[0]}
-		}
-	}
-	return nil
 }

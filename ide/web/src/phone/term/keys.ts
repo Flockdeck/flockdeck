@@ -16,15 +16,6 @@ export const keys = [
 export const keyData = (data: string, applicationCursor: boolean): string =>
   applicationCursor && /^\x1b\[[ABCD]$/.test(data) ? "\x1bO" + data[2] : data;
 
-/**
- * The text of the say field, then Enter on its own so it is not read as part
- * of a paste. A pasted end marker in the text cannot close the paste early.
- */
-export function sayData(text: string, bracketedPaste: boolean): [string, string] {
-  const clean = text.replace(/\x1b\[20[01]~/g, "").replace(/\r?\n/g, "\r");
-  return [bracketedPaste ? `\x1b[200~${clean}\x1b[201~` : clean, "\r"];
-}
-
 export const textSizes = [12, 14, 16, 18];
 export const nextSize = (now: number): number => textSizes[(textSizes.indexOf(now) + 1) % textSizes.length]!;
 

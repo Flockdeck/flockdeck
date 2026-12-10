@@ -26,7 +26,7 @@ import (
 //	FLOCKDECK_RADAR_BENCH_REPO=/path/to/clone \
 //	go test ./internal/gitx -run '^$' -bench Snapshot -benchtime 10x
 func BenchmarkSnapshot(b *testing.B) {
-	if !Available() {
+	if !gitAvailable() {
 		b.Skip("git is not installed")
 	}
 	repo := os.Getenv("FLOCKDECK_RADAR_BENCH_REPO")
@@ -49,7 +49,11 @@ func BenchmarkSnapshot(b *testing.B) {
 		b.Fatal(err)
 	}
 	ctx := context.Background()
-	base := BaseOf(ctx, repo)
+	base, err := ReadOnly(ctx, repo, "rev-parse", "HEAD")
+	if err != nil {
+		b.Fatal(err)
+	}
+	base = strings.TrimSpace(base)
 
 	for _, mode := range []struct {
 		name string

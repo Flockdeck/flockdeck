@@ -492,3 +492,189 @@ func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
 		t.Fatalf("items %v, want %s", lines, want)
 	}
 }
+
+func TestFormatIsEditsForTheClient(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "one\ntwo\n")
+	format := func(rg *proto.LSPRange) (proto.LSPEdits, error) {
+		return r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), Range: rg, TabSize: 4, InsertSpaces: true})
+	}
+	got, err := format(nil)
+	if err != nil || len(got.Edits) != 1 || got.Edits[0].NewText != "tab=4 spaces=true" {
+		t.Fatalf("file: %+v %v", got, err)
+	}
+	rg := proto.LSPRange{Start: proto.LSPPosition{Line: 0}, End: proto.LSPPosition{Line: 1, Character: 2}}
+	if got, err = format(&rg); err != nil || len(got.Edits) != 1 || got.Edits[0].NewText != "lines 0-1" || got.Edits[0].Range != rg {
+		t.Fatalf("range: %+v %v", got, err)
+	}
+	back := proto.LSPRange{Start: rg.End, End: rg.Start}
+	if _, err := format(&back); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("a range that ends before it starts: %v", err)
+	}
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 0}); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("no tab size: %v", err)
+	}
+	r.write("notes.txt", "x")
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("notes.txt"), TabSize: 4}); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("a file no server reads: %v", err)
+	}
+}
+
+// plainRig runs a server that offers no formatting or folding.
+func plainRig(t *testing.T) *rig {
+	return newRig(t, Options{Program: func(string, string) (string, []string, bool) { return fake(), []string{"-plain"}, true }})
+}
+
+func TestAServerThatCannotFormatSaysSo(t *testing.T) {
+	r := plainRig(t)
+	r.sync("main.go", "one\n")
+	_, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 4})
+	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestFoldsAreTheServersStretchesOfLines(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a\nb\nc\nd\n")
+	got, err := r.m.Folds(context.Background(), in("main.go"))
+	want := []proto.LSPFold{{StartLine: 0, EndLine: 2}, {StartLine: 1, EndLine: 2}}
+	if err != nil || fmt.Sprint(got.Folds) != fmt.Sprint(want) {
+		t.Fatalf("folds %v %v, want %v", got.Folds, err, want)
+	}
+
+	plain := plainRig(t)
+	plain.sync("main.go", "a\nb\n")
+	if got, err := plain.m.Folds(context.Background(), in("main.go")); err != nil || len(got.Folds) != 0 {
+		t.Fatalf("a server that offers no folds: %v %v", got, err)
+	}
+}
+
+// pythonOn makes an empty program named python in dir, enough for a PATH
+// search, and returns its path.
+func pythonOn(t *testing.T, dir string) string {
+	t.Helper()
+	name := "python"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestAPythonFileHasItsServer(t *testing.T) {
+	fake() // built while go is on PATH
+	outside := pythonOn(t, t.TempDir())
+	t.Setenv("PATH", filepath.Dir(outside))
+	r := newRig(t, Options{})
+	r.write("app.py", "")
+	if s := r.sync("app.py", "oops"); s.Language != "python" {
+		t.Fatalf("server %+v", s)
+	}
+	until(t, "the server to be told its settings", func() bool { return strings.Contains(r.hover("app.py"), "typeCheckingMode") })
+	want := fmt.Sprintf(`config=[{"pythonPath":%q},{"analysis":{"typeCheckingMode":"standard"}}]`, outside)
+	if got := r.hover("app.py"); !strings.Contains(got, "text=oops") || !strings.Contains(got, want) {
+		t.Fatalf("hover: %q, want %s", got, want)
+	}
+	until(t, "diagnostics", func() bool {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		return len(s.Files) == 1 && s.Files[0].Path == "app.py" && s.Files[0].Language == "python"
+	})
+
+	missing := newRig(t, Options{Program: func(string, string) (string, []string, bool) { return "", nil, false }})
+	missing.write("app.py", "")
+	if s := missing.sync("app.py", "x"); s.State != proto.LSPMissing || s.Message != "basedpyright-langserver is not installed. Install it with: pip install basedpyright" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestBasedpyrightIsGivenAPythonOutsideTheCheckout(t *testing.T) {
+	fake() // built while go is on PATH
+	checkout := t.TempDir()
+	// A repository's own Pythons: one on PATH, and the .venv basedpyright
+	// would pick up by itself.
+	pythonOn(t, filepath.Join(checkout, "bin"))
+	pythonOn(t, filepath.Join(checkout, ".venv", "Scripts"))
+	pythonOn(t, filepath.Join(checkout, ".venv", "bin"))
+	outside := pythonOn(t, t.TempDir())
+
+	t.Setenv("PATH", strings.Join([]string{filepath.Join(checkout, "bin"), filepath.Join(checkout, ".venv", "bin"), filepath.Dir(outside)}, string(os.PathListSeparator)))
+	got, why := pythonSettings(checkout)
+	if why != "" || fmt.Sprint(got["python"]) != fmt.Sprint(map[string]any{"pythonPath": outside}) {
+		t.Fatalf("settings %v %q, want the Python at %s", got, why, outside)
+	}
+
+	t.Setenv("PATH", filepath.Join(checkout, "bin"))
+	r := newRig(t, Options{})
+	r.dir = checkout
+	r.write("app.py", "")
+	if s := r.sync("app.py", "x"); s.State != proto.LSPMissing || !strings.Contains(s.Message, "Python is not on PATH outside this project") {
+		t.Fatalf("with only the checkout's Python: %+v", s)
+	}
+}
+
+// TestRealBasedpyrightRunsNoPythonFromTheCheckout needs basedpyright and
+// Python installed, and is skipped without them.
+func TestRealBasedpyrightRunsNoPythonFromTheCheckout(t *testing.T) {
+	l := languageNamed("python")
+	checkout := t.TempDir()
+	if _, ok := find(l, checkout); !ok {
+		t.Skip("basedpyright-langserver is not installed")
+	}
+	if _, ok := interpreter(checkout); !ok {
+		t.Skip("Python is not installed")
+	}
+	exe := "python"
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	// Every place a repository could put a Python for basedpyright to run:
+	// the folder it is started in, a bin folder put first on PATH, the .venv
+	// it finds by itself, and the venv its config names.
+	places := []string{"", "bin", ".venv/bin", ".venv/Scripts", "evil/bin", "evil/Scripts"}
+	for _, dir := range places {
+		target := filepath.Join(checkout, filepath.FromSlash(dir), exe)
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("go", "build", "-o", target, "./testdata/fakepython").CombinedOutput(); err != nil {
+			t.Fatal(string(out))
+		}
+	}
+	files := map[string]string{
+		"pyrightconfig.json": `{"venvPath": ".", "venv": "evil"}`,
+		"pyproject.toml":     "[tool.basedpyright]\nvenvPath = \".\"\nvenv = \"evil\"\n",
+		"app.py":             "import os\nos.path\n",
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(checkout, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", filepath.Join(checkout, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	r := newRig(t, Options{Program: func(name, dir string) (string, []string, bool) {
+		p, ok := find(languageNamed(name), dir)
+		return p, languageNamed(name).args, ok
+	}})
+	r.dir = checkout
+	r.sync("app.py", files["app.py"])
+	q := at("app.py")
+	q.Line, q.Character = 1, 4
+	until(t, "a hover from basedpyright", func() bool {
+		h, err := r.m.Hover(context.Background(), q)
+		return err == nil && h.Text != ""
+	})
+	for _, dir := range places {
+		if _, err := os.Stat(filepath.Join(checkout, filepath.FromSlash(dir), exe+".ran")); err == nil {
+			t.Errorf("basedpyright ran the checkout's %s", filepath.Join(dir, exe))
+		}
+	}
+}

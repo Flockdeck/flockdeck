@@ -1,20 +1,6 @@
-// Command docgen writes docs.flockdeck.ai: the "using Flockdeck" section is
-// rendered straight from ui/help, the same Markdown and the same
-// key-table placeholders that render behind F1 in the app, so a web copy of
-// it cannot say anything the app itself does not — the one thing
-// flockdeck-site's own sitegen deliberately declined to do, because a second
-// copy of the help would be a second version to keep honest. Here it isn't
-// a second version: it's the same one, generated again.
-//
-// The self-hosting section has no such source inside the app — there is
-// nothing self-hosting a relay to render placeholders from — so it is
-// ordinary Markdown, written by hand and kept in the docs repository itself,
-// under content/self-hosting. This program only ever reads that directory;
-// it never writes into it.
-//
-// The IDE section is the same kind of hand-written Markdown, under
-// content/ide, for the new Flockdeck IDE. It is optional: a docs checkout
-// with no content/ide gets the two sections it had before.
+// Command docgen writes docs.flockdeck.ai from two sections of Markdown kept
+// in the docs repository: "Using Flockdeck", under content/ide, and
+// "Self-hosting", under content/self-hosting. It only reads those folders.
 //
 // Usage, from a checkout of this repository, beside a checkout of
 // github.com/Flockdeck/flockdeck-docs:
@@ -35,7 +21,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/jmwri/flockdeck/ui/help"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
@@ -50,10 +35,8 @@ const (
 	defaultRepo = "https://github.com/Flockdeck/flockdeck-docs"
 )
 
-// selfHostOrder is the sequence the self-hosting pages are written in, for
-// the same reason ui/help/help.go writes one out for the app pages: a
-// table of contents has an argument to make, and the file system's own order
-// does not make it.
+// selfHostOrder is the order of the self-hosting pages in the sidebar. The
+// file system's order is alphabetical, which is not the order to read them in.
 var selfHostOrder = []string{
 	"overview",
 	"requirements",
@@ -71,11 +54,12 @@ var selfHostOrder = []string{
 // directory's README.md is for readers of the repository and is not a page.
 var ideOrder = []string{
 	"install",
-	"updating",
 	"first-run",
 	"headless",
 	"pairing",
 	"phone",
+	"editor",
+	"review",
 	"language-servers",
 	"keys",
 	"settings",
@@ -86,18 +70,17 @@ var ideOrder = []string{
 
 // The section titles, shown in the sidebar and above each page's title.
 const (
-	appTitle      = "Using Flockdeck"
+	ideTitle      = "Using Flockdeck"
 	selfHostTitle = "Self-hosting"
-	ideTitle      = "Flockdeck IDE"
 )
 
-// sectionDirs are the output folders a run writes pages into.
-var sectionDirs = []string{"app", "self-hosting", "ide"}
+// sectionDirs are the output folders whose stale pages a run removes.
+var sectionDirs = []string{"ide", "self-hosting"}
 
 func main() {
 	out := flag.String("out", "", "`directory` to write the docs site into (a checkout of flockdeck-docs)")
 	content := flag.String("content", "", "`directory` the self-hosting Markdown lives in (default: <out>/content/self-hosting)")
-	ideContent := flag.String("ide-content", "", "`directory` the IDE Markdown lives in, if it exists (default: <out>/content/ide)")
+	ideContent := flag.String("ide-content", "", "`directory` the \"Using Flockdeck\" Markdown lives in (default: <out>/content/ide)")
 	url := flag.String("url", defaultURL, "`address` the site is served from")
 	repo := flag.String("repo", defaultRepo, "`url` of this docs repository")
 	flag.Parse()
@@ -123,8 +106,7 @@ type navItem struct {
 	Href, Title string
 }
 
-// navSection is one group of the sidebar: "Using Flockdeck", "Self-hosting"
-// or, when there are IDE pages, the IDE.
+// navSection is one group of the sidebar: "Using Flockdeck" or "Self-hosting".
 type navSection struct {
 	Title string
 	Items []navItem
@@ -139,7 +121,7 @@ type site struct {
 type page struct {
 	site
 	Nav         []navSection
-	Active      string // the sidebar href this page matches, e.g. "app/panes.html"
+	Active      string // the sidebar href this page matches, e.g. "ide/install.html"
 	Section     string // the section's title, shown above the page's title
 	Title       string
 	Description string
@@ -149,21 +131,13 @@ type page struct {
 func (p page) Canonical() string { return p.URL + "/" + p.Active }
 
 func run(out, contentDir, ideDir, url, repo string) error {
-	appPages, err := help.Pages()
+	idePages, err := loadSection(ideDir, "ideOrder", ideOrder)
 	if err != nil {
-		return fmt.Errorf("render the app's help pages: %w", err)
+		return fmt.Errorf("load the Using Flockdeck pages: %w", err)
 	}
 	selfPages, err := loadSelfHosting(contentDir)
 	if err != nil {
 		return fmt.Errorf("load self-hosting pages: %w", err)
-	}
-	var idePages []docPage
-	if _, err := os.Stat(ideDir); err == nil {
-		if idePages, err = loadSection(ideDir, "ideOrder", ideOrder); err != nil {
-			return fmt.Errorf("load IDE pages: %w", err)
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", ideDir, err)
 	}
 
 	sections := []struct {
@@ -171,15 +145,8 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		title string
 		pages []docPage
 	}{
-		{"app", appTitle, appPagesAsDocs(appPages)},
+		{"ide", ideTitle, idePages},
 		{"self-hosting", selfHostTitle, selfPages},
-	}
-	if len(idePages) > 0 {
-		sections = append(sections, struct {
-			dir   string
-			title string
-			pages []docPage
-		}{"ide", ideTitle, idePages})
 	}
 	var nav []navSection
 	for _, sec := range sections {
@@ -215,7 +182,7 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	home, err := render(layout, "home.html.tmpl", page{
 		site: s, Nav: nav, Active: "",
 		Title:       "Flockdeck docs",
-		Description: "How to use Flockdeck, the desktop app that runs Claude Code, Codex, Gemini and other coding agents side by side, and how its relay runs on your own infrastructure (Flockdeck Enterprise, coming soon).",
+		Description: "How to install and use Flockdeck, an IDE for Claude Code that gives each session its own git worktree, and how its relay runs on your own infrastructure (Flockdeck Enterprise, coming soon).",
 	})
 	if err != nil {
 		return fmt.Errorf("render the home page: %w", err)
@@ -269,7 +236,7 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		return err
 	}
 
-	fmt.Printf("wrote the docs site to %s: %d app pages, %d self-hosting pages, %d IDE pages\n", out, len(appPages), len(selfPages), len(idePages))
+	fmt.Printf("wrote the docs site to %s: %d Using Flockdeck pages, %d self-hosting pages\n", out, len(idePages), len(selfPages))
 	return nil
 }
 
@@ -335,40 +302,15 @@ func render(layout *template.Template, name string, data page) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// docPage is one page, either an app help page or a self-hosting one, in the
-// shape the templates need: a slug for its address, a title for the nav and
+// docPage is one page, in the shape the templates need: a slug for its address, a title for the nav and
 // <title>, a one-line summary for its meta description, and its body already
 // rendered to HTML.
 type docPage struct {
 	slug, title, summary, html string
 }
 
-func appPagesAsDocs(pages []help.Page) []docPage {
-	crossPage := crossPageLinks(pages)
-	out := make([]docPage, len(pages))
-	for i, p := range pages {
-		out[i] = docPage{slug: p.Slug, title: p.Title, summary: p.Summary, html: ledeParagraph(crossPage.ReplaceAllString(p.HTML, `href="/app/$1.html"`))}
-	}
-	return out
-}
-
-// crossPageLinks matches the in-app help's own cross-references, written as
-// `[text](#slug)` for the hash-routed single page the application renders.
-// Split across a file per slug the way this site is, those hrefs have to
-// become `/app/slug.html` instead, or they'd try to scroll to an element
-// that was never on the page to begin with.
-func crossPageLinks(pages []help.Page) *regexp.Regexp {
-	slugs := make([]string, len(pages))
-	for i, p := range pages {
-		slugs[i] = regexp.QuoteMeta(p.Slug)
-	}
-	return regexp.MustCompile(`href="#(` + strings.Join(slugs, "|") + `)"`)
-}
-
-// selfHostMD renders the self-hosting pages: plain Markdown, with tables for
-// the configuration reference and fenced code blocks for the deployment
-// commands.
-var selfHostMD = goldmark.New(
+// pageMD renders every page: plain Markdown, with tables and fenced code blocks.
+var pageMD = goldmark.New(
 	goldmark.WithExtensions(extension.Table),
 	goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 	goldmark.WithRendererOptions(gmhtml.WithUnsafe()),
@@ -417,7 +359,7 @@ func loadSection(dir, listName string, order []string) ([]docPage, error) {
 			return nil, fmt.Errorf("%s.md: no top-level heading", slug)
 		}
 		var b bytes.Buffer
-		if err := selfHostMD.Convert(lf(src), &b); err != nil {
+		if err := pageMD.Convert(lf(src), &b); err != nil {
 			return nil, fmt.Errorf("render %s.md: %w", slug, err)
 		}
 		html := links.ReplaceAllString(b.String(), `href="$1.html$2"`)
@@ -445,9 +387,8 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
-// titleAndSummary reads a page's own first heading and first paragraph, the
-// way ui/help does for the app pages, so every page's nav title and
-// meta description come from the page rather than beside it.
+// titleAndSummary reads a page's own first heading and first paragraph, so
+// every page's nav title and meta description come from the page itself.
 func titleAndSummary(src string) (string, string) {
 	var title string
 	var summary []string

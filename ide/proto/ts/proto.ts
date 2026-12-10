@@ -15,6 +15,7 @@ export const MaxFileSize = 5242880;
 export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
+export const MaxReplaceMatches = 1000;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -29,8 +30,15 @@ export type WaitKind = "permission" | "question" | "plan" | "spawn";
 export type Outcome = "open" | "sent" | "confirmed" | "deniedSent" | "answeredAtDesk" | "expired" | "timedOut" | "unused" | "unknown";
 export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
+export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
+export type HunkAction = "stage" | "unstage" | "revert";
+export type AuthorKind = "" | "you" | "session" | "git";
+
+export interface AddCommentParams extends CheckoutParams, LineRange {
+  body: string;
+}
 
 export interface AgentRole {
   id: string;
@@ -84,6 +92,18 @@ export interface BillingLink {
 
 export interface BillingLinkParams {
   open: boolean;
+}
+
+export interface BlameRange {
+  line: number;
+  count: number;
+  commit: number;
+}
+
+export interface BlameResult {
+  commits: CommitInfo[];
+  ranges: BlameRange[];
+  truncated?: boolean;
 }
 
 export interface BranchList {
@@ -160,6 +180,27 @@ export interface ClaudeStatus {
   signedIn?: boolean;
 }
 
+export interface CommitDetail extends CommitInfo {
+  body: string;
+  files: CommitFile[];
+  truncated?: boolean;
+}
+
+export interface CommitFile {
+  path: string;
+  from?: string;
+  status: string;
+}
+
+export interface CommitInfo {
+  id: string;
+  parents: string[];
+  author: string;
+  email: string;
+  date: string;
+  subject: string;
+}
+
 export interface CommitParams extends PathsParams {
   message: string;
   expectedHead?: string;
@@ -181,6 +222,22 @@ export interface ConflictList {
 
 export interface CreateParams extends PathParams {
   kind: EntryKind;
+}
+
+export interface DeleteCommentsParams extends CheckoutParams {
+  ids: string[];
+}
+
+export interface Desktop {
+  id: string;
+  name: string;
+  online: boolean;
+  self: boolean;
+  lastSeen?: string;
+}
+
+export interface DesktopList {
+  desktops: Desktop[];
 }
 
 export interface Device {
@@ -221,12 +278,15 @@ export interface DeviceNotice {
 
 export interface DiffParams extends PathParams {
   staged: boolean;
+  unstaged?: boolean;
+  commit?: string;
 }
 
 export interface DiffResult {
   diff: string;
   binary: boolean;
   truncated: boolean;
+  version?: string;
 }
 
 export interface EarlierConversation {
@@ -239,8 +299,13 @@ export interface EarlierList {
   conversations: EarlierConversation[];
 }
 
-export interface EmailPairingParams {
-  mode: string;
+export interface EditCommentParams extends CheckoutParams {
+  id: string;
+  body: string;
+}
+
+export interface EditorSettings {
+  foldGutter: boolean;
 }
 
 export interface Empty {
@@ -299,7 +364,6 @@ export interface HelloResult {
   version: string;
   role: Role;
   machine: string;
-  features: string[];
 }
 
 export interface Helper {
@@ -309,6 +373,44 @@ export interface Helper {
   state: SessionState;
   finished: boolean;
   readByParent: boolean;
+}
+
+export interface HistoryAuthor {
+  kind: AuthorKind;
+  name?: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  path: string;
+  at: string;
+  by: HistoryAuthor;
+  size: number;
+  restored?: boolean;
+}
+
+export interface HistoryFile {
+  latest: HistoryEntry;
+  count: number;
+  exists: boolean;
+}
+
+export interface HistoryFolder {
+  files: HistoryFile[];
+}
+
+export interface HistoryList {
+  entries: HistoryEntry[];
+}
+
+export interface HistoryParams extends CheckoutParams {
+  path: string;
+  id: string;
+}
+
+export interface HistorySettings {
+  keepDays: number;
+  maxMB: number;
 }
 
 export interface HostNotice {
@@ -322,6 +424,12 @@ export interface HostStatus {
   arch: string;
 }
 
+export interface HunkParams extends PathParams {
+  action: HunkAction;
+  hunk: number;
+  version: string;
+}
+
 export interface IDParams {
   id: string;
 }
@@ -329,6 +437,11 @@ export interface IDParams {
 export interface InstallParams {
   version?: string;
   whenIdle?: boolean;
+}
+
+export interface JoinCode {
+  code: string;
+  expiresAt: string;
 }
 
 export interface Key {
@@ -380,6 +493,10 @@ export interface LSPDiagnostic {
   source?: string;
 }
 
+export interface LSPEdits {
+  edits: LSPTextEdit[];
+}
+
 export interface LSPFileDiagnostics extends CheckoutParams {
   language: string;
   path: string;
@@ -389,6 +506,21 @@ export interface LSPFileDiagnostics extends CheckoutParams {
 export interface LSPFileEdit {
   path: string;
   edits: LSPTextEdit[];
+}
+
+export interface LSPFold {
+  startLine: number;
+  endLine: number;
+}
+
+export interface LSPFolds {
+  folds: LSPFold[];
+}
+
+export interface LSPFormatParams extends PathParams {
+  range?: LSPRange;
+  tabSize: number;
+  insertSpaces: boolean;
 }
 
 export interface LSPHover {
@@ -472,6 +604,26 @@ export interface LSPSyncResult {
 export interface LSPTextEdit {
   range: LSPRange;
   newText: string;
+}
+
+export interface LineRange {
+  path: string;
+  side: DiffSide;
+  line: number;
+  endLine: number;
+  lines: string[];
+}
+
+export interface LogParams extends CheckoutParams {
+  ref?: string;
+  path?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface LogResult {
+  commits: CommitInfo[];
+  next?: string;
 }
 
 export interface LogTail {
@@ -566,8 +718,6 @@ export interface Project {
 
 export interface ProjectList {
   projects: Project[];
-  imported?: number;
-  cutover?: boolean;
 }
 
 export interface ProjectOpenParams {
@@ -620,14 +770,16 @@ export interface ReadResult {
   size: number;
 }
 
+export interface RefusedFile {
+  path: string;
+  reason: string;
+}
+
 export interface RelayAccount {
   email?: string;
   plan?: string;
   subscribed: boolean;
   desktops: number;
-  devices: number;
-  signIn?: string;
-  emailPairing?: string;
 }
 
 export interface RemoteSetParams {
@@ -643,7 +795,6 @@ export interface RemoteState {
   relay: string;
   clientOrigin: string;
   error?: string;
-  imported?: boolean;
   verify?: RemoteVerify;
   local: boolean;
   account?: RelayAccount;
@@ -656,9 +807,61 @@ export interface RemoteVerify {
   expires: string;
 }
 
+export interface RemoveDesktopParams {
+  id: string;
+}
+
+export interface RemovedDesktop {
+  left: boolean;
+}
+
 export interface RenameParams {
   id: string;
   name: string;
+}
+
+export interface ReplaceFile {
+  path: string;
+  version: string;
+  matches: ReplaceMatch[];
+}
+
+export interface ReplaceMatch {
+  line: number;
+  col: number;
+  before: string;
+  text: string;
+  after: string;
+  with: string;
+}
+
+export interface ReplaceParams extends ReplacePreviewParams {
+  files: ReplacePick[];
+}
+
+export interface ReplacePick {
+  path: string;
+  version: string;
+  matches: number[];
+}
+
+export interface ReplacePreview {
+  files: ReplaceFile[];
+  truncated: boolean;
+}
+
+export interface ReplacePreviewParams extends SearchParams {
+  replacement: string;
+}
+
+export interface ReplaceResult {
+  replaced: ReplacedFile[];
+  refused: RefusedFile[];
+}
+
+export interface ReplacedFile {
+  path: string;
+  count: number;
 }
 
 export interface Request {
@@ -706,6 +909,15 @@ export interface Result {
 
 export interface ResultList {
   results: Result[];
+}
+
+export interface ReviewComment extends LineRange {
+  id: string;
+  body: string;
+}
+
+export interface ReviewCommentList {
+  comments: ReviewComment[];
 }
 
 export interface RevokeResult {
@@ -823,14 +1035,22 @@ export interface Settings {
   accent: string;
   shortcuts: Record<string, string>;
   terminal: TerminalSettings;
+  editor: EditorSettings;
   updateCheck: boolean;
+  history: HistorySettings;
 }
 
 export interface SettingsPatch {
   accent?: string;
   shortcuts?: Record<string, string>;
   terminal?: TerminalSettings;
+  editor?: EditorSettings;
   updateCheck?: boolean;
+  history?: HistorySettings;
+}
+
+export interface ShowParams extends CheckoutParams {
+  commit: string;
 }
 
 export interface SpawnAskParams {
@@ -989,7 +1209,6 @@ export interface Methods {
   "projects.open": { params: ProjectOpenParams; result: Project };
   "projects.rename": { params: RenameParams; result: Project };
   "projects.close": { params: IDParams; result: Empty };
-  "projects.dismissCutover": { params: Empty; result: Empty };
   "projects.closed": { params: Empty; result: ProjectList };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
@@ -1003,6 +1222,12 @@ export interface Methods {
   "files.download": { params: PathParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
   "files.upload": { params: WriteParams; result: StreamResult };
+  "files.replacePreview": { params: ReplacePreviewParams; result: ReplacePreview };
+  "files.replace": { params: ReplaceParams; result: ReplaceResult };
+  "history.list": { params: PathParams; result: HistoryList };
+  "history.folder": { params: PathParams; result: HistoryFolder };
+  "history.read": { params: HistoryParams; result: ReadResult };
+  "history.restore": { params: HistoryParams; result: Empty };
   "term.open": { params: TermOpenParams; result: Terminal };
   "term.list": { params: ProjectParams; result: TermList };
   "term.attach": { params: IDParams; result: TermAttachResult };
@@ -1023,9 +1248,13 @@ export interface Methods {
   "requests.answer": { params: RequestAnswerParams; result: PendingRequest };
   "vcs.status": { params: CheckoutParams; result: StatusResult };
   "vcs.diff": { params: DiffParams; result: DiffResult };
+  "vcs.log": { params: LogParams; result: LogResult };
+  "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.blame": { params: PathParams; result: BlameResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
+  "vcs.hunk": { params: HunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
@@ -1040,6 +1269,10 @@ export interface Methods {
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
   "vcs.mergeAbort": { params: CheckoutParams; result: Empty };
+  "review.comments": { params: CheckoutParams; result: ReviewCommentList };
+  "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
+  "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
+  "review.deleteComments": { params: DeleteCommentsParams; result: ReviewCommentList };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -1049,6 +1282,8 @@ export interface Methods {
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
+  "lsp.format": { params: LSPFormatParams; result: LSPEdits };
+  "lsp.folds": { params: PathParams; result: LSPFolds };
   "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
@@ -1082,8 +1317,10 @@ export interface Methods {
   "remote.get": { params: Empty; result: RemoteState };
   "remote.set": { params: RemoteSetParams; result: RemoteState };
   "remote.retry": { params: Empty; result: Empty };
-  "remote.emailPairing": { params: EmailPairingParams; result: RemoteState };
   "remote.billingLink": { params: BillingLinkParams; result: BillingLink };
+  "remote.desktops": { params: Empty; result: DesktopList };
+  "remote.removeDesktop": { params: RemoveDesktopParams; result: RemovedDesktop };
+  "remote.joinCode": { params: Empty; result: JoinCode };
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
@@ -1111,6 +1348,7 @@ export interface Events {
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
+  "review.changed": CheckoutParams;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
@@ -1125,7 +1363,6 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.open": "owner",
   "projects.rename": "owner",
   "projects.close": "owner",
-  "projects.dismissCutover": "owner",
   "projects.closed": "owner",
   "files.tree": "watch",
   "files.read": "watch",
@@ -1139,6 +1376,12 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.download": "owner",
   "files.reveal": "owner",
   "files.upload": "owner",
+  "files.replacePreview": "owner",
+  "files.replace": "owner",
+  "history.list": "watch",
+  "history.folder": "watch",
+  "history.read": "watch",
+  "history.restore": "owner",
   "term.open": "owner",
   "term.list": "watch",
   "term.attach": "watch",
@@ -1159,9 +1402,13 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "requests.answer": "owner",
   "vcs.status": "watch",
   "vcs.diff": "watch",
+  "vcs.log": "watch",
+  "vcs.show": "watch",
+  "vcs.blame": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
   "vcs.unstage": "owner",
+  "vcs.hunk": "owner",
   "vcs.commit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
@@ -1176,6 +1423,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
   "vcs.mergeAbort": "owner",
+  "review.comments": "owner",
+  "review.addComment": "owner",
+  "review.editComment": "owner",
+  "review.deleteComments": "owner",
   "lsp.status": "watch",
   "lsp.sync": "owner",
   "lsp.close": "owner",
@@ -1185,6 +1436,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.codeActions": "owner",
   "lsp.rename": "owner",
   "lsp.completion": "owner",
+  "lsp.format": "owner",
+  "lsp.folds": "owner",
   "lsp.symbols": "owner",
   "lsp.restart": "owner",
   "checks.get": "watch",
@@ -1218,8 +1471,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "remote.get": "owner",
   "remote.set": "owner",
   "remote.retry": "owner",
-  "remote.emailPairing": "owner",
   "remote.billingLink": "owner",
+  "remote.desktops": "owner",
+  "remote.removeDesktop": "owner",
+  "remote.joinCode": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
   "settings.setModel": "owner",

@@ -110,7 +110,7 @@ test("a rename keeps the tab where it was, and folders open under their new name
   app.open({ kind: "file", path: "src/a.txt", checkout: "" });
   app.open({ kind: "file", path: "c.txt", checkout: "" });
   app.split(tabId({ kind: "file", path: "c.txt", checkout: "" }));
-  const where = () => app.state.layout.groups.map((g) => g.tabs.map((t) => ("path" in t ? t.path : "")));
+  const where = () => app.state.layout.groups.map((g) => g.tabs.map((t) => ("path" in t ? (t.path ?? "") : "")));
   const before = where();
   app.pathMoved("", "src", "lib");
   assert.deepEqual(where(), before.map((g) => g.map((p) => p.replace(/^src\//, "lib/"))));

@@ -8,11 +8,8 @@
 # checks it against the SHA-256 written into this script below; and installs
 # it into a directory the user owns, which matters later: the application
 # updates itself in place, and it should never need a password to do it. A
-# release from v1.0.0 on carries two programs, flockdeck (the host) and
-# flockdeck-app (the window), and both go in ~/.local/bin, on Linux and on
-# macOS. A release before it is the old application: on Linux the one binary,
-# in ~/.local/bin, and on macOS a real, double-clickable Flockdeck.app, in
-# ~/Applications.
+# release carries two programs, flockdeck (the host) and flockdeck-app (the
+# window), and both go in ~/.local/bin, on Linux and on macOS.
 #
 # With that pinned release checked and installed, if a newer one has been
 # published since this script's own site was generated -- dl.flockdeck.ai's
@@ -27,16 +24,14 @@
 #
 # Settings, all optional, read from the environment:
 #
-#   FLOCKDECK_VERSION      a release tag such as v0.2.8; by default the release
+#   FLOCKDECK_VERSION      a release tag such as v1.0.3; by default the release
 #                          named in RELEASE below, which is moved to the latest
 #                          as above. Any other release is checked only against
 #                          the checksums.txt downloaded beside it, and is left
 #                          exactly as installed: set this to stay off the
 #                          latest. FLOCKDECK_UPDATE=off where Flockdeck runs
 #                          also keeps it from updating itself later.
-#   FLOCKDECK_INSTALL_DIR  where the binary (Linux) or Flockdeck.app (macOS)
-#                          goes; ~/.local/bin on Linux, ~/Applications on
-#                          macOS, by default
+#   FLOCKDECK_INSTALL_DIR  where the programs go; ~/.local/bin by default
 #   FLOCKDECK_DOWNLOAD     a mirror to fetch the release files from instead,
 #                          laid out as <mirror>/<version>/<file>. Also skips
 #                          moving to the latest, which a mirror may not carry.
@@ -133,7 +128,7 @@ sha256() {
 	elif command -v shasum >/dev/null 2>&1; then
 		shasum -a 256 "$1" | cut -d' ' -f1
 	else
-		die "checking the download needs sha256sum or shasum, and it is not installed unchecked"
+		die "checking the download needs sha256sum or shasum; install one and run this again"
 	fi
 }
 
@@ -237,9 +232,6 @@ main() {
 	# the default ~//.local/bin, which did the same.
 	if [ -n "${FLOCKDECK_INSTALL_DIR:-}" ]; then
 		dir=$(trim_slashes "$FLOCKDECK_INSTALL_DIR")
-	elif [ "$os" = darwin ]; then
-		dir="$(trim_slashes "$HOME")"
-		dir="${dir%/}/Applications"
 	else
 		dir="$(trim_slashes "$HOME")"
 		dir="${dir%/}/.local/bin"
@@ -262,17 +254,18 @@ main() {
 	# Releases are tagged v1.2.3, and a version is as often written without
 	# the v; either finds the release rather than a download that is not there.
 	case "$version" in v*) ;; *) version="v$version" ;; esac
+	case "$version" in v0.*) die "$version is the old app, which this script does not install; give v1.0.0 or later" ;; esac
 	pinned=
 	if [ "$version" = "$RELEASE" ]; then pinned=1; fi
 
 	archive="flockdeck_${version}_${os}_${arch}.tar.gz"
 	say "downloading $archive"
 	if [ -z "$pinned" ]; then
-		say "$version is not the release this script was published with ($RELEASE), so it is checked only against the checksums.txt downloaded beside it"
+		say "checking $version against its checksums.txt"
 	fi
 	if [ -n "$fallback" ]; then
-		# A release from before dl.flockdeck.ai is only on GitHub, as is
-		# everything while the site cannot be reached.
+		# GitHub has every release, for when the site cannot be reached or
+		# does not have the one asked for.
 		if ! download "$primary" 2>/dev/null; then
 			say "could not download it from $primary; downloading it from GitHub instead"
 			download "$fallback" || die "could not download $fallback/$version/$archive"
@@ -291,72 +284,31 @@ main() {
 	got=$(sha256 "$tmp/$archive")
 	[ "$got" = "$want" ] || die "$archive does not match its published checksum; nothing was installed"
 
-	# bundle: the old application's macOS Flockdeck.app. Anything else is
-	# programs, flockdeck and flockdeck-app, put in a directory like Linux's.
-	# The old application's Linux archive also carries an icon, for the
-	# desktop entry below. The IDE's does not.
-	layout=programs
-	if [ "$os" = darwin ] && tar -tzf "$tmp/$archive" | grep -q '^\(\./\)\{0,1\}Flockdeck\.app/'; then
-		layout=bundle
-	fi
-	if [ "$layout" = bundle ]; then
-		tar -xzf "$tmp/$archive" -C "$tmp" Flockdeck.app || die "could not unpack $archive"
-	else
-		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck || die "could not unpack $archive"
-		# The window is not in a release from before it, and is not missed.
-		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck-app 2>/dev/null || true
-		# Not every release has an icon; the desktop entry below does without.
-		tar -xzf "$tmp/$archive" -C "$tmp" flockdeck.png 2>/dev/null || true
-		# The old application put its macOS programs in ~/Applications, as an
-		# app. These are programs for PATH.
-		if [ "$os" = darwin ] && [ -z "${FLOCKDECK_INSTALL_DIR:-}" ]; then
-			dir="$(trim_slashes "$HOME")/.local/bin"
-		fi
-	fi
+	tar -xzf "$tmp/$archive" -C "$tmp" flockdeck || die "could not unpack $archive"
+	# The host runs without the window, in the browser.
+	tar -xzf "$tmp/$archive" -C "$tmp" flockdeck-app 2>/dev/null || true
 
 	mkdir -p "$dir" || die "could not create $dir"
 	# Explicit, not left to the caller's umask: a permissive umask would
 	# otherwise leave this group- or world-writable, and it holds a program
 	# that updates and runs itself with this user's own privileges.
 	chmod 755 "$dir" || die "could not set permissions on $dir"
-	if [ "$layout" = bundle ]; then
-		# A directory can't be renamed over another the way replace() in
-		# internal/selfupdate swaps a single file (rename(2) refuses a
-		# non-empty destination), so this is not the same "write beside and
-		# rename over it, so nothing ever runs half a program" swap the
-		# binary gets below -- there is a brief window with no
-		# $dir/Flockdeck.app at all. Staged in $dir first and only then
-		# swapped in, rather than copied straight over a running copy's own
-		# files: a copy already running keeps using its old, now-unlinked
-		# files until it quits, same as an update ever after.
-		bundle="$dir/Flockdeck.app"
-		staged="$dir/.Flockdeck.app.new"
-		rm -rf "$staged" &&
-			cp -Rp "$tmp/Flockdeck.app" "$staged" &&
-			chmod 755 "$staged/Contents/MacOS/flockdeck" &&
-			rm -rf "$bundle" &&
-			mv -f "$staged" "$bundle" ||
-			{ rm -rf "$staged"; die "could not write $bundle"; }
-		exe="$bundle/Contents/MacOS/flockdeck"
-		say "installed $version to $bundle"
-	else
-		# Written beside the destination and renamed over it: a copy that is
-		# running keeps its old file, and nothing ever runs half a binary.
-		cp "$tmp/flockdeck" "$dir/.flockdeck.new" &&
-			chmod 755 "$dir/.flockdeck.new" &&
-			mv -f "$dir/.flockdeck.new" "$dir/flockdeck" ||
-			{ rm -f "$dir/.flockdeck.new"; die "could not write $dir/flockdeck"; }
-		exe="$dir/flockdeck"
-		say "installed $version to $exe"
-		# The window is put beside the host, the same way: `flockdeck` with
-		# no command opens it from there.
-		if [ -f "$tmp/flockdeck-app" ]; then
-			cp "$tmp/flockdeck-app" "$dir/.flockdeck-app.new" &&
-				chmod 755 "$dir/.flockdeck-app.new" &&
-				mv -f "$dir/.flockdeck-app.new" "$dir/flockdeck-app" ||
-				{ rm -f "$dir/.flockdeck-app.new"; die "could not write $dir/flockdeck-app"; }
-			say "installed the window to $dir/flockdeck-app"
-		fi
+	# Written beside the destination and renamed over it: a copy that is
+	# running keeps its old file, and nothing ever runs half a binary.
+	cp "$tmp/flockdeck" "$dir/.flockdeck.new" &&
+		chmod 755 "$dir/.flockdeck.new" &&
+		mv -f "$dir/.flockdeck.new" "$dir/flockdeck" ||
+		{ rm -f "$dir/.flockdeck.new"; die "could not write $dir/flockdeck"; }
+	exe="$dir/flockdeck"
+	say "installed $version to $exe"
+	# The window is put beside the host, the same way: `flockdeck` with
+	# no command opens it from there.
+	if [ -f "$tmp/flockdeck-app" ]; then
+		cp "$tmp/flockdeck-app" "$dir/.flockdeck-app.new" &&
+			chmod 755 "$dir/.flockdeck-app.new" &&
+			mv -f "$dir/.flockdeck-app.new" "$dir/flockdeck-app" ||
+			{ rm -f "$dir/.flockdeck-app.new"; die "could not write $dir/flockdeck-app"; }
+		say "installed the window to $dir/flockdeck-app"
 	fi
 	if [ -n "${FLOCKDECK_VERSION:-}" ]; then
 		say "to stay on $version, set FLOCKDECK_UPDATE=off where Flockdeck runs; otherwise it updates itself to the latest"
@@ -366,22 +318,14 @@ main() {
 	# search the way any other installed application does, rather than only
 	# being reachable by typing its name at a shell -- the whole reason
 	# someone would otherwise think a terminal was required to run it at
-	# all. Linux is the only OS that needs one written here: macOS gets the
-	# same Dock/Spotlight/Launchpad visibility for free from Flockdeck.app
-	# itself, and Windows already gets a Start menu shortcut further down in
-	# install.ps1. Best-effort: a machine with no $HOME/.local/share (or one
+	# all. Linux is the only OS this script writes one for; Windows gets a
+	# Start menu shortcut from install.ps1. Best-effort: a machine with no $HOME/.local/share (or one
 	# this user cannot write) still has a perfectly working install at
 	# $dir/flockdeck, so nothing here is worth failing the install over.
 	if [ "$os" = linux ]; then
 		data_home=$(trim_slashes "${XDG_DATA_HOME:-$HOME/.local/share}")
-		icon="$data_home/icons/flockdeck.png"
 		entry="$data_home/applications/flockdeck.desktop"
 		if mkdir -p "$data_home/applications" 2>/dev/null; then
-			# Icon is optional in a desktop entry. One left by an earlier
-			# release is still used.
-			if [ -f "$tmp/flockdeck.png" ]; then
-				mkdir -p "$data_home/icons" 2>/dev/null && cp "$tmp/flockdeck.png" "$icon" 2>/dev/null || true
-			fi
 			# Exec's argument quoting rules are the reserved-character set
 			# shell_word already handles a superset of (it also quotes a few
 			# characters, such as ~, that Exec does not require quoted, which
@@ -393,16 +337,15 @@ main() {
 				printf 'Name=Flockdeck\n'
 				printf 'Comment=An IDE for Claude Code\n'
 				printf 'Exec=%s\n' "$(shell_word "$dir/flockdeck")"
-				if [ -f "$icon" ]; then printf 'Icon=%s\n' "$icon"; fi
 				printf 'Terminal=false\n'
 				printf 'Categories=Development;Utility;\n'
 			} >"$entry" 2>/dev/null; then
 				say "added an app-menu entry (Flockdeck)"
 			else
-				say "could not write an app-menu entry at $entry; flockdeck still runs fine from $dir/flockdeck"
+				say "could not write an app-menu entry at $entry; start Flockdeck with $dir/flockdeck"
 			fi
 		else
-			say "could not write an app-menu entry under $data_home; flockdeck still runs fine from $dir/flockdeck"
+			say "could not write an app-menu entry under $data_home; start Flockdeck with $dir/flockdeck"
 		fi
 	fi
 
@@ -421,47 +364,33 @@ main() {
 		fi
 	fi
 
-	if [ "$layout" = bundle ]; then
-		# A real .app, not a shell command: open it the way any other
-		# installed Mac application is opened, no terminal needed -- the
-		# whole point of shipping one instead of a bare binary.
-		say "open it from Spotlight, or from $dir in Finder"
-	else
-		# A copy found first on PATH -- a go install, say -- is the one that
-		# runs, so it is not the one to be told to start.
-		# What PATH names is compared without the slashes on its end, as
-		# $dir is: /opt/bin/ on it is where /opt/bin is, and the shell finds
-		# the copy there as /opt/bin//flockdeck.
-		found=$(command -v flockdeck 2>/dev/null || true)
-		shadowed=
-		if [ -n "$found" ] && [ "$(trim_slashes "${found%/*}")" != "$dir" ]; then
-			shadowed=1
-		fi
-		if on_path "$dir"; then
-			if [ -n "$shadowed" ]; then
-				# Quoted when it has to be: a directory with a space in it
-				# pasted as two words.
-				say "start it with: $(shell_word "$exe")"
-			else
-				say "start it with: flockdeck"
-			fi
-		else
-			say "$dir is not on your PATH; add this line to your shell's profile:"
-			# Escaped for the double quotes it is printed in, so a directory
-			# with a quote, a dollar or a backslash in its name still pastes
-			# as itself.
-			printf '    export PATH="%s:$PATH"\n' "$(printf '%s' "$dir" | sed 's/[\\"$`]/\\&/g')"
-		fi
+	# A copy found first on PATH -- a go install, say -- is the one that
+	# runs, so it is not the one to be told to start.
+	# What PATH names is compared without the slashes on its end, as
+	# $dir is: /opt/bin/ on it is where /opt/bin is, and the shell finds
+	# the copy there as /opt/bin//flockdeck.
+	found=$(command -v flockdeck 2>/dev/null || true)
+	shadowed=
+	if [ -n "$found" ] && [ "$(trim_slashes "${found%/*}")" != "$dir" ]; then
+		shadowed=1
+	fi
+	if on_path "$dir"; then
 		if [ -n "$shadowed" ]; then
-			say "note: the flockdeck your shell finds first is $found, not this one"
+			# Quoted when it has to be: a directory with a space in it
+			# pasted as two words.
+			say "start it with: $(shell_word "$exe")"
+		else
+			say "start it with: flockdeck"
 		fi
-		# The old application was a Flockdeck.app in ~/Applications, and this
-		# release has none to put in its place: Spotlight and the Dock still
-		# open the old one.
-		old_app="$(trim_slashes "${HOME:-}")/Applications/Flockdeck.app"
-		if [ "$os" = darwin ] && [ -n "${HOME:-}" ] && [ -d "$old_app" ]; then
-			say "note: $old_app is the old application, which Spotlight and the Dock still open; delete it once it is not running"
-		fi
+	else
+		say "$dir is not on your PATH; add this line to your shell's profile:"
+		# Escaped for the double quotes it is printed in, so a directory
+		# with a quote, a dollar or a backslash in its name still pastes
+		# as itself.
+		printf '    export PATH="%s:$PATH"\n' "$(printf '%s' "$dir" | sed 's/[\\"$`]/\\&/g')"
+	fi
+	if [ -n "$shadowed" ]; then
+		say "the flockdeck your shell finds first is $found, not this one"
 	fi
 	# Starting it again while an older copy runs joins that copy instead.
 	say "if Flockdeck is already running, quit it before starting this version"

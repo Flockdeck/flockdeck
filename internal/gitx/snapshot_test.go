@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -18,9 +19,7 @@ import (
 func radarRepo(t *testing.T, names ...string) (repo string, trees map[string]string) {
 	t.Helper()
 	repo = newRepo(t)
-	if ok, why := CheckMergeTree(); !ok {
-		t.Skip("merge-tree --write-tree is not available: " + why)
-	}
+	skipWithoutMergeTree(t)
 	var lines []string
 	for i := 1; i <= 30; i++ {
 		lines = append(lines, fmt.Sprintf("line %d", i))
@@ -54,7 +53,7 @@ func predicted(t *testing.T, repo, a, b string, aDirty, bDirty bool) (paths []st
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	ctx := context.Background()
-	base := BaseOf(ctx, repo)
+	base := headOf(ctx, repo)
 	sa, err := Snapshot(ctx, a, s, base, aDirty)
 	if err != nil {
 		t.Fatalf("snapshot of %s: %v", a, err)
@@ -151,7 +150,7 @@ func TestRenameAgainstEditIsClean(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	snap, err := Snapshot(ctx, wt["wa"], s, BaseOf(ctx, repo), false)
+	snap, err := Snapshot(ctx, wt["wa"], s, headOf(ctx, repo), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +226,7 @@ func TestSnapshotLeavesTheCheckoutAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	snap, err := Snapshot(ctx, wt["wa"], s, BaseOf(ctx, repo), true)
+	snap, err := Snapshot(ctx, wt["wa"], s, headOf(ctx, repo), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +260,7 @@ func TestSnapshotLeavesTheCheckoutAlone(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(s.Root()); !os.IsNotExist(err) {
+	if _, err := os.Stat(s.root); !os.IsNotExist(err) {
 		t.Errorf("the scratch directory is still there: %v", err)
 	}
 }
@@ -330,7 +329,7 @@ func TestSnapshotFallsBackWhenTheIndexCannotBeCopied(t *testing.T) {
 	if seeded, _ := seedIndex(ctx, wt["wa"], env, s.index(wt["wa"])); seeded {
 		t.Fatal("a half-written index was taken as readable")
 	}
-	snap, err := Snapshot(ctx, wt["wa"], s, BaseOf(ctx, repo), true)
+	snap, err := Snapshot(ctx, wt["wa"], s, headOf(ctx, repo), true)
 	if err != nil {
 		t.Fatalf("snapshot with an unreadable index: %v", err)
 	}
@@ -351,7 +350,7 @@ func TestSnapshotOfCleanAndCommittedCheckouts(t *testing.T) {
 	}
 	defer s.Close()
 	ctx := context.Background()
-	base := BaseOf(ctx, repo)
+	base := headOf(ctx, repo)
 
 	if snap, err := Snapshot(ctx, wt["wa"], s, base, false); err != nil || !snap.Empty {
 		t.Errorf("a clean checkout at the base: %+v, %v, want Empty", snap, err)
@@ -371,7 +370,7 @@ func TestSnapshotOfCleanAndCommittedCheckouts(t *testing.T) {
 // Before the first commit there is no HEAD to stand on.
 func TestSnapshotOfAnUnbornCheckoutFails(t *testing.T) {
 	t.Parallel()
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	dir := t.TempDir()
@@ -439,37 +438,9 @@ func TestSnapshotRefusesATreeOfTooManyChanges(t *testing.T) {
 	}
 	defer s.Close()
 	ctx := context.Background()
-	_, err = Snapshot(ctx, wt["wa"], s, BaseOf(ctx, repo), true)
+	_, err = Snapshot(ctx, wt["wa"], s, headOf(ctx, repo), true)
 	if !errors.Is(err, ErrTooManyFiles) {
 		t.Errorf("err = %v, want ErrTooManyFiles", err)
-	}
-}
-
-func TestMergeTreeNeedsGit238(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		out  string
-		ok   bool
-		want string
-	}{
-		{"git version 2.43.0.windows.1\n", true, ""},
-		{"git version 2.38.0\n", true, ""},
-		{"git version 2.39.5 (Apple Git-154)\n", true, ""},
-		{"git version 3.0.0\n", true, ""},
-		{"git version 2.37.9\n", false, "needs git 2.38 or newer, and this is git 2.37"},
-		{"git version 2.34.1\n", false, "needs git 2.38 or newer, and this is git 2.34"},
-		{"git version 1.9.5\n", false, "this is git 1.9"},
-		{"git version 2.38rc1\n", true, ""},
-		{"not git at all\n", false, "could not read the version"},
-		{"", false, "could not read the version"},
-	} {
-		ok, why := checkMergeTree(tc.out, nil)
-		if ok != tc.ok || !strings.Contains(why, tc.want) {
-			t.Errorf("checkMergeTree(%q) = %v, %q; want %v, containing %q", tc.out, ok, why, tc.ok, tc.want)
-		}
-	}
-	if ok, why := checkMergeTree("", errors.New("boom")); ok || !strings.Contains(why, "boom") {
-		t.Errorf("a failed version probe = %v, %q, want it off and saying why", ok, why)
 	}
 }
 
@@ -515,7 +486,7 @@ func TestSnapshotRefusesAFileOverTheSizeLimit(t *testing.T) {
 		t.Errorf("a snapshot was made: %+v", snap)
 	}
 	// Nothing was written to the scratch object store.
-	if n := countFiles(t, filepath.Join(s.Root(), "obj")); n > 1 {
+	if n := countFiles(t, filepath.Join(s.root, "obj")); n > 1 {
 		t.Errorf("%d files in the scratch object store, want only the alternates file", n)
 	}
 	// The same name with a small file in it is copied as usual.
@@ -557,5 +528,32 @@ func TestCheckSizeAddsUpTheFilesAndSkipsWhatIsNotOne(t *testing.T) {
 	}
 	if err := checkSize(dir, listed, 9, 1000); !errors.Is(err, ErrTooBig) {
 		t.Errorf("a 10 byte file against 9: %v, want ErrTooBig", err)
+	}
+}
+
+// headOf is the commit the repository's checkout is on, the base the radar
+// compares worktrees against; "" when it has none.
+func headOf(ctx context.Context, repo string) string {
+	id, _ := ReadOnly(ctx, repo, "rev-parse", "HEAD")
+	return strings.TrimSpace(id)
+}
+
+// skipWithoutMergeTree skips a test on a git older than 2.38, which has no
+// merge-tree --write-tree.
+func skipWithoutMergeTree(t testing.TB) {
+	t.Helper()
+	if !gitAvailable() {
+		t.Skip("git is not installed")
+	}
+	out, err := exec.Command("git", "version").Output()
+	if err != nil {
+		t.Skipf("git version: %v", err)
+	}
+	var major, minor int
+	if _, err := fmt.Sscanf(strings.TrimPrefix(strings.TrimSpace(string(out)), "git version "), "%d.%d", &major, &minor); err != nil {
+		t.Skipf("git version %q: %v", out, err)
+	}
+	if major < 2 || major == 2 && minor < 38 {
+		t.Skipf("merge-tree --write-tree needs git 2.38, this is %d.%d", major, minor)
 	}
 }

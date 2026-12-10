@@ -8,8 +8,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
-	"debug/pe"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -240,33 +238,6 @@ func TestStageUnpacksTheBinaryAndRecordsIt(t *testing.T) {
 	loaded, ok := Load(dir)
 	if !ok || loaded.Version != "v9.9.9" {
 		t.Errorf("Load = %+v, %v; want the staged update", loaded, ok)
-	}
-	if loaded.Chosen {
-		t.Error("Stage marked the record Chosen; only StageChosen does")
-	}
-}
-
-// StageChosen is Stage for a release picked by name -- the interface's
-// version picker -- and marks the record Chosen, both in what it returns and
-// in what a later Load reads back, so a caller deciding whether to leave it
-// alone or apply it does not have to stage it over again to find out.
-func TestStageChosenMarksTheRecord(t *testing.T) {
-	const body = "the new program"
-	name, archive := buildArchive(t, body)
-	h := sha256.Sum256(archive)
-	srv := releaseServer(t, name, archive, hex.EncodeToString(h[:]))
-
-	dir := t.TempDir()
-	p, err := StageChosen(context.Background(), fetchRelease(t, srv.URL+"/release"), dir)
-	if err != nil {
-		t.Fatalf("StageChosen: %v", err)
-	}
-	if !p.Chosen {
-		t.Error("StageChosen did not mark the record Chosen")
-	}
-	loaded, ok := Load(dir)
-	if !ok || !loaded.Chosen {
-		t.Errorf("Load = %+v, %v; want a Chosen record", loaded, ok)
 	}
 }
 
@@ -867,17 +838,23 @@ func TestApplySwapsTheBinaryAndMovesTheOldOneAside(t *testing.T) {
 	}
 }
 
-// The Windows release carries the console twin an API agent's pane runs, and
-// it is staged with the program. A release from before the twin stages the
-// program alone.
-func TestStageUnpacksTheChatTwin(t *testing.T) {
-	if chatName == "" {
-		t.Skip("only the Windows release has a console twin")
-	}
-	for _, withTwin := range []bool{true, false} {
+// withCompanion has the updater carry a Companion for the test.
+func withCompanion(t *testing.T) string {
+	t.Helper()
+	old := Companion
+	Companion = "flockdeck-app"
+	t.Cleanup(func() { Companion = old })
+	return Companion
+}
+
+// The release carries the window beside the program, and it is staged with
+// it. A release without one stages the program alone.
+func TestStageUnpacksTheCompanion(t *testing.T) {
+	companion := withCompanion(t)
+	for _, withIt := range []bool{true, false} {
 		files := map[string]string{binaryName: "the new program"}
-		if withTwin {
-			files[chatName] = "the new chat client"
+		if withIt {
+			files[companion] = "the new window"
 		}
 		name, archive := buildArchiveOf(t, files)
 		h := sha256.Sum256(archive)
@@ -886,281 +863,110 @@ func TestStageUnpacksTheChatTwin(t *testing.T) {
 		dir := t.TempDir()
 		p, err := Stage(context.Background(), fetchRelease(t, srv.URL+"/release"), dir)
 		if err != nil {
-			t.Fatalf("with the twin %v: Stage: %v", withTwin, err)
+			t.Fatalf("with the companion %v: Stage: %v", withIt, err)
 		}
-		if !withTwin {
-			if p.Chat != "" {
-				t.Errorf("a release without the twin staged one: %q", p.Chat)
+		if !withIt {
+			if p.Companion != "" {
+				t.Errorf("a release without the companion staged one: %q", p.Companion)
 			}
 			continue
 		}
-		if got, err := os.ReadFile(p.Chat); err != nil || string(got) != "the new chat client" {
-			t.Errorf("staged twin = %q, %v; want the new chat client", got, err)
+		if got, err := os.ReadFile(p.Companion); err != nil || string(got) != "the new window" {
+			t.Errorf("staged companion = %q, %v; want the new window", got, err)
 		}
-		if loaded, ok := Load(dir); !ok || loaded.Chat != p.Chat {
-			t.Errorf("Load = %+v, %v; want the staged twin recorded", loaded, ok)
-		}
-	}
-}
-
-// The twin goes in with the program, whether the installation had one yet or
-// not, and what it replaced is swept like the program's.
-func TestApplyPutsTheChatTwinInPlaceToo(t *testing.T) {
-	if chatName == "" {
-		t.Skip("only the Windows release has a console twin")
-	}
-	write := func(path, body string) {
-		t.Helper()
-		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, hadTwin := range []bool{true, false} {
-		dir, install := t.TempDir(), t.TempDir()
-		exe, twin := filepath.Join(install, binaryName), filepath.Join(install, chatName)
-		write(exe, "the old program")
-		if hadTwin {
-			write(twin, "the old chat client")
-		}
-		staging := filepath.Join(dir, "staging")
-		if err := os.MkdirAll(staging, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		write(filepath.Join(staging, binaryName), "the new program")
-		write(filepath.Join(staging, chatName), "the new chat client")
-		if err := save(dir, &Pending{Version: "v9.9.9", Binary: filepath.Join(staging, binaryName), Chat: filepath.Join(staging, chatName)}); err != nil {
-			t.Fatal(err)
-		}
-
-		if err := Apply(dir, exe); err != nil {
-			t.Fatalf("had a twin %v: Apply: %v", hadTwin, err)
-		}
-		if got, _ := os.ReadFile(exe); string(got) != "the new program" {
-			t.Errorf("had a twin %v: program = %q", hadTwin, got)
-		}
-		if got, _ := os.ReadFile(twin); string(got) != "the new chat client" {
-			t.Errorf("had a twin %v: twin = %q, want the new chat client", hadTwin, got)
-		}
-		_, err := os.Stat(twin + ".old")
-		if hadTwin != (err == nil) {
-			t.Errorf("had a twin %v: the replaced twin moved aside = %v", hadTwin, err == nil)
-		}
-		Sweep(exe)
-		if _, err := os.Stat(twin + ".old"); !os.IsNotExist(err) {
-			t.Errorf("had a twin %v: Sweep left the replaced twin behind", hadTwin)
+		if loaded, ok := Load(dir); !ok || loaded.Companion != p.Companion {
+			t.Errorf("Load = %+v, %v; want the staged companion recorded", loaded, ok)
 		}
 	}
 }
 
-// The first update to a release with the twin is put in place by the release
-// before, whose updater knows only the program, and a program replaced by
-// hand leaves an old twin behind. At start the program makes the twin that
-// belongs beside it from itself — the same bytes with the PE Subsystem field
-// set to console — when it is missing or stale, and leaves one that is right,
-// or that a pane has open, alone.
-func TestEnsureChatTwinMakesTheTwinFromTheProgram(t *testing.T) {
-	if chatName == "" {
-		t.Skip("only the Windows release has a console twin")
-	}
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	console, err := os.ReadFile(self)
-	if err != nil {
-		t.Fatal(err)
-	}
-	off, ok := subsystemOffset(console)
-	if !ok || binary.LittleEndian.Uint16(console[off:]) != pe.IMAGE_SUBSYSTEM_WINDOWS_CUI {
-		t.Fatal("the test binary is not a console PE file to start from")
-	}
-	gui := bytes.Clone(console)
-	binary.LittleEndian.PutUint16(gui[off:], pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
-
-	install := t.TempDir()
-	exe, twin := filepath.Join(install, binaryName), filepath.Join(install, chatName)
-	if err := os.WriteFile(exe, gui, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := EnsureChatTwin(exe); err != nil {
-		t.Fatalf("EnsureChatTwin: %v", err)
-	}
-	got, err := os.ReadFile(twin)
-	if err != nil || !bytes.Equal(got, console) {
-		t.Fatalf("the twin is not the program with only its subsystem set to console (%v)", err)
-	}
-	if out, err := exec.Command(twin, "-test.run=^$").CombinedOutput(); err != nil {
-		t.Errorf("the twin made does not run: %v\n%s", err, out)
-	}
-
-	// One that is right is not written again.
-	past := time.Now().Add(-time.Hour).Truncate(time.Second)
-	if err := os.Chtimes(twin, past, past); err != nil {
-		t.Fatal(err)
-	}
-	if err := EnsureChatTwin(exe); err != nil {
-		t.Fatal(err)
-	}
-	if fi, err := os.Stat(twin); err != nil || !fi.ModTime().Equal(past) {
-		t.Errorf("a twin that was right was written again (modified %v)", fi.ModTime())
-	}
-
-	// A stale one, of another build, is replaced, but not while a pane has it
-	// open: that is left without an error for the next start.
-	if err := os.WriteFile(twin, []byte("an old chat client"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	held, err := os.Open(twin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := EnsureChatTwin(exe); err != nil {
-		t.Errorf("with the twin held: %v", err)
-	}
-	if got, _ := os.ReadFile(twin); string(got) != "an old chat client" {
-		t.Errorf("a twin held open was written over")
-	}
-	held.Close()
-	if err := EnsureChatTwin(exe); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := os.ReadFile(twin); !bytes.Equal(got, console) {
-		t.Error("a stale twin was not replaced")
-	}
-	if left, _ := filepath.Glob(filepath.Join(install, chatName+".*.tmp")); len(left) > 0 {
-		t.Errorf("left beside the twin: %v", left)
-	}
-
-	// The twin makes none from itself.
-	if err := os.WriteFile(twin, []byte("the released twin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := EnsureChatTwin(twin); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := os.ReadFile(twin); string(got) != "the released twin" {
-		t.Error("the twin rewrote itself")
-	}
-
-	// Nothing but a regular file is written: not through a link, and not over
-	// a directory of that name.
-	odd := t.TempDir()
-	if err := os.WriteFile(filepath.Join(odd, binaryName), gui, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(filepath.Join(odd, chatName), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := EnsureChatTwin(filepath.Join(odd, binaryName)); err != nil {
-		t.Fatal(err)
-	}
-	if fi, err := os.Lstat(filepath.Join(odd, chatName)); err != nil || !fi.IsDir() {
-		t.Error("a directory where the twin goes was written over")
-	}
-
-	// A console build runs in a pane as it is.
-	other := t.TempDir()
-	if err := os.WriteFile(filepath.Join(other, binaryName), console, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := EnsureChatTwin(filepath.Join(other, binaryName)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(other, chatName)); !os.IsNotExist(err) {
-		t.Error("a console build was given a twin")
-	}
-}
-
-// `flockdeck-chat update`, run from the twin, has to put each file in its own
-// place: the program's over the program, the twin's over the twin. Taking the
-// twin for the program left a GUI program where the panes need the console
-// one, and the program as it was.
-func TestApplyFromTheTwinPutsEachInItsPlace(t *testing.T) {
-	if chatName == "" {
-		t.Skip("only the Windows release has a console twin")
-	}
-	write := func(path, body string) {
-		t.Helper()
-		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	dir, install := t.TempDir(), t.TempDir()
-	exe, twin := filepath.Join(install, binaryName), filepath.Join(install, chatName)
-	write(exe, "the old program")
-	write(twin, "the old chat client")
+// stageWithCompanion stages the new program and window under dir, as Stage
+// leaves them.
+func stageWithCompanion(t *testing.T, dir, companion string) {
+	t.Helper()
 	staging := filepath.Join(dir, "staging")
 	if err := os.MkdirAll(staging, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(filepath.Join(staging, binaryName), "the new program")
-	write(filepath.Join(staging, chatName), "the new chat client")
-	if err := save(dir, &Pending{Version: "v9.9.9", Binary: filepath.Join(staging, binaryName), Chat: filepath.Join(staging, chatName)}); err != nil {
+	for name, body := range map[string]string{binaryName: "the new program", companion: "the new window"} {
+		if err := os.WriteFile(filepath.Join(staging, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &Pending{Version: "v9.9.9", Binary: filepath.Join(staging, binaryName), Companion: filepath.Join(staging, companion)}
+	if err := save(dir, p); err != nil {
 		t.Fatal(err)
-	}
-
-	if err := Apply(dir, twin); err != nil {
-		t.Fatalf("Apply from the twin: %v", err)
-	}
-	if got, _ := os.ReadFile(exe); string(got) != "the new program" {
-		t.Errorf("program = %q, want the new program", got)
-	}
-	if got, _ := os.ReadFile(twin); string(got) != "the new chat client" {
-		t.Errorf("twin = %q, want the new chat client", got)
 	}
 }
 
-// The program and its twin go in together or not at all: a program that
-// cannot be put in place takes the twin that went in before it back out, and
+// The window goes in with the program where it is installed, and what it
+// replaced is swept like the program's. Where it is not installed, it is not
+// put there.
+func TestApplyPutsTheCompanionInPlaceToo(t *testing.T) {
+	companion := withCompanion(t)
+	for _, hadIt := range []bool{true, false} {
+		dir, install := t.TempDir(), t.TempDir()
+		exe, window := filepath.Join(install, binaryName), filepath.Join(install, companion)
+		if err := os.WriteFile(exe, []byte("the old program"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if hadIt {
+			if err := os.WriteFile(window, []byte("the old window"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stageWithCompanion(t, dir, companion)
+
+		if err := Apply(dir, exe); err != nil {
+			t.Fatalf("had the window %v: Apply: %v", hadIt, err)
+		}
+		if got, _ := os.ReadFile(exe); string(got) != "the new program" {
+			t.Errorf("had the window %v: program = %q", hadIt, got)
+		}
+		got, err := os.ReadFile(window)
+		switch {
+		case hadIt && string(got) != "the new window":
+			t.Errorf("window = %q, %v; want the new one", got, err)
+		case !hadIt && err == nil:
+			t.Errorf("a window the installation never had was put in: %q", got)
+		}
+		Sweep(exe)
+		if _, err := os.Stat(window + ".old"); !os.IsNotExist(err) {
+			t.Errorf("had the window %v: Sweep left the replaced window behind", hadIt)
+		}
+	}
+}
+
+// The program and the window go in together or not at all: a program that
+// cannot be put in place takes the window that went in before it back out, and
 // the update stays staged for the next attempt.
 func TestApplyNeverLeavesAHalfUpdatedPair(t *testing.T) {
-	if chatName == "" {
-		t.Skip("only the Windows release has a console twin")
-	}
-	write := func(path, body string) {
-		t.Helper()
+	companion := withCompanion(t)
+	dir, install := t.TempDir(), t.TempDir()
+	exe, window := filepath.Join(install, binaryName), filepath.Join(install, companion)
+	for path, body := range map[string]string{exe: "the old program", window: "the old window"} {
 		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, hadTwin := range []bool{true, false} {
-		dir, install := t.TempDir(), t.TempDir()
-		exe, twin := filepath.Join(install, binaryName), filepath.Join(install, chatName)
-		write(exe, "the old program")
-		if hadTwin {
-			write(twin, "the old chat client")
-		}
-		staging := filepath.Join(dir, "staging")
-		if err := os.MkdirAll(staging, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		write(filepath.Join(staging, binaryName), "the new program")
-		write(filepath.Join(staging, chatName), "the new chat client")
-		if err := save(dir, &Pending{Version: "v9.9.9", Binary: filepath.Join(staging, binaryName), Chat: filepath.Join(staging, chatName)}); err != nil {
-			t.Fatal(err)
-		}
-		// Where the program's copy would land is taken, so only the program
-		// fails to go in.
-		if err := os.Mkdir(exe+".new", 0o755); err != nil {
-			t.Fatal(err)
-		}
+	stageWithCompanion(t, dir, companion)
+	// Where the program's copy would land is taken, so only the program
+	// fails to go in.
+	if err := os.Mkdir(exe+".new", 0o755); err != nil {
+		t.Fatal(err)
+	}
 
-		if err := Apply(dir, exe); err == nil {
-			t.Fatalf("had a twin %v: Apply succeeded with the program unable to go in", hadTwin)
-		}
-		if got, _ := os.ReadFile(exe); string(got) != "the old program" {
-			t.Errorf("had a twin %v: program = %q, want the old one", hadTwin, got)
-		}
-		got, err := os.ReadFile(twin)
-		switch {
-		case hadTwin && string(got) != "the old chat client":
-			t.Errorf("twin = %q, %v; want the old one put back", got, err)
-		case !hadTwin && err == nil:
-			t.Errorf("a twin the installation never had was left in place: %q", got)
-		}
-		if _, ok := Load(dir); !ok {
-			t.Errorf("had a twin %v: the update is no longer staged for the next attempt", hadTwin)
-		}
+	if err := Apply(dir, exe); err == nil {
+		t.Fatal("Apply succeeded with the program unable to go in")
+	}
+	if got, _ := os.ReadFile(exe); string(got) != "the old program" {
+		t.Errorf("program = %q, want the old one", got)
+	}
+	if got, err := os.ReadFile(window); string(got) != "the old window" {
+		t.Errorf("window = %q, %v; want the old one put back", got, err)
+	}
+	if _, ok := Load(dir); !ok {
+		t.Error("the update is no longer staged for the next attempt")
 	}
 }
 
@@ -1232,45 +1038,6 @@ func TestApplyWaitsOutAMomentsHoldOnTheNewProgram(t *testing.T) {
 	}
 }
 
-// The twin EnsureChatTwin writes is renamed into place just as the program
-// is, and a scanner holding it at that moment left the installation without a
-// twin until the next start: an API agent's pane blank meanwhile.
-func TestEnsureChatTwinWaitsOutAMomentsHoldOnTheTwinItWrote(t *testing.T) {
-	if chatName == "" {
-		t.Skip("only the Windows release has a console twin")
-	}
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	console, err := os.ReadFile(self)
-	if err != nil {
-		t.Fatal(err)
-	}
-	off, ok := subsystemOffset(console)
-	if !ok || binary.LittleEndian.Uint16(console[off:]) != pe.IMAGE_SUBSYSTEM_WINDOWS_CUI {
-		t.Fatal("the test binary is not a console PE file to start from")
-	}
-	gui := bytes.Clone(console)
-	binary.LittleEndian.PutUint16(gui[off:], pe.IMAGE_SUBSYSTEM_WINDOWS_GUI)
-	install := t.TempDir()
-	exe, twin := filepath.Join(install, binaryName), filepath.Join(install, chatName)
-	if err := os.WriteFile(exe, gui, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	took := holdWhileRenamed(t, func(src string) bool { return strings.HasSuffix(src, ".tmp") })
-	if err := EnsureChatTwin(exe); err != nil {
-		t.Fatalf("EnsureChatTwin: %v", err)
-	}
-	if !took.Load() {
-		t.Fatal("the twin written was never renamed into place")
-	}
-	if got, err := os.ReadFile(twin); err != nil || !bytes.Equal(got, console) {
-		t.Errorf("a twin held for a moment as it was written was not put in place (%v)", err)
-	}
-}
-
 func TestApplyLeavesTheProgramInPlaceWhenNothingIsStaged(t *testing.T) {
 	install := t.TempDir()
 	exe := filepath.Join(install, binaryName)
@@ -1317,29 +1084,6 @@ func TestGetExplainsARateLimit(t *testing.T) {
 	}
 }
 
-// What `flockdeck update` says it is about to download is this platform's
-// archive, not whichever asset came first.
-func TestDownloadSizeIsThisPlatformsArchive(t *testing.T) {
-	// The archive is a .zip on Windows and a .tar.gz everywhere else, which is
-	// what cmd/release writes and what assetFor matches; this used to name a
-	// .zip on every OS, which only passed where that happened to be right.
-	ext := ".tar.gz"
-	if runtime.GOOS == "windows" {
-		ext = ".zip"
-	}
-	rel := &Release{Assets: []Asset{
-		{Name: "flockdeck_v9.9.9_plan9_mips.tar.gz", Size: 1},
-		{Name: "flockdeck_v9.9.9_" + runtime.GOOS + "_" + runtime.GOARCH + ext, Size: 7 << 20},
-		{Name: "checksums.txt", Size: 2},
-	}}
-	if got := rel.DownloadSize(); got != 7<<20 {
-		t.Errorf("DownloadSize = %d, want this platform's archive", got)
-	}
-	if got := (&Release{}).DownloadSize(); got != 0 {
-		t.Errorf("DownloadSize of a release with nothing for this platform = %d, want 0", got)
-	}
-}
-
 func TestNewerIgnoresAnUntaggedLocalBuild(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(Release{Version: "v9.9.9"})
@@ -1367,12 +1111,13 @@ func TestConcurrentStagesLeaveARecordThatMatchesTheBinary(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		relA := fetchRelease(t, srvA.URL+"/release")
 		relB := fetchRelease(t, srvB.URL+"/release")
+		relA.Notes, relB.Notes = "A", "B"
 		var wg sync.WaitGroup
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			if _, err := StageChosen(context.Background(), relA, dir); err != nil {
-				t.Errorf("StageChosen: %v", err)
+			if _, err := Stage(context.Background(), relA, dir); err != nil {
+				t.Errorf("Stage: %v", err)
 			}
 		}()
 		go func() {
@@ -1391,10 +1136,10 @@ func TestConcurrentStagesLeaveARecordThatMatchesTheBinary(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// A was staged as chosen and B was not, so the record's flag says
-		// whose binary it must be beside.
-		if p.Chosen != (string(got) == "program A") {
-			t.Fatalf("record has Chosen = %v but the staged binary is %q", p.Chosen, got)
+		// The notes say whose record it is, and so whose binary it must be
+		// beside.
+		if (p.Notes == "A") != (string(got) == "program A") {
+			t.Fatalf("record has notes %q but the staged binary is %q", p.Notes, got)
 		}
 	}
 }

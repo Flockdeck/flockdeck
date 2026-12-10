@@ -4,7 +4,7 @@ A tag `v1.0.0` or later runs `.github/workflows/release.yml`. It publishes the
 packages for each platform, `checksums.txt` and its signature, the signed
 `manifest.json`, and the remote browser client (`flockdeck_<tag>_web.tar.gz`)
 with its hashes (`flockdeck_<tag>_web_hashes.txt`), to GitHub and to
-dl.flockdeck.ai. Installed copies of the old app (v0.9.x) update to it.
+dl.flockdeck.ai.
 
 Before pushing a plain tag, commit `docs/releases/<tag>.md`. It becomes the
 GitHub release's text and the notes in the update prompt, and the workflow
@@ -16,10 +16,10 @@ refuses the tag without it.
 generated with, checked against that release's checksums written into them,
 and then move to the latest with `flockdeck update`. The workflow does not
 regenerate the site. After a plain release, generate it with
-`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt` (and
-`-ide-release`, `-ide-checksums` for the downloads section), using the
-release's `checksums.txt` with its `checksums.txt.sig` beside it, and deploy
-the site's image. Until then a fresh install gets the earlier release and
+`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt`,
+using the release's `checksums.txt` with its `checksums.txt.sig` beside it,
+and deploy the site's image. The same release fills in the install scripts
+and the download section. Until then a fresh install gets the earlier release and
 updates itself, and the download section lists the earlier files.
 
 ## Candidates and withdrawing
@@ -34,9 +34,6 @@ To withdraw a release, delete it or make it a draft on GitHub, and put
 script never moves them to an older version. A copy that has staged the
 release and not applied it discards it. A copy that has applied it needs a
 newer release.
-
-Tags `ide-v*` still run `.github/workflows/ide-release.yml`, which publishes a
-GitHub pre-release only. Releases before v1.0.0 were made that way.
 
 ## Signing keys
 
@@ -90,4 +87,27 @@ The live relay needs a verified email address to create an account, so the first
 `flockdeck remote enable` needs an address you can read.
 
 For another relay, build the client with its address and see
-[headless.md](headless.md#your-own-relay).
+[your own relay](https://docs.flockdeck.ai/ide/headless.html#your-own-relay).
+
+## Not tested yet
+
+These have not been run as a user would run them. Check them before saying
+they work.
+
+- Pairing a real device, including a phone, through the live relay and
+  `app.flockdeck.ai`. The parts are tested separately.
+- Registering a first machine against `remote.flockdeck.ai`. The flow has run
+  against a relay on one computer with a fake mailer.
+- The macOS and Linux builds, the Windows installer, the desktop window and
+  updates. Windows binaries and the installer carry no Authenticode signature,
+  so SmartScreen warns.
+- `install.sh` and the systemd unit on a real Linux machine. The script passes
+  shellcheck and has run with `--no-service` and without systemd in a Debian
+  container.
+- Signing in to Claude on a machine with no browser.
+- Building and running the container image and the Helm chart.
+- Whether two machines or operating systems build the same browser client. Two
+  builds on one Windows machine matched.
+- Language servers on Linux and macOS, on large projects and through a relay.
+  gopls, and typescript-language-server 6.1.0 with TypeScript 5.9.3, were tried
+  on small projects on Windows with Node 24.

@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -35,12 +35,15 @@ export class FakeHost {
   settings: Settings = defaults;
   remote: RemoteState = {
     enabled: true, connected: true, relay: "https://remote.flockdeck.ai", clientOrigin: "https://app.flockdeck.ai", local: true,
-    account: { email: "j***@example.com", plan: "Pro", subscribed: true, desktops: 1, devices: 2, signIn: "Example sign-in", emailPairing: "off" },
+    account: { email: "j***@example.com", plan: "Pro", subscribed: true, desktops: 2 },
   };
+  desktops: Desktop[] = [
+    { id: "me", name: "build-01", online: true, self: true },
+    { id: "lab", name: "lab-02", online: false, self: false, lastSeen: "2026-12-01T09:00:00Z" },
+  ];
   log: string[] = [];
   role: Role = "owner";
   machine = "build-01";
-  features: string[] = [];
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
@@ -64,6 +67,15 @@ export class FakeHost {
   #shells = new Map<string, string>(); // shell id -> project id
   changes = new Map<string, Change[]>();
   diffs = new Map<string, string>();
+  /** The log, newest first, read logPage commits at a time. */
+  commits: CommitInfo[] = [];
+  logPage = 100;
+  /** The files of each commit, by id. */
+  commitFiles = new Map<string, CommitFile[]>();
+  /** What vcs.blame answers, by path. */
+  blames = new Map<string, BlameResult>();
+  /** Draft review comments, with the checkout as the client named it. */
+  comments: (ReviewComment & { checkout: string })[] = [];
   branches = ["main"];
   branch = "main";
   head = "1111111";
@@ -109,6 +121,19 @@ export class FakeHost {
     };
     this.sessions.push(s);
     return s;
+  }
+
+  /** Kept versions of files, by project, oldest first. */
+  history = new Map<string, { entry: HistoryEntry; text: string }[]>();
+  #nextVersion = 1;
+
+  /** Keeps a version of a file, as the host does when it changes. */
+  keep(projectId: string, path: string, text: string, by: HistoryAuthor = { kind: "" }, at = new Date(), restored = false): HistoryEntry {
+    const entry: HistoryEntry = { id: String(this.#nextVersion++), path, at: at.toISOString(), by, size: utf8(text).length, ...(restored && { restored }) };
+    const list = this.history.get(projectId) ?? [];
+    list.push({ entry, text });
+    this.history.set(projectId, list);
+    return entry;
   }
 
   /** Changes a file as something outside the client would. */
@@ -309,7 +334,7 @@ export class FakeHost {
     switch (method) {
       case "hello":
         link.greeted = true;
-        return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine, features: this.features };
+        return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
       case "projects.open": {
@@ -365,6 +390,40 @@ export class FakeHost {
             this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
           }),
         };
+      // Plain text only, matched as typed; the host's own tests cover the rest.
+      case "files.replacePreview":
+        return {
+          files: [...this.#project(p.projectId)]
+            .filter(([path, f]) => !path.endsWith("/") && f.text.includes(p.query))
+            .map(([path, f]) => ({
+              path,
+              version: String(f.version),
+              matches: f.text.split("\n").flatMap((line, n) =>
+                line.split(p.query).slice(1).map((_, i, rest) => {
+                  const before = line.split(p.query).slice(0, i + 1).join(p.query);
+                  return { line: n + 1, col: before.length + 1, before, text: p.query, after: rest.slice(i).join(p.query), with: p.replacement };
+                }),
+              ),
+            })),
+          truncated: false,
+        };
+      case "files.replace": {
+        const files = this.#project(p.projectId);
+        const replaced: { path: string; count: number }[] = [];
+        const refused: { path: string; reason: string }[] = [];
+        for (const pick of p.files as { path: string; version: string; matches: number[] }[]) {
+          const f = files.get(pick.path);
+          if (!f || String(f.version) !== pick.version) {
+            refused.push({ path: pick.path, reason: "it changed since the preview" });
+            continue;
+          }
+          let i = 0;
+          const next = f.text.split(p.query).reduce((out, part, j) => (j === 0 ? part : out + (pick.matches.includes(i++) ? p.replacement : p.query) + part), "");
+          this.touch(p.projectId, pick.path, next);
+          replaced.push({ path: pick.path, count: pick.matches.length });
+        }
+        return { replaced, refused };
+      }
       case "files.names":
         return { paths: [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/")).sort(), truncated: false };
       case "files.watch":
@@ -374,7 +433,7 @@ export class FakeHost {
         return { servers: [], files: [] };
       case "lsp.sync": {
         this.synced.set(p.path, p.text);
-        const language = p.path.endsWith(".go") ? "go" : "typescript";
+        const language = p.path.endsWith(".go") ? "go" : p.path.endsWith(".py") ? "python" : "typescript";
         const server = { projectId: p.projectId, checkout: p.checkout, language, state: this.lspState, server: "fake" };
         const diagnostics = p.text.split("\n").flatMap((line: string, i: number) =>
           line.includes("oops")
@@ -414,6 +473,17 @@ export class FakeHost {
         const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
         return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };
       }
+      case "lsp.format": {
+        // Takes the spaces off the ends of lines.
+        const lines = (this.synced.get(p.path) ?? "").split("\n");
+        const edits = lines.flatMap((line: string, i: number) => {
+          const kept = line.trimEnd().length;
+          return kept < line.length ? [{ range: { start: { line: i, character: kept }, end: { line: i, character: line.length } }, newText: "" }] : [];
+        });
+        return { edits };
+      }
+      case "lsp.folds":
+        return { folds: [] };
       case "lsp.symbols":
         return { symbols: [], truncated: false };
       case "lsp.restart":
@@ -496,8 +566,18 @@ export class FakeHost {
         return {};
       case "remote.billingLink":
         return { ...(p.open ? {} : { url: "https://billing.example/start?t=fake" }), opened: p.open, expiresAt: new Date(Date.now() + 600_000).toISOString() };
-      case "remote.emailPairing":
-        return (this.remote = { ...this.remote, account: { ...this.remote.account!, emailPairing: p.mode } });
+      case "remote.desktops":
+        return { desktops: this.desktops };
+      case "remote.removeDesktop": {
+        const d = this.desktops.find((x) => x.id === p.id);
+        if (!d) throw new HostError("not_found", "That desktop is not on the account any more.");
+        this.desktops = this.desktops.filter((x) => x !== d);
+        if (d.self) this.remote = { ...this.remote, enabled: false, connected: false, account: undefined };
+        else this.remote = { ...this.remote, account: { ...this.remote.account!, desktops: this.desktops.length } };
+        return { left: d.self };
+      }
+      case "remote.joinCode":
+        return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
       case "host.updateStatus":
       case "host.checkUpdate":
       case "host.restart":
@@ -507,6 +587,29 @@ export class FakeHost {
         return { version: "fake", os: "linux", arch: "amd64" };
       case "host.logs":
         return { lines: this.log };
+      case "history.list":
+        return { entries: (this.history.get(p.projectId) ?? []).filter((v) => v.entry.path === p.path).map((v) => v.entry).reverse() };
+      case "history.folder": {
+        const files = new Map<string, HistoryFile>();
+        for (const v of [...(this.history.get(p.projectId) ?? [])].reverse()) {
+          if (p.path && !v.entry.path.startsWith(p.path + "/")) continue;
+          const f = files.get(v.entry.path) ?? { latest: v.entry, count: 0, exists: this.#project(p.projectId).has(v.entry.path) };
+          f.count++;
+          files.set(v.entry.path, f);
+        }
+        return { files: [...files.values()] };
+      }
+      case "history.read":
+      case "history.restore": {
+        const v = this.history.get(p.projectId)?.find((x) => x.entry.id === p.id && x.entry.path === p.path);
+        if (!v) throw new HostError("not_found", "that version is no longer kept");
+        if (method === "history.read") return { stream: this.#download(link, v.text, after), version: v.entry.id, size: v.entry.size };
+        const now = this.#project(p.projectId).get(p.path);
+        if (now) this.keep(p.projectId, p.path, now.text);
+        this.keep(p.projectId, p.path, v.text, { kind: "you" }, new Date(), true);
+        after.push(() => this.touch(p.projectId, p.path, v.text));
+        return {};
+      }
       case "settings.get":
         return this.settings;
       case "settings.set": {
@@ -620,7 +723,22 @@ export class FakeHost {
       case "vcs.status":
         return status();
       case "vcs.diff":
-        return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false };
+        return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false, version: "v1" };
+      case "vcs.log": {
+        const at = Number(p.cursor ?? 0);
+        const list = this.commits.filter((c) => !p.path || this.commitFiles.get(c.id)?.some((f) => f.path === p.path));
+        const next = at + this.logPage < list.length ? String(at + this.logPage) : undefined;
+        return { commits: list.slice(at, at + this.logPage), next };
+      }
+      case "vcs.show": {
+        const c = this.commits.find((x) => x.id.startsWith(p.commit));
+        if (!c) throw new HostError("not_found", "no commit called " + p.commit);
+        return { ...c, body: c.subject, files: this.commitFiles.get(c.id) ?? [] };
+      }
+      case "vcs.hunk":
+        return {};
+      case "vcs.blame":
+        return this.blames.get(p.path) ?? { commits: [], ranges: [] };
       case "vcs.stage":
         return {};
       case "vcs.unstage":
@@ -651,6 +769,24 @@ export class FakeHost {
         return { output: "" };
       case "vcs.mergePreview":
         return this.merge;
+      case "review.comments":
+      case "review.addComment":
+      case "review.editComment":
+      case "review.deleteComments": {
+        const checkout = p.checkout ?? "";
+        if (method === "review.addComment") {
+          const { projectId: _, checkout: __, ...c } = p;
+          this.comments.push({ ...c, id: "rc" + this.#nextId++, checkout });
+        } else if (method === "review.editComment") {
+          const c = this.comments.find((x) => x.id === p.id && x.checkout === checkout);
+          if (!c) throw new HostError("not_found", "that comment was sent or deleted");
+          c.body = p.body;
+        } else if (method === "review.deleteComments") {
+          this.comments = this.comments.filter((x) => x.checkout !== checkout || !p.ids.includes(x.id));
+        }
+        if (method !== "review.comments") after.push(() => this.emit("review.changed", { projectId: p.projectId, checkout }));
+        return { comments: this.comments.filter((x) => x.checkout === checkout).map(({ checkout: _, ...c }) => c) };
+      }
       case "vcs.merge":
         if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);

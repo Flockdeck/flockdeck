@@ -137,10 +137,10 @@ func published(t *testing.T, body string) *release {
 	r := &release{dl: newPlace(t), gh: newPlace(t), key: key}
 	r.name, r.archive = buildArchive(t, body)
 
-	oldKey, oldStandby, oldSite, oldAPI, oldGH := trustedKey, trustedStandbyKey, siteURL, githubAPIURL, githubURL
-	trustedKey, siteURL, githubAPIURL, githubURL = pub, r.dl.srv.URL, r.gh.srv.URL, r.gh.srv.URL
+	oldKey, oldStandby, oldSite, oldGH := trustedKey, trustedStandbyKey, siteURL, githubURL
+	trustedKey, siteURL, githubURL = pub, r.dl.srv.URL, r.gh.srv.URL
 	t.Cleanup(func() {
-		trustedKey, trustedStandbyKey, siteURL, githubAPIURL, githubURL = oldKey, oldStandby, oldSite, oldAPI, oldGH
+		trustedKey, trustedStandbyKey, siteURL, githubURL = oldKey, oldStandby, oldSite, oldGH
 	})
 
 	sums := []byte(fmt.Sprintf("%s  %s\n", sha(r.archive), r.name))
@@ -162,8 +162,8 @@ func published(t *testing.T, body string) *release {
 	return r
 }
 
-// onGitHub has GitHub's API give tag as the latest release, holding the named
-// files of v9.9.9 as GitHub serves them.
+// onGitHub has GitHub's API describe tag as its latest release, holding the
+// named files of v9.9.9 as GitHub serves them.
 func (r *release) onGitHub(tag string, names ...string) {
 	assets := []map[string]any{}
 	for _, n := range names {
@@ -176,6 +176,17 @@ func (r *release) onGitHub(tag string, names ...string) {
 		panic(err) // strings and slices of them always marshal
 	}
 	r.gh.set("/repos/"+Repo+"/releases/latest", api)
+}
+
+// fromGitHub is the release GitHub's API describes, read as the IDE's
+// updater reads its list of releases when the site cannot be used.
+func (r *release) fromGitHub(t *testing.T) *Release {
+	t.Helper()
+	var rel Release
+	if err := json.Unmarshal(r.gh.get("/repos/"+Repo+"/releases/latest"), &rel); err != nil {
+		t.Fatal(err)
+	}
+	return &rel
 }
 
 // sign puts the manifest as it stands on the site, with its signature, where
@@ -203,51 +214,27 @@ func (r *release) point(version string) {
 	r.dl.set("/latest.json", append(data, '\n'))
 }
 
-// addVersion publishes another version, distinct from v9.9.9, holding the
-// same archive body already built for r so a test does not need to build a
-// second one. onSite puts it on the download site the way `published` put
-// v9.9.9 there, except latest.json is left alone -- it is meant to be named
-// directly, not found through it. onGH puts it on GitHub by tag, the way
-// Fetch's GitHub fallback reads one.
-func (r *release) addVersion(t *testing.T, version string, onSite, onGH bool) {
+// addVersion publishes another version on the site, distinct from v9.9.9,
+// holding the same archive already built for r, with latest.json left alone:
+// it is meant to be named directly, not found through it.
+func (r *release) addVersion(t *testing.T, version string) {
 	t.Helper()
 	sums := []byte(fmt.Sprintf("%s  %s\n", sha(r.archive), r.name))
 	sumsSig := Sign(r.key, sums)
-	notesURL := "https://github.com/" + Repo + "/releases/tag/" + version
-
-	if onSite {
-		m := Manifest{Version: version, Date: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), NotesURL: notesURL, Notes: "notes for " + version}
-		for name, data := range map[string][]byte{r.name: r.archive, sumsName: sums, sumsName + sigExt: sumsSig} {
-			r.dl.set("/"+version+"/"+name, data)
-			m.Files = append(m.Files, ManifestFile{
-				Name: name, URL: r.dl.srv.URL + "/" + version + "/" + name, SHA256: sha(data), Size: int64(len(data)),
-			})
-		}
-		data, err := json.MarshalIndent(m, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.dl.set("/"+version+"/manifest.json", data)
-		r.dl.set("/"+version+"/manifest.json.sig", Sign(r.key, data))
-	}
-
-	if onGH {
-		dl := "/" + Repo + "/releases/download/" + version + "/"
-		for name, data := range map[string][]byte{r.name: r.archive, sumsName: sums, sumsName + sigExt: sumsSig} {
-			r.gh.set(dl+name, data)
-		}
-		var assets []map[string]any
-		for _, n := range []string{r.name, sumsName, sumsName + sigExt} {
-			assets = append(assets, map[string]any{"name": n, "browser_download_url": r.gh.srv.URL + dl + n})
-		}
-		api, err := json.Marshal(map[string]any{
-			"tag_name": version, "body": "notes for " + version + " on GitHub", "html_url": notesURL, "assets": assets,
+	m := Manifest{Version: version, Date: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotesURL: "https://github.com/" + Repo + "/releases/tag/" + version, Notes: "notes for " + version}
+	for name, data := range map[string][]byte{r.name: r.archive, sumsName: sums, sumsName + sigExt: sumsSig} {
+		r.dl.set("/"+version+"/"+name, data)
+		m.Files = append(m.Files, ManifestFile{
+			Name: name, URL: r.dl.srv.URL + "/" + version + "/" + name, SHA256: sha(data), Size: int64(len(data)),
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.gh.set("/repos/"+Repo+"/releases/tags/"+version, api)
 	}
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.dl.set("/"+version+"/manifest.json", data)
+	r.dl.set("/"+version+"/manifest.json.sig", Sign(r.key, data))
 }
 
 func sha(b []byte) string {
@@ -287,19 +274,16 @@ func staged(t *testing.T, p *Pending) string {
 // The site is asked first: latest.json for the version, then that version's
 // manifest, believed once its signature checks. The archive comes from the
 // site too: GitHub is not asked anything, and nothing is logged.
-func TestLatestAndStageUseTheSignedSite(t *testing.T) {
+func TestLatestFromSiteAndStageUseTheSignedSite(t *testing.T) {
 	r := published(t, "the new program")
 	log := logged(t)
 
-	rel, err := Latest(context.Background())
+	rel, err := LatestFromSite(context.Background())
 	if err != nil {
-		t.Fatalf("Latest: %v", err)
+		t.Fatalf("LatestFromSite: %v", err)
 	}
 	if rel.Version != "v9.9.9" || rel.Notes != "what changed" || rel.URL != r.manifest.NotesURL {
-		t.Errorf("Latest = %s %q %s; want the release its manifest describes", rel.Version, rel.Notes, rel.URL)
-	}
-	if got := rel.DownloadSize(); got != int64(len(r.archive)) {
-		t.Errorf("DownloadSize = %d, want the size the manifest gives, %d", got, len(r.archive))
+		t.Errorf("LatestFromSite = %s %q %s; want the release its manifest describes", rel.Version, rel.Notes, rel.URL)
 	}
 	for _, path := range []string{"/latest.json", "/v9.9.9/manifest.json", "/v9.9.9/manifest.json.sig"} {
 		if !r.dl.asked(path) {
@@ -324,19 +308,19 @@ func TestLatestAndStageUseTheSignedSite(t *testing.T) {
 	}
 }
 
-// Whatever keeps the site's answer from being used, the updater goes to
-// GitHub as every release before the site did, and says why. A signature that
-// does not check, or a signed manifest served as another version's, is a
-// warning: the site served something that was not released. latest.json is not
-// signed, so a latest.json the updater cannot use is only a note.
-func TestLatestFallsBackToGitHub(t *testing.T) {
+// Whatever keeps the site's answer from being used is an error that says why,
+// and a signature that does not check, or a signed manifest served as another
+// version's, is one that suspicious marks: the site served something that was
+// not released. latest.json is not signed, so a latest.json the updater cannot
+// use is not.
+func TestLatestFromSiteRefusesWhatItCannotUse(t *testing.T) {
 	cases := []struct {
 		name    string
 		break_  func(r *release)
 		says    string
 		warning bool
 	}{
-		{"out of reach", func(r *release) { r.dl.breakAll() }, "could not read the latest release", false},
+		{"out of reach", func(r *release) { r.dl.breakAll() }, "", false},
 		{"an error", func(r *release) { r.dl.fail("/latest.json", http.StatusServiceUnavailable) }, "503", false},
 		{"no latest.json", func(r *release) { r.dl.remove("/latest.json") }, "404", false},
 		{"a latest.json that is a page", func(r *release) {
@@ -377,26 +361,20 @@ func TestLatestFallsBackToGitHub(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := published(t, "the new program")
-			log := logged(t)
 			c.break_(r)
 
-			rel, err := Latest(context.Background())
-			if err != nil {
-				t.Fatalf("Latest: %v", err)
+			rel, err := LatestFromSite(context.Background())
+			if err == nil {
+				t.Fatalf("LatestFromSite = %s; want it refused", rel.Version)
 			}
-			if rel.Notes != "what changed on GitHub" {
-				t.Errorf("Latest = %+v, want GitHub's release", rel)
+			if !strings.Contains(err.Error(), c.says) {
+				t.Errorf("LatestFromSite: %v; want it to say %q", err, c.says)
 			}
-			l := log()
-			if !strings.Contains(l, c.says) || !strings.Contains(l, "using GitHub instead") {
-				t.Errorf("logged %q, want it to say %q and that GitHub is used", l, c.says)
+			if suspicious(err) != c.warning {
+				t.Errorf("LatestFromSite: %v; suspicious = %v, want %v", err, !c.warning, c.warning)
 			}
-			if strings.Contains(l, "warning:") != c.warning {
-				t.Errorf("logged %q; a warning = %v, want %v", l, !c.warning, c.warning)
-			}
-			p, err := Stage(context.Background(), rel, t.TempDir())
-			if err != nil || staged(t, p) != "the new program" {
-				t.Fatalf("Stage from GitHub: %v", err)
+			if reqs := r.gh.requests(); len(reqs) > 0 {
+				t.Errorf("GitHub was asked for %s", reqs[0].URL.Path)
 			}
 		})
 	}
@@ -427,7 +405,7 @@ func TestStageFallsBackToGitHub(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := published(t, "the new program")
 			log := logged(t)
-			rel, err := Latest(context.Background())
+			rel, err := LatestFromSite(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -458,7 +436,7 @@ func TestStageFallsBackToGitHub(t *testing.T) {
 	}
 }
 
-// With the site out of use, the release GitHub's API names is held to the
+// With the site out of use, a release GitHub's API describes is held to the
 // release key too: its checksums.txt has to carry the key's signature, and has
 // to list the archive under the version the release is published as. It was
 // taken as it was, so anybody who could keep a copy from the site -- a
@@ -492,13 +470,7 @@ func TestStageFromGitHubNeedsTheReleaseKeysSignature(t *testing.T) {
 			r.dl.breakAll()
 			c.break_(r)
 
-			rel, err := Latest(context.Background())
-			if err != nil {
-				t.Fatalf("Latest: %v", err)
-			}
-			if rel.Notes != "what changed on GitHub" {
-				t.Fatalf("Latest = %+v, want GitHub's release", rel)
-			}
+			rel := r.fromGitHub(t)
 			dir := t.TempDir()
 			p, err := Stage(context.Background(), rel, dir)
 			if c.says == "" {
@@ -526,40 +498,6 @@ func TestStageFromGitHubNeedsTheReleaseKeysSignature(t *testing.T) {
 	}
 }
 
-// A candidate is never the latest release, from GitHub any more than from the
-// site. GitHub's API never gives a pre-release as its latest, but a candidate
-// whose mark was taken off by hand is given like any other, and was taken:
-// the site refuses one by its version, and GitHub's path did not look.
-func TestLatestFromGitHubRefusesAPreRelease(t *testing.T) {
-	cases := []struct {
-		name string
-		api  map[string]any
-	}{
-		{"tagged as a candidate", map[string]any{"tag_name": "v9.9.10-rc.1"}},
-		{"marked as a pre-release", map[string]any{"tag_name": "v9.9.10", "prerelease": true}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			r := published(t, "the new program")
-			logged(t)
-			r.dl.breakAll()
-			api, err := json.Marshal(c.api)
-			if err != nil {
-				t.Fatal(err)
-			}
-			r.gh.set("/repos/"+Repo+"/releases/latest", api)
-
-			rel, err := Latest(context.Background())
-			if err == nil {
-				t.Fatalf("Latest = %s from GitHub, a pre-release", rel.Version)
-			}
-			if !strings.Contains(err.Error(), "a pre-release, which is never the latest") {
-				t.Errorf("Latest: %v; want it refused as a pre-release", err)
-			}
-		})
-	}
-}
-
 // latest.json is not signed, and a stale one, or a forged one, can only name
 // another signed release. Named an older one, the updater reads that release's
 // own signed manifest, finds nothing wrong, and Newer declines to move to it:
@@ -571,12 +509,12 @@ func TestAStaleLatestJSONOnlyHoldsAnUpdateBack(t *testing.T) {
 	r.signAt("v9.9.8")
 	r.point("v9.9.8")
 
-	rel, err := Latest(context.Background())
+	rel, err := LatestFromSite(context.Background())
 	if err != nil {
-		t.Fatalf("Latest: %v", err)
+		t.Fatalf("LatestFromSite: %v", err)
 	}
 	if rel.Version != "v9.9.8" {
-		t.Errorf("Latest = %s, want the older release latest.json names", rel.Version)
+		t.Errorf("LatestFromSite = %s, want the older release latest.json names", rel.Version)
 	}
 	if Newer(rel.Version, "v9.9.9") {
 		t.Error("an older release is offered as an update to v9.9.9")
@@ -590,8 +528,8 @@ func TestAStaleLatestJSONOnlyHoldsAnUpdateBack(t *testing.T) {
 
 	// Named a version whose manifest is not signed, it is not believed.
 	r.dl.remove("/v9.9.8/manifest.json.sig")
-	if rel, err := Latest(context.Background()); err != nil || rel.Notes != "what changed on GitHub" {
-		t.Errorf("Latest = %+v, %v; want GitHub's release", rel, err)
+	if rel, err := LatestFromSite(context.Background()); err == nil {
+		t.Errorf("LatestFromSite = %s from an unsigned manifest", rel.Version)
 	}
 }
 
@@ -601,7 +539,7 @@ func TestAStaleLatestJSONOnlyHoldsAnUpdateBack(t *testing.T) {
 func TestStageRefusesATamperedArchiveEverywhere(t *testing.T) {
 	r := published(t, "the new program")
 	logged(t)
-	rel, err := Latest(context.Background())
+	rel, err := LatestFromSite(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -625,7 +563,7 @@ func TestUpdateRequestsCarryNothingIdentifying(t *testing.T) {
 	r := published(t, "the new program")
 	logged(t)
 	r.dl.remove("/v9.9.9/" + r.name) // so GitHub is asked too
-	rel, err := Latest(context.Background())
+	rel, err := LatestFromSite(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -651,7 +589,7 @@ func TestUpdateRequestsCarryNothingIdentifying(t *testing.T) {
 // A release key that is not the placeholder has to be a key, or every build
 // with it would quietly never trust the site.
 func TestReleaseKeyIsThePlaceholderOrAKey(t *testing.T) {
-	if _, ok := ReleaseKey(); !ok && releaseKey != releaseKeyPlaceholder {
+	if parsePublicKey(releaseKey) == nil && releaseKey != releaseKeyPlaceholder {
 		t.Errorf("releaseKey is %q, which is neither the placeholder nor an Ed25519 public key in PEM or base64", releaseKey)
 	}
 }
@@ -664,7 +602,7 @@ func TestReleaseKeyIsInPlace(t *testing.T) {
 	if os.Getenv("FLOCKDECK_RELEASE_BUILD") == "" {
 		t.Skip("only a release build must carry the release key")
 	}
-	if _, ok := ReleaseKey(); !ok {
+	if parsePublicKey(releaseKey) == nil {
 		t.Fatal("internal/selfupdate/releasekey.go still holds the placeholder: put the public key " +
 			"`terraform output -raw flockdeck_release_public_key` prints in releaseKey")
 	}
@@ -675,7 +613,7 @@ func TestReleaseKeyIsInPlace(t *testing.T) {
 // the placeholder or a real key, never something that silently trusts nothing
 // while looking like it might.
 func TestStandbyKeyIsThePlaceholderOrAKey(t *testing.T) {
-	if _, ok := StandbyKey(); !ok && releaseKeyStandby != releaseKeyStandbyPlaceholder {
+	if parsePublicKey(releaseKeyStandby) == nil && releaseKeyStandby != releaseKeyStandbyPlaceholder {
 		t.Errorf("releaseKeyStandby is %q, which is neither the placeholder nor an Ed25519 public key in PEM or base64", releaseKeyStandby)
 	}
 }
@@ -684,9 +622,8 @@ func TestStandbyKeyIsThePlaceholderOrAKey(t *testing.T) {
 // the primary: one key wearing two hats is exactly the single point of
 // failure the standby exists to not be.
 func TestStandbyKeyDiffersFromThePrimary(t *testing.T) {
-	primary, primaryOK := ReleaseKey()
-	standby, standbyOK := StandbyKey()
-	if primaryOK && standbyOK && primary.Equal(standby) {
+	primary, standby := parsePublicKey(releaseKey), parsePublicKey(releaseKeyStandby)
+	if primary != nil && standby != nil && primary.Equal(standby) {
 		t.Error("releaseKeyStandby is the same key as releaseKey")
 	}
 }
@@ -846,15 +783,15 @@ func TestSignAndVerify(t *testing.T) {
 	if strings.Count(string(sig), "\n") != 1 || !strings.HasSuffix(string(sig), "\n") {
 		t.Errorf("a .sig is %q, want one line", sig)
 	}
-	if err := Verify(pub, data, sig); err != nil {
+	if err := VerifyAny([]ed25519.PublicKey{pub}, data, sig); err != nil {
 		t.Errorf("Verify of a good signature: %v", err)
 	}
 	otherPub, _, _ := ed25519.GenerateKey(nil)
 	for name, check := range map[string]error{
-		"another key":   Verify(otherPub, data, sig),
-		"changed bytes": Verify(pub, append([]byte("x"), data...), sig),
-		"no signature":  Verify(pub, data, nil),
-		"no key":        Verify(nil, data, sig),
+		"another key":   VerifyAny([]ed25519.PublicKey{otherPub}, data, sig),
+		"changed bytes": VerifyAny([]ed25519.PublicKey{pub}, append([]byte("x"), data...), sig),
+		"no signature":  VerifyAny([]ed25519.PublicKey{pub}, data, nil),
+		"no key":        VerifyAny(nil, data, sig),
 	} {
 		if check == nil {
 			t.Errorf("%s: Verify passed", name)
@@ -963,12 +900,9 @@ func TestStageTakesThePlatformsArchiveNotAPackageBesideIt(t *testing.T) {
 	r.manifest.Files = files
 	r.sign()
 
-	rel, err := Latest(context.Background())
+	rel, err := LatestFromSite(context.Background())
 	if err != nil {
-		t.Fatalf("Latest: %v", err)
-	}
-	if got := rel.DownloadSize(); got != int64(len(r.archive)) {
-		t.Errorf("DownloadSize = %d, want the archive's %d", got, len(r.archive))
+		t.Fatalf("LatestFromSite: %v", err)
 	}
 	p, err := Stage(context.Background(), rel, t.TempDir())
 	if err != nil {
@@ -976,5 +910,37 @@ func TestStageTakesThePlatformsArchiveNotAPackageBesideIt(t *testing.T) {
 	}
 	if got := staged(t, p); got != "the new program" {
 		t.Errorf("staged %q", got)
+	}
+}
+
+// A version named directly is read from its own manifest on the site, without
+// latest.json, and staged from there.
+func TestFromSiteReadsANamedVersionDirectly(t *testing.T) {
+	r := published(t, "the new program")
+	log := logged(t)
+	r.addVersion(t, "v9.9.8")
+
+	rel, err := FromSite(context.Background(), "v9.9.8")
+	if err != nil {
+		t.Fatalf("FromSite: %v", err)
+	}
+	if rel.Version != "v9.9.8" || rel.Notes != "notes for v9.9.8" {
+		t.Errorf("FromSite(v9.9.8) = %s %q, want the older release's own manifest", rel.Version, rel.Notes)
+	}
+	if r.dl.asked("/latest.json") {
+		t.Error("FromSite read latest.json, which it has no reason to when the version is named")
+	}
+	p, err := Stage(context.Background(), rel, t.TempDir())
+	if err != nil {
+		t.Fatalf("Stage of a version named directly: %v", err)
+	}
+	if got := staged(t, p); got != "the new program" {
+		t.Errorf("staged %q", got)
+	}
+	if l := log(); l != "" {
+		t.Errorf("logged %q for a release that is signed", l)
+	}
+	if _, err := FromSite(context.Background(), "v0.0.1"); err == nil {
+		t.Error("FromSite of an unpublished version succeeded")
 	}
 }

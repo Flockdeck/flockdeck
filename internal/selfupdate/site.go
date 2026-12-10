@@ -11,22 +11,19 @@ import (
 	"io"
 	"log"
 	"net/url"
-	"sort"
 	"strings"
 	"testing"
 	"time"
 )
 
-// Site is where releases are downloaded from first: a DigitalOcean Space
-// behind DigitalOcean's CDN, laid out as
+// Site is where releases are downloaded from first: object storage behind the
+// CDN, laid out as
 //
 //	/latest.json                            {"version":"v1.2.3"}: which release is the latest
 //	/<version>/manifest.json(.sig)          that release's files and their SHA-256s, signed
 //	/<version>/<archive>                    each release's files
 //	/<version>/checksums.txt(.sig)          and their SHA-256s, signed
 //	/latest/<archive without the version>   for the site's download buttons
-//	/recalled.json(.sig)                    versions withdrawn after release, signed; see Recall
-//	/releases.json(.sig)                    recent published releases, signed; see List
 //
 // Everything under /<version>/ is written once, when the release is published,
 // and never changes, so it is cached for a year. latest.json is the one file
@@ -44,20 +41,13 @@ import (
 // newer than a copy that never moved to it, and its signature still checks.
 // So whoever can write the site can point latest.json back at it and have it
 // installed, and so can whoever can publish on GitHub, where the updater goes
-// whenever the site fails. latest.json alone still cannot stop that: only
-// unpublishing the release everywhere Latest reads from does (see
-// updateSteps, which already discards a staged download once it is no longer
-// the newest published release). recalled.json is the other half, for a copy
-// that already applied the bad release before it was pulled: a signed list of
-// versions known to be bad, checked by Recall, which the ordinary "is
-// something newer" check (Latest, Newer) never answers on its own.
+// whenever the site fails. latest.json alone cannot stop that: only
+// unpublishing the release everywhere the updater reads from does.
 //
 // GitHub carries every release as well, checksums.txt.sig with it, and is
 // where the updater goes when the site cannot be reached, answers with
 // something it cannot use, or fails a signature. What it downloads from there
-// is still held to the release key's signature. GitHub is also the only place
-// a copy from before the site knows about, which is why every release is
-// still published there.
+// is still held to the release key's signature.
 //
 // Asking here first is what keeps a shared office network from running out of
 // GitHub's sixty unauthenticated API calls an hour: the site has no such limit.
@@ -65,9 +55,8 @@ const Site = "https://dl.flockdeck.ai"
 
 // Where the updater looks. Tests point these at servers of their own.
 var (
-	siteURL      = Site
-	githubAPIURL = "https://api.github.com"
-	githubURL    = "https://github.com"
+	siteURL   = Site
+	githubURL = "https://github.com"
 )
 
 // logf is where the updater says why it went to GitHub instead of the site.
@@ -110,10 +99,6 @@ const (
 	pointerName  = "latest.json"
 	sigExt       = ".sig"
 )
-
-// releaseIndexName is releases.json, the site's signed list of recent
-// published releases; see List.
-const releaseIndexName = "releases.json"
 
 // CheckPointer reads latest.json and returns the version it names, refusing
 // anything that does not name one.
@@ -310,8 +295,8 @@ func releaseFromSite(ctx context.Context, version string) (*Release, error) {
 // releaseFromManifest builds the Release a signed manifest describes, with a
 // GitHub mirror for Stage to fall back to.
 func releaseFromManifest(m *Manifest) *Release {
-	rel := &Release{Version: m.Version, Notes: m.Notes, URL: m.NotesURL, Published: m.Date, sums: map[string]string{}}
-	mirror := &Release{Version: m.Version, Notes: m.Notes, URL: m.NotesURL, Published: m.Date, sums: rel.sums}
+	rel := &Release{Version: m.Version, Notes: m.Notes, URL: m.NotesURL, sums: map[string]string{}}
+	mirror := &Release{Version: m.Version, Notes: m.Notes, URL: m.NotesURL, sums: rel.sums}
 	for _, f := range m.Files {
 		rel.sums[f.Name] = strings.ToLower(f.SHA256)
 		if f.Name == sumsName+sigExt {
@@ -323,187 +308,6 @@ func releaseFromManifest(m *Manifest) *Release {
 	}
 	rel.mirror = mirror
 	return rel
-}
-
-// IndexedRelease is one release in releases.json: as much about it as a
-// picker needs to let somebody choose a version to install, not the whole of
-// its signed manifest -- which is read separately, by Fetch, only for the
-// one version somebody actually chooses.
-type IndexedRelease struct {
-	Version  string    `json:"version"`
-	Date     time.Time `json:"date"`
-	NotesURL string    `json:"notes_url,omitempty"`
-	Notes    string    `json:"notes,omitempty"`
-}
-
-// ReleaseIndex is releases.json as the site holds it: the most recent
-// published releases, signed the same way checksums.txt and recalled.json
-// are. It exists only so List can offer a picker something to choose from
-// without asking GitHub for it; nothing is ever installed on the strength of
-// an entry here alone; see List.
-type ReleaseIndex struct {
-	Versions []IndexedRelease `json:"versions"`
-}
-
-// CheckReleaseIndex reads releases.json once its signature, the content of
-// releases.json.sig, has passed VerifyAny -- the same way CheckRecalled
-// reads recalled.json.
-func CheckReleaseIndex(keys []ed25519.PublicKey, data, sig []byte) (*ReleaseIndex, error) {
-	if err := VerifyAny(keys, data, sig); err != nil {
-		return nil, signatureError{releaseIndexName, siteHost(), err}
-	}
-	var idx ReleaseIndex
-	if err := json.Unmarshal(data, &idx); err != nil {
-		return nil, fmt.Errorf("%s is not a release index: %w", releaseIndexName, err)
-	}
-	for _, v := range idx.Versions {
-		if !Parseable(v.Version) {
-			return nil, fmt.Errorf("%s names %q, which is not a version", releaseIndexName, v.Version)
-		}
-	}
-	return &idx, nil
-}
-
-// releaseIndexFromSite reads releases.json from the site, trusted only once
-// its signature has checked against the compiled-in key, and returns what it
-// names as Releases, newest first, drafts and pre-releases left out the same
-// way List promises to leave them out however it read them.
-//
-// There is no GitHub mirror of releases.json to fall back to -- List itself
-// is what falls back to GitHub's own listing when this fails for any reason,
-// the site being unreachable among them.
-func releaseIndexFromSite(ctx context.Context, limit int) ([]*Release, error) {
-	keys := TrustedKeys()
-	if len(keys) == 0 {
-		return nil, errNoKey
-	}
-	data, err := fetchSmall(ctx, siteURL+"/"+releaseIndexName, 1<<20)
-	if err != nil {
-		return nil, err
-	}
-	sig, err := fetchSmall(ctx, siteURL+"/"+releaseIndexName+sigExt, 1<<10)
-	if err != nil {
-		return nil, err
-	}
-	idx, err := CheckReleaseIndex(keys, data, sig)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*Release, 0, len(idx.Versions))
-	for _, v := range idx.Versions {
-		if prerelease(v.Version) {
-			continue
-		}
-		out = append(out, &Release{Version: v.Version, Notes: v.Notes, URL: v.NotesURL, Published: v.Date})
-	}
-	sortReleasesNewestFirst(out)
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
-	return out, nil
-}
-
-// sortReleasesNewestFirst orders releases the way List promises to return
-// them. releases.json is expected to already be written newest first, but
-// nothing here depends on that.
-func sortReleasesNewestFirst(rels []*Release) {
-	sort.Slice(rels, func(i, j int) bool {
-		vi, oki := parseVersion(rels[i].Version)
-		vj, okj := parseVersion(rels[j].Version)
-		if !oki || !okj {
-			return false
-		}
-		return compare(vi, vj) > 0
-	})
-}
-
-// recalledName is the site's signed list of published releases withdrawn
-// because something was found wrong with them: recalled.json, published
-// beside the manifest so a copy that has already installed one of them can
-// find out. See Recall.
-const recalledName = "recalled.json"
-
-// Recalled is recalled.json as the site holds it.
-type Recalled struct {
-	Versions []RecalledVersion `json:"versions"`
-}
-
-// RecalledVersion is one release recalled.json names: what was wrong with
-// it, and, when the person publishing it knows of one, which version to move
-// to instead of whatever Latest currently returns.
-type RecalledVersion struct {
-	Version string `json:"version"`
-	Reason  string `json:"reason"`
-	Upgrade string `json:"upgrade,omitempty"`
-}
-
-// CheckRecalled reads recalled.json once its signature, the content of
-// recalled.json.sig, has passed VerifyAny, the same way CheckManifest reads
-// a manifest. Signing it matters for the same reason everything else here is
-// signed: an unsigned "you are running a known-bad build" is itself a thing
-// an attacker could forge to push someone toward installing something else.
-func CheckRecalled(keys []ed25519.PublicKey, data, sig []byte) (*Recalled, error) {
-	if err := VerifyAny(keys, data, sig); err != nil {
-		return nil, signatureError{recalledName, siteHost(), err}
-	}
-	var r Recalled
-	if err := json.Unmarshal(data, &r); err != nil {
-		return nil, fmt.Errorf("%s is not a recall list: %w", recalledName, err)
-	}
-	for _, v := range r.Versions {
-		if !Parseable(v.Version) {
-			return nil, fmt.Errorf("%s names %q, which is not a version", recalledName, v.Version)
-		}
-	}
-	return &r, nil
-}
-
-// Recall reports whether running has been recalled: published, then pulled
-// because something was found wrong with it, after copies had already
-// updated into it. Latest and Newer only ever look forward from where a
-// build already is, so nothing else tells a copy that already applied a bad
-// release that the version it is running has a known problem -- this is
-// meant to be checked at the same points Latest already is (the CLI's
-// `update` and the background watcher), not only when looking for something
-// newer.
-//
-// It is best-effort in exactly the way Latest's use in the background
-// watcher already is, and returns nil both when running is not on the list
-// and when the list could not be read at all: a machine offline, a site that
-// briefly fails, or a build with no release key to check the signature
-// against costs nothing but silence until the next check, never a false
-// "you are on a bad build." recalled.json has no GitHub mirror to fall back
-// to, so a signature that does not check -- the site serving something that
-// was not released, worth knowing about -- is logged as a warning the same
-// way a bad manifest or checksums.txt from the site already is, rather than
-// returned as an error nobody who only wants the answer would check for.
-func Recall(ctx context.Context, running string) *RecalledVersion {
-	keys := TrustedKeys()
-	if len(keys) == 0 {
-		return nil
-	}
-	data, err := fetchSmall(ctx, siteURL+"/"+recalledName, 1<<20)
-	if err != nil {
-		return nil
-	}
-	sig, err := fetchSmall(ctx, siteURL+"/"+recalledName+sigExt, 1<<10)
-	if err != nil {
-		return nil
-	}
-	r, err := CheckRecalled(keys, data, sig)
-	if err != nil {
-		if suspicious(err) {
-			logf("flockdeck: warning: %s from %s: %v", recalledName, siteHost(), err)
-		}
-		return nil
-	}
-	for _, v := range r.Versions {
-		if v.Version == running {
-			v := v
-			return &v
-		}
-	}
-	return nil
 }
 
 // githubDownload is where GitHub serves one file of a release. It is a plain

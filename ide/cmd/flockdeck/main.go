@@ -22,11 +22,13 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/history"
 	"github.com/jmwri/flockdeck/ide/internal/hostctl"
 	"github.com/jmwri/flockdeck/ide/internal/hostlog"
 	"github.com/jmwri/flockdeck/ide/internal/keys"
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/push"
+	"github.com/jmwri/flockdeck/ide/internal/review"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
@@ -46,7 +48,6 @@ var version = "dev"
 const usage = `usage: flockdeck [<command>]
 
   (no command)                 open Flockdeck, starting the host if needed
-  -C <dir>                     the same, for old shortcuts; <dir> is ignored
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
   mcp                          give a Claude session the tools to start helpers
@@ -66,10 +67,9 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if launch, bad := launchArgs(args); bad != nil {
-		fmt.Fprintf(stderr, "flockdeck: %v\n%s", bad, usage)
-		return 2
-	} else if launch {
+	// With no command the program starts the host if needed and opens the
+	// window, or the browser.
+	if len(args) == 0 {
 		dropOwnConsole()
 		return realLauncher().launch(ctx, stderr)
 	}
@@ -105,9 +105,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
-	}
-	if removed[args[0]] {
-		return notHere(args[0], stderr)
 	}
 	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
 	return 2
@@ -181,15 +178,19 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	projects.ImportOld(oldAppDir(dir))
-	go files.Register(host, projects).Run(ctx)
-	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	prefs := settings.Register(host, projects)
+	local, err := openHistory(dir, prefs)
+	if err != nil {
+		return fail(err)
+	}
+	history.Register(host, local, projects.Checkout)
+	go files.Register(host, projects, local).Run(ctx)
+	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()
 	defer terms.CloseAll()
 	term.Register(host, terms, projects.Checkout)
-	vcs.Register(host, projects.Checkout)
+	vcs.Register(host, projects.Checkout, local)
 	servers := lsp.New(lsp.Options{Resolve: projects.Checkout, Broadcast: host.Broadcast, Log: logger})
 	defer servers.Close()
 	lsp.Register(host, servers)
@@ -199,7 +200,14 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	defer runner.Close()
 	checks.Register(host, runner, projects.Checkout, devices.Record)
-	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record)
+	checks.RegisterMerge(host, runner, projects.Checkout, devices.Record, local)
+	drafts, err := review.Open(dir)
+	if err != nil {
+		return fail(err)
+	}
+	review.Register(host, drafts, projects.Checkout, host.Broadcast)
+	removals := &vcs.Removals{}
+	drafts.Follow(removals, logger.Printf)
 	self, err := os.Executable()
 	if err != nil {
 		return fail(err)
@@ -231,7 +239,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Keys:     apiKeys.Env,
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
-		Log: logger, Status: book,
+		Log: logger, Status: book, History: local,
 		Broadcast: func(event string, data any) {
 			host.Broadcast(event, data)
 			pushes.Observe(event, data)
@@ -259,7 +267,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		return project, err
 	}))
-	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn).Run(ctx)
+	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals).Run(ctx)
 	var restart atomic.Bool
 	selfupdate.Sweep(self)
 	count := func() (open, working int) {
@@ -360,9 +368,6 @@ func machineName() string {
 	return name
 }
 
-// oldAppDir is the previous app's directory, which sits beside this one.
-func oldAppDir(dir string) string { return filepath.Join(filepath.Dir(dir), "flockdeck") }
-
 // listenLoopback refuses any address that another machine could reach. The
 // host opens no network port; remote access dials out.
 func listenLoopback(addr string) (net.Listener, error) {
@@ -374,4 +379,23 @@ func listenLoopback(addr string) (net.Listener, error) {
 		return nil, fmt.Errorf("--addr must be a loopback IP address such as 127.0.0.1, not %q", host)
 	}
 	return net.Listen("tcp", addr)
+}
+
+// openHistory opens the local history kept in the state folder, bounded by
+// the limits in the settings as they are at each prune.
+func openHistory(dir string, prefs *settings.Store) (*history.Book, error) {
+	store, err := history.OpenDisk(filepath.Join(dir, "history"))
+	if err != nil {
+		return nil, err
+	}
+	return history.Open(history.Options{
+		Store: store, Source: history.Checkouts{}, Now: time.Now,
+		Limits: func() history.Limits {
+			s, err := prefs.Get()
+			if err != nil {
+				s = settings.Defaults()
+			}
+			return history.Limits{Age: time.Duration(s.History.KeepDays) * 24 * time.Hour, Bytes: int64(s.History.MaxMB) << 20}
+		},
+	})
 }

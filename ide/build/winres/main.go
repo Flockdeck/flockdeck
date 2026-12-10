@@ -33,10 +33,10 @@ var programs = []struct{ name, dir string }{
 	{"flockdeck-app", "ide/cmd/flockdeck-app"},
 }
 
-var semver = regexp.MustCompile(`^(?:ide-)?v(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$`)
+var semver = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$`)
 
 // windowsVersion is a release tag as the four numbers a Windows version is:
-// v1.2.3-rc.1 and ide-v1.2.3 are 1.2.3.0. Anything that is not a tag, such as dev or a
+// v1.2.3-rc.1 is 1.2.3.0. Anything that is not a tag, such as dev or a
 // commit, is 0.0.0.0, and so is a tag with a number Windows cannot hold.
 func windowsVersion(tag string) string {
 	m := semver.FindStringSubmatch(tag)

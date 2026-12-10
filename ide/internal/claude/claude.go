@@ -92,6 +92,14 @@ type Options struct {
 	Team Team
 	// Status takes the figures of sessions' status lines. It may be nil.
 	Status StatusSink
+	// History keeps the files sessions edit, before and after. It may be nil.
+	History History
+}
+
+// History keeps versions of files. Record is called without the manager's
+// lock, and before an edit tool runs it must have read the file.
+type History interface {
+	Record(dir, rel string, by proto.HistoryAuthor)
 }
 
 // Team is what sessions need of roles and helpers.

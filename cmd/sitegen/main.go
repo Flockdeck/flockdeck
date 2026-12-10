@@ -24,15 +24,14 @@
 //
 //	go run ./cmd/sitegen -out ../flockdeck-site -release v1.2.3 -checksums checksums.txt
 //
-// -ide-release and -ide-checksums add the IDE's downloads; see ide.go.
-//
-// -release is the release the install scripts install by default, and
-// -checksums that release's checksums.txt, from
+// -release is the release the install scripts install by default and the
+// download section offers, and -checksums that release's checksums.txt, from
 // https://dl.flockdeck.ai/v1.2.3/checksums.txt, with its checksums.txt.sig
 // beside it: the signature is checked against the release keys built into
 // this program, the primary or the standby, before anything in the file is
 // trusted. The SHA-256 of each archive is written into the scripts, which
-// check the archive they download against it; see bake.
+// check the archive they download against it (see bake), and shown beside
+// each file the download section lists (see ide.go).
 package main
 
 import (
@@ -77,18 +76,16 @@ import (
 //
 // assets/licences holds what the licences page is made of: this repository's
 // LICENSE and THIRD-PARTY-NOTICES.md, which a test keeps the same as the
-// originals at the top of the repository; flockdeck-v0.9.md, the old desktop
-// app's THIRD-PARTY-NOTICES.md as tag v0.9.4 has it, kept while the site
-// links that release; and the notices of flockdeck-remote
-// and flockdeck-relay, copied from those repositories. When either of theirs
-// changes, copy it over the one here.
+// originals at the top of the repository, and the notices of flockdeck-relay,
+// copied from that repository. When its notices change, copy them over the
+// ones here.
 //
 //go:embed assets/*.tmpl assets/*.md assets/site.css assets/install.sh assets/install.ps1 assets/shots/*.png assets/fonts assets/licences
 var assets embed.FS
 
 // icon is the application's own mark, which becomes the site's favicon.
 //
-// It is copied from ui/src rather than drawn again here: the
+// It is a copy of ide/web/public/icon.svg rather than drawn again here: the
 // five agents flying in formation is the same picture in the tab
 // strip, in the taskbar and on the page, and a second copy would be a second
 // thing to keep in step.
@@ -98,8 +95,8 @@ var icon []byte
 
 // iconICO is the same icon for whatever asks for /favicon.ico on its own, as
 // browsers, feed readers and bookmark tools do whether or not a page names it,
-// and for a browser that shows no SVG in its tabs. It too is the application's
-// own, ui/src/icon.ico, copied — a multi-resolution ICO (16
+// and for a browser that shows no SVG in its tabs. It is the same mark as
+// the IDE's ide/build/windows/icon.ico, as a multi-resolution ICO (16
 // through 256px) so Windows never has to stretch one small bitmap to a size
 // it does not have.
 //
@@ -107,7 +104,7 @@ var icon []byte
 var iconICO []byte
 
 // touchIcon is the icon a phone puts on its home screen: the application's
-// own ui/src/icon-180.png, copied, like the other two — 180px
+// own ide/web/public/icon-180.png, copied — 180px
 // is what iOS actually asks an apple-touch-icon for.
 //
 //go:embed assets/apple-touch-icon.png
@@ -138,22 +135,13 @@ func main() {
 	repo := flag.String("repo", defaultRepo, "`url` of the source repository")
 	module := flag.String("module", defaultModule, "`path` the module is installed from")
 	url := flag.String("url", defaultURL, "`address` the site is served from, which the install lines name")
-	version := flag.String("release", "", "the release the install scripts install by default, such as v1.2.3 (`version`)")
+	version := flag.String("release", "", "the release the install scripts install by default and the page offers, such as v1.2.3 (`version`)")
 	sums := flag.String("checksums", "", "`path` to that release's checksums.txt, with its checksums.txt.sig beside it")
-	ideVer := flag.String("ide-release", "", "the IDE release the #ide section offers, such as v1.0.0 (`tag`); none if left out")
-	ideSums := flag.String("ide-checksums", "", "`path` to that IDE release's checksums.txt, with its checksums.txt.sig beside it")
 	flag.Parse()
 
-	rel, err := readRelease(*version, *sums, selfupdate.TrustedKeys())
-	var ide *ideRelease
+	rel, err := readRelease(*version, *sums, *repo, selfupdate.TrustedKeys())
 	if err == nil {
-		ide, err = readIDERelease(*ideVer, *ideSums, *repo, selfupdate.TrustedKeys())
-	}
-	if err == nil {
-		if ide == nil {
-			fmt.Println("sitegen: no -ide-release given, so the page has no IDE downloads")
-		}
-		err = run(*out, *repo, *module, *url, rel, ide)
+		err = run(*out, *repo, *module, *url, rel)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sitegen:", err)
@@ -161,16 +149,34 @@ func main() {
 	}
 }
 
-// release is the release the install scripts are generated for: its version,
-// and the SHA-256 of each of its archives by the archive's name.
+// release is the release the install scripts are generated for and the
+// download section offers.
 type release struct {
 	Version string
-	Sums    map[string]string
+	// Sums are the SHA-256 of each of the release's files by the file's name.
+	Sums map[string]string
+	// Base is where the release's files are downloaded from, without a slash
+	// at the end: its GitHub release.
+	Base string
+	// Systems are the files the download section offers, with their names and
+	// sums filled in.
+	Systems []ideSystem
+}
+
+// Candidate says the release is a release candidate, such as v1.0.0-rc.1.
+func (r release) Candidate() bool {
+	_, pre, ok := strings.Cut(r.Version, "-")
+	return ok && strings.HasPrefix(pre, "rc")
+}
+
+// Prerelease says the version has a pre-release part of any kind.
+func (r release) Prerelease() bool {
+	return strings.Contains(r.Version, "-")
 }
 
 // releaseVersion is what a release's tag looks like. It is written into both
 // scripts inside quotes, so nothing that could end them gets through.
-var releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
+var releaseVersion = regexp.MustCompile(`^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
 
 // sha256Hex is a SHA-256 as checksums.txt gives it.
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -186,7 +192,7 @@ func archives(version string) []string {
 }
 
 // readRelease is the release version, with the checksums the checksums.txt
-// at path gives its archives, once the signature beside it at path+".sig" is
+// at path gives its files, once the signature beside it at path+".sig" is
 // found to be one of keys': keys are this build's trusted release keys, the
 // primary and the standby (selfupdate.TrustedKeys).
 //
@@ -198,7 +204,7 @@ func archives(version string) []string {
 // The signature is checked here rather than left to whoever runs this. These
 // checksums are what every install from the site trusts in place of anything
 // it downloads, and a step done by hand is a step that can be skipped.
-func readRelease(version, path string, keys []ed25519.PublicKey) (release, error) {
+func readRelease(version, path, repo string, keys []ed25519.PublicKey) (release, error) {
 	if version == "" || path == "" {
 		return release{}, errors.New("-release and -checksums are both required: the install scripts check the archive they install against the SHA-256 that release's checksums.txt gives it, written into them here; download it from " + downloadsURL + "/<version>/checksums.txt, with checksums.txt.sig beside it")
 	}
@@ -213,16 +219,18 @@ func readRelease(version, path string, keys []ed25519.PublicKey) (release, error
 	if err := selfupdate.VerifyAny(keys, body, sig); err != nil {
 		return release{}, fmt.Errorf("%s.sig: %w, so the checksums are not the release's", path, err)
 	}
-	return parseRelease(version, body)
+	return parseRelease(version, body, repo)
 }
 
 // parseRelease reads a checksums.txt as cmd/release writes it, a SHA-256 and a
-// file name to a line, and fails unless it gives every archive of version one.
-func parseRelease(version string, sums []byte) (release, error) {
+// file name to a line, and fails unless it gives one to every archive the
+// install scripts download and every file the download section offers. repo
+// is the source repository, whose GitHub release the files are offered from.
+func parseRelease(version string, sums []byte, repo string) (release, error) {
 	if !releaseVersion.MatchString(version) {
 		return release{}, fmt.Errorf("-release %q is not a release's tag, such as v1.2.3", version)
 	}
-	rel := release{Version: version, Sums: map[string]string{}}
+	rel := release{Version: version, Sums: map[string]string{}, Base: strings.TrimRight(repo, "/") + "/releases/download/" + version}
 	for _, line := range strings.Split(string(lf(sums)), "\n") {
 		if f := strings.Fields(line); len(f) == 2 && sha256Hex.MatchString(f[0]) {
 			rel.Sums[f[1]] = f[0]
@@ -232,6 +240,18 @@ func parseRelease(version string, sums []byte) (release, error) {
 		if rel.Sums[name] == "" {
 			return release{}, fmt.Errorf("the checksums give no SHA-256 for %s: are they %s's?", name, version)
 		}
+	}
+	for _, s := range ideSystems {
+		files := make([]ideFile, len(s.Files))
+		for i, f := range s.Files {
+			f.Name = "flockdeck_" + version + "_" + f.Suffix
+			if f.Sum = rel.Sums[f.Name]; f.Sum == "" {
+				return release{}, fmt.Errorf("the checksums give no SHA-256 for %s: are they %s's?", f.Name, version)
+			}
+			files[i] = f
+		}
+		s.Files = files
+		rel.Systems = append(rel.Systems, s)
 	}
 	return rel, nil
 }
@@ -271,8 +291,9 @@ type site struct {
 	// those who asked to be named for it, from assets/sponsors.txt.
 	Sponsor  string
 	Sponsors []sponsor
-	// IDE is the IDE release the #ide section offers, or nil for none.
-	IDE *ideRelease
+	// Release is the release the install scripts install and the download
+	// section offers.
+	Release release
 }
 
 // pages are the site's pages: the file each is written to, the template that
@@ -290,11 +311,11 @@ var pages = []struct {
 		Social:      "Run several Claude Code sessions in one repo, a git worktree for each, and use them from your phone."},
 	{Path: "trust.html", Template: "doc.html.tmpl", Source: "trust.md",
 		Title:       "Trust & privacy | Flockdeck",
-		Description: "What Flockdeck collects (almost nothing, structurally, not as a paid mode), what the relay can and cannot see, and how that compares to the rest of the market.",
+		Description: "What Flockdeck collects, what the relay sees, how the browser client is delivered, and how that compares with other coding tools.",
 		Social:      "Nothing to opt out of: what Flockdeck collects, what it doesn't, and how that compares."},
 	{Path: "privacy.html", Template: "doc.html.tmpl", Source: "privacy.md",
 		Title:       "Privacy policy | Flockdeck",
-		Description: "What personal data the Flockdeck desktop app, the Flockdeck relay and this website involve, who else is involved, and your rights over it."},
+		Description: "What personal data Flockdeck, the Flockdeck relay and this website involve, who else is involved, and your rights over it."},
 	{Path: "terms.html", Template: "doc.html.tmpl", Source: "terms.md",
 		Title:       "Terms of service | Flockdeck",
 		Description: "The terms for using the shared Flockdeck relay at remote.flockdeck.ai, and this website."},
@@ -303,7 +324,7 @@ var pages = []struct {
 		Description: "When the Flockdeck relay subscription can be refunded, how to cancel it, and how to ask."},
 	{Path: "licences.html", Template: "licences.html.tmpl",
 		Title:       "Licences | Flockdeck",
-		Description: "Flockdeck's licence, and every third-party component in Flockdeck, the phone client and the relay, each with its licence in full."},
+		Description: "Flockdeck's licence, and every third-party component in Flockdeck, the relay and the relay's web pages, each with its licence in full."},
 }
 
 // page is what a page's template is given: where the site came from, and
@@ -347,7 +368,7 @@ func (p page) Summary() string {
 // heading is a section of a long page, as its contents list it.
 type heading struct{ ID, Text string }
 
-func run(out, repo, module, url string, rel release, ide *ideRelease) error {
+func run(out, repo, module, url string, rel release) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return fmt.Errorf("create the output directory: %w", err)
 	}
@@ -356,7 +377,7 @@ func run(out, repo, module, url string, rel release, ide *ideRelease) error {
 	// "@latest" to the module path, so a slash given at the end of any of them
 	// would print a doubled one into an install line, or a go install line go
 	// does not accept.
-	s := site{Repo: strings.TrimRight(repo, "/"), Module: strings.TrimRight(module, "/"), URL: strings.TrimRight(url, "/"), Downloads: downloadsURL, Sponsor: sponsorURL, IDE: ide}
+	s := site{Repo: strings.TrimRight(repo, "/"), Module: strings.TrimRight(module, "/"), URL: strings.TrimRight(url, "/"), Downloads: downloadsURL, Sponsor: sponsorURL, Release: rel}
 	sponsors, err := loadSponsors()
 	if err != nil {
 		return err
@@ -749,14 +770,10 @@ func plainText(n ast.Node, src []byte) string {
 type licences struct {
 	// Own is Flockdeck's LICENSE.
 	Own string
-	// Desktop, Phone and Relay are the THIRD-PARTY-NOTICES.md of the IDE
-	// (this repository's program now), the phone client and the relay,
-	// rendered. Classic is the old desktop app's, as v0.9.4 shipped it: the
-	// site still links that release, so its components stay on the page
-	// beside the IDE's.
-	Desktop, Classic, Phone, Relay template.HTML
-	// Fonts are the two typefaces' licences, which the phone client's
-	// notices name as the files beside the fonts rather than reproducing.
+	// Desktop and Relay are the THIRD-PARTY-NOTICES.md of the IDE (this
+	// repository's program) and of the relay, rendered.
+	Desktop, Relay template.HTML
+	// Fonts are the licences of this website's two typefaces.
 	Fonts []fontLicence
 }
 
@@ -766,8 +783,6 @@ type fontLicence struct{ Name, File, Text string }
 var licenceSections = []heading{
 	{"flockdeck", "Flockdeck's licence"},
 	{"desktop", "The Flockdeck IDE"},
-	{"classic", "The desktop app v0.9"},
-	{"phone", "The phone client"},
 	{"relay", "The relay"},
 	{"website", "This website"},
 	{"agents", "Agents"},
@@ -784,16 +799,13 @@ func loadLicences() (*licences, error) {
 	}
 	l := &licences{Own: string(own)}
 	// Each notices file's own licence is the section of the page that says
-	// what it is: the desktop app's is the PolyForm Noncommercial licence at
-	// the top, and the phone client's and the relay's are proprietary, as
-	// their sections say.
+	// what it is: Flockdeck's is the PolyForm Noncommercial licence at the
+	// top, and the relay's is proprietary, as its section says.
 	for _, n := range []struct {
 		file, licence string
 		into          *template.HTML
 	}{
 		{"licences/flockdeck.md", "#flockdeck", &l.Desktop},
-		{"licences/flockdeck-v0.9.md", "#flockdeck", &l.Classic},
-		{"licences/flockdeck-remote.md", "#phone", &l.Phone},
 		{"licences/flockdeck-relay.md", "#relay", &l.Relay},
 	} {
 		src, err := read(n.file)
@@ -837,9 +849,9 @@ func noticesMD(licence string) goldmark.Markdown {
 // noticesShape fits a notices file under the page's heading for it. Its
 // links to its own repository's LICENSE go to licence instead, the section of
 // the page that says what that licence is: the file on its own sits beside
-// that LICENSE, and on the page it does not. Only the desktop app's is the
-// PolyForm Noncommercial licence at the top, so the phone client's and the
-// relay's, which are proprietary, must not be sent there.
+// that LICENSE, and on the page it does not. Only Flockdeck's is the
+// PolyForm Noncommercial licence at the top, so the relay's, which is
+// proprietary, must not be sent there.
 type noticesShape struct{ licence string }
 
 func (s noticesShape) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {

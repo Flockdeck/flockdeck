@@ -1,0 +1,160 @@
+package vcs
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+func commitAll(t *testing.T, dir, message string) string {
+	t.Helper()
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-qm", message)
+	return git(t, dir, "rev-parse", "HEAD")
+}
+
+func subjects(t *testing.T, r proto.LogResult) []string {
+	t.Helper()
+	var s []string
+	for _, c := range r.Commits {
+		s = append(s, c.Subject)
+	}
+	return s
+}
+
+func readLog(t *testing.T, dir string, p proto.LogParams) proto.LogResult {
+	t.Helper()
+	r, err := Log(ctx, dir, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestLogPagesStayPutWhenTheBranchMoves(t *testing.T) {
+	work, _ := repos(t)
+	for _, m := range []string{"second", "third", "fourth"} {
+		write(t, work, "a.txt", m+"\n")
+		commitAll(t, work, m)
+	}
+	page := readLog(t, work, proto.LogParams{Limit: 2})
+	if got := subjects(t, page); !slices.Equal(got, []string{"fourth", "third"}) || page.Next == "" {
+		t.Fatalf("first page %q, next %q", got, page.Next)
+	}
+	c := page.Commits[0]
+	if c.Author == "" || !strings.Contains(c.Email, "@") || !strings.Contains(c.Date, "T") || len(c.Parents) != 1 || len(c.ID) != 40 {
+		t.Errorf("commit %+v", c)
+	}
+	write(t, work, "a.txt", "fifth\n")
+	commitAll(t, work, "fifth")
+	rest := readLog(t, work, proto.LogParams{Limit: 2, Cursor: page.Next})
+	if got := subjects(t, rest); !slices.Equal(got, []string{"second", "first"}) || rest.Next != "" {
+		t.Errorf("second page %q, next %q", got, rest.Next)
+	}
+	if first := rest.Commits[1]; len(first.Parents) != 0 || first.Parents == nil {
+		t.Errorf("the first commit has parents %#v", first.Parents)
+	}
+}
+
+func TestLogOfAFileFollowsItsRenames(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "old name.txt", "moved\nfile\nkeeps\nits\nlines\nand one more\n")
+	commitAll(t, work, "grow")
+	git(t, work, "mv", "old name.txt", "new name.txt")
+	commitAll(t, work, "rename")
+	write(t, work, "a.txt", "elsewhere\n")
+	commitAll(t, work, "unrelated")
+	got := subjects(t, readLog(t, work, proto.LogParams{Path: "new name.txt"}))
+	if !slices.Equal(got, []string{"rename", "grow", "first"}) {
+		t.Errorf("history of a renamed file %q", got)
+	}
+}
+
+func TestLogOfABranch(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "switch", "-qc", "side")
+	write(t, work, "a.txt", "side\n")
+	commitAll(t, work, "on side")
+	git(t, work, "switch", "-q", "main")
+	if got := subjects(t, readLog(t, work, proto.LogParams{Ref: "side"})); !slices.Equal(got, []string{"on side", "first"}) {
+		t.Errorf("log of side %q", got)
+	}
+	for _, c := range []struct {
+		p    proto.LogParams
+		want proto.Code
+	}{
+		{proto.LogParams{Ref: "main..side"}, proto.CodeInvalid},
+		{proto.LogParams{Ref: "--all"}, proto.CodeInvalid},
+		{proto.LogParams{Ref: "HEAD~1"}, proto.CodeInvalid},
+		{proto.LogParams{Ref: "nothing"}, proto.CodeNotFound},
+		{proto.LogParams{Limit: proto.MaxLogLimit + 1}, proto.CodeInvalid},
+		{proto.LogParams{Cursor: "x:1"}, proto.CodeInvalid},
+		{proto.LogParams{Path: "../out"}, proto.CodeInvalid},
+	} {
+		_, err := Log(ctx, work, c.p)
+		code(t, err, c.want)
+	}
+}
+
+func TestLogBeforeTheFirstCommitIsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	r := readLog(t, dir, proto.LogParams{})
+	if r.Commits == nil || len(r.Commits) != 0 || r.Next != "" {
+		t.Errorf("log of a new repository %+v", r)
+	}
+}
+
+func TestLogOfASubfolderCheckoutListsItsOwnCommits(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "sub/in.txt", "in\n")
+	commitAll(t, work, "inside")
+	write(t, work, "a.txt", "outside\n")
+	commitAll(t, work, "outside")
+	got := subjects(t, readLog(t, filepath.Join(work, "sub"), proto.LogParams{}))
+	if !slices.Equal(got, []string{"inside"}) {
+		t.Errorf("log of a subfolder %q", got)
+	}
+}
+
+func TestShowListsACommitsFilesAndDiffs(t *testing.T) {
+	work, _ := repos(t)
+	first := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "a.txt", "two\n")
+	git(t, work, "mv", "old name.txt", "renamed.txt")
+	id := commitAll(t, work, "change things\n\nWhy they changed.")
+	d, err := Show(ctx, work, id[:10])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.ID != id || d.Subject != "change things" || !strings.Contains(d.Body, "Why they changed.") {
+		t.Errorf("commit %+v", d)
+	}
+	want := []proto.CommitFile{{Path: "a.txt", Status: "M"}, {Path: "renamed.txt", From: "old name.txt", Status: "R"}}
+	if !slices.Equal(d.Files, want) {
+		t.Errorf("files %+v, want %+v", d.Files, want)
+	}
+	diff, err := CommitDiff(ctx, work, id, "a.txt")
+	if err != nil || !strings.Contains(diff.Diff, "-one\n+two") {
+		t.Errorf("diff of a.txt in the commit: %v %q", err, diff.Diff)
+	}
+	if diff, err := CommitDiff(ctx, work, id, "renamed.txt"); err != nil || !strings.Contains(diff.Diff, "rename from old name.txt") {
+		t.Errorf("diff of a rename: %v %q", err, diff.Diff)
+	}
+	// The first commit is compared with nothing.
+	if diff, err := CommitDiff(ctx, work, first, "a.txt"); err != nil || !strings.Contains(diff.Diff, "+one") {
+		t.Errorf("diff in the first commit: %v %q", err, diff.Diff)
+	}
+	if diff, err := CommitDiff(ctx, work, id, "untouched.txt"); err != nil || diff.Diff != "" {
+		t.Errorf("a path the commit did not change: %v %q", err, diff.Diff)
+	}
+	for _, rev := range []string{"HEAD", "--all", "zz"} {
+		_, err := Show(ctx, work, rev)
+		code(t, err, proto.CodeInvalid)
+	}
+	_, err = Show(ctx, work, strings.Repeat("0", 40))
+	code(t, err, proto.CodeNotFound)
+}

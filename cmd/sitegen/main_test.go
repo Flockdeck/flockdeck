@@ -18,8 +18,14 @@ import (
 // in it, by the name of its file.
 func generate(t *testing.T) (dir string, pages map[string]string) {
 	t.Helper()
+	return generateFor(t, testRelease())
+}
+
+// generateFor is generate for the release rel.
+func generateFor(t *testing.T, rel release) (dir string, pages map[string]string) {
+	t.Helper()
 	dir = t.TempDir()
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, rel); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -399,7 +405,7 @@ func TestInstallSectionOffersEveryFormat(t *testing.T) {
 		"sudo apt install ./flockdeck_<version>_linux_amd64.deb",
 		"sudo dnf install ./flockdeck_<version>_linux_amd64.rpm",
 		"GTK 4 and WebKitGTK",
-		"each one's checksum is in that release's checksums.txt, which the checksums.txt.sig beside it signs",
+		"compare it with that release's checksums.txt, which the checksums.txt.sig beside it signs",
 		"The install scripts above leave no download mark",
 	} {
 		if !strings.Contains(text, want) {
@@ -435,71 +441,31 @@ func TestEveryPageStartsWithASkipLink(t *testing.T) {
 	}
 }
 
-// One optional feature, status detection, sends terminal output to TypeSafe.
-// Routing used to send task text too; it no longer does (Fan out and the
-// "Ask Jev to rate unmatched work" setting are gone). The policy has to say
-// what is sent and what the opt-in needs, and must not go back to claiming
-// task text is sent, so a test fails if the disclosure is edited away, the
-// old "entirely on your computer" comes back, or the retired claim returns.
-func TestThePrivacyPolicyDisclosesTypeSafe(t *testing.T) {
+// The site describes the current release only. The old desktop app and its
+// features (other agents, panes, TypeSafe status detection, the lens helper)
+// are gone from every page, and the policy must not go back to saying the app
+// runs entirely on your computer when it reaches the relay and git remotes.
+func TestNoPageDescribesTheOldDesktopApp(t *testing.T) {
 	_, pages := generate(t)
-	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
-	for _, want := range []string{
-		"TypeSafe AI", "api.typesafe.ai", "TYPESAFE_API_KEY", "off by default",
-		"the last 30 lines", "2,000 bytes", "not from a window reached through the relay",
-		"does not catch every secret", "can include file names and code", "TypeSafe&rsquo;s own terms and privacy policy",
-		"or turn on the optional TypeSafe feature",
-		"Nothing else in Flockdeck sends text to TypeSafe",
-	} {
-		if !strings.Contains(policy, want) && !strings.Contains(policy, strings.ReplaceAll(want, "&rsquo;", "'")) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	if strings.Contains(policy, "entirely on your computer") {
-		t.Error("privacy.html still says the app runs entirely on your computer")
-	}
-	// The message log holds no text except the line typed in text mode.
-	for _, want := range []string{
-		"holds no message text, except the line typed in text mode",
-		"the line is the message itself, cut to 300 characters",
-		"so it holds message text",
-		"A structured agent (the default for new Claude Code and opencode panes) is sent each message as a prompt over its protocol, with no prompt rule and no text mode involved. The log records that message by number with the panes, its delivery states and how the turn ended, and holds none of its text.",
-	} {
-		if !strings.Contains(policy, want) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	if strings.Contains(policy, "The log holds no message text. It also") {
-		t.Error("privacy.html says the log holds no message text without the text-mode exception")
-	}
-	trust := strings.Join(strings.Fields(pages["trust.html"]), " ")
-	for _, want := range []string{"One optional feature sends content to a third party, TypeSafe AI"} {
-		if !strings.Contains(trust, want) {
-			t.Errorf("trust.html does not say %q", want)
-		}
-	}
-	for _, want := range []string{
-		"Version 0.7.0 and earlier also kept a record",
-		"Settings can clear one an older version left",
-		"as a bearer token", "sees your IP address", "two fixed questions",
-	} {
-		if !strings.Contains(policy, want) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	for name, page := range map[string]string{"privacy.html": policy, "trust.html": trust} {
-		page = strings.ToLower(page)
-		for _, gone := range []string{"two optional", "rate how demanding", "terminal text and task text", "names the project folder"} {
-			if strings.Contains(page, gone) {
-				t.Errorf("%s still says %q, which describes a feature that has been removed", name, gone)
+	for name, page := range pages {
+		text := strings.Join(strings.Fields(page), " ")
+		for _, gone := range []string{"0.9", "TypeSafe", "desktop app", "#upgrading", "lens helper", "Codex", "Gemini", "entirely on your computer"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("%s still has %q", name, gone)
 			}
 		}
 	}
-	if strings.Contains(trust, "Ask Jev") {
-		t.Error("trust.html still mentions the removed routing setting")
-	}
-	if !strings.Contains(pages["trust.html"], "TypeSafe AI") {
-		t.Error("trust.html does not mention the optional TypeSafe feature")
+	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
+	for _, want := range []string{
+		"It runs Claude Code, which you install and sign in to yourself",
+		"<strong>end-to-end encrypted</strong> between them",
+		"40-digit safety code",
+		"push with no content",
+		"app.flockdeck.ai",
+	} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("privacy.html does not say %q", want)
+		}
 	}
 }
 
@@ -519,7 +485,7 @@ func TestThePrivacyPolicyCarriesTheCookieNotice(t *testing.T) {
 }
 
 // licencePlatforms are the platforms a release is built for, as
-// .github/workflows/ide-release.yml builds them.
+// .github/workflows/release.yml builds them.
 var licencePlatforms = []struct{ OS, Arch string }{
 	{"linux", "amd64"}, {"linux", "arm64"},
 	{"darwin", "amd64"}, {"darwin", "arm64"},
@@ -580,16 +546,16 @@ func TestEveryComponentHasItsLicenceText(t *testing.T) {
 			t.Errorf("%s</h4> has no licence text", title)
 		}
 	}
-	// The desktop's nine and the relay's seven, and the two fonts.
-	if components < 18 {
+	// The desktop's nine and the relay's five, and the two fonts.
+	if components < 16 {
 		t.Errorf("the licences page lists %d components", components)
 	}
 }
 
-// Only the desktop app's source is available. The phone client and the relay
-// are a proprietary service, so the licences page says so of each and sends
-// neither's own licence to the desktop app's PolyForm Noncommercial licence,
-// and no page offers their source or a relay of your own. Enterprise is
+// Only the desktop app's source is available. The relay is a proprietary
+// service, so the licences page says so and does not send its own licence to
+// the desktop app's PolyForm Noncommercial licence, and no page offers its
+// source or a relay of your own. Enterprise is
 // announced, but only as coming, for companies, under licence: "run the relay
 // on your own infrastructure" is that announcement, which is why these
 // phrases stop short of "your own" alone.
@@ -603,20 +569,18 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 		}
 		return page[from:to]
 	}
-	if s := section("flockdeck", "desktop"); !strings.Contains(s, "desktop app") || !strings.Contains(s, "PolyForm Noncommercial licence") {
-		t.Error("the licences page does not say the PolyForm Noncommercial licence is the desktop app's")
+	if s := section("flockdeck", "desktop"); !strings.Contains(s, "PolyForm Noncommercial licence") {
+		t.Error("the licences page does not say Flockdeck is under the PolyForm Noncommercial licence")
 	}
-	if !strings.Contains(section("desktop", "phone"), `href="#flockdeck"`) {
-		t.Error("the desktop app's notices do not lead to its licence")
+	if !strings.Contains(section("desktop", "relay"), `href="#flockdeck"`) {
+		t.Error("Flockdeck's notices do not lead to its licence")
 	}
-	for _, s := range []struct{ id, next string }{{"phone", "phone-fonts"}, {"relay", "website"}} {
-		body := section(s.id, s.next)
-		if !strings.Contains(body, "proprietary") || !strings.Contains(body, "© 2026 Jim Wright") {
-			t.Errorf("the licences page's %s section does not say it is proprietary, and whose it is", s.id)
-		}
-		if strings.Contains(body, `href="#flockdeck"`) {
-			t.Errorf("the licences page's %s section sends its own licence to the desktop app's", s.id)
-		}
+	relay := section("relay", "website")
+	if !strings.Contains(relay, "proprietary") || !strings.Contains(relay, "© 2026 Jim Wright") {
+		t.Error("the licences page's relay section does not say it is proprietary, and whose it is")
+	}
+	if strings.Contains(relay, `href="#flockdeck"`) {
+		t.Error("the licences page's relay section sends its own licence to Flockdeck's")
 	}
 	if !strings.Contains(section("relay", "website"), `href="#relay"`) {
 		t.Error("the relay's notices do not lead to the relay's own licence")
@@ -635,9 +599,8 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 
 // Private relays, a relay Flockdeck would run for one paying account, were
 // dropped for Enterprise: a licence for companies to run the relay
-// themselves. The site announces that as coming, for companies, and still
-// lands v0.2.9's Settings link, which goes to #private-relays, on its card.
-// No page announces private relays any more.
+// themselves. The site announces that as coming, for companies. No page
+// announces private relays any more.
 func TestEnterpriseIsAnnouncedForCompanies(t *testing.T) {
 	_, pages := generate(t)
 	page := pages["index.html"]
@@ -653,7 +616,7 @@ func TestEnterpriseIsAnnouncedForCompanies(t *testing.T) {
 	// breaks put back to spaces.
 	card := strings.Join(strings.Fields(page[from:from+end]), " ")
 	for _, want := range []string{
-		`id="private-relays"`, "coming soon", "for companies", "<h3>Enterprise</h3>",
+		"coming soon", "for companies", "<h3>Enterprise</h3>",
 		"a licensed, supported relay you run on your own infrastructure",
 		"with single sign-on", "not yet generally available",
 	} {
@@ -771,7 +734,7 @@ func TestTextFilesUseLF(t *testing.T) {
 // lines a visitor pastes into a terminal, or into any page's links.
 func TestTrailingSlashIsNotDoubled(t *testing.T) {
 	dir := t.TempDir()
-	if err := run(dir, defaultRepo+"/", defaultModule+"/", defaultURL+"/", testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo+"/", defaultModule+"/", defaultURL+"/", testRelease()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	for _, name := range []string{"index.html", "privacy.html", "terms.html", "licences.html"} {
@@ -938,7 +901,7 @@ func TestARegenerationLeavesNothingStale(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	for _, name := range stale {
@@ -993,7 +956,7 @@ func TestARegenerationKeepsWhatThePagesBeforeItLinked(t *testing.T) {
 		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name)))
 		return err == nil
 	}
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	for _, name := range previous {
@@ -1007,7 +970,7 @@ func TestARegenerationKeepsWhatThePagesBeforeItLinked(t *testing.T) {
 		}
 	}
 
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
 	for _, name := range previous {
@@ -1065,7 +1028,7 @@ func TestARegenerationKeepsWhatTheCommittedPagesLink(t *testing.T) {
 	git("commit", "-q", "-m", "the generation being served")
 
 	for i := 1; i <= 2; i++ {
-		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 		for _, name := range served {
@@ -1079,7 +1042,7 @@ func TestARegenerationKeepsWhatTheCommittedPagesLink(t *testing.T) {
 	// old one, and the next regeneration takes it out.
 	git("add", "-A")
 	git("commit", "-q", "-m", "the next generation")
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("run after the commit: %v", err)
 	}
 	for _, name := range served {
@@ -1102,7 +1065,7 @@ func TestTheSocialCardKeepsItsOldAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 	}
@@ -1276,20 +1239,19 @@ func TestThePrivacyPolicyDisclosesDownloadAccessLogs(t *testing.T) {
 }
 
 // A relay that asks for a verified email keeps the address on the account and
-// sends it to Postmark. The policy used to say the relay keeps no email address
-// at all, and that an account is not linked to one, so a test fails if either
-// comes back or the disclosure goes.
+// sends it to an email delivery provider. The policy used to say the relay
+// keeps no email address at all, and that an account is not linked to one, so a
+// test fails if either comes back or the disclosure goes.
 func TestThePrivacyPolicyDisclosesTheVerifiedEmail(t *testing.T) {
 	_, pages := generate(t)
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
 		"it also keeps the address that confirmed the account",
 		"the email address that confirmed it",
-		"Postmark",
-		"DigitalOcean, GitHub and Postmark are United States companies",
+		"the address goes to an email delivery provider",
+		"the email delivery provider and GitHub are United States companies",
 		"To confirm an email address when a relay asks for one",
-		"An account made before the relay asked for an address has none",
-		"For an account made with a confirmed email address",
+		"For an account with a confirmed email address",
 	} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("privacy.html does not say %q", want)
@@ -1319,21 +1281,17 @@ func TestThePrivacyPolicyStatesTheRelaysRetention(t *testing.T) {
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
 		"An account</strong> is kept while it is paid for, or while anything on it has been used in the last 90 days",
-		"a desktop connecting, a paired device being used, a registration, a desktop joining, or a desktop being removed",
-		"Otherwise the account is deleted, with its desktops and devices and the confirmed email address, and we do not warn you by email first",
-		"A desktop that enrolled and never connected is removed after seven days, and only that desktop",
+		"a computer connecting, a registration, a computer joining, or a computer being removed",
+		"Otherwise the account is deleted, with its computers and the confirmed email address, and we do not warn you by email first",
+		"A computer that enrolled and never connected is removed after seven days, and only that computer",
 		"One that has connected is not removed for being quiet",
-		"Removing a desktop, the last one included, removes only that desktop. It never deletes the account",
+		"Removing a computer, the last one included, removes only that computer. It never deletes the account",
 		"an account that never subscribed is deleted once nothing on it has been used for 90 days",
-		"flockdeck remote delete-account",
-		"It refuses while a subscription is running",
-		"cancel the subscription in the Paddle customer portal first",
-		"keep the account",
+		"It does not cancel a subscription, so cancel that first in Paddle's customer portal",
+		"keeps the computer enrolled and the account as it is",
 		"The relay never stores the match code in readable form, only a one-way hash",
-		"If you confirm an address that already has an account, the new desktop is added to that account",
-		"A desktop joined your Flockdeck account",
-		"A push notice to your paired devices",
-		"once for each notice that a desktop joined or an account was made",
+		"If you confirm an address that already has an account, the new computer is added to that account",
+		"once for each notice that a computer joined or an account was made",
 	} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("privacy.html does not say %q", want)
@@ -1404,5 +1362,31 @@ func TestRemoteIsDescribedAsAnAddOnNotATunnel(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(strings.Fields(pages["refunds.html"]), " "), "the Flockdeck Remote subscription") {
 		t.Error("the refund policy does not name the Flockdeck Remote subscription")
+	}
+}
+
+// The relay sets no cookies and keeps no device or public key, and a computer
+// is removed from the account in Flockdeck itself. The policy used to describe
+// a sign-in cookie on the relay's own pages, and sent every removal to email.
+func TestThePrivacyPolicyDescribesTheRelayAsItIs(t *testing.T) {
+	_, pages := generate(t)
+	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
+	for _, want := range []string{
+		"The relay sets no cookies.",
+		"<code>flockdeck remote remove</code>",
+		"Remote and account, Desktops",
+		"join code",
+	} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("privacy.html does not say %q", want)
+		}
+	}
+	for _, gone := range []string{"__Host-fdr", "sign-in cookie", "timestamps, public keys"} {
+		if strings.Contains(policy, gone) {
+			t.Errorf("privacy.html still says %q", gone)
+		}
+	}
+	if !strings.Contains(pages["terms.html"], "<code>flockdeck remote remove</code>") {
+		t.Error("terms.html does not say a computer can be removed with flockdeck remote remove")
 	}
 }
