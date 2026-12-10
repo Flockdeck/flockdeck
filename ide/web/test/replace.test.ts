@@ -60,6 +60,10 @@ test("Replace in files replaces the picked matches, and leaves a file changed si
   await settled(() => button(view.root, "Preview").click());
   await until(() => view.root.textContent!.includes("4 matches in 3 files"));
   assert.match(view.root.textContent!, /Unsaved edits in the editor/);
+  // A screen reader hears what the preview found, and each match is named with its file.
+  const status = () => view.root.querySelector("[role=status]")!.textContent;
+  assert.ok(status() === "4 matches in 3 files.", status()!);
+  assert.ok(view.root.querySelector(".replace-match label")!.textContent === "Line 1 of a.ts");
 
   // The first match in a.ts is taken out.
   const first = view.root.querySelector(".replace-file .replace-match input") as HTMLInputElement;
@@ -75,6 +79,7 @@ test("Replace in files replaces the picked matches, and leaves a file changed si
   assert.match(said, /Replaced 1 match in 1 file\./);
   assert.match(said, /b\.ts: it changed since the preview/);
   assert.match(said, /unsaved edits in the editor:c\.ts/);
+  assert.ok(status() === "Replaced 1 match in 1 file. 2 files left as they were.", status()!);
 });
 
 test("a preview is not replaced once the search has changed since", { timeout: 20000 }, async (t) => {
