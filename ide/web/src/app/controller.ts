@@ -667,13 +667,42 @@ export class Controller {
   openSession(sessionId: string): void {
     const s = this.state.sessions?.find((x) => x.id === sessionId);
     if (s && this.state.projects && !this.state.projects.some((p) => p.id === s.projectId)) {
-      this.say(`Open the project folder again to reach ${s.name}.`);
+      void this.#offerReopen(s);
       return;
     }
     const tab: Tab = { kind: "session", sessionId };
     if (s && s.projectId !== this.state.projectId) this.switchProject(s.projectId, () => this.open(tab));
     else this.open(tab);
     this.store.set((st) => (st.toast?.sessionId === sessionId ? { toast: undefined } : {}));
+  }
+
+  // A session of a closed project is reached by opening its folder again. The
+  // host remembers the folders of closed projects; one it has forgotten, or a
+  // device that may only watch, is told what to do instead.
+  async #offerReopen(s: Session): Promise<void> {
+    this.store.set((st) => (st.toast?.sessionId === s.id ? { toast: undefined } : {}));
+    const known = this.readOnly
+      ? undefined
+      : await this.transport.call("projects.closed", {}).then(
+          (r) => r.projects.find((p) => p.id === s.projectId),
+          () => undefined,
+        );
+    if (!known) return this.say(`Open the project folder again to reach ${s.name}.`);
+    this.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Reopen ${known.name}?`,
+        text: `${s.name} runs in a project that was closed. Opening its folder again brings its sessions back.`,
+        facts: [["Folder", known.root]],
+        action: "Reopen folder",
+        busy: "Opening...",
+        run: async () => {
+          const error = await this.openProject(known.root);
+          if (error) throw new Error(error);
+          this.openSession(s.id);
+        },
+      },
+    });
   }
 
   focus(group: number, index?: number): void {

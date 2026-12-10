@@ -49,9 +49,10 @@ export function crumbPath(project: { name: string; root: string } | undefined, c
   return [project?.name, worktree, ...path.split("/")].filter(Boolean).join(" / ");
 }
 
-/** Waiting sessions, newest first. */
+/** Waiting sessions, the one that has waited longest first, as the phone's
+ * Needs you lists them. */
 export const waiting = (sessions: Session[]) =>
-  sessions.filter((s) => s.state === "waiting").sort((a, b) => b.stateSince.localeCompare(a.stateSince));
+  sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
 
 /** The waiting session one step on from the current one, going round. */
 export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {

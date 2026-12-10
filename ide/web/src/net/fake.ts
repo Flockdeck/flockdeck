@@ -482,6 +482,9 @@ export class FakeHost {
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "push.status":
         return this.push;
+      case "push.unsubscribe":
+        this.push = { ...this.push, devices: this.push.devices.filter((d) => d.id !== this.push.self) };
+        return {};
       case "remote.get":
         return this.remote;
       case "remote.set":

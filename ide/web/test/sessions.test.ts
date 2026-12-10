@@ -196,9 +196,9 @@ test("next waiting passes over a session of a closed project", async () => {
   const p = host.addProject("orchard", "/work/orchard");
   const shut = host.addProject("shut", "/work/shut");
   const before = new Date(Date.now() - 60_000).toISOString();
-  const here = host.addSession(p.id, "Here", { state: "waiting", waitingFor: "question", stateSince: before });
-  // The newest waiting, so it came first.
-  host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question", stateSince: new Date().toISOString() });
+  const here = host.addSession(p.id, "Here", { state: "waiting", waitingFor: "question", stateSince: new Date().toISOString() });
+  // Waiting longest, so it came first.
+  host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question", stateSince: before });
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settle();
   await app.transport.call("projects.close", { id: shut.id });
@@ -221,5 +221,27 @@ test("the checkout Review shows is the open project's", async () => {
   // Kept, Review asked the next project for the checks of a folder of this one.
   app.switchProject(b.id);
   assert.equal(app.state.reviewCheckout, "");
+  app.dispose();
+});
+
+test("a closed project's session offers to reopen its folder", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const shut = host.addProject("shut", "/work/shut");
+  const s = host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.switchProject(p.id);
+  await app.transport.call("projects.close", { id: shut.id });
+  await app.reload();
+  // As the notice's Open does: it used to say only to open the folder again.
+  app.openSession(s.id);
+  await settle();
+  const d = app.state.dialog;
+  assert.ok(d?.kind === "confirm" && d.action === "Reopen folder", `dialog: ${JSON.stringify(d)}`);
+  await d.run();
+  await settle();
+  assert.equal(app.state.projectId, shut.id);
+  assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: s.id })), "the session was not opened");
   app.dispose();
 });

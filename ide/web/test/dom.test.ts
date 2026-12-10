@@ -20,6 +20,7 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Adaptive } from "../src/phone/app/PhoneShell.tsx";
+import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
@@ -441,4 +442,44 @@ test("a session started on the desk is shown even if the list cannot be read aga
   await until(() => app.activeTab()?.kind === "session");
   const tab = app.activeTab();
   assert.ok(tab?.kind === "session" && app.state.sessions?.some((s) => s.id === tab.sessionId), "the new session is not listed");
+});
+
+// The host leaves an open conversation out of Earlier, but the list was read
+// only once, so one just resumed was still offered.
+test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.earlier = [{ conversationId: "c-1", title: "Planting", updatedAt: "2026-12-01T10:00:00Z" }];
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  app.switchProject(p.id);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Earlier").click());
+  await until(() => view.root.textContent!.includes("Planting"));
+  const reads = () => host.calls.filter((c) => c.method === "sessions.listEarlier").length;
+  const before = reads();
+  host.earlier = [];
+  await settled(() => button(view.root, "Resume").click());
+  await until(() => reads() > before);
+  await until(() => view.root.textContent!.includes("No earlier conversations"));
+});
+
+// Turning push off on a browser that cannot push did nothing, and the host
+// went on pushing to this device.
+test("push is turned off at the host even where the browser cannot push", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.push = { key: "k", self: "d1", devices: [{ id: "d1", name: "This phone", kinds: { waiting: true, finished: false, error: true } }] };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(PushDevices, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('input[role="switch"]'));
+  const on = view.root.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  assert.ok(on.checked && !on.disabled);
+  await settled(() => on.click());
+  await until(() => host.calls.some((c) => c.method === "push.unsubscribe"));
+  assert.deepEqual(host.push.devices, []);
 });
