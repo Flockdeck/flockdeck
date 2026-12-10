@@ -169,7 +169,7 @@ export function Frame(p: { nav: Store<Nav>; title: string; offline?: boolean; ch
         {!screen && <Logo />}
         {screen && (
           <button type="button" class="phone-back" onClick={() => p.nav.set({ screen: undefined })}>
-            ‹ Back
+            <span aria-hidden="true">‹</span> Back
           </button>
         )}
         <h1>{p.title}</h1>

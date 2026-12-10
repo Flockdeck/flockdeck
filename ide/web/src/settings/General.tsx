@@ -26,7 +26,7 @@ function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
       app.store.set({ recording: false });
     };
   }, []);
-  const why = combo ? refused(id, combo) : undefined;
+  const why = combo ? refused(id, combo, settings.shortcuts) : undefined;
   const other = combo && !why ? clash(id, combo, settings.shortcuts) : undefined;
   const save = () => {
     void app.saveSettings({ shortcuts: rebind(settings.shortcuts, id, combo!) });

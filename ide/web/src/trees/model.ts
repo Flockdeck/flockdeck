@@ -40,3 +40,8 @@ export function stateText(w: Worktree): string {
   if (w.dirty) return `${w.dirty} changed`;
   return !w.main && w.merged ? "merged" : "clean";
 }
+
+/** The names a new worktree's branch cannot take: every branch, not only those with a worktree. */
+export const takenBranches = (worktrees: readonly Worktree[], branches: readonly string[]): string[] => [
+  ...new Set([...branches, ...worktrees.map((w) => w.branch).filter(Boolean)]),
+];

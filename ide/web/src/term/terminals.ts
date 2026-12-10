@@ -5,12 +5,12 @@ import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { actionFor } from "../app/shortcuts.ts";
-import { isMac } from "../app/ctx.ts";
+import { isMac, onConnection } from "../app/ctx.ts";
 import type { Settings, Terminal } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
-import { replayGate } from "./replay.ts";
+import { replayGate, watchStreamEnd } from "./replay.ts";
 import { watchTouch } from "./touch.ts";
 
 export interface Held {
@@ -31,6 +31,8 @@ export interface Held {
 }
 
 interface Inner extends Held {
+  /** Attaches again on a new connection, keeping the element and its focus. */
+  reattach(): void;
   dispose(): void;
 }
 
@@ -129,30 +131,57 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     if (element.isConnected && element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
   };
 
-  app.transport.call("term.attach", { id }).then(
-    (r) => {
-      if (disposed) return;
-      const t: Terminal = r.terminal;
-      size = { cols: t.cols, rows: t.rows };
-      stream = app.transport.stream(r.stream);
-      readies.forEach((l) => l());
-      // The box may have been measured while there was no size to compare.
-      fitNow();
-      sendSize();
-      const gate = (replay = replayGate(r.replay));
-      stream.onData(
-        (chunk) =>
-          new Promise<void>((done) => {
-            const length = chunk.length;
-            term.write(chunk, () => {
-              gate.written(length);
-              done();
+  // again: the screen is drawn anew from the replay, once it starts to arrive.
+  const attach = (again: boolean) => {
+    let wanted = true;
+    stopAttach = () => (wanted = false);
+    app.transport.call("term.attach", { id }).then(
+      (r) => {
+        if (disposed || !wanted) return;
+        const t: Terminal = r.terminal;
+        size = { cols: t.cols, rows: t.rows };
+        const s = (stream = app.transport.stream(r.stream));
+        fail(undefined);
+        readies.forEach((l) => l());
+        // The box may have been measured while there was no size to compare.
+        fitNow();
+        sendSize();
+        const gate = (replay = replayGate(r.replay));
+        let clean = again;
+        s.onData(
+          (chunk) =>
+            new Promise<void>((done) => {
+              if (clean) {
+                clean = false;
+                term.reset();
+              }
+              const length = chunk.length;
+              term.write(chunk, () => {
+                gate.written(length);
+                done();
+              });
+            }),
+        );
+        watchStreamEnd(s, () => disposed || stream !== s, {
+          // The tab stays until it is closed, so it says why nothing answers.
+          ended: () => term.write("\r\n\x1b[2m[The process has ended]\x1b[0m\r\n"),
+          // Attaching again starts from the replay, so the screen is cleared
+          // once what was already given to xterm has been written.
+          reset: () => {
+            replay = replayGate(Infinity);
+            term.write("", () => {
+              if (disposed || stream !== s) return;
+              term.reset();
+              attach(false);
             });
-          }),
-      );
-    },
-    (e: Error) => fail(e.message),
-  );
+          },
+        });
+      },
+      (e: Error) => wanted && fail(e.message),
+    );
+  };
+  let stopAttach = () => {};
+  attach(false);
 
   return {
     id,
@@ -219,6 +248,14 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
       if (stream) listener();
       return () => void readies.delete(listener);
     },
+    reattach() {
+      if (disposed) return;
+      stopAttach();
+      stream?.cancel();
+      stream = undefined;
+      fail(undefined);
+      attach(true);
+    },
     dispose() {
       disposed = true;
       unsubscribe();
@@ -243,7 +280,13 @@ export function terminal(app: Controller, id: string, kind: "claude" | "shell"):
       map.clear();
     };
     // The streams of the old connection are gone.
-    const unwatch = app.transport.watchState((s) => s.status === "connected" && clear());
+    let was = app.transport.state.status;
+    const unwatch = app.transport.watchState((s) => {
+      const what = onConnection(was, s.status);
+      was = s.status;
+      if (what === "clear") clear();
+      else if (what === "reattach") map.forEach((t) => t.reattach());
+    });
     app.onTerminalGone((gone) => {
       if (gone !== undefined) {
         map.get(gone)?.dispose();

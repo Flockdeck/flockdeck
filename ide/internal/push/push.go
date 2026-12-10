@@ -18,6 +18,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
+	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -46,6 +47,12 @@ const (
 	betweenWatchTests = time.Minute
 	maxEndpoint       = 1024
 	sendLimit         = 20 * time.Second
+	// A notification the relay could not take is sent again after
+	// firstRetry, then twice as long each time up to maxRetry, and dropped
+	// giveUp after the first try: by then it says nothing current.
+	firstRetry = 5 * time.Second
+	maxRetry   = time.Minute
+	giveUp     = 3 * time.Minute
 )
 
 type kind int
@@ -61,11 +68,17 @@ type Service struct {
 	devices Devices
 	log     *log.Logger
 	now     func() time.Time
+	// sleep waits d, false once ctx ends. Replaced by tests.
+	sleep func(ctx context.Context, d time.Duration) bool
+	// ctx ends the retries, on Close.
+	ctx  context.Context
+	stop context.CancelFunc
 
 	mu     sync.Mutex
 	relay  Relay
 	states map[string]proto.SessionState // by session
-	sent   map[string]time.Time          // by device
+	sent   map[string]time.Time          // by device, when a push last went
+	busy   map[string]bool               // by device, a push is being sent
 	tested map[string]time.Time
 	// watchTested is the last test any watching device asked for.
 	watchTested time.Time
@@ -77,8 +90,20 @@ func New(devices Devices, logger *log.Logger) *Service {
 	if logger == nil {
 		logger = log.New(io.Discard, "", 0)
 	}
-	return &Service{devices: devices, log: logger, now: time.Now,
-		states: map[string]proto.SessionState{}, sent: map[string]time.Time{}, tested: map[string]time.Time{}}
+	ctx, stop := context.WithCancel(context.Background())
+	return &Service{devices: devices, log: logger, now: time.Now, sleep: sleep, ctx: ctx, stop: stop,
+		states: map[string]proto.SessionState{}, sent: map[string]time.Time{}, busy: map[string]bool{}, tested: map[string]time.Time{}}
+}
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // SetRelay says who posts.
@@ -130,28 +155,79 @@ func wants(k proto.PushKinds, what kind) bool {
 	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error
 }
 
+// notify has each device that wants this kind told. A device that was told
+// within the last minute, or is being told now, is not told again: the browser
+// shows only the latest, and a notification has no content of its own.
 func (s *Service) notify(what kind) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.relay == nil {
+	if s.relay == nil || s.ctx.Err() != nil {
 		return
 	}
 	relay, now := s.relay, s.now()
 	for _, d := range s.devices.PushDevices() {
-		if !wants(d.Sub.Kinds, what) || now.Sub(s.sent[d.ID]) < between {
+		if !wants(d.Sub.Kinds, what) || s.busy[d.ID] || now.Sub(s.sent[d.ID]) < between {
 			continue
 		}
-		s.sent[d.ID] = now
+		s.busy[d.ID] = true
 		s.wg.Add(1)
-		go func() {
-			defer s.wg.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), sendLimit)
-			defer cancel()
-			if err := s.send(ctx, relay, d); err != nil {
-				s.log.Printf("push: %v", err)
-			}
-		}()
+		go s.deliver(relay, d.ID)
 	}
+}
+
+// deliver sends one notification to a device, again with backoff while the
+// relay cannot take it, and marks it sent once it went. Nothing is said while
+// remote access is off.
+func (s *Service) deliver(relay Relay, id string) {
+	defer s.wg.Done()
+	defer func() {
+		s.mu.Lock()
+		delete(s.busy, id)
+		s.mu.Unlock()
+	}()
+	start, wait := s.now(), firstRetry
+	for {
+		// Read again each time: the device may have gone or subscribed anew.
+		d, ok := s.device(id)
+		if !ok {
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.ctx, sendLimit)
+		err := s.send(ctx, relay, d)
+		cancel()
+		switch {
+		case err == nil:
+			s.mu.Lock()
+			s.sent[id] = s.now()
+			s.mu.Unlock()
+			return
+		case errors.Is(err, tunnel.ErrDisabled), s.ctx.Err() != nil:
+			return
+		case !temporary(err) || s.now().Sub(start) >= giveUp:
+			s.log.Printf("push: %v", err)
+			return
+		}
+		if !s.sleep(s.ctx, wait) {
+			return
+		}
+		wait = min(wait*2, maxRetry)
+	}
+}
+
+// temporary is an error of a push that may go through later.
+func temporary(err error) bool {
+	var t interface{ Temporary() bool }
+	return errors.As(err, &t) && t.Temporary()
+}
+
+// device is the subscription of a device now.
+func (s *Service) device(id string) (trust.PushDevice, bool) {
+	for _, d := range s.devices.PushDevices() {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return trust.PushDevice{}, false
 }
 
 var errGone = errors.New("the browser's subscription has ended; turn push on again on that device")
@@ -175,8 +251,18 @@ func (s *Service) send(ctx context.Context, relay Relay, d trust.PushDevice) err
 	return errGone
 }
 
-// Wait returns once nothing is being sent.
+// Wait returns once nothing is being sent, retries included.
 func (s *Service) Wait() { s.wg.Wait() }
+
+// Close ends the pushes being sent and their retries, and returns once they
+// have stopped.
+func (s *Service) Close() {
+	// Under mu, so that no notify starts a push once Wait has begun.
+	s.mu.Lock()
+	s.stop()
+	s.mu.Unlock()
+	s.wg.Wait()
+}
 
 // pushServices are the push services the browsers people use subscribe with.
 // A name allows the host itself and any host under it. The relay keeps the

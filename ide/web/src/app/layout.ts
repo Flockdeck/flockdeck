@@ -134,11 +134,30 @@ export function splitRight(l: Layout, id: string): Layout {
 
 /** The layout a narrow window draws: every tab in one group. */
 export function oneGroup(l: Layout): Layout {
-  if (l.groups.length === 1) return l;
-  const tabs = l.groups.flatMap((g) => g.tabs);
-  const current = activeTab(l.groups[l.focused]!);
-  const active = current ? tabs.findIndex((t) => tabId(t) === tabId(current)) : 0;
-  return { groups: [{ tabs, active: Math.max(0, active) }], focused: 0, ratios: [1] };
+  return fitGroups(l, 1).layout;
+}
+
+/**
+ * The layout as a window with room for n groups draws it: the groups past
+ * the room are drawn as one, the last. Groups before `merged` are the
+ * layout's own, at the same index. The stored layout is not changed, so a
+ * window that grows again shows its groups as they were.
+ */
+export function fitGroups(l: Layout, n: number): { layout: Layout; merged: number } {
+  const room = Math.max(1, n);
+  if (l.groups.length <= room) return { layout: l, merged: l.groups.length };
+  const keep = room - 1;
+  const rest = l.groups.slice(keep);
+  const tabs = rest.flatMap((g) => g.tabs);
+  // The tab on show in the merged group: the focused group's, if it is one of them.
+  const from = l.focused >= keep ? l.groups[l.focused]! : rest[0]!;
+  const current = activeTab(from);
+  const active = Math.max(0, current ? tabs.findIndex((t) => tabId(t) === tabId(current)) : 0);
+  const ratios = [...l.ratios.slice(0, keep), l.ratios.slice(keep).reduce((a, b) => a + b, 0) || 1];
+  return {
+    layout: { groups: [...l.groups.slice(0, keep), { tabs, active }], focused: Math.min(l.focused, keep), ratios },
+    merged: keep,
+  };
 }
 
 export type Width = "wide" | "full" | "medium" | "narrow" | "phone";

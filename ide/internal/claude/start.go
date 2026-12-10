@@ -119,22 +119,33 @@ func (m *Manager) writeSettings(id, dir string, cards, spawns bool) error {
 
 // launch is one command line of claude.
 type launch struct {
-	id     string
-	resume string // conversation to resume, or empty for a new one
-	model  string
-	mode   string
-	prompt string
-	images []string
-	role   string
+	id      string
+	project string
+	resume  string // conversation to resume, or empty for a new one
+	model   string
+	mode    string
+	prompt  string
+	images  []string
+	role    string
 }
 
 // args is the only builder of claude's arguments, so the preview shows what is
 // run.
 func (m *Manager) args(l launch) []string {
 	var args []string
-	if len(l.images) > 0 {
-		// Claude may read the uploads without asking.
-		args = append(args, "--add-dir", m.attachments())
+	// Claude may read the project's uploads without asking, including those
+	// attached after the start or a restart, and no other project's.
+	dirs := []string{m.projectAttachments(l.project)}
+	for _, image := range l.images {
+		// One from before there were folders per project.
+		if dir := filepath.Dir(image); !slices.Contains(dirs, dir) && filepath.Dir(dir) == m.attachments() {
+			dirs = append(dirs, dir)
+		}
+	}
+	if validID(l.project) {
+		for _, dir := range dirs {
+			args = append(args, "--add-dir", dir)
+		}
 	}
 	if l.resume != "" {
 		args = append(args, "--resume", l.resume)
@@ -182,7 +193,7 @@ func (m *Manager) check(p proto.SessionStartParams) error {
 		return api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line", maxName)
 	}
 	for _, image := range p.Images {
-		if !m.isAttachment(image) {
+		if !m.isAttachment(p.ProjectID, image) {
 			return api.Errorf(proto.CodeInvalid, "attach images before starting")
 		}
 	}
@@ -201,12 +212,12 @@ func quote(s string) string {
 // Preview is the command Start would run. The session's id is chosen at start,
 // so it is shown as "<new>".
 func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, error) {
-	p = m.withModel(p)
-	if err := m.check(p); err != nil {
+	p, err := m.prepare(p)
+	if err != nil {
 		return proto.SessionPreview{}, err
 	}
 	words := []string{"claude"}
-	for _, a := range m.args(launch{id: "<new>", role: p.RoleID, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
+	for _, a := range m.args(launch{id: "<new>", project: p.ProjectID, role: p.RoleID, model: p.Model, mode: p.PermissionMode, prompt: p.Prompt, images: p.Images}) {
 		if m.goos == "windows" && filepath.IsAbs(a) && !strings.ContainsAny(a, " \n\"") {
 			words = append(words, a) // quoting would double every backslash
 			continue
@@ -335,6 +346,21 @@ func (m *Manager) withModel(p proto.SessionStartParams) proto.SessionStartParams
 	return p
 }
 
+// prepare fills in the model as a start does, the role's before the
+// project's, and checks the params. Start and Preview share it, so that the
+// preview shows what runs.
+func (m *Manager) prepare(p proto.SessionStartParams) (proto.SessionStartParams, error) {
+	role, known := m.role(p.RoleID)
+	if p.RoleID != "" && !known {
+		return p, api.Errorf(proto.CodeInvalid, "there is no such role")
+	}
+	if p.Model == "" {
+		p.Model = role.Model
+	}
+	p = m.withModel(p)
+	return p, m.check(p)
+}
+
 // CheckModel refuses what could not be passed as --model.
 func (m *Manager) CheckModel(model string) error {
 	return m.check(proto.SessionStartParams{Model: model})
@@ -345,7 +371,13 @@ func (m *Manager) CheckModel(model string) error {
 func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	cards := m.offersCards()
 	role, _ := m.role(s.RoleID)
-	l.role = s.RoleID
+	l.role, l.project = s.RoleID, s.ProjectID
+	if validID(s.ProjectID) {
+		// --add-dir of a folder that is not there stops claude.
+		if err := os.MkdirAll(m.projectAttachments(s.ProjectID), 0o700); err != nil {
+			return err
+		}
+	}
 	if err := m.writeSettings(s.ID, s.Checkout, cards, role.MaySpawn); err != nil {
 		return err
 	}
@@ -394,15 +426,8 @@ func (m *Manager) StartHelper(ctx context.Context, p proto.SessionStartParams, p
 
 func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentID string) (proto.Session, error) {
 	var none proto.Session
-	role, known := m.role(p.RoleID)
-	if p.RoleID != "" && !known {
-		return none, api.Errorf(proto.CodeInvalid, "there is no such role")
-	}
-	if p.Model == "" {
-		p.Model = role.Model
-	}
-	p = m.withModel(p)
-	if err := m.check(p); err != nil {
+	p, err := m.prepare(p)
+	if err != nil {
 		return none, err
 	}
 	dir, err := m.o.Projects.Checkout(p.CheckoutParams)
@@ -550,8 +575,15 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, err := m.find(s.ID); err == nil {
+	if slices.ContainsFunc(m.sessions, func(x *session) bool {
+		return x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID
+	}) {
 		return none, api.Errorf(proto.CodeConflict, "that conversation is already open")
+	}
+	// The session that started this conversation and then cleared it keeps
+	// its id while it holds another conversation.
+	if _, err := m.find(s.ID); err == nil {
+		s.ID = newID()
 	}
 	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(s.ID)

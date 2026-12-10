@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { unreachableText } from "../src/phone/app/Offline.tsx";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
@@ -104,4 +106,14 @@ test("a phone that the machine refused says it may have been revoked, not that t
   const [offTitle, offText] = unreachableText("jim-pc", seen, false);
   assert.equal(offTitle, "Cannot reach jim-pc");
   assert.match(offText, /It may be off or without internet/);
+});
+
+test("the phone keeps clear of the notch and status bar when added to the home screen", () => {
+  const read = (path: string) => readFileSync(join(process.cwd(), ...path.split("/")), "utf8");
+  // The page asks to be drawn under them...
+  assert.match(read("index.html"), /viewport-fit=cover/);
+  assert.match(read("public/manifest.webmanifest"), /"display": "standalone"/);
+  // ...so the companion pads itself by the insets.
+  const phone = read("src/phone/app/phone.css").match(/\.phone \{[^}]*\}/)![0];
+  for (const side of ["top", "left", "right"]) assert.match(phone, new RegExp(`safe-area-inset-${side}`));
 });

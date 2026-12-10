@@ -6,7 +6,7 @@ import { Button, Placeholder, Segmented } from "../controls/index.ts";
 import { Loading, StateDot, ToolHeader, useMenu } from "../app/bits.tsx";
 import { useApp, useAppState, useKeys } from "../app/ctx.ts";
 import { resume, sessionMenu } from "./actions.ts";
-import { ago, checkoutName, dot, needsLine, stateLine, waiting } from "./model.ts";
+import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } from "./model.ts";
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 
@@ -44,9 +44,18 @@ function Earlier() {
   const app = useApp();
   const { projectId, conn } = useAppState();
   const [list, setList] = useState<EarlierConversation[]>();
+  // Another project's list is not shown while this one's is read.
+  useEffect(() => setList(undefined), [projectId]);
   useEffect(() => {
     if (!projectId || conn.status !== "connected" || app.readOnly) return;
-    void app.attempt(async () => setList((await app.transport.call("sessions.listEarlier", { projectId })).conversations));
+    let current = true;
+    void app.attempt(async () => {
+      const { conversations } = await app.transport.call("sessions.listEarlier", { projectId });
+      if (current) setList(conversations);
+    });
+    return () => {
+      current = false;
+    };
   }, [projectId, conn.status]);
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   if (!list) return <Loading text="Loading sessions..." />;
@@ -71,12 +80,17 @@ function Earlier() {
 export function SessionsTool() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions, projects = [] } = useAppState();
+  const { sessions, projects: listed } = useAppState();
+  const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
   const menu = useMenu();
   const current = app.activeTab();
   const currentId = current?.kind === "session" ? current.sessionId : undefined;
   const groups = projects.map((p) => ({ p, list: (sessions ?? []).filter((s) => s.projectId === p.id) })).filter((g) => g.list.length > 0);
+  const others = otherFolders(sessions ?? [], listed);
+  const row = (s: Session) => (
+    <SessionRow key={s.id} session={s} selected={s.id === currentId} onOpen={() => app.openSession(s.id)} onMenu={(e) => menu.open(e, sessionMenu(app, s))} />
+  );
   return (
     <>
       <ToolHeader title="Sessions">
@@ -100,23 +114,37 @@ export function SessionsTool() {
           <Earlier />
         ) : !sessions ? (
           <Loading text="Loading sessions..." />
-        ) : groups.length === 0 ? (
+        ) : groups.length + others.length === 0 ? (
           <Placeholder>No sessions</Placeholder>
         ) : (
-          groups.map((g) => (
-            <div key={g.p.id}>
-              <h3 class="group-head">{g.p.name}</h3>
-              {g.list.map((s) => (
-                <SessionRow
-                  key={s.id}
-                  session={s}
-                  selected={s.id === currentId}
-                  onOpen={() => app.openSession(s.id)}
-                  onMenu={(e) => menu.open(e, sessionMenu(app, s))}
-                />
-              ))}
-            </div>
-          ))
+          <>
+            {groups.map((g) => (
+              <div key={g.p.id}>
+                <h3 class="group-head">{g.p.name}</h3>
+                {g.list.map(row)}
+              </div>
+            ))}
+            {others.length > 0 && (
+              <div>
+                <h3 class="group-head">Other folders</h3>
+                <p class="muted session-other-note">Still running from projects that were closed.</p>
+                {others.map((g) => {
+                  const known = app.knownProject(g.projectId);
+                  return (
+                    <div key={g.projectId}>
+                      <div class="session-other-head">
+                        <span class="list-line grow">{known?.name ?? checkoutName(g.list[0]!)}</span>
+                        <Button small variant="link" disabledReason={app.whyReadOnly} onClick={() => void app.reopenProject(g.projectId)}>
+                          Reopen folder
+                        </Button>
+                      </div>
+                      {g.list.map(row)}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
       <div class="tool-foot tool-foot-ruled">

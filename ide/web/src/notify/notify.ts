@@ -7,6 +7,8 @@ export interface NotifySettings {
   inApp: boolean;
   /** The browser's own notification. */
   browser: boolean;
+  /** Also when a session finishes its turn, not only when it waits. */
+  finished: boolean;
 }
 
 const key = "flockdeck.notify";
@@ -14,9 +16,9 @@ const key = "flockdeck.notify";
 export function readSettings(storage: Storage): NotifySettings {
   try {
     const v = JSON.parse(storage.getItem(key) ?? "{}") as Partial<NotifySettings>;
-    return { inApp: v.inApp !== false, browser: v.browser === true };
+    return { inApp: v.inApp !== false, browser: v.browser === true, finished: v.finished === true };
   } catch {
-    return { inApp: true, browser: false };
+    return { inApp: true, browser: false, finished: false };
   }
 }
 

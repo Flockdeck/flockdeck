@@ -7,6 +7,29 @@ interface ReplayGate {
   written(bytes: number): void;
 }
 
+/**
+ * Watches how a terminal's stream ends, unless stopped says the terminal is
+ * gone. The host ends it when the process has ended and its output is all
+ * sent. It resets it to drop a reader that fell too far behind the output,
+ * which is attached again. A stream lost with its connection is reset too; the
+ * terminal is then disposed on the reconnect, which stopped reports, or the
+ * attach fails.
+ */
+export function watchStreamEnd(
+  stream: { readonly done: Promise<void> },
+  stopped: () => boolean,
+  on: { ended(): void; reset(): void },
+): void {
+  stream.done.then(
+    () => {
+      if (!stopped()) on.ended();
+    },
+    () => {
+      if (!stopped()) on.reset();
+    },
+  );
+}
+
 export function replayGate(length: number): ReplayGate {
   let left = length;
   return {

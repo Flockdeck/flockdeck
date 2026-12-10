@@ -11,6 +11,7 @@ import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, withDetail } from "./text.ts";
+import { within } from "../files/ops.ts";
 import type { Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
@@ -19,6 +20,8 @@ export interface Toast {
   title: string;
   text: string;
   sessionId?: string;
+  /** A notice about a session's state, which goes once the state does. */
+  waiting?: boolean;
 }
 
 export type DialogSpec =
@@ -108,6 +111,29 @@ export const signInCommand = "claude auth login";
 const statusDelay = 250;
 
 const layoutKey = (id: string) => "flockdeck.layout." + id;
+const rootsKey = "flockdeck.projectRoots";
+
+/** How many answered requests of one session are kept, newest first. */
+export const settledKept = 20;
+
+/**
+ * The requests worth keeping: every open one, and the newest answered ones of
+ * each session. Without this the list grows for as long as the window is open.
+ */
+export function keepRequests(list: PendingRequest[]): PendingRequest[] {
+  const count = new Map<string, number>();
+  const keep = new Set<PendingRequest>();
+  for (const r of [...list].sort((a, b) => b.openedAt.localeCompare(a.openedAt))) {
+    if (r.outcome === "open") {
+      keep.add(r);
+      continue;
+    }
+    const n = count.get(r.sessionId) ?? 0;
+    if (n < settledKept) keep.add(r);
+    count.set(r.sessionId, n + 1);
+  }
+  return list.filter((r) => keep.has(r));
+}
 
 export class Controller {
   readonly store: Store<State>;
@@ -164,7 +190,7 @@ export class Controller {
       }),
       transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.refreshStatusSoon()),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store));
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#rememberRoots());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -247,7 +273,11 @@ export class Controller {
       const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
+      // A session ended while this window was away sent its event to no one.
+      const before = this.state.sessions ?? [];
       await this.loadSessions();
+      const now = this.state.sessions;
+      if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
       await this.transport.call("usage.get", {}).then(
         (usage) => this.store.set({ usage }),
         () => this.store.set({ usage: undefined }),
@@ -285,6 +315,10 @@ export class Controller {
     const termId = this.state.sessions?.find((s) => s.id === id)?.termId;
     await this.loadSessions();
     if (!this.state.sessions || this.state.sessions.some((s) => s.id === id)) return;
+    this.#gone(id, termId);
+  }
+
+  #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
     for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
   }
@@ -296,12 +330,16 @@ export class Controller {
     }));
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
-    if (s.state === "waiting" && old?.state !== "waiting") {
+    // A notice that it is waiting is wrong once it has been answered.
+    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id && st.toast.waiting ? { toast: undefined } : {}));
+    const { notify } = this.state;
+    const waiting = s.state === "waiting" && old?.state !== "waiting";
+    // A turn that ended by itself, only if asked for: most turns end so.
+    const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const { notify } = this.state;
-      if (notify.inApp && !visible) {
-        this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
-      }
+      const text = waiting ? `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}` : `${s.name} has finished`;
+      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
@@ -309,9 +347,11 @@ export class Controller {
   }
 
   #request(r: PendingRequest): void {
-    this.store.set((s) => ({
-      requests: s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r],
-    }));
+    this.store.set((s) => {
+      const requests = keepRequests(s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r]);
+      const answers = Object.fromEntries(Object.entries(s.answers).filter(([id]) => requests.some((x) => x.id === id)));
+      return { requests, answers };
+    });
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
@@ -675,6 +715,76 @@ export class Controller {
   setCheckout(checkout: string): void {
     this.store.set({ checkout, status: undefined, ...noCommit(), treeTick: this.state.treeTick + 1 });
     void this.#watchProject();
+  }
+
+  /**
+   * A file or folder of a checkout was deleted, or renamed to `to`. Its tabs
+   * close; a renamed file's editor opens again at the new name. Unsaved text
+   * is the caller's to ask about first.
+   */
+  pathMoved(checkout: string, path: string, to?: string): void {
+    let layout = this.state.layout;
+    const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
+    for (const t of layout.groups.flatMap((g) => g.tabs)) {
+      if (!(t.kind === "file" || t.kind === "compare" || t.kind === "diff" || t.kind === "conflict") || t.checkout !== checkout || !within(t.path, path)) continue;
+      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
+      // A renamed file keeps its place among the tabs, unless it is open there already.
+      if (renamed && !open.has(tabId(renamed))) {
+        const id = tabId(t);
+        layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? renamed : x)) })) };
+        open.add(tabId(renamed));
+      } else layout = closeTab(layout, tabId(t));
+    }
+    this.setLayout(layout);
+  }
+
+  // Each project's folder, as last listed. A closed project's sessions keep
+  // running, and its folder is how it is opened again: a session's own folder
+  // may be a worktree, which would open as a project of its own.
+  #rememberRoots(): () => void {
+    let seen = this.state.projects;
+    return this.store.subscribe(() => {
+      const projects = this.state.projects;
+      if (projects === seen) return;
+      seen = projects;
+      if (!projects?.length) return;
+      const roots = { ...this.#roots(), ...Object.fromEntries(projects.map((p) => [p.id, { name: p.name, root: p.root }])) };
+      this.#storage.setItem(rootsKey, JSON.stringify(roots));
+    });
+  }
+
+  #roots(): Record<string, { name: string; root: string }> {
+    return this.#json<Record<string, { name: string; root: string }>>(rootsKey) ?? {};
+  }
+
+  /** The name and folder of a project this window has seen, open or not. */
+  knownProject(id: string): { name: string; root: string } | undefined {
+    return this.#roots()[id];
+  }
+
+  /** Opens a closed project's folder again, which brings its sessions back under it. */
+  async reopenProject(id: string): Promise<void> {
+    const known = this.knownProject(id);
+    if (!known) {
+      this.open({ kind: "projects" });
+      return this.say("This window does not know that project's folder. Open it again here.");
+    }
+    const error = await this.openProject(known.root);
+    if (error) this.say(`${known.root}: ${error}`);
+  }
+
+  /** A worktree's folder was removed: nothing stays open on it. */
+  checkoutRemoved(path: string): void {
+    let layout = this.state.layout;
+    for (const t of layout.groups.flatMap((g) => g.tabs)) {
+      if (!("checkout" in t) || t.checkout !== path) continue;
+      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      layout = closeTab(layout, tabId(t));
+    }
+    this.setLayout(layout);
+    if (this.state.checkout === path) this.setCheckout("");
+    if (this.state.reviewCheckout === path) this.store.set({ reviewCheckout: "" });
   }
 
   /** Opens a folder. Returns the error to show under the field, if any. */

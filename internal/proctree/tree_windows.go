@@ -65,6 +65,12 @@ const (
 	// process the job still holds is terminated the instant its last handle is
 	// closed, with no cooperation needed from whoever held that handle.
 	jobObjectLimitKillOnJobClose = 0x00002000
+	// jobObjectLimitBreakawayOK is JOB_OBJECT_LIMIT_BREAKAWAY_OK: a process
+	// in the job may start one outside it, but only by asking with
+	// CREATE_BREAKAWAY_FROM_JOB. What a pane starts otherwise still joins.
+	// Flockdeck's window and host ask, so that one started from a pane's
+	// terminal does not end with the pane, or with a host that crashed.
+	jobObjectLimitBreakawayOK = 0x00000800
 
 	processTerminate               = 0x0001
 	processSetQuota                = 0x0100
@@ -117,11 +123,12 @@ type jobobjectExtendedLimitInformation struct {
 }
 
 // setKillOnClose sets or clears JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE on job, and
-// reports whether it could.
+// reports whether it could. Breakaway is allowed either way.
 func setKillOnClose(job syscall.Handle, on bool) bool {
 	var info jobobjectExtendedLimitInformation
+	info.BasicLimitInformation.LimitFlags = jobObjectLimitBreakawayOK
 	if on {
-		info.BasicLimitInformation.LimitFlags = jobObjectLimitKillOnJobClose
+		info.BasicLimitInformation.LimitFlags |= jobObjectLimitKillOnJobClose
 	}
 	r, _, _ := procSetInformationJobObject.Call(uintptr(job), jobObjectExtendedLimitInfoClass,
 		uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))

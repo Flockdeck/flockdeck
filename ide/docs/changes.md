@@ -6,6 +6,87 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+Fixes from the December audit, not yet in a release.
+
+Window, host and remote access:
+
+- The desktop window starts the host again when it stops answering, after a
+  crash for example. A host quit from Settings, or with Ctrl+C or a stop
+  signal, is not started again.
+- A window started from a terminal inside Flockdeck on Windows no longer
+  closes when that terminal or the host ends.
+- At start the host removes files that a crash left half-written in its
+  folder.
+- A push notification the relay could not take is tried again for up to 3
+  minutes, and counts as sent only once the relay took it.
+- Turning remote access off, and changing routes, no longer waits on a relay
+  the host is not connected to. Account details give up after 5 seconds.
+- Verifying an email for a new relay keeps the old relay and its credential
+  until the new one is ready.
+- The daily update check is tried again after a failure, and the day is counted
+  by the clock, not by time awake.
+
+Terminals:
+
+- A terminal whose stream the host dropped is attached again, and one whose
+  process ended says so.
+- Terminals stay on screen when the remote connection is replaced.
+- A terminal's backlog counts against the connection's memory as it grows, and
+  a replay starts at the beginning of a line.
+
+Sessions and images:
+
+- Each project has its own folder for attached images, and every session is
+  given it, so "Attach image..." works after a restart. Images are deleted 30
+  days after they were attached.
+- An image cannot be attached to a session with no process.
+- The conversation before a `/clear` can be resumed, and another project's
+  earlier conversations are not listed.
+- Settings, Notifications has "Also when a session finishes its turn", off by
+  default.
+- Tabs of sessions that ended while disconnected are closed, and the team is
+  told when a session ends.
+- The "is waiting" notice goes once the session moves on, and the last turn's
+  interrupt notice no longer ends the next turn.
+- Session and role names cannot hold hidden characters.
+- The session preview shows the role's model.
+
+Files and editor:
+
+- The file tree can be used with the keyboard, and lists a Windows junction as
+  a link.
+- A renamed file keeps its tab and its place; a deleted file says so plainly
+  and its conflict tab closes.
+- An editor keeps its undo and cursor when its tab is switched away.
+- A file replaced from disk takes the new line endings; a binary, too large or
+  missing file is read again when it changes.
+- Moving a folder into itself is refused with a plain message.
+- A text search stops at the number of hits shown.
+
+Git, worktrees and checks:
+
+- A merge commit's selection is checked before anything is staged, and a file
+  with an unresolved conflict cannot be staged.
+- A new worktree's branch name is checked against every branch, and what was
+  open on a removed worktree is closed.
+- The branch diff reads quoted paths, and a diff opens the file in its own
+  checkout.
+- Previewing a merge says when another merge is under way.
+- The review checks count a skipped file whose name is not plain ASCII.
+- The Projects buttons say why they are disabled.
+
+Other:
+
+- A `config.json` value of the wrong type falls back to its default; the
+  other settings still read.
+- A shortcut swap that takes Alt away from a terminal shortcut is refused.
+- The phone companion keeps clear of the notch and status bar, and reads its
+  worktree merge cards again after git changes.
+- The spawn MCP server stays up after a request line over 1 MB.
+- Exit codes are no longer hidden in the logs.
+
 ## v1.0.3 (10 December 2026)
 
 Subscribing from Flockdeck 1.0. See the

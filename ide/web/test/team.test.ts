@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Helper, Session } from "../../proto/ts/proto.ts";
+import type { Helper, Session, TeamState } from "../../proto/ts/proto.ts";
+import type { Transport } from "../src/net/transport.ts";
 import { nodeLine, tree } from "../src/team/model.ts";
+import { followTeam } from "../src/team/state.ts";
 
 const session = (id: string, patch: Partial<Session> = {}) => ({ id, projectId: "p", name: id, state: "idle", ...patch }) as Session;
 const helper = (sessionId: string, parentId: string, patch: Partial<Helper> = {}): Helper => ({ sessionId, parentId, name: sessionId, state: "working", finished: false, readByParent: false, ...patch });
@@ -15,4 +17,22 @@ test("the team tree follows who started whom", () => {
   assert.equal(nodeLine(nodes[3]!, undefined), "finished");
   assert.equal(nodes[3]!.open, false);
   assert.deepEqual(tree(sessions, helpers, "other"), []);
+});
+
+test("a team change that comes before the first read is answered is kept", async () => {
+  let answer!: (t: TeamState) => void;
+  let listener!: (t: TeamState) => void;
+  const transport = {
+    call: () => new Promise<TeamState>((r) => (answer = r)),
+    on: (_: string, l: (t: TeamState) => void) => ((listener = l), () => {}),
+  } as unknown as Transport;
+  const seen: (TeamState | undefined)[] = [];
+  followTeam(transport, (t) => seen.push(t));
+  const asked = { helpers: [], pending: [{ id: "q1" }] } as unknown as TeamState;
+  const answered = { helpers: [], pending: [] } as TeamState;
+  // The ask was answered on another device while the read was on its way.
+  listener(answered);
+  answer(asked);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(seen, [answered]);
 });

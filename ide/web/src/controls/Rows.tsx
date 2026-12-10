@@ -1,7 +1,16 @@
 import type { ComponentChildren } from "preact";
 
 /** A file tree row. Indent is 10px and 12px more for each level. */
-export function TreeRow(p: { depth: number; selected?: boolean; expanded?: boolean; onClick?: () => void; children: ComponentChildren }) {
+export function TreeRow(p: {
+  depth: number;
+  selected?: boolean;
+  expanded?: boolean;
+  /** The row's path, so keys can find its parent's row. */
+  path?: string;
+  onClick?: () => void;
+  onKeyDown?: (e: KeyboardEvent) => void;
+  children: ComponentChildren;
+}) {
   return (
     <button
       type="button"
@@ -9,7 +18,9 @@ export function TreeRow(p: { depth: number; selected?: boolean; expanded?: boole
       style={{ paddingLeft: `${10 + 12 * p.depth}px` }}
       aria-expanded={p.expanded}
       aria-current={p.selected ? "true" : undefined}
+      data-path={p.path}
       onClick={p.onClick}
+      onKeyDown={p.onKeyDown}
     >
       {p.children}
     </button>

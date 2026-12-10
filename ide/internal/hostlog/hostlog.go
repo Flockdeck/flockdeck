@@ -27,9 +27,10 @@ type Log struct {
 	path string
 	max  int64
 
-	mu   sync.Mutex
-	f    *os.File
-	size int64
+	mu     sync.Mutex
+	f      *os.File
+	size   int64
+	closed bool
 }
 
 // Open returns the log kept under dir.
@@ -59,10 +60,16 @@ func (l *Log) open() error {
 var secrets = []*regexp.Regexp{
 	regexp.MustCompile(`(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(-----END [^-]*-----|\z)`),
 	regexp.MustCompile(`\b(sk|ghp|gho|github_pat|xox[abp])[-_][A-Za-z0-9_-]{8,}`),
-	regexp.MustCompile(`(?i)\b((token|secret|password|api[-_]?key|authorization|code)["']?\s*[=:]\s*["']?(bearer\s+)?)[^\s"'&,]+`),
+	regexp.MustCompile(`(?i)\b((token|secret|password|api[-_]?key|authorization)["']?\s*[=:]\s*["']?(bearer\s+)?)[^\s"'&,]+`),
 	regexp.MustCompile(`(?i)(#[a-z]+=|\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}`),
 	regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`),
+	// An OAuth or pairing code is long; "exit code: 1" is not one.
+	regexp.MustCompile(`(?i)\b(code["']?\s*[=:]\s*["']?)[A-Za-z0-9._~+/=-]{6,}`),
 }
+
+// keepsName are the patterns whose first group, the name of what is hidden,
+// stays in the text.
+var keepsName = map[int]bool{2: true, 3: true, 5: true}
 
 var long = regexp.MustCompile(`[A-Za-z0-9_+=-]{40,}`)
 
@@ -70,7 +77,7 @@ var long = regexp.MustCompile(`[A-Za-z0-9_+=-]{40,}`)
 func Scrub(s string) string {
 	for i, re := range secrets {
 		with := "[hidden]"
-		if i == 2 || i == 3 {
+		if keepsName[i] {
 			with = "${1}[hidden]"
 		}
 		s = re.ReplaceAllString(s, with)
@@ -89,8 +96,16 @@ func (l *Log) Write(p []byte) (int, error) {
 	b := []byte(Scrub(string(p)))
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.closed {
+		return len(p), nil
+	}
 	if l.size > 0 && l.size+int64(len(b)) > l.max {
 		l.rotate()
+	}
+	// A rotation that could not open the new file is tried again, so one
+	// failure does not end the log for the rest of the host's life.
+	if l.f == nil {
+		_ = l.open()
 	}
 	if l.f != nil {
 		n, _ := l.f.Write(b)
@@ -120,6 +135,7 @@ func (l *Log) rotate() {
 func (l *Log) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.closed = true
 	if l.f == nil {
 		return nil
 	}
@@ -159,6 +175,23 @@ func (l *Log) Tail(n int) ([]string, error) {
 		lines = strings.Split(s, "\n")
 	}
 	return lines[max(0, len(lines)-n):], nil
+}
+
+// Size is how many bytes All would return now.
+func (l *Log) Size() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var n int64
+	for i := range files {
+		path := l.path
+		if i > 0 {
+			path = l.old(i)
+		}
+		if fi, err := os.Stat(path); err == nil {
+			n += fi.Size()
+		}
+	}
+	return n
 }
 
 // All returns every file's text, oldest first.

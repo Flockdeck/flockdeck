@@ -8,7 +8,7 @@ import { useApp, useAppState, useLatest } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/CodeEditor.tsx";
-import { fileKey } from "../files/buffers.ts";
+import { conflictEditor, fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, keep } from "./model.ts";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
@@ -186,7 +186,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       </div>
       <CodeEditor
         key={key}
-        id={key + "\nconflict"}
+        id={key + conflictEditor}
         path={tab.path}
         text={text}
         revision={buffer!.revision}

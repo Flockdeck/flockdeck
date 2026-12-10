@@ -11,7 +11,7 @@ import { changedLines } from "../editor/changed.ts";
 import type { Intelligence } from "../editor/lsp/extension.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
-import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
+import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { crumbPath } from "../sessions/model.ts";
@@ -31,16 +31,31 @@ function useBuffer(tab: { path: string; checkout: string }) {
   return { key, buffer };
 }
 
-/** onCompare replaces how the compare view is opened. */
-export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void }) {
+/** onCompare and onClose replace how the compare view is opened and a deleted file's view closed. */
+export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string; checkout: string }; comparing?: boolean; onCompare?: () => void; onClose?: () => void }) {
   const app = useApp();
+  const close = p.onClose ?? (() => app.pathMoved(p.tab.checkout, p.tab.path));
   const why = p.buffer.disk!.why;
   const gone = p.buffer.disk!.text === undefined && !why;
   const disabledReason = app.whyReadOnly;
+  // Nothing of the user's would be lost by closing it.
+  if (gone && !isDirty(p.buffer)) {
+    return (
+      <Banner tone="error" title="Deleted on disk">
+        <span>The file was deleted. Your editor still has its last text.</span>
+        <Button small disabledReason={disabledReason} onClick={() => void app.buffers.keepMine(p.tabKey)}>
+          Restore it
+        </Button>
+        <Button small onClick={close}>
+          Close
+        </Button>
+      </Banner>
+    );
+  }
   return (
     <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
-        {p.comparing ? "Left: on disk. Right: your unsaved text." : "The file changed while you had unsaved edits."}
+        {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
         {why ? ` ${why[0]!.toUpperCase()}${why.slice(1).replace(/\.?$/, ".")} Copy your text if you want to keep it.` : ""}
       </span>
       {!gone && !why && !p.comparing && (
@@ -60,7 +75,11 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
       >
         Keep yours
       </Button>
-      <Button small onClick={() => app.buffers.takeTheirs(p.tabKey)}>
+      <Button
+        small
+        // A deleted file's text goes with its tab, or the tab would wait for a file that is not there.
+        onClick={() => (gone ? close() : app.buffers.takeTheirs(p.tabKey))}
+      >
         {gone ? "Discard my text" : "Use disk version"}
       </Button>
     </Banner>

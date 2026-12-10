@@ -7,7 +7,7 @@ import { Banner, Button, Dialog, Input, Placeholder, ErrorText } from "../contro
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, deviceName, dismiss, noticeText, unseen, who } from "./model.ts";
+import { cascade, deviceName, dismiss, noticeText, readDevices, unseen, who } from "./model.ts";
 
 export type Asked =
   | { kind: "revoke"; device: Device }
@@ -25,9 +25,10 @@ export function useDevices() {
   const [error, setError] = useState<string>();
   const [after, setAfter] = useState<{ warning: string; others: Device[] }>();
   const owner = conn.status === "connected" && conn.hello.role === "owner";
-  const load = () =>
-    app.transport.call("devices.list", {}).then(setList, (e: Error) => setError(e.message));
+  const load = () => readDevices(app.transport, setList, setError);
   useEffect(() => {
+    // Asked while away it only fails; the list is read again on reconnect.
+    if (conn.status !== "connected") return;
     void load();
     return app.transport.on("device.changed", () => void load());
   }, [conn.status]);

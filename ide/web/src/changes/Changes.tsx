@@ -272,7 +272,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
       <div class="crumbs">
         <span title={tab.path}>Uncommitted change. Left: HEAD. Right: on disk.</span>
         <span class="grow" />
-        <Button small variant="link" onClick={() => app.openFile(tab.path)}>
+        <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
           Open file
         </Button>
       </div>

@@ -50,10 +50,27 @@ export function useWindow(app: Controller): void {
 export function useEpoch(conn: State["conn"]): number {
   const epoch = useRef(0);
   const was = useRef(conn);
-  if (conn.status === "connected" && was.current !== conn) epoch.current++;
+  epoch.current = nextEpoch(epoch.current, was.current, conn);
   was.current = conn;
   return epoch.current;
 }
+
+/**
+ * What a change of connection means for the terminals held. After a drop the
+ * window starts again; a socket replaced while connected loses only its
+ * streams, so each terminal attaches again where it is.
+ */
+export function onConnection(was: State["conn"]["status"], now: State["conn"]["status"]): "clear" | "reattach" | undefined {
+  if (now !== "connected") return undefined;
+  return was === "connected" ? "reattach" : "clear";
+}
+
+/**
+ * Rises when the window connects again after being away. A socket replaced
+ * while connected keeps its terminals on screen (see terminals.ts).
+ */
+export const nextEpoch = (epoch: number, was: State["conn"], now: State["conn"]): number =>
+  now.status === "connected" && was.status !== "connected" ? epoch + 1 : epoch;
 
 /** The keys an action has now, as written on screen. */
 export function useKeys() {

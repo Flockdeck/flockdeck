@@ -8,7 +8,7 @@ import { isMac, useApp, useAppState, useWindow, useKeys } from "./ctx.ts";
 import { Cutover } from "./Cutover.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { setupStep } from "../claude/setup.ts";
-import { activeTab, groupsAllowed, oneGroup, tabId, type Group, type Tab, isSmall } from "./layout.ts";
+import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab, isSmall } from "./layout.ts";
 import { Dialogs, Disconnected, Toast } from "./Overlays.tsx";
 import { actionFor, doubleShift, type Focus } from "./shortcuts.ts";
 import { useStore } from "./store.ts";
@@ -377,8 +377,10 @@ function EditorArea() {
   const { layout, width } = useAppState();
   useStore(app.buffers.store); // dirty marks on tabs
   const area = useRef<HTMLElement>(null);
-  const merged = groupsAllowed(width) === 1;
-  const shown = merged ? oneGroup(layout) : layout;
+  // Groups past the room the width has are drawn as one, as in a narrow window.
+  const fit = fitGroups(layout, groupsAllowed(width));
+  const shown = fit.layout;
+  const isMerged = (i: number) => i >= fit.merged;
 
   const drag = (i: number, delta: number) => {
     const total = area.current!.clientWidth;
@@ -421,13 +423,13 @@ function EditorArea() {
           <section
             class={i === shown.focused ? "group is-focused" : "group"}
             style={{ flexGrow: shown.ratios[i] ?? 1 }}
-            onFocusCapture={() => !merged && app.focus(i)}
-            onPointerDownCapture={() => !merged && app.focus(i)}
+            onFocusCapture={() => !isMerged(i) && app.focus(i)}
+            onPointerDownCapture={() => !isMerged(i) && app.focus(i)}
           >
             {g.tabs.length > 0 && (
               <div class="tabs" role="tablist">
                 {g.tabs.map((tab, index) =>
-                  merged ? (
+                  isMerged(i) ? (
                     <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
                       <MergedTab tab={tab} selected={index === g.active} />
                     </div>

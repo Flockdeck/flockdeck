@@ -108,3 +108,14 @@ export const setupURL = "https://code.claude.com/docs/en/setup";
 
 /** The size a terminal starts at, before the window that shows it sizes it. */
 export const termSize = { cols: 80, rows: 24 };
+
+/**
+ * Sessions whose project is not open, by project. Closing a project can leave
+ * its sessions running. Nothing is counted until the projects are known.
+ */
+export function otherFolders(sessions: readonly Session[], projects: readonly { id: string }[] | undefined): { projectId: string; list: Session[] }[] {
+  if (!projects) return [];
+  const out = new Map<string, Session[]>();
+  for (const s of sessions) if (!projects.some((p) => p.id === s.projectId)) out.set(s.projectId, [...(out.get(s.projectId) ?? []), s]);
+  return [...out].map(([projectId, list]) => ({ projectId, list }));
+}
