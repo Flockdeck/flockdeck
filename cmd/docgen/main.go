@@ -58,6 +58,8 @@ var ideOrder = []string{
 	"headless",
 	"pairing",
 	"phone",
+	"editor",
+	"review",
 	"language-servers",
 	"keys",
 	"settings",
