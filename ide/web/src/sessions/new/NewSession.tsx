@@ -16,7 +16,7 @@ const modes = [
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
-  const { projectId, checkout, status } = useAppState();
+  const { projectId, checkout, status, conn } = useAppState();
   const git = typeof status === "object";
   const [where, setWhere] = useState<"worktree" | "shared">("worktree");
   const [branch, setBranch] = useState("");
@@ -38,21 +38,31 @@ export function NewSession(p: { checkout?: string | undefined }) {
   // A shared session starts in the open checkout, which can be a worktree.
   const open = checkout ? checkoutName({ checkout }) : app.project?.name;
 
+  // Read again on reconnect: a form opened while away would check the new
+  // branch's name against no branches, and offer no roles.
   useEffect(() => {
     if (!projectId || app.readOnly) return;
+    let current = true;
     app.transport.call("vcs.branches", { projectId }).then(
-      (r) => setBranches(r.branches),
-      () => setBranches([]),
+      (r) => current && setBranches(r.branches),
+      () => current && setBranches([]),
     );
-  }, [projectId]);
+    return () => {
+      current = false;
+    };
+  }, [projectId, conn.status]);
 
   useEffect(() => {
     if (app.readOnly) return;
+    let current = true;
     app.transport.call("team.roles.list", {}).then(
-      (r) => setRoles(r.roles),
-      () => setRoles([]),
+      (r) => current && setRoles(r.roles),
+      () => current && setRoles([]),
     );
-  }, []);
+    return () => {
+      current = false;
+    };
+  }, [conn.status]);
 
   const params = (): SessionStartParams => ({
     projectId: projectId!,
@@ -81,7 +91,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, worktree, branch, images]);
+  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, worktree, branch, images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.whyReadOnly ?? bad;

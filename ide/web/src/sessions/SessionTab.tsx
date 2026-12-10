@@ -105,7 +105,14 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   const [earlier, setEarlier] = useState<EarlierConversation[]>([]);
   useEffect(() => {
     if (!s || app.readOnly) return;
-    void app.attempt(async () => setEarlier((await app.transport.call("sessions.listEarlier", { projectId: s.projectId })).conversations));
+    let current = true;
+    void app.attempt(async () => {
+      const { conversations } = await app.transport.call("sessions.listEarlier", { projectId: s.projectId });
+      if (current) setEarlier(conversations);
+    });
+    return () => {
+      current = false;
+    };
   }, [s?.projectId, conn.status]);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;

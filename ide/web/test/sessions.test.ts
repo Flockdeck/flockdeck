@@ -1,7 +1,8 @@
 // What the window keeps about sessions as they change, and across a dropped connection.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import type { PendingRequest } from "../../proto/ts/proto.ts";
+import { Controller, keepRequests, memoryStorage, settledKept } from "../src/app/controller.ts";
 import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -74,5 +75,52 @@ test("an image is not uploaded to a session that is not running, and goes to its
   await attachToSession(app, stale, png());
   const typed = calls.filter(([m]) => m === "term.input").map(([, x]) => (x as { id: string }).id);
   assert.deepEqual(typed, ["t-new"]);
+  app.dispose();
+});
+
+test("answered requests are kept only as far back as a screen shows them", () => {
+  const req = (id: string, sessionId: string, minute: number, outcome: PendingRequest["outcome"]): PendingRequest => ({
+    id, sessionId, kind: "permission", toolName: "Bash", toolInput: {}, openedAt: `2026-12-10T10:${String(minute).padStart(2, "0")}:00Z`, outcome,
+  });
+  const old = Array.from({ length: settledKept + 5 }, (_, i) => req(`a${i}`, "s1", i, "confirmed"));
+  const list = [req("open-old", "s1", 0, "open"), ...old, req("b1", "s2", 0, "confirmed")];
+  const kept = keepRequests(list);
+  // Open ones always, the newest answered per session, and other sessions' own.
+  assert.ok(kept.some((r) => r.id === "open-old"));
+  assert.ok(kept.some((r) => r.id === "b1"));
+  assert.equal(kept.filter((r) => r.sessionId === "s1" && r.outcome !== "open").length, settledKept);
+  assert.ok(!kept.some((r) => r.id === "a0"));
+  assert.ok(kept.some((r) => r.id === `a${settledKept + 4}`));
+  // The order is left as it was.
+  assert.deepEqual(kept.map((r) => r.id), list.filter((r) => kept.includes(r)).map((r) => r.id));
+});
+
+test("a finished turn is told only when asked for, and its notice stays", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const storage = memoryStorage();
+  const app = new Controller(createClient(host.connect), storage);
+  const toast = () => app.state.toast;
+  let shown = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  await settle();
+  assert.equal(app.state.notify.finished, false);
+  host.setSession(s.id, { state: "idle" });
+  await settle();
+  assert.equal(toast(), undefined);
+
+  app.setNotify({ finished: true, browser: true });
+  host.setSession(s.id, { state: "working" });
+  host.setSession(s.id, { state: "idle" });
+  await settle();
+  assert.equal(toast()?.text, "Moves has finished");
+  assert.equal(shown, 1);
+  // Unlike a waiting notice, it is not taken back by the next change.
+  host.setSession(s.id, { state: "idle", tool: undefined });
+  await settle();
+  assert.equal(toast()?.text, "Moves has finished");
+  // The setting is kept with the others.
+  assert.equal(new Controller(createClient(host.connect), storage).state.notify.finished, true);
   app.dispose();
 });

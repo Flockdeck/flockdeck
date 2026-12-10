@@ -1,4 +1,4 @@
-import type { CheckRun, ChecksState, MergeState } from "../../../proto/ts/proto.ts";
+import type { CheckoutParams, CheckRun, ChecksState, MergeState, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
@@ -109,4 +109,21 @@ export function mergeFacts(
     ["Into", `${m.into} at ${m.intoCommit.slice(0, 7)}`],
     ["Confirming from", from],
   ];
+}
+
+/** A checkout's folder, compared loosely: a false match only reads again. */
+const folder = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+
+/** Whether git changed something a review of this checkout shows. "" is the project's own. */
+export function vcsTouches(e: CheckoutParams, at: { projectId: string; checkout: string }, root: string): boolean {
+  if (e.projectId !== at.projectId) return false;
+  const changed = e.checkout ?? "";
+  // The project's own branch is what every worktree merges into.
+  if (changed === "" || folder(changed) === folder(root)) return true;
+  return folder(changed) === folder(at.checkout || root);
+}
+
+/** Whether a session in this checkout may have committed: it has stopped working. */
+export function sessionTouches(s: Session, at: { projectId: string; checkout: string }, root: string): boolean {
+  return s.projectId === at.projectId && s.state !== "working" && s.state !== "starting" && folder(s.checkout) === folder(at.checkout || root);
 }

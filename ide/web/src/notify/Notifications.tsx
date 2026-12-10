@@ -25,6 +25,7 @@ export function NotificationSettings() {
   return (
     <>
       <Switch label="Notice in this window when a session is waiting" checked={notify.inApp} onChange={(inApp) => app.setNotify({ inApp })} />
+      <Switch label="Also when a session finishes its turn" checked={notify.finished} onChange={(finished) => app.setNotify({ finished })} />
       <Switch label="Browser notification" checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />
       {permission === "denied" && <p class="muted">Notifications are blocked. Allow them in your browser settings.</p>}
       {permission === "unsupported" && <p class="muted">{cannot}</p>}

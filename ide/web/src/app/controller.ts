@@ -19,6 +19,8 @@ export interface Toast {
   title: string;
   text: string;
   sessionId?: string;
+  /** A notice about a session's state, which goes once the state does. */
+  waiting?: boolean;
 }
 
 export type DialogSpec =
@@ -108,6 +110,28 @@ export const signInCommand = "claude auth login";
 const statusDelay = 250;
 
 const layoutKey = (id: string) => "flockdeck.layout." + id;
+
+/** How many answered requests of one session are kept, newest first. */
+export const settledKept = 20;
+
+/**
+ * The requests worth keeping: every open one, and the newest answered ones of
+ * each session. Without this the list grows for as long as the window is open.
+ */
+export function keepRequests(list: PendingRequest[]): PendingRequest[] {
+  const count = new Map<string, number>();
+  const keep = new Set<PendingRequest>();
+  for (const r of [...list].sort((a, b) => b.openedAt.localeCompare(a.openedAt))) {
+    if (r.outcome === "open") {
+      keep.add(r);
+      continue;
+    }
+    const n = count.get(r.sessionId) ?? 0;
+    if (n < settledKept) keep.add(r);
+    count.set(r.sessionId, n + 1);
+  }
+  return list.filter((r) => keep.has(r));
+}
 
 export class Controller {
   readonly store: Store<State>;
@@ -304,24 +328,28 @@ export class Controller {
     }));
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
-    if (s.state === "waiting" && old?.state !== "waiting") {
+    // A notice that it is waiting is wrong once it has been answered.
+    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id && st.toast.waiting ? { toast: undefined } : {}));
+    const { notify } = this.state;
+    const waiting = s.state === "waiting" && old?.state !== "waiting";
+    // A turn that ended by itself, only if asked for: most turns end so.
+    const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const { notify } = this.state;
-      if (notify.inApp && !visible) {
-        this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
-      }
+      const text = waiting ? `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}` : `${s.name} has finished`;
+      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
-    // A notice that it is waiting is wrong once it has been answered.
-    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id ? { toast: undefined } : {}));
     this.refreshStatusSoon();
   }
 
   #request(r: PendingRequest): void {
-    this.store.set((s) => ({
-      requests: s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r],
-    }));
+    this.store.set((s) => {
+      const requests = keepRequests(s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r]);
+      const answers = Object.fromEntries(Object.entries(s.answers).filter(([id]) => requests.some((x) => x.id === id)));
+      return { requests, answers };
+    });
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
