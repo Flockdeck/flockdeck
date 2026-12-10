@@ -138,6 +138,37 @@ type LSPRenameParams struct {
 	NewName string `json:"newName"`
 }
 
+// LSPFormatParams asks for the edits that format a synced file, or only Range
+// of it when set. TabSize and InsertSpaces are the editor's indent.
+type LSPFormatParams struct {
+	PathParams
+	Range        *LSPRange `json:"range,omitempty"`
+	TabSize      int       `json:"tabSize"`
+	InsertSpaces bool      `json:"insertSpaces"`
+}
+
+// LSPEdits are edits to one file, all against its synced text. The client
+// makes them in its buffer; the host writes nothing.
+type LSPEdits struct {
+	Edits []LSPTextEdit `json:"edits"`
+}
+
+// LSPFold is a stretch of lines that can be folded: the lines after StartLine,
+// to EndLine, are hidden.
+type LSPFold struct {
+	StartLine int `json:"startLine"`
+	EndLine   int `json:"endLine"`
+}
+
+// LSPFolds are a file's foldable stretches, at most MaxFolds. None when its
+// server does not say.
+type LSPFolds struct {
+	Folds []LSPFold `json:"folds"`
+}
+
+// MaxFolds is the most folds passed on for one file.
+const MaxFolds = 5000
+
 // LSPCompletionItem is one thing that can be written at a place. Edit, when
 // set, is what to write and where, on the line of the place; without it Text
 // takes the place of the word before it.
