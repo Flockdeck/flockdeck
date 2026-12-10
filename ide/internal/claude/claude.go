@@ -413,7 +413,16 @@ func Register(srv *api.Server, m *Manager) {
 		if err != nil {
 			return proto.AttachImageResult{}, err
 		}
-		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, path, p.Size) })
+		// The upload is held whole until it is checked, so it counts against
+		// what the connection may hold, as files.write does.
+		release, err := c.Reserve(p.Size)
+		if err != nil {
+			return proto.AttachImageResult{}, err
+		}
+		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, path, p.Size) }, release)
+		if err != nil {
+			release()
+		}
 		return proto.AttachImageResult{Stream: id, Path: path}, err
 	}))
 }

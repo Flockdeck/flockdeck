@@ -161,6 +161,23 @@ func (l *Log) Tail(n int) ([]string, error) {
 	return lines[max(0, len(lines)-n):], nil
 }
 
+// Size is how many bytes All would return now.
+func (l *Log) Size() int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var n int64
+	for i := range files {
+		path := l.path
+		if i > 0 {
+			path = l.old(i)
+		}
+		if fi, err := os.Stat(path); err == nil {
+			n += fi.Size()
+		}
+	}
+	return n
+}
+
 // All returns every file's text, oldest first.
 func (l *Log) All() ([]byte, error) {
 	l.mu.Lock()

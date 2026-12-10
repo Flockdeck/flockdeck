@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/term"
@@ -642,5 +644,28 @@ func TestEndingASessionTellsTheTeam(t *testing.T) {
 	}
 	if team.states[s.ID] != proto.StateExited {
 		t.Fatalf("after end the team saw %q", team.states[s.ID])
+	}
+}
+
+// Uploads are held whole in memory, so one connection may not open them
+// without end.
+func TestImageUploadsCountAgainstTheConnection(t *testing.T) {
+	f := newFixture(t)
+	srv := api.New(api.Options{})
+	Register(srv, f.Manager)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	refused := false
+	for range 32 {
+		e := c.Call("sessions.attachImage", proto.AttachImageParams{Name: "a.png", Size: proto.MaxImageSize}, nil)
+		if e != nil {
+			if e.Code != proto.CodeUnavailable {
+				t.Fatalf("refused with %+v", e)
+			}
+			refused = true
+			break
+		}
+	}
+	if !refused {
+		t.Fatal("32 uploads of the largest image were all let through")
 	}
 }
