@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 )
@@ -83,6 +84,27 @@ func realLauncher() launcher {
 		l.noApp = true
 	}
 	return l
+}
+
+// openWait is how long openPage waits to hear that an opener failed. xdg-open
+// can stay for as long as the browser it started.
+const openWait = 5 * time.Second
+
+// openPage opens a page for someone using the host from this computer.
+func openPage(browse func(url string) error) func(url string) error {
+	return func(url string) error {
+		if os.Getenv(noOpenEnv) != "" {
+			return account.ErrOpeningOff
+		}
+		done := make(chan error, 1)
+		go func() { done <- browse(url) }()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(openWait):
+			return nil
+		}
+	}
 }
 
 // appName is the window's program.

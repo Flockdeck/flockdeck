@@ -263,6 +263,18 @@ missing. It still runs; Go files get no language server.
 Claude Code may print a warning about a plugin prompt when a session starts.
 It comes from Claude, not Flockdeck.
 
+## Subscribe
+
+Remote access has to be on, or have been on, so that this computer has an
+account at the relay. Then open Settings, Remote and account, and press Billing
+on the Plan row. The subscribe page opens in your browser, or your billing page
+if you already subscribe. On a paired phone or browser it opens in a new tab
+there. Press Billing again for another visit: each link works once, for ten
+minutes.
+
+With `FLOCKDECK_NO_OPEN` set for the host, Billing on this computer opens
+nothing and says so.
+
 ## Updates
 
 Once a day Flockdeck asks dl.flockdeck.ai whether there is a newer release, and

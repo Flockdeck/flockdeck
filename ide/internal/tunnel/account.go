@@ -8,10 +8,26 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
 )
 
 // ErrNotRegistered is the answer when this host has no credential at a relay.
 var ErrNotRegistered = errors.New("this computer is not registered with a relay")
+
+// ErrBillingUnsupported is the answer of a relay with no billing, and of one
+// too old to have the route. The relay's own page is then what is left.
+var ErrBillingUnsupported = errors.New("this relay cannot open billing from here")
+
+// refusal is an answer from the account API that was not a 2xx, kept with its
+// status for a caller that treats one status differently.
+type refusal struct {
+	status int
+	text   string
+}
+
+func (e *refusal) Error() string { return e.text }
 
 // AccountInfo is what the relay says of this host's account.
 type AccountInfo struct {
@@ -65,6 +81,30 @@ func (r *Remote) SetEmailPairing(ctx context.Context, mode string) error {
 	return r.relay(ctx, http.MethodPut, "host/email-pairing", map[string]string{"mode": mode}, nil)
 }
 
+// BillingLink asks the relay for a link to this account's subscribe or billing
+// page. The link signs its holder in to that page for ten minutes and works
+// once, so it must not be logged or kept.
+func (r *Remote) BillingLink(ctx context.Context) (string, time.Time, error) {
+	var link struct {
+		URL       string    `json:"url"`
+		ExpiresAt time.Time `json:"expiresAt"`
+	}
+	err := r.relay(ctx, http.MethodPost, "host/billing/link", nil, &link)
+	var no *refusal
+	if errors.As(err, &no) && (no.status == http.StatusNotFound || no.status == http.StatusMethodNotAllowed) {
+		return "", time.Time{}, ErrBillingUnsupported
+	}
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	// The page opens whatever it is given, so only a web address goes on.
+	u, err := url.Parse(link.URL)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && api.LoopbackHost(hostPort(u)))) {
+		return "", time.Time{}, errors.New("the relay's answer could not be read")
+	}
+	return link.URL, link.ExpiresAt, nil
+}
+
 // relay is one call to the relay's account API as this host. That API is the
 // relay's own, beside the IDE's tunnel calls.
 func (r *Remote) relay(ctx context.Context, method, path string, body, answer any) error {
@@ -96,9 +136,9 @@ func (r *Remote) relay(ctx context.Context, method, path string, body, answer an
 		}
 		_ = json.NewDecoder(data).Decode(&e)
 		if e.Error == "" {
-			return fmt.Errorf("the relay answered %d", resp.StatusCode)
+			return &refusal{resp.StatusCode, fmt.Sprintf("the relay answered %d", resp.StatusCode)}
 		}
-		return fmt.Errorf("the relay said: %s", printable(e.Error))
+		return &refusal{resp.StatusCode, "the relay said: " + printable(e.Error)}
 	}
 	if answer == nil {
 		return nil

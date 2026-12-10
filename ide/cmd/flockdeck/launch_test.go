@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"github.com/jmwri/flockdeck/ide/internal/state"
 )
 
@@ -163,6 +164,11 @@ func TestNoOpenEnvOpensNothing(t *testing.T) {
 	}
 	if !l.noApp {
 		t.Error("the window was looked for")
+	}
+	// Nor does a running host open a page when it is asked to.
+	browse := func(string) error { t.Error("a browser was opened"); return nil }
+	if err := openPage(browse)("https://billing.example/"); !errors.Is(err, account.ErrOpeningOff) {
+		t.Error(err)
 	}
 }
 

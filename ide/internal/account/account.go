@@ -20,6 +20,7 @@ type Tunnel interface {
 	trust.Remote
 	Details(ctx context.Context) (tunnel.AccountInfo, error)
 	SetEmailPairing(ctx context.Context, mode string) error
+	BillingLink(ctx context.Context) (string, time.Time, error)
 	Retry()
 }
 
@@ -33,7 +34,12 @@ type Options struct {
 	// while the relay can still be told.
 	Disconnect func(ctx context.Context)
 	Log        *log.Logger
+	// OpenURL opens a page in this computer's browser.
+	OpenURL func(url string) error
 }
+
+// ErrOpeningOff is OpenURL's answer where the host was told to open nothing.
+var ErrOpeningOff = errors.New("FLOCKDECK_NO_OPEN is set, so Flockdeck opens nothing on this computer")
 
 // replyFirst is how long a device that turns remote access off is given to get
 // its answer before the tunnel it came through closes.
@@ -69,6 +75,7 @@ type methods struct {
 	get          func(context.Context, *api.Conn, proto.Empty) (proto.RemoteState, error)
 	set          func(context.Context, *api.Conn, proto.RemoteSetParams) (proto.RemoteState, error)
 	emailPairing func(context.Context, *api.Conn, proto.EmailPairingParams) (proto.RemoteState, error)
+	billingLink  func(context.Context, *api.Conn, proto.BillingLinkParams) (proto.BillingLink, error)
 }
 
 // Register answers the remote.* methods.
@@ -81,6 +88,7 @@ func Register(srv *api.Server, o Options) {
 	}))
 	srv.Handle("remote.set", api.Func(m.set))
 	srv.Handle("remote.emailPairing", api.Func(m.emailPairing))
+	srv.Handle("remote.billingLink", api.Func(m.billingLink))
 }
 
 func handlers(o Options) methods {
@@ -143,6 +151,39 @@ func handlers(o Options) methods {
 			}
 			o.Record(ctx, "email pairing", p.Mode)
 			return state(ctx, o), nil
+		},
+		billingLink: func(ctx context.Context, _ *api.Conn, p proto.BillingLinkParams) (proto.BillingLink, error) {
+			link, expires, err := o.Tunnel.BillingLink(ctx)
+			if errors.Is(err, tunnel.ErrBillingUnsupported) {
+				// The client tells this apart by its code.
+				return proto.BillingLink{}, api.Errorf(proto.CodeNotFound, "%v", err)
+			}
+			if err != nil {
+				return proto.BillingLink{}, api.Errorf(proto.CodeUnavailable, "%v", err)
+			}
+			// No target: the link is a credential.
+			o.Record(ctx, "billing link", "")
+			out := proto.BillingLink{ExpiresAt: expires.UTC().Format(time.RFC3339)}
+			// A device's own browser opens its link; the host's screen is
+			// not where that person is.
+			if !p.Open || !o.Local(ctx) {
+				out.URL = link
+				return out, nil
+			}
+			// Opened from here, the link never reaches the page. The opener's
+			// own error may quote it, so that is neither passed on nor logged.
+			err = errors.New("no opener")
+			if o.OpenURL != nil {
+				err = o.OpenURL(link)
+			}
+			if errors.Is(err, ErrOpeningOff) {
+				return proto.BillingLink{}, api.Errorf(proto.CodeUnavailable, "%v", ErrOpeningOff)
+			}
+			if err != nil {
+				return proto.BillingLink{}, api.Errorf(proto.CodeUnavailable, "Flockdeck could not open your browser. Try again, or press Billing on a paired phone or browser")
+			}
+			out.Opened = true
+			return out, nil
 		},
 	}
 }

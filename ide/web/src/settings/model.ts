@@ -2,6 +2,7 @@
 // has answered, and the shortcuts with what may replace them.
 import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 import { plural, sentence, versionName } from "../app/text.ts";
+import type { Transport } from "../net/transport.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
@@ -158,6 +159,56 @@ export const cutoverNotice =
 
 /** Where the relay's own account and billing pages are. */
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
+
+/** A new tab, as far as Billing uses one. */
+export interface BillingTab {
+  opener: unknown;
+  location: { replace(url: string): void };
+  close(): void;
+}
+
+/** What Billing needs of the browser the page is in. */
+export interface BillingBrowser {
+  /** A blank tab, or null where none can be opened. */
+  tab(): BillingTab | null;
+  /** Opens a page as a link to it would. */
+  page(url: string): void;
+}
+
+/** Said when the relay has no billing link to give. */
+export const billingElsewhere = "This relay cannot open billing from here. Its own page needs a browser that is paired with the relay.";
+
+/**
+ * The Billing button. The host asks the relay for a link that signs this
+ * account in to its subscribe or billing page, a new one each time.
+ *
+ * At the host's own computer the host opens it in the system browser, since
+ * the desktop window cannot, and the page never has the link. Elsewhere the
+ * tab is opened before asking, while the click still counts, or a browser
+ * blocks it as a pop-up; its opener is cut before it goes anywhere.
+ *
+ * A relay with no such link has its own page opened instead. The answer is
+ * what to tell the user, if anything.
+ */
+export async function openBilling(host: Pick<Transport, "call">, local: boolean, browser: BillingBrowser, page: string | undefined): Promise<string | undefined> {
+  const tab = local ? null : browser.tab();
+  if (!local && !tab) throw new Error("No new tab could be opened. Allow pop-ups for this page, then try again.");
+  if (tab) tab.opener = null;
+  try {
+    const link = await host.call("remote.billingLink", { open: local });
+    if (!tab) return "Billing opened in your browser.";
+    tab.location.replace(link.url!);
+    return undefined;
+  } catch (e) {
+    if ((e as { code?: string }).code === "not_found" && page) {
+      if (tab) tab.location.replace(page);
+      else browser.page(page);
+      return billingElsewhere;
+    }
+    tab?.close();
+    throw e;
+  }
+}
 
 /**
  * The "Join code for another computer". A code is made on the relay's

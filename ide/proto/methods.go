@@ -122,6 +122,7 @@ var Methods = []Method{
 	owner("remote.set", RemoteSetParams{}, RemoteState{}),
 	owner("remote.retry", Empty{}, Empty{}),
 	owner("remote.emailPairing", EmailPairingParams{}, RemoteState{}),
+	owner("remote.billingLink", BillingLinkParams{}, BillingLink{}),
 
 	owner("settings.get", Empty{}, Settings{}),
 	owner("settings.set", SettingsPatch{}, Settings{}),
