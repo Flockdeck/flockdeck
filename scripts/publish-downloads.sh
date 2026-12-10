@@ -1,16 +1,15 @@
 #!/bin/sh
-# Publish a release to dl.flockdeck.ai, the object storage behind the CDN
-# that the updater, the install scripts and the site download from first. GitHub carries every release as well; the release
-# workflow publishes it there before this runs.
+# Publish a release to dl.flockdeck.ai, where the updater, the install scripts
+# and the site download from first. The release workflow publishes it to
+# GitHub before this runs.
 #
 #   scripts/publish-downloads.sh v1.4.0 [dist]
 #
 # dist holds the archives `go run ./ide/build/pack -version v1.4.0 -os <os>
 # -arch <arch> -out dist` built for each platform, signed by
-# `go run ./cmd/release -sign -version v1.4.0 -out dist`. This needs only
-# the aws CLI and curl, and any S3-compatible store will do, so it runs by hand
-# as well as in the workflow: against a local MinIO to try it, or to finish a
-# release whose workflow stopped part way.
+# `go run ./cmd/release -sign -version v1.4.0 -out dist`. It needs only the
+# aws CLI and curl, so it also runs by hand: against a local MinIO to try it,
+# or to finish a release whose workflow stopped part way.
 #
 # Upload order: the files under the version first (archives, checksums.txt, the
 # signed manifest.json), one of them read back through the public address, then
@@ -87,11 +86,10 @@ public=${public%/}
 
 export AWS_ACCESS_KEY_ID="$DOWNLOADS_KEY"
 export AWS_SECRET_ACCESS_KEY="$DOWNLOADS_SECRET"
-# The store takes the region from the endpoint; this only has to be one the
-# request can be signed for.
+# The endpoint decides the region; this only has to be signable.
 export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-us-east-1}"
-# Since 2.23 the aws CLI adds checksums to every upload by default, which not
-# every S3-compatible store accepts. The downloads bucket and MinIO need none of them.
+# The aws CLI adds upload checksums by default, which not every S3-compatible
+# store accepts.
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
 export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 export AWS_EC2_METADATA_DISABLED=true
@@ -101,12 +99,9 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM
 
 # fetch copies one file of the bucket to $tmp, and fails if it is not there.
-# Any other failure stops the run. Taken for a missing file, a key that cannot
-# read, a store that is down or a throttled request would each pass for an
-# empty bucket: a version already published with other files would be written
-# over, its first manifest replaced, and latest.json moved back to an older
-# release. The aws CLI says "(404)" or NoSuchKey, and "does not exist" or
-# "Not Found", only of a file that is not there.
+# Any other error stops the run, so a failed read is never taken for an empty
+# bucket. The aws CLI says "(404)", NoSuchKey, "does not exist" or "Not Found"
+# only of a missing file.
 fetch() {
 	if aws s3 cp "s3://$bucket/$1" "$tmp/$2" --endpoint-url "$endpoint" --only-show-errors >/dev/null 2>"$tmp/fetch.err"; then
 		return 0
@@ -117,13 +112,10 @@ fetch() {
 	die "could not read $1 from the bucket, so whether it is already published is not known, and nothing more has been uploaded: $(tr '\n' ' ' <"$tmp/fetch.err")"
 }
 
-# A version's files are cached for a year and never change, so one already
-# published with other files is refused: replacing them would leave the CDN's
-# edges serving copies that disagree with the bucket for as long, and nothing
-# purges them. Built again from the same tag the archives are the same, and
-# uploading them again changes nothing. The manifest is kept as it was first
-# published, though. Signed again it carries another date, and an edge
-# holding the first manifest.json beside the second's signature would fail it.
+# A version's files are cached for a year, so a version already published
+# with different files is refused. The same files again change nothing. The
+# manifest is kept as first published: signed again it has another date, and a
+# cached manifest.json beside the new signature would fail to verify.
 keep_manifest=
 if fetch "$version/checksums.txt" published.txt; then
 	cmp -s "$tmp/published.txt" "$dist/checksums.txt" ||
@@ -146,10 +138,8 @@ content_type() {
 	esac
 }
 
-# put uploads a file readable by anyone -- the bucket itself is private and
-# cannot be listed, so only what is put here is public -- with how long it may
-# be cached: Cache-Control for browsers and the CDN, and the max-age metadata
-# the CDN reads for its edge servers.
+# put uploads a public file with how long it may be cached: Cache-Control for
+# browsers, and max-age metadata for the edge cache.
 put() { # file key max-age cache-control
 	say "uploading $2"
 	aws s3 cp "$1" "s3://$bucket/$2" --endpoint-url "$endpoint" --only-show-errors \
@@ -172,8 +162,7 @@ else
 	forever "$dist/manifest.json" "$version/manifest.json"
 fi
 
-# 2. Read one back through the public address, as a person would, before
-# anything points at it. A CDN can take a moment to reach a new file.
+# 2. Read one back through the public address before anything points at it.
 tries=0
 until curl -fsS --connect-timeout 10 --max-time 60 -o "$tmp/served.txt" "$public/$version/checksums.txt" 2>/dev/null &&
 	cmp -s "$tmp/served.txt" "$dist/checksums.txt"; do
@@ -193,11 +182,9 @@ if [ -n "$pre" ]; then
 	exit 0
 fi
 
-# newer a b: whether release a is newer than b, each vX.Y.Z, or vX.Y.Z-... for
-# a pre-release, which comes before vX.Y.Z. The parts are compared as numbers,
-# so v1.10.0 is newer than v1.9.0. Two pre-releases of one X.Y.Z are not
-# ordered, and neither is anything that is not a version: latest.json never
-# names a pre-release, and one that names nothing readable is only put right.
+# newer a b: whether release a is newer than b. Parts compare as numbers, and
+# vX.Y.Z-anything comes before vX.Y.Z. Two pre-releases of one X.Y.Z, or
+# anything that is not a version, are not ordered.
 newer() {
 	for v in "$1" "$2"; do
 		case "$v" in v*) ;; *) return 1 ;; esac
@@ -222,11 +209,9 @@ newer() {
 	return 1
 }
 
-# A release older than the one latest.json names already is at its version,
-# and that is all. Moving latest.json back would hand the site's download
-# buttons the older build, and every copy that had staged the newer one would
-# throw it away as withdrawn. The bucket is asked, not the public address,
-# whose copy can be a minute old.
+# A release older than latest.json's stays at its version only; moving latest
+# back would make installed copies drop the newer update as withdrawn. The
+# bucket is asked, not the public address, whose copy can be a minute old.
 if fetch latest.json published-latest.json; then
 	published=$(sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' "$tmp/published-latest.json" | head -n 1)
 	if newer "$published" "$version"; then
