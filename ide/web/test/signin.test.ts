@@ -69,3 +69,25 @@ test("a sign-in terminal the host no longer has is forgotten on reconnect, and i
   app.dispose();
   app.transport.close();
 });
+
+// term.list failing inside the sign-in check stopped reload there, so the
+// permission requests, the settings and the file tree were not read again.
+test("a sign-in check that fails does not stop a reload", async () => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  await app.signIn();
+  await settle();
+  const id = app.state.signinTerm;
+  assert.ok(id);
+  host.failing.add("term.list");
+  const tick = app.state.treeTick;
+  host.calls.length = 0;
+  await app.reload();
+  await settle();
+  assert.equal(app.state.signinTerm, id);
+  assert.ok(host.calls.some((c) => c.method === "requests.list"), "requests were not listed");
+  assert.ok(app.state.treeTick > tick, "the tree was not refreshed");
+  app.dispose();
+  app.transport.close();
+});
