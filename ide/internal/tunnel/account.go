@@ -10,15 +10,9 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"github.com/jmwri/flockdeck/ide/internal/api"
 )
-
-// ErrNotRegistered is the answer when this host has no credential at a relay.
-var ErrNotRegistered = errors.New("this computer is not registered with a relay")
-
-// ErrBillingUnsupported is the answer of a relay with no billing, and of one
-// too old to have the route. The relay's own page is then what is left.
-var ErrBillingUnsupported = errors.New("this relay cannot open billing from here")
 
 // refusal is an answer from the account API that was not a 2xx, kept with its
 // status for a caller that treats one status differently.
@@ -29,22 +23,15 @@ type refusal struct {
 
 func (e *refusal) Error() string { return e.text }
 
-// AccountInfo is what the relay says of this host's account.
-type AccountInfo struct {
-	Email, Plan, SignIn, EmailPairing string
-	Subscribed                        bool
-	Desktops, Devices                 int
-}
-
 // Details asks the relay about the account. It works while remote access is
 // off, for a host that has registered before.
-func (r *Remote) Details(ctx context.Context) (AccountInfo, error) {
-	var info AccountInfo
+func (r *Remote) Details(ctx context.Context) (account.Info, error) {
+	var info account.Info
 	// Settings waits on this, so a relay that does not answer costs seconds,
 	// not a request timeout for each of the calls.
 	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
 	defer cancel()
-	var account struct {
+	var answer struct {
 		Desktops   int    `json:"desktops"`
 		Devices    int    `json:"devices"`
 		Subscribed bool   `json:"subscribed"`
@@ -53,13 +40,13 @@ func (r *Remote) Details(ctx context.Context) (AccountInfo, error) {
 			Name string `json:"name"`
 		} `json:"plan"`
 	}
-	if err := r.relay(ctx, http.MethodGet, "host/account", nil, &account); err != nil {
+	if err := r.relay(ctx, http.MethodGet, "host/account", nil, &answer); err != nil {
 		return info, err
 	}
-	info.Email, info.Subscribed = printable(account.Email), account.Subscribed
-	info.Desktops, info.Devices = account.Desktops, account.Devices
-	if account.Plan != nil {
-		info.Plan = printable(account.Plan.Name)
+	info.Email, info.Subscribed = printable(answer.Email), answer.Subscribed
+	info.Desktops, info.Devices = answer.Desktops, answer.Devices
+	if answer.Plan != nil {
+		info.Plan = printable(answer.Plan.Name)
 	}
 	// Either may be missing on a relay that does not offer it.
 	var pairing struct {
@@ -96,7 +83,7 @@ func (r *Remote) BillingLink(ctx context.Context) (string, time.Time, error) {
 	err := r.relay(ctx, http.MethodPost, "host/billing/link", nil, &link)
 	var no *refusal
 	if errors.As(err, &no) && (no.status == http.StatusNotFound || no.status == http.StatusMethodNotAllowed) {
-		return "", time.Time{}, ErrBillingUnsupported
+		return "", time.Time{}, account.ErrBillingUnsupported
 	}
 	if err != nil {
 		return "", time.Time{}, err
@@ -116,7 +103,7 @@ func (r *Remote) relay(ctx context.Context, method, path string, body, answer an
 	set := r.set
 	r.mu.Unlock()
 	if set.Credential == "" || set.Relay == "" {
-		return ErrNotRegistered
+		return account.ErrNotRegistered
 	}
 	// Checked as the tunnel checks it, before the credential goes anywhere.
 	base, err := apiBase(set.Relay)

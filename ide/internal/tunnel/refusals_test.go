@@ -3,6 +3,7 @@ package tunnel
 import (
 	"context"
 	"errors"
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -80,7 +81,7 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 
 	t.Run("not registered", func(t *testing.T) {
 		r := &Remote{}
-		if _, err := r.Details(ctx); !errors.Is(err, ErrNotRegistered) {
+		if _, err := r.Details(ctx); !errors.Is(err, account.ErrNotRegistered) {
 			t.Fatal(err)
 		}
 	})
@@ -88,7 +89,7 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 	t.Run("plain http to another host", func(t *testing.T) {
 		r := &Remote{set: settings{Relay: "http://relay.example", Credential: cred}}
 		_, err := r.Details(ctx)
-		if err == nil || errors.Is(err, ErrNotRegistered) || strings.Contains(err.Error(), cred) {
+		if err == nil || errors.Is(err, account.ErrNotRegistered) || strings.Contains(err.Error(), cred) {
 			t.Fatal(err)
 		}
 	})

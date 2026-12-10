@@ -3,6 +3,7 @@ package tunnel
 import (
 	"context"
 	"encoding/json"
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -47,7 +48,7 @@ func TestAccountFromALocalRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := AccountInfo{Email: "j***@example.com", Plan: "Pro", Subscribed: true, Desktops: 2, Devices: 3, SignIn: "Example", EmailPairing: "off"}
+	want := account.Info{Email: "j***@example.com", Plan: "Pro", Subscribed: true, Desktops: 2, Devices: 3, SignIn: "Example", EmailPairing: "off"}
 	if got != want {
 		t.Errorf("got %+v", got)
 	}

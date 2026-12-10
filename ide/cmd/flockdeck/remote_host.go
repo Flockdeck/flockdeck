@@ -15,6 +15,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/secure"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
+	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/proctree"
 )
@@ -44,7 +45,7 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 		pushes.SetRelay(r)
 	}
 	if t, ok := control.Remote.(account.Tunnel); ok {
-		account.Register(srv, account.Options{Tunnel: t, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger, OpenURL: openPage(openBrowser)})
+		account.Register(srv, account.Options{Tunnel: t, DefaultRelay: tunnel.DefaultRelay, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger, OpenURL: openPage(openBrowser)})
 		go watchRelay(ctx, t.Status, srv.Broadcast, relayCheck)
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/jmwri/flockdeck/ide/internal/account"
 	"io"
 	"log"
 	"net/http"
@@ -45,7 +46,7 @@ func TestBillingLinkFromALocalRelay(t *testing.T) {
 		}
 	}
 	for _, status = range []int{http.StatusNotFound, http.StatusMethodNotAllowed} {
-		if _, _, err := r.BillingLink(ctx); !errors.Is(err, ErrBillingUnsupported) {
+		if _, _, err := r.BillingLink(ctx); !errors.Is(err, account.ErrBillingUnsupported) {
 			t.Errorf("%d: %v", status, err)
 		}
 	}

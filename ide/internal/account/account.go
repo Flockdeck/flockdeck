@@ -11,14 +11,27 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
-	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
+
+// Info is what the relay says of this computer's account.
+type Info struct {
+	Email, Plan, SignIn, EmailPairing string
+	Subscribed                        bool
+	Desktops, Devices                 int
+}
+
+// ErrNotRegistered is the answer when this computer has no credential at a relay.
+var ErrNotRegistered = errors.New("this computer is not registered with a relay")
+
+// ErrBillingUnsupported is the answer of a relay with no billing, and of one
+// too old to have the route.
+var ErrBillingUnsupported = errors.New("this relay cannot open billing from here")
 
 // Tunnel is remote access as the running host has it.
 type Tunnel interface {
 	trust.Remote
-	Details(ctx context.Context) (tunnel.AccountInfo, error)
+	Details(ctx context.Context) (Info, error)
 	SetEmailPairing(ctx context.Context, mode string) error
 	BillingLink(ctx context.Context) (string, time.Time, error)
 	Retry()
@@ -27,6 +40,8 @@ type Tunnel interface {
 // Options are what the methods need of the host.
 type Options struct {
 	Tunnel Tunnel
+	// DefaultRelay is the relay shown while none has been chosen.
+	DefaultRelay string
 	// Local reports whether a call came from this computer.
 	Local  func(ctx context.Context) bool
 	Record func(ctx context.Context, action, target string)
@@ -55,11 +70,11 @@ func state(ctx context.Context, o Options) proto.RemoteState {
 		out.Verify = &proto.RemoteVerify{URL: st.Verify.URL, MatchCode: st.Verify.MatchCode, Expires: st.Verify.Expires.Format(time.RFC3339)}
 	}
 	if out.Relay == "" {
-		out.Relay = tunnel.DefaultRelay
+		out.Relay = o.DefaultRelay
 	}
 	a, err := o.Tunnel.Details(ctx)
 	switch {
-	case errors.Is(err, tunnel.ErrNotRegistered):
+	case errors.Is(err, ErrNotRegistered):
 	case err != nil:
 		out.AccountError = err.Error()
 	default:
@@ -154,7 +169,7 @@ func handlers(o Options) methods {
 		},
 		billingLink: func(ctx context.Context, _ *api.Conn, p proto.BillingLinkParams) (proto.BillingLink, error) {
 			link, expires, err := o.Tunnel.BillingLink(ctx)
-			if errors.Is(err, tunnel.ErrBillingUnsupported) {
+			if errors.Is(err, ErrBillingUnsupported) {
 				// The client tells this apart by its code.
 				return proto.BillingLink{}, api.Errorf(proto.CodeNotFound, "%v", err)
 			}

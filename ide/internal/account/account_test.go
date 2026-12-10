@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/trust"
-	"github.com/jmwri/flockdeck/ide/internal/tunnel"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -43,8 +42,8 @@ func (f *fake) BillingLink(context.Context) (string, time.Time, error) {
 	return "https://billing.example/start?t=secret", time.Date(2026, 12, 10, 6, 10, 0, 0, time.UTC), f.billing
 }
 
-func (f *fake) Details(context.Context) (tunnel.AccountInfo, error) {
-	return tunnel.AccountInfo{}, tunnel.ErrNotRegistered
+func (f *fake) Details(context.Context) (Info, error) {
+	return Info{}, ErrNotRegistered
 }
 
 func TestOnlyTheMachineTurnsRemoteOn(t *testing.T) {
@@ -121,7 +120,7 @@ func TestBillingLink(t *testing.T) {
 		t.Errorf("recorded %v", recorded)
 	}
 
-	recorded, f.billing = nil, tunnel.ErrBillingUnsupported
+	recorded, f.billing = nil, ErrBillingUnsupported
 	var coded *proto.Error
 	if _, err := ask(true); !errors.As(err, &coded) || coded.Code != proto.CodeNotFound || recorded != nil {
 		t.Fatal(err, recorded)
