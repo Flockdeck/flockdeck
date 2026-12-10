@@ -7,7 +7,7 @@ import { Loading, useMenu } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
-import { attachToSession, end, rename, restart, resume, sessionMenu } from "./actions.ts";
+import { attachToSession, end, rename, restart, resume, sessionMenu, whyNoAttach } from "./actions.ts";
 import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
 import { headLine } from "../usage/model.ts";
@@ -52,7 +52,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
           <Button
             small
             variant="link"
-            disabledReason={app.whyReadOnly ?? (s.state === "exited" ? "The session has exited" : undefined)}
+            disabledReason={app.whyReadOnly ?? whyNoAttach(s)}
             onClick={() => picker.current?.click()}
           >
             Attach image

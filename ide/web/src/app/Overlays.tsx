@@ -268,7 +268,11 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
   const app = useApp();
   const [settings, setSettings] = useState(false);
   const { toast } = useAppState();
-  const [held, setHeld] = useState(false);
+  // The notice the pointer or focus is on. A notice that goes while held
+  // fires no leave or blur, so the hold is kept with the notice it was for.
+  const [heldFor, setHeldFor] = useState<typeof toast>();
+  const held = toast !== undefined && heldFor === toast;
+  const setHeld = (on: boolean) => setHeldFor(on ? toast : undefined);
   const close = () => {
     setHeld(false);
     app.store.set({ toast: undefined });

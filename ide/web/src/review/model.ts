@@ -36,6 +36,38 @@ interface DiffFile {
   lines: (DiffLine | null)[];
 }
 
+const escapes: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
+
+/** A path git wrote in C quotes: its octal escapes are UTF-8 bytes. */
+function unquote(q: string): string {
+  const bytes: number[] = [];
+  for (let i = 1; i < q.length - 1; i++) {
+    const c = q[i]!;
+    if (c !== "\\") {
+      bytes.push(...new TextEncoder().encode(c));
+      continue;
+    }
+    const oct = /^[0-7]{3}/.exec(q.slice(i + 1));
+    if (oct) {
+      bytes.push(parseInt(oct[0], 8));
+      i += 3;
+    } else {
+      const e = q[++i]!;
+      bytes.push(escapes[e] ?? e.charCodeAt(0));
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+/** The new path in a "diff --git" line. A path with special bytes is quoted. */
+function newPath(line: string): string {
+  if (line.endsWith('"')) {
+    const at = line.lastIndexOf(' "b/');
+    if (at >= 0) return unquote('"' + line.slice(at + 4));
+  }
+  return line.slice(line.lastIndexOf(" b/") + 3);
+}
+
 /** A unified diff of a branch, file by file, as one column. */
 export function branchFiles(diff: string): DiffFile[] {
   const files: DiffFile[] = [];
@@ -43,7 +75,7 @@ export function branchFiles(diff: string): DiffFile[] {
   for (const p of diffPieces(diff)) {
     if (p.kind === "file") {
       if (!p.line.startsWith("diff --git ")) continue;
-      file = { path: p.line.slice(p.line.lastIndexOf(" b/") + 3), lines: [] };
+      file = { path: newPath(p.line), lines: [] };
       files.push(file);
     } else if (p.kind === "hunk") {
       if (!file) files.push((file = { path: "", lines: [] }));
