@@ -196,9 +196,9 @@ test("next waiting passes over a session of a closed project", async () => {
   const p = host.addProject("orchard", "/work/orchard");
   const shut = host.addProject("shut", "/work/shut");
   const before = new Date(Date.now() - 60_000).toISOString();
-  const here = host.addSession(p.id, "Here", { state: "waiting", waitingFor: "question", stateSince: before });
-  // The newest waiting, so it came first.
-  host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question", stateSince: new Date().toISOString() });
+  const here = host.addSession(p.id, "Here", { state: "waiting", waitingFor: "question", stateSince: new Date().toISOString() });
+  // Waiting longest, so it came first.
+  host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question", stateSince: before });
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settle();
   await app.transport.call("projects.close", { id: shut.id });

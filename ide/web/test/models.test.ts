@@ -17,12 +17,13 @@ test("a diff pairs removed and added lines", () => {
 const s = (id: string, state: Session["state"], since: string, extra: Partial<Session> = {}) =>
   ({ id, state, stateSince: since, background: 0, ...extra }) as Session;
 
-test("waiting sessions are walked newest first, round and back", () => {
+// The one that has waited longest first, as the phone's Needs you lists them.
+test("waiting sessions are walked oldest first, round and back", () => {
   const list = [s("a", "waiting", "2026-01-01"), s("b", "idle", "2026-01-03"), s("c", "waiting", "2026-01-02")];
-  assert.equal(nextWaiting(list, undefined, 1)?.id, "c");
-  assert.equal(nextWaiting(list, "c", 1)?.id, "a");
+  assert.equal(nextWaiting(list, undefined, 1)?.id, "a");
   assert.equal(nextWaiting(list, "a", 1)?.id, "c");
-  assert.equal(nextWaiting(list, "c", -1)?.id, "a");
+  assert.equal(nextWaiting(list, "c", 1)?.id, "a");
+  assert.equal(nextWaiting(list, "a", -1)?.id, "c");
   assert.equal(nextWaiting([], "c", 1), undefined);
   assert.equal(stateLine(s("a", "working", "", { tool: "Bash", background: 2 })), "working: Bash, 2 in background");
   assert.equal(stateLine(s("a", "waiting", "", { waitingFor: "question" })), "waiting: question");
