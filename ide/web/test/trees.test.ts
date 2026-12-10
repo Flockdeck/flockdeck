@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shared, sharedText, stateText } from "../src/trees/model.ts";
-import type { Session } from "../../proto/ts/proto.ts";
+import { shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
+import type { Session, Worktree } from "../../proto/ts/proto.ts";
+import { branchError } from "../src/sessions/model.ts";
 import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
@@ -90,4 +91,11 @@ test("the file tree answers the keys other trees do", () => {
   assert.equal(treeKey("Enter", file), undefined);
   // A row names its path, so Left can find the folder it is in.
   assert.match(render(h(TreeRow, { depth: 1, path: "src/a.ts", children: "a.ts" })), /data-path="src\/a.ts"/);
+});
+
+test("a new worktree's branch name is checked against every branch", () => {
+  const worktrees = [{ path: "/o", branch: "main" }, { path: "/o-wt/x", branch: "moves" }] as Worktree[];
+  const taken = takenBranches(worktrees, ["main", "release", "moves"]);
+  assert.deepEqual(taken.sort(), ["main", "moves", "release"]);
+  assert.match(branchError("release", taken) ?? "", /already exists/);
 });
