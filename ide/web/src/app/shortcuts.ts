@@ -4,8 +4,8 @@
 import { bindingOf, comboOf, editorKeyList, shortcutList, type Bindings } from "../settings/model.ts";
 
 export type Action =
-  | { type: "commandBox" }
-  | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" }
+  | { type: "commandBox"; chip: "Everything" | "Symbols" }
+  | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" | "structure" }
   | { type: "dock" }
   | { type: "waiting"; step: 1 | -1 }
   | { type: "save" }
@@ -34,7 +34,9 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
     if (focus === "terminal" && !hit.terminal) return undefined;
     switch (hit.id) {
       case "commandBox":
-        return { type: "commandBox" };
+        return { type: "commandBox", chip: "Everything" };
+      case "goToSymbol":
+        return { type: "commandBox", chip: "Symbols" };
       case "save":
         return focus === "editor" ? { type: "save" } : undefined;
       case "dock":

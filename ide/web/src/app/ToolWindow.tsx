@@ -11,6 +11,7 @@ import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
 import { waiting } from "../sessions/model.ts";
 import { TeamTool } from "../team/TeamTab.tsx";
 import { ReviewTool } from "../review/Review.tsx";
+import { StructureTool } from "../structure/Structure.tsx";
 
 // The tool window's width in px until it is dragged.
 const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
@@ -35,6 +36,7 @@ export function Stripe() {
       <StripeButton icon="changes" name="Changes" shortcut={keys("changes")} active={tool === "changes" || tool === "review"} onClick={() => app.showTool("changes")} />
       <StripeButton icon="trees" name="Worktrees" shortcut={keys("worktrees")} active={front === "trees"} onClick={() => app.open({ kind: "trees" })} />
       <StripeButton icon="team" name="Team" shortcut={keys("team")} active={front === "team" || tool === "team"} onClick={() => app.showTeam()} />
+      <StripeButton icon="structure" name="Structure" shortcut={keys("structure")} active={tool === "structure"} onClick={() => app.showTool("structure")} />
       <span class="grow" />
       <StripeButton icon="settings" name="Settings" active={front === "settings"} onClick={() => app.openSettings()} />
       <StripeButton icon="terminal" name="Terminal" shortcut={keys("dock")} active={dockOpen && dockView === "terminal"} onClick={() => void toggleDockWithFocus(app)} />
@@ -73,6 +75,7 @@ export function ToolWindow() {
       {tool === "changes" && <ChangesTool />}
       {tool === "review" && <ReviewTool />}
       {tool === "team" && <TeamTool />}
+      {tool === "structure" && <StructureTool />}
       {!narrow && (
         <Splitter
           inside

@@ -1,6 +1,8 @@
-// The command box's search in files, with its toggles, in a browser DOM.
+// The command box's search in files, with its toggles, and its symbol search,
+// in a browser DOM.
 import "./dom.ts";
 import { after, test } from "node:test";
+import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -48,4 +50,30 @@ test("search in files by whole word and by pattern", { timeout: 30000 }, async (
   await until(() => root.textContent!.includes("Search failed: the pattern is not valid"));
   await type("^r\\w+r$");
   await until(() => rows().length === 1 && rows()[0]!.includes("a.ts:2"));
+});
+
+test("Go to symbol searches the checkout's symbols and opens the file at the one picked", { timeout: 30000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.go": "type Server struct {\n\tStart()\n\tStop()\n}\n" });
+  const at = (line: number, from: number, to: number) => ({ start: { line, character: from }, end: { line, character: to } });
+  host.symbols.set("a.go", [
+    { name: "Server", kind: "struct", range: at(0, 0, 20), selection: at(0, 5, 11), children: [{ name: "Stop", kind: "method", range: at(2, 1, 7), selection: at(2, 1, 5) }] },
+  ]);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  app.store.set({ command: { chip: "Symbols" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const input = view.root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+  assert.ok(document.activeElement === input);
+  input.value = "stop";
+  await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
+  const rows = () => [...view.root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
+  await until(() => rows().length === 1);
+  assert.match(rows()[0]!, /Server\.Stop/);
+  assert.match(rows()[0]!, /a\.go:3/);
+  await settled(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "a.go", checkout: "", line: 3, col: 2 });
 });

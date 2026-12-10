@@ -1,8 +1,9 @@
 // Command fakels is a language server for the tests. It starts no processes.
 // A document holding "crash" makes it exit; one holding "oops" has an error;
 // one holding "show" is formatted to "text=" and its text, and formatting a
-// document that is not open fails.
-// With -plain it offers no formatting or folding. Once initialized it asks
+// document that is not open fails. One holding "flat" has its symbols as a
+// list, as older servers give them. With -plain it offers no formatting,
+// folding or document symbols. Once initialized it asks
 // for its python and basedpyright settings, and hover says what it was told.
 package main
 
@@ -88,6 +89,7 @@ func main() {
 				Type int    `json:"type"`
 			} `json:"changes"`
 			NewName string `json:"newName"`
+			Query   string `json:"query"`
 			Range   rng    `json:"range"`
 			Options struct {
 				TabSize      int  `json:"tabSize"`
@@ -124,7 +126,7 @@ func main() {
 			send(message{ID: json.RawMessage(`"cfg"`), Method: "workspace/configuration", Params: items})
 		case "initialize":
 			root = p.RootURI
-			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true}
+			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "documentSymbolProvider": true}
 			if len(os.Args) > 1 && os.Args[1] == "-plain" {
 				caps = map[string]any{"documentFormattingProvider": false}
 			}
@@ -205,8 +207,29 @@ func main() {
 				map[string]any{"startLine": 3, "endLine": 3},
 				map[string]any{"startLine": 1, "endLine": 2, "kind": "comment"},
 			})
+		case "textDocument/documentSymbol":
+			if strings.Contains(docs[uri], "flat") {
+				reply([]any{
+					map[string]any{"name": "Flat", "kind": 5, "location": map[string]any{"uri": uri, "range": line(0)}},
+					map[string]any{"name": "Elsewhere", "kind": 12, "location": map[string]any{"uri": root + "/other.go", "range": line(0)}},
+				})
+				break
+			}
+			reply([]any{
+				map[string]any{"name": "Server", "kind": 23, "detail": "struct", "range": rng{pos{0, 0}, pos{3, 1}}, "selectionRange": rng{pos{0, 5}, pos{0, 11}},
+					"children": []any{map[string]any{"name": "Start", "kind": 6, "range": line(1), "selectionRange": line(1)}}},
+				map[string]any{"name": "", "kind": 12, "range": line(2), "selectionRange": line(2)},
+				map[string]any{"name": "main", "kind": 12, "range": line(4), "selectionRange": line(4)},
+			})
 		case "workspace/symbol":
-			reply([]any{map[string]any{"name": "Thing", "kind": 12, "location": map[string]any{"uri": root + "/other.go", "range": line(0)}}})
+			// Those that start with the query, so a limit has something to cut.
+			found := []any{}
+			for _, name := range []string{"Thing", "Thong", "Third", "Other"} {
+				if strings.HasPrefix(name, p.Query) {
+					found = append(found, map[string]any{"name": name, "kind": 12, "location": map[string]any{"uri": root + "/other.go", "range": line(0)}})
+				}
+			}
+			reply(found)
 		case "exit":
 			return
 		default:

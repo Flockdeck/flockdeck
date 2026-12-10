@@ -5,6 +5,7 @@ const paths = {
   changes: "M8 2v6M5 5h6M5 12h6",
   trees: "M4.5 2v12M4.500 6c0 3 7 1 7 5M11.500 2v4",
   team: "M8 2.500v4M3.500 13.500v-4h9v4M8 6.500v3",
+  structure: "M3 3h10M6 8h7M6 13h7M3.500 3v10h2M3.500 8h2",
   terminal: "M2 3h12v10H2zM4 6l2 2-2 2M8 10.500h4",
   settings: "M8 5.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM8 1.500v2M8 12.500v2M1.500 8h2M12.500 8h2",
 };

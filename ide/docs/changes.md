@@ -31,6 +31,11 @@ Flockdeck/flockdeck.
   Install it with `pip install ruff`. It follows the project's
   `pyproject.toml`, `ruff.toml` or `.ruff.toml`, and is taken from your PATH,
   never from inside the project. Its lint problems are not shown.
+- A Structure tool window (Alt+7) lists the open file's symbols as a tree
+  from its language server. It marks the symbol at the caret, folds with the
+  arrow keys, filters by name, and Enter or a click goes to the symbol.
+- Go to symbol (Alt+Shift+N) opens the search on the checkout's symbols.
+  Both keys can be changed in Settings.
 
 An idle host does less:
 

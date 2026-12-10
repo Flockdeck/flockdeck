@@ -46,7 +46,7 @@ type workspaceEdit struct {
 // capabilities are the requests a server said it answers, of those that
 // clients need not assume.
 type capabilities struct {
-	formatting, rangeFormatting, folding bool
+	formatting, rangeFormatting, folding, symbols bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -54,6 +54,7 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		Formatting      json.RawMessage `json:"documentFormattingProvider"`
 		RangeFormatting json.RawMessage `json:"documentRangeFormattingProvider"`
 		Folding         json.RawMessage `json:"foldingRangeProvider"`
+		Symbols         json.RawMessage `json:"documentSymbolProvider"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
@@ -63,7 +64,7 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		s := string(v)
 		return s != "" && s != "false" && s != "null"
 	}
-	*c = capabilities{formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding)}
+	*c = capabilities{formatting: offered(raw.Formatting), rangeFormatting: offered(raw.RangeFormatting), folding: offered(raw.Folding), symbols: offered(raw.Symbols)}
 	return nil
 }
 
@@ -107,6 +108,8 @@ func initParams(s *server, program string) any {
 				"rangeFormatting":    map[string]any{},
 				// Whole lines, as the editor folds them.
 				"foldingRange": map[string]any{"lineFoldingOnly": true},
+				// A tree, so a file's structure shows what holds what.
+				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 				// Plain text only: no snippets, and edits beside the one at
 				// the place (auto-imports) are not asked for.
 				"completion": map[string]any{"completionItem": map[string]any{"snippetSupport": false}},

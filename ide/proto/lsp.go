@@ -194,13 +194,18 @@ type LSPActions struct {
 	Actions []LSPAction `json:"actions"`
 }
 
-// LSPSymbolsParams searches the checkout's symbols.
-type LSPSymbolsParams struct {
+// LSPWorkspaceSymbolsParams searches the checkout's symbols by name. Limit is
+// the most to return, up to MaxWorkspaceSymbols; 0 is that many.
+type LSPWorkspaceSymbolsParams struct {
 	CheckoutParams
 	Query string `json:"query"`
+	Limit int    `json:"limit,omitempty"`
 }
 
-// LSPSymbol is one named thing in the code.
+// MaxWorkspaceSymbols is the most symbols one search returns.
+const MaxWorkspaceSymbols = 100
+
+// LSPSymbol is one named thing in the code, found by a search.
 type LSPSymbol struct {
 	Name      string      `json:"name"`
 	Kind      string      `json:"kind"`
@@ -208,11 +213,32 @@ type LSPSymbol struct {
 	Location  LSPLocation `json:"location"`
 }
 
-// LSPSymbols is the answer to a symbol search.
-type LSPSymbols struct {
+// LSPWorkspaceSymbols is the answer to a symbol search.
+type LSPWorkspaceSymbols struct {
 	Symbols   []LSPSymbol `json:"symbols"`
 	Truncated bool        `json:"truncated"`
 }
+
+// LSPDocumentSymbol is one named thing in a file, with the things inside it.
+// Range is all of it; Selection is its name, where the editor goes.
+type LSPDocumentSymbol struct {
+	Name      string              `json:"name"`
+	Kind      string              `json:"kind"`
+	Detail    string              `json:"detail,omitempty"`
+	Range     LSPRange            `json:"range"`
+	Selection LSPRange            `json:"selection"`
+	Children  []LSPDocumentSymbol `json:"children,omitempty"`
+}
+
+// LSPDocumentSymbols is a file's structure, at most MaxDocumentSymbols in all.
+// None when its server does not say.
+type LSPDocumentSymbols struct {
+	Symbols   []LSPDocumentSymbol `json:"symbols"`
+	Truncated bool                `json:"truncated"`
+}
+
+// MaxDocumentSymbols is the most symbols passed on for one file.
+const MaxDocumentSymbols = 2000
 
 // LSPRestartParams restarts a language's server, also one that failed.
 type LSPRestartParams struct {

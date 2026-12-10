@@ -51,7 +51,7 @@ function useShortcuts() {
       if (app.state.dialog || app.state.conn.status !== "connected") return void e.preventDefault();
       e.preventDefault();
       e.stopPropagation();
-      if (action.type === "commandBox") app.store.set({ command: { chip: "Everything" } });
+      if (action.type === "commandBox") app.store.set({ command: { chip: action.chip } });
       else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
@@ -63,7 +63,7 @@ function useShortcuts() {
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
       } else if (action.tool === "worktrees") app.open({ kind: "trees" });
       else if (action.tool === "team") app.showTeam();
-      else if (action.tool === "files" || action.tool === "sessions" || action.tool === "changes") app.showTool(action.tool);
+      else app.showTool(action.tool);
     };
     window.addEventListener("keydown", onKey, true);
     return () => {

@@ -159,7 +159,7 @@ export function CommandBox() {
     let stale = false;
     setSymbolNote("Searching...");
     const t = setTimeout(() => {
-      app.lsp.symbols(projectId, checkout, query).then(
+      app.lsp.searchSymbols(projectId, checkout, query).then(
         (r) => {
           if (stale) return;
           setSymbols(r.symbols);
