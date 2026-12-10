@@ -152,6 +152,8 @@ test("a join code is made here once this computer is on an account, and one is e
   // From another device the switch cannot be turned on, so no code is asked for.
   assert.deepEqual(joinCode({ ...off, local: false }), { reason: "Turn remote access on first", enter: false });
   assert.deepEqual(joinCode({ ...on, account: undefined, accountError: "relay down" }), { reason: "The relay did not answer", enter: false });
+  // A code adds a computer to the account, which is done at a computer on it.
+  assert.deepEqual(joinCode({ ...on, local: false }), { reason: "Make a join code on a computer on the account", enter: false });
 });
 
 test("a desktop says whether it is online, and when it was last seen", () => {
