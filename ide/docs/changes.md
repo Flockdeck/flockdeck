@@ -206,6 +206,10 @@ Git, worktrees and checks:
   date and author of the commit that last changed it. Click one, or use Show
   commit in the menu, to open that commit. Lines you have edited and not
   committed show as not committed, also before you save.
+- A diff of an uncommitted change has Stage and Revert on each hunk, and
+  Unstage on each hunk of what is staged. When a file has both, Not staged and
+  Staged switch between them. Revert asks first. A hunk whose file changed
+  after the diff was shown is refused; look at the diff again.
 
 Other:
 

@@ -79,7 +79,15 @@ func Register(srv *api.Server, resolve resolver) {
 			if p.Commit != "" {
 				return CommitDiff(ctx, dir, p.Commit, p.Path)
 			}
-			return Diff(ctx, dir, p.Path, p.Staged)
+			switch {
+			case p.Staged && p.Unstaged:
+				return proto.DiffResult{}, coded(proto.CodeInvalid, "a diff is staged or unstaged, not both")
+			case p.Staged:
+				return Diff(ctx, dir, p.Path, Staged)
+			case p.Unstaged:
+				return Diff(ctx, dir, p.Path, Unstaged)
+			}
+			return Diff(ctx, dir, p.Path, SinceCommit)
 		})
 	handle(srv, resolve, "vcs.log", false, func(p proto.LogParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
@@ -97,6 +105,10 @@ func Register(srv *api.Server, resolve resolver) {
 	handle(srv, resolve, "vcs.stage", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Stage(ctx, dir, p.Paths)
+		})
+	handle(srv, resolve, "vcs.hunk", true, func(p proto.HunkParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.HunkParams) (proto.Empty, error) {
+			return proto.Empty{}, ApplyHunk(ctx, dir, p)
 		})
 	handle(srv, resolve, "vcs.revert", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {

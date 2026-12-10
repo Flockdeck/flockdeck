@@ -298,13 +298,15 @@ type StatusResult struct {
 	MergeMessage string `json:"mergeMessage,omitempty"`
 }
 
-// DiffParams asks for the diff of one path: HEAD to the working tree, or with
-// Staged, HEAD to the index. With Commit, it is what that commit changed in the
-// path, from its first parent, and Staged is not read.
+// DiffParams asks for the diff of one path: HEAD to the working tree, with
+// Staged HEAD to the index, and with Unstaged the index to the working tree.
+// With Commit, it is what that commit changed in the path, from its first
+// parent, and the other two are not read.
 type DiffParams struct {
 	PathParams
-	Staged bool   `json:"staged"`
-	Commit string `json:"commit,omitempty"`
+	Staged   bool   `json:"staged"`
+	Unstaged bool   `json:"unstaged,omitempty"`
+	Commit   string `json:"commit,omitempty"`
 }
 
 // LogParams asks for commits, newest first: those of Ref (a branch or a commit
@@ -381,11 +383,34 @@ type CommitDetail struct {
 	Truncated bool         `json:"truncated,omitempty"`
 }
 
-// DiffResult is a unified diff.
+// DiffResult is a unified diff. Version names the whole diff read, for
+// vcs.hunk.
 type DiffResult struct {
 	Diff      string `json:"diff"`
 	Binary    bool   `json:"binary"`
 	Truncated bool   `json:"truncated"`
+	Version   string `json:"version,omitempty"`
+}
+
+// HunkAction is what vcs.hunk does with a hunk.
+type HunkAction string
+
+// Hunk actions. Stage and revert take a hunk of the Unstaged diff, unstage one
+// of the Staged diff. Revert puts the working tree back to the index.
+const (
+	HunkStage   HunkAction = "stage"
+	HunkUnstage HunkAction = "unstage"
+	HunkRevert  HunkAction = "revert"
+)
+
+// HunkParams stages, unstages or reverts one hunk of a path's diff: Hunk counts
+// the diff's "@@" headings from 0, and Version is the diff's, refused with a
+// conflict when the diff has changed since.
+type HunkParams struct {
+	PathParams
+	Action  HunkAction `json:"action"`
+	Hunk    int        `json:"hunk"`
+	Version string     `json:"version"`
 }
 
 // PathsParams stages, unstages or reverts paths.

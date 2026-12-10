@@ -31,6 +31,7 @@ export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
+export type HunkAction = "stage" | "unstage" | "revert";
 
 export interface AgentRole {
   id: string;
@@ -254,6 +255,7 @@ export interface DeviceNotice {
 
 export interface DiffParams extends PathParams {
   staged: boolean;
+  unstaged?: boolean;
   commit?: string;
 }
 
@@ -261,6 +263,7 @@ export interface DiffResult {
   diff: string;
   binary: boolean;
   truncated: boolean;
+  version?: string;
 }
 
 export interface EarlierConversation {
@@ -354,6 +357,12 @@ export interface HostStatus {
   version: string;
   os: string;
   arch: string;
+}
+
+export interface HunkParams extends PathParams {
+  action: HunkAction;
+  hunk: number;
+  version: string;
 }
 
 export interface IDParams {
@@ -1079,6 +1088,7 @@ export interface Methods {
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
+  "vcs.hunk": { params: HunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
@@ -1218,6 +1228,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.stage": "owner",
   "vcs.revert": "owner",
   "vcs.unstage": "owner",
+  "vcs.hunk": "owner",
   "vcs.commit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",

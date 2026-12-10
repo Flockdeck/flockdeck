@@ -627,7 +627,7 @@ export class FakeHost {
       case "vcs.status":
         return status();
       case "vcs.diff":
-        return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false };
+        return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false, version: "v1" };
       case "vcs.log": {
         const at = Number(p.cursor ?? 0);
         const list = this.commits.filter((c) => !p.path || this.commitFiles.get(c.id)?.some((f) => f.path === p.path));
@@ -639,6 +639,8 @@ export class FakeHost {
         if (!c) throw new HostError("not_found", "no commit called " + p.commit);
         return { ...c, body: c.subject, files: this.commitFiles.get(c.id) ?? [] };
       }
+      case "vcs.hunk":
+        return {};
       case "vcs.blame":
         return this.blames.get(p.path) ?? { commits: [], ranges: [] };
       case "vcs.stage":

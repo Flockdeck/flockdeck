@@ -107,29 +107,30 @@ func TestStatusAndDiff(t *testing.T) {
 	wantStatus(t, work, ".M a.txt", "?? new dir/ü.txt", "R. renamed.txt <- old name.txt")
 
 	for _, c := range []struct {
-		path   string
-		staged bool
-		want   string
+		path string
+		side Side
+		want string
 	}{
-		{"a.txt", false, "+two"},
-		{"new dir/ü.txt", false, "+fresh"},
-		{"renamed.txt", true, "rename from old name.txt"},
+		{"a.txt", SinceCommit, "+two"},
+		{"new dir/ü.txt", SinceCommit, "+fresh"},
+		{"new dir/ü.txt", Unstaged, "+fresh"},
+		{"renamed.txt", Staged, "rename from old name.txt"},
 	} {
-		d, err := Diff(ctx, work, c.path, c.staged)
+		d, err := Diff(ctx, work, c.path, c.side)
 		if err != nil || !strings.Contains(d.Diff, c.want) || d.Binary || d.Truncated {
 			t.Errorf("diff %s: %v %+v", c.path, err, d)
 		}
 	}
-	if d, err := Diff(ctx, work, "a.txt", true); err != nil || d.Diff != "" {
+	if d, err := Diff(ctx, work, "a.txt", Staged); err != nil || d.Diff != "" {
 		t.Errorf("staged diff of an unstaged file: %v %q", err, d.Diff)
 	}
 	write(t, work, "bin", "a\x00b")
 	git(t, work, "add", "bin")
-	if d, err := Diff(ctx, work, "bin", true); err != nil || !d.Binary {
+	if d, err := Diff(ctx, work, "bin", Staged); err != nil || !d.Binary {
 		t.Errorf("binary: %v %+v", err, d)
 	}
 	write(t, work, "a.txt", strings.Repeat("a long line of text\n", 40000))
-	if d, err := Diff(ctx, work, "a.txt", false); err != nil || !d.Truncated || len(d.Diff) > maxDiff {
+	if d, err := Diff(ctx, work, "a.txt", SinceCommit); err != nil || !d.Truncated || len(d.Diff) > maxDiff {
 		t.Errorf("large: %v truncated %v, %d bytes", err, d.Truncated, len(d.Diff))
 	}
 }
@@ -138,7 +139,7 @@ func TestStatusAndDiff(t *testing.T) {
 func TestPathsMayNotLeaveTheCheckout(t *testing.T) {
 	work, _ := repos(t)
 	for _, p := range []string{"../x", "/etc/passwd", ".git/config"} {
-		_, err := Diff(ctx, work, p, false)
+		_, err := Diff(ctx, work, p, SinceCommit)
 		code(t, err, proto.CodeInvalid)
 		code(t, Revert(ctx, work, []string{p}), proto.CodeInvalid)
 	}
@@ -259,7 +260,7 @@ func TestSubfolderCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, work, "sub/in.txt", "2\n")
-	if d, err := Diff(ctx, sub, "in.txt", false); err != nil || !strings.Contains(d.Diff, "b/in.txt") {
+	if d, err := Diff(ctx, sub, "in.txt", SinceCommit); err != nil || !strings.Contains(d.Diff, "b/in.txt") {
 		t.Errorf("diff: %v %q", err, d.Diff)
 	}
 	wantStatus(t, work, ".M a.txt", ".M sub/in.txt")

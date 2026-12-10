@@ -65,6 +65,7 @@ var Methods = []Method{
 	owner("vcs.stage", PathsParams{}, Empty{}),
 	owner("vcs.revert", PathsParams{}, Empty{}),
 	owner("vcs.unstage", PathsParams{}, Empty{}),
+	owner("vcs.hunk", HunkParams{}, Empty{}),
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
@@ -189,4 +190,5 @@ var Enums = []any{
 	[]EntryKind{KindFile, KindDir, KindSymlink},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
+	[]HunkAction{HunkStage, HunkUnstage, HunkRevert},
 }

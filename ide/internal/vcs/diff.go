@@ -2,6 +2,8 @@ package vcs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 
@@ -24,46 +26,72 @@ var diffArgs = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-d
 // emptyTree is what a diff is against before the first commit.
 const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
-// Diff is the unified diff of one path from the last commit: to the index when
-// staged, and otherwise to the working tree, which is what Commit records. An
-// untracked file is shown as added.
-func Diff(ctx context.Context, dir, path string, staged bool) (proto.DiffResult, error) {
-	var res proto.DiffResult
+// Side is which two states of a path a diff compares.
+type Side int
+
+const (
+	// SinceCommit is the last commit to the working tree: what Commit records.
+	SinceCommit Side = iota
+	// Staged is the last commit to the index.
+	Staged
+	// Unstaged is the index to the working tree: what staging would add.
+	Unstaged
+)
+
+// Diff is the unified diff of one path on one side. An untracked file is shown
+// as added, and has nothing staged.
+func Diff(ctx context.Context, dir, path string, side Side) (proto.DiffResult, error) {
+	text, err := diffText(ctx, dir, path, side)
+	if errors.Is(err, gitx.ErrTooLarge) {
+		return proto.DiffResult{Truncated: true}, nil
+	}
+	if err != nil {
+		return proto.DiffResult{}, err
+	}
+	return diffResult(text), nil
+}
+
+// diffText is the whole of a path's diff on one side, at most maxDiffRead of
+// it, and "" for a path with no changes. It is gitx.ErrTooLarge past that.
+func diffText(ctx context.Context, dir, path string, side Side) (string, error) {
 	if err := checkPath(path); err != nil {
-		return res, err
+		return "", err
 	}
 	st, err := Status(ctx, "", dir)
 	if err != nil {
-		return res, err
+		return "", err
 	}
 	c, changed := find(st.Changes, path)
 	if !changed {
-		return res, nil
+		return "", nil
 	}
 	if c.Index == "?" {
-		if staged {
-			return res, nil
+		if side == Staged {
+			return "", nil
 		}
 		text, err := gitx.Diff(dir, path)
-		if err != nil {
-			return res, gitFailed(err)
-		}
-		return diffResult(text), nil
+		return text, gitFailed(err)
 	}
 	args := append([]string(nil), diffArgs...)
 	switch {
-	case staged:
+	case side == Staged:
 		args = append(args, "--cached")
+	case side == Unstaged:
 	case st.Head == "":
 		args = append(args, emptyTree)
 	default:
 		args = append(args, "HEAD")
 	}
 	args = append(args, "--", literal(path))
-	if c.From != "" {
+	// The index holds a rename under its new name only.
+	if c.From != "" && side != Unstaged {
 		args = append(args, literal(c.From))
 	}
-	return readDiff(ctx, dir, args)
+	text, err := gitx.ReadOnlyCapped(ctx, dir, maxDiffRead, args...)
+	if errors.Is(err, gitx.ErrTooLarge) {
+		return "", err
+	}
+	return text, gitFailed(err)
 }
 
 // readDiff runs a git diff, keeping at most maxDiffRead of it.
@@ -90,7 +118,16 @@ func diffResult(text string) proto.DiffResult {
 		}
 	}
 	res.Diff, res.Truncated = cut(text)
+	if text != "" {
+		res.Version = diffVersion(text)
+	}
 	return res
+}
+
+// diffVersion names a diff's whole text.
+func diffVersion(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:16])
 }
 
 // cut keeps the whole lines of a diff that fit.
