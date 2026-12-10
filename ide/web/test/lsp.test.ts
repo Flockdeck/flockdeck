@@ -8,6 +8,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
 import { applyEdits, errorCounts, Lsp } from "../src/editor/lsp/model.ts";
 import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
+import type { Transport } from "../src/net/transport.ts";
 
 const at = (line: number, character: number) => ({ line, character });
 const edit = (a: number, b: number, c: number, d: number, newText: string) => ({ range: { start: at(a, b), end: at(c, d) }, newText });
@@ -77,4 +78,38 @@ test("a hover is shown without its markdown", () => {
   const fence = "`".repeat(3);
   const got = plain([fence + "go", "func F()", fence, "", "---", "", "See [`p.F` on pkg](https://x)"].join("\n"));
   assert.equal(got, "func F()\n\nSee p.F on pkg");
+});
+
+// A question asked while the text was on its way went ahead of it, and was
+// answered about the text before.
+test("a question waits for the text that is on its way", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "let x = 1;\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const order: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const slow = {
+    ...t,
+    on: t.on.bind(t),
+    stream: t.stream.bind(t),
+    call: (async (method: string, params: unknown) => {
+      if (method === "lsp.sync") await held;
+      order.push(method);
+      return (t.call as (m: string, q: unknown) => Promise<unknown>)(method, params);
+    }) as Transport["call"],
+  } as Transport;
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(slow, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "a.ts" };
+  await buffers.open(ref);
+  const asked = lsp.definition(ref, at(0, 4));
+  await new Promise((r) => setTimeout(r, 20));
+  release();
+  await asked;
+  assert.deepEqual(order.filter((m) => m !== "lsp.status"), ["lsp.sync", "lsp.definition"]);
+  lsp.dispose();
+  t.close();
 });
