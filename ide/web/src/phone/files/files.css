@@ -70,3 +70,7 @@
   border-right: 0;
   border-bottom: 1px solid var(--ln);
 }
+/* A commit or a file in the desk's log and commit views, 44 px to the finger. */
+.phone-histories .change-path {
+  min-height: var(--target-phone);
+}

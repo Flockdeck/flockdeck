@@ -108,7 +108,7 @@ test("a file's tab menu opens its history, and the settings hold its limits", { 
   assert.equal(host.settings.history.maxMB, 256);
 });
 
-test("the phone's file view shows the local history and the git history, and Back walks out", { timeout: 20000 }, async (t) => {
+test("the phone's file view shows the local history and the git history, and Back walks out, the focus going with it", { timeout: 20000 }, async (t) => {
   const { host, app } = await rig(t);
   const change = { id: "2".repeat(40), parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-02T10:00:00Z", subject: "Change 2" };
   host.commits = [change];
@@ -118,22 +118,30 @@ test("the phone's file view shows the local history and the git history, and Bac
   t.after(() => view.unmount());
   const text = () => view.root.textContent ?? "";
 
+  // Each screen replaces the button that opened it, so the focus goes to Back at the top, and Back gives it to the opener again.
+  const focused = () => (document.activeElement as HTMLElement).textContent;
   await until(() => text().includes("Local history"));
+  button(view.root, "Local history").focus();
   await settled(() => button(view.root, "Local history").click());
   await until(() => rows(view.root).length === 2);
+  assert.ok(focused() === "Back to the file", focused()!);
   assert.equal(button(view.root, "Restore this version").disabled, false);
   await settled(() => button(view.root, "Back to the file").click());
   await until(() => text().includes("Git history"));
+  assert.ok(focused() === "Local history", focused()!);
 
+  button(view.root, "Git history").focus();
   await settled(() => button(view.root, "Git history").click());
   await until(() => text().includes("Commits that changed a.txt"));
   await settled(() => button(view.root, "Change 2").click());
   // The commit opens on the phone's stack, not as a desk tab.
   await until(() => !!view.root.querySelector("[aria-label='Show diff of a.txt']"));
+  assert.ok(focused() === "Back", focused()!);
   assert.ok(!app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "commit")), "a desk tab opened");
   await settled(() => button(view.root, "Back").click());
   await until(() => text().includes("Commits that changed a.txt"));
   await settled(() => button(view.root, "Back to the file").click());
   await until(() => text().includes("Local history"));
+  assert.ok(focused() === "Git history", focused()!);
   assert.deepEqual(opened, []);
 });

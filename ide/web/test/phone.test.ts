@@ -1,6 +1,4 @@
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { unreachableText } from "../src/phone/app/Offline.tsx";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
@@ -17,6 +15,7 @@ import { optionsLine, startBlocked, suggestBranch } from "../src/phone/start/rul
 import { permissionModes } from "../src/sessions/model.ts";
 import { keyData, keys } from "../src/phone/term/keys.ts";
 import { sayData } from "../src/sessions/say.ts";
+import { readWebFile, ruleOf } from "./webfiles.ts";
 
 const session = (id: string, state: Session["state"], extra: Partial<Session> = {}): Session => ({
   id, conversationId: id, projectId: "p1", checkout: "/x", name: id, state, stateSince: "2026-12-01T10:00:00Z", background: 0,
@@ -121,13 +120,18 @@ test("a phone that the machine refused says to pair again if revoked, not that t
 });
 
 test("the phone keeps clear of the notch and status bar when added to the home screen", () => {
-  const read = (path: string) => readFileSync(join(process.cwd(), ...path.split("/")), "utf8");
   // The page asks to be drawn under them...
-  assert.match(read("index.html"), /viewport-fit=cover/);
-  assert.match(read("public/manifest.webmanifest"), /"display": "standalone"/);
+  assert.match(readWebFile("index.html"), /viewport-fit=cover/);
+  assert.match(readWebFile("public/manifest.webmanifest"), /"display": "standalone"/);
   // ...so the companion pads itself by the insets.
-  const phone = read("src/phone/app/phone.css").match(/\.phone \{[^}]*\}/)![0];
+  const phone = readWebFile("src/phone/app/phone.css").match(/\.phone \{[^}]*\}/)![0];
   for (const side of ["top", "left", "right"]) assert.match(phone, new RegExp(`safe-area-inset-${side}`));
+});
+
+test("on the phone a menu's items and the rows of the history screens are 44 px to the finger", () => {
+  const tall = (path: string, selector: string) => assert.match(ruleOf(path, selector), /min-height: var\(--target-phone\)/, selector);
+  tall("src/phone/app/phone.css", ".phone .menu-item");
+  tall("src/phone/files/files.css", ".phone-histories .change-path");
 });
 
 test("the start options say what is set, and offer the modes but not bypassPermissions", () => {

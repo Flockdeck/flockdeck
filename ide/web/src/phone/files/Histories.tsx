@@ -1,7 +1,7 @@
 // A file's local history and git history on the phone, through the desk's own
 // views. What they link to (a commit, a diff) opens on top, and Back returns.
 // Restoring a version is for owners; the history view says so to the rest.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "../../app/ctx.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Opener } from "../../app/open.ts";
@@ -25,9 +25,13 @@ export function Histories(p: { first: HistoryView; onClose: () => void; onOpenFi
     else app.say("That opens on the desk.");
   };
   const back = () => (stack.length > 1 ? setStack((s) => s.slice(0, -1)) : p.onClose());
+  // Each view replaces the one before, with the button that opened it: Back,
+  // at the top of the new view, takes the focus.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => bar.current?.querySelector("button")?.focus(), [stack.length]);
   return (
     <div class="phone-histories">
-      <div class="phone-histories-bar">
+      <div class="phone-histories-bar" ref={bar}>
         <Button small variant="link" onClick={back}>
           {stack.length > 1 ? "Back" : "Back to the file"}
         </Button>

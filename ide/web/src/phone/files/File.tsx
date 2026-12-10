@@ -1,6 +1,6 @@
 // Read a file and make a small edit, and look back through its local history
 // and git history. No code intelligence.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
@@ -21,6 +21,18 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   const [comparing, setComparing] = useState(false);
   const [looking, setLooking] = useState<HistoryView>();
   const connected = conn.status === "connected";
+  // Back from a history gives the focus to the button that opened it, drawn again.
+  const head = useRef<HTMLDivElement>(null);
+  const opened = useRef<HistoryView["kind"]>(undefined);
+  useEffect(() => {
+    if (looking || !opened.current) return;
+    head.current?.querySelectorAll("button")[opened.current === "history" ? 0 : 1]?.focus();
+    opened.current = undefined;
+  }, [looking]);
+  const look = (view: HistoryView) => {
+    opened.current = view.kind;
+    setLooking(view);
+  };
   useEffect(() => {
     if (connected && projectId) void app.buffers.open(ref);
   }, [key, connected]);
@@ -35,11 +47,11 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
     );
   }
   const heads = (
-    <div class="phone-file-head">
-      <Button small onClick={() => setLooking({ kind: "history", path: p.path, checkout: "" })}>
+    <div class="phone-file-head" ref={head}>
+      <Button small onClick={() => look({ kind: "history", path: p.path, checkout: "" })}>
         Local history
       </Button>
-      <Button small onClick={() => setLooking({ kind: "gitLog", path: p.path, checkout: "" })}>
+      <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout: "" })}>
         Git history
       </Button>
     </div>
