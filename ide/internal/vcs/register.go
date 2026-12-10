@@ -53,6 +53,8 @@ func readOf(p any) (path string, read int) {
 		return p.Path, maxLogRead
 	case proto.ShowParams:
 		return "", maxLogRead
+	case proto.PathParams:
+		return p.Path, maxBlameRead
 	}
 	return "", 0
 }
@@ -82,6 +84,10 @@ func Register(srv *api.Server, resolve resolver) {
 	handle(srv, resolve, "vcs.log", false, func(p proto.LogParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
 			return Log(ctx, dir, p)
+		})
+	handle(srv, resolve, "vcs.blame", false, func(p proto.PathParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
+			return Blame(ctx, dir, p.Path)
 		})
 	handle(srv, resolve, "vcs.show", false, func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {

@@ -86,6 +86,18 @@ export interface BillingLinkParams {
   open: boolean;
 }
 
+export interface BlameRange {
+  line: number;
+  count: number;
+  commit: number;
+}
+
+export interface BlameResult {
+  commits: CommitInfo[];
+  ranges: BlameRange[];
+  truncated?: boolean;
+}
+
 export interface BranchList {
   current: string;
   branches: string[];
@@ -1063,6 +1075,7 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.blame": { params: PathParams; result: BlameResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
@@ -1201,6 +1214,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.log": "watch",
   "vcs.show": "watch",
+  "vcs.blame": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
   "vcs.unstage": "owner",

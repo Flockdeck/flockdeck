@@ -22,6 +22,8 @@ import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
 import { intelligence, offsetIn, posAt, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
+import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { editorBuffer } from "../files/buffers.ts";
 
 export function language(path: string): Extension {
@@ -92,13 +94,23 @@ interface CodeEditorProps {
   intelligence?: Intelligence | undefined;
   /** What the context menu offers for the file, after the editing items. */
   fileItems?: (() => MenuItem[]) | undefined;
+  /** The annotate gutter, shown while this is set. */
+  annotate?: Annotate | undefined;
   /** The function or type the cursor is in. */
   onSymbol?: (name: string) => void;
   onChange: (text: string) => void;
   onCursor: (line: number, col: number) => void;
 }
 
+/** A blame of text, the file as it was on disk when the blame was read. */
+export interface Annotate {
+  blame: BlameResult;
+  text: string;
+  open: (c: CommitInfo) => void;
+}
+
 const writable = new Compartment();
+const annotations = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 
 /** The line ending a text is written with, which the editor keeps. */
@@ -116,6 +128,8 @@ function create(box: Box): EditorState {
       EditorState.lineSeparator.of(eolOf(p.text)),
       lineNumbers(),
       changedField,
+      blameField,
+      annotations.of([]),
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
@@ -193,6 +207,17 @@ export function CodeEditor(props: CodeEditorProps) {
 
   useEffect(() => {
     const v = view.current!;
+    const a = props.annotate;
+    v.dispatch({
+      effects: [
+        annotations.reconfigure(a ? blameGutter((c) => latest.current.current.annotate?.open(c)) : []),
+        setBlame.of(a ? blameOf(a.blame, a.text, v.state.doc) : null),
+      ],
+    });
+  }, [props.id, props.annotate]);
+
+  useEffect(() => {
+    const v = view.current!;
     if (!props.line) return;
     const at = offsetIn(v.state.doc, { line: Math.max(1, props.line) - 1, character: Math.max(0, (props.col ?? 1) - 1) });
     // Before the cursor moves: clearing the place also clears the cursor shown.
@@ -215,7 +240,10 @@ export function CodeEditor(props: CodeEditorProps) {
       if (at !== null) pos = at;
     }
     const c = pointed ? undefined : v.coordsAtPos(pos);
-    menu.open(e, editorItems(v, pos, latest.current.current.intelligence, (t) => app.say(t), latest.current.current.fileItems?.()), c ? { x: c.left, y: c.bottom } : undefined);
+    const p = latest.current.current;
+    const blamed = p.annotate && commitAt(v.state.field(blameField), v.state.doc.lineAt(pos).number);
+    const file = [...(p.fileItems?.() ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
+    menu.open(e, editorItems(v, pos, p.intelligence, (t) => app.say(t), file), c ? { x: c.left, y: c.bottom } : undefined);
   };
   return (
     // The menu is beside CodeMirror's element, which it owns.

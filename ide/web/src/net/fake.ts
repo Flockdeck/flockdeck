@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile
+  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -69,6 +69,8 @@ export class FakeHost {
   logPage = 100;
   /** The files of each commit, by id. */
   commitFiles = new Map<string, CommitFile[]>();
+  /** What vcs.blame answers, by path. */
+  blames = new Map<string, BlameResult>();
   branches = ["main"];
   branch = "main";
   head = "1111111";
@@ -637,6 +639,8 @@ export class FakeHost {
         if (!c) throw new HostError("not_found", "no commit called " + p.commit);
         return { ...c, body: c.subject, files: this.commitFiles.get(c.id) ?? [] };
       }
+      case "vcs.blame":
+        return this.blames.get(p.path) ?? { commits: [], ranges: [] };
       case "vcs.stage":
         return {};
       case "vcs.unstage":

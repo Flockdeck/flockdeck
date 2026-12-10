@@ -276,6 +276,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
 | `vcs.log` | Watch | Paged: `next` is the cursor for the page after |
 | `vcs.show` | Watch | A commit's message and changed files |
+| `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
 | `vcs.revert` | Owner | |

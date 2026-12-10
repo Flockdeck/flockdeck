@@ -202,6 +202,10 @@ Git, worktrees and checks:
   tree or Changes. A file's history follows it through renames.
 - Opening a commit lists the files it changed, and each opens as a diff of
   that commit.
+- Annotate with git blame, in the editor's menu, shows beside each line the
+  date and author of the commit that last changed it. Click one, or use Show
+  commit in the menu, to open that commit. Lines you have edited and not
+  committed show as not committed, also before you save.
 
 Other:
 

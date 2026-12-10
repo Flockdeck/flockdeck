@@ -355,6 +355,23 @@ type CommitFile struct {
 	Status string `json:"status"`
 }
 
+// BlameResult says which commit last changed each line of a file as it is on
+// disk. Ranges cover the file's lines in order from line 1; Commit is an index
+// into Commits, or -1 for lines that are not committed. Lines after the last
+// range are not committed, or not listed when Truncated is set.
+type BlameResult struct {
+	Commits   []CommitInfo `json:"commits"`
+	Ranges    []BlameRange `json:"ranges"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+// BlameRange is Count lines from Line, last changed by one commit.
+type BlameRange struct {
+	Line   int `json:"line"`
+	Count  int `json:"count"`
+	Commit int `json:"commit"`
+}
+
 // CommitDetail is a commit with its whole message and the files it changed.
 // Truncated is set when there were more files than are listed.
 type CommitDetail struct {
