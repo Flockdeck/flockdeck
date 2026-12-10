@@ -53,8 +53,8 @@ func TestErrorsKeepTheLineThatSaysWhatHappened(t *testing.T) {
 }
 
 // TestARepositoryOfAnotherUsersKeepsTheWayPast: git refuses a repository that
-// belongs to another user -- a drive formatted elsewhere, a clone made as an
-// administrator -- and on Windows says who owns it and who is asking, a SID
+// belongs to another user (a drive formatted elsewhere, a clone made as an
+// administrator), and on Windows says who owns it and who is asking, a SID
 // under each, before the command that lets it through. The lines kept for a
 // toast were the report, and the command was cut off.
 func TestARepositoryOfAnotherUsersKeepsTheWayPast(t *testing.T) {

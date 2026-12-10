@@ -5,9 +5,10 @@
 // paying per token wants money; somebody on a subscription pays the same
 // whatever happens and is stopped by a usage window instead, so for them the
 // headline is how much of the window is used and when it resets. Both numbers
-// come from the agents themselves -- Claude Code hands its status line the session's cost and
-// the subscription's windows -- and nothing here is fetched from anywhere: the
-// figures arrive over the loopback hook server and never leave the machine.
+// come from the agents themselves (Claude Code hands its status line the
+// session's cost and the subscription's windows), and nothing here is fetched
+// from anywhere: the figures arrive over the loopback hook server and never
+// leave the machine.
 //
 // Nothing here is billed truth. A price is Flockdeck's table or the agent's
 // own list price, and the interface marks every figure derived from one as an
@@ -51,10 +52,10 @@ type Cost struct {
 	Known bool `json:"known,omitempty"`
 	// Source is "table" for tokens priced from Flockdeck's own table, and
 	// "agent" for a figure the agent reported about itself at its own list
-	// prices -- Claude Code's session cost is one. On a cost that is not
-	// Known it says why, where the agent knows: "gateway" for calls through
-	// an address of the user's own, which charges what it charges whatever
-	// the model is listed at.
+	// prices, as Claude Code's session cost is. On a cost that is not Known it
+	// says why, where the agent knows: "gateway" for calls through an address
+	// of the user's own, which charges what it charges whatever the model is
+	// listed at.
 	Source string `json:"source,omitempty"`
 	// Checked is the date the price table was read from the vendor's page, for
 	// a "table" cost.
@@ -204,13 +205,13 @@ func (b *Book) Add(r Report, now time.Time) {
 		}
 		w.Seen = now
 		// A limit is the account's, so a reading from any pane on it is the
-		// whole of it -- but not always the newest. Claude Code hands a pane's
-		// status line the windows from that session's last answer, and an idle
-		// pane whose line refreshes sent back a figure the other panes on the
-		// login had long since passed, which every one of them then showed "as
-		// of just now". Within one window usage only rises, so the larger figure
-		// is the fresher; a later reset time is a new window, whose reading
-		// replaces the old one however low it is.
+		// whole of it. It is not always the newest, though. Claude Code hands
+		// a pane's status line the windows from that session's last answer,
+		// and an idle pane whose line refreshes sent back a figure the other
+		// panes on the login had long since passed, which every one of them
+		// then showed "as of just now". Within one window usage only rises, so
+		// the larger figure is the fresher; a later reset time is a new
+		// window, whose reading replaces the old one however low it is.
 		//
 		// The same figure again is a fresh reading only from a pane that has
 		// just been answered. From one sitting idle it is the old reading sent

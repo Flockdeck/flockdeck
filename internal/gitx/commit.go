@@ -44,7 +44,7 @@ var lockWait = 3 * time.Second
 //
 // Agents commit in their own panes all the time, and the panel's Commit
 // pressed at that moment failed on git's index.lock with an explanation whose
-// last line -- the one saying what to do -- was cut from the toast. Their git
+// last line, the one saying what to do, was cut from the toast. Their git
 // commands are brief, so the command is tried again, every lockPoll, for as
 // long as lockWait; a lock that stays is one to say so about, in the reader's
 // terms.
@@ -88,8 +88,8 @@ const lockPoll = 100 * time.Millisecond
 var afterLockedAttempt func(attempt int)
 
 // indexLockOf is asked after a command that writes the index has failed with
-// failure. It is the lock's path when another git process held the index --
-// the failure names the lock -- and empty when the failure was something
+// failure. When another git process held the index, the failure names the lock
+// and this is the lock's path. It is empty when the failure was something
 // else.
 func indexLockOf(dir string, failure error) string {
 	// A lock that is there is not what made the command fail unless the
@@ -114,8 +114,8 @@ func indexLockOf(dir string, failure error) string {
 // failure was something else; otherwise it is the lock's path, and held says
 // whether it was still there after lockWait.
 //
-// The lock is usually gone by the time anyone looks -- the other git was
-// brief, which is the point of waiting for it -- so a failure that names the
+// The lock is usually gone by the time anyone looks, because the other git was
+// brief (which is the point of waiting for it). So a failure that names the
 // lock file counts as having met it even when the file is no longer there.
 func waitForIndex(dir string, failure error) (lock string, held bool) {
 	// As indexLockOf: only a failure that names the lock is one it caused.

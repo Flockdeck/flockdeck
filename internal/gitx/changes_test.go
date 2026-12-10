@@ -120,8 +120,8 @@ func TestDiffIgnoresTheUsersDiffConfig(t *testing.T) {
 // git records a symlink as the path it points at, so that is what a diff of
 // one should show. Reading through it instead prints the contents of whatever
 // is on the other end, which is not what was added and need not be inside the
-// working tree at all -- node_modules/.bin and a checked-out framework are
-// both full of links leading elsewhere.
+// working tree at all: node_modules/.bin and a checked-out framework are both
+// full of links leading elsewhere.
 func TestUntrackedSymlinkIsShownAsTheLink(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)
@@ -472,9 +472,9 @@ func TestDiffOfAFileBackAsItWasCommittedIsEmpty(t *testing.T) {
 	}
 }
 
-// TestAFirstPushToATakenNameDoesNotSendTheReaderInACircle: the push said
-// "pull them in", and the pull -- with no upstream, since only a push that
-// succeeds sets one -- said "push it first".
+// TestAFirstPushToATakenNameDoesNotSendTheReaderInACircle: the push said "pull
+// them in", and the pull said "push it first". The pull had no upstream, since
+// only a push that succeeds sets one.
 func TestAFirstPushToATakenNameDoesNotSendTheReaderInACircle(t *testing.T) {
 	t.Parallel()
 	origin := t.TempDir()
@@ -945,9 +945,9 @@ func TestACopiedFileIsShownAsTheNewFileItIs(t *testing.T) {
 	}
 }
 
-// TestRenamedThenDeletedIsListedAsTheFileThatGoes: listed under the new name,
-// which the last commit never had, with an empty diff -- while the file a
-// commit actually deletes, the old name, had no row.
+// TestRenamedThenDeletedIsListedAsTheFileThatGoes: it was listed under the new
+// name, which the last commit never had, with an empty diff. The old name, the
+// file a commit actually deletes, had no row.
 func TestARenamedThenDeletedFileDiffsAsItsDeletion(t *testing.T) {
 	t.Parallel()
 	repo := newRepo(t)

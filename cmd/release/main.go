@@ -27,26 +27,7 @@ import (
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
-// platforms is every platform a release ships for: a release that lacks one is
-// not signed.
-var platforms = []struct{ OS, Arch string }{
-	{"windows", "amd64"},
-	{"windows", "arm64"},
-	{"linux", "amd64"},
-	{"linux", "arm64"},
-	{"darwin", "amd64"},
-	{"darwin", "arm64"},
-}
-
 const binary = "flockdeck"
-
-// archiveExt is the kind of archive each platform ships as.
-func archiveExt(goos string) string {
-	if goos == "windows" {
-		return ".zip"
-	}
-	return ".tar.gz"
-}
 
 func main() {
 	var (

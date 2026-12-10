@@ -254,7 +254,7 @@ main() {
 	# Releases are tagged v1.2.3, and a version is as often written without
 	# the v; either finds the release rather than a download that is not there.
 	case "$version" in v*) ;; *) version="v$version" ;; esac
-	case "$version" in v0.*) die "$version is the old app, which this script does not install; give v1.0.0 or later" ;; esac
+	case "$version" in v0.*) die "this script installs v1.0.0 or later, not $version" ;; esac
 	pinned=
 	if [ "$version" = "$RELEASE" ]; then pinned=1; fi
 

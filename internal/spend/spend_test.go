@@ -224,8 +224,8 @@ func TestTightestWindowFirst(t *testing.T) {
 }
 
 // Rounded to what is drawn: readings that differ only past the fourth decimal
-// place of a dollar, or within the minute, make the same view -- which is what
-// keeps the state message identical, and so unsent.
+// place of a dollar, or within the minute, make the same view. That keeps the
+// state message identical, and so unsent.
 func TestTheViewIsRoundedToWhatIsShown(t *testing.T) {
 	a, b := NewBook(), NewBook()
 	w := Window{Account: "x", Name: "five_hour", Used: 40.2, Percent: true, ResetsAt: t0.Add(time.Hour)}

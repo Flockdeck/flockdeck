@@ -30,9 +30,9 @@ type Worktree struct {
 	Locked   bool
 	// Main reports whether this is the repository's primary worktree.
 	Main bool
-	// Prunable reports that the worktree's directory is gone -- deleted by
-	// hand, or on a drive that is not there -- and only git's record of it is
-	// left. Its Status is empty, which is not the same thing as clean.
+	// Prunable reports that the worktree's directory is gone (deleted by hand,
+	// or on a drive that is not there) and only git's record of it is left.
+	// Its Status is empty, which is not the same thing as clean.
 	Prunable bool
 	// Status is filled in by ListDetailed.
 	Status Status
@@ -80,8 +80,8 @@ func Root(dir string) (string, error) {
 // is written in.
 //
 // git names every path with its symlinks resolved, and everything else
-// Flockdeck holds about a project -- its tabs, its panes, the layout saved for
-// it -- is keyed on the path it was opened with. Where base reaches a path
+// Flockdeck holds about a project (its tabs, its panes, the layout saved for
+// it) is keyed on the path it was opened with. Where base reaches a path
 // through a link, as everything under /var does on macOS, the path is given
 // back through the same link, so the two compare equal. Windows has the same
 // in short names: a user whose name has a space in it has a temporary
@@ -132,7 +132,7 @@ func IsRepo(dir string) bool {
 //
 // symbolic-ref reads the branch HEAD points at without needing a commit on it,
 // where `rev-parse --abbrev-ref HEAD` fails outright in a repository nobody
-// has committed to yet -- which made a fresh repository look detached, and its
+// has committed to yet. That made a fresh repository look detached, and its
 // first push report "cannot push a detached HEAD".
 //
 // The full ref is read and "refs/heads/" taken off, rather than asking for
@@ -226,8 +226,8 @@ func branchExists(dir, branch string) bool {
 
 // Remove deletes a worktree. force discards uncommitted changes in it.
 //
-// When the directory has already been deleted by hand -- which is how these
-// usually disappear -- git refuses to remove a path that is not there. Pruning
+// When the directory has already been deleted by hand, which is how these
+// usually disappear, git refuses to remove a path that is not there. Pruning
 // the record it left behind is what the person pressing remove meant, and it
 // is the only thing left to do.
 //
@@ -267,10 +267,10 @@ func Remove(repoDir, path string, force bool) error {
 	_, err = run(repoDir, args...)
 	if err != nil && !force {
 		// The panel forces a removal only when the row it drew showed work
-		// that would be lost, so a worktree that has changed since was
-		// refused with git's "use --force to delete it" -- a flag nobody
-		// pressing a button can pass. The status says what is there, in the
-		// panel's terms.
+		// that would be lost, so a worktree that has changed since was refused
+		// with git's "use --force to delete it", a flag nobody pressing a
+		// button can pass. The status says what is there, in the panel's
+		// terms.
 		if st := StatusOf(path); st.HasChanges() {
 			return &gitError{fmt.Sprintf("%s has uncommitted work now (%d changed, %d new); "+
 				"refresh the list and remove it again to discard it, or commit it first",
@@ -278,8 +278,8 @@ func Remove(repoDir, path string, force bool) error {
 		}
 	}
 	if err != nil {
-		// On Windows a file held open -- an editor, a shell sitting in the
-		// folder -- lets git drop its record of the worktree and then fail to
+		// On Windows a file held open (an editor, a shell sitting in the
+		// folder) lets git drop its record of the worktree and then fail to
 		// delete the folder, with nothing better to say than "Invalid
 		// argument". The folder is left behind, no longer a worktree, and
 		// pressing remove again only answers that it is not one.
@@ -311,8 +311,8 @@ func findWorktree(repoDir, path string) (Worktree, bool, error) {
 
 // samePath compares two paths as the file system would.
 //
-// The two reach here from different places -- one from git, the other from
-// whatever the window sent back -- so on Windows they can name the same
+// The two reach here from different places, one from git and the other from
+// whatever the window sent back, so on Windows they can name the same
 // directory in different case, which a plain comparison calls different.
 func samePath(a, b string) bool { return foldPath(a) == foldPath(b) }
 
@@ -323,9 +323,9 @@ func samePath(a, b string) bool { return foldPath(a) == foldPath(b) }
 // A name that is already taken is stepped around rather than suggested. That
 // means two things, and only one of them is visible in the file system: a
 // directory sitting there, which `git worktree add` refuses, and a worktree
-// git still has a record of. The second is what someone who deleted a
-// checkout in their file manager leaves behind, and it fails differently --
-// "a missing but already registered worktree" -- for a path that looks free.
+// git still has a record of. The second is what someone who deleted a checkout
+// in their file manager leaves behind, and for a path that looks free it fails
+// differently: "a missing but already registered worktree".
 func DefaultWorktreePath(repoRoot, branch string) string {
 	return WorktreePaths(repoRoot, []string{branch})[0]
 }
@@ -336,14 +336,14 @@ func DefaultWorktreePath(repoRoot, branch string) string {
 //
 // Chosen one at a time, while the worktrees were being created together, two
 // could be given the same path. Every choice looks only at what exists, and
-// the sibling that would have taken a name has not made its directory yet --
-// so "agent/fix", stepping around a stray repo-agent-fix to repo-agent-fix-2,
-// and "agent/fix-2", whose own name that is, both chose it, and one of the two
+// the sibling that would have taken a name has not made its directory yet. So
+// "agent/fix", stepping around a stray repo-agent-fix to repo-agent-fix-2, and
+// "agent/fix-2", whose own name that is, both chose it, and one of the two
 // tasks failed on a directory the other had just made.
 func WorktreePaths(repoRoot string, branches []string) []string {
 	// Cleaned first: the parent of "C:\repo\" is "C:\repo" to filepath.Dir, so
-	// a project opened with a trailing separator -- which is what a shell's
-	// tab completion leaves -- had every new worktree suggested inside the
+	// a project opened with a trailing separator (which is what a shell's tab
+	// completion leaves) had every new worktree suggested inside the
 	// repository, as a directory its own status then listed as untracked.
 	repoRoot = filepath.Clean(repoRoot)
 	// And taken to the top of its checkout: a project opened at a folder
@@ -375,8 +375,8 @@ func WorktreePaths(repoRoot string, branches []string) []string {
 		path := filepath.Join(parent, name)
 		// The last name tried is checked like the rest, so a hundred
 		// collisions end in a name that is merely unlikely rather than one
-		// known to be taken -- which is what a loop that stopped on the
-		// counter returned.
+		// known to be taken, which is what a loop that stopped on the counter
+		// returned.
 		for i := 2; taken(path); i++ {
 			if i > 99 {
 				path = filepath.Join(parent, fmt.Sprintf("%s-%d", name, time.Now().UnixNano()))
@@ -421,12 +421,13 @@ func CommonDir(dir string) (string, error) {
 // AddNewBranch creates a worktree at path on a new branch, starting at the
 // current HEAD, and never checks out a branch that is already there.
 //
-// A caller that makes a branch of its own -- and may delete it again, as a
-// fan-out does for an agent that never started -- has to know it did: handed a branch somebody else made in the meantime, it would
-// be deleting their branch. A branch that exists is refused instead.
+// A caller that makes a branch of its own, and may delete it again as a
+// fan-out does for an agent that never started, has to know it did: handed a
+// branch somebody else made in the meantime, it would be deleting their
+// branch. A branch that exists is refused instead.
 //
 // `git worktree add -b` makes the branch before the checkout, and leaves it
-// behind when the checkout then fails -- on a directory already at path, say.
+// behind when the checkout then fails (on a directory already at path, say).
 // That branch is this call's own, since it was not there a moment before, with
 // no worktree and nothing on it, so it is deleted again rather than left for
 // somebody to wonder about.
@@ -484,9 +485,9 @@ var worktreeRetryPause = 100 * time.Millisecond
 //
 // A fan-out makes its worktrees side by side, and each `git worktree add`
 // reads the record every other worktree keeps under .git/worktrees. One that
-// reads another's while it is still being written -- a file made and not yet
-// filled -- stops with "failed to read .git/worktrees/<name>/commondir", and
-// its own worktree was never started. The same add a moment later succeeds.
+// reads another's while it is still being written (a file made and not yet
+// filled) stops with "failed to read .git/worktrees/<name>/commondir", and its
+// own worktree was never started. The same add a moment later succeeds.
 func lostWorktreeRace(err error) bool {
 	if err == nil {
 		return false
@@ -517,8 +518,8 @@ func addWorktree(repoDir, path, branch string, newBranch bool, args ...string) e
 // undoNewBranch takes back what a failed AddNewBranch left of its worktree and
 // its branch.
 //
-// A checkout given up on part way -- at worktreeTimeout, or killed with
-// Flockdeck -- leaves the worktree registered and locked "initializing", with
+// A checkout given up on part way (at worktreeTimeout, or killed with
+// Flockdeck) leaves the worktree registered and locked "initializing", with
 // the new branch checked out in it. git will not delete a branch a worktree
 // has checked out, so deleting the branch alone failed and left both. The
 // worktree goes first, with the doubled force git asks for to remove a locked
@@ -603,9 +604,9 @@ func foldPath(path string) string {
 
 // worktreeSegment turns a branch name into one directory name.
 //
-// git allows characters in a ref that Windows will not have in a path -- most
-// of "<>|\"" and the slashes of a namespaced branch -- and rejects a name
-// ending in a dot or a space outright.
+// git allows characters in a ref that Windows will not have in a path (most of
+// "<>|\"" and the slashes of a namespaced branch), and rejects a name ending
+// in a dot or a space outright.
 func worktreeSegment(branch string) string {
 	var b strings.Builder
 	var lastDash bool
@@ -671,10 +672,10 @@ func ListDetailed(dir string) ([]Worktree, error) {
 // Prune removes administrative records for worktrees whose directories have
 // been deleted behind git's back, and reports how many went.
 //
-// The count is what lets the panel say whether the button it just offered
-// did anything. git names each record it removes on stderr, one to a line,
-// so they are counted as lines rather than looked for by the word they start
-// with -- which is translated when git is speaking anything but English.
+// The count is what lets the panel say whether the button it just offered did
+// anything. git names each record it removes on stderr, one to a line, so they
+// are counted as lines rather than looked for by the word they start with,
+// which is translated when git is speaking anything but English.
 func Prune(repoDir string) (int, error) {
 	_, said, err := runCapture(context.Background(), commandTimeout, repoDir,
 		"worktree", "prune", "--verbose")
