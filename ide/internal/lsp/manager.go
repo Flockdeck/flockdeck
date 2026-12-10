@@ -38,8 +38,9 @@ type Options struct {
 	IdleAfter time.Duration // 10 minutes
 	Tick      time.Duration // 5 seconds
 	// ScanEvery is how often the tick looks for changes on disk, which lists
-	// and stats every file of the language. A request still looks first if the
-	// last look is over 2 seconds old.
+	// and stats every file of the language. A look that finds none doubles the
+	// wait, up to ten times this, until one does. A request still looks first
+	// if the last look is over 2 seconds old.
 	ScanEvery time.Duration // 30 seconds
 	MaxMemory uint64        // 2 GiB, of one server and its processes
 	Memory    func(pid int) uint64
@@ -98,6 +99,7 @@ type server struct {
 	scanMu  sync.Mutex
 	seen    map[string]time.Time // modification times, under scanMu
 	scanned time.Time
+	quiet   time.Duration // the tick's wait between looks, under scanMu
 }
 
 // Manager holds the language servers.
@@ -489,7 +491,16 @@ func (m *Manager) sweep() {
 		look := !over && s.state == proto.LSPRunning && len(s.docs) > 0
 		m.mu.Unlock()
 		if look {
-			m.scan(context.Background(), s, m.opts.ScanEvery)
+			s.scanMu.Lock()
+			wait := max(s.quiet, m.opts.ScanEvery)
+			s.scanMu.Unlock()
+			if ran, changed := m.scan(context.Background(), s, wait); ran {
+				s.scanMu.Lock()
+				if !changed {
+					s.quiet = min(2*wait, 10*m.opts.ScanEvery)
+				}
+				s.scanMu.Unlock()
+			}
 		}
 	}
 }
@@ -502,15 +513,17 @@ func watched(l *language, path string) bool {
 
 // scan tells a server what changed on disk since it was last told, unless it
 // was looked at within age. Claude and git write files the editor never sees.
-func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) {
+// It says whether it looked, and whether it found a change; one found sets
+// the tick's looks back to every ScanEvery.
+func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) (ran, changed bool) {
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
 	if s.seen != nil && time.Since(s.scanned) < age {
-		return
+		return false, false
 	}
 	names, err := files.Names(ctx, s.dir)
 	if err != nil {
-		return
+		return false, false
 	}
 	now := map[string]time.Time{}
 	for _, p := range names.Paths {
@@ -541,12 +554,16 @@ func (m *Manager) scan(ctx context.Context, s *server, age time.Duration) {
 			}
 		}
 	}
+	if len(changes) > 0 {
+		s.quiet = 0
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s.seen, s.scanned = now, time.Now()
 	if s.state == proto.LSPRunning && len(changes) > 0 {
 		s.run.rpc.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": changes})
 	}
+	return true, len(changes) > 0
 }
 
 // tailWriter keeps the end of what a server wrote to stderr, for the log.

@@ -794,3 +794,42 @@ func applied(text string, edits []proto.LSPTextEdit) string {
 	}
 	return text
 }
+
+// A tick's look that finds nothing doubles the wait before the next, up to
+// ten times ScanEvery; one that finds a change sets it back.
+func TestTheTickLooksLessOftenWhileNothingChanges(t *testing.T) {
+	every := 30 * time.Millisecond
+	r := newRig(t, Options{Tick: time.Hour, ScanEvery: every})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	quiet := func() time.Duration {
+		r.m.mu.Lock()
+		var s *server
+		for _, x := range r.m.servers {
+			s = x
+		}
+		r.m.mu.Unlock()
+		s.scanMu.Lock()
+		defer s.scanMu.Unlock()
+		return s.quiet
+	}
+	var waits []time.Duration
+	for range 5 {
+		time.Sleep(max(quiet(), every) + 10*time.Millisecond)
+		r.m.sweep()
+		waits = append(waits, quiet()/every)
+	}
+	if want := []time.Duration{2, 4, 8, 10, 10}; fmt.Sprint(waits) != fmt.Sprint(want) {
+		t.Fatalf("waits in ScanEvery %v, want %v", waits, want)
+	}
+	r.m.sweep()
+	if quiet() != 10*every {
+		t.Fatal("a look within the wait changed it")
+	}
+	r.write("added.go", "y")
+	time.Sleep(10*every + 10*time.Millisecond)
+	r.m.sweep()
+	if quiet() != 0 || !strings.Contains(r.hover("main.go"), "1 added.go") {
+		t.Errorf("after a change: wait %v", quiet())
+	}
+}
