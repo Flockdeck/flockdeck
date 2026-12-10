@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -688,5 +689,34 @@ func TestAPairingThatCannotBeSavedLeavesTheLinkOpen(t *testing.T) {
 	}
 	if _, open := f.s.Pairing(); open {
 		t.Error("the link stayed open after it paired")
+	}
+}
+
+// A raise to Owner that cannot be saved is not made, and its notice goes.
+// With the list of notices full, that notice had pushed out the oldest,
+// which was lost.
+func TestARaiseThatCannotBeSavedKeepsTheNotices(t *testing.T) {
+	f := setup(t)
+	_, id := f.device("d", proto.RoleWatch)
+	f.s.mu.Lock()
+	for i := len(f.s.data.Notices); i < maxNotices; i++ {
+		f.s.data.Notices = append(f.s.data.Notices, Notice{ID: fmt.Sprint("n", i), Kind: NoticeRole})
+	}
+	before := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	path := filepath.Join(f.dir, listFile)
+	os.Remove(path)
+	// A folder in the list's place cannot be replaced by a file.
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetRole(id, proto.RoleOwner, Shell); err == nil {
+		t.Fatal("raised though nothing was saved")
+	}
+	f.s.mu.Lock()
+	after := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	if !slices.Equal(before, after) {
+		t.Errorf("notices changed: %d before, %d after", len(before), len(after))
 	}
 }

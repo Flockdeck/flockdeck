@@ -2,6 +2,7 @@ package trust
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -47,7 +48,7 @@ func (s *Store) SetRole(id string, role proto.Role, by string) error {
 		s.mu.Unlock()
 		return err
 	}
-	old, raisedAt := d.Role, d.RoleRaisedAt
+	old, raisedAt, notices := d.Role, d.RoleRaisedAt, slices.Clone(s.data.Notices)
 	d.Role = role
 	if role == proto.RoleOwner {
 		d.RoleRaisedAt = time.Now().UTC()
@@ -61,9 +62,11 @@ func (s *Store) SetRole(id string, role proto.Role, by string) error {
 	}
 	err = s.saveLocked()
 	if err != nil && role == proto.RoleOwner {
-		// A raise that would not last is not made. A lowering stays.
+		// A raise that would not last is not made. A lowering stays. The
+		// notices go back as they were: the raise's own may have pushed out
+		// the oldest.
 		d.Role, d.RoleRaisedAt = old, raisedAt
-		s.data.Notices = s.data.Notices[:len(s.data.Notices)-1]
+		s.data.Notices = notices
 	}
 	name := d.Name
 	s.mu.Unlock()
