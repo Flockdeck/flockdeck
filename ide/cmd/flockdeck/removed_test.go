@@ -31,7 +31,7 @@ func TestTheOldAppsCommandsSayTheyAreNotHere(t *testing.T) {
 	}
 }
 
-// The v0.9 app printed its version for --version and -version.
+// The earlier Flockdeck printed its version for --version and -version.
 func TestTheOldVersionFlagsStillAnswer(t *testing.T) {
 	for _, arg := range []string{"--version", "-version"} {
 		var out, errOut strings.Builder

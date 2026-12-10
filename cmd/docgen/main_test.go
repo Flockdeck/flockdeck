@@ -224,7 +224,7 @@ func TestRun(t *testing.T) {
 	self, ide := section(selfHostOrder), section(ideOrder)
 
 	out := t.TempDir()
-	if err := write(out, "app/getting-started.html", []byte("the v0.9 app")); err != nil {
+	if err := write(out, "app/getting-started.html", []byte("the earlier app")); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(out, self, ide, defaultURL, defaultRepo); err != nil {

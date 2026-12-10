@@ -73,7 +73,8 @@ const (
 )
 
 // sectionDirs are the output folders whose stale pages a run removes. "app"
-// held the v0.9 desktop app's pages; it is listed so that a run deletes them.
+// held the earlier desktop app's pages; it is listed so that a run deletes
+// them.
 var sectionDirs = []string{"ide", "self-hosting", "app"}
 
 func main() {

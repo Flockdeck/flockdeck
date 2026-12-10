@@ -261,7 +261,7 @@ Fixes to v1.0.0. See the [release notes](../../docs/releases/v1.0.1.md).
 
 ## v1.0.0 (9 December 2026)
 
-The IDE becomes the next version of Flockdeck, after v0.9.4. Changes since
+The IDE becomes the next version of Flockdeck. Changes since
 `ide-v0.1.3`:
 
 - Releases are tagged `v*`, and the updater offers them to copies of the old
@@ -283,8 +283,8 @@ Before you update:
 
 - Phones and other paired devices have to pair again.
 - `msg`, `inbox`, `task` and `baton` are not in this version. If your agents
-  coordinate with them, stay on v0.9.4 and set `FLOCKDECK_UPDATE=off` before it
-  updates. See the [release notes](../../docs/releases/v1.0.0.md).
+  coordinate with them, stay on the earlier Flockdeck and set
+  `FLOCKDECK_UPDATE=off` before it updates. See the [release notes](../../docs/releases/v1.0.0.md).
 
 ## ide-v0.1.3 (9 December 2026)
 

@@ -4,7 +4,7 @@ Task T385, run on 9 Dec 2026 on branch `t385-e2e`, from `v1/ide-successor` at
 `6e14540f`. Windows 11, amd64, Go 1.27.0, Node 24.20.0. Nothing was pushed,
 tagged or published.
 
-A v0.9.4 build updated itself to a v1.0.0 build from a local feed, and the
+A build of the earlier Flockdeck updated itself to a v1.0.0 build from a local feed, and the
 result started, imported the account and projects, fetched its window and could
 be rolled back. All eight checks passed. The pre-push run found one test
 failure on the integration branch, fixed in `46cd91c5`.
@@ -30,13 +30,14 @@ Every run had a clean environment (`env -i`), temporary `APPDATA`,
 `LOCALAPPDATA`, `USERPROFILE`, `HOME` and `TEMP`, no `claude` on `PATH`, and
 `HTTP_PROXY`/`HTTPS_PROXY` pointing at a local proxy that refuses everything
 and logs it. The only outside hosts any program tried were
-`remote.flockdeck.ai` (the IDE host) and `relay.flockdeck.ai` (v0.9.4), both
+`remote.flockdeck.ai` (the IDE host) and `relay.flockdeck.ai` (the earlier Flockdeck), both
 refused.
 
 ## Commands
 
 The scripts are in `ide-plan/old-app-e2e/`. `$S` is a temp directory holding
-them, `$NEW` a worktree of this branch and `$OLD` a worktree at `v0.9.4`.
+them, `$NEW` a worktree of this branch, `$OLD_TAG` the earlier Flockdeck's
+last release tag and `$OLD` a worktree at `$OLD_TAG`.
 First copy `stub-app.go.txt` to `$S/stub/main.go` and `repack.go.txt` to
 `$S/stub/repack.go`.
 
@@ -45,10 +46,10 @@ First copy `stub-app.go.txt` to `$S/stub/main.go` and `repack.go.txt` to
 (cd $NEW && go run ./cmd/release -keygen $S/keys/test.key > $S/keys/test.pub)
 node $S/mkoverlay.js $S $NEW $OLD http://127.0.0.1:18777
 
-# v0.9.4, as its release builds Windows
+# the earlier Flockdeck, as its release builds Windows
 cd $OLD; export CGO_ENABLED=0 GOFLAGS="-p=1 -overlay=$S/overlay/old.json"
-go build -trimpath -ldflags "-s -w -X main.version=v0.9.4 -H=windowsgui" -o $S/oldbuild/flockdeck.exe .
-go build -trimpath -ldflags "-s -w -X main.version=v0.9.4" -o $S/oldbuild/flockdeck-chat.exe .
+go build -trimpath -ldflags "-s -w -X main.version=$OLD_TAG -H=windowsgui" -o $S/oldbuild/flockdeck.exe .
+go build -trimpath -ldflags "-s -w -X main.version=$OLD_TAG" -o $S/oldbuild/flockdeck-chat.exe .
 
 # v1.0.0, as release.yml packs it (client built first: npm run build in ide/web)
 cd $NEW; export GOFLAGS="-p=1 -overlay=$S/overlay/new.json"
@@ -63,7 +64,7 @@ FLOCKDECK_SIGNING_KEY="$(cat $S/keys/test.key)" go run ./cmd/release -sign -vers
 
 # runs
 node $S/feed.js $S &                       # feed on :18777, proxy on :18778
-bash $S/setup.sh                           # fresh v0.9.4 install and old profile
+bash $S/setup.sh                           # fresh install of the earlier Flockdeck and old profile
 echo tamper > $S/feed-mode                 # or badsig, or ok
 $S/run.sh $S/install/flockdeck.exe update
 $S/run.sh $S/install/flockdeck.exe         # sets FLOCKDECK_NO_OPEN=1
@@ -83,26 +84,26 @@ $S/run.sh $S/install/flockdeck.exe update
 
 | Check | Result |
 | --- | --- |
-| 1. v0.9.4 built against the local feed | PASS: `flockdeck v0.9.4 (windows/amd64)` |
+| 1. The earlier Flockdeck built against the local feed | PASS: `flockdeck $OLD_TAG (windows/amd64)` |
 | 2. v1.0.0 packed and signed | PASS |
 | 3. Feed serves `latest.json`, manifest, checksums and archive | PASS |
 | 4. Old-style profile | PASS |
-| 5. `flockdeck update` on v0.9.4 | PASS |
+| 5. `flockdeck update` on the earlier Flockdeck | PASS |
 | 6. The updated program | PASS |
-| 7. Rollback to v0.9.4 | PASS |
+| 7. Rollback to the earlier Flockdeck | PASS |
 | 8. Tampered archive and wrong signature | PASS |
 
 ### 5. Update
 
 ```
-A newer release is available: v1.0.0 (you have v0.9.4)
+A newer release is available: v1.0.0 (you have $OLD_TAG)
 Downloading 6.7 MB…
 Updated to v1.0.0. It will be in use from the next start.
 ```
 
 The installed `flockdeck.exe` had the same SHA-256 as the one `pack` built.
 `flockdeck.exe.old` was left beside it and was gone after the first v1.0.0
-start. `flockdeck-chat.exe` is still the v0.9.4 one.
+start. `flockdeck-chat.exe` is still the earlier one.
 
 ### 6. The updated program
 
@@ -122,7 +123,7 @@ start. `flockdeck-chat.exe` is still the v0.9.4 one.
 - `flockdeck update` with the host running: exit 1, `Flockdeck is running.
   Update it in Settings, or quit it and run this again`. `update -check`, and
   `update` after quitting: `Flockdeck v1.0.0 is up to date.`
-- `flockdeck -C <project>`, the form v0.9.4 relaunches with: exit 0, host up.
+- `flockdeck -C <project>`, the form the earlier Flockdeck relaunches with: exit 0, host up.
   A second launch kept the same host process.
 
 Fetch (browser opener stubbed, no `FLOCKDECK_NO_OPEN`): the first launch
@@ -136,13 +137,13 @@ release key`.
 
 ### 7. Rollback
 
-The v0.9.4 programs were copied back over the install and run with
+The earlier Flockdeck's programs were copied back over the install and run with
 `FLOCKDECK_UPDATE=off`. `remote status` showed relay
 `https://relay.flockdeck.ai` and machine `e2e-pc (h_fake_e2e)`. Started with
 `-no-window -shell -C <alpha>`, its `recents` command listed Alpha and beta.
 Both old files were still byte-identical.
 
-### 8. Refusals, on v0.9.4
+### 8. Refusals, on the earlier Flockdeck
 
 Tampered archive (both the site copy and the GitHub copy):
 
@@ -179,7 +180,7 @@ None of these was changed.
   Unauthenticated GitHub calls are limited to 60 an hour per address, and a
   failed window fetch waits a day.
 - The launcher accepts `-C <dir>` and does nothing with the directory.
-- `flockdeck-chat.exe` stays at v0.9.4 after the update, as
+- `flockdeck-chat.exe` stays at the earlier version after the update, as
   `RELEASE-WORKFLOW.md` says.
 
 ## Not covered
