@@ -88,7 +88,7 @@ var assets embed.FS
 
 // icon is the application's own mark, which becomes the site's favicon.
 //
-// It is copied from ui/src rather than drawn again here: the
+// It is a copy of ide/web/public/icon.svg rather than drawn again here: the
 // five agents flying in formation is the same picture in the tab
 // strip, in the taskbar and on the page, and a second copy would be a second
 // thing to keep in step.
@@ -98,8 +98,8 @@ var icon []byte
 
 // iconICO is the same icon for whatever asks for /favicon.ico on its own, as
 // browsers, feed readers and bookmark tools do whether or not a page names it,
-// and for a browser that shows no SVG in its tabs. It too is the application's
-// own, ui/src/icon.ico, copied — a multi-resolution ICO (16
+// and for a browser that shows no SVG in its tabs. It is the same mark as
+// the IDE's ide/build/windows/icon.ico, as a multi-resolution ICO (16
 // through 256px) so Windows never has to stretch one small bitmap to a size
 // it does not have.
 //
@@ -107,7 +107,7 @@ var icon []byte
 var iconICO []byte
 
 // touchIcon is the icon a phone puts on its home screen: the application's
-// own ui/src/icon-180.png, copied, like the other two — 180px
+// own ide/web/public/icon-180.png, copied — 180px
 // is what iOS actually asks an apple-touch-icon for.
 //
 //go:embed assets/apple-touch-icon.png
