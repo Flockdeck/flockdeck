@@ -1,53 +1,17 @@
-# Trusted half of the PR-review pipeline for this public repo. Triggered by
-# `workflow_run` after pr-review.yml finishes — the standard safe pattern
-# for commenting on a PR from an untrusted source (see the plan's Sources on
-# "pwn requests"): this job gets write access and can hold secrets, but it
-# never checks out the PR's code, only the diff artifact the untrusted job
-# already produced.
+# Trusted half of PR review, run by workflow_run after pr-review.yml. It can
+# hold secrets and write to the PR, and it never checks out the PR's code.
+# Setup is in .github/CONTRIBUTOR_WORKFLOW_SETUP.md.
 #
-# NEEDS MANUAL SETUP: create the `pr-review-external` environment in this
-# repo's Settings > Environments with required reviewers configured, so a
-# human approves before this runs for a first-time or forked-repo
-# contributor (plan b.4). Until that environment exists, GitHub runs this
-# job ungated. See .github/CONTRIBUTOR_WORKFLOW_SETUP.md for the full manual
-# checklist, including the GitHub App and secrets this workflow expects.
+# check-permission looks up the PR's author (from the run's head commit, not
+# the run's actor) and whether they have write or admin access. gate, which
+# holds the pr-review-external environment and its required reviewers, runs
+# only for everyone else. Environments have no per-actor exemption, so
+# skipping the job is the only way to let trusted authors through.
 #
-# check-permission decides whether that gate applies at all: it asks the
-# GitHub API whether the author of the PR that pr-review.yml ran for (found
-# from the run's head commit; the run's actor is not used, since a push or an
-# "Update branch" click makes someone else the actor) has write or admin
-# access to this repo, and gate's own `if:` skips the
-# job entirely when they do. An `if:` can't call the API itself, hence the
-# separate job — checking a live permission this way, rather than a
-# hardcoded username list, is what the environment gate's own setup step
-# above used to defer this on.
-#
-# Skipping gate this way, rather than trying to exempt trusted actors in
-# the environment's own protection rule, is deliberate: required-reviewers
-# protection has no actor-based exemption in the environment settings UI
-# and applies to anyone who isn't a required reviewer, so the only lever is
-# whether the job runs at all. Environment protection is only ever engaged
-# for a job that actually runs.
-#
-# The approval gate and the post itself are two jobs, not one, because
-# GitHub rejects `environment:` on a job that also calls a reusable
-# workflow with `uses:` ("Invalid workflow file ... Unexpected value
-# 'uses'"): a job may hold required-reviewers protection, or call out to
-# another workflow, but never both at once. gate holds the environment (and
-# so the approval requirement, once the environment exists) and does
-# nothing else; post only runs once gate has, via `needs`, and is a plain
-# reusable-workflow call with no environment of its own.
-#
-# post cannot simply inherit gate's default success()-based condition,
-# though: GitHub skips a job whose `needs` includes a job that was itself
-# skipped, which -- now that gate is deliberately skipped for a trusted
-# actor -- would silently stop post from ever running for exactly the
-# contributors this change means to stop blocking. post's own `if:` below
-# spells out both ways it is allowed to run (gate approved it, or gate was
-# skipped because check-permission found a trusted actor) instead of
-# relying on the implicit condition, and keeps checking
-# workflow_run.conclusion itself so a skip for the *other* reason -- the
-# untrusted job didn't succeed -- still stops post as before.
+# gate and post are separate jobs because a job that calls a reusable
+# workflow cannot also have an environment. post's `if:` lists both ways it
+# may run (gate approved, or gate skipped for a trusted author), since a job
+# whose need was skipped is otherwise skipped too.
 name: PR review - post
 
 on:
@@ -71,12 +35,9 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            // The author of the PR, not the actor of the run: for a push or
-            // an "Update branch" click the actor is whoever did that, who may
-            // have write access on a PR somebody else wrote. The PR is found
-            // from the run's head commit, which also works for a fork (the
-            // run's own pull_requests list is empty for one). No PR found, or
-            // any whose author cannot be read, is untrusted.
+            // The PR's author, not the run's actor, who may be someone else
+            // after "Update branch". Found by head commit, which also works
+            // for a fork. No PR or an unreadable author is untrusted.
             const sha = context.payload.workflow_run.head_sha;
             let authors = [];
             try {
@@ -93,12 +54,7 @@ jobs:
               core.setOutput("trusted", false);
               return;
             }
-            // A failed call (a transient API error, a since-deleted
-            // account) must not read as trusted -- that would skip gate
-            // below and let an unreviewed author's post run ungated, the
-            // opposite of what this whole check is for. Left false, gate
-            // still runs and asks for approval exactly as it did before
-            // this check existed.
+            // A failed lookup counts as untrusted, so gate still runs.
             let trusted = true;
             for (const author of authors) {
               try {
@@ -107,11 +63,7 @@ jobs:
                   repo: context.repo.repo,
                   username: author,
                 });
-                // write or admin is an established contributor, trusted with
-                // the same secrets this repo's own maintainers already have;
-                // maintain and below (read/triage/none -- what a first-time
-                // or forked-repo contributor gets on a public repo) go
-                // through the gate below.
+                // write and admin are trusted; everyone else goes through gate.
                 const ok = data.permission === "admin" || data.permission === "write";
                 core.info(`${author}'s permission on this repo is ${data.permission} (trusted: ${ok})`);
                 trusted = trusted && ok;

@@ -1,31 +1,13 @@
-# Reusable workflow: call an LLM to review a PR's diff and post the result
-# as a PR comment. This is the "trusted" half of the split in
-# flockdeck-planning/06-contributor-workflow.md (b.2) — the only place in
-# the whole pipeline that holds write access or an LLM API key. It never
-# checks out the contributor's code; it only reads the diff artifact that
-# reusable-pr-diff.yml already produced (in a separate, untrusted job or
-# workflow run) and posts text.
+# Reusable: review a PR's diff with an LLM and post it as a PR comment. The
+# trusted half of PR review: the only job with write access or the LLM key.
+# It never checks out the PR's code, only the artifact reusable-pr-diff.yml
+# uploaded.
 #
-# For public repos this should be called in response to a `workflow_run`
-# event (the safe pattern for commenting on a PR from an untrusted source —
-# see GitHub's "pwn request" guidance in the plan's Sources), which hands
-# this job a token with no path back into the fork's checkout at all. For
-# internal-only private repos it can be called directly as a second job in
-# the same run (see e.g. flockdeck-relay's pr-review.yml) since the actor is
-# already trusted.
-#
-# NEEDS MANUAL SETUP before this does anything real:
-#   - `llm-api-key` (required) has no default; it's read as a Gemini API key
-#     (see the "Generate review with Gemini" step) — get one from
-#     https://aistudio.google.com/apikey and wire it in as the
-#     `PR_REVIEW_LLM_API_KEY` secret each caller passes through.
-#   - `review-app-id` / `review-app-private-key` are optional: without them
-#     this falls back to the calling job's own GITHUB_TOKEN, which can only
-#     comment on same-repo (non-fork) PRs. A GitHub App (plan item (a)) is
-#     what's needed to comment on PRs from forks of public repos, and is not
-#     something that can be registered from the command line — see
-#     .github/CONTRIBUTOR_WORKFLOW_SETUP.md for what to create and where the
-#     resulting secrets go.
+# Public repos call it from workflow_run; private repos may call it as a
+# second job in the same run. Secrets: llm-api-key is required.
+# review-app-id and review-app-private-key are optional; without them it
+# posts with GITHUB_TOKEN, which can't comment on a fork's PR. See
+# .github/CONTRIBUTOR_WORKFLOW_SETUP.md.
 name: PR review - post (reusable)
 
 on:
@@ -33,11 +15,7 @@ on:
     inputs:
       artifact-run-id:
         description: "Run ID that produced the pr-review-diff artifact (usually github.event.workflow_run.id, or github.run_id when called as a second job in the same run)"
-        # A string, not a number: github.run_id is a string in the expression
-        # context, and a string passed to a `type: number` input is rejected
-        # ("Unexpected value '<id>'"), so no second-job caller could start.
-        # github.event.workflow_run.id (a number) is coerced to a string. The
-        # only use is download-artifact's run-id, which takes a string.
+        # A string: github.run_id is one, and a number input rejects it.
         type: string
         required: true
       run-head-sha:
@@ -52,7 +30,7 @@ on:
       review-app-private-key:
         required: false
       llm-api-key:
-        description: "API key for the LLM used to generate the review. TODO: point this at whichever provider Flockdeck settles on."
+        description: "API key for the LLM that writes the review."
         required: true
 
 permissions:
@@ -64,16 +42,9 @@ jobs:
     name: Review and comment
     runs-on: ubuntu-latest
     steps:
-      # Two steps because download-artifact behaves differently once run-id
-      # is set: with it, the action lists and fetches the artifact through
-      # the REST API, which needs the `actions: read` permission on the
-      # token; without it, it reads the artifact of the current run straight
-      # from the runtime's artifact service, with no API call and no extra
-      # permission. The second-job callers (same run) grant only
-      # contents: read + pull-requests: write, so they must take the first
-      # path; the workflow_run split (another run) has to take the second.
-      # Either way a single named artifact's files land directly in the
-      # workspace, so pr-meta.json and pr.diff are read from the same place.
+      # With run-id set, download-artifact uses the REST API and needs
+      # actions: read, which same-run callers don't grant. So the same run
+      # downloads without run-id, and another run with it.
       - name: Download diff artifact (same run)
         if: ${{ inputs.artifact-run-id == github.run_id }}
         uses: actions/download-artifact@v4
@@ -88,10 +59,8 @@ jobs:
           run-id: ${{ inputs.artifact-run-id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # pr-meta.json came out of the untrusted diff job, so its contents are
-      # treated as untrusted input here: the repository is checked against
-      # this job's own context, and the PR number is required to be a plain
-      # integer before it's ever interpolated into a shell command.
+      # pr-meta.json is untrusted: check the repository, and that the PR
+      # number and head are plain values before any shell uses them.
       - name: Validate metadata and extract the PR number
         id: meta
         env:
@@ -118,10 +87,8 @@ jobs:
               exit 1
               ;;
           esac
-          # The artifact is written by the run being reviewed, which for a pull
-          # request is the PR's own version of the workflow, so nothing in it
-          # says which PR it belongs to. The run's own head commit does: the
-          # PR named must have that commit as its head.
+          # The artifact is written by the PR's own workflow, so the PR it
+          # names must have the run's head commit as its head.
           if [ -n "$RUN_HEAD_SHA" ]; then
             if [ "$sha" != "$RUN_HEAD_SHA" ]; then
               echo "::error::artifact head_sha does not match the run that produced it"
@@ -135,45 +102,20 @@ jobs:
           fi
           echo "head-sha=$sha" >> "$GITHUB_OUTPUT"
 
-      # Calls Gemini (model named by GEMINI_MODEL below) to review pr.diff
-      # and writes review.md. llm-api-key never reaches the diff-producing
-      # job, which is the whole point of the split.
-      #
-      # Models get retired: gemini-2.5-flash was, and every run since then
-      # came back "HTTP 404 ... no longer available to new users". The
-      # warning this step prints carries the API's own error message, which
-      # names the replacement model, so the next retirement is a one-line
-      # change to GEMINI_MODEL.
-      #
-      # Thinking: Gemini 3.x models take thinkingLevel (low/medium/high) and
-      # cannot switch thinking off; the 2.5-era thinkingBudget is not the
-      # control for them. Thinking tokens count against maxOutputTokens, so
-      # the level is kept at "low" and the cap is well above the ~1k visible
-      # tokens a review needs, so reasoning cannot eat the whole budget. The
-      # cap is a ceiling, not a charge: only tokens actually generated are
-      # billed.
-      #
-      # pr.diff is untrusted contributor content, so it's only ever handed
-      # to jq as data (--rawfile) to build the request body — never
-      # interpolated into a shell command or curl's argv, and nothing in it
-      # can be read as instructions by anything other than the model itself
-      # (which is told, in the prompt, to treat it as data too).
-      #
-      # A failed or empty response is a warning, not a job failure: a rate
-      # limit or a Gemini hiccup isn't the contributor's fault, and isn't
-      # worth turning the PR check red over. The "skip" output tells the
-      # later steps to just not post anything this run.
+      # Writes review.md. pr.diff goes to jq only as data (--rawfile), never
+      # into a command line. A failed or empty response is a warning, not a
+      # red check, and sets skip so nothing is posted. When a model is
+      # retired, the warning carries the API's message naming its
+      # replacement. Thinking tokens count against maxOutputTokens, hence
+      # thinkingLevel low and a cap well above the ~1k tokens a review needs.
       - name: Generate review with Gemini
         id: review
         env:
           LLM_API_KEY: ${{ secrets.llm-api-key }}
-          # The only place the model is named. Change this when it is retired.
+          # The only place the model is named.
           GEMINI_MODEL: gemini-3.8-flash
         run: |
-          # Keep the request well inside Gemini's per-request payload limit
-          # and fast/cheap to run. A truncated diff still gets reviewed —
-          # the comment says so rather than silently reviewing only part of
-          # the change.
+          # A diff over the limit is cut, and the comment says so.
           max_diff_bytes=200000
           diff_bytes=$(wc -c < pr.diff)
           truncated=false
@@ -235,11 +177,8 @@ jobs:
             } > review.md
           fi
 
-      # `if:` can't reference the secrets context directly (GitHub rejects
-      # the workflow with "Unrecognized named-value: 'secrets'") -- only
-      # run/env/with and container-credential fields can. This step reads
-      # the secret in its own run step, where secrets *is* allowed, and
-      # hands the result to the next step's `if:` as a plain output instead.
+      # `if:` cannot read secrets, so this step turns "is it set" into an
+      # output.
       - name: Check for GitHub App credentials
         id: has-app-creds
         run: echo "set=${{ secrets.review-app-id != '' }}" >> "$GITHUB_OUTPUT"
@@ -260,10 +199,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           REVIEWED_SHA: ${{ steps.meta.outputs.head-sha }}
         run: |
-          # Runs for two pushes are not ordered, and this one may have waited
-          # on an approval or a retry while a newer push arrived. A review of
-          # a commit that is no longer the PR's head is dropped rather than
-          # posted after the newer one's.
+          # Drop the review if the PR has moved on since this run started.
           current=$(gh pr view "${{ steps.meta.outputs.pr-number }}" --repo "${{ github.repository }}" --json headRefOid --jq .headRefOid)
           if [ "$current" != "$REVIEWED_SHA" ]; then
             echo "::notice::the PR head is now $current, not the reviewed $REVIEWED_SHA; not posting a stale review."
