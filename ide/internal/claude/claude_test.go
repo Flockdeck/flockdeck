@@ -538,6 +538,8 @@ func (f *fakeTeam) Role(id string) (proto.AgentRole, bool) {
 		return proto.AgentRole{ID: id, MaySpawn: true, Briefing: "Delegate."}, true
 	case "worker":
 		return proto.AgentRole{ID: id, Briefing: "Work."}, true
+	case "reviewer":
+		return proto.AgentRole{ID: id, Model: "haiku"}, true
 	}
 	return proto.AgentRole{}, false
 }
@@ -725,5 +727,28 @@ func TestNamesHoldNoHiddenCharacters(t *testing.T) {
 	}
 	if got, err := f.Rename(s.ID, "café ☕ 修正"); err != nil || got.Name != "café ☕ 修正" {
 		t.Fatalf("a plain name was refused: %v", err)
+	}
+}
+
+// The New session form shows the preview as the command that will run.
+func TestThePreviewTakesTheRolesModel(t *testing.T) {
+	f := newFixture(t)
+	f.o.Team = &fakeTeam{}
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, RoleID: "reviewer"}
+	preview, err := f.Preview(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.start(t, p)
+	argv := f.terms.started[0].spec.Argv
+	if i := slices.Index(argv, "--model"); i < 0 || argv[i+1] != "haiku" {
+		t.Fatalf("started with %v", argv)
+	}
+	if !strings.Contains(preview.Command, "--model haiku") {
+		t.Fatalf("the preview %q is not what ran: %v", preview.Command, argv)
+	}
+	p.RoleID = "nope"
+	if _, err := f.Preview(p); err == nil {
+		t.Fatal("previewed a role that is not there")
 	}
 }
