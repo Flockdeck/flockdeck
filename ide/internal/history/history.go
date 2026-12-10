@@ -64,6 +64,13 @@ type Source interface {
 	Write(dir, rel, expected string, data []byte) error
 	// Version identifies contents, as Write's expected does.
 	Version(data []byte) string
+	// Modified lists the tracked files of dir that differ from the commit
+	// checked out and are there now, each with a stamp that changes when the
+	// file does.
+	Modified(dir string) (map[string]string, error)
+	// Committed returns the checked-out commit's version of each of rels that
+	// has one of at most MaxSize bytes.
+	Committed(dir string, rels []string) map[string][]byte
 }
 
 // Store keeps versions.
@@ -103,9 +110,10 @@ type Book struct {
 	mu      sync.Mutex
 	entries []Entry // oldest first
 	next    int
-	added   int                  // since the last prune
-	gitTill map[string]time.Time // checkout folder to when git's changes end
-	gitNow  map[string]int       // git commands running in a checkout
+	added   int                          // since the last prune
+	gitTill map[string]time.Time         // checkout folder to when git's changes end
+	gitNow  map[string]int               // git commands running in a checkout
+	swept   map[string]map[string]string // checkout folder to Modified's last answer
 }
 
 // ErrNotFound is the answer for a version that is not kept.
@@ -120,7 +128,7 @@ func Open(o Options) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}}
+	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}}
 	for _, e := range all {
 		if n, err := strconv.Atoi(e.ID); err == nil && n >= b.next {
 			b.next = n + 1
@@ -155,11 +163,20 @@ func (b *Book) Record(dir, rel string, by proto.HistoryAuthor) {
 // RecordAll is Record for several files of one checkout, asking git once
 // which are ignored.
 func (b *Book) RecordAll(dir string, rels []string, by proto.HistoryAuthor) {
-	rels = slices.DeleteFunc(slices.Clone(rels), func(r string) bool { return !keptPath(r) })
+	rels = kept(rels)
 	if len(rels) == 0 {
 		return
 	}
-	ignored := b.o.Source.Ignored(dir, rels)
+	b.record(dir, rels, by, b.o.Source.Ignored(dir, rels))
+}
+
+// kept is rels without the paths history never keeps.
+func kept(rels []string) []string {
+	return slices.DeleteFunc(slices.Clone(rels), func(r string) bool { return !keptPath(r) })
+}
+
+// record keeps rels as they are now, skipping the ignored ones.
+func (b *Book) record(dir string, rels []string, by proto.HistoryAuthor, ignored map[string]bool) {
 	for _, rel := range rels {
 		if ignored[rel] {
 			continue
@@ -172,16 +189,47 @@ func (b *Book) RecordAll(dir string, rels []string, by proto.HistoryAuthor) {
 	}
 }
 
-// Changed is Record for files the watcher saw change, whose writer is git if
-// a git command was running in the checkout, or had just ended.
+// Changed is Record for files seen to change with no known writer, whose
+// writer is git if a git command was running in the checkout, or had just
+// ended. A file with no versions kept first gets the commit's version, as
+// git's, so that its first change can be undone: the file was not kept before
+// it changed.
 func (b *Book) Changed(dir string, rels []string) {
+	rels = kept(rels)
+	if len(rels) == 0 {
+		return
+	}
 	by := proto.HistoryAuthor{}
+	var fresh []string
 	b.mu.Lock()
-	if b.gitNow[dir] > 0 || b.o.Now().Before(b.gitTill[dir]) {
+	if b.gitBusyLocked(dir) {
+		// What was committed may be changing too.
 		by.Kind = proto.AuthorGit
+	} else {
+		for _, rel := range rels {
+			if _, i := b.latest(dir, rel); i < 0 {
+				fresh = append(fresh, rel)
+			}
+		}
 	}
 	b.mu.Unlock()
-	b.RecordAll(dir, rels, by)
+	ignored := b.o.Source.Ignored(dir, rels)
+	fresh = slices.DeleteFunc(fresh, func(r string) bool { return ignored[r] })
+	if len(fresh) > 0 {
+		base := b.o.Source.Committed(dir, fresh)
+		for _, rel := range fresh {
+			if data, ok := base[rel]; ok && Text(data) {
+				b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false)
+			}
+		}
+	}
+	b.record(dir, rels, by, ignored)
+}
+
+// gitBusyLocked says whether a git command is running in dir or has just
+// ended. The caller holds b.mu.
+func (b *Book) gitBusyLocked(dir string) bool {
+	return b.gitNow[dir] > 0 || b.o.Now().Before(b.gitTill[dir])
 }
 
 // Git marks a git command running in dir and keeps rels, the files it names,

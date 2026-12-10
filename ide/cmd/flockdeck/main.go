@@ -184,7 +184,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	history.Register(host, local, projects.Checkout)
-	go files.Register(host, projects, local).Run(ctx)
+	watcher := files.Register(host, projects, local)
+	go watcher.Run(ctx)
+	// The watcher sees the folders a client has open; a sweep finds a change
+	// made anywhere in an open checkout.
+	go local.SweepEach(ctx, watcher.Dirs)
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()

@@ -2,7 +2,11 @@ package history
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -83,6 +87,85 @@ func (Checkouts) Write(dir, rel, expected string, data []byte) error {
 		}
 	}
 	return files.Write(dir, rel, expected, data)
+}
+
+// maxStatus bounds what git status may write before a sweep gives up.
+const maxStatus = 8 << 20
+
+// Modified runs git status for the tracked files that differ from HEAD, in
+// the folder or the index, and stamps each that is there with its size and
+// modification time. git names them from the top of the repository, which
+// may be above dir.
+func (Checkouts) Modified(dir string) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	prefix, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--show-prefix")
+	if err != nil {
+		return nil, err
+	}
+	prefix = strings.TrimRight(prefix, "\r\n")
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames")
+	if err != nil {
+		return nil, err
+	}
+	changed := map[string]string{}
+	for entry := range strings.SplitSeq(out, "\x00") {
+		// "XY path": X is the index, Y the folder.
+		if len(entry) < 4 || !strings.ContainsAny(entry[:2], "MT") {
+			continue
+		}
+		rel, inside := strings.CutPrefix(entry[3:], prefix)
+		if !inside {
+			continue
+		}
+		fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		changed[rel] = fmt.Sprintf("%d %d", fi.Size(), fi.ModTime().UnixNano())
+	}
+	return changed, nil
+}
+
+// Committed reads rels, relative to dir, from HEAD: one ls-tree for their
+// blobs and sizes, then
+// one cat-file for each blob of at most MaxSize bytes.
+func (Checkouts) Committed(dir string, rels []string) map[string][]byte {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out := map[string][]byte{}
+	for len(rels) > 0 {
+		args := []string{"ls-tree", "-z", "-l", "HEAD", "--"}
+		n := 0
+		for _, r := range rels {
+			if n > 0 && n+len(r) > argBytes {
+				break
+			}
+			args = append(args, r)
+			n += len(r) + 1
+		}
+		rels = rels[len(args)-5:]
+		list, err := gitx.ReadOnly(ctx, dir, args...)
+		if err != nil {
+			return out
+		}
+		// "<mode> blob <object> <size>\t<path>"
+		for entry := range strings.SplitSeq(list, "\x00") {
+			meta, rel, ok := strings.Cut(entry, "\t")
+			f := strings.Fields(meta)
+			if !ok || len(f) != 4 || f[1] != "blob" {
+				continue
+			}
+			if size, err := strconv.Atoi(f[3]); err != nil || size > MaxSize {
+				continue
+			}
+			data, err := gitx.ReadOnlyCapped(ctx, dir, MaxSize, "cat-file", "blob", f[2])
+			if err == nil {
+				out[rel] = []byte(data)
+			}
+		}
+	}
+	return out
 }
 
 // Version is the editor's version of contents.

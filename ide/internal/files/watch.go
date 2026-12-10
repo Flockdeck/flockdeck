@@ -86,6 +86,19 @@ func (w *Watcher) Seen(c proto.CheckoutParams, folder string) {
 	}
 }
 
+// Dirs returns the folders of the checkouts being watched.
+func (w *Watcher) Dirs() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var out []string
+	for _, t := range w.trees {
+		if !slices.Contains(out, t.dir) {
+			out = append(out, t.dir)
+		}
+	}
+	return out
+}
+
 // Forget stops watching every checkout of a project.
 func (w *Watcher) Forget(projectID string) {
 	w.mu.Lock()

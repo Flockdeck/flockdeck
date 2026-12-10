@@ -48,8 +48,10 @@ Local history:
   in its own folder on this computer. A version is kept when a file is
   opened, saved, renamed or deleted, when a Claude session edits it, when
   git changes it (a revert, pull, merge or resolved conflict), and when it
-  changes on disk. Git's own files, files git ignores, and files that are
-  binary or over 1 MB are not kept.
+  changes on disk. A change made outside Flockdeck, as in a shell, is found
+  within about 15 seconds anywhere in the project, and the first one to a
+  file keeps the committed version before it. Git's own files, files git
+  ignores, and files that are binary or over 1 MB are not kept.
 - "Local history" in a file's tab menu or the file tree's menu lists the
   file's versions, each with when it was written and by whom: you, a
   session by name, or git. Choosing one shows it beside the file as it is now.

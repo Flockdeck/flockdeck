@@ -421,8 +421,14 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	if want := []string{"a.txt", "seen/b.txt", "seen/new.txt"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
+	if d := w.Dirs(); len(d) != 1 || d[0] != dir {
+		t.Errorf("dirs %v", d)
+	}
 	got = nil
 	w.Forget("p")
+	if d := w.Dirs(); len(d) != 0 {
+		t.Errorf("dirs after closing %v", d)
+	}
 	put(t, dir, "a.txt", "again, longer")
 	w.Poll()
 	if len(got) != 0 {
