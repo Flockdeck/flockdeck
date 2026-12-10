@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -83,5 +84,46 @@ func TestReopeningAProjectKeepsItsID(t *testing.T) {
 	}
 	if again.ID != first.ID || again.Name != "mine" || len(p.List()) != 1 {
 		t.Errorf("reopened as %+v, was %s", again, first.ID)
+	}
+}
+
+// A junction was listed as an empty file, so clicking it failed with "that is
+// not a file". It is a link to a folder, as a symlink is.
+func TestAJunctionIsListedAsALink(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions are Windows")
+	}
+	dir := t.TempDir()
+	put(t, dir, "real/f.txt", "f")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "j"), filepath.Join(dir, "real")).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	res, err := Tree(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range res.Entries {
+		if e.Name == "j" && e.Kind != proto.KindSymlink {
+			t.Errorf("the junction is listed as %s", e.Kind)
+		}
+	}
+}
+
+// Moving a folder into itself gave the system's "The parameter is incorrect".
+func TestAFolderCannotBeMovedIntoItself(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "d/f.txt", "f")
+	for _, to := range []string{"d/sub", "d/a/b"} {
+		err := Rename(dir, "d", to)
+		wantCode(t, err, proto.CodeInvalid)
+		if err != nil && !strings.Contains(err.Error(), "into itself") {
+			t.Errorf("%s: %v", to, err)
+		}
+	}
+	if get(t, dir, "d/f.txt") != "f" {
+		t.Error("the folder changed")
+	}
+	if err := Rename(dir, "d", "dd"); err != nil {
+		t.Errorf("a sibling whose name starts the same: %v", err)
 	}
 }

@@ -196,6 +196,11 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) *RefWatche
 	root := func(projectID string) (string, error) { return resolve(proto.CheckoutParams{ProjectID: projectID}) }
 	changed := func(projectID string) { srv.Broadcast("vcs.changed", proto.CheckoutParams{ProjectID: projectID}) }
 	refs := NewRefWatcher(changed)
+	// A closed project stops being polled and reported.
+	refs.live = func(projectID string) bool {
+		_, err := root(projectID)
+		return err == nil
+	}
 	srv.Handle("vcs.worktrees.list", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ProjectParams) (proto.WorktreeList, error) {
 		var none proto.WorktreeList
 		dir, err := root(p.ProjectID)

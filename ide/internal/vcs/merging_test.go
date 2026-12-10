@@ -3,6 +3,8 @@ package vcs
 import (
 	"slices"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // A branch is compared with what is already committed on main, not only with
@@ -68,5 +70,54 @@ func TestAMergeResolvedAllToOursCanBeCommitted(t *testing.T) {
 	}
 	if _, err := Commit(ctx, main, nil, "empty", ""); err == nil {
 		t.Fatal("committed nothing outside a merge")
+	}
+}
+
+// A merge commit that is refused for leaving a staged file out used to stage
+// the chosen files first. They then had to go into the merge, since a merge is
+// committed whole and nothing here unstages.
+func TestARefusedMergeCommitStagesNothing(t *testing.T) {
+	main, side := branched(t)
+	write(t, side, "s.txt", "s\n")
+	git(t, side, "add", "s.txt")
+	git(t, side, "commit", "-q", "-m", "s")
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, _ := MergePreview(ctx, side, main)
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+		t.Fatal(err)
+	}
+	if err := Resolve(ctx, main, "a.txt", "ours"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, main, "old name.txt", "unrelated work\n")
+	_, err := Commit(ctx, main, []string{"old name.txt"}, "m", "")
+	code(t, err, proto.CodeConflict)
+	wantStatus(t, main, "A. s.txt", ".M old name.txt")
+}
+
+// Staging a conflicted file marks it resolved, markers and all, which Resolve
+// refuses to do.
+func TestAConflictedFileIsNotStaged(t *testing.T) {
+	work := conflicted(t)
+	code(t, Stage(ctx, work, []string{"a.txt"}), proto.CodeConflict)
+	if l, _ := Conflicts(ctx, work); len(l.Files) != 2 {
+		t.Fatalf("%+v", l)
+	}
+}
+
+// A second merge while one is under way was blocked as "uncommitted changes",
+// which does not say what to do.
+func TestAPreviewSaysAMergeIsUnderWay(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, _ := MergePreview(ctx, side, main)
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+		t.Fatal(err)
+	}
+	p, err := MergePreview(ctx, side, main)
+	if err != nil || p.Blocked != "A merge is already under way in main; commit it or abort it first." {
+		t.Fatalf("%q %v", p.Blocked, err)
 	}
 }
