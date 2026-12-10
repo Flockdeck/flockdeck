@@ -193,11 +193,12 @@ func (Checkouts) ModTime(dir, rel string) (time.Time, bool) {
 // maxMoves is the most reflog entries read in one look.
 const maxMoves = 200
 
-// Moves reads HEAD's reflog in dir, newest first, as far back as since.
+// Moves reads HEAD's reflog in dir, newest first, as far back as since. No
+// signature is checked, which would run the gpg.program the repository names.
 func (Checkouts) Moves(dir string, since time.Time) ([]RefMove, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := gitx.ReadOnly(ctx, dir, "reflog", "show", "--date=unix", "--format=%H%x09%gd%x09%ct", "-n", strconv.Itoa(maxMoves), "HEAD", "--")
+	out, err := gitx.ReadOnly(ctx, dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%H%x09%gd%x09%ct", "-n", strconv.Itoa(maxMoves), "HEAD", "--")
 	if err != nil {
 		return nil, err
 	}
