@@ -5,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
+import { accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -26,6 +26,21 @@ test("browser and terminal keys are refused", () => {
   assert.ok(refused("dock", "Mod+KeyE"), "a shortcut that works from a terminal needs Alt");
   assert.equal(refused("dock", "Alt+KeyN"), undefined);
   assert.equal(refused("commandBox", "Mod+KeyE"), undefined);
+});
+
+test("every default shortcut is one the user could choose, and no two share keys", () => {
+  for (const s of shortcutList) assert.equal(refused(s.id, s.keys), undefined, s.id);
+  assert.equal(new Set(shortcutList.map((s) => s.keys)).size, shortcutList.length);
+  // Ctrl+H stays the browser's history.
+  assert.ok(refused("replace", "Mod+KeyH"));
+});
+
+test("Ctrl+Shift+H opens Replace in files, but not from a terminal, where the keys go to the program", () => {
+  const press = key("KeyH", { ctrlKey: true, shiftKey: true });
+  assert.deepEqual(actionFor(press, "other", false), { type: "replace" });
+  assert.deepEqual(actionFor(press, "editor", false), { type: "replace" });
+  assert.equal(actionFor(press, "terminal", false), undefined);
+  assert.equal(actionFor(press, "other", false, { replace: "Mod+Shift+KeyE" }), undefined);
 });
 
 test("a clash swaps, and a default is not stored", () => {

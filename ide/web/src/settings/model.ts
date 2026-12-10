@@ -19,7 +19,7 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "files" | "sessions" | "changes" | "worktrees" | "team"
-  | "dock" | "waitingNext" | "waitingPrev" | "save";
+  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -35,6 +35,7 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", terminal: true },
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
+  { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
 ];
 
 export const bindingOf = (id: Shortcut, changed: Bindings): string =>
@@ -66,7 +67,7 @@ export function comboLabel(combo: string, mac: boolean): string {
   return parts.join(parts[0] === "Alt" || parts.length > 2 ? "+" : " ");
 }
 
-const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDHJ]|Digit\d)$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Digit\d)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 

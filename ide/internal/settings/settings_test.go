@@ -28,7 +28,7 @@ func TestSettingsSurviveARestartAndKeepTheProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	accent := "#56c2a8"
-	keys := map[string]string{"waitingNext": "Alt+KeyN"}
+	keys := map[string]string{"waitingNext": "Alt+KeyN", "replace": "Mod+Shift+KeyE"}
 	if _, err := s.Set(proto.SettingsPatch{Accent: &accent, Shortcuts: &keys}); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestSettingsSurviveARestartAndKeepTheProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Accent != accent || got.Shortcuts["waitingNext"] != "Alt+KeyN" || got.Terminal.Scrollback != 10000 {
+	if got.Accent != accent || got.Shortcuts["waitingNext"] != "Alt+KeyN" || got.Shortcuts["replace"] != "Mod+Shift+KeyE" || got.Terminal.Scrollback != 10000 {
 		t.Errorf("after a restart: %+v", got)
 	}
 	if len(p2.List()) != 1 {

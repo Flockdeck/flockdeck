@@ -81,6 +81,9 @@ function useShortcuts() {
       else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
+      else if (action.type === "replace") {
+        if (!app.readOnly) app.open({ kind: "replace" });
+      }
       else if (action.type === "save") {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));

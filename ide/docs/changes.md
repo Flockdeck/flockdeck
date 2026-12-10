@@ -38,7 +38,8 @@ New:
   names each file and line. Drafts are kept on the host until they are sent,
   so the desk and the phone show the same ones. A comment whose lines have
   changed since is listed as outdated.
-- Replace in files. Open it from Search: "Replace in files" in the actions,
+- Replace in files. Open it with Ctrl+Shift+H (Cmd+Shift+H on a Mac, and
+  rebindable in Settings), or from Search: "Replace in files" in the actions,
   or "Replace..." beside a "Text in files" search, which carries the search
   over. Preview lists every match and what it becomes; untick the ones to
   keep, then Replace. With Regex on, $1 is the first group. A file that
