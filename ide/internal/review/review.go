@@ -149,6 +149,32 @@ func (d *Drafts) Delete(dir string, ids []string) (proto.ReviewCommentList, erro
 	return d.listLocked(dir), nil
 }
 
+// Forget deletes every draft on the checkout at dir.
+func (d *Drafts) Forget(dir string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	list := slices.DeleteFunc(slices.Clone(d.list), func(e entry) bool { return e.Dir == dir })
+	if len(list) == len(d.list) {
+		return nil
+	}
+	return d.save(list)
+}
+
+// Removals says when a working tree is removed.
+type Removals interface {
+	OnRemoved(func(dir string))
+}
+
+// Follow forgets a working tree's drafts once it is removed. logf hears of a
+// file that could not be saved; the drafts then stay until the next try.
+func (d *Drafts) Follow(r Removals, logf func(format string, args ...any)) {
+	r.OnRemoved(func(dir string) {
+		if err := d.Forget(dir); err != nil {
+			logf("the drafts of %s were not deleted: %v", dir, err)
+		}
+	})
+}
+
 func checkBody(body string) error {
 	if body == "" || len(body) > maxBody || !utf8.ValidString(body) {
 		return api.Errorf(proto.CodeInvalid, "a comment is 1 to %d KB of text", maxBody>>10)

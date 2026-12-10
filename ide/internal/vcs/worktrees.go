@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -189,10 +190,34 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
 	return coded(proto.CodeNotFound, "that is not a working tree of the project")
 }
 
+// Removals tells those that keep something for a working tree, once the IDE
+// has removed the tree, so they can forget it. The zero value is ready.
+type Removals struct {
+	mu        sync.Mutex
+	listeners []func(dir string)
+}
+
+// OnRemoved calls f with the folder of each working tree removed from now on.
+func (r *Removals) OnRemoved(f func(dir string)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.listeners = append(r.listeners, f)
+}
+
+func (r *Removals) removed(dir string) {
+	r.mu.Lock()
+	listeners := slices.Clone(r.listeners)
+	r.mu.Unlock()
+	for _, f := range listeners {
+		f(dir)
+	}
+}
+
 // RegisterWorktrees serves the vcs.worktrees methods. used says whether a
-// session is running in a folder. The returned watcher reports, once its Run is
-// called, branches moved outside the IDE in a project whose list was read.
-func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) *RefWatcher {
+// session is running in a folder, and removals hears of each tree removed.
+// The returned watcher reports, once its Run is called, branches moved
+// outside the IDE in a project whose list was read.
+func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *Removals) *RefWatcher {
 	root := func(projectID string) (string, error) { return resolve(proto.CheckoutParams{ProjectID: projectID}) }
 	changed := func(projectID string) { srv.Broadcast("vcs.changed", proto.CheckoutParams{ProjectID: projectID}) }
 	refs := NewRefWatcher(changed)
@@ -236,7 +261,11 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse) *RefWatche
 			return proto.Empty{}, err
 		}
 		defer changed(p.ProjectID)
-		return proto.Empty{}, RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used)
+		if err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used); err != nil {
+			return proto.Empty{}, err
+		}
+		removals.removed(filepath.Clean(p.Path))
+		return proto.Empty{}, nil
 	}))
 	srv.Handle("vcs.worktrees.prune", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.PruneResult, error) {
 		dir, err := root(p.ProjectID)

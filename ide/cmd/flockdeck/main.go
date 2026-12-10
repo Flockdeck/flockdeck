@@ -206,6 +206,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	review.Register(host, drafts, projects.Checkout, host.Broadcast)
+	removals := &vcs.Removals{}
+	drafts.Follow(removals, logger.Printf)
 	self, err := os.Executable()
 	if err != nil {
 		return fail(err)
@@ -265,7 +267,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		return project, err
 	}))
-	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn).Run(ctx)
+	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals).Run(ctx)
 	var restart atomic.Bool
 	selfupdate.Sweep(self)
 	count := func() (open, working int) {

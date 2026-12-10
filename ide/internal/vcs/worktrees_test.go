@@ -3,9 +3,12 @@ package vcs
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -200,5 +203,41 @@ func TestRefWatcherDropsAClosedProject(t *testing.T) {
 	w.mu.Unlock()
 	if n != 0 {
 		t.Fatalf("a closed project is still watched")
+	}
+}
+
+// Those that keep something for a working tree hear of its removal, and only
+// once git has removed it.
+func TestRemovalsHearOfARemovedTree(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var heard []string
+	removals := &Removals{}
+	removals.OnRemoved(func(dir string) { heard = append(heard, dir) })
+	srv := api.New(api.Options{})
+	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, removals)
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	remove := func() *proto.Error {
+		return c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: path}, nil)
+	}
+	write(t, path, "new.txt", "x\n")
+	if remove() == nil {
+		t.Fatal("a dirty tree was removed")
+	}
+	if len(heard) != 0 {
+		t.Fatalf("a tree still there was reported removed: %v", heard)
+	}
+	if err := os.Remove(filepath.Join(path, "new.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if e := remove(); e != nil {
+		t.Fatal(e)
+	}
+	if !slices.Equal(heard, []string{filepath.Clean(path)}) {
+		t.Fatalf("heard %v", heard)
 	}
 }

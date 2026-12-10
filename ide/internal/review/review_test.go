@@ -175,3 +175,27 @@ func TestADamagedFileIsSaidPlainly(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 }
+
+// fakeRemovals says a working tree was removed when the test says so.
+type fakeRemovals struct{ listeners []func(string) }
+
+func (f *fakeRemovals) OnRemoved(l func(string)) { f.listeners = append(f.listeners, l) }
+func (f *fakeRemovals) remove(dir string) {
+	for _, l := range f.listeners {
+		l(dir)
+	}
+}
+
+func TestARemovedWorkingTreesDraftsGoWithIt(t *testing.T) {
+	state := t.TempDir()
+	d := open(t, state)
+	r := &fakeRemovals{}
+	d.Follow(r, t.Errorf)
+	d.Add("/work/a", on(1, "a"), "on the removed tree")
+	d.Add("/work/b", on(1, "b"), "on another")
+	r.remove("/work/a")
+	again := open(t, state)
+	if len(again.List("/work/a").Comments) != 0 || bodies(again.List("/work/b")) != "on another" {
+		t.Fatalf("after the removal: a %+v, b %q", again.List("/work/a"), bodies(again.List("/work/b")))
+	}
+}
