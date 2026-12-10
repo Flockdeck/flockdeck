@@ -3,9 +3,6 @@
 How to install a release of the IDE, start it and try each part once.
 Building it yourself is in [build from source](#build-from-source) at the end.
 
-What has not been tried is listed under
-[not tested yet](#not-tested-yet).
-
 ## What you need
 
 - git. Version 2.43 works.
@@ -17,8 +14,9 @@ What has not been tried is listed under
 
 Releases are on GitHub, tagged `v*`:
 <https://github.com/Flockdeck/flockdeck/releases/latest>. In the names below,
-`<version>` is the release's tag, such as `v1.0.0`. The download section of the site, <https://flockdeck.ai/#ide>, links the same
-files and lists each one's SHA-256.
+`<version>` is the release's tag, such as `v1.0.0`. The download section of
+the site, <https://flockdeck.ai/#ide>, links the same files and lists each
+one's SHA-256.
 
 Download `checksums.txt` and one file for your system:
 
@@ -68,9 +66,8 @@ sha256sum --ignore-missing -c checksums.txt
 
 Both print the file's name and `OK`.
 
-`checksums.txt.sig` is an Ed25519 signature of `checksums.txt`. Flockdeck's
-updater checks it against a key built into the program before it installs an
-update. This guide has no steps for checking it by hand.
+`checksums.txt.sig` is an Ed25519 signature of `checksums.txt`. The updater
+checks it before it installs an update.
 
 ## Install
 
@@ -101,10 +98,9 @@ window. It does not add that folder to your PATH, so a command such as
 `install.ps1` (`irm https://flockdeck.ai/install.ps1 | iex`) adds its folder to
 your PATH instead.
 
-To run the installer again, over an installed copy, close the desktop window
-first and quit the host (Settings, Updates, "Stop every session and quit").
-The installer cannot replace a program that is running, and quitting the host
-leaves the window open.
+To run the installer again over an installed copy, first close the desktop
+window and quit the host (Settings, Updates, "Stop every session and quit").
+The installer cannot replace a program that is running.
 
 If Windows shows "Windows protected your PC" when you open the installer or
 one of the programs, click More info, then Run anyway.
@@ -180,23 +176,20 @@ changes each time the host starts, and so does the token.
 
 The desktop window, `flockdeck-app` (Flockdeck in the Start menu after the
 installer), starts the host if none is running and shows the page itself, so
-no address is printed. It, and `flockdeck` with no command, open the page only
-once the host at the address in `host.json` proves it holds the token (see
-channel.md, "Local host check"). Closing the window leaves the host running. While the
+no address is printed. Closing the window leaves the host running. While the
 window is open, it starts the host again when the host has not answered for
-10 seconds, after a crash for example, unless the host was quit (see Stop).
+10 seconds, unless the host was quit (see Stop).
 
 The part after `#` is the access token. Treat it like a password: anyone on
-this computer who has it can use your sessions and terminals. The browser does
-not send it in requests, but it is in the address bar, your history and the
-window you started the host in. Do not paste it into chats or issues, and do
-not redirect the host's output to a file other people can read.
+this computer who has it can use your sessions and terminals. Don't paste the
+address into chats or issues, and don't redirect the host's output to a file
+other people can read.
 
 The host listens on 127.0.0.1 only. `--addr 127.0.0.1:8080` picks a fixed port.
 It refuses an address other machines could reach.
 
-The host writes `lsp: gopls is not installed` to the window if gopls is
-missing. It still runs; Go files get no language server.
+If gopls is missing, the host writes `lsp: gopls is not installed` to the
+window and Go files get no language server.
 
 ## Try it
 
@@ -223,13 +216,12 @@ missing. It still runs; Go files get no language server.
 4. Answer a permission card. When Claude asks to run a tool, the tab shows
    "waiting: Bash" (or the tool's name) and the status bar says "1 session
    waiting". On the desktop layout you answer in the session's terminal as
-   usual; the desktop has no Allow and Deny card, by design. In a narrow window
+   usual. In a narrow window
    (a phone, or the browser at about 400 px wide) the page switches to the
    phone layout: "Needs you" lists the request, and opening it shows a card
    with the command and Allow and Deny. Allow sends the answer to Claude
-   straight away. Answer within 10 minutes: after that the host stops holding
-   the request and sends Claude no answer, so Claude keeps asking in the
-   terminal. The card then says "Timed out" and to answer in the terminal.
+   straight away. A card not answered within 10 minutes says "Timed out", and
+   you answer in the session's terminal instead.
 
 5. Look at changes. Alt+3 opens Changes: each changed file with a tick box
    and a Revert link, a commit message box, and Review, Fetch, Pull and Push
@@ -252,8 +244,9 @@ missing. It still runs; Go files get no language server.
    "clean" again, not "merged".
 
 7. Usage. Click Usage at the top right. It lists each session's context,
-   cost, CPU and memory, and has one switch, "Read limits from the status line". Limits show for Pro and Max sign-ins, cost only with
-   an API key, and only for sessions started after you turn it on. With it on,
+   cost, CPU and memory, and has one switch, "Read limits from the status
+   line". Limits show for Pro and Max sign-ins, cost only with an API key, and
+   only for sessions started after you turn it on. With it on,
    the session header also shows the model each session runs on now.
 
 8. Settings. Settings is the upper of the two icons at the bottom left; the
@@ -266,23 +259,14 @@ missing. It still runs; Go files get no language server.
    Changes, Worktrees and Team; Alt+0 shows the terminal; Alt+J and Alt+K jump
    to the next and previous session that needs you.
 
-## Not tested yet
+## Remote access
 
-- Remote access and the phone on another device. The relay at
-  `remote.flockdeck.ai` and the browser client at `app.flockdeck.ai` are both
-  live, but nobody has paired a real device through them. The phone layout
-  also works in a narrow window on this computer.
-- Registering a first machine on the live relay. `flockdeck remote enable` (or
-  Settings, Remote and account) shows the relay's page, where you type your
-  email address, and a confirmation code. You open the link the relay emails
-  you and enter the code on the page that opens. The host then finishes by
-  itself. The steps are in
-  [headless.md](headless.md#4-turn-on-remote-access).
-- Linux and macOS. Nothing on this page has been run there.
-- The Windows installer, the desktop window and updates.
-
-Claude Code may print a warning about a plugin prompt when a session starts.
-It comes from Claude, not Flockdeck.
+`flockdeck remote enable`, or Settings, Remote and account, connects this
+computer to the relay at `remote.flockdeck.ai`. The first time, it shows the
+relay's page, where you type your email address, and a confirmation code. Open
+the link the relay emails you and enter the code on the page that opens; the
+host then finishes by itself. Pairing a phone or another browser is in
+[headless.md](headless.md#5-pair-a-device).
 
 ## Subscribe
 
@@ -314,13 +298,11 @@ remove it. You can delete it once no copy of the old app is running.
 ## Stop
 
 Settings, Updates, "Stop every session and quit", then Quit. The dialog says
-how many sessions are running; their current turns are lost and the
-conversations can be resumed. The host exits and the page shows a "Lost connection to
-<computer>" box: Flockdeck was quit and its sessions were stopped, and to use it
-again, run `flockdeck serve` and open the address it prints. A new host has a
-new token, so the tab then asks for that address. In the desktop window the box
-says instead to close the window and open Flockdeck again, which starts the
-host.
+how many sessions are running. Their current turns are lost, and the
+conversations can be resumed later. The page then shows a "Lost connection to
+<computer>" box. To use Flockdeck again, run `flockdeck serve` and open the new
+address it prints: a new host has a new token. In the desktop window, close the
+window and open Flockdeck again, which starts the host.
 
 Ctrl+C in the window where `flockdeck serve` runs also quits the host, and so
 does stopping its service. An open desktop window does not start a host that
@@ -332,7 +314,8 @@ was quit. Starting Flockdeck again from the window's shortcut or with
 Everything the IDE keeps is in one folder: `%APPDATA%\flockdeck-ide` on
 Windows. It holds open projects, sessions, settings, the audit log, logs,
 device keys and the images attached to sessions, one folder per project.
-Images are deleted 30 days after they were attached, when the host starts. To start again from the first screen, stop the host, then:
+Images are deleted 30 days after they were attached, when the host starts. To
+start again from the first screen, stop the host, then:
 
 ```powershell
 Remove-Item -Recurse -Force "$env:APPDATA\flockdeck-ide"
@@ -374,6 +357,11 @@ opens a terminal that runs `claude auth login`. Follow Claude's prompts there.
 Flockdeck never asks for your Claude password. An `ANTHROPIC_API_KEY` in the
 host's environment overrides a subscription sign-in.
 
+### A warning about a plugin prompt
+
+Claude Code can print a warning about a plugin prompt when a session starts.
+It comes from Claude Code, not Flockdeck.
+
 ## Build from source
 
 You need Go 1.27 (the version in `go.mod`) and Node 24,
@@ -392,9 +380,8 @@ $env:CGO_ENABLED = '0'
 go build -o flockdeck.exe ./ide/cmd/flockdeck
 ```
 
-`npm run build` warns that some chunks are larger than 500 kB. That is
-expected. Skipping it leaves the program with no client inside, and its page
-says so.
+`npm run build` warns that some chunks are larger than 500 kB, which is
+expected. Without it the program has no client inside, and its page says so.
 
 Check the build:
 
