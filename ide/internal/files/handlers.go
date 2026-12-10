@@ -213,12 +213,12 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		}
 		return PreviewReplace(ctx, dir, ReplacementOf(q))
 	}))
-	srv.Handle("files.replace", api.Func(func(_ context.Context, _ *api.Conn, q proto.ReplaceParams) (proto.ReplaceResult, error) {
+	srv.Handle("files.replace", api.Func(func(ctx context.Context, _ *api.Conn, q proto.ReplaceParams) (proto.ReplaceResult, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err != nil {
 			return proto.ReplaceResult{}, err
 		}
-		return Replace(dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
+		return Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
 	}))
 
 	srv.Handle("files.watch", api.Func(func(_ context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {

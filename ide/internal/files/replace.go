@@ -187,14 +187,18 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 
 // Replace replaces the matches picked from a preview of r, file by file. A
 // file is left as it was, and listed with the reason, when it changed since
-// the preview read it or cannot be written.
-func Replace(dir string, r Replacement, picks []proto.ReplacePick) (proto.ReplaceResult, error) {
+// the preview read it or cannot be written. A cancelled ctx stops it before
+// the next file.
+func Replace(ctx context.Context, dir string, r Replacement, picks []proto.ReplacePick) (proto.ReplaceResult, error) {
 	res := proto.ReplaceResult{Replaced: []proto.ReplacedFile{}, Refused: []proto.RefusedFile{}}
 	x, err := newReplacer(r)
 	if err != nil {
 		return res, err
 	}
 	for _, pick := range picks {
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
 		n, err := replaceIn(dir, x, pick)
 		if err != nil {
 			res.Refused = append(res.Refused, proto.RefusedFile{Path: pick.Path, Reason: reason(err)})

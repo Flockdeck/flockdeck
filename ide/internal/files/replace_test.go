@@ -81,7 +81,7 @@ func TestReplaceChangesOnlyThePickedMatchesAndKeepsLineEndings(t *testing.T) {
 	p := preview(t, dir, r)
 	picks := pickAll(p)
 	picks[0].Matches = []int{1, 3, 1} // the second and the fourth, once each
-	res, err := Replace(dir, r, picks)
+	res, err := Replace(context.Background(), dir, r, picks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestRegexGroupsAreFilledIn(t *testing.T) {
 	if got := preview(t, dir, r).Files[0].Matches[1].With; got != "teamx[22] costs $1" {
 		t.Fatalf("the preview says %q", got)
 	}
-	if _, err := Replace(dir, r, pickAll(preview(t, dir, r))); err != nil {
+	if _, err := Replace(context.Background(), dir, r, pickAll(preview(t, dir, r))); err != nil {
 		t.Fatal(err)
 	}
 	if got := onDisk(t, dir, "a.go"); got != "userx[1] costs $1\nteamx[22] costs $1\n" {
@@ -124,7 +124,7 @@ func TestAFileChangedSinceThePreviewIsLeftAlone(t *testing.T) {
 	r := Replacement{Query: Query{Text: "old"}, With: "new"}
 	picks := pickAll(preview(t, dir, r))
 	writeFiles(t, dir, map[string]string{"a.go": "old, and edited\n"})
-	res, err := Replace(dir, r, picks)
+	res, err := Replace(context.Background(), dir, r, picks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestPicksAndReplacementsThatCannotBeMadeAreRefused(t *testing.T) {
 	picks := pickAll(preview(t, dir, r))
 	for _, bad := range [][]int{{1}, {-1}, nil} {
 		picks[0].Matches = bad
-		res, err := Replace(dir, r, picks)
+		res, err := Replace(context.Background(), dir, r, picks)
 		if err != nil || len(res.Refused) != 1 {
 			t.Fatalf("picks %v: %+v %v", bad, res, err)
 		}
@@ -195,7 +195,7 @@ func TestAReplacementTooLargeToSaveIsNotBuilt(t *testing.T) {
 	}
 	pick := []proto.ReplacePick{{Path: "a.txt", Version: Version([]byte(line + "\n")), Matches: []int{0}}}
 	var res proto.ReplaceResult
-	if n := allocated(func() { res, err = Replace(dir, r, pick) }); n > 32<<20 {
+	if n := allocated(func() { res, err = Replace(context.Background(), dir, r, pick) }); n > 32<<20 {
 		t.Errorf("the replace allocated %d MB", n>>20)
 	}
 	if err != nil || len(res.Refused) != 1 {
@@ -208,10 +208,27 @@ func TestAReplacementTooLargeToSaveIsNotBuilt(t *testing.T) {
 	for i := range pick[0].Matches {
 		pick[0].Matches[i] = i
 	}
-	if n := allocated(func() { res, err = Replace(dir, plain, pick) }); n > 96<<20 {
+	if n := allocated(func() { res, err = Replace(context.Background(), dir, plain, pick) }); n > 96<<20 {
 		t.Errorf("100,000 replacements allocated %d MB", n>>20)
 	}
 	if err != nil || len(res.Refused) != 1 || onDisk(t, dir, "a.txt") != line+"\n" {
 		t.Errorf("replace: %+v %v", res, err)
+	}
+}
+
+// A replace stops when its request is cancelled: the files not yet reached
+// are left as they were.
+func TestACancelledReplaceStopsBetweenFiles(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"a.go": "old\n", "b.go": "old\n"})
+	r := Replacement{Query: Query{Text: "old"}, With: "new"}
+	picks := pickAll(preview(t, dir, r))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Replace(ctx, dir, r, picks); err == nil {
+		t.Error("a cancelled replace said it finished")
+	}
+	if onDisk(t, dir, "a.go") != "old\n" || onDisk(t, dir, "b.go") != "old\n" {
+		t.Error("a cancelled replace changed a file")
 	}
 }
