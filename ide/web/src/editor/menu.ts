@@ -12,7 +12,12 @@ const asFile = (view: EditorView, text: string) => text.replace(/\r\n?|\n/g, vie
  * Cut, copy, paste and select all, then what the language server can do at
  * pos when there is one.
  */
-export function editorItems(view: EditorView, pos: number, on: Intelligence | undefined, say: (text: string) => void): MenuItem[] {
+export function editorItems(
+  view: EditorView,
+  pos: number,
+  on: Pick<Intelligence, "definition" | "usages" | "rename"> | undefined,
+  say: (text: string) => void,
+): MenuItem[] {
   const { state } = view;
   const { from, to } = state.selection.main;
   const text = state.sliceDoc(from, to);

@@ -11,6 +11,10 @@ import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTree } from "../src/files/Tree.tsx";
 import { terminalItems } from "../src/term/TerminalView.tsx";
+import { editorItems } from "../src/editor/menu.ts";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import type { LSPPosition } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { button, mount, settled, window } from "./dom.ts";
@@ -211,4 +215,50 @@ test("a long press on a phone keeps selecting text and a field's own menu, and s
   assert.equal(press(view.root.querySelector("#b")!).defaultPrevented, true, "a callout showed over a button");
   await settled();
   assert.equal(menuOf(view.root), null, "a touch opened a desktop menu");
+});
+
+test("the editor menu keeps the file's line endings, offers code intelligence only with a server, and cuts nothing read-only", async (t) => {
+  const written = clipboard(t, async () => "a\nb");
+  const editor = (readOnly = false) => {
+    const state = EditorState.create({
+      doc: "one\r\ntwo",
+      selection: { anchor: 0, head: 7 }, // a line break is one position
+      extensions: [EditorState.lineSeparator.of("\r\n"), EditorState.readOnly.of(readOnly)],
+    });
+    const view = new EditorView({ state, parent: document.body });
+    t.after(() => view.destroy());
+    return view;
+  };
+  const said: string[] = [];
+  const say = (s: string) => void said.push(s);
+  const one = (items: ReturnType<typeof editorItems>, label: string) => items.find((i) => i.label === label)!;
+
+  const view = editor();
+  const plain = editorItems(view, 1, undefined, say);
+  assert.deepEqual(plain.map((i) => i.label), ["Cut", "Copy", "Paste", "Select all"], "code intelligence without a server");
+  one(plain, "Cut").run();
+  await settled();
+  assert.deepEqual(written, ["one\r\ntwo"], "the cut text lost the file's line endings");
+  assert.equal(view.state.sliceDoc(), "");
+  one(editorItems(view, 0, undefined, say), "Paste").run();
+  await settled();
+  assert.equal(view.state.sliceDoc(), "a\r\nb", "pasted lines were not given the file's line endings");
+
+  const asked: [string, LSPPosition, string][] = [];
+  const on = {
+    definition: (at: LSPPosition, word: string) => void asked.push(["definition", at, word]),
+    usages: (at: LSPPosition, word: string) => void asked.push(["usages", at, word]),
+    rename: (at: LSPPosition, word: string) => void asked.push(["rename", at, word]),
+  };
+  const served = editorItems(editor(), 5, on, say);
+  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Find usages", "Rename..."]);
+  one(served, "Go to definition").run();
+  assert.deepEqual(asked, [["definition", { line: 1, character: 1 }, "two"]]);
+
+  const locked = editorItems(editor(true), 5, on, say);
+  assert.equal(one(locked, "Cut").disabled, true, "a read-only editor can cut");
+  assert.equal(one(locked, "Paste").disabled, true, "a read-only editor can paste");
+  assert.equal(one(locked, "Rename...").disabled, true, "a read-only editor can rename");
+  assert.equal(one(locked, "Copy").disabled, false);
+  assert.deepEqual(said, []);
 });
