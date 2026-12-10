@@ -148,7 +148,13 @@ func snapshot(dir, folder string, before map[string]stamp) (map[string]stamp, bo
 	if before == nil {
 		local, err = reach(root, dir, filepath.FromSlash(path.Join(".", folder)))
 	} else {
-		local, err = follow(root, filepath.FromSlash(path.Join(".", folder)), true, false)
+		named := filepath.FromSlash(path.Join(".", folder))
+		local, err = follow(root, named, true, false)
+		// A folder reached through a link may have been pointed elsewhere
+		// since, so it is asked again; a plain folder is not.
+		if err == nil && local != named {
+			err = refuse(dir, local)
+		}
 	}
 	if err != nil {
 		return nil, false
