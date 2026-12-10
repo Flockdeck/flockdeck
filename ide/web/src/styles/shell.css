@@ -1022,6 +1022,12 @@ button.status-item.is-offscreen {
 .editor .cm-lineNumbers .cm-gutterElement {
   min-width: 36px;
 }
+/* Blame: a line not committed is set apart by its slant and a dimmer colour
+   that still reads at 4.5 to 1. Fading it with opacity took it below that. */
+.editor .cm-blame-none {
+  color: var(--com);
+  font-style: italic;
+}
 
 /* New session */
 .role-row {

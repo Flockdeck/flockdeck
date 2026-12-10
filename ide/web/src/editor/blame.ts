@@ -157,7 +157,6 @@ export function blameGutter(open: (c: CommitInfo) => void) {
     EditorView.theme({
       ".cm-blame": { width: "22ch", cursor: "pointer" },
       ".cm-blame .cm-gutterElement": { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", paddingRight: "1ch" },
-      ".cm-blame-none": { opacity: "0.6" },
     }),
   ];
 }

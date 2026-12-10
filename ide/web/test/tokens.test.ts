@@ -37,9 +37,15 @@ test("text pairs reach 4.5 to 1", () => {
     ["tx", "pn"], ["mu", "pn"], ["mu-sel", "sel"], ["mu-sel", "res"], ["mu", "ed"], ["mu", "cur"],
     ["y", "pn"], ["bad", "pn"], ["on-bl", "bl"], ["on-y", "y"], ["lk", "bg"],
     ["on-primary", "on-primary-bg"], ["on-primary-bad", "on-primary-bg"],
+    // Blame's lines not committed; the list rows of history and the git log,
+    // selected or under the pointer; diff line numbers; menu items in focus.
+    ["com", "ed"], ["mu", "itemon"], ["mu", "bg"], ["mu", "add"], ["mu", "del"], ["chg", "ed"], ["lk", "pn"], ["mu", "hov"], ["bad", "hov"], ["tx", "toast"],
   ]);
 });
 
-test("control edges reach 3 to 1", () => {
+test("control edges and the focus ring reach 3 to 1", () => {
   atLeast(3, [["ctl", "ed"], ["ctl", "bg"]]);
+  // The ring on each surface a focusable thing sits on: pages, bars, list rows
+  // selected or under the pointer, and the added and removed lines of a diff.
+  atLeast(3, [["bl", "bg"], ["bl", "ed"], ["bl", "pn"], ["bl", "itemon"], ["bl", "hov"], ["bl", "add"], ["bl", "del"]]);
 });

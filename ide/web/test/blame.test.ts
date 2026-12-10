@@ -15,6 +15,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { BlameResult, CommitInfo } from "../../proto/ts/proto.ts";
 import { button, mount, settled, window } from "./dom.ts";
+import { ruleOf } from "./webfiles.ts";
 
 after(() => window.happyDOM.close());
 
@@ -113,4 +114,10 @@ test("Annotate in the editor's menu shows the gutter, and the menu opens the com
   await settled(() => menu(saved.indexOf("three")));
   await settled(() => button(view.root.querySelector("[role=menu]")!, `Show commit ${"b".repeat(8)}`).click());
   assert.deepEqual(app.activeTab(), { kind: "commit", checkout: "", commit: "b".repeat(40) });
+});
+
+test("a line not committed is set apart by a colour that still reads, not by fading", () => {
+  const rule = ruleOf("src/styles/shell.css", ".editor .cm-blame-none");
+  assert.match(rule, /color: var\(--com\)/);
+  assert.doesNotMatch(rule, /opacity/);
 });
