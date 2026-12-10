@@ -183,6 +183,18 @@ export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
 
+export interface Desktop {
+  id: string;
+  name: string;
+  online: boolean;
+  self: boolean;
+  lastSeen?: string;
+}
+
+export interface DesktopList {
+  desktops: Desktop[];
+}
+
 export interface Device {
   id: string;
   name: string;
@@ -329,6 +341,11 @@ export interface IDParams {
 export interface InstallParams {
   version?: string;
   whenIdle?: boolean;
+}
+
+export interface JoinCode {
+  code: string;
+  expiresAt: string;
 }
 
 export interface Key {
@@ -654,6 +671,14 @@ export interface RemoteVerify {
   url: string;
   matchCode: string;
   expires: string;
+}
+
+export interface RemoveDesktopParams {
+  id: string;
+}
+
+export interface RemovedDesktop {
+  left: boolean;
 }
 
 export interface RenameParams {
@@ -1084,6 +1109,9 @@ export interface Methods {
   "remote.retry": { params: Empty; result: Empty };
   "remote.emailPairing": { params: EmailPairingParams; result: RemoteState };
   "remote.billingLink": { params: BillingLinkParams; result: BillingLink };
+  "remote.desktops": { params: Empty; result: DesktopList };
+  "remote.removeDesktop": { params: RemoveDesktopParams; result: RemovedDesktop };
+  "remote.joinCode": { params: Empty; result: JoinCode };
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
@@ -1220,6 +1248,9 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "remote.retry": "owner",
   "remote.emailPairing": "owner",
   "remote.billingLink": "owner",
+  "remote.desktops": "owner",
+  "remote.removeDesktop": "owner",
+  "remote.joinCode": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
   "settings.setModel": "owner",

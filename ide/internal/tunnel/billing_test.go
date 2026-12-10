@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/jmwri/flockdeck/ide/internal/account"
 	"io"
 	"log"
 	"net/http"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/account"
 )
 
 func TestBillingLinkFromALocalRelay(t *testing.T) {

@@ -86,6 +86,41 @@ type BillingLink struct {
 	ExpiresAt string `json:"expiresAt"` // RFC 3339
 }
 
+// Desktop is a computer on the relay account. Self is this computer. LastSeen
+// is RFC 3339, and empty when the relay has not seen it.
+type Desktop struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Online   bool   `json:"online"`
+	Self     bool   `json:"self"`
+	LastSeen string `json:"lastSeen,omitempty"`
+}
+
+// DesktopList answers remote.desktops.
+type DesktopList struct {
+	Desktops []Desktop `json:"desktops"`
+}
+
+// RemoveDesktopParams names the desktop remote.removeDesktop takes off the
+// account. Only that desktop goes, never the ones it added.
+type RemoveDesktopParams struct {
+	ID string `json:"id"`
+}
+
+// RemovedDesktop answers remote.removeDesktop. Left is set when the desktop was
+// this computer: its credential is gone and remote access is off, and a device
+// that asked through the relay is disconnected after this answer.
+type RemovedDesktop struct {
+	Left bool `json:"left"`
+}
+
+// JoinCode answers remote.joinCode: a code that puts another computer on this
+// account when it turns remote access on.
+type JoinCode struct {
+	Code      string `json:"code"`
+	ExpiresAt string `json:"expiresAt"` // RFC 3339
+}
+
 // UpdateStatus answers host.updateStatus and the update methods.
 type UpdateStatus struct {
 	Current string `json:"current"`

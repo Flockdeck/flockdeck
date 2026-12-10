@@ -45,7 +45,7 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 		pushes.SetRelay(r)
 	}
 	if t, ok := control.Remote.(account.Tunnel); ok {
-		account.Register(srv, account.Options{Tunnel: t, DefaultRelay: tunnel.DefaultRelay, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger, OpenURL: openPage(openBrowser)})
+		control.Desktops = commandDesktops{account.Register(srv, account.Options{Tunnel: t, DefaultRelay: tunnel.DefaultRelay, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger, OpenURL: openPage(openBrowser)})}
 		go watchRelay(ctx, t.Status, srv.Broadcast, relayCheck)
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{
@@ -115,4 +115,26 @@ func descends(pid int, roots []int, parents map[int]int) bool {
 		pid = parents[pid]
 	}
 	return false
+}
+
+// commandDesktops is the account's desktops as the remote commands use them.
+// The commands run at this computer.
+type commandDesktops struct{ *account.Service }
+
+func (c commandDesktops) Desktops(ctx context.Context) ([]trust.Desktop, error) {
+	list, err := c.Service.Desktops(ctx)
+	out := make([]trust.Desktop, len(list))
+	for i, d := range list {
+		out[i] = trust.Desktop(d)
+	}
+	return out, err
+}
+
+func (c commandDesktops) Find(ctx context.Context, ref string) (trust.Desktop, error) {
+	d, err := c.Service.Find(ctx, ref)
+	return trust.Desktop(d), err
+}
+
+func (c commandDesktops) Remove(ctx context.Context, id string) (bool, error) {
+	return c.Service.RemoveDesktop(ctx, id, true)
 }

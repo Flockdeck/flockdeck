@@ -35,6 +35,7 @@ type Tunnel interface {
 	SetEmailPairing(ctx context.Context, mode string) error
 	BillingLink(ctx context.Context) (string, time.Time, error)
 	Retry()
+	Desktops
 }
 
 // Options are what the methods need of the host.
@@ -93,8 +94,9 @@ type methods struct {
 	billingLink  func(context.Context, *api.Conn, proto.BillingLinkParams) (proto.BillingLink, error)
 }
 
-// Register answers the remote.* methods.
-func Register(srv *api.Server, o Options) {
+// Register answers the remote.* methods, and returns the account's desktops
+// for the commands.
+func Register(srv *api.Server, o Options) *Service {
 	m := handlers(o)
 	srv.Handle("remote.get", api.Func(m.get))
 	srv.Handle("remote.retry", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
@@ -104,6 +106,32 @@ func Register(srv *api.Server, o Options) {
 	srv.Handle("remote.set", api.Func(m.set))
 	srv.Handle("remote.emailPairing", api.Func(m.emailPairing))
 	srv.Handle("remote.billingLink", api.Func(m.billingLink))
+	s := New(o)
+	registerDesktops(srv, s)
+	return s
+}
+
+func registerDesktops(srv *api.Server, s *Service) {
+	srv.Handle("remote.desktops", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.DesktopList, error) {
+		list, err := s.Desktops(ctx)
+		out := proto.DesktopList{Desktops: make([]proto.Desktop, 0, len(list))}
+		for _, d := range list {
+			w := proto.Desktop{ID: d.ID, Name: d.Name, Online: d.Online, Self: d.Self}
+			if !d.LastSeen.IsZero() {
+				w.LastSeen = d.LastSeen.UTC().Format(time.RFC3339)
+			}
+			out.Desktops = append(out.Desktops, w)
+		}
+		return out, err
+	}))
+	srv.Handle("remote.removeDesktop", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RemoveDesktopParams) (proto.RemovedDesktop, error) {
+		left, err := s.RemoveDesktop(ctx, p.ID, s.o.Local(ctx))
+		return proto.RemovedDesktop{Left: left}, err
+	}))
+	srv.Handle("remote.joinCode", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.JoinCode, error) {
+		code, expires, err := s.JoinCode(ctx)
+		return proto.JoinCode{Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339)}, err
+	}))
 }
 
 func handlers(o Options) methods {

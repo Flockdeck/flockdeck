@@ -1,0 +1,102 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/trust"
+)
+
+// account is a host on a relay account with this computer and one other.
+func onAccount(answer string) (*remoteCmd, *bytes.Buffer, *[]trust.Request) {
+	var out bytes.Buffer
+	var removed []trust.Request
+	list := []trust.Desktop{
+		{ID: "me", Name: "Desk", Self: true, Online: true},
+		{ID: "lab", Name: "Lab", LastSeen: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)},
+	}
+	c := &remoteCmd{in: bufio.NewReader(strings.NewReader(answer)), out: &out, do: func(_ context.Context, op string, q trust.Request) (trust.Reply, error) {
+		switch {
+		case op == "desktops":
+			return trust.Reply{Desktops: list}, nil
+		case op == "remove" && !q.Yes:
+			for _, d := range list {
+				if d.ID == q.ID || strings.EqualFold(d.Name, q.ID) || (q.ID == "" && d.Self) {
+					return trust.Reply{Desktops: []trust.Desktop{d}}, nil
+				}
+			}
+		case op == "remove":
+			removed = append(removed, q)
+			return trust.Reply{Left: q.ID == "me"}, nil
+		}
+		return trust.Reply{}, nil
+	}}
+	return c, &out, &removed
+}
+
+func TestRemoteDesktops(t *testing.T) {
+	c, out, _ := onAccount("")
+	if err := c.run(context.Background(), "desktops", nil, trust.Request{}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"Desk" (this computer)`, "online", "Lab", "last seen"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in %q", want, out)
+		}
+	}
+}
+
+// Nothing is removed until the person says yes, and the question says what
+// goes and what stays.
+func TestRemoteRemoveAsksFirst(t *testing.T) {
+	c, out, removed := onAccount("n\n")
+	if err := c.run(context.Background(), "remove", []string{"lab"}, trust.Request{}, false); err != nil || len(*removed) != 0 {
+		t.Fatal(err, *removed)
+	}
+	if !strings.Contains(out.String(), `Remove "Lab"`) || !strings.Contains(out.String(), "Nothing was removed.") {
+		t.Fatal(out)
+	}
+
+	c, out, removed = onAccount("y\n")
+	if err := c.run(context.Background(), "remove", []string{"lab"}, trust.Request{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(*removed) != 1 || (*removed)[0].ID != "lab" || !strings.Contains(out.String(), `Removed "Lab" from the account.`) {
+		t.Fatal(*removed, out)
+	}
+}
+
+// No name is this computer, which leaves with its credential and its remote
+// access, and keeps its paired devices.
+func TestRemoteRemoveThisComputer(t *testing.T) {
+	c, out, removed := onAccount("y\n")
+	if err := c.run(context.Background(), "remove", nil, trust.Request{}, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(*removed) != 1 || (*removed)[0].ID != "me" {
+		t.Fatal(*removed)
+	}
+	for _, want := range []string{"this computer", "Paired devices are kept", "flockdeck remote enable"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in %q", want, out)
+		}
+	}
+}
+
+func TestRemoteRemoveRefusedInClaudeCode(t *testing.T) {
+	unmarked(t)
+	if code, out := command(t, "", "remove", "a", "b"); code != 2 || !strings.Contains(out, "remove [desktop]") {
+		t.Error("two names:", out)
+	}
+	for _, marker := range claudeMarkers {
+		t.Setenv(marker, "1")
+		if code, out := command(t, "y\n", "remove"); code == 0 || !strings.Contains(out, "Claude Code") {
+			t.Error(marker, out)
+		}
+		t.Setenv(marker, "")
+	}
+}

@@ -3,12 +3,13 @@ package tunnel
 import (
 	"context"
 	"errors"
-	"github.com/jmwri/flockdeck/ide/internal/account"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/account"
 )
 
 func TestAPIBaseRefusals(t *testing.T) {

@@ -3,13 +3,14 @@ package tunnel
 import (
 	"context"
 	"encoding/json"
-	"github.com/jmwri/flockdeck/ide/internal/account"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/account"
 )
 
 // A local relay answers the account calls with the host's credential, and the
