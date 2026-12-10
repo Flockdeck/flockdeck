@@ -79,6 +79,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         >
           {link.copied ? "Copied" : "Copy"}
         </Button>
+        {error && <ErrorText>{error}</ErrorText>}
         <p class="muted">Anyone with this link can ask to pair. Do not paste it into a terminal.</p>
       </Dialog>
     );
