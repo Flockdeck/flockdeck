@@ -1,7 +1,9 @@
 package files
 
 import (
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -49,5 +51,40 @@ func watchSkips(c *api.Conn, dir string) []func(string) bool {
 	if c.Role() == proto.RoleOwner {
 		return nil
 	}
-	return []func(string) bool{func(rel string) bool { return InGit(dir, rel) }}
+	return []func(string) bool{gitFilter(dir)}
+}
+
+// inGit is InGit, counted by a test.
+var inGit = InGit
+
+// gitFilter is InGit for many paths of one checkout, as Names and Search ask
+// it. Each folder is resolved once: a file in a folder outside git is in git
+// only by its own name, as a link, or as another name for the folder's .git.
+// Not safe for use by more than one goroutine.
+func gitFilter(dir string) func(rel string) bool {
+	type folder struct {
+		in  bool
+		git os.FileInfo // its .git, or nil
+	}
+	folders := map[string]folder{}
+	return func(rel string) bool {
+		up, name := path.Split(rel)
+		up = path.Clean("./" + up)
+		f, ok := folders[up]
+		if !ok {
+			f.in = inGit(dir, up)
+			if !f.in {
+				f.git, _ = os.Stat(filepath.Join(dir, filepath.FromSlash(up), ".git"))
+			}
+			folders[up] = f
+		}
+		if f.in {
+			return true
+		}
+		fi, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil || fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 || strings.EqualFold(strings.TrimRight(name, ". "), ".git") {
+			return inGit(dir, rel)
+		}
+		return f.git != nil && os.SameFile(fi, f.git)
+	}
 }

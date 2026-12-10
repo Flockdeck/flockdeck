@@ -1,6 +1,7 @@
 package files
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -234,5 +235,45 @@ func TestAnInnerJunctionWorksInAProjectOpenedThroughOne(t *testing.T) {
 	}
 	if _, err := Tree(opened, "j"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A Watch device's file list and search asked InGit of every file, which
+// resolves each folder of the path from the drive's root: about a minute for
+// the 50,000 names of a large project. The filter resolves each folder once,
+// and says the same of every path.
+func TestTheGitFilterAgreesWithInGitAndResolvesEachFolderOnce(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, ".git/config", "c")
+	put(t, dir, ".git/hooks/pre-commit", "h")
+	for i := range 20 {
+		for j := range 10 {
+			put(t, dir, fmt.Sprintf("d%d/f%d.txt", i, j), "f")
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "d0", "j"), filepath.Join(dir, ".git")).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	} else if err := os.Symlink("../.git", filepath.Join(dir, "d0", "j")); err != nil {
+		t.Fatal(err)
+	}
+	all := []string{".git/config", ".git/hooks/pre-commit", "d0/j", "d0/j/config", "d0/j/hooks/pre-commit", "missing/x"}
+	for i := range 20 {
+		for j := range 10 {
+			all = append(all, fmt.Sprintf("d%d/f%d.txt", i, j))
+		}
+	}
+	calls := 0
+	inGit = func(dir, rel string) bool { calls++; return InGit(dir, rel) }
+	defer func() { inGit = InGit }()
+	filter := gitFilter(dir)
+	for _, p := range all {
+		if got, want := filter(p), InGit(dir, p); got != want {
+			t.Errorf("%s: the filter says %v, InGit %v", p, got, want)
+		}
+	}
+	if calls > 40 {
+		t.Errorf("InGit was asked %d times for %d paths in 24 folders", calls, len(all))
 	}
 }
