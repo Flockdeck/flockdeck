@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/jmwri/flockdeck/internal/brand"
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // staticFiles are every file of the site but its pages: the text files, the
@@ -26,7 +27,7 @@ func staticFiles(rel release) (files, binary map[string][]byte, names map[string
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if css, err = brand.WithTokens(lf(css)); err != nil {
+	if css, err = brand.WithTokens(siteout.LF(css)); err != nil {
 		return nil, nil, nil, fmt.Errorf("site.css: %w", err)
 	}
 	for name, suffix := range map[string]string{"install.sh": ".tar.gz", "install.ps1": ".zip"} {
@@ -59,7 +60,7 @@ func staticFiles(rel release) (files, binary map[string][]byte, names map[string
 	// whichever machine generates it, or regenerating it from another checkout
 	// rewrites every line of the site's repository.
 	for name, body := range files {
-		files[name] = lf(body)
+		files[name] = siteout.LF(body)
 	}
 	// The pictures are served beside the page, not from a folder of their own.
 	shots, err := assets.ReadDir("assets/shots")
@@ -89,9 +90,6 @@ func staticFiles(rel release) (files, binary map[string][]byte, names map[string
 	files["site.css"] = css
 	return files, binary, names, nil
 }
-
-// lf is text with Windows line endings made plain ones.
-func lf(b []byte) []byte { return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) }
 
 // servedByName are the binary files asked for by a name of their own rather
 // than one a page gives: browsers, feed readers and bookmark tools ask for

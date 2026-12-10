@@ -7,6 +7,7 @@ import (
 	"html/template"
 
 	"github.com/jmwri/flockdeck/internal/brand"
+	"github.com/jmwri/flockdeck/internal/siteout"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -40,7 +41,7 @@ var licenceSections = []heading{
 func loadLicences() (*licences, error) {
 	read := func(name string) ([]byte, error) {
 		b, err := assets.ReadFile("assets/" + name)
-		return lf(b), err
+		return siteout.LF(b), err
 	}
 	own, err := read("licences/LICENSE")
 	if err != nil {
@@ -75,7 +76,7 @@ func loadLicences() (*licences, error) {
 		if err != nil {
 			return nil, err
 		}
-		body = lf(body)
+		body = siteout.LF(body)
 		l.Fonts = append(l.Fonts, fontLicence{Name: f.name, File: "fonts/" + f.file, Text: string(body)})
 	}
 	return l, nil

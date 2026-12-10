@@ -39,10 +39,10 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/jmwri/flockdeck/internal/selfupdate"
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // The install scripts are served from the site so the line a visitor copies is
@@ -132,7 +132,7 @@ func run(out, repo, module, url string, rel release) error {
 		return err
 	}
 	for name, body := range pageFiles {
-		files[name] = lf(body)
+		files[name] = siteout.LF(body)
 	}
 	for name, body := range binary {
 		files[name] = body
@@ -149,12 +149,8 @@ func run(out, repo, module, url string, rel release) error {
 		if hashed, ok := names[plain]; ok {
 			name = hashed
 		}
-		path := filepath.Join(out, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return fmt.Errorf("create the folder for %s: %w", name, err)
-		}
-		if err := os.WriteFile(path, body, 0o644); err != nil {
-			return fmt.Errorf("write %s: %w", name, err)
+		if err := siteout.Write(out, name, body); err != nil {
+			return err
 		}
 		written[name] = true
 	}

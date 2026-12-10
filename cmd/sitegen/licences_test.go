@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // The licences page names every module the host program links, on every
@@ -132,7 +134,7 @@ func TestLicenceCopiesAreTheOriginals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(lf(c)) != string(lf(o)) {
+		if string(siteout.LF(c)) != string(siteout.LF(o)) {
 			t.Errorf("cmd/sitegen/assets/%s differs from %s; copy %s over it", copied, original, original)
 		}
 	}

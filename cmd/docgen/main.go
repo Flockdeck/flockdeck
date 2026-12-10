@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/jmwri/flockdeck/internal/brand"
+	"github.com/jmwri/flockdeck/internal/siteout"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
@@ -194,7 +195,7 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	if err != nil {
 		return err
 	}
-	if css, err = brand.WithTokens(lf(css)); err != nil {
+	if css, err = brand.WithTokens(siteout.LF(css)); err != nil {
 		return fmt.Errorf("docs.css: %w", err)
 	}
 	files["docs.css"] = css
@@ -216,12 +217,12 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		return fmt.Errorf("create the output directory: %w", err)
 	}
 	for name, body := range files {
-		if err := write(out, name, lf(body)); err != nil {
+		if err := siteout.Write(out, name, siteout.LF(body)); err != nil {
 			return err
 		}
 	}
 	for name, body := range binary {
-		if err := write(out, name, body); err != nil {
+		if err := siteout.Write(out, name, body); err != nil {
 			return err
 		}
 	}
@@ -257,17 +258,6 @@ func removeStalePages(out string, written map[string][]byte) error {
 				return fmt.Errorf("remove the stale page %s: %w", name, err)
 			}
 		}
-	}
-	return nil
-}
-
-func write(out, name string, body []byte) error {
-	path := filepath.Join(out, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("create the folder for %s: %w", name, err)
-	}
-	if err := os.WriteFile(path, body, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
 	}
 	return nil
 }
@@ -352,7 +342,7 @@ func loadSection(dir, listName string, order []string) ([]docPage, error) {
 			return nil, fmt.Errorf("%s.md: no top-level heading", slug)
 		}
 		var b bytes.Buffer
-		if err := pageMD.Convert(lf(src), &b); err != nil {
+		if err := pageMD.Convert(siteout.LF(src), &b); err != nil {
 			return nil, fmt.Errorf("render %s.md: %w", slug, err)
 		}
 		html := links.ReplaceAllString(b.String(), `href="$1.html$2"`)
@@ -435,7 +425,3 @@ var ledeAfterH1 = regexp.MustCompile(`(?s)(</h1>\s*)<p>`)
 func ledeParagraph(htmlText string) string {
 	return ledeAfterH1.ReplaceAllString(htmlText, `${1}<p class="doc-lede">`)
 }
-
-// lf is text with Windows line endings made plain ones, so the site is the
-// same bytes whichever machine generates it.
-func lf(b []byte) []byte { return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) }

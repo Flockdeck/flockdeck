@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jmwri/flockdeck/internal/brand"
+	"github.com/jmwri/flockdeck/internal/siteout"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -173,7 +174,7 @@ func prose(name string) (template.HTML, []heading, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	src = lf(src)
+	src = siteout.LF(src)
 	doc := proseMD.Parser().Parse(text.NewReader(src))
 	var contents []heading
 	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {

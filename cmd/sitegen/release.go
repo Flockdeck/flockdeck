@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/jmwri/flockdeck/internal/selfupdate"
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // release is the release the install scripts are generated for and the
@@ -94,7 +95,7 @@ func parseRelease(version string, sums []byte, repo string) (release, error) {
 		return release{}, fmt.Errorf("-release %q is not a release's tag, such as v1.2.3", version)
 	}
 	rel := release{Version: version, Sums: map[string]string{}, Base: strings.TrimRight(repo, "/") + "/releases/download/" + version}
-	for _, line := range strings.Split(string(lf(sums)), "\n") {
+	for _, line := range strings.Split(string(siteout.LF(sums)), "\n") {
 		if f := strings.Fields(line); len(f) == 2 && sha256Hex.MatchString(f[0]) {
 			rel.Sums[f[1]] = f[0]
 		}

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // An underscore inside a name is kept in a summary, and emphasis marks are not.
@@ -25,7 +27,7 @@ func TestPlainMarkdownKeepsUnderscoresInNames(t *testing.T) {
 func TestRemoveStalePages(t *testing.T) {
 	out := t.TempDir()
 	for _, f := range []string{"ide/panes.html", "ide/layout.html", "self-hosting/old.html", "index.html", "ide/keep.txt"} {
-		if err := write(out, f, []byte("x")); err != nil {
+		if err := siteout.Write(out, f, []byte("x")); err != nil {
 			t.Fatal(err)
 		}
 	}
