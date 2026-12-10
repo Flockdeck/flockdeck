@@ -341,7 +341,7 @@ func (c *Conn) hello(req proto.Request) {
 	o := c.srv.opts
 	c.respond(req.ID, proto.HelloResult{
 		Major: proto.Major, Minor: proto.Minor,
-		Version: o.Version, Role: c.role, Machine: o.Machine, Features: o.Features,
+		Version: o.Version, Role: c.role, Machine: o.Machine,
 	}, nil, nil)
 	// After the answer is queued, so no event goes ahead of it.
 	c.greeted.Store(true)

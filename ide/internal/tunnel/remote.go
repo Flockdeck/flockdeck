@@ -39,9 +39,6 @@ type settings struct {
 	Relay        string `json:"relay"`
 	Credential   string `json:"credential"`
 	ClientOrigin string `json:"clientOrigin,omitempty"`
-	// Imported says the credential came from the previous version's
-	// remote.json. It is kept until the credential is replaced.
-	Imported bool `json:"imported,omitempty"`
 }
 
 // RemoteStatus is what "remote status" shows.
@@ -49,9 +46,6 @@ type RemoteStatus struct {
 	Enabled, Connected         bool
 	Relay, ClientOrigin, Error string
 	Refused                    bool // the relay no longer accepts the credential
-	// Imported is true while the account in use is the one the previous
-	// version of the app had.
-	Imported bool
 	// Verify is set while a registration waits for the person to verify
 	// their email.
 	Verify *Verify
@@ -68,13 +62,10 @@ type Remote struct {
 	mu      sync.Mutex
 	set     settings
 	loadErr error // remote.json is there and cannot be read
-	// importErr is why the previous version's account was not carried over,
-	// while there is no remote.json to replace it.
-	importErr error
-	host      *Host // nil when not running
-	stop      context.CancelFunc
-	done      chan struct{}
-	parent    context.Context
+	host    *Host // nil when not running
+	stop    context.CancelFunc
+	done    chan struct{}
+	parent  context.Context
 
 	pending   *pending // a registration waiting on an email, nil when none
 	verifyErr error    // why the last wait ended without a registration
@@ -88,7 +79,6 @@ func NewRemote(cfg Config, name string) *Remote {
 	b, err := os.ReadFile(filepath.Join(cfg.StateDir, remoteFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		r.importLegacy()
 	case err != nil:
 		r.loadErr = err
 	default:
@@ -146,21 +136,10 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.mu.Lock()
-	set, host, loadErr, importErr := r.set, r.host, r.loadErr, r.importErr
+	set, host, loadErr := r.set, r.host, r.loadErr
 	r.mu.Unlock()
 	if loadErr != nil {
 		return "", fmt.Errorf("%s: %w", remoteFile, loadErr)
-	}
-	// Registering now would make a second account in place of the old one, so
-	// it takes a relay, join code or invite to do that.
-	if importErr != nil && o.Relay == "" && o.Join == "" && o.Invite == "" {
-		r.importLegacy()
-		r.mu.Lock()
-		set, importErr = r.set, r.importErr
-		r.mu.Unlock()
-		if importErr != nil {
-			return "", importErr
-		}
 	}
 	relayURL := strings.TrimSuffix(o.Relay, "/")
 	if relayURL == "" {
@@ -207,7 +186,7 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 		return "", err
 	}
 	if relayURL != set.Relay || refused {
-		set.Credential, set.Imported = "", false
+		set.Credential = ""
 	}
 	set.Relay, set.ClientOrigin = relayURL, origin
 	// Checks the URL before anything is sent to it.
@@ -262,20 +241,16 @@ func (r *Remote) Disable(ctx context.Context) error {
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.mu.Lock()
-	set, importErr := r.set, r.importErr
+	set := r.set
 	r.mu.Unlock()
 	set.Enabled = false
 	r.cancelWait()
-	if importErr != nil {
-		// Off already. A settings file would end the import's retries.
-		return nil
-	}
 	// Read before the halt, which ends the connection.
 	up := r.connected() != nil
 	host := r.halt()
 	if host != nil {
 		if _, last := host.Status(); errors.Is(last, ErrCredential) {
-			set.Credential, set.Imported = "", false
+			set.Credential = ""
 		} else if !up {
 			// The relay opens no tunnel to a host it has no connection
 			// from, and is sent the whole set on the next connect. Asking
@@ -300,14 +275,11 @@ func (r *Remote) Close() {
 func (r *Remote) Status() RemoteStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := RemoteStatus{Enabled: r.set.Enabled, Relay: r.set.Relay, ClientOrigin: r.set.ClientOrigin, Imported: r.set.Imported && r.set.Credential != ""}
+	s := RemoteStatus{Enabled: r.set.Enabled, Relay: r.set.Relay, ClientOrigin: r.set.ClientOrigin}
 	if s.ClientOrigin == "" {
 		s.ClientOrigin = DefaultClientOrigin
 	}
 	err := r.loadErr
-	if err == nil {
-		err = r.importErr
-	}
 	if r.host != nil {
 		s.Connected, err = r.host.Status()
 	}
@@ -427,7 +399,7 @@ func (r *Remote) save(set settings) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.set, r.importErr = set, nil
+	r.set = set
 	return nil
 }
 

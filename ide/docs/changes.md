@@ -10,6 +10,38 @@ Flockdeck/flockdeck.
 
 Fixes from the December audit, not yet in a release.
 
+Removed, now that Flockdeck no longer keeps older versions working:
+
+- The first run no longer brings over projects from the old app, and the
+  notice about its missing commands is gone, with `projects.dismissCutover`.
+- The host no longer carries over the old app's relay account, so the
+  account notice in Settings and the `imported` field of `remote.get` are
+  gone. Turn remote access on to register.
+- The old app's commands, such as `flockdeck msg` and `flockdeck task`, now get
+  "unknown command" like any other, not a note that 1.0 removed them.
+- The desktop window and `flockdeck` no longer open a 1.0.3 host by its page
+  header. A host has to prove it holds the token.
+- `hello` no longer answers with a `features` list, which nothing set or read.
+- Tags `ide-v*`, the line before v1.0.0, are no longer built, signed or
+  offered as updates, and `.github/workflows/ide-release.yml` is gone. A copy
+  still on an `ide-v*` build installs v1.0.0 or later by hand.
+- `install.sh` and `install.ps1` install only v1.0.0 and later. They refuse a
+  `v0.*` version, no longer install a macOS `Flockdeck.app` in
+  `~/Applications` or say to delete one, no longer copy an icon for the Linux
+  menu entry, and no longer run `update` through `flockdeck-chat.exe`.
+- The `.deb` and `.rpm` no longer declare a conflict with the old app's
+  `flockdeck` package.
+- The privacy policy no longer describes bringing over the old app's relay
+  account and projects.
+- The updater no longer carries the old app's paths: its own GitHub lookups
+  of the latest release, a named release and the release list, the signed
+  release and recall lists the site never published, and the Windows console
+  twin `flockdeck-chat.exe`.
+- `flockdeck -C <dir>`, kept for the old app's shortcuts, is now an unknown
+  command. `flockdeck` with no command still opens Flockdeck.
+- The site's Enterprise card no longer carries the `#private-relays` anchor
+  that v0.2.9 linked to.
+
 Local history:
 
 - The host keeps earlier versions of the text files in your open projects,
@@ -41,8 +73,7 @@ Desktops on the account:
   `remote.joinCode` for Owners.
 - Settings > Remote and account lists the desktops on the account, each with a
   Remove button that asks first. Create code makes a join code here and shows
-  the command to run on the other computer. On a 1.0.3 host both say to update
-  Flockdeck instead.
+  the command to run on the other computer.
 - Settings no longer sends you to the relay's own pages, which only browsers
   paired with the relay could use. Manage account, Sign in, Send invite, Pair
   by email and Single sign-on are gone, Linked counts only the desktops, and a
@@ -88,8 +119,8 @@ Window, host and remote access:
   starts the host there and opens nothing.
 - The desktop window and `flockdeck` check that the host at the address in
   `host.json` holds the token before they open its page, so a program that took
-  the port of a host that died is not given the token. A 1.0.x host that is
-  still running is opened as before.
+  the port of a host that died is not given the token. A 1.0.3 host that is
+  still running is not opened; quit it and start Flockdeck again.
 - With no desktop window installed, `flockdeck` returns once it has opened the
   browser, rather than waiting for the browser to close.
 - After Quit, the desktop window says to close it and open Flockdeck again,

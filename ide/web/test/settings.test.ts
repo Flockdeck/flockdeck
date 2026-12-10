@@ -5,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
+import { accountRows, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -89,11 +89,6 @@ test("the account rows are the relay's words, and nothing when it has none", () 
     ["Linked", "1 computer"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
-});
-
-test("carried-over projects are counted in the note", () => {
-  assert.match(importedProjectsText(1), /^1 project was brought over/);
-  assert.match(importedProjectsText(3), /^3 projects were brought over/);
 });
 
 test("the update screen says what a restart would lose", () => {

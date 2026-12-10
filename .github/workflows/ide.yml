@@ -1,7 +1,6 @@
 # Build and test of the IDE. Minutes are paid (macOS costs ten times Linux,
 # Windows twice), so a pull request runs one Linux job, and Windows and macOS
-# run on the ready-to-merge label and on release tags. Nothing runs on branch
-# pushes.
+# run on the ready-to-merge label. Nothing runs on branch pushes.
 #
 # linux, other (windows-latest) and other (macos-latest) are required checks,
 # so every pull request has to report all three: there is no paths filter, and
@@ -13,8 +12,6 @@ name: ide
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  push:
-    tags: ["ide-v*"]
 
 permissions:
   contents: read
@@ -56,7 +53,7 @@ jobs:
       - name: Desktop window and release archives
         run: |
           sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
-          go run ./ide/build/pack -version ide-v0.0.0 -os linux -arch amd64 -out dist
+          go run ./ide/build/pack -version v0.0.0 -os linux -arch amd64 -out dist
 
   other:
     if: github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge'
@@ -66,10 +63,10 @@ jobs:
         os: [windows-latest, macos-latest]
     # Without the label the job only fails, which it can do on Linux; the
     # check keeps the matrix name.
-    runs-on: ${{ (github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ready-to-merge')) && matrix.os || 'ubuntu-latest' }}
+    runs-on: ${{ contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 30
     env:
-      FULL: ${{ github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ready-to-merge') }}
+      FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ready-to-merge') }}
     steps:
       - name: Label
         if: env.FULL != 'true'
@@ -109,4 +106,4 @@ jobs:
         run: |
           os=darwin; arch=arm64
           if [ "$RUNNER_OS" = Windows ]; then os=windows; arch=amd64; fi
-          go run ./ide/build/pack -version ide-v0.0.0 -os "$os" -arch "$arch" -out dist
+          go run ./ide/build/pack -version v0.0.0 -os "$os" -arch "$arch" -out dist

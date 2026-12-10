@@ -303,32 +303,3 @@ func TestKeyAccessNoteDoesNotPromiseOwnerOnlyOnWindows(t *testing.T) {
 		t.Errorf("windows claims owner-only access: %q", got)
 	}
 }
-
-// An IDE release is signed for the updater and gets nothing of the old update
-// path: no manifest, no latest.json.
-func TestSigningAnIDETagWritesOnlyTheSignature(t *testing.T) {
-	pub, key, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := fakeRelease(t, "ide-v0.1.0")
-	if err := runSign(signing{version: "ide-v0.1.0", out: out, key: selfupdate.EncodeSigningKey(key), anyKey: true}); err != nil {
-		t.Fatal(err)
-	}
-	sums, err := os.ReadFile(filepath.Join(out, "checksums.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sig, err := os.ReadFile(filepath.Join(out, "checksums.txt.sig"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := selfupdate.Verify(pub, sums, sig); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"manifest.json", "latest.json"} {
-		if _, err := os.Stat(filepath.Join(out, name)); err == nil {
-			t.Errorf("%s was written", name)
-		}
-	}
-}

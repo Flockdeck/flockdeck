@@ -60,12 +60,6 @@ configuration folder:
 - if you turn on Flockdeck Remote, the relay's address, the token this computer
   signs in to it with, and this computer's encryption keys.
 
-When it first starts, if an earlier Flockdeck on this computer had Flockdeck
-Remote set up, it copies the relay's address and that token from the earlier
-program's folder into its own, so you keep your relay account, plan and
-subscription. It also reads that program's list of recent projects and adds
-up to 10 of them. It changes and deletes nothing in that folder.
-
 Usage figures come from what Claude Code reports on your computer: CPU and
 memory always, and context, limits and cost only once you turn on "Read
 limits from the status line" in Usage. Flockdeck sends them nowhere itself;

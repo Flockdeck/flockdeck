@@ -1,5 +1,4 @@
-// Package state locates the IDE's own state directory. The old app's directory
-// is only read, once, to import projects and the relay account.
+// Package state locates the IDE's own state directory.
 //
 // Importing this package points internal/store at the IDE's directory, so
 // every host package that keeps state imports it.

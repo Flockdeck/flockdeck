@@ -110,10 +110,7 @@ type signing struct {
 // wrote back through the updater's own checks before leaving it, so that
 // nothing it writes is something every installed copy would refuse.
 func runSign(s signing) error {
-	// Tags ide-vX.Y.Z, the IDE's before v1.0.0, are read from GitHub alone, by
-	// checksums.txt and its signature, and are never on the download site.
-	plain, ide := strings.CutPrefix(s.version, "ide-")
-	if !selfupdate.Parseable(plain) {
+	if !selfupdate.Parseable(s.version) {
 		return fmt.Errorf("-sign needs -version with the release's tag, such as v1.4.0, not %q", s.version)
 	}
 	if strings.TrimSpace(s.key) == "" {
@@ -150,22 +147,14 @@ func runSign(s signing) error {
 		return err
 	}
 	sumsSig := selfupdate.Sign(key, sums)
-	if ide {
-		// No manifest and no latest.json: those are the old update path.
-		if err := os.WriteFile(filepath.Join(s.out, "checksums.txt.sig"), sumsSig, 0o644); err != nil {
-			return err
-		}
-		fmt.Printf("signed %s: checksums.txt.sig is in %s\n", s.version, s.out)
-		return nil
-	}
 	files = append(files,
 		manifestFile(s, "checksums.txt", sums),
 		manifestFile(s, "checksums.txt.sig", sumsSig))
 	return writeManifest(s, key, pub, files, sumsSig)
 }
 
-// writeManifest writes what the old app's update path reads: the signed
-// manifest and latest.json, with checksums.txt.sig. All of it is checked as the
+// writeManifest writes what the updater reads from the download site: the
+// signed manifest and latest.json, with checksums.txt.sig. All of it is checked as the
 // updater would check it before any of it is written.
 func writeManifest(s signing, key ed25519.PrivateKey, pub ed25519.PublicKey, files []selfupdate.ManifestFile, sumsSig []byte) error {
 	var notes []byte

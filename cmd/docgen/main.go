@@ -74,10 +74,8 @@ const (
 	selfHostTitle = "Self-hosting"
 )
 
-// sectionDirs are the output folders whose stale pages a run removes. "app"
-// held the earlier desktop app's pages; it is listed so that a run deletes
-// them.
-var sectionDirs = []string{"ide", "self-hosting", "app"}
+// sectionDirs are the output folders whose stale pages a run removes.
+var sectionDirs = []string{"ide", "self-hosting"}
 
 func main() {
 	out := flag.String("out", "", "`directory` to write the docs site into (a checkout of flockdeck-docs)")

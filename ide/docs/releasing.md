@@ -4,7 +4,7 @@ A tag `v1.0.0` or later runs `.github/workflows/release.yml`. It publishes the
 packages for each platform, `checksums.txt` and its signature, the signed
 `manifest.json`, and the remote browser client (`flockdeck_<tag>_web.tar.gz`)
 with its hashes (`flockdeck_<tag>_web_hashes.txt`), to GitHub and to
-dl.flockdeck.ai. Installed copies of the earlier Flockdeck update to it.
+dl.flockdeck.ai.
 
 Before pushing a plain tag, commit `docs/releases/<tag>.md`. It becomes the
 GitHub release's text and the notes in the update prompt, and the workflow
@@ -34,9 +34,6 @@ To withdraw a release, delete it or make it a draft on GitHub, and put
 script never moves them to an older version. A copy that has staged the
 release and not applied it discards it. A copy that has applied it needs a
 newer release.
-
-Tags `ide-v*` still run `.github/workflows/ide-release.yml`, which publishes a
-GitHub pre-release only. Releases before v1.0.0 were made that way.
 
 ## Signing keys
 

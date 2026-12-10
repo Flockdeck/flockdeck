@@ -1,10 +1,9 @@
 // Package update finds, verifies and stages the IDE's releases, and runs the
 // restart that puts one in place.
 //
-// The IDE's releases are tagged vX.Y.Z from v1.0.0 on, and ide-vX.Y.Z before
-// that. The old app's tags are v0.x, so a plain tag below v1.0.0 is not the
-// IDE's. As in the old app, the download site says which release is the latest
-// and serves it. GitHub holds the list of earlier versions and answers when the
+// The IDE's releases are tagged vX.Y.Z from v1.0.0 on. The old app's tags,
+// v0.x, are in the same list, so a tag below v1.0.0 is not the IDE's. The
+// download site says which release is the latest and serves it. GitHub holds the list of earlier versions and answers when the
 // site cannot. GitHub's "latest" is never asked for: the list is read whole and
 // ordered here.
 package update
@@ -25,35 +24,27 @@ import (
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
-// TagPrefix starts the tag of the IDE's releases before v1.0.0.
-const TagPrefix = "ide-"
-
-// firstPlainMajor is the first major version whose tags carry no prefix. The
-// earlier Flockdeck's releases are below it, and are not to be offered to an
-// IDE as an update.
-const firstPlainMajor = 1
+// firstMajor is the first major version of the IDE. The old app's releases are
+// below it, and are not to be offered as an update.
+const firstMajor = 1
 
 var plainMajor = regexp.MustCompile(`^v([0-9]+)\.`)
 
 const githubAPI = "https://api.github.com"
 
-// version returns the vX.Y.Z of an IDE tag, if it is one: ide-vX.Y.Z, or
-// vX.Y.Z with X at least 1.
+// version returns tag if it is an IDE release: vX.Y.Z with X at least 1.
 func version(tag string) (string, bool) {
-	v, prefixed := strings.CutPrefix(tag, TagPrefix)
-	if !strings.HasPrefix(v, "v") || !selfupdate.Parseable(v) {
+	if !strings.HasPrefix(tag, "v") || !selfupdate.Parseable(tag) {
 		return "", false
 	}
-	if !prefixed {
-		m := plainMajor.FindStringSubmatch(v)
-		if m == nil {
-			return "", false
-		}
-		if major, err := strconv.Atoi(m[1]); err != nil || major < firstPlainMajor {
-			return "", false
-		}
+	m := plainMajor.FindStringSubmatch(tag)
+	if m == nil {
+		return "", false
 	}
-	return v, true
+	if major, err := strconv.Atoi(m[1]); err != nil || major < firstMajor {
+		return "", false
+	}
+	return tag, true
 }
 
 // Newer reports whether tag is a later release than the running version. A
@@ -114,9 +105,7 @@ func releases(ctx context.Context, api string) ([]*selfupdate.Release, error) {
 	}
 	out := slices.DeleteFunc(all, func(r *selfupdate.Release) bool {
 		v, ok := version(r.Version)
-		// Not r.Pre: every release of the IDE is marked a pre-release, so that
-		// installed copies of the old app pass over it. A candidate says so in
-		// its tag.
+		// Not r.Pre: a candidate says so in its tag, as the site reads it.
 		return !ok || r.Draft || strings.Contains(v, "-")
 	})
 	newestFirst(out)

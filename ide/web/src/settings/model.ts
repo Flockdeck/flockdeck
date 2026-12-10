@@ -183,17 +183,6 @@ export function restartText(b: Busy): string {
 export const quitText = (open: number): string =>
   open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
-/** Shown while the account in use is the one the previous version of the app had. */
-export const importedNotice = "The account from the previous version was kept. Devices paired with it must pair again.";
-
-/** Said once, when the host has carried projects over from the previous version of the app. */
-export const importedProjectsText = (n: number): string =>
-  `${n === 1 ? "1 project was" : `${n} projects were`} brought over from the previous version. Nothing in the old app's folder was changed.`;
-
-/** Said on a machine that had the previous version of the app, until dismissed. */
-export const cutoverNotice =
-  "This version has no msg, inbox, task or baton commands. The previous version still has them; set FLOCKDECK_UPDATE=off there to keep it from updating.";
-
 /** A new tab, as far as Billing uses one. */
 export interface BillingTab {
   opener: unknown;
@@ -259,10 +248,5 @@ export function desktopState(d: Desktop): string {
   return d.lastSeen ? `Last seen ${new Date(d.lastSeen).toLocaleString()}` : "Not seen yet";
 }
 
-/** Whether e is the answer of a host too old to have the method, such as 1.0.3. */
-export const olderHost = (e: unknown) => (e as { code?: string }).code === "invalid" && (e as Error).message === "unknown method";
-
-/** Said in place of what a host that is too old cannot do. */
-export const olderHostText = (where: string) => `Update Flockdeck on ${where} to see and remove the desktops on this account, and to make join codes here.`;
 
 export const updateFailedText = (error: string) => `${sentence(error)} Nothing was changed.`;

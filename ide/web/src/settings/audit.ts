@@ -37,7 +37,6 @@ export function whatText(e: AuditEntry): string {
     "billing link": "Asked for a link to billing",
     "remove desktop": `Removed ${t} from the account`,
     "join code": "Made a join code for another computer",
-    "email pairing": `Set pairing by email to ${t === "link+code" ? "a link and a code" : t === "link" ? "a link" : "off"}`,
     update: `Updated Flockdeck to ${versionName(t)}`,
     restart: "Restarted Flockdeck",
     quit: "Quit Flockdeck",

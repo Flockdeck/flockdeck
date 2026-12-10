@@ -16,7 +16,7 @@ type theTunnel struct{ *tunnel.Remote }
 
 func (t theTunnel) Status() trust.RemoteStatus {
 	s := t.Remote.Status()
-	out := trust.RemoteStatus{Enabled: s.Enabled, Connected: s.Connected, Relay: s.Relay, ClientOrigin: s.ClientOrigin, Error: s.Error, Refused: s.Refused, Imported: s.Imported}
+	out := trust.RemoteStatus{Enabled: s.Enabled, Connected: s.Connected, Relay: s.Relay, ClientOrigin: s.ClientOrigin, Error: s.Error, Refused: s.Refused}
 	if s.Verify != nil {
 		out.Verify = &trust.Verify{URL: s.Verify.URL, MatchCode: s.Verify.MatchCode, Expires: s.Verify.Expires}
 	}
@@ -48,7 +48,7 @@ func tunnelRoutes(in []trust.Route) []tunnel.Route {
 func newRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, logger *log.Logger) (trust.Remote, func()) {
 	r := tunnel.NewRemote(tunnel.Config{
 		StateDir: dir, API: srv,
-		LegacyDir: oldAppDir(dir), Devices: store,
+		Devices:   store,
 		Pairing:   store.Pairing,
 		Pair:      func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
 		Routes:    func() []tunnel.Route { return tunnelRoutes(store.Routes()) },

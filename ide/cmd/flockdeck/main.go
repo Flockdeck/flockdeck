@@ -48,7 +48,6 @@ var version = "dev"
 const usage = `usage: flockdeck [<command>]
 
   (no command)                 open Flockdeck, starting the host if needed
-  -C <dir>                     the same, for old shortcuts; <dir> is ignored
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
   mcp                          give a Claude session the tools to start helpers
@@ -68,10 +67,9 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if launch, bad := launchArgs(args); bad != nil {
-		fmt.Fprintf(stderr, "flockdeck: %v\n%s", bad, usage)
-		return 2
-	} else if launch {
+	// With no command the program starts the host if needed and opens the
+	// window, or the browser.
+	if len(args) == 0 {
 		dropOwnConsole()
 		return realLauncher().launch(ctx, stderr)
 	}
@@ -107,9 +105,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0
-	}
-	if removed[args[0]] {
-		return notHere(args[0], stderr)
 	}
 	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
 	return 2
@@ -183,7 +178,6 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	projects.ImportOld(oldAppDir(dir))
 	prefs := settings.Register(host, projects)
 	local, err := openHistory(dir, prefs)
 	if err != nil {
@@ -373,9 +367,6 @@ func machineName() string {
 	}
 	return name
 }
-
-// oldAppDir is the previous app's directory, which sits beside this one.
-func oldAppDir(dir string) string { return filepath.Join(filepath.Dir(dir), "flockdeck") }
 
 // listenLoopback refuses any address that another machine could reach. The
 // host opens no network port; remote access dials out.

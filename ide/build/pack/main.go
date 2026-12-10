@@ -21,8 +21,8 @@ import (
 	"regexp"
 )
 
-// tag is a release's tag: v1.2.3, or ide-v1.2.3 for the line before v1.0.0.
-var tag = regexp.MustCompile(`^(ide-)?v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
+// tag is a release's tag, such as v1.2.3.
+var tag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
 
 type target struct {
 	version, os, arch, out string
