@@ -36,6 +36,10 @@ type Options struct {
 
 	IdleAfter time.Duration // 10 minutes
 	Tick      time.Duration // 5 seconds
+	// ScanEvery is how often the tick looks for changes on disk, which lists
+	// and stats every file of the language. A request still looks first if the
+	// last look is over 2 seconds old.
+	ScanEvery time.Duration // 30 seconds
 	MaxMemory uint64        // 2 GiB, of one server and its processes
 	Memory    func(pid int) uint64
 	// Program finds a language's server for the checkout at dir.
@@ -118,6 +122,9 @@ func New(opts Options) *Manager {
 	}
 	if opts.Tick == 0 {
 		opts.Tick = 5 * time.Second
+	}
+	if opts.ScanEvery == 0 {
+		opts.ScanEvery = 30 * time.Second
 	}
 	if opts.MaxMemory == 0 {
 		opts.MaxMemory = 2 << 30
@@ -450,7 +457,7 @@ func (m *Manager) sweep() {
 		look := !over && s.state == proto.LSPRunning && len(s.docs) > 0
 		m.mu.Unlock()
 		if look {
-			m.scan(context.Background(), s, 0)
+			m.scan(context.Background(), s, m.opts.ScanEvery)
 		}
 	}
 }

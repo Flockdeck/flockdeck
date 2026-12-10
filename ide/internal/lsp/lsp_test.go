@@ -228,7 +228,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 }
 
 func TestTellsTheServerWhatChangedOnDisk(t *testing.T) {
-	r := newRig(t, Options{Tick: 20 * time.Millisecond})
+	r := newRig(t, Options{Tick: 20 * time.Millisecond, ScanEvery: 20 * time.Millisecond})
 	r.sync("main.go", "x")
 	r.hover("main.go")
 	time.Sleep(200 * time.Millisecond) // the first look
@@ -326,3 +326,34 @@ func TestADocumentClosesWithItsLastConnection(t *testing.T) {
 	closeOther()
 	until(t, "the close", func() bool { return strings.Contains(r.hover("main.go"), "open=1") })
 }
+
+// scanned is when the server of main.go last looked at the disk.
+func (r *rig) scanned() time.Time {
+	r.m.mu.Lock()
+	var s *server
+	for _, x := range r.m.servers {
+		s = x
+	}
+	r.m.mu.Unlock()
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	return s.scanned
+}
+
+// The tick looks at the disk only every ScanEvery; a request still looks first.
+func TestTheTickLooksAtTheDiskOnlyNowAndThen(t *testing.T) {
+	r := newRig(t, Options{Tick: 10 * time.Millisecond, ScanEvery: time.Hour})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	first := r.scanned()
+	time.Sleep(200 * time.Millisecond)
+	if got := r.scanned(); !got.Equal(first) {
+		t.Fatal("the tick looked again within ScanEvery")
+	}
+	r.write("added.go", "y")
+	time.Sleep(2100 * time.Millisecond)
+	if got := r.hover("main.go"); !strings.Contains(got, "1 added.go") {
+		t.Fatal("a request did not look first:", got)
+	}
+}
+
