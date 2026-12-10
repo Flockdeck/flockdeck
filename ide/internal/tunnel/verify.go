@@ -41,6 +41,7 @@ type Verify struct {
 // that restarts starts over, and nothing about it is written to remote.json.
 type pending struct {
 	Verify
+	relay  string // the relay that registration is with
 	cancel context.CancelFunc
 }
 

@@ -10,7 +10,7 @@ import type { Settings, Terminal } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
-import { replayGate } from "./replay.ts";
+import { replayGate, watchStreamEnd } from "./replay.ts";
 import { watchTouch } from "./touch.ts";
 
 export interface Held {
@@ -129,30 +129,47 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     if (element.isConnected && element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
   };
 
-  app.transport.call("term.attach", { id }).then(
-    (r) => {
-      if (disposed) return;
-      const t: Terminal = r.terminal;
-      size = { cols: t.cols, rows: t.rows };
-      stream = app.transport.stream(r.stream);
-      readies.forEach((l) => l());
-      // The box may have been measured while there was no size to compare.
-      fitNow();
-      sendSize();
-      const gate = (replay = replayGate(r.replay));
-      stream.onData(
-        (chunk) =>
-          new Promise<void>((done) => {
-            const length = chunk.length;
-            term.write(chunk, () => {
-              gate.written(length);
-              done();
+  const attach = () =>
+    app.transport.call("term.attach", { id }).then(
+      (r) => {
+        if (disposed) return;
+        const t: Terminal = r.terminal;
+        size = { cols: t.cols, rows: t.rows };
+        const s = (stream = app.transport.stream(r.stream));
+        fail(undefined);
+        readies.forEach((l) => l());
+        // The box may have been measured while there was no size to compare.
+        fitNow();
+        sendSize();
+        const gate = (replay = replayGate(r.replay));
+        s.onData(
+          (chunk) =>
+            new Promise<void>((done) => {
+              const length = chunk.length;
+              term.write(chunk, () => {
+                gate.written(length);
+                done();
+              });
+            }),
+        );
+        watchStreamEnd(s, () => disposed || stream !== s, {
+          // The tab stays until it is closed, so it says why nothing answers.
+          ended: () => term.write("\r\n\x1b[2m[The process has ended]\x1b[0m\r\n"),
+          // Attaching again starts from the replay, so the screen is cleared
+          // once what was already given to xterm has been written.
+          reset: () => {
+            replay = replayGate(Infinity);
+            term.write("", () => {
+              if (disposed || stream !== s) return;
+              term.reset();
+              void attach();
             });
-          }),
-      );
-    },
-    (e: Error) => fail(e.message),
-  );
+          },
+        });
+      },
+      (e: Error) => fail(e.message),
+    );
+  void attach();
 
   return {
     id,
