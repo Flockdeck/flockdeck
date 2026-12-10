@@ -10,7 +10,7 @@ import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot, termSize } from "../sessions/model.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { nodeLine, tree, type Node } from "./model.ts";
-import { useTeam } from "./state.ts";
+import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
 import { plural } from "../app/text.ts";
@@ -48,8 +48,7 @@ function useNodes() {
   const app = useApp();
   const { sessions = [], projectId } = useAppState();
   const team = useTeam();
-  const roles =
-    useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles, () => []), [team], { skip: app.watchOnly }).value ?? [];
+  const roles = useRoles([team], app.watchOnly);
   const nodes = projectId ? tree(sessions, team?.helpers ?? [], projectId) : [];
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
   return { team, roles, nodes, roleName, projectId, sessions };

@@ -1,6 +1,7 @@
 // Starting a session, or resuming one, on the phone.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { AgentRole, EarlierConversation } from "../../../../proto/ts/proto.ts";
+import type { EarlierConversation } from "../../../../proto/ts/proto.ts";
+import { useRoles } from "../../team/state.ts";
 import { useAction } from "../../app/action.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
@@ -54,7 +55,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [role, setRole] = useState("");
-  const [roles, setRoles] = useState<AgentRole[]>([]);
+  const roles = useRoles();
   const [worktree, setWorktree] = useState(true);
   const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
@@ -69,13 +70,6 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       () => setBranches([]),
     );
   }, [projectId, git]);
-
-  useEffect(() => {
-    app.transport.call("team.roles.list", {}).then(
-      (r) => setRoles(r.roles),
-      () => setRoles([]),
-    );
-  }, []);
 
   const newBranch = git && worktree;
   const branch = typed ?? suggestBranch(prompt);
