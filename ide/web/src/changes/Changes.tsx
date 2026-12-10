@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult, HunkAction } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
+import { useOpen } from "../app/open.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
@@ -273,6 +274,7 @@ const hunkLabel: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstag
 
 export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const app = useApp();
+  const open = useOpen();
   const { status, projectId, conn } = useAppState();
   const [diff, setDiff] = useState<DiffResult | { error: string }>();
   const [picked, setPicked] = useState<DiffSide>();
@@ -336,11 +338,11 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
               </Button>
             ))}
           {tab.commit && (
-            <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: tab.checkout, commit: tab.commit! })}>
+            <Button small variant="link" onClick={() => open({ kind: "commit", checkout: tab.checkout, commit: tab.commit! })}>
               Show commit
             </Button>
           )}
-          <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
+          <Button small variant="link" onClick={() => open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
             Open file
           </Button>
         </div>

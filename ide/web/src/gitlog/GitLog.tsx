@@ -6,6 +6,7 @@ import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bit
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
+import { useOpen } from "../app/open.ts";
 import { byline, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
@@ -15,6 +16,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const { projectId } = useAppState();
   const more = useAction();
   const menu = useMenu();
+  const open = useOpen();
   const ask = (cursor?: string) =>
     app.transport.call("vcs.log", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, path: tab.path, cursor });
   const log = useLoad(() => ask(), [tab.checkout, tab.ref, tab.path], {
@@ -30,10 +32,10 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       const r = await ask(page.next);
       log.set({ ...r, commits: [...page.commits, ...r.commits] });
     });
-  const open = (c: CommitInfo) => app.open({ kind: "commit", checkout: tab.checkout, commit: c.id });
+  const show = (c: CommitInfo) => open({ kind: "commit", checkout: tab.checkout, commit: c.id });
   const items = (c: CommitInfo): MenuItem[] => [
-    { label: "Show commit", run: () => open(c) },
-    ...(tab.path ? [{ label: "Show diff of this file", run: () => app.open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) }] : []),
+    { label: "Show commit", run: () => show(c) },
+    ...(tab.path ? [{ label: "Show diff of this file", run: () => open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) }] : []),
     copyItem("Copy commit id", c.id, (t) => app.say(t)),
   ];
   return (
@@ -45,7 +47,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
         {page.commits.map((c) => (
           <div role="listitem" class="change" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
             <div class="grow change-names">
-              <button type="button" class="change-path" title={c.subject} onClick={() => open(c)}>
+              <button type="button" class="change-path" title={c.subject} onClick={() => show(c)}>
                 {c.subject}
               </button>
               <span class="list-line">
@@ -70,6 +72,7 @@ const statusWord: Record<string, string> = { A: "added", M: "changed", D: "delet
 
 export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const app = useApp();
+  const open = useOpen();
   const { projectId } = useAppState();
   const shown = useLoad(() => app.transport.call("vcs.show", { projectId: projectId!, checkout: tab.checkout, commit: tab.commit }), [tab.checkout, tab.commit]);
 
@@ -100,7 +103,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
                 class="change-path"
                 title={f.path}
                 aria-label={`Show diff of ${f.path}`}
-                onClick={() => app.open({ kind: "diff", path: f.path, checkout: tab.checkout, commit: detail.id })}
+                onClick={() => open({ kind: "diff", path: f.path, checkout: tab.checkout, commit: detail.id })}
               >
                 {f.path}
               </button>
