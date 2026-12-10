@@ -9,12 +9,11 @@ type HelloParams struct {
 
 // HelloResult tells the client what it is connected to.
 type HelloResult struct {
-	Major    int      `json:"major"`
-	Minor    int      `json:"minor"`
-	Version  string   `json:"version"`
-	Role     Role     `json:"role"`
-	Machine  string   `json:"machine"`
-	Features []string `json:"features"`
+	Major   int    `json:"major"`
+	Minor   int    `json:"minor"`
+	Version string `json:"version"`
+	Role    Role   `json:"role"`
+	Machine string `json:"machine"`
 }
 
 // IDParams names one project, session or terminal.

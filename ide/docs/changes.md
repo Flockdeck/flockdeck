@@ -21,6 +21,7 @@ Removed, now that Flockdeck no longer keeps older versions working:
   "unknown command" like any other, not a note that 1.0 removed them.
 - The desktop window and `flockdeck` no longer open a 1.0.3 host by its page
   header. A host has to prove it holds the token.
+- `hello` no longer answers with a `features` list, which nothing set or read.
 
 Local history:
 

@@ -44,7 +44,6 @@ export class FakeHost {
   log: string[] = [];
   role: Role = "owner";
   machine = "build-01";
-  features: string[] = [];
   /** Refuse every connection, as a stopped host does. */
   down = false;
   refuseToken = false;
@@ -328,7 +327,7 @@ export class FakeHost {
     switch (method) {
       case "hello":
         link.greeted = true;
-        return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine, features: this.features };
+        return { major: Major, minor: Minor, version: "fake", role: this.role, machine: this.machine };
       case "projects.list":
         return { projects: this.projects };
       case "projects.open": {

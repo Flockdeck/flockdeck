@@ -327,7 +327,6 @@ export interface HelloResult {
   version: string;
   role: Role;
   machine: string;
-  features: string[];
 }
 
 export interface Helper {
