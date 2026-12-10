@@ -239,6 +239,10 @@ export interface EarlierList {
   conversations: EarlierConversation[];
 }
 
+export interface EditorSettings {
+  foldGutter: boolean;
+}
+
 export interface EmailPairingParams {
   mode: string;
 }
@@ -842,6 +846,7 @@ export interface Settings {
   accent: string;
   shortcuts: Record<string, string>;
   terminal: TerminalSettings;
+  editor: EditorSettings;
   updateCheck: boolean;
 }
 
@@ -849,6 +854,7 @@ export interface SettingsPatch {
   accent?: string;
   shortcuts?: Record<string, string>;
   terminal?: TerminalSettings;
+  editor?: EditorSettings;
   updateCheck?: boolean;
 }
 

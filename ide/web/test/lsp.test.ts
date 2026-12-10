@@ -7,7 +7,8 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
 import { applyEdits, errorCounts, Lsp } from "../src/editor/lsp/model.ts";
-import { offsetIn, plain, posAt, symbolAt } from "../src/editor/lsp/extension.ts";
+import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
+import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
 
 const at = (line: number, character: number) => ({ line, character });

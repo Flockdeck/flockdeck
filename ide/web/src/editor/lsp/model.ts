@@ -1,6 +1,6 @@
 // What the language servers know, as the window holds it. The editor's buffers
 // are sent to the host as they change; errors come back as events.
-import { MaxLSPText, type LSPAction, type LSPDiagnostic, type LSPFileDiagnostics, type LSPLocation, type LSPPosition, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
+import { MaxLSPText, type LSPAction, type LSPDiagnostic, type LSPFileDiagnostics, type LSPFold, type LSPLocation, type LSPPosition, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../../app/store.ts";
 import { fileKey, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
@@ -206,6 +206,12 @@ export class Lsp {
 
   async completion(ref: FileRef, p: LSPPosition) {
     return this.#transport.call("lsp.completion", await this.#at(ref, p));
+  }
+
+  /** The lines the file's server says can be folded. */
+  async folds(ref: FileRef): Promise<LSPFold[]> {
+    await this.flush(fileKey(ref));
+    return (await this.#transport.call("lsp.folds", ref)).folds;
   }
 
   /** The edits that rename what is at a place, for apply. */

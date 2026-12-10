@@ -3,7 +3,8 @@ import type { EditorView } from "@codemirror/view";
 import { copyOrSay, pasteOrSay, type MenuItem } from "../app/bits.tsx";
 import { isMac } from "../app/ctx.ts";
 import { comboLabel } from "../settings/model.ts";
-import { posAt, wordAt, type Intelligence } from "./lsp/extension.ts";
+import { wordAt, type Intelligence } from "./lsp/extension.ts";
+import { posAt } from "./lsp/places.ts";
 
 /** Text from outside, with its lines ended as the file ends them. */
 const asFile = (view: EditorView, text: string) => text.replace(/\r\n?|\n/g, view.state.lineBreak);

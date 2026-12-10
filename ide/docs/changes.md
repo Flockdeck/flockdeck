@@ -178,6 +178,11 @@ Files and editor:
   each next occurrence, Shift+Alt+J takes the newest one out again, and
   Ctrl+Alt+Shift+J selects every occurrence. Alt+J is the editor's while it has
   the focus; elsewhere it still goes to the next session that needs you.
+- The editor folds code. Click a marker beside the line numbers, or press
+  Ctrl+- to fold the block the caret is in and Ctrl+= to unfold it; with Shift
+  they fold and unfold every block. Where the language server names the
+  foldable lines, its folds are used, and the syntax folds the rest. Settings
+  has a switch for the fold markers.
 
 Git, worktrees and checks:
 

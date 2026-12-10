@@ -124,6 +124,14 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async folds() {
+      // Like hover: without a server the syntax folds, and nothing is said.
+      try {
+        return await app.lsp.folds(ref);
+      } catch {
+        return undefined;
+      }
+    },
     async complete(at) {
       // Like hover: a server that cannot answer offers nothing, and says nothing.
       try {

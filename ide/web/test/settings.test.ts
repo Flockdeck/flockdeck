@@ -18,6 +18,8 @@ test("combos are read by key code, with Cmd as Mod on a Mac", () => {
   assert.equal(comboOf(key("Escape", { altKey: true }), false), undefined);
   assert.equal(comboLabel("Mod+KeyP", false), "Ctrl P");
   assert.equal(comboLabel("Alt+Digit1", false), "Alt+1");
+  assert.equal(comboLabel("Mod+Minus", false), "Ctrl+-");
+  assert.equal(comboLabel("Mod+Shift+Equal", true), "Cmd+Shift+=");
 });
 
 test("browser and terminal keys are refused", () => {

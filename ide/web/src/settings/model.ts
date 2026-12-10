@@ -9,6 +9,7 @@ export const defaults: Settings = {
   shortcuts: {},
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
+  editor: { foldGutter: true },
 };
 
 export const accents = [
@@ -80,13 +81,17 @@ export function comboLabel(combo: string, mac: boolean): string {
  * editor's, also where the app gives one of them to an action (Alt+J, Next
  * session that needs you).
  */
-export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences";
+export type EditorKey = "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll";
 
 /** also: other combos that do the same, not shown. */
 export const editorKeyList: { id: EditorKey; label: string; keys: string; also?: string[] }[] = [
   { id: "nextOccurrence", label: "Add the next occurrence to the selection", keys: "Alt+KeyJ" },
   { id: "dropOccurrence", label: "Take the last occurrence out of the selection", keys: "Alt+Shift+KeyJ" },
   { id: "allOccurrences", label: "Select every occurrence", keys: "Mod+Alt+Shift+KeyJ" },
+  { id: "fold", label: "Fold the block at the caret", keys: "Mod+Minus", also: ["Mod+NumpadSubtract"] },
+  { id: "unfold", label: "Unfold the block at the caret", keys: "Mod+Equal", also: ["Mod+NumpadAdd"] },
+  { id: "foldAll", label: "Fold every block", keys: "Mod+Shift+Minus", also: ["Mod+Shift+NumpadSubtract"] },
+  { id: "unfoldAll", label: "Unfold every block", keys: "Mod+Shift+Equal", also: ["Mod+Shift+NumpadAdd"] },
 ];
 
 const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDHJ]|Digit\d)$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;

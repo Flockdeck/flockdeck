@@ -1,20 +1,25 @@
-// More than one caret in the code editor, and the keys that make them.
+// The code editor's own keys: carets, occurrences and folding.
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
+import { codeFolding, foldable, foldedRanges } from "@codemirror/language";
+import { javascript } from "@codemirror/lang-javascript";
+import { serverFolding } from "../src/editor/lsp/folds.ts";
+import type { LSPFold } from "../../proto/ts/proto.ts";
 import { EditorView } from "@codemirror/view";
-import { addsCaret, allOccurrences, carets, dropOccurrence, nextOccurrence, selectsColumn } from "../src/editor/carets.ts";
+import { addsCaret, carets, selectsColumn } from "../src/editor/carets.ts";
+import { editorCommands } from "../src/editor/CodeEditor.tsx";
 import { editorKeys } from "../src/editor/keys.ts";
-import { window } from "./dom.ts";
+import { settled, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
-function editor(t: { after(f: () => void): void }, doc: string, head = 0) {
+function editor(t: { after(f: () => void): void }, doc: string, head = 0, more: Extension = []) {
   const state = EditorState.create({
     doc,
     selection: { anchor: head },
-    extensions: [carets, editorKeys({ nextOccurrence, dropOccurrence, allOccurrences }, false)],
+    extensions: [carets, codeFolding(), editorKeys(editorCommands, false), more],
   });
   const view = new EditorView({ state, parent: document.body });
   t.after(() => view.destroy());
@@ -63,4 +68,43 @@ test("Alt+click adds a caret and Ctrl+click does not; Alt+Shift+drag and a middl
   assert.equal(selectsColumn(mouse({ altKey: true, shiftKey: true })), true);
   assert.equal(selectsColumn(mouse({ button: 1 })), true);
   assert.equal(selectsColumn(mouse({ altKey: true })), false, "an Alt drag selects a column instead of adding carets");
+});
+
+const folded = (view: EditorView) => {
+  const out: [number, number][] = [];
+  foldedRanges(view.state).between(0, view.state.doc.length, (from, to) => void out.push([from, to]));
+  return out;
+};
+
+test("Ctrl+- folds the block at the caret and Ctrl+= unfolds it; with Shift they fold and unfold every block", (t) => {
+  const doc = "function a() {\n  one;\n}\nfunction b() {\n  two;\n}";
+  const view = editor(t, doc, 20, javascript());
+  assert.ok(press(view, "Minus", { ctrlKey: true }).defaultPrevented, "the browser zoomed out");
+  assert.deepEqual(folded(view), [[14, 22]]);
+  press(view, "Equal", { ctrlKey: true });
+  assert.deepEqual(folded(view), []);
+  press(view, "Minus", { ctrlKey: true, shiftKey: true });
+  assert.deepEqual(folded(view), [[14, 22], [38, 46]]);
+  press(view, "NumpadAdd", { ctrlKey: true, shiftKey: true });
+  assert.deepEqual(folded(view), []);
+});
+
+test("the server's folds come first, follow typing, and one answered for an older text is dropped", async (t) => {
+  const answers: ((folds: LSPFold[]) => void)[] = [];
+  const ask = () => new Promise<LSPFold[]>((r) => answers.push(r));
+  // Four lines; the syntax would fold nothing in plain text.
+  const view = editor(t, "a\nb\nc\nd", 0, serverFolding(ask, 0));
+  await settled();
+  answers.shift()!([{ startLine: 0, endLine: 2 }]);
+  await settled();
+  const line = (n: number) => view.state.doc.line(n);
+  assert.deepEqual(foldable(view.state, line(1).from, line(1).to), { from: 1, to: 5 });
+
+  view.dispatch({ changes: { from: 0, insert: "x" } });
+  assert.deepEqual(foldable(view.state, line(1).from, line(1).to), { from: 2, to: 6 }, "the fold did not move with the text");
+  await settled();
+  view.dispatch({ changes: { from: 0, insert: "y" } });
+  answers.shift()!([]); // asked before the "y"
+  await settled();
+  assert.ok(foldable(view.state, line(1).from, line(1).to), "an answer about an older text was used");
 });
