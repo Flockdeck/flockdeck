@@ -21,7 +21,7 @@ func snapshotCommands(t *testing.T, repo, dir string, dirty bool) ([]string, err
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	ctx := context.Background()
-	base := BaseOf(ctx, repo)
+	base := headOf(ctx, repo)
 	var mu sync.Mutex
 	var cmds []string
 	withHook(t, func(ctx context.Context, args []string) error {

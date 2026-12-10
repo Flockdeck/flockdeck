@@ -1,9 +1,0 @@
-// Stand-in for the desktop window: records that it was started, opens nothing.
-package main
-
-import "os"
-
-func main() {
-	self, _ := os.Executable()
-	_ = os.WriteFile(self+".was-run", []byte("run\n"), 0o600)
-}

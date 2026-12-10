@@ -18,8 +18,14 @@ import (
 // in it, by the name of its file.
 func generate(t *testing.T) (dir string, pages map[string]string) {
 	t.Helper()
+	return generateFor(t, testRelease())
+}
+
+// generateFor is generate for the release rel.
+func generateFor(t *testing.T, rel release) (dir string, pages map[string]string) {
+	t.Helper()
 	dir = t.TempDir()
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, rel); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	entries, err := os.ReadDir(dir)
@@ -728,7 +734,7 @@ func TestTextFilesUseLF(t *testing.T) {
 // lines a visitor pastes into a terminal, or into any page's links.
 func TestTrailingSlashIsNotDoubled(t *testing.T) {
 	dir := t.TempDir()
-	if err := run(dir, defaultRepo+"/", defaultModule+"/", defaultURL+"/", testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo+"/", defaultModule+"/", defaultURL+"/", testRelease()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	for _, name := range []string{"index.html", "privacy.html", "terms.html", "licences.html"} {
@@ -895,7 +901,7 @@ func TestARegenerationLeavesNothingStale(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	for _, name := range stale {
@@ -950,7 +956,7 @@ func TestARegenerationKeepsWhatThePagesBeforeItLinked(t *testing.T) {
 		_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name)))
 		return err == nil
 	}
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	for _, name := range previous {
@@ -964,7 +970,7 @@ func TestARegenerationKeepsWhatThePagesBeforeItLinked(t *testing.T) {
 		}
 	}
 
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
 	for _, name := range previous {
@@ -1022,7 +1028,7 @@ func TestARegenerationKeepsWhatTheCommittedPagesLink(t *testing.T) {
 	git("commit", "-q", "-m", "the generation being served")
 
 	for i := 1; i <= 2; i++ {
-		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 		for _, name := range served {
@@ -1036,7 +1042,7 @@ func TestARegenerationKeepsWhatTheCommittedPagesLink(t *testing.T) {
 	// old one, and the next regeneration takes it out.
 	git("add", "-A")
 	git("commit", "-q", "-m", "the next generation")
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 		t.Fatalf("run after the commit: %v", err)
 	}
 	for _, name := range served {
@@ -1059,7 +1065,7 @@ func TestTheSocialCardKeepsItsOldAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
-		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), testIDE(t)); err != nil {
+		if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease()); err != nil {
 			t.Fatalf("run: %v", err)
 		}
 	}

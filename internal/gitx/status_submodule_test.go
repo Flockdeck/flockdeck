@@ -29,18 +29,11 @@ func TestStatusLeavesWorkInsideASubmoduleOut(t *testing.T) {
 
 	write(t, mod, "README.md", "hello\nchanged inside the submodule\n")
 	if st := StatusOf(outer); st.Dirty != 0 || st.Untracked != 0 {
-		t.Fatalf("the review panel's status is %+v, want the work inside the submodule left out", st)
-	}
-	st, err := StatusWithin(outer, commandTimeout)
-	if err != nil {
-		t.Fatalf("status: %v", err)
-	}
-	if st.Dirty != 0 || st.Untracked != 0 {
-		t.Errorf("the pane header's status is %+v, want the work inside the submodule left out", st)
+		t.Fatalf("status is %+v, want the work inside the submodule left out", st)
 	}
 
 	gitRun(t, mod, "commit", "-am", "work inside the submodule")
-	if st, err := StatusWithin(outer, commandTimeout); err != nil || st.Dirty != 1 {
-		t.Errorf("the pane header's status is %+v (%v) once the submodule moved on, want it counted", st, err)
+	if st := StatusOf(outer); st.Dirty != 1 {
+		t.Errorf("status is %+v once the submodule moved on, want it counted", st)
 	}
 }

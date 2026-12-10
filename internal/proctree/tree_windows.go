@@ -449,9 +449,7 @@ func openLimited(pid uint32) (syscall.Handle, bool) {
 // is not included; the caller ends that one its own way.
 //
 // It is where End falls back to when the pane's process could not be put
-// in a job to track its children by, and it is how KillTree ends a past run's
-// own orphaned pane, once nothing links it to anything any more. Either way
-// the process table is all there is left to walk, the way Usage already
+// in a job to track its children by. The process table is all there is left to walk, the way Usage already
 // walks it for CPU and memory.
 //
 // A process claiming root, or one already found under it, as its parent but
@@ -506,44 +504,6 @@ func killDescendants(root uint32) []syscall.Handle {
 	return ending
 }
 
-// KillTree ends pid and every process the machine's process table shows
-// descended from it -- the same thing End does for a pane's own tree when
-// it is still in a job, except pid belongs to no job this run can query:
-// whatever job it may once have held its children in died with the run that
-// made it, or was never made at all.
-//
-// It is exported for a startup sweep to call directly, once it has already
-// confirmed the pid still names the same process it was recorded under (see
-// store.ProcessAlive and store.ProcessStartedAt): nothing here repeats that
-// check, since ending the wrong process is not something to guess twice about.
-// See killDescendants, and internal/workspace's reaper.
-func KillTree(pid int) {
-	root := uint32(pid)
-	deadline := time.Now().Add(killGrace)
-
-	var ending []syscall.Handle
-	if h, ok := openLimited(root); ok {
-		_ = syscall.TerminateProcess(h, 1)
-		ending = append(ending, h)
-	}
-	ending = append(ending, killDescendants(root)...)
-
-	for _, h := range ending {
-		if left := time.Until(deadline); left > 0 {
-			_, _ = syscall.WaitForSingleObject(h, uint32(left/time.Millisecond))
-		}
-		_ = syscall.CloseHandle(h)
-	}
-}
-
 // prepare does nothing here: the job is made after the process has started,
 // by containTree.
 func prepare(*exec.Cmd) {}
-
-// Windowed reports whether the program at path draws windows of its own, in
-// its PE header's terms, rather than running in a console. ok is false when
-// the header cannot be read.
-func Windowed(path string) (windowed, ok bool) {
-	sub, ok := peSubsystem(path)
-	return ok && sub == imageSubsystemWindowsGUI, ok
-}

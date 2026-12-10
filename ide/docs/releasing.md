@@ -16,10 +16,10 @@ refuses the tag without it.
 generated with, checked against that release's checksums written into them,
 and then move to the latest with `flockdeck update`. The workflow does not
 regenerate the site. After a plain release, generate it with
-`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt` (and
-`-ide-release`, `-ide-checksums` for the downloads section), using the
-release's `checksums.txt` with its `checksums.txt.sig` beside it, and deploy
-the site's image. Until then a fresh install gets the earlier release and
+`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt`,
+using the release's `checksums.txt` with its `checksums.txt.sig` beside it,
+and deploy the site's image. The same release fills in the install scripts
+and the download section. Until then a fresh install gets the earlier release and
 updates itself, and the download section lists the earlier files.
 
 ## Candidates and withdrawing

@@ -41,9 +41,6 @@ const (
 	// starting and exiting underneath it can -- costs a bounded amount rather
 	// than everything on the machine.
 	MaxProcs = 512
-
-	// killGrace is how long KillTree waits for what it ended to be gone.
-	killGrace = 3 * time.Second
 )
 
 // Tree is what a started process's descendants are tracked by. A nil or zero

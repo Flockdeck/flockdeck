@@ -51,7 +51,7 @@ func (s Status) HasChanges() bool { return s.Dirty > 0 || s.Untracked > 0 }
 // counts alongside the file entries, which avoids the several invocations the
 // same information would otherwise take.
 func StatusOf(dir string) Status {
-	st, err := statusWithin(dir, commandTimeout)
+	st, err := status(dir, commandTimeout)
 	var unsafe *UnsafeReadConfigError
 	var unread *ConfigUnreadableError
 	if errors.As(err, &unsafe) || errors.As(err, &unread) {
@@ -60,30 +60,16 @@ func StatusOf(dir string) Status {
 	return st
 }
 
-// StatusWithin is StatusOf for a caller that gives git less time and needs to
-// know when it ran out: the pane headers, which are refreshed every few
-// seconds and would rather say a checkout did not answer than wait on it. The
-// whole of the read, the extra call for a detached checkout included, has
-// timeout to finish in. When it does not, git is stopped, the Status is empty,
-// and errors.Is(err, context.DeadlineExceeded) holds.
-//
-// It does not look inside submodules (see statusWithin).
-func StatusWithin(dir string, timeout time.Duration) (Status, error) {
-	return statusWithin(dir, timeout)
-}
-
-// statusWithin is StatusWithin with extra options for git status.
-func statusWithin(dir string, timeout time.Duration, opts ...string) (Status, error) {
+// status reads dir's state, giving up after timeout.
+func status(dir string, timeout time.Duration) (Status, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	var st Status
 	if err := UnsafeReadConfig(ctx, dir); err != nil {
 		return st, err
 	}
-	// --untracked-files=all matters for the number, not the listing: "normal"
-	// collapses a new directory into one entry, so a pane header claiming one
-	// untracked file sat above a review panel -- which asks for "all" --
-	// listing the thirty inside it.
+	// --untracked-files=all counts every file in a new directory, where "normal"
+	// collapses the directory into one entry.
 	// Not inside submodules: finding work left uncommitted in one means a git
 	// status of its own inside every submodule, every refresh, which reads that
 	// submodule's own configuration (.git/modules/<name>/config, written by whoever
@@ -91,7 +77,7 @@ func statusWithin(dir string, timeout time.Duration, opts ...string) (Status, er
 	// repository's configuration does not see it. That work cannot be committed from
 	// here anyway. A submodule moved to another commit is this repository's change,
 	// and is still counted.
-	args := append([]string{"status", "--porcelain=v2", "--branch", "--untracked-files=all", "--ignore-submodules=dirty"}, opts...)
+	args := []string{"status", "--porcelain=v2", "--branch", "--untracked-files=all", "--ignore-submodules=dirty"}
 	var out string
 	err := retryIndex(func() (e error) {
 		var buf bytes.Buffer
