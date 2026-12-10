@@ -91,3 +91,26 @@ The live relay needs a verified email address to create an account, so the first
 
 For another relay, build the client with its address and see
 [headless.md](headless.md#your-own-relay).
+
+## Not tested yet
+
+These have not been run as a user would run them. Check them before saying
+they work.
+
+- Pairing a real device, including a phone, through the live relay and
+  `app.flockdeck.ai`. The parts are tested separately.
+- Registering a first machine against `remote.flockdeck.ai`. The flow has run
+  against a relay on one computer with a fake mailer.
+- The macOS and Linux builds, the Windows installer, the desktop window and
+  updates. Windows binaries and the installer carry no Authenticode signature,
+  so SmartScreen warns.
+- `install.sh` and the systemd unit on a real Linux machine. The script passes
+  shellcheck and has run with `--no-service` and without systemd in a Debian
+  container.
+- Signing in to Claude on a machine with no browser.
+- Building and running the container image and the Helm chart.
+- Whether two machines or operating systems build the same browser client. Two
+  builds on one Windows machine matched.
+- Language servers on Linux and macOS, on large projects and through a relay.
+  gopls, and typescript-language-server 6.1.0 with TypeScript 5.9.3, were tried
+  on small projects on Windows with Node 24.
