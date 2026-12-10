@@ -66,13 +66,11 @@ shows matches the one on your computer.
 ## How the browser client is delivered
 
 The browser client you open on a paired device is served from
-app.flockdeck.ai, static hosting that is separate from the relay, with its own
-credentials. The relay does not serve the client. Its content security policy
+app.flockdeck.ai, by a server of its own. The relay does not serve the client. Its content security policy
 lets the page run scripts only from its own origin and connect only to that
 origin and the relay, and it loads nothing from anyone else. Every release
 publishes the client's build hashes on
-[GitHub](https://github.com/Flockdeck/flockdeck/releases), and a build from
-source can be checked against them.
+[GitHub](https://github.com/Flockdeck/flockdeck/releases).
 
 Devices paired with the desktop app v0.9 work differently, and the [privacy
 policy](privacy.html#what-passes-through) describes them. If your

@@ -394,8 +394,9 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      needs no admin rights. To pick a release or a directory, set
      <code>FLOCKDECK_VERSION</code> or <code>FLOCKDECK_INSTALL_DIR</code>
      first; each script lists its settings at the top. A release picked this
-     way is checked against its <code>checksums.txt</code> and is not updated
-     afterwards. View the scripts: <a href="install.sh">install.sh</a> ·
+     way is checked against its <code>checksums.txt</code>, and the script
+     does not move it on; to keep Flockdeck on it, set
+     <code>FLOCKDECK_UPDATE=off</code> where it runs. View the scripts: <a href="install.sh">install.sh</a> ·
      <a href="install.ps1">install.ps1</a></p>
   <p>Or build from source, with Go and Node 24:</p>
   <pre><code>make build      <span class="c"># the host, with the page built into it</span>
@@ -504,7 +505,8 @@ make app        <span class="c"># the desktop window</span></code></pre>
       <p>The app is, for good: it's free, with its source available
          for noncommercial use, on your own computer or self-hosted on a
          server you run. Reaching it from your phone through Flockdeck's
-         shared relay is free for a 30-day trial, then £5 a month. You need your own Claude plan or API key.</p>
+         shared relay is free for a 30-day trial, then £5 a month. You need
+         your own Claude plan or API key.</p>
       <p>If you'd like to say thank you, you can
          <a href="#sponsor">sponsor Flockdeck</a>. It buys nothing: the app is
          the same for everyone.</p>

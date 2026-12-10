@@ -54,7 +54,7 @@ The host listens on no network port for this. Remote is off until `flockdeck rem
 
 Whoever serves the web client can change it, and a changed client can do anything the real one can. The client is served from static hosting separate from the relay, with separate credentials (8.7), so control of the relay does not change the code. Control of the web host does, including by its operator.
 
-The safety code does not cover changed client code. It can read the secret from the link's fragment, pair keys the attacker holds, and show the safety code of those keys, which matches what the host shows.
+The safety code does not cover changed client code. Such code can read the secret from the link's fragment, pair keys the attacker holds, and show the safety code of those keys, which matches what the host shows.
 
 Required: no third-party script, the content security policy in 8.7, no service worker other than the notify-only one of 8.7, no long caching, and published reproducible build hashes.
 
@@ -483,7 +483,7 @@ Then:
 
 The removal and disconnection do not depend on the relay. With the relay unreachable the revoke still takes effect, and the routes are removed on the next connect. If the list cannot be written, the devices stay refused and disconnected in the running host, and the command fails with an error that says the revoked devices would be admitted again after a restart.
 
-Revoking does not end sessions or processes the device started, and does not undo what it did. A revoked Owner may have left other ways in (an SSH key, a scheduled job, a changed program), which this list cannot show; the command says so.
+Revoking does not end sessions or processes the device started, and does not undo what it did; the command says so. A revoked Owner may also have left other ways in, such as an SSH key, a scheduled job or a changed program, which the device list does not show.
 
 A role change writes the list and closes that device's connections, so the next connection carries the new role. Demoting an Owner also cancels any open pairing link it made and removes any pending device from such a link, closing its connection.
 
