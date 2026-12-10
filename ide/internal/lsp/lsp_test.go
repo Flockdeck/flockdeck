@@ -398,3 +398,43 @@ func TestALetGoServerIsNotStarted(t *testing.T) {
 		t.Fatalf("started: %s, %d starts", state, r.starts.Load())
 	}
 }
+
+// A list of problems made for an older text was drawn on the newer one.
+func TestProblemsForAnOlderTextAreDropped(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a")
+	r.sync("main.go", "b")
+	r.sync("main.go", "c") // version 3
+	r.hover("main.go")     // running
+	r.m.mu.Lock()
+	var s *server
+	for _, x := range r.m.servers {
+		s = x
+	}
+	gen := s.gen
+	r.m.mu.Unlock()
+	publish := func(version, message string) {
+		params := fmt.Sprintf(`{"uri":%q,%s"diagnostics":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"message":%q}]}`,
+			s.uri("main.go"), version, message)
+		r.m.onNotify(s, gen, "textDocument/publishDiagnostics", json.RawMessage(params))
+	}
+	shown := func() string {
+		st, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		if len(st.Files) == 0 {
+			return ""
+		}
+		return st.Files[0].Diagnostics[0].Message
+	}
+	publish(`"version":2,`, "old")
+	if got := shown(); got != "" {
+		t.Fatalf("an older list was kept: %q", got)
+	}
+	publish(`"version":3,`, "now")
+	if got := shown(); got != "now" {
+		t.Fatalf("the list for the text sent: %q", got)
+	}
+	publish("", "unversioned")
+	if got := shown(); got != "unversioned" {
+		t.Fatalf("a list without a version: %q", got)
+	}
+}
