@@ -33,6 +33,9 @@ func TestCommitWriter(t *testing.T) {
 		{"no command", nil, at(3), at(3), proto.HistoryAuthor{}},
 		{"two sessions' commands", []shellRun{run("a", figs, 0, 10), run("b", plums, 2, 8)}, at(5), at(5), proto.HistoryAuthor{}},
 		{"made in one session's command, moved in another's", []shellRun{run("a", figs, 0, 4), run("b", plums, 8, 20)}, at(2), at(12), proto.HistoryAuthor{}},
+		// New sessions are all called Claude until renamed: the name alone
+		// would credit one session with another's commit.
+		{"made and moved by two sessions of the same name", []shellRun{run("a", figs, 0, 4), run("b", figs, 8, 20)}, at(2), at(12), proto.HistoryAuthor{}},
 	} {
 		if got := commitWriter(c.runs, RefMove{Commit: "c", Committed: c.committed, Moved: c.moved}); got != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)

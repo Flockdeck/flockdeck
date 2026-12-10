@@ -40,20 +40,29 @@ func (r shellRun) until() time.Time {
 // ended, or nobody when no session's was, or when more than one session's
 // was, since either could have made it.
 func shellWriter(runs []shellRun, at time.Time) proto.HistoryAuthor {
+	if r, ok := shellRunAt(runs, at); ok {
+		return r.by
+	}
+	return proto.HistoryAuthor{}
+}
+
+// shellRunAt is the command whose session wrote a change made at at, by
+// shellWriter's rule, and false when there is no one session.
+func shellRunAt(runs []shellRun, at time.Time) (shellRun, bool) {
 	var writer *shellRun
 	for i, r := range runs {
 		if at.Before(r.start) || at.After(r.until()) {
 			continue
 		}
 		if writer != nil && writer.session != r.session {
-			return proto.HistoryAuthor{}
+			return shellRun{}, false
 		}
 		writer = &runs[i]
 	}
 	if writer == nil {
-		return proto.HistoryAuthor{}
+		return shellRun{}, false
 	}
-	return writer.by
+	return *writer, true
 }
 
 // ShellStarted marks a session's shell command running in dir. id tells it
