@@ -1,5 +1,5 @@
 // A unified diff as two columns.
-import type { Change } from "../../../proto/ts/proto.ts";
+import type { Change, HunkAction } from "../../../proto/ts/proto.ts";
 
 export interface Cell {
   line: number;
@@ -71,12 +71,33 @@ const untracked = (c: Change) => c.index === "?" || c.worktree === "?";
 /** The word shown beside a changed file in the tree. */
 export const changeWord = (c: Change) => (c.conflict ? "conflict" : "changed");
 
+/** Whether the index holds something of the change that the last commit does not. */
+const hasStaged = (c: Change) => c.index !== "" && c.index !== " " && c.index !== "." && c.index !== "?";
+
 /** Whether the change has something staged that Unstage would take out of the
  * index, leaving the file as it is. Where Revert already only unstages (a file
  * not in the last commit), it is not offered twice. */
 export function canUnstage(c: Change): boolean {
-  const staged = c.index !== "" && c.index !== " " && c.index !== "." && c.index !== "?";
-  return staged && !c.conflict && revertText(c).action === "Revert";
+  return hasStaged(c) && !c.conflict && revertText(c).action === "Revert";
+}
+
+/** The two diffs of a change: what is not staged yet, and what is. */
+export type DiffSide = "unstaged" | "staged";
+
+/** The sides of a change that have a diff, the one not staged first. */
+export function sidesOf(c: Change): DiffSide[] {
+  const sides: DiffSide[] = [];
+  if (untracked(c) || (c.worktree !== "" && c.worktree !== ".")) sides.push("unstaged");
+  if (hasStaged(c)) sides.push("staged");
+  return sides;
+}
+
+/** What each hunk of a side's diff offers. A new file, a conflict and a staged
+ * rename are staged or unstaged whole. */
+export function hunkActions(c: Change, side: DiffSide): HunkAction[] {
+  if (c.conflict || untracked(c)) return [];
+  if (side === "staged") return c.from ? [] : ["unstage"];
+  return ["stage", "revert"];
 }
 
 /** What reverting this change does, as the question asked before it. */

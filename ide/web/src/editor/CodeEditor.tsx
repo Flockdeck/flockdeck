@@ -3,7 +3,7 @@
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
 import { isMac, useApp, useAppState } from "../app/ctx.ts";
-import { useMenu } from "../app/bits.tsx";
+import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
@@ -23,6 +23,8 @@ import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
+import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { editorBuffer } from "../files/buffers.ts";
 import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
 import { editorKeys } from "./keys.ts";
@@ -97,16 +99,28 @@ interface CodeEditorProps {
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
+  /** What the context menu offers for the file, after the editing items. */
+  fileItems?: (() => MenuItem[]) | undefined;
+  /** The annotate gutter, shown while this is set. */
+  annotate?: Annotate | undefined;
   /** The function or type the cursor is in. */
   onSymbol?: (name: string) => void;
   onChange: (text: string) => void;
   onCursor: (line: number, col: number) => void;
 }
 
+/** A blame of text, the file as it was on disk when the blame was read. */
+export interface Annotate {
+  blame: BlameResult;
+  text: string;
+  open: (c: CommitInfo) => void;
+}
+
 /** What each of the editor's own keys does. */
 export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode };
 
 const writable = new Compartment();
+const annotations = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 const gutter = new Compartment();
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
@@ -126,8 +140,11 @@ function create(box: Box, markers: boolean): EditorState {
       EditorState.lineSeparator.of(eolOf(p.text)),
       lineNumbers(),
       codeFolding(),
+      // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
+      annotations.of([]),
       changedField,
+      blameField,
       highlightActiveLine(),
       highlightActiveLineGutter(),
       drawSelection(),
@@ -212,6 +229,17 @@ export function CodeEditor(props: CodeEditorProps) {
 
   useEffect(() => {
     const v = view.current!;
+    const a = props.annotate;
+    v.dispatch({
+      effects: [
+        annotations.reconfigure(a ? blameGutter((c) => latest.current.current.annotate?.open(c)) : []),
+        setBlame.of(a ? blameOf(a.blame, a.text, v.state.doc) : null),
+      ],
+    });
+  }, [props.id, props.annotate]);
+
+  useEffect(() => {
+    const v = view.current!;
     if (!props.line) return;
     const at = offsetIn(v.state.doc, { line: Math.max(1, props.line) - 1, character: Math.max(0, (props.col ?? 1) - 1) });
     // Before the cursor moves: clearing the place also clears the cursor shown.
@@ -234,7 +262,10 @@ export function CodeEditor(props: CodeEditorProps) {
       if (at !== null) pos = at;
     }
     const c = pointed ? undefined : v.coordsAtPos(pos);
-    menu.open(e, editorItems(v, pos, latest.current.current.intelligence, (t) => app.say(t)), c ? { x: c.left, y: c.bottom } : undefined);
+    const p = latest.current.current;
+    const blamed = p.annotate && commitAt(v.state.field(blameField), v.state.doc.lineAt(pos).number);
+    const file = [...(p.fileItems?.() ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
+    menu.open(e, editorItems(v, pos, p.intelligence, (t) => app.say(t), file), c ? { x: c.left, y: c.bottom } : undefined);
   };
   return (
     // The menu is beside CodeMirror's element, which it owns.

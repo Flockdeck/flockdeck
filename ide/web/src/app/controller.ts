@@ -793,7 +793,9 @@ export class Controller {
     let layout = this.state.layout;
     const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
-      if (!(t.kind === "file" || t.kind === "compare" || t.kind === "diff" || t.kind === "conflict") || t.checkout !== checkout || !within(t.path, path)) continue;
+      // What a commit changed stays as it was.
+      const live = t.kind === "file" || t.kind === "compare" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
+      if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
       if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
       const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
       // A renamed file keeps its place among the tabs, unless it is open there already.

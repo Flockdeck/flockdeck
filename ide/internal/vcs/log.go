@@ -1,0 +1,297 @@
+package vcs
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+const (
+	// maxLogRead is the most log read for one page.
+	maxLogRead = 4 << 20
+	// maxCommitFiles is the most changed files a commit lists.
+	maxCommitFiles = 2000
+)
+
+// commitFormat is a commit's fields for parseCommits: each record starts with
+// recordSep and its fields are split by fieldSep. With body, the whole message
+// comes last.
+const (
+	recordSep = "\x1e"
+	fieldSep  = "\x1f"
+)
+
+func commitFormat(body bool) string {
+	f := "--format=" + recordSep + "%H" + fieldSep + "%P" + fieldSep + "%an" + fieldSep + "%ae" + fieldSep + "%aI" + fieldSep + "%s"
+	if body {
+		f += fieldSep + "%B"
+	}
+	return f
+}
+
+// logArgs go ahead of every log: no colour, no signature checks, no
+// decorations the format does not ask for.
+var logArgs = []string{"--no-optional-locks", "log", "--no-color", "--no-show-signature"}
+
+// commitID is a whole or abbreviated commit id.
+var commitID = regexp.MustCompile(`^[0-9a-f]{4,64}$`)
+
+// refName is what Log takes as a ref: a branch, tag or commit id. Revision
+// syntax (ranges, ^, ~, @{}) is not a ref.
+var refName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]*$`)
+
+// parseCommits reads what commitFormat wrote. The body, when asked for, is
+// returned beside each commit.
+func parseCommits(out string, body bool) ([]proto.CommitInfo, []string) {
+	commits := []proto.CommitInfo{}
+	var bodies []string
+	want := 6
+	if body {
+		want = 7
+	}
+	for rec := range strings.SplitSeq(out, recordSep) {
+		f := strings.SplitN(rec, fieldSep, want)
+		if len(f) != want {
+			continue
+		}
+		parents := strings.Fields(f[1])
+		if parents == nil {
+			parents = []string{}
+		}
+		commits = append(commits, proto.CommitInfo{
+			ID: strings.TrimSpace(f[0]), Parents: parents, Author: f[2], Email: f[3], Date: f[4],
+			Subject: strings.TrimRight(f[5], "\r\n"),
+		})
+		if body {
+			bodies = append(bodies, strings.TrimRight(f[6], "\r\n"))
+		}
+	}
+	return commits, bodies
+}
+
+// resolveCommit is the full id of the commit rev names. A rev that names no
+// commit is not found.
+func resolveCommit(ctx context.Context, dir, rev string) (string, error) {
+	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+	id := strings.TrimSpace(out)
+	if err != nil || !commitID.MatchString(id) {
+		return "", coded(proto.CodeNotFound, "no commit called "+rev)
+	}
+	return id, nil
+}
+
+// cursor is where a page of a log starts: the tip the first page was read
+// from, so that new commits do not shift the pages, and how many commits of
+// it came before.
+type cursor struct {
+	tip  string
+	skip int
+}
+
+func (c cursor) String() string { return c.tip + ":" + strconv.Itoa(c.skip) }
+
+func parseCursor(s string) (cursor, error) {
+	tip, n, ok := strings.Cut(s, ":")
+	skip, err := strconv.Atoi(n)
+	if !ok || err != nil || skip < 0 || !commitID.MatchString(tip) {
+		return cursor{}, coded(proto.CodeInvalid, "not a log cursor: "+s)
+	}
+	return cursor{tip, skip}, nil
+}
+
+// Log is a page of the commits of p.Ref, or of HEAD, newest first. With p.Path
+// it is the commits that changed that path, followed through renames. In a
+// checkout that is a subfolder of its repository, only commits that changed
+// something under it are listed.
+func Log(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
+	res := proto.LogResult{Commits: []proto.CommitInfo{}}
+	limit := p.Limit
+	switch {
+	case limit == 0:
+		limit = proto.DefaultLogLimit
+	case limit < 0 || limit > proto.MaxLogLimit:
+		return res, coded(proto.CodeInvalid, "a log page holds 1 to "+strconv.Itoa(proto.MaxLogLimit)+" commits")
+	}
+	if p.Path != "" {
+		if err := visible(dir, p.Path); err != nil {
+			return res, err
+		}
+	}
+	if p.Ref != "" && !refName.MatchString(p.Ref) || strings.Contains(p.Ref, "..") {
+		return res, coded(proto.CodeInvalid, "not a branch or commit: "+p.Ref)
+	}
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return res, err
+	}
+	var at cursor
+	if p.Cursor != "" {
+		if at, err = parseCursor(p.Cursor); err != nil {
+			return res, err
+		}
+	} else {
+		ref := p.Ref
+		if ref == "" {
+			ref = "HEAD"
+		}
+		if at.tip, err = resolveCommit(ctx, dir, ref); err != nil {
+			if p.Ref == "" {
+				return res, nil // nothing committed yet
+			}
+			return res, err
+		}
+	}
+	args := append(append([]string(nil), logArgs...), commitFormat(false), "--skip="+strconv.Itoa(at.skip), "-n", strconv.Itoa(limit+1))
+	switch {
+	case p.Path != "":
+		args = append(args, "--follow", at.tip, "--", literal(p.Path))
+	case prefix != "":
+		args = append(args, at.tip, "--", ".")
+	default:
+		args = append(args, at.tip, "--")
+	}
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, args...)
+	if errors.Is(err, gitx.ErrTooLarge) {
+		return res, coded(proto.CodeTooLarge, "this page of the log is too large; ask for fewer commits")
+	}
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	res.Commits, _ = parseCommits(out, false)
+	if len(res.Commits) > limit {
+		res.Commits = res.Commits[:limit]
+		res.Next = cursor{at.tip, at.skip + limit}.String()
+	}
+	return res, nil
+}
+
+// visible refuses a path that is not a path inside the checkout, or one that
+// the checkout's listings hide.
+func visible(dir, path string) error {
+	if err := checkPath(path); err != nil {
+		return err
+	}
+	if files.Shielded(dir)(path) {
+		return coded(proto.CodeNotFound, "not a path inside the checkout: "+path)
+	}
+	return nil
+}
+
+// Show is a commit's message and the files it changed from its first parent,
+// under the checkout.
+func Show(ctx context.Context, dir, rev string) (proto.CommitDetail, error) {
+	var res proto.CommitDetail
+	if !commitID.MatchString(rev) {
+		return res, coded(proto.CodeInvalid, "not a commit id: "+rev)
+	}
+	if _, err := repo(ctx, dir); err != nil {
+		return res, err
+	}
+	id, err := resolveCommit(ctx, dir, rev)
+	if err != nil {
+		return res, err
+	}
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(append([]string(nil), logArgs...), commitFormat(true), "-n", "1", id, "--")...)
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	commits, bodies := parseCommits(out, true)
+	if len(commits) != 1 {
+		return res, coded(proto.CodeNotFound, "no commit called "+rev)
+	}
+	res.CommitInfo, res.Body = commits[0], bodies[0]
+	res.Files, res.Truncated, err = changedIn(ctx, dir, res.CommitInfo)
+	return res, err
+}
+
+// parentOf is what a commit is compared with: its first parent, or the empty
+// tree for a first commit.
+func parentOf(c proto.CommitInfo) string {
+	if len(c.Parents) == 0 {
+		return emptyTree
+	}
+	return c.Parents[0]
+}
+
+// changedIn lists the files a commit changed under the checkout, without the
+// ones the checkout's listings hide.
+func changedIn(ctx context.Context, dir string, c proto.CommitInfo) ([]proto.CommitFile, bool, error) {
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, "--no-optional-locks", "diff", "--no-color", "--no-ext-diff",
+		"--find-renames", "--relative", "--name-status", "-z", parentOf(c), c.ID, "--")
+	cut := errors.Is(err, gitx.ErrTooLarge)
+	if err != nil && !cut {
+		return nil, false, gitFailed(err)
+	}
+	list := parseNameStatus(out)
+	hidden := files.Shielded(dir)
+	kept := []proto.CommitFile{}
+	for _, f := range list {
+		if hidden(f.Path) {
+			continue
+		}
+		if f.From != "" && hidden(f.From) {
+			f.From = ""
+		}
+		if len(kept) == maxCommitFiles {
+			return kept, true, nil
+		}
+		kept = append(kept, f)
+	}
+	return kept, cut, nil
+}
+
+// parseNameStatus reads `git diff --name-status -z`: a status, then one path,
+// or two for a rename or copy.
+func parseNameStatus(out string) []proto.CommitFile {
+	var list []proto.CommitFile
+	f := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(f); i++ {
+		st := f[i]
+		if st == "" {
+			continue
+		}
+		c := proto.CommitFile{Status: st[:1], Path: f[i+1]}
+		i++
+		if (c.Status == "R" || c.Status == "C") && i+1 < len(f) {
+			c.From, c.Path = c.Path, f[i+1]
+			i++
+		}
+		list = append(list, c)
+	}
+	return list
+}
+
+// CommitDiff is what a commit changed in one path, from its first parent. A
+// renamed path is shown as the rename.
+func CommitDiff(ctx context.Context, dir, rev, path string) (proto.DiffResult, error) {
+	var res proto.DiffResult
+	if err := visible(dir, path); err != nil {
+		return res, err
+	}
+	d, err := Show(ctx, dir, rev)
+	if err != nil {
+		return res, err
+	}
+	var from string
+	found := false
+	for _, f := range d.Files {
+		if f.Path == path {
+			from, found = f.From, true
+			break
+		}
+	}
+	if !found {
+		return res, nil
+	}
+	args := append(append([]string(nil), diffArgs...), parentOf(d.CommitInfo), d.ID, "--", literal(path))
+	if from != "" {
+		args = append(args, literal(from))
+	}
+	return readDiff(ctx, dir, args)
+}

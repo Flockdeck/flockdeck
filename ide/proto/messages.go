@@ -366,18 +366,119 @@ type StatusResult struct {
 	MergeMessage string `json:"mergeMessage,omitempty"`
 }
 
-// DiffParams asks for the diff of one path: HEAD to the working tree, or with
-// Staged, HEAD to the index.
+// DiffParams asks for the diff of one path: HEAD to the working tree, with
+// Staged HEAD to the index, and with Unstaged the index to the working tree.
+// With Commit, it is what that commit changed in the path, from its first
+// parent, and the other two are not read.
 type DiffParams struct {
 	PathParams
-	Staged bool `json:"staged"`
+	Staged   bool   `json:"staged"`
+	Unstaged bool   `json:"unstaged,omitempty"`
+	Commit   string `json:"commit,omitempty"`
 }
 
-// DiffResult is a unified diff.
+// LogParams asks for commits, newest first: those of Ref (a branch or a commit
+// id, HEAD when empty), and with Path only those that changed it, following it
+// through renames. Limit is at most MaxLogLimit, and 0 means DefaultLogLimit.
+// Cursor is the Next of the page before.
+type LogParams struct {
+	CheckoutParams
+	Ref    string `json:"ref,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+}
+
+// Log page sizes.
+const (
+	DefaultLogLimit = 100
+	MaxLogLimit     = 500
+)
+
+// CommitInfo is one commit. Date is the author date.
+type CommitInfo struct {
+	ID      string   `json:"id"`
+	Parents []string `json:"parents"`
+	Author  string   `json:"author"`
+	Email   string   `json:"email"`
+	Date    string   `json:"date"`
+	Subject string   `json:"subject"`
+}
+
+// LogResult is one page of a log. Next is empty on the last page.
+type LogResult struct {
+	Commits []CommitInfo `json:"commits"`
+	Next    string       `json:"next,omitempty"`
+}
+
+// ShowParams names one commit.
+type ShowParams struct {
+	CheckoutParams
+	Commit string `json:"commit"`
+}
+
+// CommitFile is one path a commit changed, from its first parent. Status is
+// git's letter: A, M, D, R, C or T. From is the earlier path of a rename or copy.
+type CommitFile struct {
+	Path   string `json:"path"`
+	From   string `json:"from,omitempty"`
+	Status string `json:"status"`
+}
+
+// BlameResult says which commit last changed each line of a file as it is on
+// disk. Ranges cover the file's lines in order from line 1; Commit is an index
+// into Commits, or -1 for lines that are not committed. Lines after the last
+// range are not committed, or not listed when Truncated is set.
+type BlameResult struct {
+	Commits   []CommitInfo `json:"commits"`
+	Ranges    []BlameRange `json:"ranges"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+// BlameRange is Count lines from Line, last changed by one commit.
+type BlameRange struct {
+	Line   int `json:"line"`
+	Count  int `json:"count"`
+	Commit int `json:"commit"`
+}
+
+// CommitDetail is a commit with its whole message and the files it changed.
+// Truncated is set when there were more files than are listed.
+type CommitDetail struct {
+	CommitInfo
+	Body      string       `json:"body"`
+	Files     []CommitFile `json:"files"`
+	Truncated bool         `json:"truncated,omitempty"`
+}
+
+// DiffResult is a unified diff. Version names the whole diff read, for
+// vcs.hunk.
 type DiffResult struct {
 	Diff      string `json:"diff"`
 	Binary    bool   `json:"binary"`
 	Truncated bool   `json:"truncated"`
+	Version   string `json:"version,omitempty"`
+}
+
+// HunkAction is what vcs.hunk does with a hunk.
+type HunkAction string
+
+// Hunk actions. Stage and revert take a hunk of the Unstaged diff, unstage one
+// of the Staged diff. Revert puts the working tree back to the index.
+const (
+	HunkStage   HunkAction = "stage"
+	HunkUnstage HunkAction = "unstage"
+	HunkRevert  HunkAction = "revert"
+)
+
+// HunkParams stages, unstages or reverts one hunk of a path's diff: Hunk counts
+// the diff's "@@" headings from 0, and Version is the diff's, refused with a
+// conflict when the diff has changed since.
+type HunkParams struct {
+	PathParams
+	Action  HunkAction `json:"action"`
+	Hunk    int        `json:"hunk"`
+	Version string     `json:"version"`
 }
 
 // DiffSide says which file of a diff a line number counts in: the file as

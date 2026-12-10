@@ -32,7 +32,7 @@ func TestStatusAndDiffLeaveOutTheStateDirectory(t *testing.T) {
 	if err != nil || len(st.Changes) != 1 || st.Changes[0].Path != "ordinary.txt" {
 		t.Fatal(st.Changes, err)
 	}
-	if d, err := Diff(ctx, dir, "flockdeck-ide/host.json", false); err != nil || d.Diff != "" {
+	if d, err := Diff(ctx, dir, "flockdeck-ide/host.json", SinceCommit); err != nil || d.Diff != "" {
 		t.Error(d.Diff, err)
 	}
 	if err := Stage(ctx, dir, []string{"flockdeck-ide/host.json"}); err == nil {

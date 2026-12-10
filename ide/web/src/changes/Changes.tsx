@@ -2,14 +2,14 @@
 // Review opens in a tab of its own.
 import { Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
+import type { Change, DiffResult, HunkAction } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { canUnstage, revertText, sideBySide, type Cell, type Row } from "./diff.ts";
+import { canUnstage, hunkActions, revertText, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../review/Comments.tsx";
 import type { DiffLineAt } from "../review/draftComments.ts";
 
@@ -17,6 +17,7 @@ import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
+import { gitLogItem, shortId } from "../gitlog/model.ts";
 
 export function ChangesTool() {
   const app = useApp();
@@ -87,6 +88,7 @@ export function ChangesTool() {
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
+    ...(c.index === "?" ? [] : [gitLogItem((t) => app.open(t), checkout, c.path)]),
     ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
     { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert(c) },
     { label: "Copy path", separated: true, run: () => void copyOrSay(c.path, (t) => app.say(t)) },
@@ -227,6 +229,7 @@ export function ChangesTool() {
             {`Commit ${checked.length}`}
           </Button>
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
+          <Button onClick={() => app.open({ kind: "gitLog", checkout })}>Git log</Button>
         </div>
       </div>
       <div class="tool-foot changes-git">
@@ -266,35 +269,77 @@ function Half({ cell, sign, at }: { cell: Cell | undefined; sign: "-" | "+"; at?
   );
 }
 
+const hunkLabel: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert..." };
+
 export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const app = useApp();
   const { status, projectId, conn } = useAppState();
   const [diff, setDiff] = useState<DiffResult | { error: string }>();
+  const [picked, setPicked] = useState<DiffSide>();
+  // A commit's diff has no sides. An uncommitted one shows what is not staged,
+  // or what is, as picked.
+  const change = !tab.commit && typeof status === "object" ? status.changes.find((c) => c.path === tab.path) : undefined;
+  const sides = change ? sidesOf(change) : [];
+  const side = picked && sides.includes(picked) ? picked : sides[0];
   useEffect(() => {
     if (conn.status !== "connected") return;
     let current = true;
-    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false }).then(
+    const which = tab.commit ? { commit: tab.commit } : { staged: side === "staged", unstaged: side === "unstaged" };
+    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false, ...which }).then(
       (r) => current && setDiff(r),
       (e: Error) => current && setDiff({ error: e.message }),
     );
     return () => {
       current = false;
     };
-  }, [tab.path, tab.checkout, status, conn.status]);
+    // A commit's diff does not change with the status.
+  }, [tab.path, tab.checkout, tab.commit, tab.commit ? undefined : status, conn.status, side]);
   const text = diff && "diff" in diff && !diff.binary ? diff.diff : "";
   const rows = useMemo(() => sideBySide(text), [text]);
-  const lines = useMemo(() => rowLines(tab.path, rows), [rows]);
+  // Comments are on the change under review, not on a commit.
+  const lines = useMemo(() => (tab.commit ? [] : rowLines(tab.path, rows)), [rows, tab.commit]);
   const commenting = useCommenting(tab.checkout, lines);
 
   if (!diff) return <Loading text="Opening..." />;
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
   if (diff.binary) return <div class="centre">This file is not text</div>;
+  const actions = change && side ? hunkActions(change, side) : [];
+  const runHunk = (action: HunkAction, hunk: number) => {
+    const run = async () => {
+      await app.transport.call("vcs.hunk", { projectId: projectId!, checkout: tab.checkout, path: tab.path, action, hunk, version: diff.version ?? "" });
+      await app.refreshStatus();
+    };
+    if (action !== "revert") return void app.attempt(run);
+    app.store.set({
+      dialog: { kind: "confirm", title: "Revert these lines?", text: "Their changes that are not staged are lost.", action: "Revert", busy: "Reverting...", danger: true, run },
+    });
+  };
+  const where = tab.commit
+    ? `Commit ${shortId(tab.commit)}. Left: before. Right: after.`
+    : side === "staged"
+      ? "Staged. Left: HEAD. Right: staged."
+      : sides.includes("staged")
+        ? "Not staged. Left: staged. Right: on disk."
+        : "Uncommitted change. Left: HEAD. Right: on disk.";
+  const lineAt = (cell: Cell | undefined, sign: "-" | "+") => (tab.commit ? undefined : cellAt(tab.path, cell, sign));
+  let hunks = 0;
   return (
     <CommentsProvider value={commenting}>
       <div class="diff">
         <div class="crumbs">
-          <span title={tab.path}>Uncommitted change. Left: HEAD. Right: on disk.</span>
+          <span title={tab.path}>{where}</span>
           <span class="grow" />
+          {sides.length > 1 &&
+            sides.map((s) => (
+              <Button key={s} small variant="link" pressed={s === side} onClick={() => setPicked(s)}>
+                {s === "staged" ? "Staged" : "Not staged"}
+              </Button>
+            ))}
+          {tab.commit && (
+            <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: tab.checkout, commit: tab.commit! })}>
+              Show commit
+            </Button>
+          )}
           <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
             Open file
           </Button>
@@ -304,14 +349,20 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
         <div class="diff-rows">
           {rows.map((r, i) => {
             if (r.hunk !== undefined) {
+              const n = hunks++;
               return (
                 <div class="diff-hunk" key={i}>
-                  {r.hunk}
+                  <span class="grow">{r.hunk}</span>
+                  {actions.map((a) => (
+                    <Button key={a} small variant="link" disabledReason={app.whyReadOnly} onClick={() => runHunk(a, n)}>
+                      {hunkLabel[a]}
+                    </Button>
+                  ))}
                 </div>
               );
             }
-            const left = cellAt(tab.path, r.left, "-");
-            const right = cellAt(tab.path, r.right, "+");
+            const left = lineAt(r.left, "-");
+            const right = lineAt(r.right, "+");
             return (
               <Fragment key={i}>
                 <div class="diff-row">

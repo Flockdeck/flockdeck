@@ -27,6 +27,10 @@ func named(p any) []string {
 		return p.Paths
 	case proto.ResolveParams:
 		return []string{p.Path}
+	case proto.HunkParams:
+		if p.Action == proto.HunkRevert {
+			return []string{p.Path}
+		}
 	}
 	return nil
 }
@@ -44,10 +48,9 @@ func handle[P, R any](srv *api.Server, resolve resolver, h History, method strin
 		}
 		// A Watch device reads nothing inside .git.
 		if c.Role() != proto.RoleOwner {
-			path := ""
-			if d, ok := any(p).(proto.DiffParams); ok {
-				path = d.Path
-				release, err := c.Reserve(maxDiffRead)
+			path, read := readOf(p)
+			if read > 0 {
+				release, err := c.Reserve(int64(read))
 				if err != nil {
 					return none, err
 				}
@@ -64,6 +67,22 @@ func handle[P, R any](srv *api.Server, resolve resolver, h History, method strin
 		}
 		return run(ctx, dir, p)
 	}))
+}
+
+// readOf is the path a read names, and the most it holds in memory, which a
+// Watch device has to have room for.
+func readOf(p any) (path string, read int) {
+	switch p := p.(type) {
+	case proto.DiffParams:
+		return p.Path, maxDiffRead
+	case proto.LogParams:
+		return p.Path, maxLogRead
+	case proto.ShowParams:
+		return "", maxLogRead
+	case proto.PathParams:
+		return p.Path, maxBlameRead
+	}
+	return "", 0
 }
 
 func same(p proto.CheckoutParams) proto.CheckoutParams { return p }
@@ -86,12 +105,39 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		})
 	handle(srv, resolve, h, "vcs.diff", false, func(p proto.DiffParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.DiffParams) (proto.DiffResult, error) {
-			return Diff(ctx, dir, p.Path, p.Staged)
+			if p.Commit != "" {
+				return CommitDiff(ctx, dir, p.Commit, p.Path)
+			}
+			switch {
+			case p.Staged && p.Unstaged:
+				return proto.DiffResult{}, coded(proto.CodeInvalid, "a diff is staged or unstaged, not both")
+			case p.Staged:
+				return Diff(ctx, dir, p.Path, Staged)
+			case p.Unstaged:
+				return Diff(ctx, dir, p.Path, Unstaged)
+			}
+			return Diff(ctx, dir, p.Path, SinceCommit)
+		})
+	handle(srv, resolve, h, "vcs.log", false, func(p proto.LogParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
+			return Log(ctx, dir, p)
+		})
+	handle(srv, resolve, h, "vcs.blame", false, func(p proto.PathParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
+			return Blame(ctx, dir, p.Path)
+		})
+	handle(srv, resolve, h, "vcs.show", false, func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
+			return Show(ctx, dir, p.Commit)
 		})
 	paths := func(p proto.PathsParams) proto.CheckoutParams { return p.CheckoutParams }
 	handle(srv, resolve, h, "vcs.stage", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Stage(ctx, dir, p.Paths)
+		})
+	handle(srv, resolve, h, "vcs.hunk", true, func(p proto.HunkParams) proto.CheckoutParams { return p.CheckoutParams },
+		func(ctx context.Context, dir string, p proto.HunkParams) (proto.Empty, error) {
+			return proto.Empty{}, ApplyHunk(ctx, dir, p)
 		})
 	handle(srv, resolve, h, "vcs.revert", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {

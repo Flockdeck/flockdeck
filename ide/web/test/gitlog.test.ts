@@ -1,0 +1,99 @@
+// The log, a commit's files and the ways to open them.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { tabMenu } from "../src/app/Shell.tsx";
+import { tabId, type Tab } from "../src/app/layout.ts";
+import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
+import { DiffTab } from "../src/changes/Changes.tsx";
+import { whenText } from "../src/gitlog/model.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const commit = (n: number) => ({
+  id: String(n).repeat(40).slice(0, 40),
+  parents: [],
+  author: "Ada",
+  email: "ada@example.com",
+  date: "2026-03-0" + n + "T10:00:00Z",
+  subject: "Change " + n,
+});
+
+async function setup() {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
+  host.commits = [commit(3), commit(2), commit(1)];
+  host.commitFiles.set(commit(2).id, [{ path: "a.txt", status: "M" }]);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  return { host, app };
+}
+
+test("Load more adds the next page of the log under the first", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  host.logPage = 2;
+  const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => view.unmount());
+  await settled();
+  const shown = () => [...view.root.querySelectorAll(".change-path")].map((b) => b.textContent);
+  assert.deepEqual(shown(), ["Change 3", "Change 2"]);
+  await settled(() => button(view.root, "Load more").click());
+  assert.deepEqual(shown(), ["Change 3", "Change 2", "Change 1"]);
+  assert.equal(host.calls.filter((c) => c.method === "vcs.log").at(-1)?.params.cursor, "2");
+  assert.equal(view.root.textContent?.includes("Load more"), false, "the last page has no more");
+  await settled(() => button(view.root, "Change 1").click());
+  assert.equal(tabId(app.activeTab()!), tabId({ kind: "commit", checkout: "", commit: commit(1).id }));
+});
+
+test("a file of a commit opens that commit's diff of it", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(CommitTab, { tab: { kind: "commit", checkout: "", commit: commit(2).id } })));
+  t.after(() => view.unmount());
+  await settled();
+  await settled(() => button(view.root, "a.txt").click());
+  const tab = app.activeTab() as Extract<Tab, { kind: "diff" }>;
+  assert.deepEqual(tab, { kind: "diff", path: "a.txt", checkout: "", commit: commit(2).id });
+
+  const diff = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab })));
+  t.after(() => diff.unmount());
+  await settled();
+  assert.equal(host.calls.filter((c) => c.method === "vcs.diff").at(-1)?.params.commit, commit(2).id);
+  assert.ok(diff.root.textContent?.includes("Left: before. Right: after."));
+});
+
+test("a file tab's menu shows the file's git history", { timeout: 20000 }, async (t) => {
+  const { app } = await setup();
+  t.after(() => app.dispose());
+  const file: Tab = { kind: "file", path: "a.txt", checkout: "" };
+  app.open(file);
+  const items = tabMenu(app, file, [file]).map((i) => i.label);
+  assert.deepEqual(items.slice(items.indexOf("Local history"), items.indexOf("Local history") + 2), ["Local history", "Show git history"]);
+  tabMenu(app, file, [file]).find((i) => i.label === "Show git history")!.run();
+  assert.deepEqual(app.activeTab(), { kind: "gitLog", checkout: "", path: "a.txt" });
+});
+
+test("a commit's diff stays open when the file is deleted or renamed", { timeout: 20000 }, async (t) => {
+  const { app } = await setup();
+  t.after(() => app.dispose());
+  const old: Tab = { kind: "diff", path: "a.txt", checkout: "", commit: commit(2).id };
+  const now: Tab = { kind: "diff", path: "a.txt", checkout: "" };
+  app.open(old);
+  app.open(now);
+  app.pathMoved("", "a.txt");
+  const open = app.state.layout.groups.flatMap((g) => g.tabs.map(tabId));
+  assert.deepEqual(open, [tabId(old)]);
+});
+
+test("a date shows its year only when it is not this year's", () => {
+  const now = new Date("2026-06-01T00:00:00Z");
+  assert.doesNotMatch(whenText("2026-03-02T10:00:00Z", now), /2026/);
+  assert.match(whenText("2025-03-02T10:00:00Z", now), /2025/);
+});

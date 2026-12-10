@@ -279,9 +279,13 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `requests.list` | Watch | |
 | `requests.answer` | Owner | |
 | `vcs.status` | Watch | |
-| `vcs.diff` | Watch | |
+| `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
+| `vcs.log` | Watch | Paged: `next` is the cursor for the page after |
+| `vcs.show` | Watch | A commit's message and changed files |
+| `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
+| `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | |
 | `vcs.fetch` | Owner | |

@@ -50,3 +50,14 @@ func TestARevertIsKeptInTheHistory(t *testing.T) {
 		t.Error("a resolve does not name its file")
 	}
 }
+
+// A reverted hunk throws away lines of a file just as a revert of the file
+// does, so the file is kept first. Staging a hunk changes no file.
+func TestARevertedHunkIsKeptInTheHistory(t *testing.T) {
+	if !slices.Equal(named(proto.HunkParams{PathParams: proto.PathParams{Path: "a.txt"}, Action: proto.HunkRevert}), []string{"a.txt"}) {
+		t.Error("a hunk revert does not name its file")
+	}
+	if named(proto.HunkParams{PathParams: proto.PathParams{Path: "a.txt"}, Action: proto.HunkStage}) != nil {
+		t.Error("staging a hunk names its file")
+	}
+}

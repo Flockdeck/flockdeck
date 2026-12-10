@@ -271,6 +271,20 @@ Git, worktrees and checks:
 - After switching project, Review shows the open project's checks rather than
   those of a worktree of the last one.
 - On Windows, checks run the system's `cmd.exe`, not the first one on PATH.
+- The git log shows the commits of a checkout, a branch or one file, with
+  author and date, a page at a time. Open it with Git log in Changes, Show git
+  history in a worktree's menu, or Show git history on a file in the editor,
+  its tab, the file tree or Changes. A file's log follows it through renames.
+- Opening a commit lists the files it changed, and each opens as a diff of
+  that commit.
+- Annotate with git blame, in the editor's menu, shows beside each line the
+  date and author of the commit that last changed it. Click one, or use Show
+  commit in the menu, to open that commit. Lines you have edited and not
+  committed show as not committed, also before you save.
+- A diff of an uncommitted change has Stage and Revert on each hunk, and
+  Unstage on each hunk of what is staged. When a file has both, Not staged and
+  Staged switch between them. Revert asks first. A hunk whose file changed
+  after the diff was shown is refused; look at the diff again.
 
 Other:
 

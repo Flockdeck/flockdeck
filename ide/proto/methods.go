@@ -66,9 +66,13 @@ var Methods = []Method{
 
 	watch("vcs.status", CheckoutParams{}, StatusResult{}),
 	watch("vcs.diff", DiffParams{}, DiffResult{}),
+	watch("vcs.log", LogParams{}, LogResult{}),
+	watch("vcs.show", ShowParams{}, CommitDetail{}),
+	watch("vcs.blame", PathParams{}, BlameResult{}),
 	owner("vcs.stage", PathsParams{}, Empty{}),
 	owner("vcs.revert", PathsParams{}, Empty{}),
 	owner("vcs.unstage", PathsParams{}, Empty{}),
+	owner("vcs.hunk", HunkParams{}, Empty{}),
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
@@ -204,5 +208,6 @@ var Enums = []any{
 	[]DiffSide{SideNew, SideOld},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
+	[]HunkAction{HunkStage, HunkUnstage, HunkRevert},
 	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
 }

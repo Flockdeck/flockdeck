@@ -9,13 +9,14 @@ import { formatCode } from "./lsp/format.ts";
 
 /**
  * Cut, copy, paste and select all, then what the language server can do at
- * pos and to the file when there is one.
+ * pos and to the file when there is one, then the file's own items.
  */
 export function editorItems(
   view: EditorView,
   pos: number,
   on: Pick<Intelligence, "definition" | "usages" | "rename"> | undefined,
   say: (text: string) => void,
+  file: readonly MenuItem[] = [],
 ): MenuItem[] {
   const { state } = view;
   const { from, to } = state.selection.main;
@@ -54,16 +55,18 @@ export function editorItems(
       },
     },
   ];
-  if (!on) return items;
-  const word = wordAt(state, pos);
-  const at = posAt(state.doc, pos);
-  if (word) {
-    items.push(
-      { label: "Go to definition", hint: key("Mod+KeyB"), separated: true, run: () => on.definition(at, word) },
-      { label: "Find usages", hint: key("Alt+F7"), run: () => on.usages(at, word) },
-      { label: "Rename...", hint: key("Shift+F6"), disabled: locked, run: () => on.rename(at, word) },
-    );
+  if (on) {
+    const word = wordAt(state, pos);
+    const at = posAt(state.doc, pos);
+    if (word) {
+      items.push(
+        { label: "Go to definition", hint: key("Mod+KeyB"), separated: true, run: () => on.definition(at, word) },
+        { label: "Find usages", hint: key("Alt+F7"), run: () => on.usages(at, word) },
+        { label: "Rename...", hint: key("Shift+F6"), disabled: locked, run: () => on.rename(at, word) },
+      );
+    }
+    items.push({ label: "Reformat code", hint: key(editorKey("format")), separated: !word, disabled: locked, run: () => void formatCode(view) });
   }
-  items.push({ label: "Reformat code", hint: key(editorKey("format")), separated: !word, disabled: locked, run: () => void formatCode(view) });
+  file.forEach((item, i) => items.push(i === 0 ? { ...item, separated: true } : item));
   return items;
 }

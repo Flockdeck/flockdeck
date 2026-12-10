@@ -36,6 +36,8 @@ import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
 import { BranchDiff, MergeTab, ReviewTool } from "../review/Review.tsx";
 import { ReplaceTab } from "../search/Replace.tsx";
 import { reviewTitle } from "../review/model.ts";
+import { CommitTab, GitLogTab } from "../gitlog/GitLog.tsx";
+import { fileHistoryItems, gitLogTitle, shortId } from "../gitlog/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { shared } from "../trees/model.ts";
 import { UsageButton } from "../usage/Usage.tsx";
@@ -246,7 +248,11 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: baseOf(tab.path) + (b && isDirty(b) ? " •" : ""), conflict };
     }
     case "diff":
-      return { title: baseOf(tab.path) + " diff" };
+      return { title: baseOf(tab.path) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
+    case "gitLog":
+      return { title: gitLogTitle(tab) };
+    case "commit":
+      return { title: `Commit ${shortId(tab.commit)}` };
     case "compare":
       return { title: baseOf(tab.path) + " compare" };
     case "history":
@@ -303,7 +309,7 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
       run: () => app.split(id),
       disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
-    ...(tab.kind === "file" ? [{ label: "Local history", run: () => app.open({ kind: "history", path: tab.path, checkout: tab.checkout }), separated: true }] : []),
+    ...(tab.kind === "file" ? fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true) : []),
     ...(s ? sessionMenu(app, s) : []),
   ];
 }
@@ -345,6 +351,10 @@ function TabBody({ tab }: { tab: Tab }) {
       return <DiffTab key={tabId(tab)} tab={tab} />;
     case "compare":
       return <CompareTab tab={tab} />;
+    case "gitLog":
+      return <GitLogTab key={tabId(tab)} tab={tab} />;
+    case "commit":
+      return <CommitTab key={tabId(tab)} tab={tab} />;
     case "history":
       return <FileHistory key={tabId(tab)} tab={tab} />;
     case "folderHistory":

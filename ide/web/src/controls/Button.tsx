@@ -14,6 +14,8 @@ interface ButtonProps {
   submit?: boolean;
   /** Takes the focus when the dialog holding it opens. */
   initialFocus?: boolean;
+  /** One of a set of choices, and whether it is the one chosen. */
+  pressed?: boolean;
   children: ComponentChildren;
 }
 
@@ -33,6 +35,7 @@ export function Button(p: ButtonProps) {
       disabled={p.disabled || p.disabledReason !== undefined || p.busyLabel !== undefined}
       title={p.disabledReason}
       aria-busy={p.busyLabel !== undefined ? true : undefined}
+      aria-pressed={p.pressed}
       data-initial-focus={p.initialFocus}
       onClick={p.onClick}
     >

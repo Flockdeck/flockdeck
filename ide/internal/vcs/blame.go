@@ -1,0 +1,137 @@
+package vcs
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
+)
+
+const (
+	// maxBlameRead is the most of git blame's output read.
+	maxBlameRead = 16 << 20
+	// maxBlameRanges keeps a blame inside one control frame, with a commit
+	// for each range at worst.
+	maxBlameRanges = 2500
+)
+
+// blameTimeout bounds one blame. It is a variable so a test can shorten it.
+var blameTimeout = 10 * time.Second
+
+// notCommitted is the id git blame gives lines that are not committed.
+const notCommitted = "0000000000000000000000000000000000000000"
+
+// Blame says which commit last changed each line of the file on disk. A file
+// git does not track has no commits.
+func Blame(ctx context.Context, dir, path string) (proto.BlameResult, error) {
+	res := proto.BlameResult{Commits: []proto.CommitInfo{}, Ranges: []proto.BlameRange{}}
+	if err := visible(dir, path); err != nil {
+		return res, err
+	}
+	if _, err := repo(ctx, dir); err != nil {
+		return res, err
+	}
+	tracked, err := gitx.ReadOnly(ctx, dir, "ls-files", "-z", "--", literal(path))
+	if err != nil {
+		return res, gitFailed(err)
+	}
+	if tracked == "" {
+		return res, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, blameTimeout)
+	defer cancel()
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxBlameRead, "--no-optional-locks", "blame", "--porcelain", "--", path) // blame reads a name, not a pathspec
+	switch {
+	case errors.Is(err, gitx.ErrTooLarge):
+		return res, coded(proto.CodeTooLarge, "this file is too large to annotate")
+	case ctx.Err() != nil:
+		return res, coded(proto.CodeTooLarge, "annotating this file took longer than "+blameTimeout.String())
+	case err != nil:
+		return res, gitFailed(err)
+	}
+	return parseBlame(out), nil
+}
+
+// parseBlame reads `git blame --porcelain`: for each line a header naming its
+// commit and its line number in the file, the commit's details the first time
+// it is named, and the line's text after a tab.
+func parseBlame(out string) proto.BlameResult {
+	res := proto.BlameResult{Commits: []proto.CommitInfo{}, Ranges: []proto.BlameRange{}}
+	index := map[string]int{notCommitted: -1}
+	var cur *proto.CommitInfo
+	var when, zone string
+	line := 0
+	add := func(id string) {
+		i := index[id]
+		if n := len(res.Ranges); n > 0 && res.Ranges[n-1].Commit == i && res.Ranges[n-1].Line+res.Ranges[n-1].Count == line {
+			res.Ranges[n-1].Count++
+			return
+		}
+		if len(res.Ranges) == maxBlameRanges {
+			res.Truncated = true
+			return
+		}
+		res.Ranges = append(res.Ranges, proto.BlameRange{Line: line, Count: 1, Commit: i})
+	}
+	var id string
+	for text := range strings.SplitSeq(out, "\n") {
+		if res.Truncated {
+			break
+		}
+		if strings.HasPrefix(text, "\t") {
+			if cur != nil {
+				cur.Date = blameDate(when, zone)
+				cur = nil
+			}
+			add(id)
+			continue
+		}
+		key, value, _ := strings.Cut(text, " ")
+		if len(key) == 40 && commitID.MatchString(key) {
+			id = key
+			f := strings.Fields(value)
+			if len(f) >= 2 {
+				line, _ = strconv.Atoi(f[1])
+			}
+			if _, seen := index[id]; !seen {
+				index[id] = len(res.Commits)
+				res.Commits = append(res.Commits, proto.CommitInfo{ID: id, Parents: []string{}})
+				cur = &res.Commits[len(res.Commits)-1]
+			}
+			continue
+		}
+		if cur == nil {
+			continue
+		}
+		switch key {
+		case "author":
+			cur.Author = value
+		case "author-mail":
+			cur.Email = strings.Trim(value, "<>")
+		case "author-time":
+			when = value
+		case "author-tz":
+			zone = value
+		case "summary":
+			cur.Subject = value
+		}
+	}
+	return res
+}
+
+// blameDate is RFC 3339 for git's seconds and "+hhmm" zone.
+func blameDate(seconds, zone string) string {
+	s, err := strconv.ParseInt(seconds, 10, 64)
+	if err != nil {
+		return ""
+	}
+	at := time.Unix(s, 0).UTC()
+	if t, err := time.Parse("-0700", zone); err == nil {
+		at = at.In(t.Location())
+	}
+	return at.Format(time.RFC3339)
+}

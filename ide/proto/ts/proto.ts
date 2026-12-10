@@ -33,6 +33,7 @@ export type EntryKind = "file" | "dir" | "symlink";
 export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
+export type HunkAction = "stage" | "unstage" | "revert";
 export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AddCommentParams extends CheckoutParams, LineRange {
@@ -91,6 +92,18 @@ export interface BillingLink {
 
 export interface BillingLinkParams {
   open: boolean;
+}
+
+export interface BlameRange {
+  line: number;
+  count: number;
+  commit: number;
+}
+
+export interface BlameResult {
+  commits: CommitInfo[];
+  ranges: BlameRange[];
+  truncated?: boolean;
 }
 
 export interface BranchList {
@@ -165,6 +178,27 @@ export interface ClaudeStatus {
   installed: boolean;
   version?: string;
   signedIn?: boolean;
+}
+
+export interface CommitDetail extends CommitInfo {
+  body: string;
+  files: CommitFile[];
+  truncated?: boolean;
+}
+
+export interface CommitFile {
+  path: string;
+  from?: string;
+  status: string;
+}
+
+export interface CommitInfo {
+  id: string;
+  parents: string[];
+  author: string;
+  email: string;
+  date: string;
+  subject: string;
 }
 
 export interface CommitParams extends PathsParams {
@@ -244,12 +278,15 @@ export interface DeviceNotice {
 
 export interface DiffParams extends PathParams {
   staged: boolean;
+  unstaged?: boolean;
+  commit?: string;
 }
 
 export interface DiffResult {
   diff: string;
   binary: boolean;
   truncated: boolean;
+  version?: string;
 }
 
 export interface EarlierConversation {
@@ -386,6 +423,12 @@ export interface HostStatus {
   version: string;
   os: string;
   arch: string;
+}
+
+export interface HunkParams extends PathParams {
+  action: HunkAction;
+  hunk: number;
+  version: string;
 }
 
 export interface IDParams {
@@ -570,6 +613,18 @@ export interface LineRange {
   line: number;
   endLine: number;
   lines: string[];
+}
+
+export interface LogParams extends CheckoutParams {
+  ref?: string;
+  path?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface LogResult {
+  commits: CommitInfo[];
+  next?: string;
 }
 
 export interface LogTail {
@@ -998,6 +1053,10 @@ export interface SettingsPatch {
   history?: HistorySettings;
 }
 
+export interface ShowParams extends CheckoutParams {
+  commit: string;
+}
+
 export interface SpawnAskParams {
   projectId: string;
   ask: boolean;
@@ -1194,9 +1253,13 @@ export interface Methods {
   "requests.answer": { params: RequestAnswerParams; result: PendingRequest };
   "vcs.status": { params: CheckoutParams; result: StatusResult };
   "vcs.diff": { params: DiffParams; result: DiffResult };
+  "vcs.log": { params: LogParams; result: LogResult };
+  "vcs.show": { params: ShowParams; result: CommitDetail };
+  "vcs.blame": { params: PathParams; result: BlameResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
+  "vcs.hunk": { params: HunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
@@ -1345,9 +1408,13 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "requests.answer": "owner",
   "vcs.status": "watch",
   "vcs.diff": "watch",
+  "vcs.log": "watch",
+  "vcs.show": "watch",
+  "vcs.blame": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
   "vcs.unstage": "owner",
+  "vcs.hunk": "owner",
   "vcs.commit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
