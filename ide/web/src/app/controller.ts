@@ -109,6 +109,28 @@ const statusDelay = 250;
 
 const layoutKey = (id: string) => "flockdeck.layout." + id;
 
+/** How many answered requests of one session are kept, newest first. */
+export const settledKept = 20;
+
+/**
+ * The requests worth keeping: every open one, and the newest answered ones of
+ * each session. Without this the list grows for as long as the window is open.
+ */
+export function keepRequests(list: PendingRequest[]): PendingRequest[] {
+  const count = new Map<string, number>();
+  const keep = new Set<PendingRequest>();
+  for (const r of [...list].sort((a, b) => b.openedAt.localeCompare(a.openedAt))) {
+    if (r.outcome === "open") {
+      keep.add(r);
+      continue;
+    }
+    const n = count.get(r.sessionId) ?? 0;
+    if (n < settledKept) keep.add(r);
+    count.set(r.sessionId, n + 1);
+  }
+  return list.filter((r) => keep.has(r));
+}
+
 export class Controller {
   readonly store: Store<State>;
   readonly buffers: Buffers;
@@ -319,9 +341,11 @@ export class Controller {
   }
 
   #request(r: PendingRequest): void {
-    this.store.set((s) => ({
-      requests: s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r],
-    }));
+    this.store.set((s) => {
+      const requests = keepRequests(s.requests.some((x) => x.id === r.id) ? s.requests.map((x) => (x.id === r.id ? r : x)) : [...s.requests, r]);
+      const answers = Object.fromEntries(Object.entries(s.answers).filter(([id]) => requests.some((x) => x.id === id)));
+      return { requests, answers };
+    });
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
