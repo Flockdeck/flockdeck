@@ -123,7 +123,20 @@ export function vcsTouches(e: CheckoutParams, at: { projectId: string; checkout:
   return folder(changed) === folder(at.checkout || root);
 }
 
-/** Whether a session in this checkout may have committed: it has stopped working. */
-export function sessionTouches(s: Session, at: { projectId: string; checkout: string }, root: string): boolean {
-  return s.projectId === at.projectId && s.state !== "working" && s.state !== "starting" && folder(s.checkout) === folder(at.checkout || root);
+const busy = (state: Session["state"] | undefined) => state === "working" || state === "starting";
+
+/**
+ * Follows the sessions' states and says, for each change, whether a session
+ * in this checkout may have committed: it was working and has stopped. A
+ * session that stays idle or waiting changes often (its tool, a question)
+ * and commits nothing, so that is not reported. known is what the list held
+ * when following began.
+ */
+export function stoppedWorking(known: readonly Session[], at: { projectId: string; checkout: string }, root: () => string): (s: Session) => boolean {
+  const was = new Map(known.map((s) => [s.id, s.state]));
+  return (s) => {
+    const before = was.get(s.id);
+    was.set(s.id, s.state);
+    return busy(before) && !busy(s.state) && s.projectId === at.projectId && folder(s.checkout) === folder(at.checkout || root());
+  };
 }
