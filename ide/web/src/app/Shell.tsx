@@ -372,7 +372,7 @@ function NoSessions() {
   );
 }
 
-function EditorArea() {
+export function EditorArea() {
   const app = useApp();
   const { layout, width } = useAppState();
   useStore(app.buffers.store); // dirty marks on tabs
@@ -381,6 +381,10 @@ function EditorArea() {
   const fit = fitGroups(layout, groupsAllowed(width));
   const shown = fit.layout;
   const isMerged = (i: number) => i >= fit.merged;
+  // Said on the merged group when the window has room for more than one, so
+  // the tabs that moved there are not taken for that group's own.
+  const mergedCount = layout.groups.length - fit.merged;
+  const mergedNote = groupsAllowed(width) > 1 && mergedCount > 1 ? `${mergedCount} groups merged` : undefined;
 
   const drag = (i: number, delta: number) => {
     const total = area.current!.clientWidth;
@@ -427,15 +431,25 @@ function EditorArea() {
             onPointerDownCapture={() => !isMerged(i) && app.focus(i)}
           >
             {g.tabs.length > 0 && (
-              <div class="tabs" role="tablist">
-                {g.tabs.map((tab, index) =>
-                  isMerged(i) ? (
-                    <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
-                      <MergedTab tab={tab} selected={index === g.active} />
-                    </div>
-                  ) : (
-                    <GroupTab key={tabId(tab)} tab={tab} group={i} index={index} selected={index === g.active} focused={i === shown.focused} />
-                  ),
+              <div class="tabs-row">
+                <div class="tabs" role="tablist">
+                  {g.tabs.map((tab, index) =>
+                    isMerged(i) ? (
+                      <div key={tabId(tab)} role="none" onClickCapture={() => select(tab)}>
+                        <MergedTab tab={tab} selected={index === g.active} />
+                      </div>
+                    ) : (
+                      <GroupTab key={tabId(tab)} tab={tab} group={i} index={index} selected={index === g.active} focused={i === shown.focused} />
+                    ),
+                  )}
+                </div>
+                {isMerged(i) && mergedNote && (
+                  <span
+                    class="tabs-note"
+                    title={`The window is too narrow to show ${layout.groups.length} editor groups side by side. Widen it to see them again.`}
+                  >
+                    {mergedNote}
+                  </span>
                 )}
               </div>
             )}
