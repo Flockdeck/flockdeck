@@ -467,3 +467,19 @@ func TestReadLine(t *testing.T) {
 	}
 }
 
+// A role's name is shown when a helper is asked for, so it may not hide
+// anything.
+func TestRoleNamesHoldNoHiddenCharacters(t *testing.T) {
+	r, err := OpenRoles(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"rev‮iewer", "zero​width", "a\tb"} {
+		if err := r.Save(proto.AgentRole{Name: name}); err == nil {
+			t.Errorf("saved %q", name)
+		}
+	}
+	if err := r.Save(proto.AgentRole{Name: "tester ✓"}); err != nil {
+		t.Fatal(err)
+	}
+}
