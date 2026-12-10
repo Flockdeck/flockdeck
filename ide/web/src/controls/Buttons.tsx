@@ -1,10 +1,17 @@
 import type { ComponentChildren } from "preact";
 import { Icon, type IconName } from "./Icon.tsx";
 
-/** A toolbar chip. */
-export function Chip(p: { remote?: boolean; disabled?: boolean; onClick?: () => void; children: ComponentChildren }) {
+/** A toolbar chip. expanded is set on a chip that opens a popover: whether it is open. */
+export function Chip(p: { remote?: boolean; disabled?: boolean; expanded?: boolean; onClick?: () => void; children: ComponentChildren }) {
   return (
-    <button type="button" class={p.remote ? "chip chip-remote" : "chip"} disabled={p.disabled} onClick={p.onClick}>
+    <button
+      type="button"
+      class={p.remote ? "chip chip-remote" : "chip"}
+      disabled={p.disabled}
+      aria-haspopup={p.expanded === undefined ? undefined : "dialog"}
+      aria-expanded={p.expanded}
+      onClick={p.onClick}
+    >
       {p.children}
     </button>
   );

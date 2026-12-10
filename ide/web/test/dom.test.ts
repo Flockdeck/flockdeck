@@ -8,6 +8,10 @@ import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/Shell.tsx";
+import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { tapMessage } from "../src/phone/app/pushTap.ts";
+import { UsageButton } from "../src/usage/Usage.tsx";
+import { Tab as TabControl } from "../src/controls/index.ts";
 import type { Tab } from "../src/app/layout.ts";
 import { DiffTab } from "../src/changes/Changes.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
@@ -211,4 +215,147 @@ test("the phone starts a session with the model, mode and effort chosen under Op
   await until(() => started !== "");
   const call = host.calls.find((c) => c.method === "sessions.start");
   assert.deepEqual([call?.params.model, call?.params.permissionMode, call?.params.effort], ["opus", "auto", "high"]);
+});
+
+test("a tab of a merged group has the tab menu, and Close others closes the rest of what is drawn", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
+  app.store.set({
+    layout: { groups: [one({ kind: "settings" }), one({ kind: "log" }), one({ kind: "signinHelp" })], focused: 0, ratios: [1, 1, 1] },
+    width: "medium",
+  });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const merged = view.root.querySelectorAll("section.group")[1]!;
+  const log = [...merged.querySelectorAll(".tab-wrap")].find((w) => w.textContent!.includes("Host log"))!;
+  await settled(() => log.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const item = (label: string) => [...view.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent!.startsWith(label));
+  assert.ok(item("Close others"), "the menu opened");
+  assert.equal(item("Close others")!.disabled, false);
+  await settled(() => item("Close others")!.click());
+  // The other merged tab is closed; the group beside it is not part of the strip.
+  const kinds = app.state.layout.groups.flatMap((g) => g.tabs.map((x) => x.kind));
+  assert.deepEqual(kinds.sort(), ["log", "settings"]);
+});
+
+// The phone's push-tap: a fake service worker carries the tap message.
+function fakeServiceWorker(): EventTarget {
+  const sw = new (window as unknown as { EventTarget: typeof EventTarget }).EventTarget();
+  Object.defineProperty(navigator, "serviceWorker", { value: sw, configurable: true });
+  return sw;
+}
+
+test("a push tap opens the one waiting session once the sessions load, and only once", { timeout: 20000 }, async (t) => {
+  fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone?from=push");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Moves", { state: "working" });
+  const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  // Drawn before the sessions are known.
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  assert.equal(location.search, "", "the mark is taken out of the address");
+  const title = () => view.root.querySelector("h1")?.textContent;
+  await until(() => title() === "Prunes");
+  // Back on the list, a later change to the sessions does not open it again.
+  await settled(() => button(view.root, "‹ Back").click());
+  await settled(() => host.setSession(s.id, { tool: "Edit" }));
+  await settled();
+  assert.notEqual(title(), "Prunes");
+});
+
+test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {
+  const sw = fakeServiceWorker();
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.addSession(p.id, "Moves", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!app.state.sessions);
+  await settled(() => button(view.root, "Files").click());
+  const current = () => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent;
+  assert.equal(current(), "Files");
+  // The page is open when the notification is tapped.
+  await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
+  assert.equal(current(), "Sessions");
+  assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
+});
+
+test("the usage popover says it is open, keeps Esc after its switch saves, and leaves the focus where you clicked", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.usage);
+  const outside = document.createElement("input");
+  document.body.appendChild(outside);
+  t.after(() => outside.remove());
+  const view = await mount(h(App.Provider, { value: app }, h(UsageButton, {})));
+  t.after(() => view.unmount());
+  const chip = view.root.querySelector<HTMLButtonElement>(".usage .chip")!;
+  assert.equal(chip.getAttribute("aria-expanded"), "false");
+  await settled(() => chip.click());
+  assert.equal(chip.getAttribute("aria-expanded"), "true");
+  const pop = () => view.root.querySelector<HTMLElement>(".usage-pop");
+
+  // The switch is disabled while it saves; the browser then drops its focus.
+  let release = () => {};
+  app.setStatusLine = () => new Promise<void>((r) => (release = r));
+  const toggle = pop()!.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  toggle.focus();
+  await settled(() => toggle.click());
+  toggle.blur();
+  await settled(() => release());
+  assert.ok(pop()!.contains(document.activeElement), "the focus is back in the popover");
+  await settled(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.equal(pop(), null);
+  assert.ok(document.activeElement === chip, "Esc gives the focus back to the chip");
+
+  // Closed by a click elsewhere, the focus stays where the click put it.
+  await settled(() => chip.click());
+  await settled(() => {
+    outside.focus();
+    outside.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  });
+  assert.equal(pop(), null);
+  assert.ok(document.activeElement === outside, "the focus stays where the click put it");
+});
+
+test("the arrow keys, Home and End move the focus along a tab strip", { timeout: 20000 }, async (t) => {
+  const closed: string[] = [];
+  const strip = h(
+    "div",
+    { role: "tablist" },
+    ["a", "b", "c"].map((name, i) => h(TabControl, { key: name, title: name, selected: i === 0, onClose: () => closed.push(name) })),
+  );
+  const view = await mount(strip);
+  t.after(() => view.unmount());
+  const tabs = [...view.root.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const at = () => tabs.indexOf(document.activeElement as HTMLElement);
+  const press = (key: string) => settled(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+  tabs[0]!.focus();
+  await press("ArrowRight");
+  assert.equal(at(), 1);
+  await press("End");
+  assert.equal(at(), 2);
+  await press("ArrowRight");
+  assert.equal(at(), 0, "Right wraps to the first");
+  await press("ArrowLeft");
+  assert.equal(at(), 2, "Left wraps to the last");
+  await press("Home");
+  assert.equal(at(), 0);
+  // Delete still closes the focused tab.
+  await press("Delete");
+  assert.deepEqual(closed, ["a"]);
 });

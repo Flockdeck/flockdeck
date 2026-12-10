@@ -14,6 +14,7 @@ const names = [
   "Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "FocusEvent", "InputEvent",
   "MutationObserver", "ResizeObserver", "customElements", "getComputedStyle", "matchMedia",
   "requestAnimationFrame", "cancelAnimationFrame",
+  "history", "MessageEvent", "addEventListener", "removeEventListener", "dispatchEvent", "visualViewport", "scrollTo",
 ];
 const w = window as unknown as Record<string, unknown>;
 for (const name of names) {
