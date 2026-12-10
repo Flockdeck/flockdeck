@@ -8,6 +8,25 @@ Flockdeck/flockdeck.
 
 ## v1.0.4 (10 December 2026)
 
+Security fixes for features new in this release:
+
+- Text sent to a session keeps no control characters except tab and newline,
+  so a quoted line in a review comment cannot close the paste and press keys.
+  Comment text with control characters is refused, and drafts are capped.
+- Blame no longer runs a repository's text conversion or clean filter, reads
+  no ignore-revs file, and refuses files of 5 MB or more.
+- Recording file reads in local history goes through one bounded queue rather
+  than a new background job per read.
+- Join codes and removing another desktop work only at a computer on the
+  account, not from a device through the relay. A device may still remove the
+  desktop it is connected to.
+- Replace in files refuses a preview or change past 5 MB of output, and stops
+  between files when cancelled.
+- When git cannot say which files a repository ignores, local history keeps
+  nothing from it. Its log now counts towards its size limit.
+- A language server on a PATH folder that links into the project is not
+  started.
+
 Removed, now that Flockdeck no longer keeps older versions working:
 
 - The first run no longer brings over projects from the old app, and the
