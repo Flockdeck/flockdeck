@@ -7,42 +7,42 @@ with its hashes (`flockdeck_<tag>_web_hashes.txt`), to GitHub and to
 dl.flockdeck.ai.
 
 Before pushing a plain tag, commit `docs/releases/<tag>.md`. It becomes the
-GitHub release's text and the notes in the update prompt, and the workflow
-refuses the tag without it.
+GitHub release's text and the notes in the update prompt. The workflow refuses
+the tag without it.
 
 ## The site's install scripts
 
 `install.sh` and `install.ps1` on flockdeck.ai install the release they were
-generated with, checked against that release's checksums written into them,
-and then move to the latest with `flockdeck update`. The workflow does not
-regenerate the site. After a plain release, generate it with
-`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt` (and
-`-ide-release`, `-ide-checksums` for the downloads section), using the
-release's `checksums.txt` with its `checksums.txt.sig` beside it, and deploy
-the site's image. Until then a fresh install gets the earlier release and
-updates itself, and the download section lists the earlier files.
+generated with, checked against that release's checksums, which are written
+into them. They then move to the latest with `flockdeck update`. The workflow
+does not regenerate the site. After a plain release, run
+`go run ./cmd/sitegen -out <site repository> -release <tag> -checksums checksums.txt`
+(add `-ide-release` and `-ide-checksums` for the downloads section) with the
+release's `checksums.txt` and its `checksums.txt.sig` beside it, and deploy the
+site's image. Until then a fresh install gets the earlier release and updates
+itself, and the download section lists the earlier files.
 
 ## Candidates and withdrawing
 
-A tag with a suffix (`v1.0.0-rc.1`) is a candidate: a GitHub pre-release,
-uploaded to `dl.flockdeck.ai/<tag>/`, that moves neither `latest.json` nor
-`/latest/` nor GitHub's latest release. A plain tag becomes the latest only if
-no higher plain version is published.
+A tag with a suffix (`v1.0.0-rc.1`) is a candidate. It is a GitHub
+pre-release, uploaded to `dl.flockdeck.ai/<tag>/`, and it moves neither
+`latest.json`, `/latest/` nor GitHub's latest release. A plain tag becomes the
+latest only if no higher plain version is published.
 
 To withdraw a release, delete it or make it a draft on GitHub, and put
-`latest.json` and `/latest/` on the download site back by hand: the publish
+`latest.json` and `/latest/` on the download site back by hand. The publish
 script never moves them to an older version. A copy that has staged the
 release and not applied it discards it. A copy that has applied it needs a
 newer release.
 
 ## Signing keys
 
-The primary key is made by Terraform (`svc/flockdeck-site/release.tf` in the
-infrastructure repository), which writes the private half into the release
+Terraform makes the primary key (`svc/flockdeck-site/release.tf` in the
+infrastructure repository) and writes its private half into the release
 workflow's `FLOCKDECK_SIGNING_KEY` secret. `go run ./cmd/release -keygen <file>`
-makes one by hand, to try the pipeline with or to keep away from Terraform.
-Signing is a step after the build and comes before the release is published,
-because the updater also checks `checksums.txt.sig` on GitHub's copy.
+makes one by hand, to try the pipeline or to keep the key out of Terraform.
+Signing runs after the build and before the release is published, because the
+updater also checks `checksums.txt.sig` on GitHub's copy.
 
 Every installed copy also trusts a standby key (`releaseKeyStandby` in
 `internal/selfupdate`). `go run ./cmd/release -keygen -standby <file>` makes
@@ -60,10 +60,10 @@ If the primary key is lost or compromised:
    `releaseKey` and the new standby's public half in `releaseKeyStandby`,
    signed with the old standby.
 4. Once that release has shipped, remove the old primary's public half from
-   `releaseKey`. A copy that never updates past that release goes on trusting
+   `releaseKey`. A copy that never updates past that release keeps trusting
    the old key.
 
-## Before remote access and push work
+## Deploying remote access and push
 
 The workflow deploys nothing. These steps put a relay and the browser client
 live.
@@ -83,24 +83,28 @@ live.
    needs for web push.
 5. Check that `/api/ide/v1/pair` on the relay answers, then pair a real device.
 
-The live relay needs a verified email address to create an account, so the first
-`flockdeck remote enable` needs an address you can read.
+The live relay creates an account only for a verified email address, so the
+first `flockdeck remote enable` needs an address you can read.
 
 For another relay, build the client with its address and see
 [your own relay](https://docs.flockdeck.ai/ide/headless.html#your-own-relay).
 
-## Not tested yet
+## Test status
 
-These have not been run as a user would run them. Check them before saying
-they work.
+Run by hand: the Windows 11 zip, start to finish in PowerShell. CI runs the
+test suites on Linux, Windows and macOS.
+
+Not yet run as a user would run them. Check these before saying they work:
 
 - Pairing a real device, including a phone, through the live relay and
-  `app.flockdeck.ai`. The parts are tested separately.
-- Registering a first machine against `remote.flockdeck.ai`. The flow has run
-  against a relay on one computer with a fake mailer.
-- The macOS and Linux builds, the Windows installer, the desktop window and
-  updates. Windows binaries and the installer carry no Authenticode signature,
-  so SmartScreen warns.
+  `app.flockdeck.ai`. The parts are tested separately, and pairing passed
+  against a relay run on one computer.
+- Registering a first machine against `remote.flockdeck.ai` with a real email
+  address. The flow has run against a relay on one computer with a fake
+  mailer.
+- Anything on macOS or Linux beyond the automated tests: install, the desktop
+  window, the systemd unit and headless sign-in.
+- The Windows installer, and updates from one installed version to the next.
 - `install.sh` and the systemd unit on a real Linux machine. The script passes
   shellcheck and has run with `--no-service` and without systemd in a Debian
   container.
@@ -111,3 +115,6 @@ they work.
 - Language servers on Linux and macOS, on large projects and through a relay.
   gopls, and typescript-language-server 6.1.0 with TypeScript 5.9.3, were tried
   on small projects on Windows with Node 24.
+
+The programs have no Authenticode signature or Apple notarization, so Windows
+(SmartScreen) and macOS warn the first time one is opened.
