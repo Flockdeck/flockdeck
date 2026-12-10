@@ -28,3 +28,9 @@ test("checks are counted by what became of them", () => {
 test("the lines a diff added are the ones marked", () => {
   assert.deepEqual(changedLines("@@ -1,3 +1,4 @@\n a\n-b\n+B\n+c\n d\n"), [2, 3]);
 });
+
+test("a branch diff names files git quoted", () => {
+  // git quotes a path with non-ASCII bytes (core.quotePath) as octal escapes.
+  const diff = 'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\n@@ -1 +1 @@\n-a\n+b\ndiff --git "a/t\\tab" "b/t\\tab"\n@@ -1 +1 @@\n+c\n';
+  assert.deepEqual(branchFiles(diff).map((f) => f.path), ["café.txt", "t\tab"]);
+});
