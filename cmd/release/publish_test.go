@@ -332,8 +332,8 @@ func TestPublishScriptLeavesLatestAloneForAPreRelease(t *testing.T) {
 	}
 }
 
-// A release older than the one latest.json already names -- a fix to an older
-// line cut after a newer release, or an older tag published again -- goes up
+// A release older than the one latest.json already names (a fix to an older
+// line cut after a newer release, or an older tag published again) goes up
 // under its version and moves nothing else. latest.json moved back handed the
 // site's buttons the older build, and had every copy that had staged the newer
 // one throw it away as withdrawn. The versions are compared as numbers, and a
