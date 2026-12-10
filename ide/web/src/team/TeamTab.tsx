@@ -22,12 +22,14 @@ function Results({ node }: { node: Node }) {
   const team = useTeam();
   const ask = useLatest();
   useEffect(() => {
+    // Only an Owner may read what a helper returned.
+    if (app.watchOnly) return setResults(undefined);
     const wanted = ask();
     app.transport.call("team.results", { id: node.id }).then(
       (r) => wanted() && setResults(r.results),
       () => wanted() && setResults([]),
     );
-  }, [node.id, team]);
+  }, [node.id, team, app.watchOnly]);
   if (!results?.length) return null;
   return (
     <>
