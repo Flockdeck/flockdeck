@@ -270,10 +270,16 @@ func (r *Remote) Disable(ctx context.Context) error {
 		// Off already. A settings file would end the import's retries.
 		return nil
 	}
+	// Read before the halt, which ends the connection.
+	up := r.connected() != nil
 	host := r.halt()
 	if host != nil {
 		if _, last := host.Status(); errors.Is(last, ErrCredential) {
 			set.Credential, set.Imported = "", false
+		} else if !up {
+			// The relay opens no tunnel to a host it has no connection
+			// from, and is sent the whole set on the next connect. Asking
+			// an unreachable relay would hold this up for half a minute.
 		} else if err := host.RemoveRoutes(ctx); err != nil {
 			// What the relay still holds opens tunnels that nothing answers.
 			host.cfg.Log.Printf("tunnel: the relay still has the routes: %v", err)
@@ -341,21 +347,37 @@ func (r *Remote) OpenRendezvous(ctx context.Context, hash string, ttl time.Durat
 	return ErrDisabled
 }
 
-// CloseRendezvous is Host.CloseRendezvous. While disabled there is none.
+// CloseRendezvous is Host.CloseRendezvous. While disabled there is none, and
+// while the host is not connected the relay cannot pair with it: the link is
+// closed in the host, which refuses a pairing connection then.
 func (r *Remote) CloseRendezvous(ctx context.Context) error {
-	if h := r.running(); h != nil {
+	if h := r.connected(); h != nil {
 		return h.CloseRendezvous(ctx)
 	}
 	return nil
 }
 
-// SetRoutes is Host.SetRoutes. While disabled it does nothing: the whole set
-// goes on the next connect.
+// SetRoutes is Host.SetRoutes. While disabled or not connected it does
+// nothing: the whole set goes on the next connect, before which the relay
+// opens no tunnel. A revoke or disable then does not wait on a relay that
+// cannot be reached.
 func (r *Remote) SetRoutes(ctx context.Context, routes []Route) error {
-	if h := r.running(); h != nil {
+	if h := r.connected(); h != nil {
 		return h.SetRoutes(ctx, routes)
 	}
 	return nil
+}
+
+// connected is the running host while its control connection is up.
+func (r *Remote) connected() *Host {
+	h := r.running()
+	if h == nil {
+		return nil
+	}
+	if up, _ := h.Status(); !up {
+		return nil
+	}
+	return h
 }
 
 func (r *Remote) config(set settings) Config {
