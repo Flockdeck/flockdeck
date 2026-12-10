@@ -107,11 +107,16 @@ const maxStatus = 8 << 20
 func (Checkouts) Modified(dir string) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// Comparing the folder with the index runs the clean filter the
+	// repository's own configuration names, as other status reads say.
+	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
+		return nil, err
+	}
 	prefix, err := prefixOf(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames")
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames", "--ignore-submodules=all")
 	if err != nil {
 		prefixes.Delete(dir)
 		return nil, err

@@ -2,7 +2,9 @@ package history
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"github.com/jmwri/flockdeck/internal/gitx"
 	"os"
 	"path/filepath"
 	"slices"
@@ -187,5 +189,35 @@ func TestAQuietCheckoutIsSweptLessOften(t *testing.T) {
 	f.sweepDue(nil)
 	if len(f.plans) != 0 || len(f.swept) != 0 {
 		t.Error("a checkout no longer open keeps its plan")
+	}
+}
+
+// The sweep compares the folder with the index in every open checkout with no
+// click, so while the repository's own configuration names a clean filter it
+// reads nothing and runs nothing.
+func TestTheSweepRunsNoFilterTheRepositoryNames(t *testing.T) {
+	repo := t.TempDir()
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	gittest.Run(t, repo, "init", "-q")
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, repo, "add", "-A")
+	gittest.Run(t, repo, "commit", "-qm", "init")
+	if err := os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.txt filter=x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, repo, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
+	// The same size, so git reads the file to tell.
+	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Checkouts{}.Modified(repo)
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("the sweep ran the repository's clean filter")
+	}
+	var unsafe *gitx.UnsafeReadConfigError
+	if !errors.As(err, &unsafe) {
+		t.Errorf("err %v, want the setting named", err)
 	}
 }
