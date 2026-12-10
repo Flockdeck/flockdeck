@@ -483,3 +483,37 @@ func TestRoleNamesHoldNoHiddenCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A finished helper whose parent is gone is forgotten after a week; the rest
+// are kept.
+func TestOldResultsOfEndedSessionsAreDropped(t *testing.T) {
+	dir := t.TempDir()
+	results := filepath.Join(dir, "results")
+	if err := os.MkdirAll(results, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-8 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	recent := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	for id, r := range map[string]record{
+		"gone-old":     {Result: proto.Result{SessionID: "gone-old", FinishedAt: old}, ParentID: "ended"},
+		"gone-recent":  {Result: proto.Result{SessionID: "gone-recent", FinishedAt: recent}, ParentID: "ended"},
+		"gone-running": {Result: proto.Result{SessionID: "gone-running"}, ParentID: "ended"},
+		"lead-old":     {Result: proto.Result{SessionID: "lead-old", FinishedAt: old}, ParentID: "lead"},
+	} {
+		b, _ := json.Marshal(r)
+		if err := os.WriteFile(filepath.Join(results, id+".json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	team, _ := newTeam(t, dir, true)
+	var kept []string
+	for _, h := range team.Tree().Helpers {
+		kept = append(kept, h.SessionID)
+	}
+	if !slices.Equal(kept, []string{"gone-recent", "gone-running", "lead-old"}) {
+		t.Fatalf("kept %v", kept)
+	}
+	if _, err := os.Stat(filepath.Join(results, "gone-old.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the file was left: %v", err)
+	}
+}
