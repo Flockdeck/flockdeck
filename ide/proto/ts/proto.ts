@@ -967,6 +967,7 @@ export interface Methods {
   "projects.rename": { params: RenameParams; result: Project };
   "projects.close": { params: IDParams; result: Empty };
   "projects.dismissCutover": { params: Empty; result: Empty };
+  "projects.closed": { params: Empty; result: ProjectList };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -1100,6 +1101,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.rename": "owner",
   "projects.close": "owner",
   "projects.dismissCutover": "owner",
+  "projects.closed": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",

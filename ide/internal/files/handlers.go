@@ -18,6 +18,9 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 	srv.Handle("projects.list", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProjectList, error) {
 		return proto.ProjectList{Projects: p.List(), Imported: p.TakeImported(), Cutover: p.Cutover()}, nil
 	}))
+	srv.Handle("projects.closed", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.ProjectList, error) {
+		return proto.ProjectList{Projects: p.Closed()}, nil
+	}))
 	srv.Handle("projects.dismissCutover", api.Func(func(context.Context, *api.Conn, proto.Empty) (proto.Empty, error) {
 		return proto.Empty{}, p.DismissCutover()
 	}))

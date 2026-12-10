@@ -132,6 +132,15 @@ func (p *Projects) List() []proto.Project {
 	return slices.Clone(p.list)
 }
 
+// Closed returns the projects taken off the list that are remembered, the
+// most recently closed last. A closed project's sessions can still be
+// running; opening its root again brings it back with the same id.
+func (p *Projects) Closed() []proto.Project {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.closed)
+}
+
 func (p *Projects) index(id string) (int, error) {
 	i := slices.IndexFunc(p.list, func(x proto.Project) bool { return x.ID == id })
 	if i < 0 {
