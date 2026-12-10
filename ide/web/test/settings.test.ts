@@ -157,3 +157,14 @@ test("a failed update reads as two sentences", () => {
   assert.equal(updateFailedText("the release list could not be reached"), "The release list could not be reached. Nothing was changed.");
   assert.equal(updateFailedText("The signature did not match."), "The signature did not match. Nothing was changed.");
 });
+
+test("a swap that would give a terminal shortcut keys without Alt is refused", () => {
+  // Search on Alt+1 would hand Files Ctrl+P, which a focused terminal would lose to it.
+  assert.equal(refused("commandBox", "Alt+Digit1"), undefined);
+  assert.match(refused("commandBox", "Alt+Digit1", {}) ?? "", /Files uses that one/);
+  // Two Alt shortcuts still swap.
+  assert.equal(refused("files", "Alt+Digit2", {}), undefined);
+  assert.deepEqual(rebind({}, "files", "Alt+Digit2"), { files: "Alt+Digit2", sessions: "Alt+Digit1" });
+  // Search taking an unused Alt combo is fine.
+  assert.equal(refused("commandBox", "Alt+KeyX", {}), undefined);
+});
