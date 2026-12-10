@@ -42,6 +42,9 @@ type Book struct {
 	context map[string]int // percent, by session
 	order   []string       // sessions that have reported
 	last    proto.Usage    // as last broadcast
+	// kept are the limits as the last forgotten session saw them, shown
+	// while no session still known reports any: they are the sign-in's.
+	kept []proto.UsageWindow
 }
 
 // Open reads the switch from dir. It is off unless the user turned it on.
@@ -88,7 +91,7 @@ func (b *Book) SetStatusLine(on bool) (proto.Usage, error) {
 	}
 	b.enabled = on
 	if !on {
-		b.spend, b.context, b.order = spend.NewBook(), map[string]int{}, nil
+		b.spend, b.context, b.order, b.kept = spend.NewBook(), map[string]int{}, nil, nil
 	}
 	b.publish()
 	return b.last, nil
@@ -150,6 +153,23 @@ func (b *Book) Report(sessionID string, raw []byte) error {
 	return nil
 }
 
+// Forget drops what a session that has ended reported, so the list holds the
+// sessions there are and not every one the host has run.
+func (b *Book) Forget(sessionID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !slices.Contains(b.order, sessionID) {
+		return
+	}
+	if w := b.view().Windows; len(w) > 0 {
+		b.kept = w
+	}
+	b.order = slices.DeleteFunc(b.order, func(id string) bool { return id == sessionID })
+	delete(b.context, sessionID)
+	b.spend.Retain(func(pane string) bool { return pane != sessionID })
+	b.publish()
+}
+
 // view is what there is to show. The caller holds b.mu.
 func (b *Book) view() proto.Usage {
 	u := proto.Usage{StatusLine: b.enabled, Windows: []proto.UsageWindow{}, Sessions: []proto.SessionUsage{}}
@@ -169,6 +189,14 @@ func (b *Book) view() proto.Usage {
 			}
 		}
 		u.Sessions = append(u.Sessions, s)
+	}
+	if len(u.Windows) == 0 {
+		now := b.now().Unix()
+		for _, w := range b.kept {
+			if w.ResetsAt == 0 || w.ResetsAt > now {
+				u.Windows = append(u.Windows, w)
+			}
+		}
 	}
 	slices.SortFunc(u.Windows, func(x, y proto.UsageWindow) int {
 		return slices.Index(windows, x.Name) - slices.Index(windows, y.Name)
