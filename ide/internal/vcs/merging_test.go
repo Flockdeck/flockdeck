@@ -105,3 +105,19 @@ func TestAConflictedFileIsNotStaged(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 }
+
+// A second merge while one is under way was blocked as "uncommitted changes",
+// which does not say what to do.
+func TestAPreviewSaysAMergeIsUnderWay(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, "a.txt", "main\n")
+	git(t, main, "commit", "-q", "-a", "-m", "main")
+	s, _ := MergePreview(ctx, side, main)
+	if _, err := Merge(ctx, side, main, s.Commit, s.IntoCommit); err != nil {
+		t.Fatal(err)
+	}
+	p, err := MergePreview(ctx, side, main)
+	if err != nil || p.Blocked != "A merge is already under way in main; commit it or abort it first." {
+		t.Fatalf("%q %v", p.Blocked, err)
+	}
+}
