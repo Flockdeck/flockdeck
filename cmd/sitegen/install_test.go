@@ -44,6 +44,7 @@ type releases struct {
 	latest   string          // what dl.flockdeck.ai's latest.json names; "" answers with nothing
 	ghLatest string          // what GitHub's "latest release" API names; "" answers with nothing
 	program  []byte          // the program the archives carry; installArchive's plain text if nil
+	noIcon   bool            // the Linux archives carry no flockdeck.png, as the IDE's do not
 	asked    []string
 	served   []string // the places an archive was served from
 }
@@ -89,7 +90,7 @@ func testRelease() release {
 func testReleaseWithProgram(program []byte) release {
 	rel := release{Version: "v9.9.9", Sums: map[string]string{}}
 	for _, name := range archives(rel.Version) {
-		sum := sha256.Sum256(installArchiveWithProgram(name, program))
+		sum := sha256.Sum256(installArchiveWithProgram(name, program, true))
 		rel.Sums[name] = hex.EncodeToString(sum[:])
 	}
 	return rel
@@ -109,7 +110,8 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 	onSite, down, stalled, tampered, forged, latest, ghLatest, program :=
 		r.onSite, r.down, r.stalled, r.tampered, r.forged, r.latest, r.ghLatest, r.program
 	r.mu.Unlock()
-	archiveOf := func(name string) []byte { return installArchiveWithProgram(name, program) }
+	noIcon := r.noIcon
+	archiveOf := func(name string) []byte { return installArchiveWithProgram(name, program, !noIcon) }
 
 	place, rest, _ := strings.Cut(strings.TrimPrefix(req.URL.Path, "/"), "/")
 	if place == "gh" {
@@ -214,14 +216,14 @@ func (r *releases) servedFrom() []string {
 // installArchive is the archive of that name: the same bytes every time,
 // holding a program that names its version.
 func installArchive(name string) []byte {
-	return installArchiveWithProgram(name, nil)
+	return installArchiveWithProgram(name, nil, true)
 }
 
 // installArchiveWithProgram is installArchive, except the archive holds
 // program in place of the usual plain text, when program is not nil. The
 // tests that ask the script to run what it just installed need a real
 // executable there; every other test only ever reads the file back.
-func installArchiveWithProgram(name string, program []byte) []byte {
+func installArchiveWithProgram(name string, program []byte, withIcon bool) []byte {
 	var buf bytes.Buffer
 	m := archiveName.FindStringSubmatch(name)
 	body := program
@@ -268,9 +270,11 @@ func installArchiveWithProgram(name string, program []byte) []byte {
 		// install.sh unpacks this alongside the binary on Linux, for the
 		// desktop entry it writes; a real archive's is cmd/release's copy of
 		// build/appicon.png, but nothing here reads these bytes as an image.
-		icon := []byte("not really a png, just something for install.sh to find")
-		tw.WriteHeader(&tar.Header{Name: "flockdeck.png", Mode: 0o644, Size: int64(len(icon)), Format: tar.FormatPAX})
-		tw.Write(icon)
+		if withIcon {
+			icon := []byte("not really a png, just something for install.sh to find")
+			tw.WriteHeader(&tar.Header{Name: "flockdeck.png", Mode: 0o644, Size: int64(len(icon)), Format: tar.FormatPAX})
+			tw.Write(icon)
+		}
 	}
 	tw.Close()
 	gz.Close()
@@ -731,6 +735,26 @@ func TestInstallShAddsALinuxDesktopEntry(t *testing.T) {
 	}
 	if _, err := os.Stat(icon); err != nil {
 		t.Errorf("no icon at %s: %v", icon, err)
+	}
+
+	// An archive with no icon still gets its entry. v9.9.8 is not pinned, so
+	// it is checked against checksums served to match.
+	r.mu.Lock()
+	r.noIcon = true
+	r.mu.Unlock()
+	if err := os.RemoveAll(filepath.Join(home, ".local", "share")); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command(sh, path)
+	cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+bin, "FLOCKDECK_VERSION=v9.9.8")
+	if out, err = cmd.CombinedOutput(); err != nil {
+		t.Fatalf("install without an icon: %v\n%s", err, out)
+	}
+	if body, err = os.ReadFile(entry); err != nil {
+		t.Fatalf("no desktop entry without an icon: %v\n%s", err, out)
+	}
+	if strings.Contains(string(body), "Icon=") || strings.Contains(string(out), "could not") {
+		t.Errorf("entry = %q, and the script said:\n%s", body, out)
 	}
 }
 
