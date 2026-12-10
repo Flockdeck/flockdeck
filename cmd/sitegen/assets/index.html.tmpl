@@ -4,7 +4,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Flockdeck",
-  "description": "A desktop app that runs Claude Code, Codex, Gemini and other coding agents side by side and makes it one step to give each its own git worktree and branch, so they don't overwrite each other's files. Free, with its source available. An optional hosted relay lets you use your own Flockdeck from your phone.",
+  "description": "An IDE for Claude Code. Run several sessions in one project, each in its own git worktree and branch, review what they changed and merge it. Free, with its source available. An optional hosted relay lets you use your own Flockdeck from your phone.",
   "url": {{ .URL }},
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows, macOS, Linux",
@@ -24,32 +24,34 @@
 
 <section class="hero">
   <div class="hero-text">
-  <p class="kicker"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="4.5" r="2.5"/><circle cx="5" cy="17.5" r="2.5"/><circle cx="17" cy="9" r="2.5"/><path d="M5 7v8M5 13c0-3 12 0 12-4"/></svg> A worktree and branch for each agent</p>
-  <h1>Run several agents in one repo. <em>Give each its own worktree.</em></h1>
-  <p class="lede">Flockdeck runs Claude Code, Codex, Gemini and other coding agents side
-     by side, and makes it one step to give each its own git worktree and
-     branch, so parallel agents don't undo each other's edits.</p>
+  <p class="kicker"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="4.5" r="2.5"/><circle cx="5" cy="17.5" r="2.5"/><circle cx="17" cy="9" r="2.5"/><path d="M5 7v8M5 13c0-3 12 0 12-4"/></svg> A worktree and branch for each session</p>
+  <h1>Run several Claude Code sessions in one repo. <em>Give each its own worktree.</em></h1>
+  <p class="lede">Flockdeck is an IDE for Claude Code: your files, an editor, your
+     sessions and their changes in one window. A new session starts in its own
+     git worktree and branch unless you choose otherwise, so parallel sessions
+     don't undo each other's edits.</p>
   <p class="lede second">Run it on your desk, or on hardware you already
-     own (a spare machine, a NAS, a cheap VPS), and use your own Flockdeck from your phone
+     own (a spare machine, a home server, a cheap VPS), and use your own Flockdeck from your phone
      through an optional hosted relay (free for 30 days, then £5 a month).
      Pair with a QR code. The app is free and source-available.</p>
   <p class="cta">
     <a class="button" href="#install">Install Flockdeck</a>
     <a class="button ghost" href="{{ .Repo }}">Source on GitHub</a>
   </p>
-  <p class="cta-note">Free and source-available · Windows, macOS and Linux</p>
+  <p class="cta-note">Free and source-available · Windows, macOS and Linux ·
+     <a href="#upgrading">Coming from version 0.9?</a></p>
   </div>
   <!-- What the headline says, drawn. The files and branches are the ones the
        window below shows editing; the left side is the problem and the right
        is what Flockdeck does about it. -->
-  <figure class="lanes" aria-label="Three agents in one checkout, and in a worktree each">
+  <figure class="lanes" aria-label="Three sessions in one checkout, and in a worktree each">
     <div class="lanes-pane shared">
-      <p class="lanes-title">One checkout, three agents</p>
+      <p class="lanes-title">One checkout, three sessions</p>
       <div class="lanes-merge">
         <ul>
-          <li><span class="who">claude-code</span><span class="wire" aria-hidden="true"></span></li>
-          <li><span class="who">codex</span><span class="wire" aria-hidden="true"></span></li>
-          <li><span class="who">gemini</span><span class="wire" aria-hidden="true"></span></li>
+          <li><span class="who">api</span><span class="wire" aria-hidden="true"></span></li>
+          <li><span class="who">ui</span><span class="wire" aria-hidden="true"></span></li>
+          <li><span class="who">docs</span><span class="wire" aria-hidden="true"></span></li>
         </ul>
         <span class="file">router.go</span>
       </div>
@@ -58,31 +60,27 @@
     <div class="lanes-pane iso">
       <p class="lanes-title">A worktree and branch each</p>
       <ul>
-        <li><span class="who">claude-code</span><span class="wire" aria-hidden="true"></span><span class="where"><b>feat/api</b> router.go</span></li>
-        <li><span class="who">codex</span><span class="wire" aria-hidden="true"></span><span class="where"><b>feat/ui</b> app.css</span></li>
-        <li><span class="who">gemini</span><span class="wire" aria-hidden="true"></span><span class="where"><b>docs/readme</b> README.md</span></li>
+        <li><span class="who">api</span><span class="wire" aria-hidden="true"></span><span class="where"><b>feat/api</b> router.go</span></li>
+        <li><span class="who">ui</span><span class="wire" aria-hidden="true"></span><span class="where"><b>feat/ui</b> app.css</span></li>
+        <li><span class="who">docs</span><span class="wire" aria-hidden="true"></span><span class="where"><b>docs/readme</b> README.md</span></li>
       </ul>
       <p class="lanes-note">No shared files to overwrite while they work.</p>
     </div>
   </figure>
-  <ul class="works" aria-label="Works with">
-    <li class="works-label" aria-hidden="true">Works with</li>
-    <li>Claude Code</li>
-    <li>Codex</li>
-    <li>Gemini CLI</li>
-    <li>opencode</li>
-    <li>Cursor Agent</li>
+  <ul class="works" aria-label="What it needs">
+    <li class="works-label" aria-hidden="true">Needs</li>
+    <li>Claude Code 2.1.269 or later</li>
+    <li>git</li>
   </ul>
 </section>
 
-<!-- The hero is the application rather than a picture of it: the panes below
-     run a scripted session, and the point of the whole thing — one agent going
-     amber while the others carry on — happens in front of you. The markup is
-     the finished state and the script plays each terminal's lines back out of
-     it, so with scripting off, or motion turned down, the page still shows a
-     deck with one pane waiting. data-at is how long each line waits after the
-     one before it. -->
-<section class="deck" id="deck" aria-label="A Flockdeck window with three agents running">
+<!-- A drawing of the IDE with three sessions side by side, not a screenshot:
+     each runs a scripted turn, and one stops to ask while the others carry
+     on. The markup is the finished state and the script plays each terminal's
+     lines back out of it, so with scripting off, or motion turned down, the
+     page still shows one session waiting. data-at is how long each line waits
+     after the one before it. -->
+<section class="deck" id="deck" aria-label="An illustration of Flockdeck with three Claude Code sessions, one of them waiting">
   <div class="deck-bar">
     <span class="deck-tab on"><span aria-hidden="true" class="dot working" data-tab="api">●</span> api</span>
     <span class="deck-tab"><span aria-hidden="true" class="dot waiting" data-tab="ui">▲</span> ui</span>
@@ -95,25 +93,25 @@
   <div class="deck-panes">
     <div class="pane" data-pane="api">
       <div class="pane-head"><span aria-hidden="true" class="dot working">●</span> <span class="name">api</span> <span class="branch">feat/api</span></div>
-      <pre class="term" data-term="api" data-at="0 420 760 700 900"><span class="u">$</span> flockdeck — agent: claude-code
-<b>Reading</b> internal/api/router.go
-<b>Edit</b> internal/api/router.go <span class="dim">+38 −12</span>
-<b>Running</b> go test ./internal/api/
-<span class="ok">ok</span>  internal/api  <span class="dim">1.284s</span></pre>
+      <pre class="term" data-term="api" data-at="0 420 760 700 900"><span class="u">$</span> claude
+<b>Read</b> api/router.go
+<b>Edit</b> api/router.go <span class="dim">+38 −12</span>
+<b>Run</b> go test ./api/
+<span class="ok">ok</span>  api  <span class="dim">1.284s</span></pre>
     </div>
     <div class="pane focused is-waiting" data-pane="ui">
       <div class="pane-head"><span aria-hidden="true" class="dot waiting">▲</span> <span class="name">ui</span> <span class="branch">feat/ui</span></div>
-      <pre class="term" data-term="ui" data-at="0 500 820 700 260 200"><span class="u">$</span> flockdeck — agent: codex
-<b>Reading</b> internal/webui/assets/app.js
-<b>Edit</b> internal/webui/assets/app.css <span class="dim">+21 −4</span>
+      <pre class="term" data-term="ui" data-at="0 500 820 700 260 200"><span class="u">$</span> claude
+<b>Read</b> web/app.js
+<b>Edit</b> web/app.css <span class="dim">+21 −4</span>
 <span class="warn">▲ Permission needed</span>
-<span class="warn">Allow write to internal/webui/assets/?</span>
+<span class="warn">Run npm run build?</span>
 <span class="dim">waiting for you…</span></pre>
     </div>
-    <div class="pane wide" data-pane="docs">
+    <div class="pane" data-pane="docs">
       <div class="pane-head"><span aria-hidden="true" class="dot idle">●</span> <span class="name">docs</span> <span class="branch">docs/readme</span></div>
-      <pre class="term" data-term="docs" data-at="0 560 900 700"><span class="u">$</span> flockdeck — agent: gemini
-<b>Reading</b> README.md
+      <pre class="term" data-term="docs" data-at="0 560 900 700"><span class="u">$</span> claude
+<b>Read</b> README.md
 <b>Edit</b> README.md <span class="dim">+64 −9</span>
 <span class="dim">finished its turn</span></pre>
     </div>
@@ -121,45 +119,22 @@
 </section>
 
 <div class="legend" role="group" aria-label="What the status marks mean">
-  <div><span aria-hidden="true" class="dot working">●</span> <b>working</b> <span class="t">agent is running</span></div>
-  <div><span aria-hidden="true" class="dot waiting">▲</span> <b>waiting</b> <span class="t">needs your input</span></div>
-  <div><span aria-hidden="true" class="dot idle">●</span> <b>idle</b> <span class="t">finished its turn</span></div>
-  <div><span aria-hidden="true" class="dot failed">●</span> <b>failed</b> <span class="t">hit an error</span></div>
+  <div><span aria-hidden="true" class="dot working">●</span> <b>working</b> <span class="t">Claude is running</span></div>
+  <div><span aria-hidden="true" class="dot waiting">▲</span> <b>waiting</b> <span class="t">needs your answer</span></div>
+  <div><span aria-hidden="true" class="dot idle">●</span> <b>finished</b> <span class="t">ended its turn</span></div>
   <div><span aria-hidden="true" class="dot exited">●</span> <b>exited</b> <span class="t">process has stopped</span></div>
 </div>
 
 <section class="band" id="why">
-  <h2>One agent is easy. Five in one repo collide.</h2>
-  <p>Agents working in the same checkout can undo each other's edits, or fight
-     over who's on which branch. Flockdeck makes it one step to give each one
-     <strong>its own git worktree and branch</strong>. The Worktrees panel
-     creates one and opens an agent or a shell in it. The agents work in parallel without touching
-     each other's files.</p>
-  <p>They also finish at different times and stop for
-     permission prompts, so Flockdeck shows which agent needs you right now,
+  <h2>One session is easy. Five in one repo collide.</h2>
+  <p>Sessions working in the same checkout can undo each other's edits, or fight
+     over who's on which branch. In Flockdeck a new session gets
+     <strong>its own git worktree and branch</strong> by default: name the
+     branch and start. You can still run one in the project folder itself.
+     When a branch is ready, you review it and merge it in the same window.</p>
+  <p>Sessions also finish at different times and stop for
+     permission prompts, so Flockdeck shows which one needs you right now,
      and you don't have to flick between terminals to find out.</p>
-</section>
-
-<section class="band shot" id="see">
-  <h2>See it work.</h2>
-  <figure class="figure demo">
-    <details class="play">
-      <summary>
-        <img src="{{asset "demo-poster.png"}}" srcset="{{asset "demo-poster-499.png"}} 499w, {{asset "demo-poster.png"}} 999w" sizes="(max-width: 1080px) 100vw, 1032px" width="999" height="609" loading="lazy" alt="Still from the recording">
-        <span class="play-label"><span class="when-closed">Play the recording <span class="t">(6.8 MB)</span></span><span class="when-open">Hide the recording</span></span>
-      </summary>
-      <img src="{{asset "flockdeck-demo.gif"}}" width="999" height="609" loading="lazy" alt="Three Claude Code agents in one Flockdeck window, each in its own git worktree on a small demo project. The conflict radar flags that two of them changed the same file, Pane info lists what names a pane, a baton hands one agent's work to a new agent, and the changes view commits a diff.">
-    </details>
-    <figcaption class="caption">Recorded live in one take on a small demo project. The two stretches where the agents are working are sped up 3x; typing and everything else is real time.</figcaption>
-  </figure>
-</section>
-
-<section class="band shot" id="app">
-  <h2>Every agent in one window.</h2>
-  <figure class="figure">
-    <img src="{{asset "deck.png"}}" srcset="{{asset "deck-1584.png"}} 1584w, {{asset "deck.png"}} 3168w" sizes="(max-width: 1080px) 100vw, 1032px" width="1584" height="985" loading="lazy" alt="A Flockdeck window with four agents in a two-by-two grid, and a rail down the left listing four open projects, two of them badged amber because an agent in each is waiting. Gemini CLI has written a four-step plan, Claude Code is running tests on the pricing branch, Codex is adding a search endpoint, and a second Claude Code pane is highlighted in amber, waiting for permission to run a migration. The two Claude Code panes' headers show what they have spent: an estimated $2.14 for the one running tests, and 221k tokens for the waiting one, beside a small meter saying 72% of its five-hour limit is used.">
-    <figcaption class="caption">Four agents on four branches. Amber marks the pane, and the project, waiting on you.</figcaption>
-  </figure>
 </section>
 
 <section class="band" id="what">
@@ -168,185 +143,159 @@
     <div class="card lead">
       <span class="g">git worktrees</span>
       <h3>Worktrees built in</h3>
-      <p>Create, switch and clean up git worktrees without leaving the app, so
-         your agents can work in parallel without touching each other's files.</p>
+      <p>Start a session in a new worktree, and create, review, merge and remove
+         worktrees without leaving the app. Your sessions work in parallel
+         without touching each other's files.</p>
     </div>
     <div class="card">
-      <span class="g">context</span>
-      <h3>Agents that know the team</h3>
-      <p>Claude Code is told which pane it's in
-         and what the others are working on, so they can coordinate instead of
-         colliding.</p>
+      <span class="g">files · editor · terminal</span>
+      <h3>An editor beside the sessions</h3>
+      <p>A file tree, an editor with syntax colours and marks on changed lines,
+         and a terminal at the bottom. Open files and sessions side by side.</p>
+    </div>
+    <div class="card">
+      <span class="g">language servers</span>
+      <h3>Code intelligence</h3>
+      <p>Errors, hover, go to definition, find usages, quick fixes and symbol
+         search for Go, TypeScript and JavaScript, from the
+         <a href="https://docs.flockdeck.ai/ide/language-servers.html">language servers</a>
+         you install.</p>
     </div>
     <div class="card">
       <span class="g"><span aria-hidden="true">▲</span> waiting</span>
       <h3>Know who needs you</h3>
-      <p>Every pane shows whether its agent is working, waiting or done. Tabs and
-         projects light up too, and you get a desktop notification when an agent
-         is waiting while you're working somewhere else.</p>
-    </div>
-    <div class="card">
-      <span class="g">all agents</span>
-      <h3>Every agent, every project</h3>
-      <p>One list of every agent in every open project, each with its status,
-         and a jump to any of them. The point is a calm overview, not running
-         dozens at once.</p>
-    </div>
-    <div class="card">
-      <span class="g">agents · models</span>
-      <h3>Any agent, any model</h3>
-      <p>Claude Code, Codex, Gemini CLI, opencode and more, run side by side
-         over the Agent Client Protocol. Pick one per pane, and set a default
-         for each project.</p>
-    </div>
-    <div class="card">
-      <span class="g">routing</span>
-      <h3>The right model for each task</h3>
-      <p>Turn on routing for a project and a helper an agent starts, or the
-         first prompt you send a pane, runs on a model that suits it: a smaller
-         one to run the tests, a stronger one for a refactor.</p>
-    </div>
-    <div class="card">
-      <span class="g">self-hosted · remote</span>
-      <h3>Runs on hardware you control</h3>
-      <p>Free to run headless on a spare machine, a home server or a VPS
-         (<code>-no-window</code> needs no browser there either). Use it
-         from your phone or laptop through the optional relay: pair with a QR
-         code. Flockdeck Remote is free for 30 days, then £5 a month.</p>
-    </div>
-    <div class="card">
-      <span class="g">spend · limits</span>
-      <h3>See what each agent spends</h3>
-      <p>Claude Code panes show what they've used and how close a subscription is to its
-         five-hour and weekly limits, where you have a status line of your own
-         or once you turn it on in Settings. It's all worked out on your
-         machine.</p>
-    </div>
-    <div class="card">
-      <span class="g">detach · reattach</span>
-      <h3>Pick up where you left off</h3>
-      <p>Your layout and open projects come back when you reopen Flockdeck, and
-         so do conversations with agents that can resume them. Choose Detach
-         instead of quitting, and your agents keep running with the window
-         closed. A past Claude Code conversation can be resumed in a new tab.</p>
+      <p>Each session shows whether it is working, waiting or finished, and what
+         it is waiting for. One keystroke jumps to the next one that needs you,
+         and you can turn on browser notifications.</p>
     </div>
     <div class="card">
       <span class="g">review · commit · push</span>
       <h3>Review and ship</h3>
-      <p>See every change an agent made, then commit and push it, without
-         leaving the app.</p>
+      <p>See each changed file side by side with the last commit, tick the ones
+         you want, commit, and fetch, pull or push, without leaving the app.</p>
     </div>
     <div class="card">
-      <span class="g">auto-approve</span>
-      <h3>Skip the questions that don't matter</h3>
-      <p>Turn it on for a Claude Code pane and a plain read-only command inside
-         the project, such as <code>git status</code> or <code>cat</code>, goes
-         through without the pane turning amber. Anything that changes a file,
-         or that it isn't sure of, still asks you. Off unless you turn it on,
-         and kept per pane across restarts.</p>
+      <span class="g">review · merge</span>
+      <h3>Merge a branch after reading it</h3>
+      <p>See a branch's commits and files, run the project's own checks once you
+         have allowed them, and confirm the exact commit before it is merged.</p>
     </div>
     <div class="card">
-      <span class="g">transcripts</span>
-      <h3>Keep a record of a conversation</h3>
-      <p>Record a Claude Code pane, or export a conversation you didn't record,
-         as a transcript file with one JSON line per event, from the command
-         palette or <code>flockdeck recordings export</code>. Recording is off
-         until you turn it on, and secrets are removed on a best-effort basis.</p>
+      <span class="g">roles · helpers</span>
+      <h3>Sessions that start helpers</h3>
+      <p>A session whose role allows it can hand work to helper sessions, in
+         worktrees of their own if it asks, and get their answers back. The Team
+         view shows who started whom.</p>
     </div>
     <div class="card">
-      <span class="g">broadcast</span>
-      <h3>Say it once</h3>
-      <p>Write one prompt and send it to every agent in the tab, or to just the
-         panes you pick.</p>
+      <span class="g">usage · limits</span>
+      <h3>See what each session uses</h3>
+      <p>Context, CPU and memory for every session. Turn on one switch to see a
+         Pro or Max sign-in's limits, or the cost on an API key.</p>
+    </div>
+    <div class="card">
+      <span class="g">detach · resume</span>
+      <h3>Pick up where you left off</h3>
+      <p>Close the window and your sessions keep running. After a restart you
+         can resume a conversation, including earlier Claude Code ones for the
+         project.</p>
+    </div>
+    <div class="card">
+      <span class="g">self-hosted · remote</span>
+      <h3>Runs on hardware you control</h3>
+      <p>Free to run headless on a spare machine, a home server or a VPS with
+         <code>flockdeck serve</code>, which needs no screen there. Use it
+         from your phone or laptop through the optional relay: pair with a QR
+         code. Flockdeck Remote is free for 30 days, then £5 a month.</p>
     </div>
   </div>
 </section>
 
-<!-- Flockdeck Remote, as the design in flockdeck-relay settles it: dialling out,
-     pairing, the same interface, and what the relay can see, then the two
-     commands that turn it on. The relay's address is left out, since it is
-     still free to change. -->
+<!-- Flockdeck Remote, as ide/docs/channel.md and headless.md settle it:
+     dialling out, pairing and verifying, roles, and what the relay can see,
+     then the commands that turn it on. Any text here that says traffic is
+     encrypted also says where the browser client's code comes from, as the
+     specification requires. -->
 <section class="band" id="remote">
   <h2>Open your Flockdeck from your phone or browser.</h2>
   <p>Leave Flockdeck running at your desk, or headless on a server you
-     own. Pick it up from a paired phone, tablet or browser: the same window,
-     panes and terminals as at your desk. See <strong>which agent is
-     waiting</strong> and unblock it there.</p>
-  <div class="relay" role="group" aria-label="Your phone, Flockdeck's relay and your desktop">
+     own. Pick it up from a paired phone, tablet or browser. See <strong>which
+     session is waiting</strong> and answer it there.</p>
+  <div class="relay" role="group" aria-label="Your phone, Flockdeck's relay and your computer">
     <div class="relay-node">
       <span class="g">phone · tablet · laptop</span>
       <div class="relay-tally"><span><span aria-hidden="true" class="dot waiting">▲</span> 1 waiting</span> <span><span aria-hidden="true" class="dot working">●</span> 2 working</span></div>
-      <span class="t">any browser you've paired</span>
+      <span class="t">a browser you've paired</span>
     </div>
-    <div class="relay-link" aria-hidden="true"><span class="arrow">⟷</span><span class="t">TLS</span></div>
+    <div class="relay-link" aria-hidden="true"><span class="arrow">⟷</span><span class="t">encrypted</span></div>
     <div class="relay-node hub">
       <span class="g">Flockdeck relay</span>
-      <div class="relay-tally">TLS in, TLS out; terminals end-to-end encrypted once keys are registered</div>
+      <div class="relay-tally">passes on what it cannot read; sees who connects and when</div>
       <span class="t">hosted for you</span>
     </div>
-    <div class="relay-link" aria-hidden="true"><span class="arrow">⟵</span><span class="t">outbound · TLS</span></div>
+    <div class="relay-link" aria-hidden="true"><span class="arrow">⟵</span><span class="t">outbound</span></div>
     <div class="relay-node">
-      <span class="g">your desktop</span>
+      <span class="g">your computer</span>
       <div class="relay-tally"><span><span aria-hidden="true" class="dot working">●</span> api</span> <span><span aria-hidden="true" class="dot waiting">▲</span> ui</span> <span><span aria-hidden="true" class="dot idle">●</span> docs</span></div>
-      <span class="t">your agents keep running here</span>
+      <span class="t">your sessions keep running here</span>
     </div>
   </div>
-  <!-- A phone paired through the relay, answering the agent the deck shows
-       waiting: what Flockdeck Remote is for, in one picture. It stands beside
-       the cards, being tall and narrow, and under them on a small screen. -->
-  <div class="remote-phone">
   <div class="grid">
     <div class="card">
       <span class="g">outbound only</span>
       <h3>Outbound only</h3>
-      <p>Your desktop connects out to the relay, so you open nothing on your
-         router, and your machine listens for nothing from the network.</p>
+      <p>Your computer connects out to the relay, so you open nothing on your
+         router, and Flockdeck listens for nothing from the network.</p>
     </div>
     <div class="card">
       <span class="g">link · QR code</span>
-      <h3>Pair in seconds</h3>
-      <p>Scan a QR code or open a one-time link from your desktop. There are no
-         passwords to set, and you can revoke any device at any time.</p>
+      <h3>Pair, then compare a code</h3>
+      <p>Scan a QR code or open a one-time link made on your computer. The new
+         device shows a 40-digit safety code, and it gets in only once you have
+         checked that your computer shows the same one.</p>
     </div>
     <div class="card">
-      <span class="g">full app</span>
-      <h3>The complete Flockdeck</h3>
-      <p>Every pane, every status and the agent picker. A pane opens
-         as its terminal.</p>
+      <span class="g">watch · owner</span>
+      <h3>You choose what a device can do</h3>
+      <p>A device can watch, or, as an owner, also type, change files and
+         commit. You can revoke a device at any time, and the audit log shows
+         what paired devices did.</p>
     </div>
     <div class="card">
-      <span class="g">isolation</span>
-      <h3>Only your desktops</h3>
-      <p>Your devices open your own Flockdeck and nobody else's. Terminal input
-         and output are end-to-end encrypted on top of the TLS connection once
-         the device and the desktop have each registered a key. The rest, such
-         as a pane's state, still reaches the
-         relay decrypted. <a href="trust.html">Trust &amp; privacy</a> spells
-         out what is and isn't encrypted.</p>
+      <span class="g">phone layout</span>
+      <h3>Made for a small screen</h3>
+      <p>What is waiting on you, with the command and Allow and Deny, plus your
+         sessions, changes to review, files, a terminal and starting a new
+         session.</p>
+    </div>
+    <div class="card">
+      <span class="g">encryption</span>
+      <h3>End to end</h3>
+      <p>Terminal, file and git traffic is encrypted end to end. This page's
+         code comes from our web server, so whoever controls that server could
+         change it. <a href="trust.html">Trust &amp; privacy</a> says what that
+         means.</p>
     </div>
     <div class="card">
       <span class="g">no desk needed</span>
       <h3>Or run it on a server instead</h3>
-      <p>Flockdeck doesn't need a desk at all: start it with
-         <code>-no-window</code> on a spare machine, a home server or a VPS
-         (no browser needed there either) and pair it the same way. Your
-         agents run round the clock on hardware you control. The app is free;
-         reaching it through the shared relay is £5 a month after a 30-day
-         trial.</p>
+      <p>Flockdeck doesn't need a desk at all: run
+         <code>flockdeck serve</code> on a spare machine, a home server or a VPS
+         and pair it the same way. Your sessions run on hardware you control.
+         The app is free; reaching it through the shared relay is £5 a month
+         after a 30-day trial.</p>
     </div>
   </div>
-  <figure class="figure phone">
-    <img src="{{asset "remote-choices.png"}}" srcset="{{asset "remote-choices-585.png"}} 585w, {{asset "remote-choices.png"}} 1170w" sizes="(max-width: 880px) 300px, 280px" width="390" height="844" loading="lazy" alt="Flockdeck's web client on a phone, open on the shopfront-payments pane, where Claude Code is waiting on you. Its header says the pane is end-to-end encrypted, with a bell for notifications, a switch between Chat and Terminal, and a button for the text size. Over the terminal it repeats the question, Do you want to proceed?, and the command asking to run, go run ./cmd/migrate up, then offers the three answers as big buttons to tap: Yes; Yes, and don't ask again for go run; and No, and tell Claude what to do, with Escape under them and the row of keys below. A banner above says billing-service is waiting on you too.">
-    <figcaption class="caption">An agent waiting on you, as a phone shows it.</figcaption>
-  </figure>
-  </div>
-  <p>Turn it on in <em>Settings › Flockdeck Remote</em>, from the command palette,
-     or from any terminal, then pair your phone:</p>
+  <p>Turn it on in <em>Settings, Remote and account</em>, or from a terminal on
+     the computer, then pair and verify your phone. The first time, the relay
+     asks you to confirm an email address.</p>
   <pre><code>flockdeck remote enable
-flockdeck remote pair     <span class="c"># shows a QR code to scan</span></code></pre>
+flockdeck remote pair     <span class="c"># shows a QR code to scan</span>
+flockdeck remote verify   <span class="c"># compare the safety codes</span></code></pre>
   <p class="aside">Flockdeck Remote is off until you
-     turn it on. Turning it off keeps your account, and
-     <code>flockdeck remote remove</code> removes the desktop from the relay.</p>
+     turn it on. <code>flockdeck remote disable</code> turns it off again and
+     keeps your paired devices. The steps are in
+     <a href="https://docs.flockdeck.ai/ide/pairing.html">Pairing and roles</a>.</p>
   <!-- Announced, not shipped: it says what is coming, that it is for companies
        and under licence, and nothing about price or date, which are not
        settled. Nobody can run a relay today, individuals are not offered one,
@@ -357,40 +306,22 @@ flockdeck remote pair     <span class="c"># shows a QR code to scan</span></code
        The app's Settings link to #enterprise, which is where somebody using
        it will meet the plan. Older clients linked #private-relays, so that id
        stays, on the card's first line, and lands on the whole card. -->
-  <div class="pair plan">
-    <div class="card soon" id="enterprise">
-      <span class="g" id="private-relays">coming soon · for companies</span>
-      <h3>Enterprise</h3>
-      <p>For companies whose rules don't allow a third party to decrypt their
-         developers' traffic: a licensed, supported relay you run on your own
-         infrastructure, with single sign-on. Coming soon, not yet generally
-         available. The docs describe how the self-hosted relay works:
-         <a href="https://docs.flockdeck.ai/self-hosting/overview.html">self-hosting the relay</a>.</p>
-    </div>
-    <figure class="figure">
-      <img src="{{asset "settings.png"}}" srcset="{{asset "settings-1584.png"}} 1584w, {{asset "settings.png"}} 3168w" sizes="(max-width: 880px) 100vw, 505px" width="1584" height="985" loading="lazy" alt="The Settings dialog open over a window of running agents, on its Account and plan section. Free is marked as the current plan, covering every part of the desktop app for good, while Flockdeck Remote has a plan of its own: below it, Flockdeck Remote is on its free trial, with 30 days left, paid for from Devices on a paired phone or browser. Enterprise, for companies to run the relay on their own infrastructure with SSO and support, is marked coming soon, with a link to read about Enterprise. Under them, a line invites sponsoring Flockdeck on GitHub, and another links the privacy policy, terms and licences.">
-      <figcaption class="caption">Settings say which plan you're on, and what is coming.</figcaption>
-    </figure>
-  </div>
-</section>
-<section class="band shot">
-  <h2>Pick any agent. See every branch.</h2>
-  <div class="pair">
-    <figure class="figure">
-      <img src="{{asset "agent-picker.png"}}" srcset="{{asset "agent-picker-1584.png"}} 1584w, {{asset "agent-picker.png"}} 3168w" sizes="(max-width: 880px) 100vw, 505px" width="1584" height="985" loading="lazy" alt="The New agent tab picker open over a window of running agents. Claude Code, marked as this project's default, Codex and Gemini CLI are listed as installed, with five, five and four models; Aider, opencode, Cursor Agent and the API agents are listed below them, each with how to set it up, and the OpenAI-compatible endpoint offers to take its address there and then. At its foot, a box makes the choice the default, for this project or for every project, beside a button that gives up this project's own default for the one every project uses.">
-      <figcaption class="caption">Pick an agent and model for each pane.</figcaption>
-    </figure>
-    <figure class="figure">
-      <img src="{{asset "worktrees.png"}}" srcset="{{asset "worktrees-1584.png"}} 1584w, {{asset "worktrees.png"}} 3168w" sizes="(max-width: 880px) 100vw, 505px" width="1584" height="985" loading="lazy" alt="The Worktrees panel listing main and four other branches, each with its git status, the agents working in it, and buttons to open an agent, a shell, a split or a review there, or to remove it. One checkout's folder has been deleted, so it is marked folder gone and offers only Prune.">
-      <figcaption class="caption">Every checkout, its branch and the agents in it.</figcaption>
-    </figure>
+  <div class="card soon" id="enterprise">
+    <span class="g" id="private-relays">coming soon · for companies</span>
+    <h3>Enterprise</h3>
+    <p>For companies whose rules don't allow a third party's server between
+       their developers and their machines: a licensed, supported relay you run
+       on your own infrastructure, with single sign-on. Coming soon, not yet
+       generally available. The docs describe how the self-hosted relay works:
+       <a href="https://docs.flockdeck.ai/self-hosting/overview.html">self-hosting the relay</a>.</p>
   </div>
 </section>
 <section class="band" id="install">
   <h2>Up and running in one line.</h2>
   <p>For Windows, macOS and Linux, on Intel and AMD (amd64) or ARM (arm64)
-     machines.{{if .IDE}} The new Flockdeck IDE has its own downloads
-     <a href="#ide">below</a>.{{end}}</p>
+     machines. You also need git and Claude Code 2.1.269 or later, signed
+     in.{{if .IDE}} The current release's files are also listed
+     <a href="#ide">below</a>, each with its SHA-256.{{end}}</p>
   <!-- Both commands are in the markup. With scripting on, the tabs show the one
        for the visitor's own system; with it off, both are simply listed.
 
@@ -431,31 +362,25 @@ flockdeck remote pair     <span class="c"># shows a QR code to scan</span></code
       <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_windows_arm64.zip"><span aria-hidden="true">↓</span> Windows (Arm)</a></li>
     </ul>
   </div>
-  <p class="aside">Each archive holds the program itself. On Linux and Windows
-     that is the one binary: unpack it and run it. On macOS it's a real,
-     double-clickable Flockdeck.app: move it into Applications and open it
-     from there, the Dock or Spotlight. Its checksum is in that release's
-     <code>checksums.txt</code>, and every release is also on
-     <a href="{{ .Repo }}/releases">GitHub</a>. Flockdeck is ad-hoc signed but
-     not notarized by Apple (notarization needs a paid developer account), so
-     opening a copy downloaded in a browser still shows a one-time "Apple
-     could not verify this app" prompt the first time. Allow it under
-     System Settings → Privacy &amp; Security → Open Anyway, or run
-     <code>xattr -d com.apple.quarantine</code> on it. Windows may show a
-     similar SmartScreen prompt for a browser download; choose More info →
-     Run anyway. The install scripts above leave no download mark, so they
-     meet neither.</p>
+  <p class="aside">Each archive holds two programs: <code>flockdeck</code>,
+     which runs Flockdeck and serves its page, and <code>flockdeck-app</code>,
+     a desktop window onto it. Unpack them and run <code>flockdeck</code>. Its
+     checksum is in that release's <code>checksums.txt</code>, and every release
+     is also on <a href="{{ .Repo }}/releases">GitHub</a>. The programs are not
+     code-signed or notarized by Apple, so a copy downloaded in a browser is
+     stopped the first time. On macOS, allow it under System Settings →
+     Privacy &amp; Security → Open Anyway. On Windows, choose More info → Run
+     anyway on the SmartScreen prompt. The install scripts above leave no
+     download mark, so they meet neither.</p>
   <p class="aside">Windows also has a graphical installer, one file for x64 and
-     Arm. It asks for administrator approval, installs Flockdeck for every user
-     under Program Files, adds Start menu and desktop shortcuts and an entry
-     under Installed apps to remove it by, and fetches the WebView2 runtime if
-     the machine lacks it. It is not code-signed, so a browser download may
-     bring up the SmartScreen prompt described above, and Windows may name the
-     publisher as unknown. On Linux, the <code>.deb</code> (Debian, Ubuntu) and
-     <code>.rpm</code> (Fedora, RHEL, openSUSE) install
-     <code>/usr/bin/flockdeck</code> and an app-menu entry, and ask
-     <code>apt</code> or <code>dnf</code> for the GTK 4 and WebKitGTK
-     libraries it needs, for example
+     Arm. It installs for you only, in
+     <code>%LOCALAPPDATA%\Programs\Flockdeck IDE</code>, with no administrator
+     prompt, and adds a Start menu entry. It is not code-signed, so Windows may
+     name the publisher as unknown. On Linux, the <code>.deb</code> (Debian,
+     Ubuntu) and <code>.rpm</code> (Fedora, RHEL) install
+     <code>flockdeck-ide</code>: both programs, a systemd user unit and an
+     app-menu entry. The window needs the GTK 4 and WebKitGTK 6.0 libraries,
+     which the packages recommend; the host does not. For example,
      <code>sudo apt install ./flockdeck_&lt;version&gt;_linux_amd64.deb</code>
      or <code>sudo dnf install ./flockdeck_&lt;version&gt;_linux_amd64.rpm</code>
      (Arm machines take the <code>arm64</code> files). Neither the installer
@@ -464,38 +389,27 @@ flockdeck remote pair     <span class="c"># shows a QR code to scan</span></code
      <code>checksums.txt.sig</code> beside it signs, so check it there before
      you run one.</p>
   <p>The install script checks its download against the checksum written into the
-     script itself, and installs it to <code>~/.local/bin</code>, or to
-     <code>~/Applications</code> on macOS as a real Flockdeck.app. On
-     Windows it goes to <code>%LOCALAPPDATA%\Programs\flockdeck</code> and
+     script itself. It installs both programs to <code>~/.local/bin</code> on
+     macOS and Linux, and to
+     <code>%LOCALAPPDATA%\Programs\flockdeck</code> on Windows, where it also
      adds a Start menu shortcut. With that in and checked, it moves you on to
      the latest release, if this page is older than that, by asking the copy
      it just installed to update itself. That update is checked against its
-     release signature, not against anything the script downloaded. No admin rights needed, now or
-     when Flockdeck updates itself. On macOS the command line is inside the
-     app, at <code>~/Applications/Flockdeck.app/Contents/MacOS/flockdeck</code>;
-     add that folder to your PATH to run <code>flockdeck</code> commands. To pick a release or a directory, set
+     release signature, not against anything the script downloaded. It needs no
+     admin rights. To pick a release or a directory, set
      <code>FLOCKDECK_VERSION</code> or <code>FLOCKDECK_INSTALL_DIR</code>
      first; each script lists its settings at the top. A release picked this
      way is checked against the <code>checksums.txt</code> downloaded with it,
-     and is left exactly as installed rather than moved to the latest. To
-     also stop Flockdeck updating itself once it runs, set
-     <code>FLOCKDECK_UPDATE=off</code> where Flockdeck runs (with
-     <code>setx</code> on Windows, or in your shell profile). View the scripts: <a href="install.sh">install.sh</a> ·
+     and is left exactly as installed rather than moved to the latest. View the
+     scripts: <a href="install.sh">install.sh</a> ·
      <a href="install.ps1">install.ps1</a></p>
-  <p>Using Go?</p>
-  <pre><code>go install {{ .Module }}@latest</code></pre>
-  <p>Or build from source:</p>
-  <pre><code>make build      <span class="c"># a binary for this machine</span>
-make package    <span class="c"># archives for all six platforms</span></code></pre>
-  <p>No <code>make</code>, as on many Windows machines? <code>go build .</code>
-     builds the same program. A build you make yourself doesn't update itself
-     unless it was built from a release tag: update it the way you installed it.</p>
-  <p>Flockdeck checks for updates, verifies every download and asks before it
-     restarts, so an update never interrupts your work.</p>
-  <p>Command-line agents use the login they already have, so Claude Code works
-     with no extra setup.</p>
-  <p class="aside">Press <kbd>F1</kbd> in the app for the full guide and keyboard
-     shortcuts, or read it at <a href="https://docs.flockdeck.ai/">docs.flockdeck.ai</a>.</p>
+  <p>Or build from source, with Go and Node 24:</p>
+  <pre><code>make build      <span class="c"># the host, with the page built into it</span>
+make app        <span class="c"># the desktop window</span></code></pre>
+  <p>Start it with <code>flockdeck</code>, which opens the window or your
+     browser. Claude Code uses the sign-in it already has.</p>
+  <p class="aside">Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
+     before you start. <kbd>F1</kbd> in the app lists the keyboard shortcuts.</p>
 </section>
 {{with .IDE}}
 <!-- The IDE's downloads: one release, named by sitegen's -ide-release. The
@@ -504,7 +418,7 @@ make package    <span class="c"># archives for all six platforms</span></code></
 <section class="band" id="ide">
   <h2>Download the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
   <p>From version 1.0, Flockdeck is an IDE for Claude Code, in place of the
-     desktop app described above. This release is <code>{{ .Version }}</code>{{if .Prerelease}},
+     earlier desktop app. This release is <code>{{ .Version }}</code>{{if .Prerelease}},
      a pre-release, so expect rough edges{{end}}. It needs git and Claude Code
      2.1.269 or later, and it does not have most of the desktop app's commands.
      If you use that app, read
@@ -541,22 +455,64 @@ make package    <span class="c"># archives for all six platforms</span></code></
     <pre><code>{{range .Systems}}{{range .Files}}{{ .Sum }}  {{ .Name }}
 {{end}}{{end}}</code></pre>
   </details>
-  <p class="aside">Every release, the desktop app's included, is on
+  <p class="aside">Every release, version 0.9's included, is on
      <a href="{{ $.Repo }}/releases">GitHub</a>.</p>
 </section>
 {{end}}
+
+<!-- The cut-over from the old desktop app, as docs/releases/v1.0.0.md and
+     ide/docs state it. A copy of v0.9 is offered 1.0 as an ordinary update, so
+     somebody who relies on what is gone has to be told how to refuse it. -->
+<section class="band" id="upgrading">
+  <h2>Coming from version 0.9.</h2>
+  <p>Version 1.0 is a new program in place of the desktop app, which ran Claude
+     Code, Codex, Gemini CLI and other agents in panes side by side. Your v0.9
+     copy offers 1.0 like any other update, so read this before you accept
+     it. A copy installed from the old <code>.deb</code> or <code>.rpm</code>
+     cannot update itself: remove the <code>flockdeck</code> package and install
+     <code>flockdeck-ide</code>.</p>
+  <h3>What moves across</h3>
+  <ul>
+    <li>Your Flockdeck Remote account, with its plan and subscription.</li>
+    <li>Up to 10 of your most recently used projects.</li>
+    <li>Earlier Claude Code conversations can be resumed.</li>
+  </ul>
+  <h3>What does not</h3>
+  <ul>
+    <li>Paired phones and browsers. Pair each one again.</li>
+    <li>Panes, tabs, groups, preferences, API keys and messages between
+        agents.</li>
+    <li>Agents other than Claude Code.</li>
+    <li>The <code>msg</code>, <code>inbox</code>, <code>task</code>,
+        <code>baton</code>, <code>spawn</code> and <code>team</code> commands
+        and the others listed in
+        <a href="{{ .Repo }}/releases/tag/v1.0.0">the 1.0 release notes</a>.
+        There is no task board. The boards in your projects stay in their
+        files.</li>
+  </ul>
+  <h3>Staying on version 0.9.4</h3>
+  <p>The desktop app is no longer developed, but
+     <a href="{{ .Repo }}/releases/tag/v0.9.4">v0.9.4</a> stays available. Set
+     <code>FLOCKDECK_UPDATE=off</code> before it updates (on Windows,
+     <code>setx FLOCKDECK_UPDATE off</code>), then start it again from a new
+     terminal. If it has updated already, quit Flockdeck, set the variable and
+     install v0.9.4 again. Version 1.0 changes and deletes nothing in the old
+     app's folder.
+     <a href="https://docs.flockdeck.ai/ide/updating.html">Updating from the desktop app</a>
+     has the steps for each system.</p>
+</section>
 
 <section class="band" id="faq">
   <h2>Questions</h2>
   <div class="faq">
     <details open>
       <summary>Is Flockdeck free?</summary>
-      <p>The desktop app is, for good: it's free, with its source available
+      <p>The app is, for good: it's free, with its source available
          for noncommercial use, on your own computer or self-hosted on a
          server you run. Reaching it from your phone through Flockdeck's
          shared relay is free for a 30-day trial, then £5 a month. There's no
          permanent free tier for the relay, since somebody has to pay for
-         running it.</p>
+         running it. You need your own Claude plan or API key.</p>
       <p>If you'd like to say thank you, you can
          <a href="#sponsor">sponsor Flockdeck</a>. It buys nothing: the app is
          the same for everyone.</p>
@@ -572,96 +528,83 @@ make package    <span class="c"># archives for all six platforms</span></code></
     </details>
     <details>
       <summary>Which agents does it work with?</summary>
-      <p>Claude Code, Codex, Gemini CLI, opencode, Aider and Cursor Agent. New Claude
-         Code and opencode panes run over the Agent Client Protocol (ACP) and show a
-         conversation; the others, and any pane you switch to a terminal, run in a
-         terminal. They sit side by side in the same window. It doesn't install
-         agents: one that isn't installed on your machine is listed as unavailable.</p>
+      <p>Claude Code only, version 2.1.269 or later, with git. Answering a
+         permission request from a phone needs 2.1.336 or later. Flockdeck
+         doesn't install Claude Code. Version 0.9 also ran other agents; see
+         <a href="#upgrading">Coming from version 0.9</a>.</p>
     </details>
     <details>
       <summary>Does my code leave my machine?</summary>
-      <p>Flockdeck runs on your computer and doesn't collect your code. Your
-         agents talk to their own providers, just as they would in a terminal.
+      <p>Flockdeck runs on your computer and doesn't collect your code. Claude
+         Code talks to its provider, just as it would in a terminal.
          Flockdeck's own connections are dl.flockdeck.ai to check for updates,
          with GitHub as a mirror; the relay, if you turn on Flockdeck Remote;
-         your git remotes, when you push, pull or fetch, and GitHub through the
-         <code>gh</code> command if you use its features; and
-         TypeSafe, only if you turn on its optional status detection. The cost
-         estimates add no connection of their own. The <a href="privacy.html">privacy
+         and your git remotes, when you push, pull or fetch. The <a href="privacy.html">privacy
          policy</a> has the details, and <a href="trust.html">trust &amp;
-         privacy</a> has the short version, including how that compares to
-         other coding assistants.</p>
+         privacy</a> has the short version.</p>
     </details>
     <details>
       <summary>Do I need API keys?</summary>
-      <p>No. Claude Code and the others use the login they already
-         have.</p>
+      <p>No. Claude Code uses the sign-in it already has. If you would rather
+         use an API key, you can set one in Settings.</p>
     </details>
     <details>
       <summary>Are the cost figures my bill?</summary>
-      <p>No, they're estimates. Claude Code's figures come from its status line, by default only where you
-         have one of your own: on an API key it shows its own estimate, and on
-         a subscription the pane leads with your five-hour and weekly limits
-         instead. Flockdeck works all of it out on your machine and sends it
-         nowhere, except to your own paired devices with the rest of your
-         panes if you turn on Flockdeck Remote.</p>
+      <p>No. They are what Claude Code reports to its status line, which
+         Flockdeck reads only once you turn that on in Usage, and only for
+         sessions started afterwards. A cost shows with an API key; with a Pro
+         or Max sign-in you see your limits instead.</p>
     </details>
     <details>
       <summary>Can I use it from my phone?</summary>
-      <p>Yes. Turn on Flockdeck Remote and pair your phone with a QR code. A pane
-         opens as its terminal, and the list shows which agents are waiting on
-         you and why. When an agent asks a question or for a permission, the
-         phone says which tool it is, but the command and the question stay on
-         the desktop: answer at the desk, or in the pane's terminal view on
-         the phone. You can start a new agent without going to the desk.
-         Everything goes over TLS. On top of that, what you type into a
-         terminal and what the agent prints back is end-to-end encrypted
-         between your desktop and your device once both have registered a
-         key, so the relay passes it on without being able to read it. Until
-         then it is protected by TLS only. The rest is not: each pane's
-         status, spend and usage reach the relay decrypted. The chat view of a
-         conversation is not sent to a phone at all for now. You can also
-         turn on notifications, so your phone tells you when an agent needs
-         you and you're away from your desk. Those are end-to-end encrypted
-         too: each one is sealed on your desktop for that device alone.</p>
+      <p>Yes. Turn on Flockdeck Remote, pair your phone with a QR code and
+         compare the safety codes. The phone lists what is waiting on you. A
+         permission request shows the command, with Allow and Deny, for devices
+         you have made owners; answer within 10 minutes, or answer in the
+         session's terminal. You can also review changes, open files and start
+         a session, and turn on notifications, which carry no content: they say
+         only that something needs you. Terminal, file and git traffic is
+         encrypted end to end, so the relay passes it on without being able to
+         read it. This page's code comes from our web server, so whoever
+         controls that server could change it. The encryption has had internal
+         review only, not an outside audit.</p>
     </details>
     <details>
       <summary>How do updates work?</summary>
-      <p>Flockdeck checks dl.flockdeck.ai for new releases, with GitHub as a
-         mirror. It verifies every download against its published checksum,
-         accepts a release, from either place, only when the release key has
-         signed it, and asks before it restarts. If you
-         don't restart, the new version goes in the next time you quit. The
-         install scripts above do this once too, right after installing, so a
-         fresh install lands on the latest release even if this page was
-         generated for an older one. To turn updates off, set
+      <p>Once a day Flockdeck asks dl.flockdeck.ai whether there is a newer
+         release, and GitHub if that fails. It tells you, and installs nothing
+         until you say so, in Settings or with <code>flockdeck update</code>.
+         It accepts a release only when the release key has signed it. A
+         restart stops running sessions, whose conversations can be resumed, so
+         you can have it wait until none is working. The install scripts above
+         update once, right after installing. A copy from a
+         <code>.deb</code> or <code>.rpm</code> is updated by installing the
+         newer package. To stop the daily check, turn it off in Settings or set
          <code>FLOCKDECK_UPDATE=off</code>.</p>
     </details>
     <details>
       <summary>How do I uninstall it?</summary>
-      <p>If you turned on Flockdeck Remote, run <code>flockdeck remote remove</code>
-         first so the relay forgets this machine. Then quit Flockdeck and remove it
+      <p>If you turned on Flockdeck Remote, run <code>flockdeck remote disable</code>
+         first. Then quit Flockdeck in Settings, Updates, and remove it
          the way you installed it: through Installed apps for the Windows
-         installer, or with <code>apt</code> or <code>dnf</code> for the Linux
-         packages. For a copy the install script made, delete
-         <code>~/Applications/Flockdeck.app</code> on macOS; on Linux,
-         <code>~/.local/bin/flockdeck</code> and the Flockdeck entry and icon
-         under <code>~/.local/share</code>; on Windows the
+         installer, or by removing the <code>flockdeck-ide</code> package on
+         Linux. For a copy the install script made, delete
+         <code>flockdeck</code> and <code>flockdeck-app</code> from
+         <code>~/.local/bin</code> on macOS and Linux; on Windows delete the
          <code>%LOCALAPPDATA%\Programs\flockdeck</code> folder and the Flockdeck
          Start menu shortcut, and remove that folder from your user PATH. Your
-         settings, layouts and keys are kept apart from it, in
-         <code>%AppData%\flockdeck</code>,
-         <code>~/Library/Application Support/flockdeck</code> or
-         <code>~/.config/flockdeck</code>; delete that too, and on Windows
-         <code>%AppData%\flockdeck.exe</code>, which holds the window's browser
-         profile. Worktrees Flockdeck
-         made are ordinary git worktrees beside your repositories, and stay
-         until you remove them.</p>
+         settings, sessions and keys are kept apart from it, in
+         <code>%AppData%\flockdeck-ide</code>,
+         <code>~/Library/Application Support/flockdeck-ide</code> or
+         <code>~/.config/flockdeck-ide</code>; delete that too. Worktrees
+         Flockdeck made are ordinary git worktrees beside your repositories, and
+         stay until you remove them.</p>
     </details>
     <details>
       <summary>Which platforms are supported?</summary>
       <p>Windows, macOS and Linux, on both Intel and AMD (amd64) and ARM
-         (arm64) machines.</p>
+         (arm64) machines. The macOS and Linux releases have passed the
+         automated tests, but installing them has not been tried by hand.</p>
     </details>
   </div>
 </section>
@@ -696,7 +639,7 @@ make package    <span class="c"># archives for all six platforms</span></code></
 {{template "footer" .}}
 
 <script>
-// The deck runs a scripted session: three agents typing, one of them stopping
+// The deck runs a scripted turn: three sessions typing, one of them stopping
 // to ask. It is a loop rather than a one-off because the moment that matters —
 // a pane going amber — should not be something a visitor can arrive too late
 // to see.
