@@ -41,6 +41,14 @@ func TestPushCallSendsOnlyTheEndpoint(t *testing.T) {
 	}
 }
 
+// The client asks for the key whenever Notification settings are open, and
+// remote access is off unless turned on, so that is not an error to log.
+func TestWithRemoteAccessOffThereIsNoKeyAndNoError(t *testing.T) {
+	if key, err := (&Remote{}).PushKey(context.Background()); key != "" || err != nil {
+		t.Errorf("%q, %v", key, err)
+	}
+}
+
 func TestARefusedPushSaysWhyInPlainWords(t *testing.T) {
 	for _, c := range []struct {
 		status int

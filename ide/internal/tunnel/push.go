@@ -12,11 +12,12 @@ import (
 // The relay's two push calls (section 8.8). Neither carries anything about the
 // host: a push names an endpoint and has no content.
 
-// PushKey is the relay's VAPID public key, empty when it sends no pushes.
+// PushKey is the relay's VAPID public key, empty when no pushes can be sent:
+// remote access is off, or the relay has none.
 func (r *Remote) PushKey(ctx context.Context) (string, error) {
 	h := r.running()
 	if h == nil {
-		return "", ErrDisabled
+		return "", nil
 	}
 	var out struct {
 		VAPIDPublicKey string `json:"vapidPublicKey"`

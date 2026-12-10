@@ -260,7 +260,8 @@ func Register(srv *api.Server, s *Service) {
 			res.Self = by
 		}
 		if r := s.currentRelay(); r != nil {
-			// With remote access off or the relay away there is no key.
+			// With remote access off or the relay away there is no key. Only
+			// the second is an error, and is logged.
 			if res.Key, err = r.PushKey(ctx); err != nil {
 				s.log.Printf("push: %v", err)
 			}
