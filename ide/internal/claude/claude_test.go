@@ -705,3 +705,25 @@ func TestTheConversationBeforeAClearCanBeResumed(t *testing.T) {
 		t.Fatalf("a second resume started another: %v", err)
 	}
 }
+
+// A name is shown in the session list and on devices, so it holds nothing a
+// screen would not show.
+func TestNamesHoldNoHiddenCharacters(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	for _, name := range []string{"pay‮exe.txt", "red \x1b[31mname", "a\rb", "zero​width"} {
+		if _, err := f.Rename(s.ID, name); err == nil {
+			t.Errorf("renamed to %q", name)
+		}
+		if _, err := f.Preview(proto.SessionStartParams{Name: name}); err == nil {
+			t.Errorf("a start named %q was let through", name)
+		}
+	}
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "UserPromptSubmit", Prompt: "fix‮ the\tbuild\nand more"})
+	if got := f.get(t, s.ID).Name; got != "fix the build" {
+		t.Fatalf("named from the prompt as %q", got)
+	}
+	if got, err := f.Rename(s.ID, "café ☕ 修正"); err != nil || got.Name != "café ☕ 修正" {
+		t.Fatalf("a plain name was refused: %v", err)
+	}
+}

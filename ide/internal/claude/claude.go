@@ -276,8 +276,20 @@ func (m *Manager) RunningIn(dir string) bool {
 
 const maxName = 60
 
+// shorten is the first line of text, at most maxName characters, without what
+// a screen would not show: a name with a bidi override or an escape sequence
+// could pass for another.
 func shorten(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	line = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t':
+			return ' '
+		case api.Hidden(string(r), ""):
+			return -1
+		}
+		return r
+	}, line)
 	line = strings.TrimSpace(line)
 	if utf8.RuneCountInString(line) > maxName {
 		line = string([]rune(line)[:maxName])
