@@ -77,5 +77,7 @@ export function noticeText(n: DeviceNotice, devices: readonly Device[]): string 
  */
 export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: boolean; needsPasskey: boolean; hasProof: boolean }) {
   const compared = !g.needsCode || (g.hasCode && g.ticked);
-  return { passkey: compared, grant: compared && (!g.needsPasskey || g.hasProof) };
+  const proved = !g.needsPasskey || g.hasProof;
+  const why = !compared && !proved ? "Tick the box and use your passkey first" : !compared ? "Tick the box first" : !proved ? "Use your passkey first" : undefined;
+  return { passkey: compared, grant: compared && proved, whyNotGrant: why };
 }

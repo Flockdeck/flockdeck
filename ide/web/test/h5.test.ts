@@ -145,14 +145,18 @@ test("notices follow this client's settings, and the browser's says nothing abou
   assert.equal(shownCount, 1);
 });
 
-test("the passkey cannot be started until the codes are ticked", () => {
+test("the passkey cannot be started until the codes are ticked, and Grant says what is missing", () => {
   const base = { needsCode: true, hasCode: true, ticked: false, needsPasskey: true, hasProof: false };
-  assert.deepEqual(grantReady(base), { passkey: false, grant: false });
-  assert.deepEqual(grantReady({ ...base, hasProof: true }), { passkey: false, grant: false });
-  assert.deepEqual(grantReady({ ...base, ticked: true }), { passkey: true, grant: false });
-  assert.deepEqual(grantReady({ ...base, ticked: true, hasProof: true }), { passkey: true, grant: true });
-  // This computer: the tick alone.
-  assert.deepEqual(grantReady({ ...base, ticked: true, needsPasskey: false }), { passkey: true, grant: true });
+  const both = "Tick the box and use your passkey first";
+  assert.deepEqual(grantReady(base), { passkey: false, grant: false, whyNotGrant: both });
+  assert.deepEqual(grantReady({ ...base, hasProof: true }), { passkey: false, grant: false, whyNotGrant: "Tick the box first" });
+  assert.deepEqual(grantReady({ ...base, ticked: true }), { passkey: true, grant: false, whyNotGrant: "Use your passkey first" });
+  assert.deepEqual(grantReady({ ...base, ticked: true, hasProof: true }), { passkey: true, grant: true, whyNotGrant: undefined });
+  // This computer: the tick alone, and no passkey is mentioned.
+  assert.deepEqual(grantReady({ ...base, needsPasskey: false }), { passkey: false, grant: false, whyNotGrant: "Tick the box first" });
+  assert.deepEqual(grantReady({ ...base, ticked: true, needsPasskey: false }), { passkey: true, grant: true, whyNotGrant: undefined });
+  // A link made from a remote device: no code to compare, only the passkey.
+  assert.deepEqual(grantReady({ ...base, needsCode: false }), { passkey: true, grant: false, whyNotGrant: "Use your passkey first" });
 });
 
 test("a grant is signed over the code that was shown", async () => {

@@ -98,7 +98,7 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
           <Button
             variant="primary"
             busyLabel={busy === "grant" ? "Granting..." : undefined}
-            disabledReason={ready.grant ? undefined : "Tick the box and use your passkey first"}
+            disabledReason={ready.whyNotGrant}
             onClick={() => void grant()}
           >
             {action}
