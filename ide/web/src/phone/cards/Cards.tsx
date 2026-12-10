@@ -13,14 +13,22 @@ const holdMs = 800;
 
 const now = () => clock(new Date(), true);
 
+// The cards a page has shown open, kept for as long as the page: a reconnect
+// takes the screen away, and a card answered at the desk meanwhile must still
+// say so when it comes back.
+const seenBy = new WeakMap<object, Set<string>>();
+
 export function Cards(p: { session: Session; onTerminal: () => void; onBack: () => void }) {
   const app = useApp();
   const { requests, answers } = useAppState();
-  const seen = useRef(new Set<string>());
+  let seen = seenBy.get(app);
+  if (!seen) seenBy.set(app, (seen = new Set()));
   for (const r of requests) {
-    if (r.sessionId === p.session.id && (r.outcome === "open" || answers[r.id])) seen.current.add(r.id);
+    if (r.sessionId === p.session.id && (r.outcome === "open" || answers[r.id])) seen.add(r.id);
   }
-  const list = shown(requests, p.session.id, seen.current);
+  // Those the controller has let go of are not shown again.
+  for (const id of seen) if (!requests.some((r) => r.id === id)) seen.delete(id);
+  const list = shown(requests, p.session.id, seen);
   const open = openCount(requests, p.session.id);
   const positions = cardPositions(list);
   // A tap meant for one card must not land on the Allow that moved under it.

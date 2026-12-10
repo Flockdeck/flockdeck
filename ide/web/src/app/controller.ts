@@ -305,6 +305,13 @@ export class Controller {
     await this.attempt(async () => this.store.set({ usage: await this.transport.call("usage.setStatusLine", { on }) }));
   }
 
+  /** Lists a session the host has just started or resumed, so it can be
+   * opened before its event or a fresh list arrives. One already listed is
+   * left as it is: what the host sent since is newer. */
+  keepSession(s: Session): void {
+    this.store.set((st) => (st.sessions?.some((x) => x.id === s.id) ? {} : { sessions: [...(st.sessions ?? []), s] }));
+  }
+
   async loadSessions(): Promise<void> {
     await this.attempt(async () => {
       const { sessions } = await this.transport.call("sessions.list", {});

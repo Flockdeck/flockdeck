@@ -148,3 +148,21 @@ test("the phone's notices follow the session its screen shows, not the desk's ta
   assert.equal(shown, 1);
   app.dispose();
 });
+
+test("a session just started is listed at once, even if the list cannot be read again", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const s = await app.transport.call("sessions.start", { projectId: p.id, checkout: "", name: "New", cols: 80, rows: 24 });
+  host.failing.add("sessions.list");
+  app.store.set({ sessions: [] });
+  app.keepSession(s);
+  await app.loadSessions();
+  assert.deepEqual(app.state.sessions?.map((x) => x.id), [s.id]);
+  // One already listed keeps what the host sent since.
+  app.keepSession({ ...s, name: "Stale" });
+  assert.equal(app.state.sessions?.length, 1);
+  assert.equal(app.state.sessions?.[0]?.name, "New");
+  app.dispose();
+});

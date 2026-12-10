@@ -111,6 +111,8 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
         // The terminal screen sets the real size.
         ...termSize,
       });
+      // Listed first, so it opens even if reading the list again fails.
+      app.keepSession(s);
       await app.loadSessions();
       p.onStarted(s.id);
     } catch (e) {
@@ -193,6 +195,7 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
     setError(undefined);
     try {
       const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, ...termSize });
+      app.keepSession(s);
       await app.loadSessions();
       p.onStarted(s.id);
     } catch (e) {

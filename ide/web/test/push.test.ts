@@ -5,6 +5,8 @@ import { runInNewContext } from "node:vm";
 import { memoryStorage } from "../src/app/controller.ts";
 import { subscribe, unsubscribe, type PushBrowser } from "../src/notify/push.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
+import { takePushTap, tapMessage, tapTarget } from "../src/phone/app/pushTap.ts";
+import type { Session } from "../../proto/ts/proto.ts";
 
 const source = readFileSync(new URL("../../../public/sw.js", import.meta.url), "utf8");
 
@@ -52,4 +54,42 @@ test("the subscription and the worker go with the last machine", async () => {
   assert.ok(registered && sub);
   await unsubscribe(browser, "two", storage);
   assert.ok(!registered && !sub);
+});
+
+test("a tap tells an open window, or opens one marked as from a push", async () => {
+  const handlers = new Map<string, (e: unknown) => void>();
+  let windows: { posted: unknown[]; focused: boolean; postMessage(m: unknown): void; focus(): Promise<void> }[] = [];
+  const opened: string[] = [];
+  runInNewContext(source, {
+    self: {
+      addEventListener: (name: string, h: (e: unknown) => void) => handlers.set(name, h),
+      skipWaiting: () => {},
+      clients: { matchAll: async () => windows, openWindow: async (url: string) => void opened.push(url) },
+    },
+  });
+  const tap = async () => {
+    let done: Promise<unknown> = Promise.resolve();
+    handlers.get("notificationclick")!({ notification: { close: () => {} }, waitUntil: (p: Promise<unknown>) => (done = p) });
+    await done;
+  };
+  await tap();
+  assert.deepEqual(opened, ["/?from=push"]);
+  const w = { posted: [] as unknown[], focused: false, postMessage(m: unknown) { this.posted.push(m); }, async focus() { this.focused = true; } };
+  windows = [w];
+  await tap();
+  assert.deepEqual(w.posted, [tapMessage]);
+  assert.ok(w.focused);
+  assert.equal(opened.length, 1);
+});
+
+test("the phone takes the push mark out of the address, and opens the one session waiting", () => {
+  const urls: string[] = [];
+  assert.equal(takePushTap({ pathname: "/", search: "?from=push", hash: "#k" }, (u) => urls.push(u)), true);
+  assert.equal(takePushTap({ pathname: "/", search: "?fake=1&from=push", hash: "" }, (u) => urls.push(u)), true);
+  assert.equal(takePushTap({ pathname: "/", search: "", hash: "" }, (u) => urls.push(u)), false);
+  assert.deepEqual(urls, ["/#k", "/?fake=1"]);
+  const s = (id: string, state: Session["state"]) => ({ id, state }) as Session;
+  assert.equal(tapTarget([s("a", "working"), s("b", "waiting")]), "b");
+  assert.equal(tapTarget([s("a", "waiting"), s("b", "waiting")]), undefined);
+  assert.equal(tapTarget([]), undefined);
 });
