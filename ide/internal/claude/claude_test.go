@@ -913,3 +913,56 @@ func TestAForkIsANewSessionOnACopy(t *testing.T) {
 		t.Error("forked what is not stored")
 	}
 }
+
+// Without --model a resumed conversation ran on Claude's default, not the
+// model the project's sessions start with; a fork ran so too, even of a
+// session open on another model.
+func TestAResumedOrForkedConversationRunsOnTheProjectsModel(t *testing.T) {
+	f := newFixture(t)
+	f.version.version = "2.1.341 (Claude Code)"
+	f.o.Projects = modelProject{oneProject{f.root}, "haiku"}
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"aaaa", "bbbb"} {
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(`{"type":"user","message":{"content":"Add a retry button"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	flag := func(argv []string, name string) string {
+		if i := slices.Index(argv, name); i >= 0 && i+1 < len(argv) {
+			return argv[i+1]
+		}
+		return ""
+	}
+	open, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := flag(f.terms.started[0].spec.Argv, "--model"); got != "haiku" || open.Model != "haiku" {
+		t.Fatalf("resumed on %q, session says %q", got, open.Model)
+	}
+	f.mu.Lock()
+	for _, s := range f.sessions {
+		if s.ID == open.ID {
+			s.Model, s.Effort = "sonnet", "high"
+		}
+	}
+	f.mu.Unlock()
+	fork, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa", Fork: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := f.terms.started[1].spec.Argv
+	if flag(argv, "--model") != "sonnet" || flag(argv, "--effort") != "high" || fork.Model != "sonnet" || fork.Effort != "high" {
+		t.Fatalf("a fork of an open session ran with %v as %+v", argv, fork)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "bbbb", Fork: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := flag(f.terms.started[2].spec.Argv, "--model"); got != "haiku" {
+		t.Fatalf("a fork of a closed conversation ran on %q", got)
+	}
+}

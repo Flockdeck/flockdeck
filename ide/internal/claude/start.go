@@ -574,9 +574,17 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 	if found.title == "" {
 		s.Name = "Fork"
 	}
+	// The copy runs as the session it is a copy of, when one is open, and
+	// otherwise on the project's model, as a new session would.
+	s.Model = m.withModel(proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: p.ProjectID}}).Model
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true}, p.Cols, p.Rows); err != nil {
+	for _, x := range m.sessions {
+		if x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID {
+			s.Model, s.Effort = x.Model, x.Effort
+		}
+	}
+	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true, model: s.Model, effort: s.Effort}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(id)
 		return none, err
 	}
@@ -641,6 +649,9 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if s.Name == "" {
 		s.Name = "Claude"
 	}
+	// On the project's model, as a new session would be: without --model a
+	// resumed conversation runs on Claude's default.
+	s.Model = m.withModel(proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: p.ProjectID}}).Model
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if slices.ContainsFunc(m.sessions, func(x *session) bool {
@@ -653,7 +664,7 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	if _, err := m.find(s.ID); err == nil {
 		s.ID = newID()
 	}
-	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID}, p.Cols, p.Rows); err != nil {
+	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID, model: s.Model}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(s.ID)
 		return none, err
 	}
