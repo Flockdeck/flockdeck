@@ -124,3 +124,27 @@ test("a finished turn is told only when asked for, and its notice stays", async 
   assert.equal(new Controller(createClient(host.connect), storage).state.notify.finished, true);
   app.dispose();
 });
+
+test("the phone's notices follow the session its screen shows, not the desk's tabs", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const desk = host.addSession(p.id, "On a desk tab", { state: "working" });
+  const phone = host.addSession(p.id, "On the phone", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  let shown = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  await settle();
+  app.setNotify({ browser: true });
+  // The layout kept from the desk has a session open; the phone shows another.
+  app.open({ kind: "session", sessionId: desk.id });
+  app.showing = () => [phone.id];
+  host.setSession(phone.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await settle();
+  assert.equal(app.state.toast, undefined);
+  assert.equal(shown, 0);
+  host.setSession(desk.id, { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  await settle();
+  assert.equal((app.state.toast as { sessionId?: string } | undefined)?.sessionId, desk.id);
+  assert.equal(shown, 1);
+  app.dispose();
+});

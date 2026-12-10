@@ -63,10 +63,15 @@ export function PhoneShell({ onFullIde }: PhoneProps) {
     if (open && toast?.sessionId === open.id) app.store.set({ toast: undefined });
   }, [toast, open?.id]);
 
+  // What is on screen here, not the desk's tabs, decides what is notified.
+  const shownId = useRef<string | undefined>(undefined);
+  shownId.current = open?.id;
   useEffect(() => {
     app.onNotificationClick = openSession;
+    app.showing = () => (shownId.current ? [shownId.current] : []);
     return () => {
       app.onNotificationClick = undefined;
+      app.showing = undefined;
     };
   }, []);
   const cards = screen?.kind === "session" && screen.cards === true;

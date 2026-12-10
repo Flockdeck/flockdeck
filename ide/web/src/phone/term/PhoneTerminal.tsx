@@ -95,14 +95,23 @@ export function PhoneTerminal(p: { session: Session }) {
     <div class="phone-term">
       {error && <Placeholder>{error}</Placeholder>}
       {asking && timedOut && <p class="phone-term-expired">The card timed out after 10 minutes. Claude is still asking here.</p>}
-      {p.session.state === "exited" && !app.watchOnly && (
+      {p.session.state === "exited" && id && !app.watchOnly && (
         <div class="phone-term-ended">
           <span>This session has exited.</span>
           <Button onClick={() => restart(app, p.session)}>Resume</Button>
         </div>
       )}
-      {id ? <div class="phone-term-box" data-terminal={id} ref={box} /> : <Placeholder>There is no terminal.</Placeholder>}
-      {!app.watchOnly && (
+      {id ? (
+        <div class="phone-term-box" data-terminal={id} ref={box} />
+      ) : (
+        // A session kept across a host restart has no process until resumed,
+        // and nothing to type into.
+        <div class="phone-term-ended">
+          <span>This session is not running. The conversation is saved.</span>
+          {!app.watchOnly && <Button onClick={() => restart(app, p.session)}>Resume</Button>}
+        </div>
+      )}
+      {!app.watchOnly && id && (
         <>
           {asking && choices.length > 0 && (
             <div class="phone-term-dialog" role="group" aria-label="Claude's choices">
@@ -162,7 +171,7 @@ export function PhoneTerminal(p: { session: Session }) {
         >
           Text size
         </Button>
-        {!app.watchOnly && (
+        {!app.watchOnly && id && (
           <>
             <Button variant="link" onClick={() => picker.current?.click()}>
               Attach photo
