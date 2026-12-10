@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sideBySide } from "../src/changes/diff.ts";
-import { branchError, imageError, needsLine, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
+import { branchError, crumbPath, imageError, needsLine, nextWaiting, processLine, stateLine } from "../src/sessions/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Controller } from "../src/app/controller.ts";
@@ -124,4 +124,10 @@ test("a reloaded window finds the shells the host still holds", async () => {
   assert.equal(again.state.dockActive, shell.id);
   again.dispose();
   again.transport.close();
+});
+
+test("a breadcrumb names the worktree a file is from", () => {
+  const project = { name: "demo", root: "C:\\src\\demo" };
+  assert.equal(crumbPath(project, "C:\\src\\demo-fix", "a/b.txt"), "demo / demo-fix / a / b.txt");
+  for (const own of ["", project.root]) assert.equal(crumbPath(project, own, "b.txt"), "demo / b.txt");
 });

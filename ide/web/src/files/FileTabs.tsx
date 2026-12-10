@@ -14,6 +14,7 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
+import { crumbPath } from "../sessions/model.ts";
 import { MaxFileSize } from "../../../proto/ts/proto.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
@@ -66,11 +67,11 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   );
 }
 
-function Crumbs(p: { path: string; symbol?: string }) {
+function Crumbs(p: { path: string; checkout: string; symbol?: string }) {
   const app = useApp();
   return (
     <div class="crumbs">
-      {[app.project?.name, ...p.path.split("/")].join(" / ")}
+      {crumbPath(app.project, p.checkout, p.path)}
       {p.symbol ? ` › ${p.symbol}` : ""}
     </div>
   );
@@ -222,7 +223,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   }
   return (
     <div class="file-tab" data-editor={key}>
-      <Crumbs path={tab.path} symbol={symbol} />
+      <Crumbs path={tab.path} checkout={tab.checkout} symbol={symbol} />
       {body}
     </div>
   );
