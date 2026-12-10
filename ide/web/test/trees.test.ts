@@ -5,6 +5,10 @@ import type { Session } from "../../proto/ts/proto.ts";
 import { Controller, memoryStorage } from "../src/app/controller.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
+import { TreeRow } from "../src/controls/index.ts";
+import { treeKey } from "../src/files/ops.ts";
 
 const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;
 
@@ -64,4 +68,26 @@ test("a renamed file stays open at its new name, and a deleted one closes", asyn
   app.pathMoved("", "lib/a.txt");
   assert.deepEqual(paths(), ["file:lib/a.txt"]);
   app.dispose();
+});
+
+test("the file tree answers the keys other trees do", () => {
+  const file = { dir: false, expanded: false };
+  const closed = { dir: true, expanded: false };
+  const opened = { dir: true, expanded: true };
+  assert.equal(treeKey("ArrowDown", file), "next");
+  assert.equal(treeKey("ArrowUp", file), "previous");
+  assert.equal(treeKey("Home", file), "first");
+  assert.equal(treeKey("End", file), "last");
+  assert.equal(treeKey("ArrowRight", closed), "expand");
+  assert.equal(treeKey("ArrowRight", opened), "next");
+  assert.equal(treeKey("ArrowRight", file), undefined);
+  assert.equal(treeKey("ArrowLeft", opened), "collapse");
+  assert.equal(treeKey("ArrowLeft", closed), "parent");
+  assert.equal(treeKey("ArrowLeft", file), "parent");
+  assert.equal(treeKey("F2", file), "rename");
+  assert.equal(treeKey("Delete", closed), "delete");
+  // Enter and Space are the button's own.
+  assert.equal(treeKey("Enter", file), undefined);
+  // A row names its path, so Left can find the folder it is in.
+  assert.match(render(h(TreeRow, { depth: 1, path: "src/a.ts", children: "a.ts" })), /data-path="src\/a.ts"/);
 });

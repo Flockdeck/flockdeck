@@ -13,3 +13,29 @@ export function nameError(name: string, siblings: string[]): string | undefined 
 
 /** Whether path is the one given or inside it. */
 export const within = (path: string, parent: string) => path === parent || path.startsWith(parent + "/");
+
+export type TreeMove = "next" | "previous" | "first" | "last" | "expand" | "collapse" | "parent" | "rename" | "delete";
+
+/** What a key does on a row of the file tree, as in other trees. Enter opens, as a button does. */
+export function treeKey(key: string, row: { dir: boolean; expanded: boolean }): TreeMove | undefined {
+  switch (key) {
+    case "ArrowDown":
+      return "next";
+    case "ArrowUp":
+      return "previous";
+    case "Home":
+      return "first";
+    case "End":
+      return "last";
+    case "ArrowRight":
+      return !row.dir ? undefined : row.expanded ? "next" : "expand";
+    case "ArrowLeft":
+      return row.dir && row.expanded ? "collapse" : "parent";
+    case "F2":
+      return "rename";
+    case "Delete":
+      return "delete";
+    default:
+      return undefined;
+  }
+}
