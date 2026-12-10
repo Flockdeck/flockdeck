@@ -45,7 +45,17 @@ test("the key row sends what a keyboard sends", () => {
 
 test("said text is followed by Enter, and cannot end its own paste", () => {
   assert.deepEqual(sayData("hi", false), ["hi", "\r"]);
-  assert.deepEqual(sayData("a\x1b[201~\nb", true), ["\x1b[200~a\rb\x1b[201~", "\r"]);
+  assert.deepEqual(sayData("a\x1b[201~\nb", true), ["\x1b[200~a[201~\rb\x1b[201~", "\r"]);
+
+  // A marker hidden inside another one is taken apart too.
+  assert.deepEqual(sayData("a\x1b[20\x1b[201~1~b", true), ["\x1b[200~a[20[201~1~b\x1b[201~", "\r"]);
+});
+
+test("said text carries no control keys", () => {
+  // Escape sequences, Ctrl+C and the like would reach the prompt as keys
+  // rather than text. Tabs and line breaks stay.
+  assert.deepEqual(sayData("a\x1b[Z\x03b\tc\x7f\x9bd", true), ["\x1b[200~a[Zb\tcd\x1b[201~", "\r"]);
+  assert.deepEqual(sayData("a\x1b[Zb", false), ["a[Zb", "\r"]);
 });
 
 test("Start is held while a photo uploads", () => {

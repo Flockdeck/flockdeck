@@ -4,11 +4,13 @@ import type { Controller } from "../app/controller.ts";
 import { heldTerminal } from "../term/terminals.ts";
 
 /**
- * The text, then Enter on its own so it is not read as part of a paste. A
- * pasted end marker in the text cannot close the paste early.
+ * The text, then Enter on its own so it is not read as part of a paste. Every
+ * control character but tab and line breaks is dropped, so text from a diff or
+ * a file name reaches the prompt as text: it cannot end the paste early or
+ * press a key.
  */
 export function sayData(text: string, bracketedPaste: boolean): [string, string] {
-  const clean = text.replace(/\x1b\[20[01]~/g, "").replace(/\r?\n/g, "\r");
+  const clean = text.replace(/\r?\n/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\n/g, "\r");
   return [bracketedPaste ? `\x1b[200~${clean}\x1b[201~` : clean, "\r"];
 }
 
