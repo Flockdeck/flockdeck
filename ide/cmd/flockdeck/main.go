@@ -108,9 +108,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		fmt.Fprint(stdout, usage)
 		return 0
 	}
-	if removed[args[0]] {
-		return notHere(args[0], stderr)
-	}
 	fmt.Fprintf(stderr, "flockdeck: unknown command %q\n%s", args[0], usage)
 	return 2
 }

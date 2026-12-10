@@ -17,6 +17,8 @@ Removed, now that Flockdeck no longer keeps older versions working:
 - The host no longer carries over the old app's relay account, so the
   account notice in Settings and the `imported` field of `remote.get` are
   gone. Turn remote access on to register.
+- The old app's commands, such as `flockdeck msg` and `flockdeck task`, now get
+  "unknown command" like any other, not a note that 1.0 removed them.
 
 Local history:
 
