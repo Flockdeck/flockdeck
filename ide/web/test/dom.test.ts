@@ -10,6 +10,7 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/Shell.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
+import { UsageButton } from "../src/usage/Usage.tsx";
 import type { Tab } from "../src/app/layout.ts";
 import { DiffTab } from "../src/changes/Changes.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
@@ -250,4 +251,43 @@ test("a push tap with more than one session waiting shows the Sessions tab", { t
   await settled(() => sw.dispatchEvent(new MessageEvent("message", { data: tapMessage })));
   assert.equal(current(), "Sessions");
   assert.equal(view.root.querySelector(".phone-back"), null, "no session is opened");
+});
+
+test("the usage popover says it is open, keeps Esc after its switch saves, and leaves the focus where you clicked", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.usage);
+  const outside = document.createElement("input");
+  document.body.appendChild(outside);
+  t.after(() => outside.remove());
+  const view = await mount(h(App.Provider, { value: app }, h(UsageButton, {})));
+  t.after(() => view.unmount());
+  const chip = view.root.querySelector<HTMLButtonElement>(".usage .chip")!;
+  assert.equal(chip.getAttribute("aria-expanded"), "false");
+  await settled(() => chip.click());
+  assert.equal(chip.getAttribute("aria-expanded"), "true");
+  const pop = () => view.root.querySelector<HTMLElement>(".usage-pop");
+
+  // The switch is disabled while it saves; the browser then drops its focus.
+  let release = () => {};
+  app.setStatusLine = () => new Promise<void>((r) => (release = r));
+  const toggle = pop()!.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  toggle.focus();
+  await settled(() => toggle.click());
+  toggle.blur();
+  await settled(() => release());
+  assert.ok(pop()!.contains(document.activeElement), "the focus is back in the popover");
+  await settled(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.equal(pop(), null);
+  assert.ok(document.activeElement === chip, "Esc gives the focus back to the chip");
+
+  // Closed by a click elsewhere, the focus stays where the click put it.
+  await settled(() => chip.click());
+  await settled(() => {
+    outside.focus();
+    outside.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  });
+  assert.equal(pop(), null);
+  assert.ok(document.activeElement === outside, "the focus stays where the click put it");
 });
