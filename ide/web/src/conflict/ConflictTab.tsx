@@ -42,7 +42,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     saving.run(async () => {
       // A failed save leaves its own message on the buffer.
       if (take === "" && !(await app.buffers.save(key))) {
-        throw new Error(app.buffers.get(key)?.saveError ?? "The file changed on disk. Open it and choose which to keep.");
+        throw new Error(app.buffers.get(key)?.saveError ?? "The file changed on disk. Open it and choose which version to keep.");
       }
       await app.transport.call("vcs.resolve", { ...params, path: tab.path, take: take || undefined });
       app.buffers.forget(key);
