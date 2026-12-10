@@ -12,6 +12,8 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { ProjectsTab } from "../src/projects/ProjectsTab.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
+import { SessionTab } from "../src/sessions/SessionTab.tsx";
+import { sendEscape } from "../src/sessions/actions.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -53,5 +55,23 @@ test("sessions of a closed project are listed under Other folders, and its folde
   await app.reopenProject(gone.id);
   assert.ok(app.state.projects?.some((p) => p.id === gone.id));
   assert.doesNotMatch(render(h(App.Provider, { value: app }, h(SessionsTool, {}))), /Other folders/);
+  app.dispose();
+});
+
+test("the session header has an Esc button that sends Escape to the session's terminal", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  assert.match(render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id }))), />Press Esc</);
+  const sent: unknown[] = [];
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((method: string, params: unknown) => {
+    if (method === "term.input") sent.push(params);
+    return call(method as never, params as never);
+  }) as typeof app.transport.call;
+  await sendEscape(app, s);
+  assert.deepEqual(sent, [{ id: "t1", data: "\x1b" }]);
   app.dispose();
 });
