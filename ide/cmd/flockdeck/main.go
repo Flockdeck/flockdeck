@@ -199,6 +199,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	pushes := push.New(devices, logger)
+	// Before devices.Close: a push that ends reads and may change the list.
+	defer pushes.Close()
 	push.Register(host, pushes)
 	book, err := meter.Open(dir, host.Broadcast)
 	if err != nil {
