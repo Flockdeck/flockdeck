@@ -317,8 +317,8 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
   <h2>Up and running in one line.</h2>
   <p>For Windows, macOS and Linux, on Intel and AMD (amd64) or ARM (arm64)
      machines. You also need git and Claude Code 2.1.269 or later, signed
-     in.{{if .IDE}} The current release's files are also listed
-     <a href="#ide">below</a>, each with its SHA-256.{{end}}</p>
+     in. The current release's files are also listed
+     <a href="#ide">below</a>, each with its SHA-256.</p>
   <!-- Both commands are in the markup. With scripting on, the tabs show the one
        for the visitor's own system; with it off, both are simply listed.
 
@@ -405,8 +405,8 @@ make app        <span class="c"># the desktop window</span></code></pre>
   <p class="aside">Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
      before you start. <kbd>F1</kbd> in the app lists the keyboard shortcuts.</p>
 </section>
-{{with .IDE}}
-<!-- The IDE's downloads: one release, named by sitegen's -ide-release. The
+{{with .Release}}
+<!-- The IDE's downloads: the release named by sitegen's -release. The
      buttons name that release's files by their full, versioned names on
      GitHub. -->
 <section class="band" id="ide">
@@ -421,7 +421,7 @@ make app        <span class="c"># the desktop window</span></code></pre>
   <h3>{{ .Name }}</h3>
   <ul class="downloads" aria-label="IDE downloads for {{ .Name }}">
     {{- range .Files}}
-    <li><a class="button ghost ide-download" href="{{ $.IDE.Base }}/{{ .Name }}"><span aria-hidden="true">↓</span> {{ .Label }}</a></li>
+    <li><a class="button ghost ide-download" href="{{ $.Release.Base }}/{{ .Name }}"><span aria-hidden="true">↓</span> {{ .Label }}</a></li>
     {{- end}}
   </ul>
   {{- if eq .ID "windows"}}

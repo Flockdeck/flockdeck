@@ -24,15 +24,14 @@
 //
 //	go run ./cmd/sitegen -out ../flockdeck-site -release v1.2.3 -checksums checksums.txt
 //
-// -ide-release and -ide-checksums add the IDE's downloads; see ide.go.
-//
-// -release is the release the install scripts install by default, and
-// -checksums that release's checksums.txt, from
+// -release is the release the install scripts install by default and the
+// download section offers, and -checksums that release's checksums.txt, from
 // https://dl.flockdeck.ai/v1.2.3/checksums.txt, with its checksums.txt.sig
 // beside it: the signature is checked against the release keys built into
 // this program, the primary or the standby, before anything in the file is
 // trusted. The SHA-256 of each archive is written into the scripts, which
-// check the archive they download against it; see bake.
+// check the archive they download against it (see bake), and shown beside
+// each file the download section lists (see ide.go).
 package main
 
 import (
@@ -136,22 +135,13 @@ func main() {
 	repo := flag.String("repo", defaultRepo, "`url` of the source repository")
 	module := flag.String("module", defaultModule, "`path` the module is installed from")
 	url := flag.String("url", defaultURL, "`address` the site is served from, which the install lines name")
-	version := flag.String("release", "", "the release the install scripts install by default, such as v1.2.3 (`version`)")
+	version := flag.String("release", "", "the release the install scripts install by default and the page offers, such as v1.2.3 (`version`)")
 	sums := flag.String("checksums", "", "`path` to that release's checksums.txt, with its checksums.txt.sig beside it")
-	ideVer := flag.String("ide-release", "", "the IDE release the #ide section offers, such as v1.0.0 (`tag`); none if left out")
-	ideSums := flag.String("ide-checksums", "", "`path` to that IDE release's checksums.txt, with its checksums.txt.sig beside it")
 	flag.Parse()
 
-	rel, err := readRelease(*version, *sums, selfupdate.TrustedKeys())
-	var ide *ideRelease
+	rel, err := readRelease(*version, *sums, *repo, selfupdate.TrustedKeys())
 	if err == nil {
-		ide, err = readIDERelease(*ideVer, *ideSums, *repo, selfupdate.TrustedKeys())
-	}
-	if err == nil {
-		if ide == nil {
-			fmt.Println("sitegen: no -ide-release given, so the page has no IDE downloads")
-		}
-		err = run(*out, *repo, *module, *url, rel, ide)
+		err = run(*out, *repo, *module, *url, rel)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sitegen:", err)
@@ -159,16 +149,34 @@ func main() {
 	}
 }
 
-// release is the release the install scripts are generated for: its version,
-// and the SHA-256 of each of its archives by the archive's name.
+// release is the release the install scripts are generated for and the
+// download section offers.
 type release struct {
 	Version string
-	Sums    map[string]string
+	// Sums are the SHA-256 of each of the release's files by the file's name.
+	Sums map[string]string
+	// Base is where the release's files are downloaded from, without a slash
+	// at the end: its GitHub release.
+	Base string
+	// Systems are the files the download section offers, with their names and
+	// sums filled in.
+	Systems []ideSystem
+}
+
+// Candidate says the release is a release candidate, such as v1.0.0-rc.1.
+func (r release) Candidate() bool {
+	_, pre, ok := strings.Cut(r.Version, "-")
+	return ok && strings.HasPrefix(pre, "rc")
+}
+
+// Prerelease says the version has a pre-release part of any kind.
+func (r release) Prerelease() bool {
+	return strings.Contains(r.Version, "-")
 }
 
 // releaseVersion is what a release's tag looks like. It is written into both
 // scripts inside quotes, so nothing that could end them gets through.
-var releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
+var releaseVersion = regexp.MustCompile(`^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
 
 // sha256Hex is a SHA-256 as checksums.txt gives it.
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -184,7 +192,7 @@ func archives(version string) []string {
 }
 
 // readRelease is the release version, with the checksums the checksums.txt
-// at path gives its archives, once the signature beside it at path+".sig" is
+// at path gives its files, once the signature beside it at path+".sig" is
 // found to be one of keys': keys are this build's trusted release keys, the
 // primary and the standby (selfupdate.TrustedKeys).
 //
@@ -196,7 +204,7 @@ func archives(version string) []string {
 // The signature is checked here rather than left to whoever runs this. These
 // checksums are what every install from the site trusts in place of anything
 // it downloads, and a step done by hand is a step that can be skipped.
-func readRelease(version, path string, keys []ed25519.PublicKey) (release, error) {
+func readRelease(version, path, repo string, keys []ed25519.PublicKey) (release, error) {
 	if version == "" || path == "" {
 		return release{}, errors.New("-release and -checksums are both required: the install scripts check the archive they install against the SHA-256 that release's checksums.txt gives it, written into them here; download it from " + downloadsURL + "/<version>/checksums.txt, with checksums.txt.sig beside it")
 	}
@@ -211,16 +219,18 @@ func readRelease(version, path string, keys []ed25519.PublicKey) (release, error
 	if err := selfupdate.VerifyAny(keys, body, sig); err != nil {
 		return release{}, fmt.Errorf("%s.sig: %w, so the checksums are not the release's", path, err)
 	}
-	return parseRelease(version, body)
+	return parseRelease(version, body, repo)
 }
 
 // parseRelease reads a checksums.txt as cmd/release writes it, a SHA-256 and a
-// file name to a line, and fails unless it gives every archive of version one.
-func parseRelease(version string, sums []byte) (release, error) {
+// file name to a line, and fails unless it gives one to every archive the
+// install scripts download and every file the download section offers. repo
+// is the source repository, whose GitHub release the files are offered from.
+func parseRelease(version string, sums []byte, repo string) (release, error) {
 	if !releaseVersion.MatchString(version) {
 		return release{}, fmt.Errorf("-release %q is not a release's tag, such as v1.2.3", version)
 	}
-	rel := release{Version: version, Sums: map[string]string{}}
+	rel := release{Version: version, Sums: map[string]string{}, Base: strings.TrimRight(repo, "/") + "/releases/download/" + version}
 	for _, line := range strings.Split(string(lf(sums)), "\n") {
 		if f := strings.Fields(line); len(f) == 2 && sha256Hex.MatchString(f[0]) {
 			rel.Sums[f[1]] = f[0]
@@ -230,6 +240,18 @@ func parseRelease(version string, sums []byte) (release, error) {
 		if rel.Sums[name] == "" {
 			return release{}, fmt.Errorf("the checksums give no SHA-256 for %s: are they %s's?", name, version)
 		}
+	}
+	for _, s := range ideSystems {
+		files := make([]ideFile, len(s.Files))
+		for i, f := range s.Files {
+			f.Name = "flockdeck_" + version + "_" + f.Suffix
+			if f.Sum = rel.Sums[f.Name]; f.Sum == "" {
+				return release{}, fmt.Errorf("the checksums give no SHA-256 for %s: are they %s's?", f.Name, version)
+			}
+			files[i] = f
+		}
+		s.Files = files
+		rel.Systems = append(rel.Systems, s)
 	}
 	return rel, nil
 }
@@ -269,8 +291,9 @@ type site struct {
 	// those who asked to be named for it, from assets/sponsors.txt.
 	Sponsor  string
 	Sponsors []sponsor
-	// IDE is the IDE release the #ide section offers, or nil for none.
-	IDE *ideRelease
+	// Release is the release the install scripts install and the download
+	// section offers.
+	Release release
 }
 
 // pages are the site's pages: the file each is written to, the template that
@@ -345,7 +368,7 @@ func (p page) Summary() string {
 // heading is a section of a long page, as its contents list it.
 type heading struct{ ID, Text string }
 
-func run(out, repo, module, url string, rel release, ide *ideRelease) error {
+func run(out, repo, module, url string, rel release) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return fmt.Errorf("create the output directory: %w", err)
 	}
@@ -354,7 +377,7 @@ func run(out, repo, module, url string, rel release, ide *ideRelease) error {
 	// "@latest" to the module path, so a slash given at the end of any of them
 	// would print a doubled one into an install line, or a go install line go
 	// does not accept.
-	s := site{Repo: strings.TrimRight(repo, "/"), Module: strings.TrimRight(module, "/"), URL: strings.TrimRight(url, "/"), Downloads: downloadsURL, Sponsor: sponsorURL, IDE: ide}
+	s := site{Repo: strings.TrimRight(repo, "/"), Module: strings.TrimRight(module, "/"), URL: strings.TrimRight(url, "/"), Downloads: downloadsURL, Sponsor: sponsorURL, Release: rel}
 	sponsors, err := loadSponsors()
 	if err != nil {
 		return err

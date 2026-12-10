@@ -70,10 +70,15 @@ func testRelease() release {
 // the installed binary's own `update` give it, since those have to be able to
 // execute what the script installs, not merely read its bytes.
 func testReleaseWithProgram(program []byte) release {
-	rel := release{Version: "v9.9.9", Sums: map[string]string{}}
-	for _, name := range archives(rel.Version) {
+	const version = "v9.9.9"
+	sums := releaseSums(version)
+	for _, name := range archives(version) {
 		sum := sha256.Sum256(installArchive(name, program))
-		rel.Sums[name] = hex.EncodeToString(sum[:])
+		sums = regexp.MustCompile(`(?m)^[0-9a-f]{64}  `+regexp.QuoteMeta(name)+`$`).ReplaceAllString(sums, hex.EncodeToString(sum[:])+"  "+name)
+	}
+	rel, err := parseRelease(version, []byte(sums), defaultRepo)
+	if err != nil {
+		panic(err)
 	}
 	return rel
 }
@@ -900,11 +905,7 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sums strings.Builder
-	for _, a := range archives("v1.2.3") {
-		fmt.Fprintf(&sums, "%s  %s\n", strings.Repeat("ab", 32), a)
-	}
-	signed := []byte(sums.String())
+	signed := []byte(releaseSums("v1.2.3"))
 	trusted := []ed25519.PublicKey{pub, standbyPub}
 	for _, c := range []struct {
 		name      string
@@ -916,7 +917,7 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 		{"signed by the standby key", signed, selfupdate.Sign(standbyKey, signed), trusted, true},
 		{"with no signature beside it", signed, nil, trusted, false},
 		{"signed by another key", signed, selfupdate.Sign(other, signed), trusted, false},
-		{"changed after it was signed", []byte(strings.Replace(string(signed), "ab", "cd", 1)), selfupdate.Sign(key, signed), trusted, false},
+		{"changed after it was signed", []byte(strings.Replace(string(signed), "0", "1", 1)), selfupdate.Sign(key, signed), trusted, false},
 		{"signed by the standby while it is not trusted", signed, selfupdate.Sign(standbyKey, signed), []ed25519.PublicKey{pub}, false},
 		{"read by a build with no release key", signed, selfupdate.Sign(key, signed), nil, false},
 	} {
@@ -930,9 +931,9 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			rel, err := readRelease("v1.2.3", path, c.trusted)
-			if c.ok && (err != nil || len(rel.Sums) != 6) {
-				t.Errorf("readRelease gave %v, %v; want the six checksums", rel, err)
+			rel, err := readRelease("v1.2.3", path, defaultRepo, c.trusted)
+			if c.ok && (err != nil || rel.Version != "v1.2.3") {
+				t.Errorf("readRelease gave %v, %v; want the release", rel, err)
 			}
 			if !c.ok && err == nil {
 				t.Errorf("the checksums were taken")
@@ -946,25 +947,24 @@ func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 // or a version that is not a release's tag.
 func TestSitegenWantsTheReleaseAndItsChecksums(t *testing.T) {
 	for _, c := range []struct{ version, path string }{{"", "checksums.txt"}, {"v1.2.3", ""}} {
-		if _, err := readRelease(c.version, c.path, nil); err == nil || !strings.Contains(err.Error(), "-release and -checksums are both required") {
+		if _, err := readRelease(c.version, c.path, defaultRepo, nil); err == nil || !strings.Contains(err.Error(), "-release and -checksums are both required") {
 			t.Errorf("readRelease(%q, %q) = %v; want both asked for", c.version, c.path, err)
 		}
 	}
-	var sums strings.Builder
-	for _, a := range archives("v1.2.3") {
-		fmt.Fprintf(&sums, "%s  %s\r\n", strings.Repeat("ab", 32), a)
-	}
-	rel, err := parseRelease("v1.2.3", []byte(sums.String()))
-	if err != nil || len(rel.Sums) != 6 {
+	sums := strings.ReplaceAll(releaseSums("v1.2.3"), "\n", "\r\n")
+	rel, err := parseRelease("v1.2.3", []byte(sums), defaultRepo)
+	if err != nil || rel.Sums["flockdeck_v1.2.3_windows_arm64.zip"] == "" {
 		t.Errorf("a whole checksums.txt, with CRLF, gave %v, %v", rel, err)
 	}
 	for _, c := range []struct{ version, sums, why string }{
-		{"v1.2.4", sums.String(), "another release's checksums"},
-		{"v1.2.3", strings.Replace(sums.String(), "_windows_arm64", "_windows_386", 1), "an archive missing"},
-		{"v1.2.3", strings.Replace(sums.String(), strings.Repeat("ab", 32)+"  flockdeck_v1.2.3_linux_amd64", "xyz  flockdeck_v1.2.3_linux_amd64", 1), "a checksum that is not one"},
-		{`v1.2.3"; rm -rf ~; "`, sums.String(), "a version that is not a tag"},
+		{"v1.2.4", sums, "another release's checksums"},
+		{"v1.2.3", strings.Replace(sums, "_windows_arm64.zip", "_windows_386.zip", 1), "an archive missing"},
+		{"v1.2.3", regexp.MustCompile(`[0-9a-f]{64}  flockdeck_v1.2.3_linux_amd64.tar.gz`).ReplaceAllString(sums, "xyz  flockdeck_v1.2.3_linux_amd64.tar.gz"), "a checksum that is not one"},
+		{"v1.2.3", strings.Join(strings.Split(sums, "\n")[1:], "\n"), "the installer missing"},
+		{"v0.9.4", releaseSums("v0.9.4"), "a tag of the old app"},
+		{`v1.2.3"; rm -rf ~; "`, sums, "a version that is not a tag"},
 	} {
-		if _, err := parseRelease(c.version, []byte(c.sums)); err == nil {
+		if _, err := parseRelease(c.version, []byte(c.sums), defaultRepo); err == nil {
 			t.Errorf("%s was accepted", c.why)
 		}
 	}
@@ -1036,7 +1036,7 @@ func buildUpdateStub(t *testing.T) []byte {
 func generateForUpdate(t *testing.T, program []byte) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseWithProgram(program), nil); err != nil {
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseWithProgram(program)); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	return dir

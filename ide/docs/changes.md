@@ -41,6 +41,9 @@ Removed, now that Flockdeck no longer keeps older versions working:
   command. `flockdeck` with no command still opens Flockdeck.
 - The site's Enterprise card no longer carries the `#private-relays` anchor
   that v0.2.9 linked to.
+- `cmd/sitegen` takes one release, `-release` with `-checksums`, for both the
+  install scripts and the download section. `-ide-release` and
+  `-ide-checksums` are gone.
 
 Local history:
 
