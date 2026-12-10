@@ -812,7 +812,8 @@ export class Controller {
 
   async closeProject(id: string): Promise<void> {
     await this.attempt(async () => {
-      const sessions = (this.state.sessions ?? []).filter((s) => s.projectId === id && s.termId && s.state !== "exited");
+      const listed = (this.state.sessions ?? []).filter((s) => s.projectId === id);
+      const sessions = listed.filter((s) => s.termId && s.state !== "exited");
       const { terminals } = await this.transport.call("term.list", { projectId: id });
       const remove = async () => {
         await this.transport.call("projects.close", { id });
@@ -824,7 +825,9 @@ export class Controller {
         }
       };
       const end = async () => {
-        for (const s of sessions) await this.transport.call("sessions.end", { id: s.id });
+        // Those that have stopped are ended too: kept, they stayed listed
+        // under Other folders as if still running.
+        for (const s of listed) await this.transport.call("sessions.end", { id: s.id });
         for (const t of terminals) {
           await this.transport.call("term.close", { id: t.id });
           this.#dropTerminal(t.id);
