@@ -161,8 +161,8 @@ func (p *publishing) log(line string) {
 }
 
 // run runs the script for version with the settings given on top of a full
-// set, where a setting of "" leaves it out. The full set holds no
-// DigitalOcean API token: nothing is purged, so none is needed.
+// set, where a setting of "" leaves it out. The full set holds no CDN API
+// token: nothing is purged, so none is needed.
 func (p *publishing) run(version string, settings map[string]string) (string, error) {
 	p.t.Helper()
 	bin := p.t.TempDir()
@@ -170,9 +170,9 @@ func (p *publishing) run(version string, settings map[string]string) (string, er
 		p.t.Fatal(err)
 	}
 	env := map[string]string{
-		"DO_SPACES_KEY": "the-key", "DO_SPACES_SECRET": "the-secret", "DO_SPACES_BUCKET": "downloads",
-		"DO_SPACES_REGION": "lon1", "DO_SPACES_ENDPOINT": "https://s3.example.invalid",
-		"FLOCKDECK_DL_URL": p.site.URL, "FLOCKDECK_CHECK_WAIT": "0",
+		"DOWNLOADS_KEY": "the-key", "DOWNLOADS_SECRET": "the-secret", "DOWNLOADS_BUCKET": "downloads",
+		"DOWNLOADS_ENDPOINT": "https://s3.example.invalid",
+		"FLOCKDECK_DL_URL":   p.site.URL, "FLOCKDECK_CHECK_WAIT": "0",
 		"AWS_STUB_LOG": p.logPath, "AWS_STUB_STORE": p.store,
 	}
 	for k, v := range settings {
@@ -180,7 +180,7 @@ func (p *publishing) run(version string, settings map[string]string) (string, er
 	}
 	cmd := exec.Command("sh", filepath.Join("..", "..", "scripts", "publish-downloads.sh"), version, p.dist)
 	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "DO_") || strings.HasPrefix(k, "AWS_") || strings.HasPrefix(k, "FLOCKDECK_") {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "DOWNLOADS_") || strings.HasPrefix(k, "AWS_") || strings.HasPrefix(k, "FLOCKDECK_") {
 			continue
 		}
 		if strings.HasPrefix(kv, "PATH=") {
@@ -393,11 +393,11 @@ func TestPublishScriptNeverMovesLatestBack(t *testing.T) {
 // uploaded.
 func TestPublishScriptNamesWhatIsMissing(t *testing.T) {
 	p := newPublishing(t, "v9.9.9")
-	out, err := p.run("v9.9.9", map[string]string{"DO_SPACES_SECRET": "", "DO_SPACES_BUCKET": ""})
+	out, err := p.run("v9.9.9", map[string]string{"DOWNLOADS_SECRET": "", "DOWNLOADS_ENDPOINT": ""})
 	if err == nil {
 		t.Fatal("publish succeeded without its secrets")
 	}
-	if !strings.Contains(out, "not set: DO_SPACES_SECRET DO_SPACES_BUCKET") {
+	if !strings.Contains(out, "not set: DOWNLOADS_SECRET DOWNLOADS_ENDPOINT") {
 		t.Errorf("output %q, want both missing settings named", out)
 	}
 	if keys, _ := p.puts(); len(keys) > 0 {

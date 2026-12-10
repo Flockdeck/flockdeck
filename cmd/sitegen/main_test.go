@@ -1236,17 +1236,17 @@ func TestThePrivacyPolicyDisclosesDownloadAccessLogs(t *testing.T) {
 }
 
 // A relay that asks for a verified email keeps the address on the account and
-// sends it to Postmark. The policy used to say the relay keeps no email address
-// at all, and that an account is not linked to one, so a test fails if either
-// comes back or the disclosure goes.
+// sends it to an email delivery provider. The policy used to say the relay
+// keeps no email address at all, and that an account is not linked to one, so a
+// test fails if either comes back or the disclosure goes.
 func TestThePrivacyPolicyDisclosesTheVerifiedEmail(t *testing.T) {
 	_, pages := generate(t)
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
 		"it also keeps the address that confirmed the account",
 		"the email address that confirmed it",
-		"Postmark",
-		"DigitalOcean, GitHub and Postmark are United States companies",
+		"the address goes to an email delivery provider",
+		"the email delivery provider and GitHub are United States companies",
 		"To confirm an email address when a relay asks for one",
 		"An account made before the relay asked for an address has none",
 		"For an account made with a confirmed email address",

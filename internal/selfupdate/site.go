@@ -17,8 +17,8 @@ import (
 	"time"
 )
 
-// Site is where releases are downloaded from first: a DigitalOcean Space
-// behind DigitalOcean's CDN, laid out as
+// Site is where releases are downloaded from first: object storage behind the
+// CDN, laid out as
 //
 //	/latest.json                            {"version":"v1.2.3"}: which release is the latest
 //	/<version>/manifest.json(.sig)          that release's files and their SHA-256s, signed
