@@ -164,6 +164,14 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 	}
 	relayURL := strings.TrimSuffix(o.Relay, "/")
 	if relayURL == "" {
+		// The relay a registration waits on, then the one used before.
+		r.mu.Lock()
+		if r.pending != nil {
+			relayURL = r.pending.relay
+		}
+		r.mu.Unlock()
+	}
+	if relayURL == "" {
 		relayURL = set.Relay
 	}
 	if relayURL == "" {
@@ -300,6 +308,8 @@ func (r *Remote) Status() RemoteStatus {
 	if r.pending != nil {
 		v := r.pending.Verify
 		s.Verify = &v
+		// Status names the relay being waited on, as it does once saved.
+		s.Relay = r.pending.relay
 	} else if err == nil && r.verifyErr != nil && !r.set.Enabled {
 		err = r.verifyErr
 	}
@@ -438,7 +448,7 @@ func register(ctx context.Context, relayURL, name, join, invite, verification st
 func (r *Remote) waiting(relayURL string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.pending != nil && r.set.Relay == relayURL
+	return r.pending != nil && r.pending.relay == relayURL
 }
 
 // cancelWait ends a registration waiting on an email. The caller holds op.
@@ -461,11 +471,12 @@ func (r *Remote) awaitEmail(set settings, s *started, ttl time.Duration, invite 
 	parent := r.parent
 	r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(parent, ttl)
-	w := &pending{Verify: Verify{URL: s.VerifyURL, MatchCode: formatMatchCode(s.MatchCode), Expires: time.Now().Add(ttl)}, cancel: cancel}
+	w := &pending{Verify: Verify{URL: s.VerifyURL, MatchCode: formatMatchCode(s.MatchCode), Expires: time.Now().Add(ttl)}, relay: set.Relay, cancel: cancel}
+	// r.set keeps the relay its credential is for until the new one is
+	// saved: a Disable meanwhile saves r.set, and the account calls send
+	// its credential to its relay.
 	r.mu.Lock()
 	r.pending = w
-	// Status names the relay being waited on, as it does once saved.
-	r.set.Relay = set.Relay
 	r.mu.Unlock()
 	go func() {
 		defer cancel()

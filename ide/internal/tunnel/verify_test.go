@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -185,5 +186,43 @@ func TestAccountCallsSayWhenTheCredentialIsRefused(t *testing.T) {
 	}
 	if _, err := r.Account(context.Background()); !errors.Is(err, ErrCredential) {
 		t.Fatal("account:", err)
+	}
+}
+
+// A registration waiting on an email at a new relay leaves the saved relay
+// and credential together: turning remote access off meanwhile must not save
+// the new relay beside the old relay's credential, and turning it on again
+// with no relay named goes on waiting.
+func TestVerifiedEmailKeepsOldRelayWithItsCredential(t *testing.T) {
+	r, rel, dir := verifiedRemote(t, nil)
+	const oldRelay, oldCred = "https://old-relay.example", "old-credential"
+	r.set = settings{Relay: oldRelay, Credential: oldCred}
+	ctx := context.Background()
+	if _, err := r.Enable(ctx, EnableOptions{Relay: rel.srv.URL}); err != nil {
+		t.Fatal(err)
+	}
+	if st := r.Status(); st.Verify == nil || st.Relay != rel.srv.URL {
+		t.Fatalf("%+v", st)
+	}
+	// No relay named: the wait goes on, and nothing runs on the old relay.
+	if _, err := r.Enable(ctx, EnableOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if st := r.Status(); st.Verify == nil || st.Enabled || r.running() != nil {
+		t.Fatalf("%+v", st)
+	}
+	if err := r.Disable(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var saved settings
+	b, err := os.ReadFile(filepath.Join(dir, remoteFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Relay != oldRelay || saved.Credential != oldCred || saved.Enabled {
+		t.Fatalf("saved %+v", saved)
 	}
 }
