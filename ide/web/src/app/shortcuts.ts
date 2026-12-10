@@ -4,7 +4,9 @@
 import { bindingOf, comboOf, editorKeyList, shortcutList, type Bindings } from "../settings/model.ts";
 
 export type Action =
-  | { type: "commandBox"; chip: "Everything" | "Symbols" }
+  | { type: "commandBox"; chip: "Everything" | "Symbols" | "Recent files" | "Recent locations" | "Bookmarks" }
+  | { type: "go"; step: 1 | -1 }
+  | { type: "toggleBookmark" }
   | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" | "structure" }
   | { type: "dock" }
   | { type: "waiting"; step: 1 | -1 }
@@ -38,6 +40,18 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "commandBox", chip: "Everything" };
       case "goToSymbol":
         return { type: "commandBox", chip: "Symbols" };
+      case "recentFiles":
+        return { type: "commandBox", chip: "Recent files" };
+      case "recentLocations":
+        return { type: "commandBox", chip: "Recent locations" };
+      case "bookmarks":
+        return { type: "commandBox", chip: "Bookmarks" };
+      case "back":
+        return { type: "go", step: -1 };
+      case "forward":
+        return { type: "go", step: 1 };
+      case "toggleBookmark":
+        return { type: "toggleBookmark" };
       case "save":
         return focus === "editor" ? { type: "save" } : undefined;
       case "dock":

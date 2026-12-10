@@ -12,7 +12,10 @@ import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal } from "../term/held.ts";
-import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { useStore } from "../app/store.ts";
+import { fileKey } from "../files/buffers.ts";
+import { sameFile, type FilePlace, type Place } from "../nav/places.ts";
 import { baseOf } from "../files/ops.ts";
 
 const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
@@ -36,6 +39,13 @@ function actions(app: Controller): Row[] {
   add("Changes", () => app.showTool("changes", false), keys("changes"));
   if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
+  add(label("back"), () => app.nav.go(-1), keys("back"));
+  add(label("forward"), () => app.nav.go(1), keys("forward"));
+  add(label("recentFiles"), () => app.store.set({ command: { chip: "Recent files" } }), keys("recentFiles"));
+  add(label("recentLocations"), () => app.store.set({ command: { chip: "Recent locations" } }), keys("recentLocations"));
+  add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
+  add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
+  if (app.nav.store.get().bookmarks.length) add("Remove all bookmarks", () => app.nav.clearBookmarks());
   add("TODO", () => app.showResults("todo"));
   add("Run configurations", () => app.open({ kind: "runs" }));
   if (!app.readOnly) {
@@ -121,6 +131,7 @@ export function CommandBox() {
   const [symbols, setSymbols] = useState<LSPSymbol[]>([]);
   const [symbolNote, setSymbolNote] = useState<string>();
   const box = useRef<HTMLDivElement>(null);
+  const nav = useStore(app.nav.store);
   const opener = useMemo(() => document.activeElement as HTMLElement | null, []);
   const close = () => app.store.set({ command: undefined });
 
@@ -200,6 +211,7 @@ export function CommandBox() {
     if (text) {
       return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${h.path}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col) }));
     }
+    if (chip === "Recent files" || chip === "Recent locations" || chip === "Bookmarks") return listRows(chip);
     const sessionRows = (list: typeof sessions): Row[] =>
       list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));
     const fileRows = (list: string[]): Row[] =>
@@ -216,6 +228,22 @@ export function CommandBox() {
       ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
     ]);
   };
+  // The text of a line of a file the editor holds, to show beside its place.
+  const lineText = (p: Place) => app.buffers.store.get().all[fileKey({ projectId: projectId ?? "", checkout: p.checkout, path: p.path })]?.text.split("\n")[p.line - 1]?.trim() ?? "";
+  const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  function listRows(which: (typeof lists)[number]): Row[] {
+    if (which === "Recent files") {
+      // The file on screen is not listed, so Enter goes back to the one before.
+      const tab = app.activeTab();
+      const files = nav.files.filter((f) => tab?.kind !== "file" || !sameFile(f, tab));
+      const rows = (l: FilePlace[]) => l.map((f): Row => ({ kind: "File", label: baseOf(f.path), detail: dirOf(f.path), run: () => app.open({ kind: "file", path: f.path, checkout: f.checkout }) }));
+      return sections<Row>(query, [{ items: files, text: (f: FilePlace) => f.path, rows, limit: 50 }]);
+    }
+    const places = which === "Bookmarks" ? nav.bookmarks : nav.locations;
+    const rows = (l: Place[]) =>
+      l.map((p): Row => ({ kind: "Line", label: `${baseOf(p.path)}:${p.line}`, detail: lineText(p) || dirOf(p.path), run: () => app.open({ kind: "file", ...p }) }));
+    return sections<Row>(query, [{ items: places, text: (p: Place) => `${p.path}:${p.line} ${lineText(p)}`, rows, limit: 50 }]);
+  }
   const list = rows();
   const selected = Math.min(at, Math.max(0, list.length - 1));
 
@@ -247,6 +275,8 @@ export function CommandBox() {
   else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
   else if (text && searching === "running") note = "Searching...";
   else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
+  else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", app.state.settings.shortcuts), isMac())} bookmarks the caret's line.`;
+  else if (list.length === 0 && !query && (chip === "Recent files" || chip === "Recent locations")) note = "Nothing yet. Files and places you open are listed here.";
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
   return (
@@ -268,7 +298,7 @@ export function CommandBox() {
           }}
         />
         <div class="command-chips">
-          <Segmented label="Filter" value={chip} onChange={(c) => (setChip(c), setAt(0))} options={chips.map((c) => ({ value: c, label: c }))} />
+          <Segmented label="Filter" value={chip} onChange={(c) => (setChip(c), setAt(0))} options={[...chips, ...lists.filter((l) => l === chip)].map((c) => ({ value: c, label: c }))} />
           {text && (
             <>
               <label class="check">

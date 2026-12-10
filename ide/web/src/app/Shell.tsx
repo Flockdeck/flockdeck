@@ -56,6 +56,8 @@ function useShortcuts() {
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
       else if (action.type === "rerun") void app.runs.rerun();
+      else if (action.type === "go") app.nav.go(action.step);
+      else if (action.type === "toggleBookmark") app.nav.toggleBookmark();
       else if (action.type === "replace") {
         if (!app.readOnly) app.open({ kind: "replace" });
       }

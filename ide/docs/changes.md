@@ -8,6 +8,13 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- Navigation: Back (Alt+-) and Forward (Alt+=) return to where the caret was
+  before going to a definition, a search result, a symbol, a TODO item or any
+  other place in a file. Ctrl+E lists the files opened last, Ctrl+Shift+E the
+  places jumped from and to, and Ctrl+F2 bookmarks the caret's line, with
+  Ctrl+Shift+F2 to list the bookmarks. Each list takes a filter. The lists
+  and bookmarks are kept by project in the browser. Every one of these keys
+  can be changed in the settings, which now also take - and = with Alt.
 - A TODO view in the dock lists the comments in the checkout that hold TODO,
   FIXME, HACK or XXX, by file. Click one to open it at its line. The list
   follows changes on disk while it is shown. The words are in Settings >
