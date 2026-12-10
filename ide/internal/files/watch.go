@@ -142,7 +142,14 @@ func snapshot(dir, folder string, before map[string]stamp) (map[string]stamp, bo
 		return nil, false
 	}
 	defer root.Close()
-	local, err := reach(root, dir, filepath.FromSlash(path.Join(".", folder)))
+	// Between full looks, an unchanged folder's links are still followed, but
+	// it is not asked again about the state directory.
+	var local string
+	if before == nil {
+		local, err = reach(root, dir, filepath.FromSlash(path.Join(".", folder)))
+	} else {
+		local, err = follow(root, filepath.FromSlash(path.Join(".", folder)), true, false)
+	}
 	if err != nil {
 		return nil, false
 	}

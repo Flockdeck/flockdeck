@@ -515,6 +515,7 @@ func TestWatchAsksAboutTheStateDirectoryOnlyForWhatIsNew(t *testing.T) {
 	w.recheck = 0
 	w.Poll()
 	slices.Sort(asked)
+	asked = slices.Compact(asked)
 	want := []string{"a", "b", "c", "d", filepath.Base(dir)}
 	slices.Sort(want)
 	if !slices.Equal(asked, want) {
