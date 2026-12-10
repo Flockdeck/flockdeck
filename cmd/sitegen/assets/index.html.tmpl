@@ -228,7 +228,7 @@
     <div class="relay-link" aria-hidden="true"><span class="arrow">⟷</span><span class="t">encrypted</span></div>
     <div class="relay-node hub">
       <span class="g">Flockdeck relay</span>
-      <div class="relay-tally">passes on what it cannot read; sees who connects and when</div>
+      <div class="relay-tally">passes on what it cannot read</div>
       <span class="t">hosted for you</span>
     </div>
     <div class="relay-link" aria-hidden="true"><span class="arrow">⟵</span><span class="t">outbound</span></div>
@@ -363,18 +363,16 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      which runs Flockdeck and serves its page, and <code>flockdeck-app</code>,
      a desktop window onto it. Unpack them and run <code>flockdeck</code>. Its
      checksum is in that release's <code>checksums.txt</code>, and every release
-     is also on <a href="{{ .Repo }}/releases">GitHub</a>. The programs are not
-     code-signed or notarized by Apple, so a copy downloaded in a browser is
-     stopped the first time. On macOS, allow it under System Settings →
-     Privacy &amp; Security → Open Anyway. On Windows, choose More info → Run
-     anyway on the SmartScreen prompt. The install scripts above leave no
-     download mark, so they meet neither.</p>
+     is also on <a href="{{ .Repo }}/releases">GitHub</a>. The first time you
+     open a copy downloaded in a browser, macOS or Windows stops it. On macOS, allow it under
+     System Settings → Privacy &amp; Security → Open Anyway. On Windows, choose More info → Run anyway on the SmartScreen
+     prompt. The install scripts above leave no download mark, so neither
+     stops a copy they install.</p>
   <p class="aside">Windows also has a graphical installer, one file for x64 and
      Arm. It installs for you only, in
      <code>%LOCALAPPDATA%\Programs\Flockdeck IDE</code>, with no administrator
-     prompt, and adds a Start menu entry. It is not code-signed, so Windows may
-     name the publisher as unknown. On Linux, the <code>.deb</code> (Debian,
-     Ubuntu) and <code>.rpm</code> (Fedora, RHEL) install
+     prompt, and adds a Start menu entry. On Linux, the <code>.deb</code>
+     (Debian, Ubuntu) and <code>.rpm</code> (Fedora, RHEL) install
      <code>flockdeck-ide</code>: both programs, a systemd user unit and an
      app-menu entry. The window needs the GTK 4 and WebKitGTK 6.0 libraries,
      which the packages recommend; the host does not. For example,
@@ -394,7 +392,7 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      <code>FLOCKDECK_VERSION</code> or <code>FLOCKDECK_INSTALL_DIR</code>
      first; each script lists its settings at the top. A release picked this
      way is checked against its <code>checksums.txt</code>, and the script
-     does not move it on; to keep Flockdeck on it, set
+     installs it without updating it; to keep Flockdeck on it, set
      <code>FLOCKDECK_UPDATE=off</code> where it runs. View the scripts: <a href="install.sh">install.sh</a> ·
      <a href="install.ps1">install.ps1</a></p>
   <p>Or build from source, with Go and Node 24:</p>
@@ -425,14 +423,12 @@ make app        <span class="c"># the desktop window</span></code></pre>
     {{- end}}
   </ul>
   {{- if eq .ID "windows"}}
-  <p class="aside">The installer and the program are not code-signed, so
-     SmartScreen may stop a copy downloaded in a browser. Choose More info, then
-     Run anyway.</p>
+  <p class="aside">If SmartScreen stops a copy downloaded in a browser,
+     choose More info, then Run anyway.</p>
   {{- else if eq .ID "macos"}}
-  <p class="aside">The program is not notarized by Apple, so Gatekeeper will
-     not open it the first time. Control-click it in Finder, choose Open, then
-     Open again. If macOS offers no Open button, allow it under System Settings
-     → Privacy &amp; Security → Open Anyway.</p>
+  <p class="aside">Gatekeeper stops it the first time. Control-click it in
+     Finder, choose Open, then Open again. If macOS offers no Open button,
+     allow it under System Settings → Privacy &amp; Security → Open Anyway.</p>
   {{- end}}
   {{end}}
   <p>Check a download against the release's

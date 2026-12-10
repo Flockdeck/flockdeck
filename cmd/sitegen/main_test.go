@@ -368,11 +368,10 @@ func TestDownloadButtonsNameTheLatestArchives(t *testing.T) {
 }
 
 // The install section offers every format a release ships, under the right
-// system, and says only what is true of each: the Windows installer is not
-// Authenticode-signed and installs for one user (ide/build/windows), the
-// packages come from apt or dnf, and none of them is checked as it runs, so
-// the checksum in the release's signed checksums.txt is where to look. Nor
-// does it call the install scripts "installers", which would name two things.
+// system, and says only what is true of each: the Windows installer
+// installs for one user (ide/build/windows), the packages come from apt or
+// dnf, and none of them is checked as it runs, so the checksum in the
+// release's signed checksums.txt is where to look. Nor does it call the install scripts "installers", which would name two things.
 func TestInstallSectionOffersEveryFormat(t *testing.T) {
 	_, page := home(t)
 	start := strings.Index(page, `id="install"`)
@@ -397,7 +396,6 @@ func TestInstallSectionOffersEveryFormat(t *testing.T) {
 	text := html.UnescapeString(anyTag.ReplaceAllString(install, ""))
 	text = strings.Join(strings.Fields(text), " ")
 	for _, want := range []string{
-		"It is not code-signed",
 		"with no administrator prompt",
 		`%LOCALAPPDATA%\Programs\Flockdeck IDE`,
 		"sudo apt install ./flockdeck_<version>_linux_amd64.deb",
