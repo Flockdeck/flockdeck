@@ -20,7 +20,7 @@ export const accents = [
 ];
 
 export type Shortcut =
-  | "commandBox" | "files" | "sessions" | "changes" | "worktrees" | "team"
+  | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
   | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
@@ -28,11 +28,14 @@ export type Bindings = Partial<Record<Shortcut, string>>;
 /** terminal: the action also works while a terminal has the focus. */
 export const shortcutList: { id: Shortcut; label: string; keys: string; terminal: boolean }[] = [
   { id: "commandBox", label: "Search", keys: "Mod+KeyP", terminal: false },
+  // Ctrl+Alt+Shift+N in JetBrains IDEs, but Ctrl+Alt is AltGr on Windows.
+  { id: "goToSymbol", label: "Go to symbol", keys: "Alt+Shift+KeyN", terminal: false },
   { id: "files", label: "Files", keys: "Alt+Digit1", terminal: true },
   { id: "sessions", label: "Sessions", keys: "Alt+Digit2", terminal: true },
   { id: "changes", label: "Changes", keys: "Alt+Digit3", terminal: true },
   { id: "worktrees", label: "Worktrees", keys: "Alt+Digit4", terminal: true },
   { id: "team", label: "Team", keys: "Alt+Digit5", terminal: true },
+  { id: "structure", label: "Structure", keys: "Alt+Digit7", terminal: true },
   { id: "dock", label: "Show or hide terminal", keys: "Alt+Digit0", terminal: true },
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", terminal: true },
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", terminal: true },

@@ -19,7 +19,7 @@ import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { memoryStorage, type Storage } from "./storage.ts";
 
-export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
+export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
 
 export interface Toast {
   title: string;

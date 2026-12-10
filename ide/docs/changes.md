@@ -18,6 +18,11 @@ Flockdeck/flockdeck.
 - Text pasted into a terminal, by keys or from the menu, keeps no control
   characters but tab and line breaks, so copied text cannot end the paste
   early and press keys.
+- A Structure tool window (Alt+7) lists the open file's symbols as a tree
+  from its language server. It marks the symbol at the caret, folds with the
+  arrow keys, filters by name, and Enter or a click goes to the symbol.
+- Go to symbol (Alt+Shift+N) opens the search on the checkout's symbols.
+  Both keys can be changed in Settings.
 
 ## v1.0.5 (10 December 2026)
 

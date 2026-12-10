@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -102,6 +102,8 @@ export class FakeHost {
 
   /** What the language server was last given, by path. */
   synced = new Map<string, string>();
+  /** Each file's structure, by path. The symbol search looks through them too. */
+  symbols = new Map<string, LSPDocumentSymbol[]>();
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
@@ -487,9 +489,20 @@ export class FakeHost {
       case "lsp.folds":
         return { folds: [] };
       case "lsp.symbols":
-        return { symbols: [], truncated: false };
-      case "lsp.workspaceSymbols":
-        return { symbols: [], truncated: false };
+        return { symbols: this.symbols.get(p.path) ?? [], truncated: false };
+      case "lsp.workspaceSymbols": {
+        const found: LSPSymbol[] = [];
+        const look = (path: string, list: LSPDocumentSymbol[], container?: string) => {
+          for (const s of list) {
+            if (s.name.toLowerCase().includes(p.query.toLowerCase())) {
+              found.push({ name: s.name, kind: s.kind, ...(container ? { container } : {}), location: { path, range: s.selection, external: false, preview: "" } });
+            }
+            look(path, s.children ?? [], s.name);
+          }
+        };
+        for (const [path, list] of this.symbols) look(path, list);
+        return { symbols: found.slice(0, p.limit || 100), truncated: found.length > (p.limit || 100) };
+      }
       case "lsp.restart":
         return {};
       case "files.search": {

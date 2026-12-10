@@ -227,6 +227,12 @@ export class Lsp {
     return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
   }
 
+  /** A file's structure: its symbols, by what holds what. */
+  async structure(ref: FileRef) {
+    await this.flush(fileKey(ref));
+    return this.#transport.call("lsp.symbols", ref);
+  }
+
   /** The checkout's symbols whose names match query. */
   async searchSymbols(projectId: string, checkout: string, query: string) {
     return this.#transport.call("lsp.workspaceSymbols", { projectId, checkout, query });
