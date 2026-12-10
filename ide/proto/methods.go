@@ -186,4 +186,5 @@ var Enums = []any{
 	[]EntryKind{KindFile, KindDir, KindSymlink},
 	[]LSPState{LSPMissing, LSPStarting, LSPRunning, LSPStopped, LSPFailed},
 	[]NoticeKind{NoticeOffline, NoticeUpdateReady},
+	[]AuthorKind{AuthorUnknown, AuthorYou, AuthorSession, AuthorGit},
 }
