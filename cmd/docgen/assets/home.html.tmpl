@@ -7,18 +7,19 @@
 <main class="wrap" id="main">
 <section class="hero docs-hero">
   <p class="kicker">Documentation</p>
-  <h1>Everything Flockdeck can do, <em>and how its relay runs</em>.</h1>
-  <p class="lede">Two guides: using the desktop app, generated from the same
-     help that's built into it, and how the relay behind Flockdeck Remote runs on
+  <h1>Using Flockdeck, <em>and running its relay</em>.</h1>
+  <p class="lede">How to install Flockdeck, an IDE for Claude Code that gives
+     each session its own git worktree, and use it in a browser, its desktop
+     window or on your phone. Then how the relay behind remote access runs on
      your own infrastructure (Flockdeck Enterprise, coming soon).</p>
 </section>
 
 <div class="grid docs-home-grid">
-  <a class="card docs-card" href="/app/getting-started.html">
+  <a class="card docs-card" href="/ide/install.html">
     <span class="g">Using Flockdeck</span>
-    <h3>Run every agent side by side</h3>
-    <p>Panes, agents, worktrees, routing, spend, Flockdeck Remote and
-       every keyboard shortcut — the same guide that's behind F1 in the app.</p>
+    <h3>Install it and start a session</h3>
+    <p>Install, first run, a machine with no screen, pairing a phone or laptop,
+       language servers, keys and settings.</p>
   </a>
   <a class="card docs-card" href="/self-hosting/overview.html">
     <span class="g">Self-hosting (Enterprise, coming soon)</span>
@@ -30,7 +31,7 @@
 
 <section class="band">
   <p class="eyebrow">Using Flockdeck</p>
-  <h2>In the app.</h2>
+  <h2>Install and use.</h2>
   <div class="grid">
     {{range (index .Nav 0).Items}}<a class="card docs-card" href="/{{.Href}}"><h3>{{.Title}}</h3></a>
     {{end}}
@@ -45,17 +46,7 @@
     {{end}}
   </div>
 </section>
-{{if gt (len .Nav) 2}}
-<section class="band">
-  <p class="eyebrow">{{(index .Nav 2).Title}}</p>
-  <h2>Version 1.0.</h2>
-  <p>The IDE for Claude Code that replaces the desktop app.</p>
-  <div class="grid">
-    {{range (index .Nav 2).Items}}<a class="card docs-card" href="/{{.Href}}"><h3>{{.Title}}</h3></a>
-    {{end}}
-  </div>
-</section>
-{{end}}</main>
+</main>
 
 {{template "footer" .}}
 </body>

@@ -58,11 +58,11 @@ sessions and terminals, so keep it to yourself. The port and token change each t
 127.0.0.1:8080` picks a fixed port; the host only listens on loopback.
 
 The first screen asks for a project. Type the full path of a git folder and
-press Enter. [ide/docs/first-run.md](ide/docs/first-run.md) walks through
+press Enter. [First run](https://docs.flockdeck.ai/ide/first-run.html) walks through
 trying each part once.
 
 To run the host on a machine with no screen and reach it through a relay, see
-[ide/docs/headless.md](ide/docs/headless.md).
+[a machine with no screen](https://docs.flockdeck.ai/ide/headless.html).
 
 ## Tests
 
@@ -89,7 +89,6 @@ directory and network.
 | `internal` | shared packages: git, process trees, state, self-update, test isolation |
 | `cmd/release` | release checksums and signing |
 | `cmd/docgen`, `cmd/sitegen` | the generators the docs and website repositories build from |
-| `ui/help` | help pages that `cmd/docgen` renders |
 
 After changing a type in `ide/proto`, run `go generate ./ide/proto`. Releasing
 is described in [ide/docs/releasing.md](ide/docs/releasing.md).
