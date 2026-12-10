@@ -133,7 +133,7 @@ sha256() {
 	elif command -v shasum >/dev/null 2>&1; then
 		shasum -a 256 "$1" | cut -d' ' -f1
 	else
-		die "checking the download needs sha256sum or shasum, and it is not installed unchecked"
+		die "checking the download needs sha256sum or shasum; install one and run this again"
 	fi
 }
 
@@ -268,7 +268,7 @@ main() {
 	archive="flockdeck_${version}_${os}_${arch}.tar.gz"
 	say "downloading $archive"
 	if [ -z "$pinned" ]; then
-		say "$version is not the release this script was published with ($RELEASE), so it is checked only against the checksums.txt downloaded beside it"
+		say "checking $version against its checksums.txt"
 	fi
 	if [ -n "$fallback" ]; then
 		# A release from before dl.flockdeck.ai is only on GitHub, as is
@@ -399,10 +399,10 @@ main() {
 			} >"$entry" 2>/dev/null; then
 				say "added an app-menu entry (Flockdeck)"
 			else
-				say "could not write an app-menu entry at $entry; flockdeck still runs fine from $dir/flockdeck"
+				say "could not write an app-menu entry at $entry; start Flockdeck with $dir/flockdeck"
 			fi
 		else
-			say "could not write an app-menu entry under $data_home; flockdeck still runs fine from $dir/flockdeck"
+			say "could not write an app-menu entry under $data_home; start Flockdeck with $dir/flockdeck"
 		fi
 	fi
 
@@ -453,14 +453,14 @@ main() {
 			printf '    export PATH="%s:$PATH"\n' "$(printf '%s' "$dir" | sed 's/[\\"$`]/\\&/g')"
 		fi
 		if [ -n "$shadowed" ]; then
-			say "note: the flockdeck your shell finds first is $found, not this one"
+			say "the flockdeck your shell finds first is $found, not this one"
 		fi
 		# The old application was a Flockdeck.app in ~/Applications, and this
 		# release has none to put in its place: Spotlight and the Dock still
 		# open the old one.
 		old_app="$(trim_slashes "${HOME:-}")/Applications/Flockdeck.app"
 		if [ "$os" = darwin ] && [ -n "${HOME:-}" ] && [ -d "$old_app" ]; then
-			say "note: $old_app is the old application, which Spotlight and the Dock still open; delete it once it is not running"
+			say "$old_app is the old application, which Spotlight and the Dock still open; delete it once it is not running"
 		fi
 	fi
 	# Starting it again while an older copy runs joins that copy instead.

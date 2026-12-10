@@ -141,7 +141,7 @@ function Install-Flockdeck {
         # Invoke-WebRequest's own error does not say which file it wanted.
         $names = @($archive)
         if (-not $pinned) {
-            Write-Host "flockdeck: $version is not the release this script was published with ($release), so it is checked only against the checksums.txt downloaded beside it"
+            Write-Host "flockdeck: checking $version against its checksums.txt"
             $names += 'checksums.txt'
         }
         $failure = $null
@@ -279,7 +279,7 @@ function Install-Flockdeck {
     $run = 'flockdeck'
     $found = Get-Command flockdeck -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($found -and $found.Source -ne $dest) {
-        Write-Host "flockdeck: note: the flockdeck your shell finds first is $($found.Source), not this one"
+        Write-Host "flockdeck: the flockdeck your shell finds first is $($found.Source), not this one"
         $run = $byPath
     }
 

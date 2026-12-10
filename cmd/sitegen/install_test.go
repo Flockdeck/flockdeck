@@ -344,7 +344,7 @@ func installCases() []installCase {
 		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "0.1.0"},
 			from: "gh", version: "v0.1.0", says: "downloading it from GitHub instead"},
 		{name: "another release chosen by hand", env: map[string]string{"FLOCKDECK_VERSION": "v9.9.8"},
-			from: "dl", version: "v9.9.8", says: "checked only against the checksums.txt downloaded beside it", never: []string{"gh"}},
+			from: "dl", version: "v9.9.8", says: "checking v9.9.8 against its checksums.txt", never: []string{"gh"}},
 		{name: "a mirror", env: map[string]string{"FLOCKDECK_DOWNLOAD": "%s/mirror/"},
 			from: "mirror", version: "v9.9.9", never: []string{"dl", "gh"}},
 		{name: "a tampered archive on the site", setup: func(r *releases) { r.tampered = true },
