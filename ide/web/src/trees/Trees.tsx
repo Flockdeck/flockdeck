@@ -63,6 +63,7 @@ export function Trees() {
           { label: "Changes", run: () => changes(w) },
         ]
       : []),
+    ...(w.prunable ? [] : [{ label: "Show history", run: () => app.open({ kind: "history", checkout: w.main ? "" : w.path }) }]),
     { label: "Copy path", separated: true, run: () => void copyOrSay(w.path, (t) => app.say(t)) },
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => remove(w) }] : []),
   ];

@@ -299,10 +299,69 @@ type StatusResult struct {
 }
 
 // DiffParams asks for the diff of one path: HEAD to the working tree, or with
-// Staged, HEAD to the index.
+// Staged, HEAD to the index. With Commit, it is what that commit changed in the
+// path, from its first parent, and Staged is not read.
 type DiffParams struct {
 	PathParams
-	Staged bool `json:"staged"`
+	Staged bool   `json:"staged"`
+	Commit string `json:"commit,omitempty"`
+}
+
+// LogParams asks for commits, newest first: those of Ref (a branch or a commit
+// id, HEAD when empty), and with Path only those that changed it, following it
+// through renames. Limit is at most MaxLogLimit, and 0 means DefaultLogLimit.
+// Cursor is the Next of the page before.
+type LogParams struct {
+	CheckoutParams
+	Ref    string `json:"ref,omitempty"`
+	Path   string `json:"path,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+}
+
+// Log page sizes.
+const (
+	DefaultLogLimit = 100
+	MaxLogLimit     = 500
+)
+
+// CommitInfo is one commit. Date is the author date.
+type CommitInfo struct {
+	ID      string   `json:"id"`
+	Parents []string `json:"parents"`
+	Author  string   `json:"author"`
+	Email   string   `json:"email"`
+	Date    string   `json:"date"`
+	Subject string   `json:"subject"`
+}
+
+// LogResult is one page of a log. Next is empty on the last page.
+type LogResult struct {
+	Commits []CommitInfo `json:"commits"`
+	Next    string       `json:"next,omitempty"`
+}
+
+// ShowParams names one commit.
+type ShowParams struct {
+	CheckoutParams
+	Commit string `json:"commit"`
+}
+
+// CommitFile is one path a commit changed, from its first parent. Status is
+// git's letter: A, M, D, R, C or T. From is the earlier path of a rename or copy.
+type CommitFile struct {
+	Path   string `json:"path"`
+	From   string `json:"from,omitempty"`
+	Status string `json:"status"`
+}
+
+// CommitDetail is a commit with its whole message and the files it changed.
+// Truncated is set when there were more files than are listed.
+type CommitDetail struct {
+	CommitInfo
+	Body      string       `json:"body"`
+	Files     []CommitFile `json:"files"`
+	Truncated bool         `json:"truncated,omitempty"`
 }
 
 // DiffResult is a unified diff.

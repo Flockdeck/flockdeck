@@ -59,6 +59,8 @@ var Methods = []Method{
 
 	watch("vcs.status", CheckoutParams{}, StatusResult{}),
 	watch("vcs.diff", DiffParams{}, DiffResult{}),
+	watch("vcs.log", LogParams{}, LogResult{}),
+	watch("vcs.show", ShowParams{}, CommitDetail{}),
 	owner("vcs.stage", PathsParams{}, Empty{}),
 	owner("vcs.revert", PathsParams{}, Empty{}),
 	owner("vcs.unstage", PathsParams{}, Empty{}),

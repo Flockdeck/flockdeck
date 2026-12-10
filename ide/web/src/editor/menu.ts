@@ -10,13 +10,14 @@ const asFile = (view: EditorView, text: string) => text.replace(/\r\n?|\n/g, vie
 
 /**
  * Cut, copy, paste and select all, then what the language server can do at
- * pos when there is one.
+ * pos when there is one, then the file's own items.
  */
 export function editorItems(
   view: EditorView,
   pos: number,
   on: Pick<Intelligence, "definition" | "usages" | "rename"> | undefined,
   say: (text: string) => void,
+  file: readonly MenuItem[] = [],
 ): MenuItem[] {
   const { state } = view;
   const { from, to } = state.selection.main;
@@ -64,5 +65,6 @@ export function editorItems(
       { label: "Rename...", hint: key("Shift+F6"), disabled: locked, run: () => on.rename(at, word) },
     );
   }
+  file.forEach((item, i) => items.push(i === 0 ? { ...item, separated: true } : item));
   return items;
 }

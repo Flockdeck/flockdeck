@@ -160,6 +160,27 @@ export interface ClaudeStatus {
   signedIn?: boolean;
 }
 
+export interface CommitDetail extends CommitInfo {
+  body: string;
+  files: CommitFile[];
+  truncated?: boolean;
+}
+
+export interface CommitFile {
+  path: string;
+  from?: string;
+  status: string;
+}
+
+export interface CommitInfo {
+  id: string;
+  parents: string[];
+  author: string;
+  email: string;
+  date: string;
+  subject: string;
+}
+
 export interface CommitParams extends PathsParams {
   message: string;
   expectedHead?: string;
@@ -221,6 +242,7 @@ export interface DeviceNotice {
 
 export interface DiffParams extends PathParams {
   staged: boolean;
+  commit?: string;
 }
 
 export interface DiffResult {
@@ -472,6 +494,18 @@ export interface LSPSyncResult {
 export interface LSPTextEdit {
   range: LSPRange;
   newText: string;
+}
+
+export interface LogParams extends CheckoutParams {
+  ref?: string;
+  path?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface LogResult {
+  commits: CommitInfo[];
+  next?: string;
 }
 
 export interface LogTail {
@@ -833,6 +867,10 @@ export interface SettingsPatch {
   updateCheck?: boolean;
 }
 
+export interface ShowParams extends CheckoutParams {
+  commit: string;
+}
+
 export interface SpawnAskParams {
   projectId: string;
   ask: boolean;
@@ -1023,6 +1061,8 @@ export interface Methods {
   "requests.answer": { params: RequestAnswerParams; result: PendingRequest };
   "vcs.status": { params: CheckoutParams; result: StatusResult };
   "vcs.diff": { params: DiffParams; result: DiffResult };
+  "vcs.log": { params: LogParams; result: LogResult };
+  "vcs.show": { params: ShowParams; result: CommitDetail };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
@@ -1159,6 +1199,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "requests.answer": "owner",
   "vcs.status": "watch",
   "vcs.diff": "watch",
+  "vcs.log": "watch",
+  "vcs.show": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
   "vcs.unstage": "owner",

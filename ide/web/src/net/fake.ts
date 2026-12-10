@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus
+  type AuditEntry, type Change, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -64,6 +64,11 @@ export class FakeHost {
   #shells = new Map<string, string>(); // shell id -> project id
   changes = new Map<string, Change[]>();
   diffs = new Map<string, string>();
+  /** The log, newest first, read logPage commits at a time. */
+  commits: CommitInfo[] = [];
+  logPage = 100;
+  /** The files of each commit, by id. */
+  commitFiles = new Map<string, CommitFile[]>();
   branches = ["main"];
   branch = "main";
   head = "1111111";
@@ -621,6 +626,17 @@ export class FakeHost {
         return status();
       case "vcs.diff":
         return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false };
+      case "vcs.log": {
+        const at = Number(p.cursor ?? 0);
+        const list = this.commits.filter((c) => !p.path || this.commitFiles.get(c.id)?.some((f) => f.path === p.path));
+        const next = at + this.logPage < list.length ? String(at + this.logPage) : undefined;
+        return { commits: list.slice(at, at + this.logPage), next };
+      }
+      case "vcs.show": {
+        const c = this.commits.find((x) => x.id.startsWith(p.commit));
+        if (!c) throw new HostError("not_found", "no commit called " + p.commit);
+        return { ...c, body: c.subject, files: this.commitFiles.get(c.id) ?? [] };
+      }
       case "vcs.stage":
         return {};
       case "vcs.unstage":

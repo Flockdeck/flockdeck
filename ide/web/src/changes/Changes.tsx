@@ -14,6 +14,7 @@ import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
+import { historyItem, shortId } from "../history/model.ts";
 
 export function ChangesTool() {
   const app = useApp();
@@ -84,6 +85,7 @@ export function ChangesTool() {
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
+    ...(c.index === "?" ? [] : [historyItem((t) => app.open(t), checkout, c.path)]),
     ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
     { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert(c) },
     { label: "Copy path", separated: true, run: () => void copyOrSay(c.path, (t) => app.say(t)) },
@@ -224,6 +226,7 @@ export function ChangesTool() {
             {`Commit ${checked.length}`}
           </Button>
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
+          <Button onClick={() => app.open({ kind: "history", checkout })}>History</Button>
         </div>
       </div>
       <div class="tool-foot changes-git">
@@ -264,14 +267,15 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   useEffect(() => {
     if (conn.status !== "connected") return;
     let current = true;
-    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false }).then(
+    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false, commit: tab.commit }).then(
       (r) => current && setDiff(r),
       (e: Error) => current && setDiff({ error: e.message }),
     );
     return () => {
       current = false;
     };
-  }, [tab.path, tab.checkout, status, conn.status]);
+    // A commit's diff does not change with the status.
+  }, [tab.path, tab.checkout, tab.commit, tab.commit ? undefined : status, conn.status]);
 
   if (!diff) return <Loading text="Opening..." />;
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
@@ -280,8 +284,13 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   return (
     <div class="diff">
       <div class="crumbs">
-        <span title={tab.path}>Uncommitted change. Left: HEAD. Right: on disk.</span>
+        <span title={tab.path}>{tab.commit ? `Commit ${shortId(tab.commit)}. Left: before. Right: after.` : "Uncommitted change. Left: HEAD. Right: on disk."}</span>
         <span class="grow" />
+        {tab.commit && (
+          <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: tab.checkout, commit: tab.commit! })}>
+            Show commit
+          </Button>
+        )}
         <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
           Open file
         </Button>

@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import { historyItem } from "../history/model.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
@@ -209,6 +210,7 @@ export function FileTree() {
                 app.split(tabId({ kind: "file", path, checkout }));
               },
             },
+            historyItem((t) => app.open(t), checkout, path),
           ]
         : []),
       { label: "New file...", run: () => create("file", dir), disabled, separated: !!entry && entry.kind !== "dir" },

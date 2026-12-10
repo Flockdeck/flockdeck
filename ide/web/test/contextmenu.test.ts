@@ -261,6 +261,9 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
   assert.equal(one(locked, "Rename...").disabled, true, "a read-only editor can rename");
   assert.equal(one(locked, "Copy").disabled, false);
   assert.deepEqual(said, []);
+
+  const withFile = editorItems(editor(), 1, undefined, say, [{ label: "Show history", run: () => {} }]);
+  assert.deepEqual(withFile.slice(4).map((i) => [i.label, i.separated]), [["Show history", true]], "the file's items come last, set apart");
 });
 
 test("in a terminal Shift+F10 reaches the program, and the ContextMenu key still opens the terminal's menu", async (t) => {

@@ -14,6 +14,7 @@ import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
+import { historyItem } from "../history/model.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { MaxFileSize, type LSPAction } from "../../../proto/ts/proto.ts";
 
@@ -255,6 +256,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           diagnostics={problems}
           changed={changed}
           intelligence={hasServer(tab.path) && !app.readOnly ? intelligenceFor(app, app.fileRef(tab)) : undefined}
+          fileItems={() => [historyItem((t) => app.open(t), tab.checkout, tab.path)]}
           onSymbol={setSymbol}
           onChange={(text) => app.buffers.edit(key, text)}
           onCursor={(line, col) => {

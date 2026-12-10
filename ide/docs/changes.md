@@ -196,6 +196,12 @@ Git, worktrees and checks:
 - After switching project, Review shows the open project's checks rather than
   those of a worktree of the last one.
 - On Windows, checks run the system's `cmd.exe`, not the first one on PATH.
+- History shows the commits of a checkout, a branch or one file, with author
+  and date, a page at a time. Open it with History in Changes, Show history in
+  a worktree's menu, or Show history on a file in the editor, its tab, the file
+  tree or Changes. A file's history follows it through renames.
+- Opening a commit lists the files it changed, and each opens as a diff of
+  that commit.
 
 Other:
 

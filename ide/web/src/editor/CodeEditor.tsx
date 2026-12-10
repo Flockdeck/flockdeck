@@ -3,7 +3,7 @@
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
 import { useApp } from "../app/ctx.ts";
-import { useMenu } from "../app/bits.tsx";
+import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
@@ -90,6 +90,8 @@ interface CodeEditorProps {
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
+  /** What the context menu offers for the file, after the editing items. */
+  fileItems?: (() => MenuItem[]) | undefined;
   /** The function or type the cursor is in. */
   onSymbol?: (name: string) => void;
   onChange: (text: string) => void;
@@ -213,7 +215,7 @@ export function CodeEditor(props: CodeEditorProps) {
       if (at !== null) pos = at;
     }
     const c = pointed ? undefined : v.coordsAtPos(pos);
-    menu.open(e, editorItems(v, pos, latest.current.current.intelligence, (t) => app.say(t)), c ? { x: c.left, y: c.bottom } : undefined);
+    menu.open(e, editorItems(v, pos, latest.current.current.intelligence, (t) => app.say(t), latest.current.current.fileItems?.()), c ? { x: c.left, y: c.bottom } : undefined);
   };
   return (
     // The menu is beside CodeMirror's element, which it owns.
