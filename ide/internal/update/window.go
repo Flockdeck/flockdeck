@@ -116,7 +116,7 @@ func (u *Updater) fetchWindow(ctx context.Context, target string) error {
 			return errors.New("there is no release of this version")
 		}
 	}
-	staged, err := selfupdate.StageChosen(ctx, rel, u.o.Dir)
+	staged, err := selfupdate.Stage(ctx, rel, u.o.Dir)
 	if err != nil {
 		return err
 	}

@@ -42,21 +42,6 @@ var keyMu sync.RWMutex
 // Tests put a key of their own here.
 var trustedStandbyKey = parsePublicKey(releaseKeyStandby)
 
-// ReleaseKey is the primary public key compiled into this build, and false
-// while it is still the placeholder.
-func ReleaseKey() (ed25519.PublicKey, bool) {
-	k := parsePublicKey(releaseKey)
-	return k, k != nil
-}
-
-// StandbyKey is the standby public key compiled into this build, and false
-// while it is still the placeholder: before the user has generated the
-// standby keypair and its public half has been put in releaseKeyStandby.
-func StandbyKey() (ed25519.PublicKey, bool) {
-	k := parsePublicKey(releaseKeyStandby)
-	return k, k != nil
-}
-
 // TrustedKeys is every key this build's updater accepts a signature from: the
 // primary, and the standby once releaseKeyStandby holds a real key instead of
 // its placeholder. Every signature this package checks against "the release

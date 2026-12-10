@@ -250,7 +250,7 @@ func (u *Updater) stage(ctx context.Context, tag string) error {
 	if r, err := siteRelease(ctx, rel.Version); err == nil {
 		rel = r
 	}
-	if _, err := selfupdate.StageChosen(ctx, rel, u.o.Dir); err != nil {
+	if _, err := selfupdate.Stage(ctx, rel, u.o.Dir); err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(u.o.Dir, fromFile), []byte(u.o.Current), 0o600); err != nil {

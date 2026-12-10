@@ -33,6 +33,10 @@ Removed, now that Flockdeck no longer keeps older versions working:
   `flockdeck` package.
 - The privacy policy no longer describes bringing over the old app's relay
   account and projects.
+- The updater no longer carries the old app's paths: its own GitHub lookups
+  of the latest release, a named release and the release list, the signed
+  release and recall lists the site never published, and the Windows console
+  twin `flockdeck-chat.exe`.
 
 Local history:
 
