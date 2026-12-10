@@ -252,6 +252,6 @@ func TestLicencesCoverTheIDE(t *testing.T) {
 		t.Error("the IDE's notices do not lead to the licence")
 	}
 	if strings.Contains(page, "v0.9") {
-		t.Error("the licences page still describes the desktop app v0.9")
+		t.Error("the licences page still describes the earlier desktop app")
 	}
 }

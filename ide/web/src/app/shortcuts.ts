@@ -1,6 +1,7 @@
 // The shortcuts, as changed in the settings. A focused terminal
-// gets every key except the Alt shortcuts for tools, dock and waiting sessions.
-import { bindingOf, comboOf, shortcutList, type Bindings } from "../settings/model.ts";
+// gets every key except the Alt shortcuts for tools, dock and waiting sessions,
+// and a focused editor keeps its own keys.
+import { bindingOf, comboOf, editorKeyList, shortcutList, type Bindings } from "../settings/model.ts";
 
 export type Action =
   | { type: "commandBox" }
@@ -8,6 +9,7 @@ export type Action =
   | { type: "dock" }
   | { type: "waiting"; step: 1 | -1 }
   | { type: "save" }
+  | { type: "replace" }
   | { type: "help" }
   | { type: "escape" };
 
@@ -26,6 +28,7 @@ export type Focus = "terminal" | "editor" | "other";
 /** What a key press means, or undefined to leave it where it is. */
 export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}): Action | undefined {
   const combo = comboOf(e, mac);
+  if (focus === "editor" && editorKeyList.some((k) => k.keys === combo)) return undefined;
   const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed) === combo);
   if (hit) {
     if (focus === "terminal" && !hit.terminal) return undefined;
@@ -36,6 +39,8 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return focus === "editor" ? { type: "save" } : undefined;
       case "dock":
         return { type: "dock" };
+      case "replace":
+        return { type: "replace" };
       case "waitingNext":
         return { type: "waiting", step: 1 };
       case "waitingPrev":

@@ -16,7 +16,7 @@ import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { historyItem } from "../history/model.ts";
 import { crumbPath } from "../sessions/model.ts";
-import { MaxFileSize, type BlameResult, type LSPAction } from "../../../proto/ts/proto.ts";
+import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -125,6 +125,19 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async format(range, options) {
+      let edits: LSPTextEdit[] | undefined;
+      await app.attempt(async () => void (edits = await app.lsp.format(ref, options, range)));
+      return edits;
+    },
+    async folds() {
+      // Like hover: without a server the syntax folds, and nothing is said.
+      try {
+        return await app.lsp.folds(ref);
+      } catch {
+        return undefined;
+      }
+    },
     async complete(at) {
       // Like hover: a server that cannot answer offers nothing, and says nothing.
       try {

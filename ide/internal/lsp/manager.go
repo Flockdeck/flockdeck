@@ -92,6 +92,7 @@ type server struct {
 	lost    int             // sweeps in a row that could not resolve the checkout
 	docs    map[string]*doc // by path in the checkout
 	diags   map[string][]rawDiagnostic
+	offers  capabilities // what the running server said it can do
 
 	scanMu  sync.Mutex
 	seen    map[string]time.Time // modification times, under scanMu
@@ -320,7 +321,10 @@ func closeOnce(ch chan struct{}) {
 func (m *Manager) initialize(s *server, gen int, p *proc, program string) {
 	ctx, cancel := context.WithTimeout(context.Background(), initTimeout)
 	defer cancel()
-	err := p.rpc.call(ctx, "initialize", initParams(s, program), nil)
+	var res struct {
+		Capabilities capabilities `json:"capabilities"`
+	}
+	err := p.rpc.call(ctx, "initialize", initParams(s, program), &res)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if s.gen != gen {
@@ -331,6 +335,7 @@ func (m *Manager) initialize(s *server, gen int, p *proc, program string) {
 		_ = p.cmd.Process.Kill() // counted as a crash when it has gone
 		return
 	}
+	s.offers = res.Capabilities
 	p.rpc.notify("initialized", struct{}{})
 	// Opened before anyone may ask about them.
 	for path, d := range s.docs {

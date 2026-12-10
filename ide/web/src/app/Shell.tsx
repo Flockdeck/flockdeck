@@ -33,6 +33,7 @@ import { Trees } from "../trees/Trees.tsx";
 import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab, TeamTool } from "../team/TeamTab.tsx";
 import { BranchDiff, MergeTab, ReviewTool } from "../review/Review.tsx";
+import { ReplaceTab } from "../search/Replace.tsx";
 import { reviewTitle } from "../review/model.ts";
 import { CommitTab, HistoryTab } from "../history/History.tsx";
 import { historyItem, historyTitle, shortId } from "../history/model.ts";
@@ -82,6 +83,9 @@ function useShortcuts() {
       else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
+      else if (action.type === "replace") {
+        if (!app.readOnly) app.open({ kind: "replace" });
+      }
       else if (action.type === "save") {
         const tab = app.activeTab();
         if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
@@ -274,6 +278,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: reviewTitle(tab.checkout) };
     case "merge":
       return { title: "Confirm merge" };
+    case "replace":
+      return { title: "Replace in files" };
     case "settings":
       return { title: "Settings" };
     case "log":
@@ -366,6 +372,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <BranchDiff key={tabId(tab)} checkout={tab.checkout} />;
     case "merge":
       return <MergeTab key={tabId(tab)} checkout={tab.checkout} />;
+    case "replace":
+      return <ReplaceTab key={JSON.stringify(tab)} tab={tab} />;
     case "settings":
       return <SettingsTab />;
     case "log":

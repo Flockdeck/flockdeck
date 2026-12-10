@@ -29,7 +29,7 @@ import (
 const TagPrefix = "ide-"
 
 // firstPlainMajor is the first major version whose tags carry no prefix. The
-// old app's releases are v0.9.4 and before, and are not to be offered to an
+// earlier Flockdeck's releases are below it, and are not to be offered to an
 // IDE as an update.
 const firstPlainMajor = 1
 

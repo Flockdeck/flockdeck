@@ -166,7 +166,7 @@ func TestPlainTagsFromV1AreReleases(t *testing.T) {
 		newer        bool
 	}{
 		{"v1.0.0", "ide-v0.1.3", true},
-		{"v1.0.0", "v0.9.4", false}, // v0.9.4 is the old app, not a build to update
+		{"v1.0.0", "v0.9.4", false}, // the earlier Flockdeck, not a build to update
 		{"v1.0.1", "v1.0.0", true},
 		{"v1.0.0", "v1.0.0", false},
 		{"v1.0.0", "v1.0.1", false},

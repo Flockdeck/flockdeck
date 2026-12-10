@@ -1,7 +1,7 @@
 // Files, sessions, actions, text in files and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
-import { Placeholder, Segmented, trapTab } from "../controls/index.ts";
+import { Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { isMac, useApp, useAppState, useLatest } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
@@ -33,6 +33,7 @@ function actions(app: Controller): Row[] {
   add("Files", () => app.showTool("files", false), keys("files"));
   add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
   add("Changes", () => app.showTool("changes", false), keys("changes"));
+  if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
@@ -282,6 +283,11 @@ export function CommandBox() {
                 <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
                 <span>Regex</span>
               </label>
+              {!app.readOnly && (
+                <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>
+                  Replace...
+                </Button>
+              )}
             </>
           )}
         </div>

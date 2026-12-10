@@ -114,13 +114,16 @@ export function mergeFacts(
 /** A checkout's folder, compared loosely: a false match only reads again. */
 const folder = (path: string) => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
 
+/** Whether two checkouts are one. "" is the project's own, at root. */
+export const sameCheckout = (a: string, b: string, root: string) => folder(a || root) === folder(b || root);
+
 /** Whether git changed something a review of this checkout shows. "" is the project's own. */
 export function vcsTouches(e: CheckoutParams, at: { projectId: string; checkout: string }, root: string): boolean {
   if (e.projectId !== at.projectId) return false;
   const changed = e.checkout ?? "";
   // The project's own branch is what every worktree merges into.
   if (changed === "" || folder(changed) === folder(root)) return true;
-  return folder(changed) === folder(at.checkout || root);
+  return sameCheckout(changed, at.checkout, root);
 }
 
 const busy = (state: Session["state"] | undefined) => state === "working" || state === "starting";
@@ -137,6 +140,6 @@ export function stoppedWorking(known: readonly Session[], at: { projectId: strin
   return (s) => {
     const before = was.get(s.id);
     was.set(s.id, s.state);
-    return busy(before) && !busy(s.state) && s.projectId === at.projectId && folder(s.checkout) === folder(at.checkout || root());
+    return busy(before) && !busy(s.state) && s.projectId === at.projectId && sameCheckout(s.checkout, at.checkout, root());
   };
 }

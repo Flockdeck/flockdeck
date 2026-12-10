@@ -1,6 +1,7 @@
 // The changed files, commit, push, pull and fetch, and the side by side diff.
 // Review opens in a tab of its own.
-import { useEffect, useState } from "preact/hooks";
+import { Fragment } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult, HunkAction } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
@@ -8,7 +9,9 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { canUnstage, hunkActions, revertText, sideBySide, sidesOf, type Cell, type DiffSide } from "./diff.ts";
+import { canUnstage, hunkActions, revertText, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
+import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../review/Comments.tsx";
+import type { DiffLineAt } from "../review/draftComments.ts";
 
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
@@ -249,11 +252,17 @@ export function ChangesTool() {
   );
 }
 
-function Half({ cell, sign }: { cell: Cell | undefined; sign: "-" | "+" }) {
+/** A cell's line as a comment names it. An unchanged line is named once, on the right. */
+const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
+  cell && (sign === "+" || cell.changed) ? { path, side: sign === "+" ? "new" : "old", line: cell.line, text: cell.text } : undefined;
+
+const rowLines = (path: string, rows: Row[]) => rows.flatMap((r) => [cellAt(path, r.left, "-"), cellAt(path, r.right, "+")].filter((x) => x !== undefined));
+
+function Half({ cell, sign, at }: { cell: Cell | undefined; sign: "-" | "+"; at?: DiffLineAt }) {
   const kind = !cell ? " is-none" : !cell.changed ? "" : sign === "+" ? " is-added" : " is-removed";
   return (
     <>
-      <span class={"diff-num" + kind}>{cell?.line}</span>
+      {at ? <LineNumber at={at} class={"diff-num" + kind} /> : <span class={"diff-num" + kind}>{cell?.line}</span>}
       <span class={"diff-sign" + kind}>{cell?.changed ? (sign === "+" ? "+" : "−") : ""}</span>
       <span class={"diff-text" + kind}>{cell?.text}</span>
     </>
@@ -285,11 +294,15 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     };
     // A commit's diff does not change with the status.
   }, [tab.path, tab.checkout, tab.commit, tab.commit ? undefined : status, conn.status, side]);
+  const text = diff && "diff" in diff && !diff.binary ? diff.diff : "";
+  const rows = useMemo(() => sideBySide(text), [text]);
+  // Comments are on the change under review, not on a commit.
+  const lines = useMemo(() => (tab.commit ? [] : rowLines(tab.path, rows)), [rows, tab.commit]);
+  const commenting = useCommenting(tab.checkout, lines);
 
   if (!diff) return <Loading text="Opening..." />;
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
   if (diff.binary) return <div class="centre">This file is not text</div>;
-  const rows = sideBySide(diff.diff);
   const actions = change && side ? hunkActions(change, side) : [];
   const runHunk = (action: HunkAction, hunk: number) => {
     const run = async () => {
@@ -308,52 +321,62 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
       : sides.includes("staged")
         ? "Not staged. Left: staged. Right: on disk."
         : "Uncommitted change. Left: HEAD. Right: on disk.";
+  const lineAt = (cell: Cell | undefined, sign: "-" | "+") => (tab.commit ? undefined : cellAt(tab.path, cell, sign));
   let hunks = 0;
   return (
-    <div class="diff">
-      <div class="crumbs">
-        <span title={tab.path}>{where}</span>
-        <span class="grow" />
-        {sides.length > 1 &&
-          sides.map((s) => (
-            <Button key={s} small variant="link" pressed={s === side} onClick={() => setPicked(s)}>
-              {s === "staged" ? "Staged" : "Not staged"}
+    <CommentsProvider value={commenting}>
+      <div class="diff">
+        <div class="crumbs">
+          <span title={tab.path}>{where}</span>
+          <span class="grow" />
+          {sides.length > 1 &&
+            sides.map((s) => (
+              <Button key={s} small variant="link" pressed={s === side} onClick={() => setPicked(s)}>
+                {s === "staged" ? "Staged" : "Not staged"}
+              </Button>
+            ))}
+          {tab.commit && (
+            <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: tab.checkout, commit: tab.commit! })}>
+              Show commit
             </Button>
-          ))}
-        {tab.commit && (
-          <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: tab.checkout, commit: tab.commit! })}>
-            Show commit
+          )}
+          <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
+            Open file
           </Button>
-        )}
-        <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
-          Open file
-        </Button>
-      </div>
-      {rows.length === 0 && <Placeholder>No differences to show.</Placeholder>}
-      <div class="diff-rows">
-        {rows.map((r, i) => {
-          if (r.hunk === undefined) {
+        </div>
+        <CommentsBar />
+        {rows.length === 0 && <Placeholder>No differences to show.</Placeholder>}
+        <div class="diff-rows">
+          {rows.map((r, i) => {
+            if (r.hunk !== undefined) {
+              const n = hunks++;
+              return (
+                <div class="diff-hunk" key={i}>
+                  <span class="grow">{r.hunk}</span>
+                  {actions.map((a) => (
+                    <Button key={a} small variant="link" disabledReason={app.whyReadOnly} onClick={() => runHunk(a, n)}>
+                      {hunkLabel[a]}
+                    </Button>
+                  ))}
+                </div>
+              );
+            }
+            const left = lineAt(r.left, "-");
+            const right = lineAt(r.right, "+");
             return (
-              <div class="diff-row" key={i}>
-                <Half cell={r.left} sign="-" />
-                <Half cell={r.right} sign="+" />
-              </div>
+              <Fragment key={i}>
+                <div class="diff-row">
+                  <Half cell={r.left} sign="-" at={left} />
+                  <Half cell={r.right} sign="+" at={right} />
+                </div>
+                {left && <LineComments at={left} />}
+                {right && <LineComments at={right} />}
+              </Fragment>
             );
-          }
-          const n = hunks++;
-          return (
-            <div class="diff-hunk" key={i}>
-              <span class="grow">{r.hunk}</span>
-              {actions.map((a) => (
-                <Button key={a} small variant="link" disabledReason={app.whyReadOnly} onClick={() => runHunk(a, n)}>
-                  {hunkLabel[a]}
-                </Button>
-              ))}
-            </div>
-          );
-        })}
+          })}
+        </div>
+        {diff.truncated && <Placeholder>Diff truncated.</Placeholder>}
       </div>
-      {diff.truncated && <Placeholder>Diff truncated.</Placeholder>}
-    </div>
+    </CommentsProvider>
   );
 }

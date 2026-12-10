@@ -27,9 +27,12 @@ func TestSettingsSurviveARestartAndKeepTheProjects(t *testing.T) {
 	if _, err := p.Open(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
+	if got, _ := s.Get(); !got.Editor.FoldGutter {
+		t.Error("the fold gutter is off before it was turned off")
+	}
 	accent := "#56c2a8"
-	keys := map[string]string{"waitingNext": "Alt+KeyN"}
-	if _, err := s.Set(proto.SettingsPatch{Accent: &accent, Shortcuts: &keys}); err != nil {
+	keys := map[string]string{"waitingNext": "Alt+KeyN", "replace": "Mod+Shift+KeyE"}
+	if _, err := s.Set(proto.SettingsPatch{Accent: &accent, Shortcuts: &keys, Editor: &proto.EditorSettings{}}); err != nil {
 		t.Fatal(err)
 	}
 	again, p2 := open(t, dir)
@@ -37,7 +40,7 @@ func TestSettingsSurviveARestartAndKeepTheProjects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Accent != accent || got.Shortcuts["waitingNext"] != "Alt+KeyN" || got.Terminal.Scrollback != 10000 {
+	if got.Accent != accent || got.Shortcuts["waitingNext"] != "Alt+KeyN" || got.Shortcuts["replace"] != "Mod+Shift+KeyE" || got.Terminal.Scrollback != 10000 || got.Editor.FoldGutter {
 		t.Errorf("after a restart: %+v", got)
 	}
 	if len(p2.List()) != 1 {

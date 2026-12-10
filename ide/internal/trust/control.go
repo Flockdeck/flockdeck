@@ -105,6 +105,29 @@ type Reply struct {
 	Devices []Info        `json:"devices,omitempty"`
 	Revoked *Revoked      `json:"revoked,omitempty"`
 	Notices []Notice      `json:"notices,omitempty"`
+	// Desktops answers desktops, and remove without Yes with what it would
+	// remove. Left is set when remove took this computer off the account.
+	Desktops []Desktop `json:"desktops,omitempty"`
+	Left     bool      `json:"left,omitempty"`
+}
+
+// Desktop is a computer on the relay account, as the commands show it.
+type Desktop struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Online   bool      `json:"online,omitempty"`
+	Self     bool      `json:"self,omitempty"`
+	LastSeen time.Time `json:"lastSeen,omitzero"`
+}
+
+// Desktops is the account's desktops as the commands need them.
+type Desktops interface {
+	Desktops(ctx context.Context) ([]Desktop, error)
+	// Find names the desktop ref is the id or name of, and this computer for "".
+	Find(ctx context.Context, ref string) (Desktop, error)
+	// Remove takes the desktop id off the account; left is set when it was
+	// this computer.
+	Remove(ctx context.Context, id string) (left bool, err error)
 }
 
 // ErrNoHost is the answer to a command that only a running host can do.
@@ -115,6 +138,8 @@ var ErrNoHost = errors.New("start the host first: flockdeck serve")
 type Control struct {
 	Store  *Store
 	Remote Remote
+	// Desktops is nil in a command, which has no relay connection.
+	Desktops Desktops
 	// Identity loads the host's identity; it must not make one.
 	Identity func() (*secure.Identity, error)
 	// InTerminal reports whether the process descends from one of the host's
@@ -213,6 +238,11 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 		return r, s.Err()
 	case "seen":
 		return r, s.SeeNotices(q.IDs)
+	case "desktops", "remove":
+		if c.Desktops == nil {
+			return r, ErrNoHost
+		}
+		return c.desktops(Local(ctx), op, q)
 	}
 	return r, errors.New("no such command")
 }
@@ -239,4 +269,21 @@ func (c *Control) Handler(token string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(r)
 	})
+}
+
+// desktops does the account's desktop commands, as this computer.
+func (c *Control) desktops(ctx context.Context, op string, q Request) (Reply, error) {
+	var r Reply
+	var err error
+	switch {
+	case op == "desktops":
+		r.Desktops, err = c.Desktops.Desktops(ctx)
+	case !q.Yes:
+		var d Desktop
+		d, err = c.Desktops.Find(ctx, q.ID)
+		r.Desktops = []Desktop{d}
+	default:
+		r.Left, err = c.Desktops.Remove(ctx, q.ID)
+	}
+	return r, err
 }

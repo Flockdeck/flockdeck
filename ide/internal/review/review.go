@@ -1,0 +1,213 @@
+// Package review keeps the draft comments a user writes on a checkout's diff,
+// until they are sent to a session or deleted. They are kept on the host, in
+// reviews.json, so that every device of the user sees the same drafts and a
+// reload loses none.
+package review
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/store"
+)
+
+const (
+	maxBody        = 8 << 10
+	maxPath        = 1 << 10
+	maxLines       = 200
+	maxLineText    = 2 << 10
+	maxPerCheckout = 200
+	maxAll         = 2000
+)
+
+// entry is a comment and the checkout folder it belongs to.
+type entry struct {
+	Dir     string              `json:"dir"`
+	Comment proto.ReviewComment `json:"comment"`
+}
+
+// Drafts is reviews.json.
+type Drafts struct {
+	path string
+	mu   sync.Mutex
+	list []entry
+}
+
+// Open reads the drafts kept in dir.
+func Open(dir string) (*Drafts, error) {
+	d := &Drafts{path: filepath.Join(dir, "reviews.json")}
+	data, err := os.ReadFile(d.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return d, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(data, &d.list); err != nil {
+		return nil, errors.New("reviews.json is damaged")
+	}
+	return d, nil
+}
+
+// save writes list and keeps it only if that worked. The caller holds d.mu.
+func (d *Drafts) save(list []entry) error {
+	data, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := store.WriteAtomic(d.path, data); err != nil {
+		return err
+	}
+	d.list = list
+	return nil
+}
+
+// List is the drafts on the checkout at dir, oldest first.
+func (d *Drafts) List(dir string) proto.ReviewCommentList {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.listLocked(dir)
+}
+
+func (d *Drafts) listLocked(dir string) proto.ReviewCommentList {
+	out := proto.ReviewCommentList{Comments: []proto.ReviewComment{}}
+	for _, e := range d.list {
+		if e.Dir == dir {
+			out.Comments = append(out.Comments, e.Comment)
+		}
+	}
+	return out
+}
+
+// Add keeps a new draft on the checkout at dir.
+func (d *Drafts) Add(dir string, at proto.LineRange, body string) (proto.ReviewCommentList, error) {
+	body = strings.TrimSpace(body)
+	if err := checkRange(at); err != nil {
+		return proto.ReviewCommentList{}, err
+	}
+	if err := checkBody(body); err != nil {
+		return proto.ReviewCommentList{}, err
+	}
+	id, err := newID()
+	if err != nil {
+		return proto.ReviewCommentList{}, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.list) >= maxAll || len(d.listLocked(dir).Comments) >= maxPerCheckout {
+		return proto.ReviewCommentList{}, api.Errorf(proto.CodeInvalid, "there are too many draft comments. Send or delete some first")
+	}
+	list := append(slices.Clone(d.list), entry{dir, proto.ReviewComment{ID: id, LineRange: at, Body: body}})
+	if err := d.save(list); err != nil {
+		return proto.ReviewCommentList{}, err
+	}
+	return d.listLocked(dir), nil
+}
+
+// Edit changes the text of a draft on the checkout at dir.
+func (d *Drafts) Edit(dir, id, body string) (proto.ReviewCommentList, error) {
+	body = strings.TrimSpace(body)
+	if err := checkBody(body); err != nil {
+		return proto.ReviewCommentList{}, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	i := slices.IndexFunc(d.list, func(e entry) bool { return e.Dir == dir && e.Comment.ID == id })
+	if i < 0 {
+		return proto.ReviewCommentList{}, api.Errorf(proto.CodeNotFound, "that comment was sent or deleted")
+	}
+	list := slices.Clone(d.list)
+	list[i].Comment.Body = body
+	if err := d.save(list); err != nil {
+		return proto.ReviewCommentList{}, err
+	}
+	return d.listLocked(dir), nil
+}
+
+// Delete forgets drafts on the checkout at dir. Ids already gone are ignored,
+// as two devices can send the same drafts.
+func (d *Drafts) Delete(dir string, ids []string) (proto.ReviewCommentList, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	list := slices.DeleteFunc(slices.Clone(d.list), func(e entry) bool { return e.Dir == dir && slices.Contains(ids, e.Comment.ID) })
+	if len(list) != len(d.list) {
+		if err := d.save(list); err != nil {
+			return proto.ReviewCommentList{}, err
+		}
+	}
+	return d.listLocked(dir), nil
+}
+
+// Forget deletes every draft on the checkout at dir.
+func (d *Drafts) Forget(dir string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	list := slices.DeleteFunc(slices.Clone(d.list), func(e entry) bool { return e.Dir == dir })
+	if len(list) == len(d.list) {
+		return nil
+	}
+	return d.save(list)
+}
+
+// Removals says when a working tree is removed.
+type Removals interface {
+	OnRemoved(func(dir string))
+}
+
+// Follow forgets a working tree's drafts once it is removed. logf hears of a
+// file that could not be saved; the drafts then stay until the next try.
+func (d *Drafts) Follow(r Removals, logf func(format string, args ...any)) {
+	r.OnRemoved(func(dir string) {
+		if err := d.Forget(dir); err != nil {
+			logf("the drafts of %s were not deleted: %v", dir, err)
+		}
+	})
+}
+
+func checkBody(body string) error {
+	if body == "" || len(body) > maxBody || !utf8.ValidString(body) {
+		return api.Errorf(proto.CodeInvalid, "a comment is 1 to %d KB of text", maxBody>>10)
+	}
+	return nil
+}
+
+// checkRange refuses a range that could not have come from a diff. The text
+// is only ever shown and quoted, never used to reach a file.
+func checkRange(at proto.LineRange) error {
+	n := at.EndLine - at.Line + 1
+	switch {
+	case at.Path == "" || len(at.Path) > maxPath || strings.ContainsAny(at.Path, "\x00\r\n"):
+		return api.Errorf(proto.CodeInvalid, "the comment names no file")
+	case at.Side != proto.SideNew && at.Side != proto.SideOld:
+		return api.Errorf(proto.CodeInvalid, "the side is %q, not new or old", at.Side)
+	case at.Line < 1 || n < 1 || n > maxLines:
+		return api.Errorf(proto.CodeInvalid, "a comment is on 1 to %d lines", maxLines)
+	case len(at.Lines) != n:
+		return api.Errorf(proto.CodeInvalid, "the comment has the text of %d lines, not %d", len(at.Lines), n)
+	}
+	for _, l := range at.Lines {
+		if len(l) > maxLineText || strings.ContainsAny(l, "\r\n") {
+			return api.Errorf(proto.CodeInvalid, "a line of the comment is too long")
+		}
+	}
+	return nil
+}
+
+func newID() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}

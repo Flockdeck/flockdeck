@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/account"
 )
 
 func TestAPIBaseRefusals(t *testing.T) {
@@ -80,7 +82,7 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 
 	t.Run("not registered", func(t *testing.T) {
 		r := &Remote{}
-		if _, err := r.Details(ctx); !errors.Is(err, ErrNotRegistered) {
+		if _, err := r.Details(ctx); !errors.Is(err, account.ErrNotRegistered) {
 			t.Fatal(err)
 		}
 	})
@@ -88,7 +90,7 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 	t.Run("plain http to another host", func(t *testing.T) {
 		r := &Remote{set: settings{Relay: "http://relay.example", Credential: cred}}
 		_, err := r.Details(ctx)
-		if err == nil || errors.Is(err, ErrNotRegistered) || strings.Contains(err.Error(), cred) {
+		if err == nil || errors.Is(err, account.ErrNotRegistered) || strings.Contains(err.Error(), cred) {
 			t.Fatal(err)
 		}
 	})
@@ -107,8 +109,8 @@ func TestAccountCallKeepsTheCredential(t *testing.T) {
 		if _, err := r.Details(ctx); err == nil || strings.Contains(err.Error(), cred) {
 			t.Fatal(err)
 		}
-		if err := r.SetEmailPairing(ctx, "open"); err == nil {
-			t.Fatal("a redirected PUT counted as done")
+		if err := r.RemoveDesktop(ctx, "lab", nil); err == nil {
+			t.Fatal("a redirected DELETE counted as done")
 		}
 		if leaked.Load() != 0 {
 			t.Fatal("the redirect target was called")

@@ -1,0 +1,171 @@
+// Comments on a diff's lines, and sending them to the session in the checkout.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import type { ReviewComment, Session } from "../../proto/ts/proto.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { DiffTab } from "../src/changes/Changes.tsx";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "../src/review/draftComments.ts";
+import { whyNotSay } from "../src/sessions/say.ts";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const at = (line: number, text: string, side: "new" | "old" = "new", path = "a.ts"): DiffLineAt => ({ path, side, line, text });
+const comment = (id: string, line: number, lines: string[], body: string, extra: Partial<ReviewComment> = {}): ReviewComment => ({
+  id, path: "a.ts", side: "new", line, endLine: line + lines.length - 1, lines, body, ...extra,
+});
+
+test("a range runs between two lines of one side of one file, and only over lines shown", () => {
+  const shown = shownText([at(3, "a"), at(4, "b"), at(5, "c"), at(9, "z"), at(4, "gone", "old")]);
+  assert.deepEqual(rangeOf(shown, at(5, "c"), at(3, "a")), { path: "a.ts", side: "new", line: 3, endLine: 5, lines: ["a", "b", "c"] });
+  // Over a gap between hunks, or onto the other side, it is the line last pointed at.
+  assert.deepEqual(rangeOf(shown, at(3, "a"), at(9, "z")), { path: "a.ts", side: "new", line: 9, endLine: 9, lines: ["z"] });
+  assert.deepEqual(rangeOf(shown, at(3, "a"), at(4, "gone", "old")), { path: "a.ts", side: "old", line: 4, endLine: 4, lines: ["gone"] });
+});
+
+test("a comment shows after its last line while its lines are as they were, and is outdated once they change", () => {
+  const lines = [at(3, "a"), at(4, "b changed"), at(5, "c")];
+  const kept = comment("1", 3, ["a"], "x");
+  const changed = comment("2", 4, ["b"], "y");
+  const range = comment("3", 3, ["a", "b changed", "c"], "z");
+  const gone = comment("4", 40, ["far"], "w");
+  const elsewhere = comment("5", 1, ["q"], "v", { path: "other.ts" });
+  const { after, outdated } = placeComments([kept, changed, range, gone, elsewhere], lines);
+  assert.deepEqual([...after.entries()].map(([k, cs]) => [k, cs.map((c) => c.id)]), [["new:3:a.ts", ["1"]], ["new:5:a.ts", ["3"]]]);
+  // A file the view does not show is not its business.
+  assert.deepEqual(outdated.map((c) => c.id), ["2", "4"]);
+});
+
+test("the prompt names each file and line, quotes them, and says which have changed", () => {
+  const text = reviewPrompt(
+    [
+      comment("2", 9, ["x", "y", "z", "w"], "Split this up.", { path: "b.go" }),
+      comment("1", 12, ["const x = 1;"], "Name the constant."),
+      comment("3", 4, ["old()"], "Why remove this?", { side: "old" }),
+    ],
+    new Set(["1"]),
+  );
+  assert.equal(
+    text,
+    [
+      "I reviewed the diff of this worktree and left 3 comments. Please address each one.",
+      "a.ts:4 (a removed line)\n> old()\nWhy remove this?",
+      "a.ts:12 (these lines have changed since)\n> const x = 1;\nName the constant.",
+      "b.go:9-12\n> x\n> y\n> z\n> ...\nSplit this up.",
+    ].join("\n\n"),
+  );
+  assert.match(reviewPrompt([comment("1", 1, ["a"], "b")], new Set()), /^I reviewed the diff of this worktree and left a comment\. Please address it\./);
+});
+
+test("the sessions of a checkout are those working in its folder", () => {
+  const s = (id: string, checkout: string, state: Session["state"] = "idle") => ({ id, projectId: "p", checkout, state }) as Session;
+  const all = [s("a", "C:\\work\\o"), s("b", "C:/work/o-wt/fix/"), s("c", "C:\\work\\o-wt\\fix", "exited"), { ...s("d", "C:\\work\\o"), projectId: "q" }];
+  assert.deepEqual(sessionsIn(all, { projectId: "p", checkout: "" }, "C:\\work\\o").map((x) => x.id), ["a"]);
+  assert.deepEqual(sessionsIn(all, { projectId: "p", checkout: "C:\\work\\o-wt\\fix" }, "C:\\work\\o").map((x) => x.id), ["b"]);
+});
+
+test("nothing is typed into a session that is asking something, starting or gone", () => {
+  const s = (extra: Partial<Session>) => ({ name: "Moves", termId: "t1", state: "idle", ...extra }) as Session;
+  assert.equal(whyNotSay(s({})), undefined);
+  assert.equal(whyNotSay(s({ state: "working" })), undefined);
+  assert.equal(whyNotSay(s({ state: "waiting", waitingFor: "permission" })), "Moves is waiting for an answer. Answer it first");
+  assert.equal(whyNotSay(s({ state: "starting" })), "Moves is still starting");
+  assert.equal(whyNotSay(s({ state: "exited", termId: undefined })), "Moves is not running");
+});
+
+async function until(ok: () => boolean, ms = 10000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await settled();
+  }
+}
+
+function type(field: HTMLTextAreaElement, text: string) {
+  field.value = text;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+test("a comment written on a range of a diff is kept by the host and sent to the session as one prompt", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "one\nTWO\nthree\n" });
+  host.diffs.set("a.ts", "@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n");
+  const s = host.addSession(p.id, "Moves");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("[aria-label='Comment on line 1']"));
+
+  await settled(() => (view.root.querySelector("[aria-label='Comment on line 1']") as HTMLButtonElement).click());
+  await settled(() => (view.root.querySelector("[aria-label='Comment on line 3']") as HTMLButtonElement).dispatchEvent(new window.MouseEvent("click", { bubbles: true, shiftKey: true }) as unknown as Event));
+  const field = view.root.querySelector("textarea[aria-label='Comment on a.ts:1-3']") as HTMLTextAreaElement;
+  assert.ok(field, "the comment is on lines 1 to 3");
+  await settled(() => type(field, "Keep the case of these."));
+  await settled(() => button(view.root, "Comment").click());
+  await until(() => host.comments.length === 1 && view.root.textContent!.includes("1 draft comment"));
+  assert.deepEqual(host.comments[0]!.lines, ["one", "TWO", "three"]);
+  assert.ok(view.root.querySelector(".diff-comment-body")?.textContent === "Keep the case of these.");
+
+  await settled(() => button(view.root, "Send to Moves").click());
+  await until(() => host.comments.length === 0);
+  const input = host.terminals.get(s.termId!)!.input;
+  assert.equal(
+    input,
+    "\x1b[200~I reviewed the diff of this worktree and left a comment. Please address it.\r\ra.ts:1-3\r> one\r> TWO\r> three\rKeep the case of these.\x1b[201~\r",
+  );
+  await until(() => !view.root.querySelector(".comments-bar"));
+});
+
+test("a comment whose lines changed is listed as outdated, and a watch device sees no way to comment", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.ts": "one\n" });
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-zero\n+one\n");
+  host.comments.push({ id: "c1", path: "a.ts", side: "new", line: 1, endLine: 1, lines: ["was"], body: "Rename.", checkout: "" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".diff-comment.is-outdated"));
+  assert.match(view.root.querySelector(".diff-comment.is-outdated")!.textContent!, /a\.ts:1, outdated: these lines have changed since/);
+  // No session works in the checkout.
+  assert.ok(button(view.root, "Send to session").disabled);
+
+  host.role = "watch";
+  const watcher = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => watcher.dispose());
+  await settled();
+  const watched = await mount(h(App.Provider, { value: watcher }, h(DiffTab, { tab: { kind: "diff", path: "a.ts", checkout: "" } })));
+  t.after(() => watched.unmount());
+  await until(() => !!watched.root.querySelector(".diff-row"));
+  assert.equal(watched.root.querySelector("[aria-label^='Comment on']"), null);
+  assert.equal(watched.root.querySelector(".comments-bar"), null);
+});
+
+test("the phone's diff numbers its lines, and a tap on one writes a comment the desk sees", { timeout: 20000 }, async (t) => {
+  const { Review } = await import("../src/phone/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "new\n" });
+  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
+  host.diffs.set("a.ts", "@@ -1 +1 @@\n-old\n+new\n");
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => {} })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("[aria-expanded]"));
+  await settled(() => (view.root.querySelector("[aria-expanded]") as HTMLButtonElement).click());
+  await until(() => !!view.root.querySelector("[aria-label='Comment on removed line 1']"));
+  await settled(() => (view.root.querySelector("[aria-label='Comment on removed line 1']") as HTMLButtonElement).click());
+  await settled(() => type(view.root.querySelector("textarea[aria-label='Comment on a.ts:1 (a removed line)']") as HTMLTextAreaElement, "Keep it."));
+  await settled(() => button(view.root, "Comment").click());
+  await until(() => host.comments.length === 1);
+  assert.deepEqual({ ...host.comments[0], id: "" }, { id: "", path: "a.ts", side: "old", line: 1, endLine: 1, lines: ["old"], body: "Keep it.", checkout: "" });
+});

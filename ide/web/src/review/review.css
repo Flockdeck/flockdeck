@@ -83,3 +83,74 @@
 .merge-facts dt {
   color: var(--mu);
 }
+
+/* Comments on a diff's lines. A line's number starts one. */
+.diff-num.is-commentable,
+.phone-diff-num.is-commentable {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.diff-num.is-commentable:hover,
+.phone-diff-num.is-commentable:hover {
+  color: var(--tx);
+  text-decoration: underline;
+}
+.diff-num.is-picked,
+.phone-diff-num.is-picked {
+  background: var(--sel);
+  color: var(--mu-sel);
+}
+.phone-diff-num {
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: var(--s-6);
+  padding: 0;
+  color: var(--mu);
+  text-align: right;
+}
+.diff-comments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  margin: var(--s-4) var(--s-8) var(--s-8) 62px;
+  white-space: normal;
+  font-family: var(--ui);
+}
+.diff-comment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-8);
+  border: 1px solid var(--ln);
+  border-left: 3px solid var(--bl);
+  border-radius: var(--r-card);
+  background: var(--bg);
+}
+.diff-comment.is-outdated {
+  border-left-color: var(--mu);
+}
+.diff-comment-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comments-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding: var(--s-8) 10px;
+  border-bottom: 1px solid var(--ln);
+}
+.comments-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8);
+}
+.comments-send .field {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s-6);
+}

@@ -5,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountPage, accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, restartText, restartTitle, updateFailedText, versionLine } from "../src/settings/model.ts";
+import { accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -18,6 +18,8 @@ test("combos are read by key code, with Cmd as Mod on a Mac", () => {
   assert.equal(comboOf(key("Escape", { altKey: true }), false), undefined);
   assert.equal(comboLabel("Mod+KeyP", false), "Ctrl P");
   assert.equal(comboLabel("Alt+Digit1", false), "Alt+1");
+  assert.equal(comboLabel("Mod+Minus", false), "Ctrl+-");
+  assert.equal(comboLabel("Mod+Shift+Equal", true), "Cmd+Shift+=");
 });
 
 test("browser and terminal keys are refused", () => {
@@ -26,6 +28,21 @@ test("browser and terminal keys are refused", () => {
   assert.ok(refused("dock", "Mod+KeyE"), "a shortcut that works from a terminal needs Alt");
   assert.equal(refused("dock", "Alt+KeyN"), undefined);
   assert.equal(refused("commandBox", "Mod+KeyE"), undefined);
+});
+
+test("every default shortcut is one the user could choose, and no two share keys", () => {
+  for (const s of shortcutList) assert.equal(refused(s.id, s.keys), undefined, s.id);
+  assert.equal(new Set(shortcutList.map((s) => s.keys)).size, shortcutList.length);
+  // Ctrl+H stays the browser's history.
+  assert.ok(refused("replace", "Mod+KeyH"));
+});
+
+test("Ctrl+Shift+H opens Replace in files, but not from a terminal, where the keys go to the program", () => {
+  const press = key("KeyH", { ctrlKey: true, shiftKey: true });
+  assert.deepEqual(actionFor(press, "other", false), { type: "replace" });
+  assert.deepEqual(actionFor(press, "editor", false), { type: "replace" });
+  assert.equal(actionFor(press, "terminal", false), undefined);
+  assert.equal(actionFor(press, "other", false, { replace: "Mod+Shift+KeyE" }), undefined);
 });
 
 test("a clash swaps, and a default is not stored", () => {
@@ -64,14 +81,12 @@ test("a setting that is not saved goes back, and one saved elsewhere arrives", a
 test("the account rows are the relay's words, and nothing when it has none", () => {
   const state = {
     enabled: true, connected: true, relay: "r", clientOrigin: "c", local: true,
-    account: { subscribed: false, desktops: 1, devices: 2 },
+    account: { subscribed: false, desktops: 1 },
   };
   assert.deepEqual(accountRows(state), [
-    // An empty account is drawn as the Sign in button alone.
-    ["Account", ""],
+    ["Account", "No email address"],
     ["Plan", "No plan"],
-    ["Single sign-on", "Not set up on this relay"],
-    ["Linked", "1 computer, 2 browsers"],
+    ["Linked", "1 computer"],
   ]);
   assert.deepEqual(accountRows({ ...state, account: undefined }), []);
 });
@@ -102,11 +117,6 @@ test("the restart dialog names Flockdeck and counts busy sessions from the live 
   assert.equal(restartText(busyCounts(list("exited"))), "No session is open.");
 });
 
-test("account and billing pages are the relay's, not the browser client's", () => {
-  assert.equal(accountPage({ relay: "https://remote.example", clientOrigin: "https://app.example" } as never), "https://remote.example/");
-  assert.equal(accountPage({ relay: "", clientOrigin: "" } as never), undefined);
-});
-
 test("Billing is opened by the host at its own computer, and in a tab that cannot reach back elsewhere", async () => {
   const seen: string[] = [];
   const browser = {
@@ -118,39 +128,42 @@ test("Billing is opened by the host at its own computer, and in a tab that canno
       };
       return t;
     },
-    page: (url: string) => void seen.push(`page ${url}`),
   };
   const host = (answer: () => Promise<unknown>) => ({ call: (method: string, p: { open: boolean }) => (seen.push(`${method} open=${p.open}`), answer()) }) as never;
   const given = host(async () => ({ url: "https://billing.example/start" }));
   const refuse = (code: string) => host(() => Promise.reject(Object.assign(new Error("no"), { code })));
-  const relay = "https://remote.example/";
 
-  assert.equal(await openBilling(host(async () => ({ opened: true })), true, browser, relay), "Billing opened in your browser.");
+  assert.equal(await openBilling(host(async () => ({ opened: true })), true, browser), "Billing opened in your browser.");
   assert.deepEqual(seen.splice(0), ["remote.billingLink open=true"]);
-  assert.equal(await openBilling(given, false, browser, relay), undefined);
+  assert.equal(await openBilling(given, false, browser), undefined);
   assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "tab https://billing.example/start opener=null"]);
-  // A relay with no such link gets its own page, and the user is told why.
-  assert.equal(await openBilling(refuse("not_found"), false, browser, relay), billingElsewhere);
-  assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", `tab ${relay} opener=null`]);
-  assert.equal(await openBilling(refuse("not_found"), true, browser, relay), billingElsewhere);
-  assert.deepEqual(seen.splice(0), ["remote.billingLink open=true", `page ${relay}`]);
-  await assert.rejects(openBilling(refuse("unavailable"), false, browser, relay), /no/);
+  // A relay with no such link is said to have none, and nothing is opened.
+  assert.equal(await openBilling(refuse("not_found"), false, browser), billingElsewhere);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "closed"]);
+  assert.equal(await openBilling(refuse("not_found"), true, browser), billingElsewhere);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink open=true"]);
+  await assert.rejects(openBilling(refuse("unavailable"), false, browser), /no/);
   assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "closed"]);
   // No tab: nothing is asked of the relay.
-  await assert.rejects(openBilling(given, false, { ...browser, tab: () => null }, relay), /No new tab/);
+  await assert.rejects(openBilling(given, false, { ...browser, tab: () => null }), /No new tab/);
   assert.deepEqual(seen, []);
 });
 
-test("set-remote's join code: the relay makes one, and this machine takes one only before it turns remote on", () => {
+test("a join code is made here once this computer is on an account, and one is entered only before remote access is on", () => {
   const off = { enabled: false, connected: false, relay: "https://remote.example", clientOrigin: "c", local: true };
-  // Nothing is registered, so there is no account to add a desktop to yet.
-  assert.deepEqual(joinCode(off), { createReason: "Turn remote access on first", enter: true });
-  const on = { ...off, enabled: true, connected: true, account: { subscribed: true, desktops: 1, devices: 1 } };
-  assert.deepEqual(joinCode(on), { create: "https://remote.example/", enter: false });
+  assert.deepEqual(joinCode(off), { reason: "Turn remote access on first", enter: true });
+  const on = { ...off, enabled: true, connected: true, account: { subscribed: true, desktops: 1 } };
+  assert.deepEqual(joinCode(on), { enter: false });
   // From another device the switch cannot be turned on, so no code is asked for.
-  assert.deepEqual(joinCode({ ...off, local: false }), { createReason: "Turn remote access on first", enter: false });
-  // Registered but the relay could not be asked: its page may still work.
-  assert.deepEqual(joinCode({ ...on, account: undefined, accountError: "relay down" }), { createReason: "The relay did not answer", enter: false });
+  assert.deepEqual(joinCode({ ...off, local: false }), { reason: "Turn remote access on first", enter: false });
+  assert.deepEqual(joinCode({ ...on, account: undefined, accountError: "relay down" }), { reason: "The relay did not answer", enter: false });
+});
+
+test("a desktop says whether it is online, and when it was last seen", () => {
+  const d = { id: "lab", name: "lab-02", online: false, self: false };
+  assert.equal(desktopState({ ...d, online: true }), "Online");
+  assert.equal(desktopState(d), "Not seen yet");
+  assert.match(desktopState({ ...d, lastSeen: "2026-12-01T09:00:00Z" }), /^Last seen /);
 });
 
 test("a failed update reads as two sentences", () => {

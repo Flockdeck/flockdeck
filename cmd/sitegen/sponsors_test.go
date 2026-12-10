@@ -165,8 +165,7 @@ func TestSponsorsAreNamesAndLinksOnly(t *testing.T) {
 	}
 }
 
-// GitHub's Sponsor button, the site, the README and the help
-// all send somebody to the one GitHub Sponsors account: the one
+// GitHub's Sponsor button, the site and the README all send somebody to the one GitHub Sponsors account: the one
 // .github/FUNDING.yml names.
 func TestSponsorshipGoesToOneAccount(t *testing.T) {
 	root := filepath.Join("..", "..")
@@ -187,7 +186,6 @@ func TestSponsorshipGoesToOneAccount(t *testing.T) {
 	}
 	for _, f := range []struct{ what, text, want string }{
 		{"the README", read("README.md"), "(" + sponsorURL + ")"},
-		{"the help's Settings page", read("ui", "help", "pages", "settings.md"), "(" + sponsorURL + ")"},
 	} {
 		if !strings.Contains(f.text, f.want) {
 			t.Errorf("%s does not link %s", f.what, sponsorURL)

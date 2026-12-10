@@ -2,15 +2,14 @@
 import type { EditorView } from "@codemirror/view";
 import { copyOrSay, pasteOrSay, type MenuItem } from "../app/bits.tsx";
 import { isMac } from "../app/ctx.ts";
-import { comboLabel } from "../settings/model.ts";
-import { posAt, wordAt, type Intelligence } from "./lsp/extension.ts";
-
-/** Text from outside, with its lines ended as the file ends them. */
-const asFile = (view: EditorView, text: string) => text.replace(/\r\n?|\n/g, view.state.lineBreak);
+import { comboLabel, editorKey } from "../settings/model.ts";
+import { wordAt, type Intelligence } from "./lsp/extension.ts";
+import { asFile, posAt } from "./lsp/places.ts";
+import { formatCode } from "./lsp/format.ts";
 
 /**
  * Cut, copy, paste and select all, then what the language server can do at
- * pos when there is one, then the file's own items.
+ * pos and to the file when there is one, then the file's own items.
  */
 export function editorItems(
   view: EditorView,
@@ -42,7 +41,7 @@ export function editorItems(
       disabled: locked,
       run: () =>
         pasteOrSay((t) => {
-          view.dispatch(view.state.replaceSelection(asFile(view, t)), { userEvent: "input.paste", scrollIntoView: true });
+          view.dispatch(view.state.replaceSelection(asFile(view.state, t)), { userEvent: "input.paste", scrollIntoView: true });
           view.focus();
         }, say),
     },
@@ -56,14 +55,17 @@ export function editorItems(
       },
     },
   ];
-  const word = wordAt(state, pos);
-  if (on && word) {
+  if (on) {
+    const word = wordAt(state, pos);
     const at = posAt(state.doc, pos);
-    items.push(
-      { label: "Go to definition", hint: key("Mod+KeyB"), separated: true, run: () => on.definition(at, word) },
-      { label: "Find usages", hint: key("Alt+F7"), run: () => on.usages(at, word) },
-      { label: "Rename...", hint: key("Shift+F6"), disabled: locked, run: () => on.rename(at, word) },
-    );
+    if (word) {
+      items.push(
+        { label: "Go to definition", hint: key("Mod+KeyB"), separated: true, run: () => on.definition(at, word) },
+        { label: "Find usages", hint: key("Alt+F7"), run: () => on.usages(at, word) },
+        { label: "Rename...", hint: key("Shift+F6"), disabled: locked, run: () => on.rename(at, word) },
+      );
+    }
+    items.push({ label: "Reformat code", hint: key(editorKey("format")), separated: !word, disabled: locked, run: () => void formatCode(view) });
   }
   file.forEach((item, i) => items.push(i === 0 ? { ...item, separated: true } : item));
   return items;

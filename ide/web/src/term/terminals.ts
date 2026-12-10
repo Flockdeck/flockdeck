@@ -269,6 +269,9 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
 
 const all = new WeakMap<Controller, Map<string, Inner>>();
 
+/** The terminal of this id if this window already holds it. Attaches nothing. */
+export const heldTerminal = (app: Controller, id: string): Held | undefined => all.get(app)?.get(id);
+
 /** The terminal of this id, attached on first use and again after a reconnect. */
 export function terminal(app: Controller, id: string, kind: "claude" | "shell"): Held {
   let held = all.get(app);

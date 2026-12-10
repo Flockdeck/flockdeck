@@ -128,6 +128,14 @@ export function General() {
         </Button>
       )}
 
+      <h3>Editor</h3>
+      <Switch
+        label="Fold markers beside the line numbers"
+        checked={settings.editor.foldGutter}
+        disabled={readOnly}
+        onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
+      />
+
       <h3>Terminal</h3>
       <Fixed label="Font" value="Red Hat Mono" />
       <Select

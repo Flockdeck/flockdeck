@@ -1,5 +1,6 @@
 // Command fakels is a language server for the tests. It starts no processes.
 // A document holding "crash" makes it exit; one holding "oops" has an error.
+// With -plain it offers no formatting or folding.
 package main
 
 import (
@@ -82,6 +83,11 @@ func main() {
 				Type int    `json:"type"`
 			} `json:"changes"`
 			NewName string `json:"newName"`
+			Range   rng    `json:"range"`
+			Options struct {
+				TabSize      int  `json:"tabSize"`
+				InsertSpaces bool `json:"insertSpaces"`
+			} `json:"options"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
 		uri := p.TextDocument.URI
@@ -105,7 +111,11 @@ func main() {
 		switch m.Method {
 		case "initialize":
 			root = p.RootURI
-			reply(map[string]any{"capabilities": map[string]any{}})
+			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true}
+			if len(os.Args) > 1 && os.Args[1] == "-plain" {
+				caps = map[string]any{"documentFormattingProvider": false}
+			}
+			reply(map[string]any{"capabilities": caps})
 		case "textDocument/didOpen":
 			published(p.TextDocument.Text)
 		case "textDocument/didChange":
@@ -161,6 +171,18 @@ func main() {
 					root + "/other.go": []any{map[string]any{"range": line(0), "newText": p.NewName}},
 				}})
 			}
+		case "textDocument/formatting":
+			// What it was asked, so a test can see it.
+			reply([]any{map[string]any{"range": line(0), "newText": fmt.Sprintf("tab=%d spaces=%v", p.Options.TabSize, p.Options.InsertSpaces)}})
+		case "textDocument/rangeFormatting":
+			reply([]any{map[string]any{"range": p.Range, "newText": fmt.Sprintf("lines %d-%d", p.Range.Start.Line, p.Range.End.Line)}})
+		case "textDocument/foldingRange":
+			// The second is one line, which folds nothing.
+			reply([]any{
+				map[string]any{"startLine": 0, "endLine": 2, "startCharacter": 3},
+				map[string]any{"startLine": 3, "endLine": 3},
+				map[string]any{"startLine": 1, "endLine": 2, "kind": "comment"},
+			})
 		case "workspace/symbol":
 			reply([]any{map[string]any{"name": "Thing", "kind": 12, "location": map[string]any{"uri": root + "/other.go", "range": line(0)}}})
 		case "exit":

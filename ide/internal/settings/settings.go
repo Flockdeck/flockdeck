@@ -38,12 +38,13 @@ func Defaults() proto.Settings {
 		UpdateCheck: true,
 		Shortcuts:   map[string]string{},
 		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
+		Editor:      proto.EditorSettings{FoldGutter: true},
 	}
 }
 
 var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
-var actions = []string{"commandBox", "files", "sessions", "changes", "worktrees", "team", "dock", "waitingNext", "waitingPrev", "save"}
+var actions = []string{"commandBox", "files", "sessions", "changes", "worktrees", "team", "dock", "waitingNext", "waitingPrev", "save", "replace"}
 
 var combo = regexp.MustCompile(`^(Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$`)
 
@@ -140,6 +141,9 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 			return v, err
 		}
 		v.Terminal = *p.Terminal
+	}
+	if p.Editor != nil {
+		v.Editor = *p.Editor
 	}
 	if p.UpdateCheck != nil {
 		v.UpdateCheck = *p.UpdateCheck

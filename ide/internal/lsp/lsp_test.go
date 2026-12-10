@@ -492,3 +492,99 @@ func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
 		t.Fatalf("items %v, want %s", lines, want)
 	}
 }
+
+func TestFormatIsEditsForTheClient(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "one\ntwo\n")
+	format := func(rg *proto.LSPRange) (proto.LSPEdits, error) {
+		return r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), Range: rg, TabSize: 4, InsertSpaces: true})
+	}
+	got, err := format(nil)
+	if err != nil || len(got.Edits) != 1 || got.Edits[0].NewText != "tab=4 spaces=true" {
+		t.Fatalf("file: %+v %v", got, err)
+	}
+	rg := proto.LSPRange{Start: proto.LSPPosition{Line: 0}, End: proto.LSPPosition{Line: 1, Character: 2}}
+	if got, err = format(&rg); err != nil || len(got.Edits) != 1 || got.Edits[0].NewText != "lines 0-1" || got.Edits[0].Range != rg {
+		t.Fatalf("range: %+v %v", got, err)
+	}
+	back := proto.LSPRange{Start: rg.End, End: rg.Start}
+	if _, err := format(&back); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("a range that ends before it starts: %v", err)
+	}
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 0}); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("no tab size: %v", err)
+	}
+	r.write("notes.txt", "x")
+	if _, err := r.m.Format(ctx, proto.LSPFormatParams{PathParams: in("notes.txt"), TabSize: 4}); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("a file no server reads: %v", err)
+	}
+}
+
+// plainRig runs a server that offers no formatting or folding.
+func plainRig(t *testing.T) *rig {
+	return newRig(t, Options{Program: func(string, string) (string, []string, bool) { return fake(), []string{"-plain"}, true }})
+}
+
+func TestAServerThatCannotFormatSaysSo(t *testing.T) {
+	r := plainRig(t)
+	r.sync("main.go", "one\n")
+	_, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("main.go"), TabSize: 4})
+	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "does not format code") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestFoldsAreTheServersStretchesOfLines(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a\nb\nc\nd\n")
+	got, err := r.m.Folds(context.Background(), in("main.go"))
+	want := []proto.LSPFold{{StartLine: 0, EndLine: 2}, {StartLine: 1, EndLine: 2}}
+	if err != nil || fmt.Sprint(got.Folds) != fmt.Sprint(want) {
+		t.Fatalf("folds %v %v, want %v", got.Folds, err, want)
+	}
+
+	plain := plainRig(t)
+	plain.sync("main.go", "a\nb\n")
+	if got, err := plain.m.Folds(context.Background(), in("main.go")); err != nil || len(got.Folds) != 0 {
+		t.Fatalf("a server that offers no folds: %v %v", got, err)
+	}
+}
+
+func TestAPythonFileHasItsServer(t *testing.T) {
+	r := newRig(t, Options{})
+	r.write("app.py", "")
+	if s := r.sync("app.py", "oops"); s.Language != "python" {
+		t.Fatalf("server %+v", s)
+	}
+	if got := r.hover("app.py"); !strings.Contains(got, "text=oops") {
+		t.Fatalf("hover: %q", got)
+	}
+	until(t, "diagnostics", func() bool {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		return len(s.Files) == 1 && s.Files[0].Path == "app.py" && s.Files[0].Language == "python"
+	})
+
+	missing := newRig(t, Options{Program: func(string, string) (string, []string, bool) { return "", nil, false }})
+	missing.write("app.py", "")
+	if s := missing.sync("app.py", "x"); s.State != proto.LSPMissing || s.Message != "basedpyright-langserver is not installed. Install it with: pip install basedpyright" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestBasedpyrightChecksInStandardModeUnlessTheProjectSays(t *testing.T) {
+	ask := func(lang string) []any {
+		s := &server{lang: languageNamed(lang)}
+		got, err := s.onCall("workspace/configuration", json.RawMessage(`{"items":[{"section":"basedpyright.analysis"},{"section":"python"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.([]any)
+	}
+	if got := fmt.Sprint(ask("python")); got != "[map[typeCheckingMode:standard] <nil>]" {
+		t.Errorf("python: %s", got)
+	}
+	if got := fmt.Sprint(ask("go")); got != "[<nil> <nil>]" {
+		t.Errorf("go: %s", got)
+	}
+}
