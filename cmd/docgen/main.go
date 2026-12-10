@@ -194,6 +194,9 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	if err != nil {
 		return err
 	}
+	if css, err = brand.WithTokens(lf(css)); err != nil {
+		return fmt.Errorf("docs.css: %w", err)
+	}
 	files["docs.css"] = css
 
 	binary := map[string][]byte{}

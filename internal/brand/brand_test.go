@@ -35,3 +35,20 @@ func TestTheIconsAreTheAppsIcons(t *testing.T) {
 		}
 	}
 }
+
+// The tokens go where the sheet's one marker line is, and a sheet with none,
+// or two, is refused rather than written without its colours.
+func TestWithTokensFillsTheOneMarker(t *testing.T) {
+	got, err := WithTokens([]byte("a {}\n/* tokens */\nb {}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(got, []byte("a {}\n/* The design's tokens")) || !bytes.Contains(got, []byte(":root {")) || !bytes.HasSuffix(got, []byte("}\nb {}\n")) {
+		t.Errorf("WithTokens gave:\n%s", got)
+	}
+	for _, css := range []string{"a {}\n", "/* tokens */\n/* tokens */\n"} {
+		if _, err := WithTokens([]byte(css)); err == nil {
+			t.Errorf("%q was taken", css)
+		}
+	}
+}

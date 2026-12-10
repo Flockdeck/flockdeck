@@ -4,7 +4,9 @@
 package brand
 
 import (
+	"bytes"
 	"embed"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"path"
@@ -12,6 +14,22 @@ import (
 
 //go:embed favicon.svg favicon.ico apple-touch-icon.png fonts
 var files embed.FS
+
+//go:embed tokens.css
+var tokens []byte
+
+// tokensMark is the line a site's style sheet holds where the tokens go.
+var tokensMark = []byte("/* tokens */\n")
+
+// WithTokens is the style sheet css with the design's tokens, the :root block
+// both sites share, in place of its "/* tokens */" line. A sheet without
+// exactly one such line is an error rather than a site without its colours.
+func WithTokens(css []byte) ([]byte, error) {
+	if n := bytes.Count(css, tokensMark); n != 1 {
+		return nil, fmt.Errorf("the style sheet has %d %q lines, not one", n, bytes.TrimSpace(tokensMark))
+	}
+	return bytes.Replace(css, tokensMark, tokens, 1), nil
+}
 
 // Asset is one file a site serves under Name.
 type Asset struct {

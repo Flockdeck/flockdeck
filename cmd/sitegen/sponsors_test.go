@@ -8,8 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/jmwri/flockdeck/internal/brand"
 )
 
 // The list is a plain file somebody edits by hand, so every way of writing a
@@ -68,36 +66,14 @@ func sponsorSection(t *testing.T, page string) string {
 	return strings.Join(strings.Fields(page[from:from+end]), " ")
 }
 
-// testNames is every asset a page's {{asset ...}} may ask for, fingerprinted
-// the same way Build does it, so render can be called directly in a test
-// without going through the whole site.
+// testNames is every asset a page's {{asset ...}} may ask for, by the name it
+// is served under, so render can be called directly in a test without going
+// through the whole site.
 func testNames(t *testing.T) map[string]string {
 	t.Helper()
-	names := map[string]string{}
-	css, err := assets.ReadFile("assets/site.css")
+	_, _, names, err := staticFiles(testRelease())
 	if err != nil {
 		t.Fatal(err)
-	}
-	names["site.css"] = fingerprint("site.css", css)
-	branded, err := brand.Assets()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, a := range branded {
-		if !a.Text && !servedByName[a.Name] {
-			names[a.Name] = fingerprint(a.Name, a.Body)
-		}
-	}
-	shots, err := assets.ReadDir("assets/shots")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range shots {
-		body, err := assets.ReadFile("assets/shots/" + e.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		names[e.Name()] = fingerprint(e.Name(), body)
 	}
 	return names
 }

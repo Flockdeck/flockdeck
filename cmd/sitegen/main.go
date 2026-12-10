@@ -359,70 +359,10 @@ func run(out, repo, module, url string, rel release) error {
 
 	// Every file but the pages is gathered first: the pages link the assets by
 	// their fingerprinted names, which are known only once the assets are.
-	files := map[string][]byte{}
-	css, err := assets.ReadFile("assets/site.css")
+	files, binary, names, err := staticFiles(rel)
 	if err != nil {
 		return err
 	}
-	for name, suffix := range map[string]string{"install.sh": ".tar.gz", "install.ps1": ".zip"} {
-		body, err := assets.ReadFile("assets/" + name)
-		if err != nil {
-			return err
-		}
-		if files[name], err = bake(name, body, rel, suffix); err != nil {
-			return err
-		}
-	}
-	// The images and fonts go with the binary files: every text file is
-	// written with LF below, which takes every CR out of an image along with
-	// it. A PNG's signature holds one.
-	binary := map[string][]byte{}
-	branded, err := brand.Assets()
-	if err != nil {
-		return err
-	}
-	for _, a := range branded {
-		if a.Text {
-			files[a.Name] = a.Body
-		} else {
-			binary[a.Name] = a.Body
-		}
-	}
-	// Every text file is written with LF whatever the working tree had. A
-	// Windows checkout hands the assets over with CRLF, which sh takes as part
-	// of every command in install.sh; and the site should be the same bytes
-	// whichever machine generates it, or regenerating it from another checkout
-	// rewrites every line of the site's repository.
-	for name, body := range files {
-		files[name] = lf(body)
-	}
-	// The pictures are served beside the page, not from a folder of their own.
-	shots, err := assets.ReadDir("assets/shots")
-	if err != nil {
-		return err
-	}
-	for _, e := range shots {
-		if binary[e.Name()], err = assets.ReadFile("assets/shots/" + e.Name()); err != nil {
-			return err
-		}
-	}
-
-	// The fingerprinted names. The fonts come first, because the stylesheet
-	// names them, and its own fingerprint has to cover the names it gives.
-	names := map[string]string{}
-	for name, body := range binary {
-		if !servedByName[name] {
-			names[name] = fingerprint(name, body)
-		}
-	}
-	css = lf(css)
-	for name, hashed := range names {
-		if strings.HasPrefix(name, "fonts/") {
-			css = bytes.ReplaceAll(css, []byte(`"`+name+`"`), []byte(`"`+hashed+`"`))
-		}
-	}
-	names["site.css"] = fingerprint("site.css", css)
-	files["site.css"] = css
 
 	pageFiles, err := render(s, names)
 	if err != nil {
@@ -461,6 +401,79 @@ func run(out, repo, module, url string, rel release) error {
 
 	fmt.Printf("wrote the site to %s\n", out)
 	return nil
+}
+
+// staticFiles are every file of the site but its pages: the text files, the
+// binary ones, and the fingerprinted name each asset is served under, by its
+// plain name.
+func staticFiles(rel release) (files, binary map[string][]byte, names map[string]string, err error) {
+	files = map[string][]byte{}
+	css, err := assets.ReadFile("assets/site.css")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if css, err = brand.WithTokens(lf(css)); err != nil {
+		return nil, nil, nil, fmt.Errorf("site.css: %w", err)
+	}
+	for name, suffix := range map[string]string{"install.sh": ".tar.gz", "install.ps1": ".zip"} {
+		body, err := assets.ReadFile("assets/" + name)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if files[name], err = bake(name, body, rel, suffix); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	// The images and fonts go with the binary files: every text file is
+	// written with LF below, which takes every CR out of an image along with
+	// it. A PNG's signature holds one.
+	binary = map[string][]byte{}
+	branded, err := brand.Assets()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, a := range branded {
+		if a.Text {
+			files[a.Name] = a.Body
+		} else {
+			binary[a.Name] = a.Body
+		}
+	}
+	// Every text file is written with LF whatever the working tree had. A
+	// Windows checkout hands the assets over with CRLF, which sh takes as part
+	// of every command in install.sh; and the site should be the same bytes
+	// whichever machine generates it, or regenerating it from another checkout
+	// rewrites every line of the site's repository.
+	for name, body := range files {
+		files[name] = lf(body)
+	}
+	// The pictures are served beside the page, not from a folder of their own.
+	shots, err := assets.ReadDir("assets/shots")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, e := range shots {
+		if binary[e.Name()], err = assets.ReadFile("assets/shots/" + e.Name()); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+
+	// The fingerprinted names. The fonts come first, because the stylesheet
+	// names them, and its own fingerprint has to cover the names it gives.
+	names = map[string]string{}
+	for name, body := range binary {
+		if !servedByName[name] {
+			names[name] = fingerprint(name, body)
+		}
+	}
+	for name, hashed := range names {
+		if strings.HasPrefix(name, "fonts/") {
+			css = bytes.ReplaceAll(css, []byte(`"`+name+`"`), []byte(`"`+hashed+`"`))
+		}
+	}
+	names["site.css"] = fingerprint("site.css", css)
+	files["site.css"] = css
+	return files, binary, names, nil
 }
 
 // lf is text with Windows line endings made plain ones.
