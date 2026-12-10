@@ -10,6 +10,25 @@ Flockdeck/flockdeck.
 
 Fixes from the December audit, not yet in a release.
 
+Desktops on the account:
+
+- `flockdeck remote desktops` lists the computers on the relay account, and
+  `flockdeck remote remove [desktop]` takes one off it after asking. Only that
+  desktop goes; the desktops and devices it added stay. With no name it
+  removes this computer, which deletes its relay credential and turns remote
+  access off. Paired devices are kept. It cannot be run inside Claude Code.
+- The host answers `remote.desktops`, `remote.removeDesktop` and
+  `remote.joinCode` for Owners.
+- Settings > Remote and account lists the desktops on the account, each with a
+  Remove button that asks first. Create code makes a join code here and shows
+  the command to run on the other computer. On a 1.0.3 host both say to update
+  Flockdeck instead.
+- Settings no longer sends you to the relay's own pages, which only browsers
+  paired with the relay could use. Manage account, Sign in, Send invite, Pair
+  by email and Single sign-on are gone, Linked counts only the desktops, and a
+  relay with no billing says so. The host drops `remote.emailPairing`.
+- Settings reads the account again when its window gets the focus back.
+
 Window, host and remote access:
 
 - The desktop window starts the host again when it stops answering, after a

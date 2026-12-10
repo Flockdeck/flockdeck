@@ -36,6 +36,9 @@ const remoteUsage = `usage: flockdeck remote <command>
   revoke <device>               remove a device and those it added
   list                          the paired devices
   notices [--seen]              recent device changes; --seen marks them read
+  desktops                      the computers on the relay account
+  remove [desktop]              take a desktop off the account, or this
+                                computer if none is named; what it added stays
 `
 
 // claudeMarkers are set in the environment Claude Code gives what it runs.
@@ -74,7 +77,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		origin = set.String("client-origin", "", "where the browser client is hosted, for your own hosting")
 	case "notices":
 		seen = set.Bool("seen", false, "acknowledge them")
-	case "disable", "status", "pair", "verify", "role", "revoke", "list":
+	case "disable", "status", "pair", "verify", "role", "revoke", "list", "desktops", "remove":
 	default:
 		fmt.Fprintf(stderr, "flockdeck: unknown remote command %q\n%s", op, remoteUsage)
 		return 2
@@ -83,7 +86,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return 2
 	}
 	rest = set.Args()
-	most := map[string]int{"verify": 1, "role": 2, "revoke": 1}[op]
+	most := map[string]int{"verify": 1, "role": 2, "revoke": 1, "remove": 1}[op]
 	if len(rest) > most || (op == "role" && len(rest) != 2) {
 		fmt.Fprint(stderr, remoteUsage)
 		return 2
@@ -125,7 +128,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 // boundary (ide/docs/channel.md, section 6.5). grants is set for a flag that
 // makes an otherwise harmless command grant something.
 func refuseHere(op string, grants bool) error {
-	if op == "pair" || op == "verify" || op == "role" || grants {
+	if op == "pair" || op == "verify" || op == "role" || op == "remove" || grants {
 		for _, name := range claudeMarkers {
 			if os.Getenv(name) != "" {
 				return fmt.Errorf("remote %s cannot be run inside Claude Code (%s is set)", op, name)
@@ -179,6 +182,10 @@ func (c *remoteCmd) run(ctx context.Context, op string, rest []string, q trust.R
 		return err
 	case "notices":
 		return c.notices(ctx, seen)
+	case "desktops":
+		return c.desktops(ctx)
+	case "remove":
+		return c.removeDesktop(ctx, strings.Join(rest, ""))
 	}
 	return nil
 }
