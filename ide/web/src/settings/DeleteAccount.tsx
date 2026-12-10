@@ -4,8 +4,8 @@
 import { useState } from "preact/hooks";
 import type { RelayAccount } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
-import { sentence } from "../app/text.ts";
 import { Row } from "./Row.tsx";
 import { confirmDelete, deleteAccountText } from "./model.ts";
 
@@ -13,24 +13,18 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
   const app = useApp();
   const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string>();
+  const deleting = useAction();
   const close = () => {
     setAsking(false);
     setTyped("");
-    setFailed(undefined);
+    deleting.setError(undefined);
   };
-  const remove = () => {
-    setBusy(true);
-    setFailed(undefined);
-    app.transport
-      .call("remote.deleteAccount", { confirm: typed.trim() })
-      .then(
-        () => (close(), onDeleted()),
-        (e: Error) => setFailed(sentence(e.message)),
-      )
-      .finally(() => setBusy(false));
-  };
+  const remove = () =>
+    void deleting.run(async () => {
+      await app.transport.call("remote.deleteAccount", { confirm: typed.trim() });
+      close();
+      onDeleted();
+    });
   return (
     <>
       <Row label="Delete account">
@@ -55,7 +49,7 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
             <>
               <Button
                 variant="primary-danger"
-                busyLabel={busy ? "Deleting..." : undefined}
+                busyLabel={deleting.busy ? "Deleting..." : undefined}
                 disabledReason={typed.trim() === confirmDelete ? undefined : `Type ${confirmDelete} first`}
                 onClick={remove}
               >
@@ -71,7 +65,7 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
             <p key={line}>{line}</p>
           ))}
           <Input label={`Type ${confirmDelete} to confirm`} value={typed} onInput={setTyped} />
-          {failed && <ErrorText as="p">{failed}</ErrorText>}
+          {deleting.error && <ErrorText as="p">{deleting.error}</ErrorText>}
         </Dialog>
       )}
     </>
