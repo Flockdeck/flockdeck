@@ -12,6 +12,7 @@ import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
 import { UsageButton } from "../src/usage/Usage.tsx";
 import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
+import { useMenu } from "../src/app/bits.tsx";
 import { useState } from "preact/hooks";
 import type { Tab } from "../src/app/layout.ts";
 import { DiffTab } from "../src/changes/Changes.tsx";
@@ -388,3 +389,21 @@ test("a dialog gives the focus back to the button that opened it, though the cli
   assert.ok(document.activeElement === opens, "the focus is back on Rename");
 });
 
+test("a menu with no item enabled still closes on Esc", { timeout: 20000 }, async (t) => {
+  function Opens() {
+    const menu = useMenu();
+    return h("div", null, [
+      h("button", { type: "button", class: "opens", onClick: (e: Event) => menu.open(e, [{ label: "End", run: () => {}, disabled: true }]) }, "Session menu"),
+      menu.node,
+    ]);
+  }
+  const view = await mount(h(Opens, {}));
+  t.after(() => view.unmount());
+  const opens = view.root.querySelector<HTMLElement>(".opens")!;
+  await press(opens);
+  const menu = () => view.root.querySelector(".menu");
+  assert.ok(menu()?.contains(document.activeElement), "the menu has the focus");
+  await key("Escape");
+  assert.equal(menu(), null);
+  assert.ok(document.activeElement === opens, "the focus is back on the menu button");
+});

@@ -50,7 +50,8 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
     // Keep the menu inside the window.
     el.style.left = Math.max(0, Math.min(at.x, innerWidth - el.offsetWidth - 8)) + "px";
     el.style.top = Math.max(0, Math.min(at.y, innerHeight - el.offsetHeight - 8)) + "px";
-    el.querySelector<HTMLElement>("button:enabled")?.focus();
+    // With no item enabled the menu itself takes the focus, so Esc reaches it.
+    (el.querySelector<HTMLElement>("button:enabled") ?? el).focus();
     const outside = (e: Event) => {
       if (!el.contains(e.target as Node)) onClose();
     };
@@ -69,7 +70,7 @@ function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
     e.stopPropagation();
   };
   return (
-    <div class="menu" role="menu" ref={box} onKeyDown={onKeyDown}>
+    <div class="menu" role="menu" tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
       {at.items.map((item) => (
         <button
           key={item.label}
