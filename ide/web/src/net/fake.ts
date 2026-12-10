@@ -400,6 +400,14 @@ export class FakeHost {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
       }
+      case "lsp.completion":
+        return {
+          items: [
+            { label: "oops", text: "oops" },
+            { label: "okay", detail: "const okay", text: "this.okay", edit: { range: { start: { line: p.line, character: 0 }, end: { line: p.line, character: p.character } }, newText: "this.okay" } },
+          ],
+          incomplete: false,
+        };
       case "lsp.rename": {
         const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
         return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };

@@ -85,6 +85,7 @@ var Methods = []Method{
 	owner("lsp.references", LSPPositionParams{}, LSPLocations{}),
 	owner("lsp.codeActions", LSPRangeParams{}, LSPActions{}),
 	owner("lsp.rename", LSPRenameParams{}, LSPAction{}),
+	owner("lsp.completion", LSPPositionParams{}, LSPCompletion{}),
 	owner("lsp.symbols", LSPSymbolsParams{}, LSPSymbols{}),
 	owner("lsp.restart", LSPRestartParams{}, Empty{}),
 

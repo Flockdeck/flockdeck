@@ -361,6 +361,18 @@ export interface LSPActions {
   actions: LSPAction[];
 }
 
+export interface LSPCompletion {
+  items: LSPCompletionItem[];
+  incomplete: boolean;
+}
+
+export interface LSPCompletionItem {
+  label: string;
+  detail?: string;
+  text: string;
+  edit?: LSPTextEdit;
+}
+
 export interface LSPDiagnostic {
   range: LSPRange;
   severity: number;
@@ -1031,6 +1043,7 @@ export interface Methods {
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
+  "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
@@ -1166,6 +1179,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.references": "owner",
   "lsp.codeActions": "owner",
   "lsp.rename": "owner",
+  "lsp.completion": "owner",
   "lsp.symbols": "owner",
   "lsp.restart": "owner",
   "checks.get": "watch",

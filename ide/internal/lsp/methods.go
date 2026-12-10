@@ -48,6 +48,9 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.codeActions", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRangeParams) (proto.LSPActions, error) {
 		return m.CodeActions(ctx, q)
 	}))
+	srv.Handle("lsp.completion", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPCompletion, error) {
+		return m.Completion(ctx, q)
+	}))
 	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
 		return m.Rename(ctx, q)
 	}))
@@ -503,6 +506,76 @@ func (m *Manager) CodeActions(ctx context.Context, q proto.LSPRangeParams) (prot
 			if res.Actions = append(res.Actions, action); len(res.Actions) == maxActions {
 				break
 			}
+		}
+		return nil
+	})
+	return res, err
+}
+
+type completionItem struct {
+	Label      string `json:"label"`
+	Detail     string `json:"detail"`
+	InsertText string `json:"insertText"`
+	// 2 is a snippet, which was not asked for.
+	InsertTextFormat int `json:"insertTextFormat"`
+	TextEdit         *struct {
+		Range   *proto.LSPRange `json:"range"`
+		Insert  *proto.LSPRange `json:"insert"` // an InsertReplaceEdit
+		NewText string          `json:"newText"`
+	} `json:"textEdit"`
+}
+
+// Completion is what the server says can be written at a place: labels and
+// the text each writes, kept to the place's line.
+func (m *Manager) Completion(ctx context.Context, q proto.LSPPositionParams) (proto.LSPCompletion, error) {
+	res := proto.LSPCompletion{Items: []proto.LSPCompletionItem{}}
+	s, p, err := m.document(q.PathParams)
+	if err != nil || s == nil {
+		return res, err
+	}
+	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		var raw json.RawMessage
+		if err := c.call(ctx, "textDocument/completion", s.at(p, "position", q.LSPPosition), &raw); err != nil {
+			return err
+		}
+		var list struct {
+			Incomplete bool             `json:"isIncomplete"`
+			Items      []completionItem `json:"items"`
+		}
+		if json.Unmarshal(raw, &list.Items) != nil {
+			_ = json.Unmarshal(raw, &list)
+		}
+		res.Incomplete = list.Incomplete
+		size := 0
+		for _, it := range list.Items {
+			if it.Label == "" || it.InsertTextFormat == 2 {
+				continue
+			}
+			item := proto.LSPCompletionItem{Label: cut(it.Label, 200), Detail: cut(it.Detail, 200), Text: it.Label}
+			if it.InsertText != "" {
+				item.Text = it.InsertText
+			}
+			if e := it.TextEdit; e != nil {
+				r := e.Range
+				if r == nil {
+					r = e.Insert
+				}
+				// An edit off the place's line, or after it, is not one to make
+				// as the user types.
+				if r == nil || r.Start.Line != q.Line || r.End.Line != q.Line || r.Start.Character > q.Character {
+					continue
+				}
+				item.Edit = &proto.LSPTextEdit{Range: *r, NewText: e.NewText}
+				item.Text = e.NewText
+			}
+			if strings.ContainsAny(item.Text, "\r\n") || len(item.Text) > 1000 {
+				continue
+			}
+			if size += len(item.Label) + len(item.Detail) + 2*len(item.Text) + 120; size > maxResult || len(res.Items) == proto.MaxCompletions {
+				res.Incomplete = true
+				break
+			}
+			res.Items = append(res.Items, item)
 		}
 		return nil
 	})

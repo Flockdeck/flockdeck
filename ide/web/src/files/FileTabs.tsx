@@ -124,6 +124,14 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       });
     },
     symbols: () => app.store.set({ command: { chip: "Symbols" } }),
+    async complete(at) {
+      // Like hover: a server that cannot answer offers nothing, and says nothing.
+      try {
+        return await app.lsp.completion(ref, at);
+      } catch {
+        return undefined;
+      }
+    },
     async actions(from, to) {
       let list: Awaited<ReturnType<Intelligence["actions"]>> = [];
       await app.attempt(async () => void (list = await app.lsp.actions(ref, from, to)));

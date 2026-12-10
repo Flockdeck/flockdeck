@@ -2,7 +2,8 @@
 import { StateEffect, StateField, type EditorState, type Extension, type Range, type Text } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
-import type { LSPAction, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
+import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPPosition } from "../../../../proto/ts/proto.ts";
 import { arrowFocus } from "../../app/arrows.ts";
 import { comboLabel } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
@@ -16,6 +17,8 @@ export interface Intelligence {
   /** Asks for a new name for what is at a place, and renames it. */
   rename(at: LSPPosition, word: string): void;
   symbols(): void;
+  /** What can be written at a place, or undefined for nothing. */
+  complete(at: LSPPosition): Promise<LSPCompletion | undefined>;
   actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
   apply(action: LSPAction): void;
 }
@@ -268,6 +271,43 @@ export function symbolAt(state: EditorState, pos: number): string {
   return names.join(" › ");
 }
 
+/* Completion */
+
+/**
+ * Asks the server what can be written at the cursor, after a word or a dot is
+ * typed, or on Ctrl+Space. The list is filtered as the word grows, and asked
+ * for again only when the server said it was incomplete.
+ */
+export function completionSource(on: () => Intelligence | undefined) {
+  return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
+    const o = on();
+    if (!o) return null;
+    const word = ctx.matchBefore(/[\w$]+/);
+    const dot = ctx.state.sliceDoc(ctx.pos - 1, ctx.pos) === ".";
+    if (!word && !dot && !ctx.explicit) return null;
+    const doc = ctx.state.doc;
+    const found = await o.complete(posAt(doc, ctx.pos));
+    if (!found || found.items.length === 0 || ctx.aborted) return null;
+    const from = word?.from ?? ctx.pos;
+    const options = found.items.map((it): Completion => {
+      const option: Completion = { label: it.label, ...(it.detail ? { detail: it.detail } : {}) };
+      const e = it.edit;
+      if (!e) return { ...option, apply: it.text };
+      // The server's own start, which may be before the word (a "fmt." it
+      // writes too); the end is wherever the typing has got to.
+      const start = offsetIn(doc, e.range.start);
+      return {
+        ...option,
+        apply: (view, _c, _from, to) => {
+          const at = Math.min(start, to);
+          view.dispatch({ changes: { from: at, to, insert: e.newText }, selection: { anchor: at + e.newText.length }, userEvent: "input.complete" });
+        },
+      };
+    });
+    return { from, options, ...(found.incomplete ? {} : { validFor: /^[\w$]*$/ }) };
+  };
+}
+
 /** The editor's side. The window is looked up late, as a kept state outlives it. */
 export function intelligence(on: () => Intelligence | undefined): Extension {
   const ask = (view: EditorView, f: (on: Intelligence, at: LSPPosition, pos: number) => void) => {
@@ -280,6 +320,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
   return [
     diagnostics,
     fixes,
+    autocompletion({ override: [completionSource(on)], icons: false }),
     hoverTooltip(async (view, pos) => {
       const o = on();
       const word = wordAt(view.state, pos);

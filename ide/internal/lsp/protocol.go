@@ -73,6 +73,9 @@ func initParams(s *server, program string) any {
 				"definition":         map[string]any{},
 				"references":         map[string]any{},
 				"rename":             map[string]any{},
+				// Plain text only: no snippets, and edits beside the one at
+				// the place (auto-imports) are not asked for.
+				"completion": map[string]any{"completionItem": map[string]any{"snippetSupport": false}},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}},
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},

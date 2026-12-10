@@ -204,6 +204,10 @@ export class Lsp {
     return (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
   }
 
+  async completion(ref: FileRef, p: LSPPosition) {
+    return this.#transport.call("lsp.completion", await this.#at(ref, p));
+  }
+
   /** The edits that rename what is at a place, for apply. */
   async rename(ref: FileRef, p: LSPPosition, newName: string): Promise<LSPAction> {
     return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });

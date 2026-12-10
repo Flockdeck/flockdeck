@@ -469,3 +469,26 @@ func TestRenameIsEditsForTheClient(t *testing.T) {
 		t.Errorf("a file no server reads: %v", err)
 	}
 }
+
+func TestCompletionIsLabelsAndTheTextEachWrites(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "Pr")
+	q := at("main.go")
+	q.Character = 2
+	got, err := r.m.Completion(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, it := range got.Items {
+		l := it.Label + "=" + it.Text
+		if it.Edit != nil {
+			l += fmt.Sprintf("@%d-%d", it.Edit.Range.Start.Character, it.Edit.Range.End.Character)
+		}
+		lines = append(lines, l)
+	}
+	want := "Println=Println Printf=Printf Print=fmt.Print@0-2 Sprint=Sprint@0-2"
+	if strings.Join(lines, " ") != want || got.Items[0].Detail != "func(a ...any)" {
+		t.Fatalf("items %v, want %s", lines, want)
+	}
+}
