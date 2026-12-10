@@ -297,6 +297,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	mux.Handle(spawn.Path, team.Handler(sessions.Token()))
 	mux.HandleFunc(claude.StatusLinePath, sessions.StatusLine)
 	mux.Handle(proto.WSPath, host)
+	// Proves to a window or the launcher that this is the host host.json names.
+	mux.Handle(state.ProofPath, state.ProofHandler(host.Token()))
 	mux.Handle("/", webui.Handler())
 	defer serveRemote(ctx, dir, devices, host, mux, terms, pushes, logger)()
 	srv := &http.Server{

@@ -5,6 +5,8 @@ package desk
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -12,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/state"
@@ -19,31 +22,81 @@ import (
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
 
+// Found is what Probe found at the address host.json names.
+type Found int
+
+const (
+	// NoHost: nothing answers there, or there is no host.json.
+	NoHost Found = iota
+	// ThisHost: the host there proved it holds host.json's token.
+	ThisHost
+	// Unproven: something answers there but did not prove it is this
+	// Flockdeck host: another program on a port a dead host left behind, or a
+	// host from before the proof. It is not opened, as that would hand it the
+	// token.
+	Unproven
+)
+
+// ErrUnproven is what Open says of an address it will not open.
+var ErrUnproven = errors.New("the program at the Flockdeck host's address did not prove it is this computer's Flockdeck host. " +
+	"If an older Flockdeck is running, quit it (or end flockdeck in the task manager) and start Flockdeck again")
+
 // URL is the page of the host that host.json in dir names, if that host
-// answers.
+// answers and proves it holds the token.
 func URL(dir string) (string, bool) {
+	url, found := Probe(dir)
+	return url, found == ThisHost
+}
+
+// Probe looks for the host that host.json in dir names. The url is set only
+// for ThisHost.
+func Probe(dir string) (string, Found) {
 	info, err := state.ReadHost(dir)
 	if err != nil || info.Token == "" {
-		return "", false
+		return "", NoHost
 	}
 	host, _, err := net.SplitHostPort(info.Addr)
 	// The token goes to nothing but this computer.
 	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
-		return "", false
+		return "", NoHost
 	}
-	c := &http.Client{Timeout: 2 * time.Second}
-	resp, err := c.Get("http://" + info.Addr + "/")
+	var nonce [32]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", NoHost
+	}
+	challenge := hex.EncodeToString(nonce[:])
+	req, err := http.NewRequest(http.MethodGet, "http://"+info.Addr+state.ProofPath, nil)
 	if err != nil {
-		return "", false
+		return "", NoHost
+	}
+	req.Header.Set(state.ProofChallengeHeader, challenge)
+	c := &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", NoHost
 	}
 	resp.Body.Close()
-	return PageURL(info.Addr, info.Token), true
+	if !state.ValidProof(info.Token, challenge, resp.Header.Get(state.ProofHeader)) {
+		return "", Unproven
+	}
+	return PageURL(info.Addr, info.Token), ThisHost
 }
 
 // PageURL is the address to open. The token goes in the fragment, which the
 // browser never sends in a request.
 func PageURL(addr, token string) string {
 	return fmt.Sprintf("http://%s/#%s=%s", addr, proto.TokenFragment, token)
+}
+
+// AppURL is a page URL as the desktop window opens it: marked, so that the
+// page can say what to do in a window rather than in a browser. The mark is
+// a query, before the fragment that holds the token.
+func AppURL(page string) string {
+	before, frag, hasFrag := strings.Cut(page, "#")
+	if hasFrag {
+		frag = "#" + frag
+	}
+	return before + "?window=app" + frag
 }
 
 // HostProgram is the host beside this program.
@@ -57,19 +110,32 @@ func HostProgram(self string) string {
 
 // Open returns the running host's page, starting a host first when there is
 // none. start runs the host so that it stays when this process ends.
+//
+// An address that answers without proving it is this host is never opened. A
+// host is started anyway: where the program there is not a Flockdeck host (a
+// port a dead host left behind), the new host takes over host.json; where it
+// is an older host that cannot prove itself, the new one finds it holding the
+// lock and stops, and ErrUnproven says to restart it.
 func Open(ctx context.Context, dir string, start func() error) (string, error) {
-	if url, ok := URL(dir); ok {
+	url, found := Probe(dir)
+	if found == ThisHost {
 		return url, nil
 	}
 	if err := start(); err != nil {
+		if found == Unproven {
+			return "", ErrUnproven
+		}
 		return "", fmt.Errorf("could not start the Flockdeck host: %w", err)
 	}
 	for {
-		if url, ok := URL(dir); ok {
+		if url, found = Probe(dir); found == ThisHost {
 			return url, nil
 		}
 		select {
 		case <-ctx.Done():
+			if found == Unproven {
+				return "", ErrUnproven
+			}
 			return "", errors.New("the Flockdeck host did not start; run \"flockdeck serve\" in a terminal to see why")
 		case <-time.After(100 * time.Millisecond):
 		}

@@ -35,6 +35,9 @@ func main() {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			url, err = desk.Open(ctx, dir, func() error { return desk.Serve(desk.HostProgram(self)) })
 			cancel()
+			if err == nil {
+				url = desk.AppURL(url)
+			}
 		}
 	}
 	if err != nil {
@@ -70,9 +73,9 @@ func main() {
 						cancel()
 					}
 				}
-				if ok && next != url {
-					url = next
-					window.SetURL(next)
+				if ok && desk.AppURL(next) != url {
+					url = desk.AppURL(next)
+					window.SetURL(url)
 				}
 			}
 		}()

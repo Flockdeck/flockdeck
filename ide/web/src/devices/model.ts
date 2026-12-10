@@ -32,9 +32,20 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
  * set when this window quit the host, which stopped every session with it.
  */
-export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false): string {
+/**
+ * Whether this page is in the desktop window, which marks the address it
+ * opens (desk.AppURL in the host).
+ */
+export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
+  return new URLSearchParams(search).get("window") === "app";
+}
+
+export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false, inWindow = false): string {
   const why = quit
-    ? `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
+    ? inWindow
+      ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
+        "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
+      : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
     : refused
       ? `${machine} refused this device. It may have been revoked.`
       : "Your sessions are still running there.";
