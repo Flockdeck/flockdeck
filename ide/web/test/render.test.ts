@@ -17,6 +17,7 @@ import { sendEscape } from "../src/sessions/actions.ts";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
 import { UpdateRow } from "../src/phone/more/UpdateRow.tsx";
+import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -91,5 +92,21 @@ test("a watch-only device is told so where starting a session or resolving a con
   assert.match(draw(h(NewSession, { checkout: undefined })), /This device can only watch\./);
   assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /This device can only watch\./);
   assert.equal(draw(h(UpdateRow, {})), "");
+  app.dispose();
+});
+
+test("on the phone, a session with no process offers Resume and nothing to type into", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  // As a host restart leaves it: state unknown, no terminal.
+  const s = host.addSession(project.id, "Kept", { state: "unknown", termId: undefined });
+  // The text size is kept in the page's storage.
+  (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const html = render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: { ...s, termId: undefined } })));
+  assert.match(html, /This session is not running/);
+  assert.match(html, />Resume</);
+  assert.doesNotMatch(html, /Type to Claude|Attach photo/);
   app.dispose();
 });
