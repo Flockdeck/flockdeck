@@ -320,6 +320,8 @@ export class FakeHost {
         if (!/^(\/|~|[A-Za-z]:)/.test(p.path) || p.path.includes("missing")) throw new HostError("not_found", `No folder at ${p.path}`);
         return this.addProject(p.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop()!, p.path);
       }
+      case "projects.closed":
+        return { projects: this.#closed };
       case "projects.rename": {
         const x = this.projects.find((y) => y.id === p.id)!;
         x.name = p.name;

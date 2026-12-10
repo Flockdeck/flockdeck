@@ -118,3 +118,31 @@ test("Earlier does not show the last project's conversations while the new one's
   await settled(() => release());
   assert.match(view.root.textContent!, /Pruning the quince/);
 });
+
+test("sessions of a closed project are listed under Other folders, named by the host, and its folder opens again", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const keep = host.addProject("orchard", "/work/orchard");
+  const gone = host.addProject("quince", "/work/quince");
+  host.addSession(keep.id, "Moves");
+  host.addSession(gone.id, "Left running", { checkout: "/work/quince-fix" });
+  // Closed on another device, before this window ever listed it.
+  const other = createClient(host.connect);
+  await settled();
+  await other.call("projects.close", { id: gone.id });
+  other.close();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects && !!app.state.sessions);
+  const view = await mount(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("Reopen folder"));
+  const text = view.root.textContent!;
+  assert.match(text, /Other folders/);
+  assert.match(text, /Left running/);
+  // The project's own name, not the session's worktree.
+  assert.equal(view.root.querySelector(".session-other-head .list-line")?.textContent, "quince");
+  await settled(() => button(view.root, "Reopen folder").click());
+  await until(() => !!app.state.projects?.some((p) => p.id === gone.id));
+  await settled();
+  assert.doesNotMatch(view.root.textContent!, /Other folders/);
+});
