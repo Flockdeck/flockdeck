@@ -225,7 +225,9 @@ Files and editor:
 - Python files get errors, hover, completion, definitions, usages and rename
   from basedpyright. Install it with `pip install basedpyright`. It checks in
   standard mode unless the project's `pyrightconfig.json` or `pyproject.toml`
-  sets another.
+  sets another. It uses the Python on your PATH, never one inside the project.
+  To use the packages of a project's virtual environment, name it with
+  `venvPath` and `venv` in `pyrightconfig.json` or `[tool.basedpyright]`.
 
 Git, worktrees and checks:
 
