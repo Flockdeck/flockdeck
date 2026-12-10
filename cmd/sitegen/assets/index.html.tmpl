@@ -38,8 +38,7 @@
     <a class="button" href="#install">Install Flockdeck</a>
     <a class="button ghost" href="{{ .Repo }}">Source on GitHub</a>
   </p>
-  <p class="cta-note">Free and source-available · Windows, macOS and Linux ·
-     <a href="#upgrading">Coming from version 0.9?</a></p>
+  <p class="cta-note">Free and source-available · Windows, macOS and Linux</p>
   </div>
   <!-- What the headline says, drawn. The files and branches are the ones the
        window below shows editing; the left side is the problem and the right
@@ -190,8 +189,9 @@
     <div class="card">
       <span class="g">usage · limits</span>
       <h3>See what each session uses</h3>
-      <p>Context, CPU and memory for every session. Turn on one switch to see a
-         Pro or Max sign-in's limits, or the cost on an API key.</p>
+      <p>CPU and memory for every session. Turn on one switch to also see each
+         session's context, and a Pro or Max sign-in's limits or the cost on an
+         API key.</p>
     </div>
     <div class="card">
       <span class="g">detach · resume</span>
@@ -412,13 +412,8 @@ make app        <span class="c"># the desktop window</span></code></pre>
      GitHub. -->
 <section class="band" id="ide">
   <h2>Download the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
-  <p>From version 1.0, Flockdeck is an IDE for Claude Code, in place of the
-     earlier desktop app. This release is <code>{{ .Version }}</code>{{if .Prerelease}},
-     a pre-release{{end}}. It needs git and Claude Code
-     2.1.269 or later, and it does not have most of the desktop app's commands.
-     If you use that app, read
-     <a href="https://docs.flockdeck.ai/ide/updating.html">Updating from the desktop app</a>
-     first.</p>
+  <p>This release is <code>{{ .Version }}</code>{{if .Prerelease}},
+     a pre-release{{end}}. It needs git and Claude Code 2.1.269 or later.</p>
   <p>Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
      before you start, and
      <a href="https://docs.flockdeck.ai/ide/headless.html">Running on a machine with no screen</a>
@@ -450,52 +445,11 @@ make app        <span class="c"># the desktop window</span></code></pre>
     <pre><code>{{range .Systems}}{{range .Files}}{{ .Sum }}  {{ .Name }}
 {{end}}{{end}}</code></pre>
   </details>
-  <p class="aside">Every release, version 0.9's included, is on
+  <p class="aside">Every release is on
      <a href="{{ $.Repo }}/releases">GitHub</a>.</p>
 </section>
 {{end}}
 
-<!-- The cut-over from the old desktop app, as docs/releases/v1.0.0.md and
-     ide/docs state it. A copy of v0.9 is offered 1.0 as an ordinary update, so
-     somebody who relies on what is gone has to be told how to refuse it. -->
-<section class="band" id="upgrading">
-  <h2>Coming from version 0.9.</h2>
-  <p>Version 1.0 is a new program in place of the desktop app, which ran Claude
-     Code, Codex, Gemini CLI and other agents in panes side by side. Your v0.9
-     copy offers 1.0 like any other update, so read this before you accept
-     it. A copy installed from the old <code>.deb</code> or <code>.rpm</code>
-     cannot update itself: remove the <code>flockdeck</code> package and install
-     <code>flockdeck-ide</code>.</p>
-  <h3>What moves across</h3>
-  <ul>
-    <li>Your Flockdeck Remote account, with its plan and subscription.</li>
-    <li>Up to 10 of your most recently used projects.</li>
-    <li>Earlier Claude Code conversations can be resumed.</li>
-  </ul>
-  <h3>What does not</h3>
-  <ul>
-    <li>Paired phones and browsers. Pair each one again.</li>
-    <li>Panes, tabs, groups, preferences, API keys and messages between
-        agents.</li>
-    <li>Agents other than Claude Code.</li>
-    <li>The <code>msg</code>, <code>inbox</code>, <code>task</code>,
-        <code>baton</code>, <code>spawn</code> and <code>team</code> commands
-        and the others listed in
-        <a href="{{ .Repo }}/releases/tag/v1.0.0">the 1.0 release notes</a>.
-        There is no task board. The boards in your projects stay in their
-        files.</li>
-  </ul>
-  <h3>Staying on version 0.9.4</h3>
-  <p>The desktop app is no longer developed, but
-     <a href="{{ .Repo }}/releases/tag/v0.9.4">v0.9.4</a> stays available. Set
-     <code>FLOCKDECK_UPDATE=off</code> before it updates (on Windows,
-     <code>setx FLOCKDECK_UPDATE off</code>), then start it again from a new
-     terminal. If it has updated already, quit Flockdeck, set the variable and
-     install v0.9.4 again. Version 1.0 changes and deletes nothing in the old
-     app's folder.
-     <a href="https://docs.flockdeck.ai/ide/updating.html">Updating from the desktop app</a>
-     has the steps for each system.</p>
-</section>
 
 <section class="band" id="faq">
   <h2>Questions</h2>
@@ -524,8 +478,7 @@ make app        <span class="c"># the desktop window</span></code></pre>
       <summary>Which agents does it work with?</summary>
       <p>Claude Code only, version 2.1.269 or later, with git. Answering a
          permission request from a phone needs 2.1.336 or later. Flockdeck
-         doesn't install Claude Code. Version 0.9 also ran other agents; see
-         <a href="#upgrading">Coming from version 0.9</a>.</p>
+         doesn't install Claude Code.</p>
     </details>
     <details>
       <summary>Does my code leave my machine?</summary>

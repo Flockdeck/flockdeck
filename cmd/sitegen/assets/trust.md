@@ -20,14 +20,8 @@ There is no "privacy mode" to turn on, because there is nothing to turn off:
   the relay learn when a device was notified, and nothing about why.
 - **This website** sets no cookies, runs no analytics and loads nothing from
   anyone else.
-- **One optional feature sends content to a third party, TypeSafe AI**, and it
-  is only in the desktop app v0.9, if you turn it on there: status detection
-  sends the last lines of a quiet pane's terminal output. Version 1.0 does not
-  have it. It is described in full in the [privacy
-  policy](privacy.html#the-desktop-app).
 - **Downloads keep short-lived access logs.** The programs, the installer
-  scripts and the update check are served from dl.flockdeck.ai (as is the lens
-  helper app that v0.9 can install), which keeps standard access logs (IP
+  scripts and the update check are served from dl.flockdeck.ai, which keeps standard access logs (IP
   address, path, time, response code and user agent) for 30 days, stored
   privately and used only for security, abuse and fixing problems: not for
   analytics, marketing or profiling, and not shared except as the law
@@ -72,9 +66,7 @@ origin and the relay, and it loads nothing from anyone else. Every release
 publishes the client's build hashes on
 [GitHub](https://github.com/Flockdeck/flockdeck/releases).
 
-Devices paired with the desktop app v0.9 work differently, and the [privacy
-policy](privacy.html#what-passes-through) describes them. If your
-organisation's rules don't allow a third party's server in the path at all,
+If your organisation's rules don't allow a third party's server in the path at all,
 Flockdeck Enterprise, coming soon, will let you run the relay on your own
 infrastructure: see [Enterprise](./#enterprise).
 

@@ -435,71 +435,31 @@ func TestEveryPageStartsWithASkipLink(t *testing.T) {
 	}
 }
 
-// One optional feature, status detection, sends terminal output to TypeSafe.
-// Routing used to send task text too; it no longer does (Fan out and the
-// "Ask Jev to rate unmatched work" setting are gone). The policy has to say
-// what is sent and what the opt-in needs, and must not go back to claiming
-// task text is sent, so a test fails if the disclosure is edited away, the
-// old "entirely on your computer" comes back, or the retired claim returns.
-func TestThePrivacyPolicyDisclosesTypeSafe(t *testing.T) {
+// The site describes the current release only. The old desktop app and its
+// features (other agents, panes, TypeSafe status detection, the lens helper)
+// are gone from every page, and the policy must not go back to saying the app
+// runs entirely on your computer when it reaches the relay and git remotes.
+func TestNoPageDescribesTheOldDesktopApp(t *testing.T) {
 	_, pages := generate(t)
-	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
-	for _, want := range []string{
-		"TypeSafe AI", "api.typesafe.ai", "TYPESAFE_API_KEY", "off by default",
-		"the last 30 lines", "2,000 bytes", "not from a window reached through the relay",
-		"does not catch every secret", "can include file names and code", "TypeSafe&rsquo;s own terms and privacy policy",
-		"or turn on the optional TypeSafe feature",
-		"Nothing else in Flockdeck sends text to TypeSafe",
-	} {
-		if !strings.Contains(policy, want) && !strings.Contains(policy, strings.ReplaceAll(want, "&rsquo;", "'")) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	if strings.Contains(policy, "entirely on your computer") {
-		t.Error("privacy.html still says the app runs entirely on your computer")
-	}
-	// The message log holds no text except the line typed in text mode.
-	for _, want := range []string{
-		"holds no message text, except the line typed in text mode",
-		"the line is the message itself, cut to 300 characters",
-		"so it holds message text",
-		"A structured agent (the default for new Claude Code and opencode panes) is sent each message as a prompt over its protocol, with no prompt rule and no text mode involved. The log records that message by number with the panes, its delivery states and how the turn ended, and holds none of its text.",
-	} {
-		if !strings.Contains(policy, want) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	if strings.Contains(policy, "The log holds no message text. It also") {
-		t.Error("privacy.html says the log holds no message text without the text-mode exception")
-	}
-	trust := strings.Join(strings.Fields(pages["trust.html"]), " ")
-	for _, want := range []string{"One optional feature sends content to a third party, TypeSafe AI"} {
-		if !strings.Contains(trust, want) {
-			t.Errorf("trust.html does not say %q", want)
-		}
-	}
-	for _, want := range []string{
-		"Version 0.7.0 and earlier also kept a record",
-		"Settings can clear one an older version left",
-		"as a bearer token", "sees your IP address", "two fixed questions",
-	} {
-		if !strings.Contains(policy, want) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	for name, page := range map[string]string{"privacy.html": policy, "trust.html": trust} {
-		page = strings.ToLower(page)
-		for _, gone := range []string{"two optional", "rate how demanding", "terminal text and task text", "names the project folder"} {
-			if strings.Contains(page, gone) {
-				t.Errorf("%s still says %q, which describes a feature that has been removed", name, gone)
+	for name, page := range pages {
+		text := strings.Join(strings.Fields(page), " ")
+		for _, gone := range []string{"0.9", "TypeSafe", "desktop app", "#upgrading", "lens helper", "Codex", "Gemini", "entirely on your computer"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("%s still has %q", name, gone)
 			}
 		}
 	}
-	if strings.Contains(trust, "Ask Jev") {
-		t.Error("trust.html still mentions the removed routing setting")
-	}
-	if !strings.Contains(pages["trust.html"], "TypeSafe AI") {
-		t.Error("trust.html does not mention the optional TypeSafe feature")
+	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
+	for _, want := range []string{
+		"It runs Claude Code, which you install and sign in to yourself",
+		"<strong>end-to-end encrypted</strong> between them",
+		"40-digit safety code",
+		"push with no content",
+		"app.flockdeck.ai",
+	} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("privacy.html does not say %q", want)
+		}
 	}
 }
 
@@ -603,11 +563,11 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 		}
 		return page[from:to]
 	}
-	if s := section("flockdeck", "desktop"); !strings.Contains(s, "desktop app") || !strings.Contains(s, "PolyForm Noncommercial licence") {
-		t.Error("the licences page does not say the PolyForm Noncommercial licence is the desktop app's")
+	if s := section("flockdeck", "desktop"); !strings.Contains(s, "PolyForm Noncommercial licence") {
+		t.Error("the licences page does not say Flockdeck is under the PolyForm Noncommercial licence")
 	}
 	if !strings.Contains(section("desktop", "phone"), `href="#flockdeck"`) {
-		t.Error("the desktop app's notices do not lead to its licence")
+		t.Error("Flockdeck's notices do not lead to its licence")
 	}
 	for _, s := range []struct{ id, next string }{{"phone", "phone-fonts"}, {"relay", "website"}} {
 		body := section(s.id, s.next)
@@ -615,7 +575,7 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 			t.Errorf("the licences page's %s section does not say it is proprietary, and whose it is", s.id)
 		}
 		if strings.Contains(body, `href="#flockdeck"`) {
-			t.Errorf("the licences page's %s section sends its own licence to the desktop app's", s.id)
+			t.Errorf("the licences page's %s section sends its own licence to Flockdeck's", s.id)
 		}
 	}
 	if !strings.Contains(section("relay", "website"), `href="#relay"`) {
@@ -1319,21 +1279,17 @@ func TestThePrivacyPolicyStatesTheRelaysRetention(t *testing.T) {
 	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
 	for _, want := range []string{
 		"An account</strong> is kept while it is paid for, or while anything on it has been used in the last 90 days",
-		"a desktop connecting, a paired device being used, a registration, a desktop joining, or a desktop being removed",
-		"Otherwise the account is deleted, with its desktops and devices and the confirmed email address, and we do not warn you by email first",
-		"A desktop that enrolled and never connected is removed after seven days, and only that desktop",
+		"a computer connecting, a registration, a computer joining, or a computer being removed",
+		"Otherwise the account is deleted, with its computers and the confirmed email address, and we do not warn you by email first",
+		"A computer that enrolled and never connected is removed after seven days, and only that computer",
 		"One that has connected is not removed for being quiet",
-		"Removing a desktop, the last one included, removes only that desktop. It never deletes the account",
+		"Removing a computer, the last one included, removes only that computer. It never deletes the account",
 		"an account that never subscribed is deleted once nothing on it has been used for 90 days",
-		"flockdeck remote delete-account",
-		"It refuses while a subscription is running",
-		"cancel the subscription in the Paddle customer portal first",
-		"keep the account",
+		"It does not cancel a subscription, so cancel that first in Paddle's customer portal",
+		"keeps the computer enrolled and the account as it is",
 		"The relay never stores the match code in readable form, only a one-way hash",
-		"If you confirm an address that already has an account, the new desktop is added to that account",
-		"A desktop joined your Flockdeck account",
-		"A push notice to your paired devices",
-		"once for each notice that a desktop joined or an account was made",
+		"If you confirm an address that already has an account, the new computer is added to that account",
+		"once for each notice that a computer joined or an account was made",
 	} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("privacy.html does not say %q", want)

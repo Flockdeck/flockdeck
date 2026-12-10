@@ -77,9 +77,7 @@ import (
 //
 // assets/licences holds what the licences page is made of: this repository's
 // LICENSE and THIRD-PARTY-NOTICES.md, which a test keeps the same as the
-// originals at the top of the repository; flockdeck-v0.9.md, the old desktop
-// app's THIRD-PARTY-NOTICES.md as tag v0.9.4 has it, kept while the site
-// links that release; and the notices of flockdeck-remote
+// originals at the top of the repository, and the notices of flockdeck-remote
 // and flockdeck-relay, copied from those repositories. When either of theirs
 // changes, copy it over the one here.
 //
@@ -88,7 +86,7 @@ var assets embed.FS
 
 // icon is the application's own mark, which becomes the site's favicon.
 //
-// It is copied from ui/src rather than drawn again here: the
+// It is a copy of ide/web/public/icon.svg rather than drawn again here: the
 // five agents flying in formation is the same picture in the tab
 // strip, in the taskbar and on the page, and a second copy would be a second
 // thing to keep in step.
@@ -98,8 +96,8 @@ var icon []byte
 
 // iconICO is the same icon for whatever asks for /favicon.ico on its own, as
 // browsers, feed readers and bookmark tools do whether or not a page names it,
-// and for a browser that shows no SVG in its tabs. It too is the application's
-// own, ui/src/icon.ico, copied — a multi-resolution ICO (16
+// and for a browser that shows no SVG in its tabs. It is the same mark as
+// the IDE's ide/build/windows/icon.ico, as a multi-resolution ICO (16
 // through 256px) so Windows never has to stretch one small bitmap to a size
 // it does not have.
 //
@@ -107,7 +105,7 @@ var icon []byte
 var iconICO []byte
 
 // touchIcon is the icon a phone puts on its home screen: the application's
-// own ui/src/icon-180.png, copied, like the other two — 180px
+// own ide/web/public/icon-180.png, copied — 180px
 // is what iOS actually asks an apple-touch-icon for.
 //
 //go:embed assets/apple-touch-icon.png
@@ -290,11 +288,11 @@ var pages = []struct {
 		Social:      "Run several Claude Code sessions in one repo, a git worktree for each, and use them from your phone."},
 	{Path: "trust.html", Template: "doc.html.tmpl", Source: "trust.md",
 		Title:       "Trust & privacy | Flockdeck",
-		Description: "What Flockdeck collects (almost nothing, structurally, not as a paid mode), what the relay can and cannot see, and how that compares to the rest of the market.",
+		Description: "What Flockdeck collects, what the relay sees, how the browser client is delivered, and how that compares with other coding tools.",
 		Social:      "Nothing to opt out of: what Flockdeck collects, what it doesn't, and how that compares."},
 	{Path: "privacy.html", Template: "doc.html.tmpl", Source: "privacy.md",
 		Title:       "Privacy policy | Flockdeck",
-		Description: "What personal data the Flockdeck desktop app, the Flockdeck relay and this website involve, who else is involved, and your rights over it."},
+		Description: "What personal data Flockdeck, the Flockdeck relay and this website involve, who else is involved, and your rights over it."},
 	{Path: "terms.html", Template: "doc.html.tmpl", Source: "terms.md",
 		Title:       "Terms of service | Flockdeck",
 		Description: "The terms for using the shared Flockdeck relay at remote.flockdeck.ai, and this website."},
@@ -303,7 +301,7 @@ var pages = []struct {
 		Description: "When the Flockdeck relay subscription can be refunded, how to cancel it, and how to ask."},
 	{Path: "licences.html", Template: "licences.html.tmpl",
 		Title:       "Licences | Flockdeck",
-		Description: "Flockdeck's licence, and every third-party component in Flockdeck, the phone client and the relay, each with its licence in full."},
+		Description: "Flockdeck's licence, and every third-party component in Flockdeck, the relay and the relay's web pages, each with its licence in full."},
 }
 
 // page is what a page's template is given: where the site came from, and
@@ -750,12 +748,9 @@ type licences struct {
 	// Own is Flockdeck's LICENSE.
 	Own string
 	// Desktop, Phone and Relay are the THIRD-PARTY-NOTICES.md of the IDE
-	// (this repository's program now), the phone client and the relay,
-	// rendered. Classic is the old desktop app's, as v0.9.4 shipped it: the
-	// site still links that release, so its components stay on the page
-	// beside the IDE's.
-	Desktop, Classic, Phone, Relay template.HTML
-	// Fonts are the two typefaces' licences, which the phone client's
+	// (this repository's program), the relay's web pages and the relay, rendered.
+	Desktop, Phone, Relay template.HTML
+	// Fonts are the two typefaces' licences, which the relay's web pages'
 	// notices name as the files beside the fonts rather than reproducing.
 	Fonts []fontLicence
 }
@@ -766,8 +761,7 @@ type fontLicence struct{ Name, File, Text string }
 var licenceSections = []heading{
 	{"flockdeck", "Flockdeck's licence"},
 	{"desktop", "The Flockdeck IDE"},
-	{"classic", "The desktop app v0.9"},
-	{"phone", "The phone client"},
+	{"phone", "The relay's web pages"},
 	{"relay", "The relay"},
 	{"website", "This website"},
 	{"agents", "Agents"},
@@ -784,15 +778,14 @@ func loadLicences() (*licences, error) {
 	}
 	l := &licences{Own: string(own)}
 	// Each notices file's own licence is the section of the page that says
-	// what it is: the desktop app's is the PolyForm Noncommercial licence at
-	// the top, and the phone client's and the relay's are proprietary, as
-	// their sections say.
+	// what it is: Flockdeck's is the PolyForm Noncommercial licence at the
+	// top, and those of the relay's web pages and the relay are proprietary,
+	// as their sections say.
 	for _, n := range []struct {
 		file, licence string
 		into          *template.HTML
 	}{
 		{"licences/flockdeck.md", "#flockdeck", &l.Desktop},
-		{"licences/flockdeck-v0.9.md", "#flockdeck", &l.Classic},
 		{"licences/flockdeck-remote.md", "#phone", &l.Phone},
 		{"licences/flockdeck-relay.md", "#relay", &l.Relay},
 	} {
@@ -837,9 +830,9 @@ func noticesMD(licence string) goldmark.Markdown {
 // noticesShape fits a notices file under the page's heading for it. Its
 // links to its own repository's LICENSE go to licence instead, the section of
 // the page that says what that licence is: the file on its own sits beside
-// that LICENSE, and on the page it does not. Only the desktop app's is the
-// PolyForm Noncommercial licence at the top, so the phone client's and the
-// relay's, which are proprietary, must not be sent there.
+// that LICENSE, and on the page it does not. Only Flockdeck's is the
+// PolyForm Noncommercial licence at the top, so those of the relay's web
+// pages and the relay, which are proprietary, must not be sent there.
 type noticesShape struct{ licence string }
 
 func (s noticesShape) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
