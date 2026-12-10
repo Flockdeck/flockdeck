@@ -1,0 +1,55 @@
+// A browser DOM for tests that need effects, events and re-renders, which
+// rendering to a string does not run. Import it before the components: it
+// puts happy-dom's window on the global object. Tests that do not import it
+// run without a DOM, as before.
+import { Window } from "happy-dom";
+import { h, render, type ComponentChildren } from "preact";
+import { act } from "preact/test-utils";
+
+export const window = new Window({ url: "http://localhost/" });
+
+const names = [
+  "window", "document", "navigator", "location", "localStorage", "sessionStorage",
+  "Node", "Element", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "SVGElement", "Text", "DocumentFragment",
+  "Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "FocusEvent", "InputEvent",
+  "MutationObserver", "ResizeObserver", "customElements", "getComputedStyle", "matchMedia",
+  "requestAnimationFrame", "cancelAnimationFrame",
+];
+const w = window as unknown as Record<string, unknown>;
+for (const name of names) {
+  const value = w[name];
+  Object.defineProperty(globalThis, name, {
+    value: typeof value === "function" && /^[a-z]/.test(name) ? value.bind(window) : value,
+    configurable: true,
+    writable: true,
+  });
+}
+
+/** Draws children into a new element of the page, effects run. */
+export async function mount(children: ComponentChildren): Promise<{ root: HTMLElement; unmount(): Promise<void> }> {
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  await act(() => render(h("div", null, children), root));
+  return {
+    root,
+    async unmount() {
+      await act(() => render(null, root));
+      root.remove();
+    },
+  };
+}
+
+/** Runs f and then whatever renders and effects it caused. */
+export async function settled(f: () => unknown = () => {}): Promise<void> {
+  await act(async () => {
+    await f();
+    await new Promise((r) => setTimeout(r, 30));
+  });
+}
+
+/** The button whose text is label, which must be there. */
+export function button(root: HTMLElement, label: string): HTMLButtonElement {
+  const b = [...root.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);
+  if (!b) throw new Error(`no button "${label}" in ${root.innerHTML.slice(0, 300)}`);
+  return b as HTMLButtonElement;
+}

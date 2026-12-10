@@ -87,6 +87,39 @@ func TestReopeningAProjectKeepsItsID(t *testing.T) {
 	}
 }
 
+// A closed project's sessions can keep running. The client lists them under
+// the project's name and offers to open its folder, which it reads here.
+func TestClosedProjectsAreListedUntilReopened(t *testing.T) {
+	state, root := t.TempDir(), t.TempDir()
+	p, err := OpenProjects(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Closed(); len(got) != 0 {
+		t.Fatalf("closed before any close: %+v", got)
+	}
+	first, err := p.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Close(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Kept across a restart of the host.
+	if p, err = OpenProjects(state); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Closed(); len(got) != 1 || got[0].ID != first.ID || got[0].Root != first.Root {
+		t.Fatalf("closed = %+v, want %+v", got, first)
+	}
+	if _, err := p.Open(root); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Closed(); len(got) != 0 {
+		t.Errorf("still closed after reopening: %+v", got)
+	}
+}
+
 // A junction was listed as an empty file, so clicking it failed with "that is
 // not a file". It is a link to a folder, as a symlink is.
 func TestAJunctionIsListedAsALink(t *testing.T) {
