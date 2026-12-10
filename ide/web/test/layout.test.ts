@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeTab, emptyLayout, groupsAllowed, oneGroup, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
+import { closeTab, emptyLayout, fitGroups, groupsAllowed, oneGroup, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
 import { actionFor, doubleShift, type Key } from "../src/app/shortcuts.ts";
 
 const file = (path: string): Tab => ({ kind: "file", path, checkout: "" });
@@ -74,4 +74,27 @@ test("shift twice, with nothing between", () => {
   assert.equal(twice(shift, 200), false);
   twice(key("KeyA"), 250);
   assert.equal(twice(shift, 300), false);
+});
+
+test("a window with room for fewer groups draws the extra ones as its last", () => {
+  let l = emptyLayout();
+  for (const p of ["a", "b", "c", "d"]) l = openTab(l, file(p));
+  l = splitRight(l, "file::d");
+  l = splitRight(l, "file::c");
+  // Three groups, from a wide window, drawn at medium width.
+  const room = groupsAllowed(widthClass(1200));
+  assert.equal(room, 2);
+  const fit = fitGroups(l, room);
+  assert.equal(fit.merged, 1);
+  assert.equal(fit.layout.groups.length, 2);
+  assert.deepEqual(fit.layout.groups[0]!.tabs, l.groups[0]!.tabs);
+  assert.deepEqual(fit.layout.groups[1]!.tabs.map(tabId), [...l.groups[1]!.tabs, ...l.groups[2]!.tabs].map(tabId));
+  assert.equal(fit.layout.ratios.length, 2);
+  // The focused group's tab is the one on show in the merged one.
+  const focused = { ...l, focused: 2 };
+  const shown = fitGroups(focused, 2).layout;
+  assert.equal(shown.focused, 1);
+  assert.equal(tabId(shown.groups[1]!.tabs[shown.groups[1]!.active]!), tabId(l.groups[2]!.tabs[l.groups[2]!.active]!));
+  // With room for all, nothing changes.
+  assert.equal(fitGroups(l, 3).layout, l);
 });
