@@ -940,7 +940,12 @@ export class Controller {
 
   nextWaiting(step: 1 | -1): void {
     const tab = this.activeTab();
-    const next = nextWaiting(this.state.sessions ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step);
+    // A session of a closed project cannot be opened here, and openSession
+    // only says so: counted, it was the next one every time, and the others
+    // were never reached.
+    const { projects } = this.state;
+    const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
+    const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);
     if (next) this.openSession(next.id);
   }
 }
