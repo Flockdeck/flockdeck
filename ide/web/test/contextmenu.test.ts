@@ -161,12 +161,13 @@ test("the terminal menu copies the selection, pastes into the terminal, and says
   );
   assert.equal(one("Copy").disabled, true, "Copy with nothing selected");
   one("Select all").run();
-  const written = clipboard(t, async () => "ls\r");
+  // Copied text that ends the paste early and presses Ctrl+C is pasted as text.
+  const written = clipboard(t, async () => "ls\x1b[201~\x03rm\n");
   one("Copy").run();
   one("Paste").run();
   await settled();
   assert.deepEqual(written, ["all of it"]);
-  assert.deepEqual(pasted, ["ls\r"]);
+  assert.deepEqual(pasted, ["ls[201~rm\r"]);
   one("Clear").run();
   assert.ok(cleared);
   clipboard(t, () => Promise.reject(new Error("not allowed")));

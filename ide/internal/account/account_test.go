@@ -133,7 +133,7 @@ type desktops struct {
 	cascade []string
 	calls   []string
 	joinErr error
-	left    chan struct{} // closed by Unregister and DeleteAccount, when set
+	left    chan struct{} // closed by Unregister, when set
 	info    Info
 	delErr  error
 }
@@ -154,9 +154,6 @@ func (d *desktops) Unregister(context.Context) error {
 func (d *desktops) Details(context.Context) (Info, error) { return d.info, nil }
 func (d *desktops) DeleteAccount(context.Context) (int, error) {
 	d.calls = append(d.calls, "delete account")
-	if d.left != nil {
-		close(d.left)
-	}
 	return len(d.list), d.delErr
 }
 func (d *desktops) JoinCode(context.Context) (string, time.Time, error) {
@@ -251,16 +248,20 @@ func TestDesktopsNeedARegisteredComputer(t *testing.T) {
 }
 
 // A device through the relay may take its own desktop off the account, but
-// may not take another off or make a code that adds one: what changes the
-// account beyond the computer it reached stays at a computer on it.
+// may not take another off, make a code that adds one or delete the account:
+// what changes the account beyond the computer it reached stays at a computer
+// on it, so a lost or stolen device cannot.
 func TestADeviceChangesOnlyTheDesktopItReached(t *testing.T) {
-	d, s, _ := newDesktops()
+	d, s, recorded := newDesktops()
 	var coded *proto.Error
 	if _, err := s.RemoveDesktop(context.Background(), "lab", false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || d.calls != nil {
 		t.Fatal("a device removed another desktop:", err, d.calls)
 	}
 	if code, _, err := s.JoinCode(context.Background(), false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || code != "" {
 		t.Fatal("a device made a join code:", code, err)
+	}
+	if _, err := s.DeleteAccount(context.Background(), "delete", false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || d.calls != nil || *recorded != nil {
+		t.Fatal("a device deleted the account:", err, d.calls, *recorded)
 	}
 }
 
@@ -302,35 +303,17 @@ func TestDeletingTheAccount(t *testing.T) {
 	}
 	d.info.Subscribed = false
 	n, err := s.DeleteAccount(context.Background(), " delete\n", true)
-	if err != nil || n != 2 || strings.Join(d.calls, ",") != "disconnect,delete account" || strings.Join(*recorded, ",") != "delete account:" {
+	if err != nil || n != 2 || strings.Join(d.calls, ",") != "delete account,disconnect" || strings.Join(*recorded, ",") != "delete account:" {
 		t.Fatal(n, err, d.calls, *recorded)
 	}
 	// The relay can still refuse, if a subscription started since it was asked.
-	d.calls, d.delErr = nil, ErrSubscribed
+	// Then the devices keep their connections and the audit log has no delete.
+	d.calls, d.delErr, *recorded = nil, ErrSubscribed, nil
 	if _, err := s.DeleteAccount(context.Background(), "delete", true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
 		t.Fatal(err)
 	}
+	if strings.Join(d.calls, ",") != "delete account" || *recorded != nil {
+		t.Fatal("a refused delete disconnected or was recorded:", d.calls, *recorded)
+	}
 }
 
-// A device that deletes the account is answered before its connection, which
-// goes through the relay, is closed.
-func TestDeletingTheAccountFromADeviceAnswersFirst(t *testing.T) {
-	replyFirst = 20 * time.Millisecond
-	d, s, _ := newDesktops()
-	d.left = make(chan struct{})
-	d.info.Desktops = 2
-	var mu sync.Mutex
-	s.o.Disconnect = func(context.Context) { mu.Lock(); d.calls = append(d.calls, "disconnect"); mu.Unlock() }
-	n, err := s.DeleteAccount(context.Background(), "delete", false)
-	mu.Lock()
-	before := len(d.calls)
-	mu.Unlock()
-	if err != nil || n != 2 || before != 0 {
-		t.Fatal("the device was not answered first:", n, err, before)
-	}
-	select {
-	case <-d.left:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the account was not deleted")
-	}
-}

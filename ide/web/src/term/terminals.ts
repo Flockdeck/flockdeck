@@ -12,6 +12,7 @@ import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
 import { replayGate, watchStreamEnd } from "./replay.ts";
 import { watchTouch } from "./touch.ts";
+import { cleanPastes } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
@@ -44,8 +45,9 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     allowProposedApi: true, // the search addon's match decorations
     theme: { background: token(background), foreground: token("--term"), cursor: token("--tx"), selectionBackground: token("--sel") },
   });
-  // Drag to scroll. The listeners go with the element.
+  // Drag to scroll, and pastes without control keys. The listeners go with the element.
   watchTouch(element, term);
+  cleanPastes(element, term);
   const fit = new FitAddon();
   const search = new SearchAddon();
   term.loadAddon(fit);

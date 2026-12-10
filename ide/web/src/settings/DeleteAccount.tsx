@@ -1,6 +1,7 @@
 // Deleting the relay account, at the foot of Settings > Remote and account.
 // The relay refuses while a subscription runs, since deleting the account
-// does not cancel it, so the button says so instead of asking.
+// does not cancel it, and the host refuses a device, so the button says why
+// instead of asking.
 import { useRef, useState } from "preact/hooks";
 import type { RelayAccount } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input } from "../controls/index.ts";
@@ -9,7 +10,7 @@ import { useApp } from "../app/ctx.ts";
 import { refocusWhenGone } from "../app/dockfocus.ts";
 import { opener } from "../controls/opener.ts";
 import { Row } from "./Row.tsx";
-import { confirmDelete, deleteAccountText } from "./model.ts";
+import { confirmDelete, deleteAccountText, deleteReason } from "./model.ts";
 
 export function DeleteAccount({ account, local, onDeleted }: { account: RelayAccount; local: boolean; onDeleted: () => void }) {
   const app = useApp();
@@ -40,7 +41,7 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
           small
           variant="danger"
           disabled={app.readOnly}
-          disabledReason={account.subscribed ? "Cancel the subscription from Billing first" : undefined}
+          disabledReason={deleteReason(account, local)}
           onClick={() => {
             asker.current = opener();
             setAsking(true);
@@ -72,7 +73,7 @@ export function DeleteAccount({ account, local, onDeleted }: { account: RelayAcc
             </>
           }
         >
-          {deleteAccountText(account, app.machine, local).map((line) => (
+          {deleteAccountText(account, app.machine).map((line) => (
             <p key={line}>{line}</p>
           ))}
           <Input label={`Type ${confirmDelete} to confirm`} value={typed} onInput={setTyped} />
