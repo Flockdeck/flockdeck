@@ -72,6 +72,10 @@ func Register(srv *api.Server, resolve resolver) {
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
 			return proto.Empty{}, Revert(ctx, dir, p.Paths)
 		})
+	handle(srv, resolve, "vcs.unstage", true, paths,
+		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
+			return proto.Empty{}, Unstage(ctx, dir, p.Paths)
+		})
 	handle(srv, resolve, "vcs.commit", true, func(p proto.CommitParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.CommitParams) (proto.CommitResult, error) {
 			return Commit(ctx, dir, p.Paths, p.Message, p.ExpectedHead)

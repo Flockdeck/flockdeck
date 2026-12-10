@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -48,7 +49,11 @@ func Conflicts(ctx context.Context, dir string) (proto.ConflictList, error) {
 	if err != nil {
 		return list, err
 	}
+	hidden := files.Shielded(dir)
 	for path, s := range found {
+		if hidden(path) {
+			continue
+		}
 		list.Files = append(list.Files, proto.ConflictFile{Path: path, Ours: slices.Contains(s, "2"), Theirs: slices.Contains(s, "3")})
 	}
 	slices.SortFunc(list.Files, func(a, b proto.ConflictFile) int { return strings.Compare(a.Path, b.Path) })
@@ -102,6 +107,9 @@ func marked(dir, path string) (bool, error) {
 func Resolve(ctx context.Context, dir, path, take string) error {
 	if err := checkPath(path); err != nil {
 		return err
+	}
+	if files.Shielded(dir)(path) {
+		return coded(proto.CodeForbidden, "Flockdeck's own state directory cannot be opened here")
 	}
 	found, err := stages(ctx, dir, literal(path))
 	if err != nil {

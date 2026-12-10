@@ -232,7 +232,15 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		StateDir: dir, Projects: projects, Terminals: claude.Hosted(terms),
 		Self: self, Endpoint: "http://" + ln.Addr().String() + claude.HookPath,
 		Log: logger, Status: book,
-		Broadcast: func(event string, data any) { host.Broadcast(event, data); pushes.Observe(event, data) },
+		Broadcast: func(event string, data any) {
+			host.Broadcast(event, data)
+			pushes.Observe(event, data)
+			// An ended session's usage goes with it; one that only exited
+			// can be restarted and keeps it.
+			if e, ok := data.(proto.SessionExited); ok && e.Ended {
+				book.Forget(e.ID)
+			}
+		},
 	})
 	if err != nil {
 		return fail(err)

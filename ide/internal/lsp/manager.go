@@ -36,6 +36,10 @@ type Options struct {
 
 	IdleAfter time.Duration // 10 minutes
 	Tick      time.Duration // 5 seconds
+	// ScanEvery is how often the tick looks for changes on disk, which lists
+	// and stats every file of the language. A request still looks first if the
+	// last look is over 2 seconds old.
+	ScanEvery time.Duration // 30 seconds
 	MaxMemory uint64        // 2 GiB, of one server and its processes
 	Memory    func(pid int) uint64
 	// Program finds a language's server for the checkout at dir.
@@ -85,6 +89,7 @@ type server struct {
 	crashes int
 	used    time.Time
 	busy    int             // requests waiting for an answer
+	lost    int             // sweeps in a row that could not resolve the checkout
 	docs    map[string]*doc // by path in the checkout
 	diags   map[string][]rawDiagnostic
 
@@ -118,6 +123,9 @@ func New(opts Options) *Manager {
 	}
 	if opts.Tick == 0 {
 		opts.Tick = 5 * time.Second
+	}
+	if opts.ScanEvery == 0 {
+		opts.ScanEvery = 30 * time.Second
 	}
 	if opts.MaxMemory == 0 {
 		opts.MaxMemory = 2 << 30
@@ -194,10 +202,11 @@ func (s *server) missing() string {
 }
 
 // ensure starts s if it is not running or starting. A failed server is left as
-// it is. The caller holds m.mu.
+// it is, and so is one sweep has let go of: started, nothing would stop it.
+// The caller holds m.mu.
 func (m *Manager) ensure(s *server) {
 	s.used = time.Now()
-	if m.closed || s.state == proto.LSPStarting || s.state == proto.LSPRunning || s.state == proto.LSPFailed {
+	if m.closed || s.state == proto.LSPStarting || s.state == proto.LSPRunning || s.state == proto.LSPFailed || m.servers[s.key] != s {
 		return
 	}
 	program, args, ok := m.opts.Program(s.lang.name, s.dir)
@@ -423,7 +432,10 @@ func (m *Manager) sweep() {
 		// Resolving may run git, so no lock is held for it.
 		_, gone := m.opts.Resolve(s.params)
 		m.mu.Lock()
-		if gone != nil {
+		// One failure may be git being busy; a project closed stays closed.
+		if gone == nil {
+			s.lost = 0
+		} else if s.lost++; s.lost >= 2 && m.servers[s.key] == s {
 			m.giveUp(s, proto.LSPStopped, "")
 			delete(m.servers, s.key)
 		}
@@ -450,7 +462,7 @@ func (m *Manager) sweep() {
 		look := !over && s.state == proto.LSPRunning && len(s.docs) > 0
 		m.mu.Unlock()
 		if look {
-			m.scan(context.Background(), s, 0)
+			m.scan(context.Background(), s, m.opts.ScanEvery)
 		}
 	}
 }

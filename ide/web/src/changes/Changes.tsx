@@ -8,7 +8,7 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { revertText, sideBySide, type Cell } from "./diff.ts";
+import { canUnstage, revertText, sideBySide, type Cell } from "./diff.ts";
 
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
@@ -171,6 +171,11 @@ export function ChangesTool() {
                     "no session recorded"}
               </span>
             </div>
+            {canUnstage(c) && (
+              <Button small variant="link" disabledReason={why} onClick={() => void app.unstage(c)}>
+                Unstage
+              </Button>
+            )}
             <Button small variant="link" disabledReason={why} onClick={() => revert(c)}>
               Revert
             </Button>

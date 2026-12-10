@@ -10,19 +10,26 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/spend"
 	"github.com/jmwri/flockdeck/internal/store"
 )
+
+// maxForgotten bounds the ended sessions remembered, which only matter for the
+// moment after each ends.
+const maxForgotten = 64
 
 // One sign-in per host: the limits are its own.
 const account = "claude"
@@ -40,8 +47,17 @@ type Book struct {
 	enabled bool
 	spend   *spend.Book
 	context map[string]int // percent, by session
-	order   []string       // sessions that have reported
-	last    proto.Usage    // as last broadcast
+	// model is what each session runs on now, as its status line names it.
+	// Only those in order are shown.
+	model map[string]string
+	order []string    // sessions that have reported
+	last  proto.Usage // as last broadcast
+	// kept are the limits as the last forgotten session saw them, shown
+	// while no session still known reports any: they are the sign-in's.
+	kept []proto.UsageWindow
+	// forgotten are the sessions Forget dropped, newest last, so that a report
+	// sent just before a session ended does not bring it back.
+	forgotten []string
 }
 
 // Open reads the switch from dir. It is off unless the user turned it on.
@@ -50,7 +66,7 @@ func Open(dir string, broadcast func(string, any)) (*Book, error) {
 		broadcast = func(string, any) {}
 	}
 	b := &Book{path: filepath.Join(dir, "usage.json"), broadcast: broadcast, now: time.Now,
-		spend: spend.NewBook(), context: map[string]int{}}
+		spend: spend.NewBook(), context: map[string]int{}, model: map[string]string{}}
 	data, err := os.ReadFile(b.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return b, nil
@@ -88,7 +104,8 @@ func (b *Book) SetStatusLine(on bool) (proto.Usage, error) {
 	}
 	b.enabled = on
 	if !on {
-		b.spend, b.context, b.order = spend.NewBook(), map[string]int{}, nil
+		b.spend, b.context, b.order, b.kept = spend.NewBook(), map[string]int{}, nil, nil
+		b.model = map[string]string{}
 	}
 	b.publish()
 	return b.last, nil
@@ -100,6 +117,10 @@ type payload struct {
 	Cost         struct {
 		USD *float64 `json:"total_cost_usd"`
 	} `json:"cost"`
+	Model struct {
+		ID   string `json:"id"`
+		Name string `json:"display_name"`
+	} `json:"model"`
 	Context struct {
 		Used  *float64 `json:"used_percentage"`
 		Input int64    `json:"total_input_tokens"`
@@ -119,8 +140,9 @@ func (b *Book) Report(sessionID string, raw []byte) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.enabled {
-		// A session launched before the switch was turned off.
+	if !b.enabled || slices.Contains(b.forgotten, sessionID) {
+		// A session launched before the switch was turned off, or one that
+		// ended while its last report was on the way.
 		return nil
 	}
 	r := spend.Report{Pane: sessionID, Conversation: p.Conversation, Account: account, Cumulative: true,
@@ -146,8 +168,47 @@ func (b *Book) Report(sessionID string, raw []byte) error {
 	if !slices.Contains(b.order, sessionID) {
 		b.order = append(b.order, sessionID)
 	}
+	if name := modelName(p.Model.Name, p.Model.ID); name != "" {
+		b.model[sessionID] = name
+	}
+	// A session no longer listed takes its model with it.
+	maps.DeleteFunc(b.model, func(id, _ string) bool { return !slices.Contains(b.order, id) })
 	b.publish()
 	return nil
+}
+
+// Forget drops what a session that has ended reported, so the list holds the
+// sessions there are and not every one the host has run.
+func (b *Book) Forget(sessionID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !slices.Contains(b.order, sessionID) {
+		return
+	}
+	if w := b.view().Windows; len(w) > 0 {
+		b.kept = w
+	}
+	b.order = slices.DeleteFunc(b.order, func(id string) bool { return id == sessionID })
+	delete(b.context, sessionID)
+	delete(b.model, sessionID)
+	b.forgotten = append(b.forgotten, sessionID)
+	if len(b.forgotten) > maxForgotten {
+		b.forgotten = b.forgotten[len(b.forgotten)-maxForgotten:]
+	}
+	b.spend.Retain(func(pane string) bool { return pane != sessionID })
+	b.publish()
+}
+
+// modelName is the first of the names that can be shown: one line, at most 60
+// characters, nothing a screen would not show.
+func modelName(names ...string) string {
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		if n != "" && utf8.RuneCountInString(n) <= 60 && !api.Hidden(n, "") {
+			return n
+		}
+	}
+	return ""
 }
 
 // view is what there is to show. The caller holds b.mu.
@@ -155,7 +216,7 @@ func (b *Book) view() proto.Usage {
 	u := proto.Usage{StatusLine: b.enabled, Windows: []proto.UsageWindow{}, Sessions: []proto.SessionUsage{}}
 	seen := map[string]bool{}
 	for _, id := range b.order {
-		s := proto.SessionUsage{ID: id}
+		s := proto.SessionUsage{ID: id, Model: b.model[id]}
 		if pct, ok := b.context[id]; ok {
 			s.ContextPercent = &pct
 		}
@@ -169,6 +230,14 @@ func (b *Book) view() proto.Usage {
 			}
 		}
 		u.Sessions = append(u.Sessions, s)
+	}
+	if len(u.Windows) == 0 {
+		now := b.now().Unix()
+		for _, w := range b.kept {
+			if w.ResetsAt == 0 || w.ResetsAt > now {
+				u.Windows = append(u.Windows, w)
+			}
+		}
 	}
 	slices.SortFunc(u.Windows, func(x, y proto.UsageWindow) int {
 		return slices.Index(windows, x.Name) - slices.Index(windows, y.Name)

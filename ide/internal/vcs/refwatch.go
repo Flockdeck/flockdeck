@@ -122,7 +122,9 @@ func (w *RefWatcher) Run(ctx context.Context) {
 }
 
 // refFiles stamps what says where each branch and each working tree is: HEAD,
-// packed-refs, refs/heads and every linked tree's HEAD.
+// packed-refs, refs/heads and every linked tree's HEAD. A repository that keeps
+// its refs in reftable (git 2.45 and later) has them all in reftable/, whose
+// tables.list changes with every update.
 func refFiles(common string) map[string]refStamp {
 	out := map[string]refStamp{}
 	add := func(path string) {
@@ -141,6 +143,7 @@ func refFiles(common string) map[string]refStamp {
 		}
 		return nil
 	})
+	add(filepath.Join(common, "reftable", "tables.list"))
 	if trees, err := os.ReadDir(filepath.Join(common, "worktrees")); err == nil {
 		for _, d := range trees {
 			if d.IsDir() && len(out) < maxRefFiles {

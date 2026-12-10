@@ -144,6 +144,9 @@ export class Controller {
   notifier: Notifier = browserNotifier();
   /** Set by the phone companion, which shows a session its own way. */
   onNotificationClick: ((sessionId: string) => void) | undefined;
+  /** Set by the phone companion: the sessions its screen shows, in place of
+   * the desk's tabs, which it does not draw. */
+  showing: (() => string[]) | undefined;
   #storage: Storage;
   #offs: (() => void)[] = [];
   #statusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -535,6 +538,20 @@ export class Controller {
     return done;
   }
 
+  /** Takes a change's staged part out of the index. The file is not touched. */
+  async unstage(c: Change): Promise<void> {
+    const { projectId, checkout } = this.state;
+    if (!projectId || this.readOnly) return;
+    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
+    this.store.set({ gitError: undefined });
+    try {
+      await this.transport.call("vcs.unstage", { projectId, checkout, paths: c.from ? [c.from, c.path] : [c.path] });
+    } catch (e) {
+      if (here()) this.store.set({ gitError: withDetail(e as HostError) });
+    }
+    await this.refreshStatus();
+  }
+
   /** Commits these changes with the message being written. */
   async commit(checked: Change[]): Promise<void> {
     const { projectId, checkout, commitMessage: message, status, gitBusy } = this.state;
@@ -681,6 +698,7 @@ export class Controller {
 
   /** The sessions whose terminals are on screen. */
   visibleSessions(): string[] {
+    if (this.showing) return this.showing();
     const l = this.state.layout;
     const shown = isSmall(this.state.width) ? [l.groups[l.focused]!] : l.groups;
     return shown.map(activeTab).flatMap((t) => (t?.kind === "session" ? [t.sessionId] : []));

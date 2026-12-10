@@ -222,6 +222,127 @@ The TLS alert that reports a refused ALPN is not authenticated, so a relay can f
 
 A device must never delete its keys because of an error. A relay can cause any of these. Keys go only when the user chooses "Forget this machine".
 
+### 4.9 Methods and roles
+
+Every method of `ide/proto` and the role it needs. An Owner connection may call all of them; a Watch connection only those marked Watch, and the host refuses the rest with `forbidden` before any handler runs. A local connection (loopback with the host token) is an Owner. The parameters and results are the Go types in `ide/proto/messages.go`, and `ide/proto/ts/proto.ts` is generated from them. `TestChannelDocListsEveryMethod` fails when this table and `proto.Methods` differ.
+
+Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
+
+| Method | Role | Notes |
+|---|---|---|
+| `hello` | Watch | First request on every connection; the answer names the connection's role |
+| `projects.list` | Watch | |
+| `projects.open` | Owner | |
+| `projects.rename` | Owner | |
+| `projects.close` | Owner | |
+| `projects.dismissCutover` | Owner | |
+| `files.tree` | Watch | |
+| `files.read` | Watch | |
+| `files.search` | Watch | |
+| `files.names` | Watch | |
+| `files.write` | Owner | |
+| `files.watch` | Owner | |
+| `files.create` | Owner | |
+| `files.rename` | Owner | |
+| `files.delete` | Owner | |
+| `files.download` | Owner | |
+| `files.reveal` | Owner | |
+| `files.upload` | Owner | |
+| `term.open` | Owner | |
+| `term.list` | Watch | |
+| `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
+| `term.input` | Owner | |
+| `term.resize` | Owner | |
+| `term.close` | Owner | |
+| `sessions.list` | Watch | |
+| `sessions.start` | Owner | |
+| `sessions.preview` | Owner | |
+| `sessions.resume` | Owner | |
+| `sessions.listEarlier` | Owner | |
+| `sessions.rename` | Owner | |
+| `sessions.restart` | Owner | |
+| `sessions.end` | Owner | |
+| `sessions.attachImage` | Owner | |
+| `sessions.stats` | Watch | |
+| `requests.list` | Watch | |
+| `requests.answer` | Owner | |
+| `vcs.status` | Watch | |
+| `vcs.diff` | Watch | |
+| `vcs.stage` | Owner | |
+| `vcs.unstage` | Owner | |
+| `vcs.revert` | Owner | |
+| `vcs.commit` | Owner | |
+| `vcs.fetch` | Owner | |
+| `vcs.pull` | Owner | |
+| `vcs.push` | Owner | |
+| `vcs.branches` | Owner | |
+| `vcs.worktrees.list` | Owner | |
+| `vcs.worktrees.create` | Owner | |
+| `vcs.worktrees.remove` | Owner | |
+| `vcs.worktrees.prune` | Owner | |
+| `vcs.mergePreview` | Owner | |
+| `vcs.merge` | Owner | |
+| `vcs.conflicts` | Owner | |
+| `vcs.resolve` | Owner | |
+| `vcs.mergeAbort` | Owner | |
+| `lsp.status` | Watch | |
+| `lsp.sync` | Owner | |
+| `lsp.close` | Owner | |
+| `lsp.hover` | Owner | |
+| `lsp.definition` | Owner | |
+| `lsp.references` | Owner | |
+| `lsp.codeActions` | Owner | |
+| `lsp.symbols` | Owner | |
+| `lsp.restart` | Owner | |
+| `checks.get` | Watch | |
+| `checks.allow` | Owner | |
+| `checks.run` | Owner | |
+| `checks.output` | Watch | |
+| `team.tree` | Watch | |
+| `team.results` | Owner | |
+| `team.roles.list` | Owner | |
+| `team.roles.save` | Owner | |
+| `team.roles.delete` | Owner | |
+| `team.approveSpawn` | Owner | |
+| `team.setSpawnAsk` | Owner | |
+| `usage.get` | Watch | |
+| `usage.setStatusLine` | Owner | |
+| `devices.list` | Watch | |
+| `devices.rename` | Owner | |
+| `devices.setRole` | Owner | Grant when raising to `owner` (6.4) |
+| `devices.revoke` | Owner | 6.3 |
+| `devices.startPairing` | Owner | Grant (6.4) |
+| `devices.verify` | Owner | Grant when `yes` (6.4) |
+| `devices.keys` | Owner | 6.4 |
+| `devices.grantChallenge` | Owner | 6.4 |
+| `devices.audit` | Owner | |
+| `devices.auditDownload` | Owner | |
+| `push.status` | Watch | Needs a device or the machine |
+| `push.subscribe` | Watch | Needs a device; the machine itself cannot subscribe |
+| `push.unsubscribe` | Watch | Needs a device; acts on the caller |
+| `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
+| `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
+| `remote.get` | Owner | |
+| `remote.set` | Owner | |
+| `remote.retry` | Owner | |
+| `remote.emailPairing` | Owner | |
+| `remote.billingLink` | Owner | |
+| `settings.get` | Owner | |
+| `settings.set` | Owner | |
+| `settings.setModel` | Owner | |
+| `keys.list` | Owner | |
+| `keys.set` | Owner | |
+| `keys.remove` | Owner | |
+| `claude.status` | Owner | |
+| `host.status` | Owner | |
+| `host.updateStatus` | Owner | |
+| `host.checkUpdate` | Owner | |
+| `host.install` | Owner | |
+| `host.restart` | Owner | |
+| `host.quit` | Owner | |
+| `host.logs` | Owner | |
+| `host.logsDownload` | Owner | |
+
 ## 5. Pairing
 
 ### 5.1 The link
@@ -523,7 +644,7 @@ Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` al
 
 The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
 
-The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
 
 The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 

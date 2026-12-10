@@ -38,3 +38,32 @@ func TestLogDownloadsCountAgainstTheConnection(t *testing.T) {
 	}
 	t.Fatal("10 downloads of a 20 MB log were all let through")
 }
+
+// A log that grew past what the connection may hold between its size being
+// read and its text is refused as too much, and holds nothing afterwards.
+func TestALogThatGrewTooMuchIsRefusedPlainly(t *testing.T) {
+	l, err := hostlog.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	l.Write([]byte("a line\n"))
+	grow := true
+	readAll = func(l *hostlog.Log) ([]byte, error) {
+		if grow {
+			return make([]byte, 1<<30), nil
+		}
+		return l.All()
+	}
+	defer func() { readAll = (*hostlog.Log).All }()
+	srv := api.New(api.Options{})
+	Register(srv, "test", l)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := c.Call("host.logsDownload", proto.Empty{}, nil); e == nil || e.Code != proto.CodeUnavailable {
+		t.Fatalf("got %+v, want unavailable", e)
+	}
+	grow = false
+	if e := c.Call("host.logsDownload", proto.Empty{}, nil); e != nil {
+		t.Fatalf("the next download was refused: %+v", e)
+	}
+}

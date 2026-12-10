@@ -103,6 +103,8 @@ type rig struct {
 	dir    string
 	starts atomic.Int32
 	conn   *api.Conn
+	// fail is how many resolves fail from now on, or -1 for all of them.
+	fail atomic.Int32
 
 	mu     sync.Mutex
 	events []any
@@ -116,6 +118,9 @@ func newRig(t *testing.T, opts Options) *rig {
 	r.write("go.mod", "module x\n")
 	opts.Resolve = func(p proto.CheckoutParams) (string, error) {
 		if p.ProjectID != "p" {
+			return "", api.Errorf(proto.CodeNotFound, "no such project")
+		}
+		if n := r.fail.Load(); n < 0 || n > 0 && r.fail.CompareAndSwap(n, n-1) {
 			return "", api.Errorf(proto.CodeNotFound, "no such project")
 		}
 		return r.dir, nil
@@ -228,7 +233,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 }
 
 func TestTellsTheServerWhatChangedOnDisk(t *testing.T) {
-	r := newRig(t, Options{Tick: 20 * time.Millisecond})
+	r := newRig(t, Options{Tick: 20 * time.Millisecond, ScanEvery: 20 * time.Millisecond})
 	r.sync("main.go", "x")
 	r.hover("main.go")
 	time.Sleep(200 * time.Millisecond) // the first look
@@ -325,4 +330,71 @@ func TestADocumentClosesWithItsLastConnection(t *testing.T) {
 	}
 	closeOther()
 	until(t, "the close", func() bool { return strings.Contains(r.hover("main.go"), "open=1") })
+}
+
+// scanned is when the server of main.go last looked at the disk.
+func (r *rig) scanned() time.Time {
+	r.m.mu.Lock()
+	var s *server
+	for _, x := range r.m.servers {
+		s = x
+	}
+	r.m.mu.Unlock()
+	s.scanMu.Lock()
+	defer s.scanMu.Unlock()
+	return s.scanned
+}
+
+// The tick looks at the disk only every ScanEvery; a request still looks first.
+func TestTheTickLooksAtTheDiskOnlyNowAndThen(t *testing.T) {
+	r := newRig(t, Options{Tick: 10 * time.Millisecond, ScanEvery: time.Hour})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	first := r.scanned()
+	time.Sleep(200 * time.Millisecond)
+	if got := r.scanned(); !got.Equal(first) {
+		t.Fatal("the tick looked again within ScanEvery")
+	}
+	r.write("added.go", "y")
+	time.Sleep(2100 * time.Millisecond)
+	if got := r.hover("main.go"); !strings.Contains(got, "1 added.go") {
+		t.Fatal("a request did not look first:", got)
+	}
+}
+
+// One failed resolve leaves the server running; two in a row stop it.
+func TestAServerOutlivesOneFailedResolve(t *testing.T) {
+	r := newRig(t, Options{Tick: 10 * time.Millisecond})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	r.fail.Store(1)
+	until(t, "the failed resolve", func() bool { return r.fail.Load() == 0 })
+	time.Sleep(100 * time.Millisecond)
+	if r.state() != proto.LSPRunning || r.starts.Load() != 1 {
+		t.Fatalf("one failure stopped it: %s, %d starts", r.state(), r.starts.Load())
+	}
+	r.fail.Store(-1)
+	until(t, "the stop", func() bool {
+		r.m.mu.Lock()
+		defer r.m.mu.Unlock()
+		return len(r.m.servers) == 0
+	})
+}
+
+// A server sweep let go of is not started again through a pointer held from
+// before.
+func TestALetGoServerIsNotStarted(t *testing.T) {
+	r := newRig(t, Options{})
+	s, err := r.m.server(proto.CheckoutParams{ProjectID: "p"}, languageNamed("go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.m.mu.Lock()
+	delete(r.m.servers, s.key)
+	r.m.ensure(s)
+	state := s.state
+	r.m.mu.Unlock()
+	if state != proto.LSPStopped || r.starts.Load() != 0 {
+		t.Fatalf("started: %s, %d starts", state, r.starts.Load())
+	}
 }

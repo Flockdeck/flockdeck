@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -125,5 +128,41 @@ func TestResponseCarriesError(t *testing.T) {
 	}
 	if want := `{"id":3,"error":{"code":"conflict","message":"changed"}}`; string(b) != want {
 		t.Errorf("%s", b)
+	}
+}
+
+// The method table in docs/channel.md (4.9) names every method with the role
+// it needs, and nothing else.
+func TestChannelDocListsEveryMethod(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "docs", "channel.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(b)
+	start := strings.Index(doc, "### 4.9 Methods and roles")
+	if start < 0 {
+		t.Fatal("channel.md has no section 4.9 Methods and roles")
+	}
+	doc = doc[start:]
+	if end := strings.Index(doc, "\n## "); end >= 0 {
+		doc = doc[:end]
+	}
+	row := regexp.MustCompile("(?m)^\\| `([a-zA-Z.]+)` \\| (Owner|Watch) \\|")
+	listed := map[string]proto.Role{}
+	for _, m := range row.FindAllStringSubmatch(doc, -1) {
+		listed[m[1]] = proto.Role(strings.ToLower(m[2]))
+	}
+	for _, m := range proto.Methods {
+		got, ok := listed[m.Name]
+		switch {
+		case !ok:
+			t.Errorf("%s is not in channel.md 4.9", m.Name)
+		case got != m.Need:
+			t.Errorf("channel.md gives %s the role %s, the host needs %s", m.Name, got, m.Need)
+		}
+		delete(listed, m.Name)
+	}
+	for name := range listed {
+		t.Errorf("channel.md 4.9 lists %s, which is no method", name)
 	}
 }

@@ -159,17 +159,18 @@ func (t *Team) Bind(s Sessions) {
 
 // prune drops the records of helpers that finished more than keepFor ago and
 // whose parent session is gone, so that they do not pile up in the state
-// directory and in every team.changed.
+// directory and in every team.changed. A helper that is itself still listed,
+// one resumed by hand say, is kept.
 func (t *Team) prune() {
-	parents := map[string]bool{}
+	listed := map[string]bool{}
 	for _, s := range t.sessions.List() {
-		parents[s.ID] = true
+		listed[s.ID] = true
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for id, c := range t.children {
 		finished, err := time.Parse(time.RFC3339, c.FinishedAt)
-		if err != nil || parents[c.ParentID] || t.now().Sub(finished) <= keepFor {
+		if err != nil || listed[c.ParentID] || listed[id] || t.now().Sub(finished) <= keepFor {
 			continue
 		}
 		err = os.Remove(filepath.Join(t.dir, filepath.Base(id)+".json"))

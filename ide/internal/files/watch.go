@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path"
@@ -96,7 +97,11 @@ func snapshot(dir, folder string) (map[string]stamp, bool) {
 		return nil, false
 	}
 	defer root.Close()
-	f, err := root.Open(filepath.FromSlash(path.Join(".", folder)))
+	local, err := reach(root, dir, filepath.FromSlash(path.Join(".", folder)))
+	if err != nil {
+		return nil, false
+	}
+	f, err := root.Open(local)
 	if err != nil {
 		return nil, false
 	}
@@ -134,7 +139,7 @@ func snapshot(dir, folder string) (map[string]stamp, bool) {
 func (w *Watcher) Poll() {
 	w.mu.Lock()
 	var events []proto.FilesChanged
-	for _, t := range w.trees {
+	for key, t := range w.trees {
 		var changed []string
 		for folder, before := range t.folders {
 			now, ok := snapshot(t.dir, folder)
@@ -158,6 +163,11 @@ func (w *Watcher) Poll() {
 		if len(changed) > 0 {
 			slices.Sort(changed)
 			events = append(events, proto.FilesChanged{CheckoutParams: t.params, Paths: changed[:min(len(changed), maxChanged)]})
+		}
+		// A checkout whose folder is gone, such as a removed worktree, is no
+		// longer watched; files.watch starts it again.
+		if _, err := os.Stat(t.dir); errors.Is(err, fs.ErrNotExist) {
+			delete(w.trees, key)
 		}
 	}
 	w.mu.Unlock()
