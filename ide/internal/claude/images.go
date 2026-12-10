@@ -19,6 +19,14 @@ var imageTypes = map[string]string{
 
 func (m *Manager) attachments() string { return filepath.Join(m.o.StateDir, "attachments") }
 
+// projectAttachments is where a project's uploads go, one folder per upload.
+// A session is given only its own project's folder. Folders made before there
+// was one per project sit straight under attachments(), named by 16 hex
+// digits, so the "p-" prefix keeps the two apart.
+func (m *Manager) projectAttachments(projectID string) string {
+	return filepath.Join(m.attachments(), "p-"+projectID)
+}
+
 // imagePath chooses where an upload will be: a new folder of the host's, so a
 // client's name for the file can neither escape nor overwrite.
 func (m *Manager) imagePath(p proto.AttachImageParams) (string, error) {
@@ -29,6 +37,12 @@ func (m *Manager) imagePath(p proto.AttachImageParams) (string, error) {
 	if imageTypes[ext] == "" {
 		return "", api.Errorf(proto.CodeInvalid, "attach a PNG, JPEG, GIF or WebP image")
 	}
+	if !validID(p.ProjectID) {
+		return "", api.Errorf(proto.CodeInvalid, "that is not a project")
+	}
+	if _, err := m.o.Projects.Get(p.ProjectID); err != nil {
+		return "", err
+	}
 	base := strings.Map(func(r rune) rune {
 		if r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
 			return r
@@ -36,12 +50,27 @@ func (m *Manager) imagePath(p proto.AttachImageParams) (string, error) {
 		return '-'
 	}, strings.TrimSuffix(p.Name, filepath.Ext(p.Name)))
 	base = base[:min(len(base), 40)]
-	return filepath.Join(m.attachments(), id.New(8), "image-"+base+ext), nil
+	return filepath.Join(m.projectAttachments(p.ProjectID), id.New(8), "image-"+base+ext), nil
 }
 
-func (m *Manager) isAttachment(path string) bool {
-	rel, err := filepath.Rel(m.attachments(), path)
-	if err != nil || !filepath.IsLocal(rel) || path != filepath.Clean(path) {
+// isAttachment says whether path is an upload a session of the project may be
+// given: one in the project's folder, or one from before there were folders
+// per project.
+func (m *Manager) isAttachment(projectID, path string) bool {
+	if path != filepath.Clean(path) {
+		return false
+	}
+	ok := false
+	if validID(projectID) {
+		rel, err := filepath.Rel(m.projectAttachments(projectID), path)
+		ok = err == nil && filepath.IsLocal(rel) && len(strings.Split(rel, string(filepath.Separator))) == 2
+	}
+	if !ok {
+		rel, err := filepath.Rel(m.attachments(), path)
+		parts := strings.Split(rel, string(filepath.Separator))
+		ok = err == nil && filepath.IsLocal(rel) && len(parts) == 2 && !strings.HasPrefix(parts[0], "p-")
+	}
+	if !ok {
 		return false
 	}
 	fi, err := os.Lstat(path)
