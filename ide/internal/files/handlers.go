@@ -31,6 +31,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 	if h == nil {
 		h = noHistory{}
 	}
+	keepOpened := newOpened(h)
 	w := NewWatcher(func(e proto.FilesChanged) {
 		srv.Broadcast("files.changed", e)
 		if dir, err := p.Checkout(e.CheckoutParams); err == nil {
@@ -126,7 +127,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		}
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
 		// A file opened is kept as it is, so its first change can be undone.
-		go h.Record(dir, path.Clean(q.Path), proto.HistoryAuthor{})
+		keepOpened.add(dir, path.Clean(q.Path))
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
 			// A client that resets the stream has stopped wanting it.
 			_, _ = s.Write(data)
