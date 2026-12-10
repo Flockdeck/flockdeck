@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/brand"
 )
 
 // generate writes the site into a temporary directory and returns every page
@@ -1148,32 +1150,9 @@ func TestInstallScriptsParse(t *testing.T) {
 	})
 }
 
-// The favicon is the application's own icon, copied rather than drawn again
-// (main.go says why), so the two must stay the same picture. Line endings are
-// set aside: a Windows checkout holds either file with CRLF. favicon.ico has
-// no copy in the IDE to compare with: it is the old app's, kept as it was.
-func TestFaviconIsTheAppIcon(t *testing.T) {
-	public := filepath.Join("..", "..", "ide", "web", "public")
-	app, err := os.ReadFile(filepath.Join(public, "icon.svg"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(lf(icon)) != string(lf(app)) {
-		t.Error("cmd/sitegen/assets/favicon.svg differs from ide/web/public/icon.svg; copy the app's icon over it")
-	}
-	touch, err := os.ReadFile(filepath.Join(public, "icon-180.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(touchIcon, touch) {
-		t.Error("cmd/sitegen/assets/apple-touch-icon.png differs from ide/web/public/icon-180.png; copy the app's icon over it")
-	}
-}
-
 // Every page names all three icons, and each is written beside it: the SVG
 // for browsers that show one, favicon.ico for those that do not and for
-// whatever asks for /favicon.ico unprompted, and the home-screen icon. All
-// three are the application's own icons (TestFaviconIsTheAppIcon).
+// whatever asks for /favicon.ico unprompted, and the home-screen icon.
 //
 // What is checked is what was written, not what was embedded. The site's
 // text files are all written with LF, and an image passed through that loses
@@ -1190,11 +1169,14 @@ func TestEveryPageHasItsIcons(t *testing.T) {
 		}
 		written[name] = body
 	}
-	if !bytes.Equal(written["favicon.ico"], iconICO) {
-		t.Errorf("favicon.ico was written as %d bytes, not the %d it is", len(written["favicon.ico"]), len(iconICO))
-	}
-	if !bytes.Equal(written["apple-touch-icon.png"], touchIcon) {
-		t.Errorf("apple-touch-icon.png was written as %d bytes, not the %d it is", len(written["apple-touch-icon.png"]), len(touchIcon))
+	for _, name := range []string{"favicon.ico", "apple-touch-icon.png"} {
+		want, err := brand.File(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(written[name], want) {
+			t.Errorf("%s was written as %d bytes, not the %d it is", name, len(written[name]), len(want))
+		}
 	}
 	if len(pages) == 0 {
 		t.Fatal("the site has no pages")

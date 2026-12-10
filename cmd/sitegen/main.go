@@ -53,6 +53,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jmwri/flockdeck/internal/brand"
 	"github.com/jmwri/flockdeck/internal/selfupdate"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -70,9 +71,8 @@ import (
 // assets/shots holds the pictures the site serves: now only the social card,
 // og.png, which is drawn from assets/og.html.
 //
-// The fonts are the two design/tokens.css names, IBM Plex Sans and JetBrains
-// Mono, each one variable file with its licence beside it. cmd/docgen holds
-// the same files, and a test there keeps the two folders the same.
+// The icons, the fonts and the wordmark come from internal/brand, which the
+// docs site serves too.
 //
 // assets/licences holds what the licences page is made of: this repository's
 // LICENSE and THIRD-PARTY-NOTICES.md, which a test keeps the same as the
@@ -80,35 +80,8 @@ import (
 // copied from that repository. When its notices change, copy them over the
 // ones here.
 //
-//go:embed assets/*.tmpl assets/*.md assets/site.css assets/install.sh assets/install.ps1 assets/shots/*.png assets/fonts assets/licences
+//go:embed assets/*.tmpl assets/*.md assets/site.css assets/install.sh assets/install.ps1 assets/shots/*.png assets/licences
 var assets embed.FS
-
-// icon is the application's own mark, which becomes the site's favicon.
-//
-// It is a copy of ide/web/public/icon.svg rather than drawn again here: the
-// five agents flying in formation is the same picture in the tab
-// strip, in the taskbar and on the page, and a second copy would be a second
-// thing to keep in step.
-//
-//go:embed assets/favicon.svg
-var icon []byte
-
-// iconICO is the same icon for whatever asks for /favicon.ico on its own, as
-// browsers, feed readers and bookmark tools do whether or not a page names it,
-// and for a browser that shows no SVG in its tabs. It is the same mark as
-// the IDE's ide/build/windows/icon.ico, as a multi-resolution ICO (16
-// through 256px) so Windows never has to stretch one small bitmap to a size
-// it does not have.
-//
-//go:embed assets/favicon.ico
-var iconICO []byte
-
-// touchIcon is the icon a phone puts on its home screen: the application's
-// own ide/web/public/icon-180.png, copied — 180px
-// is what iOS actually asks an apple-touch-icon for.
-//
-//go:embed assets/apple-touch-icon.png
-var touchIcon []byte
 
 const (
 	defaultRepo = "https://github.com/Flockdeck/flockdeck"
@@ -391,7 +364,6 @@ func run(out, repo, module, url string, rel release) error {
 	if err != nil {
 		return err
 	}
-	files["favicon.svg"] = icon
 	for name, suffix := range map[string]string{"install.sh": ".tar.gz", "install.ps1": ".zip"} {
 		body, err := assets.ReadFile("assets/" + name)
 		if err != nil {
@@ -401,27 +373,19 @@ func run(out, repo, module, url string, rel release) error {
 			return err
 		}
 	}
-	// The fonts are served from a folder of their own, with their licences
-	// beside them as the licence asks.
+	// The images and fonts go with the binary files: every text file is
+	// written with LF below, which takes every CR out of an image along with
+	// it. A PNG's signature holds one.
 	binary := map[string][]byte{}
-	// The raster icons are images, and go with the binary files: every text
-	// file is written with LF below, which takes every CR out of an image
-	// along with it. A PNG's signature holds one.
-	binary["favicon.ico"] = iconICO
-	binary["apple-touch-icon.png"] = touchIcon
-	fonts, err := assets.ReadDir("assets/fonts")
+	branded, err := brand.Assets()
 	if err != nil {
 		return err
 	}
-	for _, e := range fonts {
-		body, err := assets.ReadFile("assets/fonts/" + e.Name())
-		if err != nil {
-			return err
-		}
-		if strings.HasSuffix(e.Name(), ".txt") {
-			files["fonts/"+e.Name()] = body
+	for _, a := range branded {
+		if a.Text {
+			files[a.Name] = a.Body
 		} else {
-			binary["fonts/"+e.Name()] = body
+			binary[a.Name] = a.Body
 		}
 	}
 	// Every text file is written with LF whatever the working tree had. A
@@ -678,7 +642,7 @@ func prune(out string, names map[string]string, written, previous map[string]boo
 // name fails the build, rather than linking a file that is not there.
 func render(s site, names map[string]string) (map[string][]byte, error) {
 	layout, err := template.New("layout").Funcs(template.FuncMap{
-		"mark": func() template.HTML { return wordmark },
+		"mark": func() template.HTML { return brand.Wordmark },
 		"asset": func(name string) (string, error) {
 			if hashed, ok := names[name]; ok {
 				return hashed, nil
@@ -822,10 +786,11 @@ func loadLicences() (*licences, error) {
 		{"IBM Plex Sans", "OFL-IBMPlexSans.txt"},
 		{"JetBrains Mono", "OFL-JetBrainsMono.txt"},
 	} {
-		body, err := read("fonts/" + f.file)
+		body, err := brand.File("fonts/" + f.file)
 		if err != nil {
 			return nil, err
 		}
+		body = lf(body)
 		l.Fonts = append(l.Fonts, fontLicence{Name: f.name, File: "fonts/" + f.file, Text: string(body)})
 	}
 	return l, nil
@@ -898,13 +863,3 @@ func (foldedText) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 		return ast.WalkSkipChildren, nil
 	})
 }
-
-// wordmark is the mark at 20px, inline so the header does not wait on a
-// request to draw its own name. The geometry is the icon's.
-const wordmark template.HTML = `<svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true">` +
-	`<circle fill="#93A1A9" cx="9" cy="5.5" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="16" cy="10.75" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="16" cy="21.25" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="9" cy="26.5" r="3.3"/>` +
-	`<circle fill="#4FD1DB" cx="23" cy="16" r="3.3"/>` +
-	`</svg>`

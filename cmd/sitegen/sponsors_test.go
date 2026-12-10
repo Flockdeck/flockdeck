@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/brand"
 )
 
 // The list is a plain file somebody edits by hand, so every way of writing a
@@ -77,19 +79,14 @@ func testNames(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	names["site.css"] = fingerprint("site.css", css)
-	fonts, err := assets.ReadDir("assets/fonts")
+	branded, err := brand.Assets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range fonts {
-		if strings.HasSuffix(e.Name(), ".txt") {
-			continue
+	for _, a := range branded {
+		if !a.Text && !servedByName[a.Name] {
+			names[a.Name] = fingerprint(a.Name, a.Body)
 		}
-		body, err := assets.ReadFile("assets/fonts/" + e.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		names["fonts/"+e.Name()] = fingerprint("fonts/"+e.Name(), body)
 	}
 	shots, err := assets.ReadDir("assets/shots")
 	if err != nil {

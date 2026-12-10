@@ -21,13 +21,14 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jmwri/flockdeck/internal/brand"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	gmhtml "github.com/yuin/goldmark/renderer/html"
 )
 
-//go:embed assets/*.tmpl assets/docs.css assets/favicon.svg assets/favicon.ico assets/apple-touch-icon.png assets/fonts
+//go:embed assets/*.tmpl assets/docs.css
 var assets embed.FS
 
 const (
@@ -154,7 +155,7 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	}
 	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/")}
 
-	layout, err := template.New("layout").Funcs(template.FuncMap{"mark": func() template.HTML { return wordmark }}).
+	layout, err := template.New("layout").Funcs(template.FuncMap{"mark": func() template.HTML { return brand.Wordmark }}).
 		ParseFS(assets, "assets/layout.html.tmpl")
 	if err != nil {
 		return fmt.Errorf("parse the layout: %w", err)
@@ -196,26 +197,15 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	files["docs.css"] = css
 
 	binary := map[string][]byte{}
-	for _, name := range []string{"favicon.svg", "favicon.ico", "apple-touch-icon.png"} {
-		body, err := assets.ReadFile("assets/" + name)
-		if err != nil {
-			return err
-		}
-		binary[name] = body
-	}
-	fonts, err := assets.ReadDir("assets/fonts")
+	branded, err := brand.Assets()
 	if err != nil {
 		return err
 	}
-	for _, e := range fonts {
-		body, err := assets.ReadFile("assets/fonts/" + e.Name())
-		if err != nil {
-			return err
-		}
-		if strings.HasSuffix(e.Name(), ".txt") {
-			files["fonts/"+e.Name()] = body
+	for _, a := range branded {
+		if a.Text {
+			files[a.Name] = a.Body
 		} else {
-			binary["fonts/"+e.Name()] = body
+			binary[a.Name] = a.Body
 		}
 	}
 
@@ -442,15 +432,6 @@ var ledeAfterH1 = regexp.MustCompile(`(?s)(</h1>\s*)<p>`)
 func ledeParagraph(htmlText string) string {
 	return ledeAfterH1.ReplaceAllString(htmlText, `${1}<p class="doc-lede">`)
 }
-
-// wordmark is the mark at 20px, the same geometry as flockdeck-site's.
-const wordmark template.HTML = `<svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true">` +
-	`<circle fill="#93A1A9" cx="9" cy="5.5" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="16" cy="10.75" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="16" cy="21.25" r="3.3"/>` +
-	`<circle fill="#93A1A9" cx="9" cy="26.5" r="3.3"/>` +
-	`<circle fill="#4FD1DB" cx="23" cy="16" r="3.3"/>` +
-	`</svg>`
 
 // lf is text with Windows line endings made plain ones, so the site is the
 // same bytes whichever machine generates it.
