@@ -45,6 +45,7 @@ export class FakeHost {
   down = false;
   refuseToken = false;
   projects: Project[] = [];
+  #closed: Project[] = [];
   /** Files by project id and then path. A path ending in / is an empty folder. */
   files = new Map<string, Map<string, FakeFile>>();
   sessions: Session[] = [];
@@ -309,6 +310,13 @@ export class FakeHost {
       case "projects.open": {
         const known = this.projects.find((x) => x.root === p.path);
         if (known) return known;
+        // As the host does, a closed project comes back with its id, and so its sessions.
+        const closed = this.#closed.find((x) => x.root === p.path);
+        if (closed) {
+          this.#closed = this.#closed.filter((x) => x !== closed);
+          this.projects.push(closed);
+          return closed;
+        }
         if (!/^(\/|~|[A-Za-z]:)/.test(p.path) || p.path.includes("missing")) throw new HostError("not_found", `No folder at ${p.path}`);
         return this.addProject(p.path.replace(/[\\/]+$/, "").split(/[\\/]/).pop()!, p.path);
       }
@@ -318,6 +326,7 @@ export class FakeHost {
         return x;
       }
       case "projects.close":
+        this.#closed.push(...this.projects.filter((x) => x.id === p.id));
         this.projects = this.projects.filter((x) => x.id !== p.id);
         return {};
       case "files.tree": {

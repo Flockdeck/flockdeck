@@ -11,6 +11,9 @@ import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { ProjectsTab } from "../src/projects/ProjectsTab.tsx";
+import { SessionsTool } from "../src/sessions/Sessions.tsx";
+
+const settle = () => new Promise((r) => setTimeout(r, 30));
 
 test("the phone's Back button is read as Back", () => {
   const nav = createNav();
@@ -28,5 +31,27 @@ test("Projects says why its buttons are off: not connected is not watch-only", a
   const html = render(h(App.Provider, { value: app }, h(ProjectsTab, {})));
   assert.match(html, /title="Not connected"/);
   assert.doesNotMatch(html, /can only watch/);
+  app.dispose();
+});
+
+test("sessions of a closed project are listed under Other folders, and its folder opens again", async () => {
+  const host = new FakeHost();
+  const keep = host.addProject("orchard", "/work/orchard");
+  const gone = host.addProject("quince", "/work/quince");
+  host.addSession(keep.id, "Moves");
+  host.addSession(gone.id, "Left running");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  // Closed elsewhere: the host keeps its sessions running.
+  await app.transport.call("projects.close", { id: gone.id });
+  app.store.set({ projects: (await app.transport.call("projects.list", {})).projects });
+  const html = render(h(App.Provider, { value: app }, h(SessionsTool, {})));
+  assert.match(html, /Other folders/);
+  assert.match(html, /quince/);
+  assert.match(html, /Left running/);
+  assert.match(html, /Reopen folder/);
+  await app.reopenProject(gone.id);
+  assert.ok(app.state.projects?.some((p) => p.id === gone.id));
+  assert.doesNotMatch(render(h(App.Provider, { value: app }, h(SessionsTool, {}))), /Other folders/);
   app.dispose();
 });
