@@ -248,10 +248,5 @@ export function desktopState(d: Desktop): string {
   return d.lastSeen ? `Last seen ${new Date(d.lastSeen).toLocaleString()}` : "Not seen yet";
 }
 
-/** Whether e is the answer of a host too old to have the method, such as 1.0.3. */
-export const olderHost = (e: unknown) => (e as { code?: string }).code === "invalid" && (e as Error).message === "unknown method";
-
-/** Said in place of what a host that is too old cannot do. */
-export const olderHostText = (where: string) => `Update Flockdeck on ${where} to see and remove the desktops on this account, and to make join codes here.`;
 
 export const updateFailedText = (error: string) => `${sentence(error)} Nothing was changed.`;

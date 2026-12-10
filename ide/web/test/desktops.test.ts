@@ -1,5 +1,5 @@
 // Settings > Remote and account, drawn against the fake host: the desktops on
-// the account, the join code, and a host too old to have either.
+// the account and the join code.
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -67,16 +67,6 @@ test("a join code comes with the command that uses it", async (t) => {
   assert.equal(called(host, "remote.joinCode").length, 1);
   assert.ok(text().includes("FLOCKDECK_REMOTE_JOIN=ABCD-EFGH flockdeck remote enable"), text());
   assert.ok(text().includes("Expires at"), text());
-});
-
-test("a 1.0.3 host, which has no desktop methods, is asked to update", async (t) => {
-  const host = new FakeHost();
-  host.unknown = ["remote.desktops", "remote.removeDesktop", "remote.joinCode"];
-  const { root, text } = await open(t, host);
-  assert.ok(text().includes("Update Flockdeck on this computer"), text());
-  assert.ok(![...root.querySelectorAll("button")].some((b) => b.textContent === "Remove"));
-  await settled(() => button(root, "Create code").click());
-  assert.ok(!text().includes("unknown method"), text());
 });
 
 test("the account is read again when the window gets the focus back", async (t) => {

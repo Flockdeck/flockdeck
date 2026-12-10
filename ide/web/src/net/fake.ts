@@ -41,8 +41,6 @@ export class FakeHost {
     { id: "me", name: "build-01", online: true, self: true },
     { id: "lab", name: "lab-02", online: false, self: false, lastSeen: "2026-12-01T09:00:00Z" },
   ];
-  /** Methods answered as a host that does not have them, such as 1.0.3, answers. */
-  unknown: string[] = [];
   log: string[] = [];
   role: Role = "owner";
   machine = "build-01";
@@ -327,7 +325,6 @@ export class FakeHost {
         ...(this.merging !== undefined && { merging: true, mergeMessage: this.merging }),
       };
     };
-    if (this.unknown.includes(method)) throw new HostError("invalid", "unknown method");
     switch (method) {
       case "hello":
         link.greeted = true;

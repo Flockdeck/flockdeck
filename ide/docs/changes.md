@@ -53,8 +53,7 @@ Desktops on the account:
   `remote.joinCode` for Owners.
 - Settings > Remote and account lists the desktops on the account, each with a
   Remove button that asks first. Create code makes a join code here and shows
-  the command to run on the other computer. On a 1.0.3 host both say to update
-  Flockdeck instead.
+  the command to run on the other computer.
 - Settings no longer sends you to the relay's own pages, which only browsers
   paired with the relay could use. Manage account, Sign in, Send invite, Pair
   by email and Single sign-on are gone, Linked counts only the desktops, and a
