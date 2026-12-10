@@ -247,6 +247,48 @@ test("a tab of a merged group has the tab menu, and Close others closes the rest
   assert.deepEqual(kinds.sort(), ["log", "settings"]);
 });
 
+// Three groups drawn as two: the splitter moved the first group against the
+// second alone, so it stopped early, and in a narrower area not at all.
+test("the splitter beside a merged group moves against the whole merged group", async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  const one = (tab: Tab) => ({ tabs: [tab], active: 0 });
+  const three = { groups: [one({ kind: "settings" }), one({ kind: "log" }), one({ kind: "signinHelp" })], focused: 0, ratios: [1, 1, 1] };
+  app.store.set({ layout: three, width: "medium" });
+  const view = await mount(h(App.Provider, { value: app }, h(EditorArea, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const area = view.root.querySelector<HTMLElement>("main.groups")!;
+  let width = 1300;
+  Object.defineProperty(area, "clientWidth", { get: () => width, configurable: true });
+  const splitter = view.root.querySelector<HTMLElement>('[role="separator"][aria-label="Editor group width"]')!;
+  const press = async (n: number) => {
+    for (let i = 0; i < n; i++) await settled(() => splitter.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  };
+  const share = () => {
+    const r = app.state.layout.ratios;
+    return (r[0]! / r.reduce((a, b) => a + b, 0)) * width;
+  };
+
+  // 160px to the right: the merged group has 867px, so it can give that.
+  await press(10);
+  assert.ok(Math.abs(share() - (1300 / 3 + 160)) < 1, `the first group is ${share()}px`);
+  const [, a, b] = app.state.layout.ratios;
+  assert.ok(Math.abs(a! - b!) < 1e-9, "the change was not spread over the merged groups");
+  assert.match(splitter.getAttribute("aria-valuenow")!, /^4[56]$/);
+
+  // Room for two groups of 360px but not three: it still moves, here up to
+  // the 360px a group keeps.
+  app.store.set({ layout: three });
+  await settled();
+  width = 1000;
+  await press(1);
+  assert.ok(Math.abs(share() - 360) < 1, `in a narrower area the first group is ${share()}px`);
+});
+
 // The phone's push-tap: a fake service worker carries the tap message.
 function fakeServiceWorker(): EventTarget {
   const sw = new (window as unknown as { EventTarget: typeof EventTarget }).EventTarget();
