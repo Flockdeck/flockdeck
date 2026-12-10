@@ -228,7 +228,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page(
         `Revoke this device on ${state.machine}`,
         <p>
-          You confirmed codes that did not match. On {state.machine}, run flockdeck remote revoke and choose {state.deviceName}.
+          {state.machine} accepted this device before you said the codes did not match. On {state.machine}, run flockdeck remote revoke and choose {state.deviceName}.
         </p>,
         back,
       );
@@ -270,7 +270,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     : is === "version"
       ? ["Update this page to continue", "Still retrying."]
       : is === "refused"
-        ? [`${name} refused this device`, "It may have been revoked. Still retrying."]
+        ? [`${name} refused this device`, "If this device was revoked, pair it again. Still retrying."]
         : is === "pending"
           ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
           : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
@@ -295,7 +295,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
   const screen = (
     <main class="remote-page">
       <h1>{title}</h1>
-      <p>{text}</p>
+      {text && <p>{text}</p>}
       <div class="remote-actions">
         {!stop && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}

@@ -47,7 +47,7 @@ export function lostText(machine: string, refused: boolean, attempt: number | un
         "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
       : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
     : refused
-      ? `${machine} refused this device. It may have been revoked.`
+      ? `${machine} refused this device. If it was revoked, pair it again.`
       : "Your sessions are still running there.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }

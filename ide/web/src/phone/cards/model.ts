@@ -193,7 +193,7 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
         heading: sentHeading,
         lines: [
           `${mine?.decision === "dismiss" ? "Dismiss" : "Deny"}: ${what}`,
-          "If it arrives in time, Claude does not run it and carries on.",
+          r.kind === "permission" ? "If it arrives in time, Claude does not run it and carries on." : "If it arrives in time, Claude carries on without it.",
         ],
         tone: "waiting",
       };

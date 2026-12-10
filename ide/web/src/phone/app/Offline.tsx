@@ -13,7 +13,7 @@ const lastSeenLine = (seen: Date | undefined) =>
  * may be off would send its user looking in the wrong place. */
 export function unreachableText(machine: string, seen: Date | undefined, refused: boolean): [string, string] {
   return refused
-    ? [`${machine} refused this device`, "It may have been revoked. Still retrying."]
+    ? [`${machine} refused this device`, "If this device was revoked, pair it again. Still retrying."]
     : [`Cannot reach ${machine}`, lastSeenLine(seen)];
 }
 

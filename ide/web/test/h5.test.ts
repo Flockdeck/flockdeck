@@ -228,3 +228,12 @@ test("a passkey that does not confirm says so plainly, not in the browser's word
   const none = granting(secure, vault, machine, { get: async () => null });
   await assert.rejects(none.prove(transport, "devices.startPairing"), /not confirmed/);
 });
+
+// A dismissed question or plan is not something Claude would run.
+test("a denial in flight says what Claude does without it", () => {
+  const deny = { decision: "deny" as const, at: "11:24:06" };
+  const dismiss = { decision: "dismiss" as const, at: "11:24:06" };
+  assert.match(settled(request({ outcome: "deniedSent" }), "Edit x", deny)!.lines[1]!, /does not run it/);
+  const q = settled(request({ outcome: "deniedSent", kind: "question" }), "x", dismiss)!;
+  assert.deepEqual(q.lines, ["Dismiss: the question", "If it arrives in time, Claude carries on without it."]);
+});
