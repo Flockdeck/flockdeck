@@ -390,10 +390,17 @@ export class Controller {
 
   // A host that restarted has no sign-in terminal. Kept, the sign-in tab
   // showed one that could not attach, and Start sign-in was never offered.
+  // Terminals that could not be listed leave the tab as it is, and the
+  // reload goes on.
   async #checkSignIn(): Promise<void> {
     const id = this.state.signinTerm;
     if (!id) return;
-    const { terminals } = await this.transport.call("term.list", { projectId: "" });
+    let terminals;
+    try {
+      ({ terminals } = await this.transport.call("term.list", { projectId: "" }));
+    } catch {
+      return;
+    }
     if (this.state.signinTerm !== id || terminals.some((t) => t.id === id)) return;
     this.store.set({ signinTerm: undefined });
     this.#dropTerminal(id);

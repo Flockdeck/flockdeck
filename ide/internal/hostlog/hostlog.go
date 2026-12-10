@@ -73,8 +73,9 @@ var secrets = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b((token|secret|password|api[-_]?key|authorization)["']?\s*[=:]\s*["']?(bearer\s+)?)[^\s"'&,]+`),
 	regexp.MustCompile(`(?i)(#[a-z]+=|\bbearer\s+)[A-Za-z0-9._~+/=-]{8,}`),
 	regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`),
-	// An OAuth or pairing code is long; "exit code: 1" is not one.
-	regexp.MustCompile(`(?i)\b(code["']?\s*[=:]\s*["']?)[A-Za-z0-9._~+/=-]{6,}`),
+	// An OAuth or pairing code has a letter or a %, or is long; "exit code: 1"
+	// and "code=404" are neither.
+	regexp.MustCompile(`(?i)\b(code["']?\s*[=:]\s*["']?)([A-Za-z0-9._~+/=%-]*[A-Za-z%][A-Za-z0-9._~+/=%-]*|[0-9._~+/=-]{6,})`),
 }
 
 // keepsName are the patterns whose first group, the name of what is hidden,

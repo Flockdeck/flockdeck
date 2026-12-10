@@ -91,15 +91,31 @@ func TestTheLogComesBackAfterAFailedRotation(t *testing.T) {
 	}
 }
 
+// A code= value with a letter, a % or six or more characters is hidden; a
+// short number, as an exit or status code, is kept.
 func TestAnExitCodeIsKept(t *testing.T) {
-	for _, plain := range []string{"claude exited with exit code: 1", "status code=404", "code 3"} {
-		if got := Scrub(plain); got != plain {
-			t.Errorf("%q became %q", plain, got)
+	for _, c := range []struct {
+		in     string
+		hidden bool
+	}{
+		{"claude exited with exit code: 1", false},
+		{"status code=404", false},
+		{"code=1", false},
+		{"code 3", false},
+		{"code=4/0AeanS0abc-def", true},
+		{"?code=Zx81kQ92&state=1", true},
+		{`"code": "a1b2c3d4e5"`, true},
+		{"?code=4%2F0AeaYabc&state=1", true},
+		{"code=ab12", true},
+		{"code=4%2F", true},
+		{"code=123456", true},
+	} {
+		got := Scrub(c.in)
+		if c.hidden && (!strings.Contains(got, "[hidden]") || strings.Contains(got, "2F") || strings.Contains(got, "ab12")) {
+			t.Errorf("%q was kept: %q", c.in, got)
 		}
-	}
-	for _, secret := range []string{"code=4/0AeanS0abc-def", "?code=Zx81kQ92&state=1", `"code": "a1b2c3d4e5"`} {
-		if got := Scrub(secret); !strings.Contains(got, "[hidden]") {
-			t.Errorf("%q was kept", got)
+		if !c.hidden && got != c.in {
+			t.Errorf("%q became %q", c.in, got)
 		}
 	}
 }

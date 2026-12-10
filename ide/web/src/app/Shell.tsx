@@ -400,15 +400,23 @@ export function EditorArea() {
   const mergedCount = layout.groups.length - fit.merged;
   const mergedNote = groupsAllowed(width) > 1 && mergedCount > 1 ? `${mergedCount} groups merged` : undefined;
 
+  // Measured on the groups as drawn. A change to the merged group is spread
+  // over the groups in it, in proportion.
   const drag = (i: number, delta: number) => {
     const total = area.current!.clientWidth;
-    const sum = layout.ratios.reduce((a, b) => a + b, 0);
-    const px = layout.ratios.map((r) => (r / sum) * total);
+    const sum = shown.ratios.reduce((a, b) => a + b, 0);
+    const px = shown.ratios.map((r) => (r / sum) * total);
     const d = Math.max(minGroup - px[i]!, Math.min(delta, px[i + 1]! - minGroup));
     if (!Number.isFinite(d) || total < minGroup * px.length) return;
-    px[i]! += d;
-    px[i + 1]! -= d;
-    app.setLayout({ ...layout, ratios: px.map((x) => (x / total) * px.length) });
+    const by = (d / total) * sum;
+    const ratios = [...layout.ratios];
+    ratios[i]! += by;
+    if (i + 1 < fit.merged) ratios[i + 1]! -= by;
+    else {
+      const was = shown.ratios[i + 1]!;
+      for (let j = i + 1; j < ratios.length; j++) ratios[j]! *= (was - by) / was;
+    }
+    app.setLayout({ ...layout, ratios });
   };
 
   // A tab of the merged strip is focused in the group that really holds it.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -263,7 +264,31 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 type versionCache struct {
 	sync.Mutex
 	exe     string
+	stamp   string // the size and modification time of exe when it was read
 	version string
+	// read runs `exe --version`; tests replace it.
+	read func(ctx context.Context, exe string) (string, error)
+}
+
+// stampOf changes when the program at exe is replaced, as `claude update`
+// does in place.
+func stampOf(exe string) string {
+	fi, err := os.Stat(exe)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d %d", fi.Size(), fi.ModTime().UnixNano())
+}
+
+func readVersion(ctx context.Context, exe string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
+	sysproc.NoWindow(cmd)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
 }
 
 // program finds claude and refuses one too old to report its state.
@@ -278,17 +303,15 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	}
 	m.version.Lock()
 	defer m.version.Unlock()
-	if m.version.exe == exe && atLeast(m.version.version, minVersion) {
+	stamp := stampOf(exe)
+	if m.version.exe == exe && m.version.stamp == stamp && atLeast(m.version.version, minVersion) {
 		return exe, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, exe, "--version")
-	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
-	sysproc.NoWindow(cmd)
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	version := strings.TrimSpace(string(out))
+	read := m.version.read
+	if read == nil {
+		read = readVersion
+	}
+	version, err := read(ctx, exe)
 	if version == "" {
 		m.o.Log.Printf("claude: --version: %v", err)
 		return "", api.Errorf(proto.CodeClaude, "could not read Claude Code's version")
@@ -297,7 +320,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %d.%d.%d or later is needed",
 			shorten(version), minVersion[0], minVersion[1], minVersion[2])
 	}
-	m.version.exe, m.version.version = exe, version
+	m.version.exe, m.version.stamp, m.version.version = exe, stamp, version
 	return exe, nil
 }
 
@@ -601,17 +624,21 @@ func (m *Manager) fork(ctx context.Context, p proto.SessionResumeParams) (proto.
 	if found.title == "" {
 		s.Name = "Fork"
 	}
-	// The copy runs as the session it is a copy of, when one is open, and
-	// otherwise on the project's model, as a new session would.
+	// The copy runs as the session it is a copy of, when one is open, in the
+	// mode that session is in now, and otherwise on the project's model and
+	// default mode, as a new session would.
 	s.Model = m.withModel(proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: p.ProjectID}}).Model
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, x := range m.sessions {
 		if x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID {
-			s.Model, s.Effort = x.Model, x.Effort
+			s.Model, s.Effort, s.PermissionMode = x.Model, x.Effort, x.PermissionMode
+			if x.Mode != "" {
+				s.PermissionMode = x.Mode
+			}
 		}
 	}
-	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true, model: s.Model, effort: s.Effort}, p.Cols, p.Rows); err != nil {
+	if err := m.run(s, exe, launch{id: id, resume: p.ConversationID, fork: true, model: s.Model, mode: s.PermissionMode, effort: s.Effort}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(id)
 		return none, err
 	}
