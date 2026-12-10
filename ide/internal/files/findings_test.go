@@ -277,3 +277,24 @@ func TestTheGitFilterAgreesWithInGitAndResolvesEachFolderOnce(t *testing.T) {
 		t.Errorf("InGit was asked %d times for %d paths in 24 folders", calls, len(all))
 	}
 }
+
+// Moving a folder into itself through a link to it gave the system's "The
+// parameter is incorrect", as the plain case did before it was checked.
+func TestAFolderCannotBeMovedIntoItselfThroughALink(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "d/f.txt", "f")
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "j"), filepath.Join(dir, "d")).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	} else if err := os.Symlink("d", filepath.Join(dir, "j")); err != nil {
+		t.Fatal(err)
+	}
+	err := Rename(dir, "d", "j/sub")
+	if err == nil || !strings.Contains(err.Error(), "into itself") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "d", "f.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
