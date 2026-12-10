@@ -15,7 +15,7 @@ import { whenText } from "../src/gitlog/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Role } from "../../proto/ts/proto.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, clipboard, mount, settled, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -48,20 +48,29 @@ test("Load more adds the next page of the log under the first", { timeout: 20000
   await settled();
   const shown = () => [...view.root.querySelectorAll(".change-path")].map((b) => b.textContent);
   assert.deepEqual(shown(), ["Change 3", "Change 2"]);
-  await settled(() => button(view.root, "Load more").click());
+  const more = button(view.root, "Load more");
+  more.focus();
+  await settled(() => more.click());
   assert.deepEqual(shown(), ["Change 3", "Change 2", "Change 1"]);
+  // Load more is gone with the last page; the focus goes on to what it loaded, and a screen reader hears how much.
+  assert.ok(document.activeElement === button(view.root, "Change 1"), document.activeElement?.outerHTML);
+  assert.ok(view.root.querySelector("[role=status]")?.textContent === "1 more commit loaded.");
   assert.equal(host.calls.filter((c) => c.method === "vcs.log").at(-1)?.params.cursor, "2");
   assert.equal(view.root.textContent?.includes("Load more"), false, "the last page has no more");
   await settled(() => button(view.root, "Change 1").click());
   assert.equal(tabId(app.activeTab()!), tabId({ kind: "commit", checkout: "", commit: commit(1).id }));
 });
 
-test("a file of a commit opens that commit's diff of it", { timeout: 20000 }, async (t) => {
+test("a commit says when its id is copied, and a file of it opens that commit's diff of it", { timeout: 20000 }, async (t) => {
   const { host, app } = await setup();
   t.after(() => app.dispose());
   const view = await mount(h(App.Provider, { value: app }, h(CommitTab, { tab: { kind: "commit", checkout: "", commit: commit(2).id } })));
   t.after(() => view.unmount());
   await settled();
+  const written = clipboard(t, async () => "");
+  await settled(() => button(view.root, `Copy id ${commit(2).id.slice(0, 8)}`).click());
+  assert.deepEqual(written, [commit(2).id]);
+  assert.ok(view.root.querySelector("[role=status]")?.textContent === "Copied the commit id.", "a screen reader hears that it copied");
   await settled(() => button(view.root, "a.txt").click());
   const tab = app.activeTab() as Extract<Tab, { kind: "diff" }>;
   assert.deepEqual(tab, { kind: "diff", path: "a.txt", checkout: "", commit: commit(2).id });

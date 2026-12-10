@@ -1,12 +1,14 @@
 // The git log of a checkout, a branch or a file, and one commit's changed files.
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Placeholder, Select } from "../controls/index.ts";
+import { Announce, Banner, Button, Placeholder, Select } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
+import { plural } from "../app/text.ts";
 import { branchOptions, byline, logHeading, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
@@ -17,6 +19,19 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const more = useAction();
   const menu = useMenu();
   const open = useOpen();
+  const [said, setSaid] = useState("");
+  const rows = useRef<HTMLDivElement>(null);
+  // The first commit Load more read, until it is drawn. The last page takes
+  // Load more away, and the focus, which would fall to the page, goes to it.
+  const loaded = useRef<string>(undefined);
+  useEffect(() => {
+    const id = loaded.current;
+    const first = id && rows.current?.querySelector<HTMLElement>(`[data-commit="${id}"]`);
+    if (!first) return;
+    loaded.current = undefined;
+    const at = document.activeElement;
+    if (!at || at === document.body || !at.isConnected) first.focus();
+  });
   const ask = (cursor?: string) =>
     app.transport.call("vcs.log", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, path: tab.path, cursor });
   const log = useLoad(() => ask(), [tab.checkout, tab.ref, tab.path], {
@@ -31,24 +46,27 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     more.attempt(async () => {
       const r = await ask(page.next);
       log.set({ ...r, commits: [...page.commits, ...r.commits] });
+      setSaid(`${plural(r.commits.length, "more commit")} loaded.`);
+      loaded.current = r.commits[0]?.id;
     });
   const show = (c: CommitInfo) => open({ kind: "commit", checkout: tab.checkout, commit: c.id });
   const items = (c: CommitInfo): MenuItem[] => [
     { label: "Show commit", run: () => show(c) },
     ...(tab.path ? [{ label: "Show diff of this file", run: () => open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) }] : []),
-    copyItem("Copy commit id", c.id, (t) => app.say(t)),
+    copyItem("Copy commit id", c.id, (t) => app.say(t), () => setSaid("Copied the commit id.")),
   ];
   return (
     <div class="diff">
       {menu.node}
+      <Announce text={said} />
       <div class="crumbs">{logHeading(tab)}</div>
       <BranchPick tab={tab} />
       {page.commits.length === 0 && <Placeholder>No commits yet.</Placeholder>}
-      <div class="diff-rows" role="list">
+      <div class="diff-rows" role="list" ref={rows}>
         {page.commits.map((c) => (
           <div role="listitem" class="change" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
             <div class="grow change-names">
-              <button type="button" class="change-path" title={c.subject} onClick={() => show(c)}>
+              <button type="button" class="change-path" title={c.subject} data-commit={c.id} onClick={() => show(c)}>
                 {c.subject}
               </button>
               <span class="list-line">
@@ -91,6 +109,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const app = useApp();
   const open = useOpen();
   const { projectId } = useAppState();
+  const [said, setSaid] = useState("");
   const shown = useLoad(() => app.transport.call("vcs.show", { projectId: projectId!, checkout: tab.checkout, commit: tab.commit }), [tab.checkout, tab.commit]);
 
   if (shown.error) return <Banner tone="error" title="Cannot show the commit">{shown.error}</Banner>;
@@ -99,10 +118,11 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const rest = detail.body.slice(detail.subject.length).trim();
   return (
     <div class="diff">
+      <Announce text={said} />
       <div class="crumbs">
         <span>{byline(detail)}</span>
         <span class="grow" />
-        <Button small variant="link" onClick={() => void copyOrSay(detail.id, (t) => app.say(t))}>
+        <Button small variant="link" onClick={() => void copyOrSay(detail.id, (t) => app.say(t)).then((ok) => ok && setSaid("Copied the commit id."))}>
           Copy id {shortId(detail.id)}
         </Button>
       </div>
