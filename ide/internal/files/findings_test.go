@@ -85,3 +85,25 @@ func TestReopeningAProjectKeepsItsID(t *testing.T) {
 		t.Errorf("reopened as %+v, was %s", again, first.ID)
 	}
 }
+
+// A junction was listed as an empty file, so clicking it failed with "that is
+// not a file". It is a link to a folder, as a symlink is.
+func TestAJunctionIsListedAsALink(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions are Windows")
+	}
+	dir := t.TempDir()
+	put(t, dir, "real/f.txt", "f")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "j"), filepath.Join(dir, "real")).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	res, err := Tree(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range res.Entries {
+		if e.Name == "j" && e.Kind != proto.KindSymlink {
+			t.Errorf("the junction is listed as %s", e.Kind)
+		}
+	}
+}

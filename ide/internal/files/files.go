@@ -196,6 +196,10 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 			switch {
 			case d.Type()&fs.ModeSymlink != 0:
 				e.Kind = proto.KindSymlink
+			// Windows reports a junction as irregular. Other reparse points are
+			// irregular too, and only a link can be read as one.
+			case d.Type()&fs.ModeIrregular != 0 && readsAsLink(root, filepath.Join(c, d.Name())):
+				e.Kind = proto.KindSymlink
 			case d.IsDir():
 				e.Kind = proto.KindDir
 			default:
@@ -208,6 +212,11 @@ func Tree(dir, p string) (proto.TreeResult, error) {
 		return nil
 	})
 	return res, err
+}
+
+func readsAsLink(root *os.Root, name string) bool {
+	_, err := root.Readlink(name)
+	return err == nil
 }
 
 // Version identifies a file's contents.
