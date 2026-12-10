@@ -10,15 +10,23 @@ import (
 
 type resolver = func(proto.CheckoutParams) (string, error)
 
-// History keeps files as they are before git changes them, and takes what
+// GitRuns keeps files as they are before git changes them, and takes what
 // changes in the checkout while git runs, and just after, to be git's work.
-type History interface {
+type GitRuns interface {
 	Git(dir string, rels []string) (done func())
+}
+
+// History is GitRuns that also knows which session made a commit, or "" when
+// it does not.
+type History interface {
+	GitRuns
+	CommitSession(id string) string
 }
 
 type noHistory struct{}
 
 func (noHistory) Git(string, []string) func() { return func() {} }
+func (noHistory) CommitSession(string) string { return "" }
 
 // named is the files a method names, which it may replace.
 func named(p any) []string {
@@ -38,7 +46,7 @@ func named(p any) []string {
 // handle registers a method on one checkout. A method that changes the
 // checkout runs to the end even if the client goes, and tells every client,
 // also when it failed, since it may have got part of the way.
-func handle[P, R any](srv *api.Server, resolve resolver, h History, method string, changes bool,
+func handle[P, R any](srv *api.Server, resolve resolver, h GitRuns, method string, changes bool,
 	checkout func(P) proto.CheckoutParams, run func(context.Context, string, P) (R, error)) {
 	srv.Handle(method, api.Func(func(ctx context.Context, c *api.Conn, p P) (R, error) {
 		var none R
@@ -120,7 +128,11 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		})
 	handle(srv, resolve, h, "vcs.log", false, func(p proto.LogParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, error) {
-			return Log(ctx, dir, p)
+			res, err := Log(ctx, dir, p)
+			for i := range res.Commits {
+				res.Commits[i].Session = h.CommitSession(res.Commits[i].ID)
+			}
+			return res, err
 		})
 	handle(srv, resolve, h, "vcs.blame", false, func(p proto.PathParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
@@ -128,7 +140,9 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		})
 	handle(srv, resolve, h, "vcs.show", false, func(p proto.ShowParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.ShowParams) (proto.CommitDetail, error) {
-			return Show(ctx, dir, p.Commit)
+			res, err := Show(ctx, dir, p.Commit)
+			res.Session = h.CommitSession(res.ID)
+			return res, err
 		})
 	paths := func(p proto.PathsParams) proto.CheckoutParams { return p.CheckoutParams }
 	handle(srv, resolve, h, "vcs.stage", true, paths,

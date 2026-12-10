@@ -70,7 +70,7 @@ func TestOutputExitAndReplayAfterExit(t *testing.T) {
 	if got := tm.ExitCode(); got != 3 {
 		t.Errorf("exit code %d, want 3", got)
 	}
-	r := tm.Attach()
+	r := attach(tm)
 	readUntil(t, r, regexp.MustCompile("hello-term"))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -98,7 +98,7 @@ func TestInputAndResize(t *testing.T) {
 		argv = []string{"cmd.exe", "/d"}
 	}
 	tm := startT(t, m, argv)
-	r := tm.Attach()
+	r := attach(tm)
 	if err := tm.Resize(120, 33); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestInputAndResize(t *testing.T) {
 func TestCloseKillsTheProcessTree(t *testing.T) {
 	m := NewManager()
 	tm := startT(t, m, childArgv())
-	match := readUntil(t, tm.Attach(), regexp.MustCompile(`CHILD=(\d+)=`))
+	match := readUntil(t, attach(tm), regexp.MustCompile(`CHILD=(\d+)=`))
 	child, _ := strconv.Atoi(string(match[1]))
 	if !alive(child) {
 		t.Fatalf("child %d is not running", child)
@@ -203,7 +203,7 @@ func TestTerminalsAreMarkedAndListed(t *testing.T) {
 	m := NewManager()
 	defer m.CloseAll()
 	tm := startT(t, m, sh("echo mark=%"+Marker+"%", "echo mark=$"+Marker))
-	r := tm.Attach()
+	r := attach(tm)
 	defer r.Close()
 	readUntil(t, r, regexp.MustCompile(`mark=1`))
 	if pids := m.PIDs(); len(pids) != 1 || pids[0] != tm.PID() {
@@ -300,4 +300,10 @@ func TestReaderBudgetGrowsWithTheBacklog(t *testing.T) {
 	if _, _, err := o.attach(func(int64) (func(), error) { return nil, errors.New("full") }); err == nil {
 		t.Fatal("attached with no room")
 	}
+}
+
+// attach reads tm's output with no budget.
+func attach(tm *Term) *Reader {
+	r, _, _ := tm.AttachBudget(nil)
+	return r
 }

@@ -111,6 +111,23 @@ test("a date shows its year only when it is not this year's", () => {
   assert.match(whenText("2025-03-02T10:00:00Z", now), /2025/);
 });
 
+test("a commit a session made says so by its author, and one no session is known to have made does not", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  host.commits = [{ ...commit(3), session: "Figs" }, commit(2)];
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  const lines = [...log.root.querySelectorAll(".list-line")].map((l) => l.textContent ?? "");
+  assert.match(lines[0]!, /^Ada by Figs, /);
+  assert.match(lines[1]!, /^Ada, /);
+
+  const shown = await mount(h(App.Provider, { value: app }, h(CommitTab, { tab: { kind: "commit", checkout: "", commit: commit(3).id } })));
+  t.after(() => shown.unmount());
+  await settled();
+  assert.match(shown.root.querySelector(".crumbs")?.textContent ?? "", /^Ada by Figs, /);
+});
+
 /** The branch picker, once the branch names have arrived. */
 async function picker(root: HTMLElement): Promise<HTMLSelectElement> {
   for (let i = 0; i < 50 && !root.querySelector(".gitlog-branch select"); i++) await settled();

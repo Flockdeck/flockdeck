@@ -93,10 +93,10 @@ func TestTheStateDirectoryIsRefused(t *testing.T) {
 	if s := hits.String(); !strings.Contains(s, "ordinary.txt") || strings.Contains(s, "token") || strings.Contains(s, "key") {
 		t.Error(s)
 	}
-	if got, ok := snapshot(root, "config"); !ok || len(got) != 1 {
+	if got, ok := snapshot(root, "config", nil); !ok || len(got) != 1 {
 		t.Error("the watcher sees", got)
 	}
-	if _, ok := snapshot(root, "config/flockdeck-ide"); ok {
+	if _, ok := snapshot(root, "config/flockdeck-ide", nil); ok {
 		t.Error("the watcher looks inside")
 	}
 	if _, err := (&Projects{}).Open(filepath.Join(state, "identity")); err == nil {

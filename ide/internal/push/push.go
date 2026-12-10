@@ -403,7 +403,7 @@ func Register(srv *api.Server, s *Service) {
 		case relay == nil:
 			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "remote access is off")
 		case soon:
-			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "a test was just sent; wait a little and try again")
+			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "a test was sent a moment ago; try again in a minute")
 		}
 		if err := s.send(ctx, relay, d); err != nil {
 			return proto.Empty{}, api.Errorf(proto.CodeUnavailable, "%v", err)

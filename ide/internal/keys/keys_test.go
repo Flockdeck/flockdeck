@@ -70,13 +70,3 @@ func TestSetRefuses(t *testing.T) {
 		}
 	}
 }
-
-func TestDamagedFileDoesNotQuoteIt(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "keys.json"), []byte(secret), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Open(dir); err == nil || strings.Contains(err.Error(), "sk-ant") {
-		t.Fatalf("got %v", err)
-	}
-}

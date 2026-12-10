@@ -184,7 +184,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	history.Register(host, local, projects.Checkout)
-	go files.Register(host, projects, local).Run(ctx)
+	watcher := files.Register(host, projects, local)
+	go watcher.Run(ctx)
+	// The watcher sees the folders a client has open; a sweep finds a change
+	// made anywhere in an open checkout.
+	go local.SweepEach(ctx, watcher.Dirs)
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()
@@ -230,7 +234,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger})
+	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy})
 	if err != nil {
 		return fail(err)
 	}
@@ -390,6 +394,7 @@ func openHistory(dir string, prefs *settings.Store) (*history.Book, error) {
 	}
 	return history.Open(history.Options{
 		Store: store, Source: history.Checkouts{}, Now: time.Now,
+		Commits: history.CommitsFile(filepath.Join(dir, "history", "commits.json")),
 		Limits: func() history.Limits {
 			s, err := prefs.Get()
 			if err != nil {

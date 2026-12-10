@@ -64,11 +64,11 @@ A native client carries its own code, so this does not apply on the machine it r
 
 The desktop window and the launcher read the host's address and token from `host.json`. A host that died leaves the file behind, and another program can later listen on that port; opening the page there with the token in the fragment would let that program's page read it. Before opening the page they send `GET /flockdeck/host-proof` to that address, with a random challenge of 32 bytes in hex in the `X-Flockdeck-Challenge` header. The host answers 204 with `X-Flockdeck-Proof`: the hex HMAC-SHA256, keyed with the token, of `flockdeck host proof`, a zero byte and the challenge. The token is never sent. Only a loopback address is asked, redirects are not followed, and the answer is compared in constant time.
 
-A host that does not prove it holds the token is not opened, a 1.0.3 host included, since it has no proof path: the launcher starts a new host, which takes `host.json` over from a program that does not hold the lock, or says to quit the older host and start Flockdeck again when that host holds it.
+A host that does not prove it holds the token is not opened. That includes a 1.0.3 host, which has no proof path. The launcher then starts a new host, which takes over `host.json` when the program at that address does not hold the lock. When the older host holds the lock, the launcher says to quit it and start Flockdeck again.
 
 ### AES-128
 
-Go does not let a program choose TLS 1.3 cipher suites. Two native Go ends with AES hardware negotiate `TLS_AES_128_GCM_SHA256`. That suite is allowed when both ends are native programs. The cost: against a quantum attacker the margin of a native-to-native session rests on AES-128 under Grover's algorithm, which is lower than the rest of the design.
+Go does not let a program choose TLS 1.3 cipher suites. Two native Go ends with AES hardware negotiate `TLS_AES_128_GCM_SHA256`. That suite is allowed when both ends are native programs. Against a quantum attacker, a native-to-native session then rests on AES-128 under Grover's algorithm, a lower margin than the rest of the design.
 
 Browsers accept `TLS_CHACHA20_POLY1305_SHA256` only. Go's AES in WebAssembly is the table-based `aes_generic.go`, whose timing depends on the key.
 
@@ -279,8 +279,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `requests.answer` | Owner | |
 | `vcs.status` | Watch | |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
-| `vcs.log` | Watch | Paged: `next` is the cursor for the page after |
-| `vcs.show` | Watch | A commit's message and changed files |
+| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so |
+| `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
@@ -572,7 +572,7 @@ Pair, verify, role change, revoke, every successful connect, every grant call an
 
 ## 8. Relay API
 
-This is the interface the host and client rely on. How the relay is built is outside this document. Paths are new and share nothing with the older remote feature.
+This is the interface the host and client rely on. How the relay is built is outside this document.
 
 ### 8.1 General
 
@@ -639,7 +639,7 @@ The client is static files on its own hosting, with its own credentials and depl
 ```
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
   connect-src 'self' wss://<relay host>;
-  worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:;
+  worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self';
   frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 Referrer-Policy: no-referrer
 X-Content-Type-Options: nosniff
@@ -649,7 +649,7 @@ Cache-Control: no-cache
 
 The client keeps nothing in a cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
 
-**The service worker.** Push notifications need one, and it is delivered code that outlives a page load. It stays registered after every page of the origin is closed, the browser runs it when a push arrives, and a new version served by the web host replaces it without the user opening the client. A hostile web host could therefore leave code in the browser that keeps running there after the user has stopped using the client, and a worker with a fetch handler could go on answering the origin's requests from its own cache after the host was repaired.
+Push notifications need a service worker, which is delivered code that outlives a page load. It stays registered after every page of the origin is closed, the browser runs it when a push arrives, and a new version served by the web host replaces it without the user opening the client. A hostile web host could therefore leave code in the browser that keeps running there after the user has stopped using the client, and a worker with a fetch handler could go on answering the origin's requests from its own cache after the host was repaired.
 
 The worker delivered here (`sw.js`) is limited to this:
 
@@ -658,7 +658,7 @@ The worker delivered here (`sw.js`) is limited to this:
 - `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
 - It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
 
-These describe the file we ship, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
+These rules describe the shipped `sw.js`, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
 
 Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` allows inline styles because the editor and terminal libraries set them at run time.
 
@@ -671,7 +671,7 @@ Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` al
 
 The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
 
-The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. They are the only writing methods a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
 
 The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 
@@ -729,7 +729,7 @@ Relay and hosting: the end-to-end test inspects the bytes the relay saw and find
 
 Passed on one Windows PC over loopback with Go 1.27.0: TLS 1.3 with `SecP384r1MLKEM1024`, mutual ML-DSA-87 certificates and Ed25519 signatures over the exporter and certificate hashes, in Chrome 157, Edge 158, Playwright's Firefox 155 and Playwright's WebKit 26.6. The module is 9.6 MB raw and 1.9 MB with Brotli. A handshake is about 28 KB.
 
-Not tested yet: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
+What has not been tested is listed in [releasing.md](releasing.md#test-status).
 
 ## 11. Open question
 

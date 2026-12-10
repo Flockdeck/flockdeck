@@ -18,7 +18,10 @@ type gitHistory struct {
 	dir    string
 	before map[string]string
 	ended  bool
+	made   map[string]string // commit id to the session that made it
 }
+
+func (h *gitHistory) CommitSession(id string) string { return h.made[id] }
 
 func (h *gitHistory) Git(dir string, rels []string) func() {
 	for _, r := range rels {
@@ -59,5 +62,30 @@ func TestARevertedHunkIsKeptInTheHistory(t *testing.T) {
 	}
 	if named(proto.HunkParams{PathParams: proto.PathParams{Path: "a.txt"}, Action: proto.HunkStage}) != nil {
 		t.Error("staging a hunk names its file")
+	}
+}
+
+// vcs.log and vcs.show name the session that made a commit when the history
+// knows it, and leave it out when not.
+func TestCommitsNameTheSessionThatMadeThem(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "b.txt", "b\n")
+	mine := commitAll(t, work, "by a session")
+	srv := api.New(api.Options{})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{made: map[string]string{mine: "Figs"}})
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	var log proto.LogResult
+	if e := c.Call("vcs.log", proto.LogParams{}, &log); e != nil {
+		t.Fatal(e)
+	}
+	if len(log.Commits) != 2 || log.Commits[0].Session != "Figs" || log.Commits[1].Session != "" {
+		t.Fatalf("log %+v", log.Commits)
+	}
+	var shown proto.CommitDetail
+	if e := c.Call("vcs.show", proto.ShowParams{Commit: mine}, &shown); e != nil {
+		t.Fatal(e)
+	}
+	if shown.Session != "Figs" {
+		t.Errorf("show %+v", shown.CommitInfo)
 	}
 }

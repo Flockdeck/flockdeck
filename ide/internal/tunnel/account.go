@@ -8,7 +8,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/account"
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -116,4 +118,38 @@ func (r *Remote) relay(ctx context.Context, method, path string, body, answer an
 		return errors.New("the relay's answer could not be read")
 	}
 	return nil
+}
+
+// Account says whose account this machine is on, for a person to read: the
+// relay's masked email address, or that there is none.
+func (r *Remote) Account(ctx context.Context) (string, error) {
+	r.mu.Lock()
+	set := r.set
+	r.mu.Unlock()
+	if !set.Enabled || set.Credential == "" {
+		return "", ErrDisabled
+	}
+	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
+	defer cancel()
+	var answer struct {
+		Email string `json:"email"`
+	}
+	if err := r.relay(ctx, http.MethodGet, "host/account", nil, &answer); err != nil {
+		return "", err
+	}
+	if answer.Email == "" {
+		return "no email address", nil
+	}
+	return printable(answer.Email), nil
+}
+
+// printable makes the relay's text safe for a terminal.
+func printable(s string) string {
+	out := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, s))
+	return string(out[:min(len(out), 300)])
 }

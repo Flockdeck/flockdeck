@@ -6,13 +6,10 @@ import (
 	"crypto/rand"
 	"crypto/sha512"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,8 +19,8 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 const (
@@ -139,6 +136,9 @@ type Options struct {
 	LinkTTL time.Duration
 	// SecretTimeout is for tests; zero means 10 seconds.
 	SecretTimeout time.Duration
+	// Now is the clock that links, challenges and pending devices expire by.
+	// Nil means time.Now.
+	Now func() time.Time
 }
 
 // Store is the host's device list, and the only writer of it. mu is the one
@@ -185,17 +185,10 @@ func Open(o Options) *Store {
 		pairs:  map[*pairConn]struct{}{},
 		nonces: map[string]*challenge{},
 	}
-	b, err := os.ReadFile(filepath.Join(o.Dir, listFile))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	if _, err := statefile.Load(filepath.Join(o.Dir, listFile), &s.data); err != nil {
 		s.broken = err
-	default:
-		if err := json.Unmarshal(b, &s.data); err != nil {
-			s.broken = err
-		} else if slices.Contains(s.data.Devices, nil) {
-			s.broken = errors.New("an empty entry")
-		}
+	} else if slices.Contains(s.data.Devices, nil) {
+		s.broken = errors.New("an empty entry")
 	}
 	if s.broken != nil {
 		s.data = listData{}
@@ -253,14 +246,19 @@ func (s *Store) saveLocked() error {
 	if s.broken != nil {
 		return ErrUnreadable
 	}
-	b, err := json.MarshalIndent(s.data, "", "  ")
-	if err == nil {
-		err = store.WriteAtomic(filepath.Join(s.o.Dir, listFile), b)
-	}
+	err := statefile.Save(filepath.Join(s.o.Dir, listFile), s.data)
 	if err != nil {
 		s.o.Log.Printf("trust: writing %s: %v", listFile, err)
 	}
 	return err
+}
+
+// now reads the store's clock.
+func (s *Store) now() time.Time {
+	if s.o.Now != nil {
+		return s.o.Now()
+	}
+	return time.Now()
 }
 
 // OnChange sets who is told after the list or the notices change.
@@ -319,7 +317,7 @@ func (s *Store) findLocked(id string) *device {
 func (s *Store) byKeyLocked(mldsa []byte) *device {
 	for _, d := range s.data.Devices {
 		if bytes.Equal(d.MLDSA, mldsa) {
-			if !d.verified() && !time.Now().Before(d.ExpiresAt) {
+			if !d.verified() && !s.now().Before(d.ExpiresAt) {
 				return nil
 			}
 			return d
@@ -366,7 +364,7 @@ func (s *Store) Admit(peer secure.PublicKeys, conn io.Closer) (secure.Admission,
 		s.live[d.ID] = map[*liveConn]struct{}{}
 	}
 	s.live[d.ID][lc] = struct{}{}
-	now := time.Now().UTC()
+	now := s.now().UTC()
 	if d.FirstSeen.IsZero() {
 		d.FirstSeen = now
 	}
@@ -535,7 +533,7 @@ func (s *Store) uniqueNameLocked(name, self string) string {
 }
 
 func (s *Store) noticeLocked(kind string, d *device, by string) {
-	s.data.Notices = append(s.data.Notices, Notice{ID: id.New(8), Kind: kind, DeviceID: d.ID, Device: d.Name, By: by, At: time.Now().UTC()})
+	s.data.Notices = append(s.data.Notices, Notice{ID: id.New(8), Kind: kind, DeviceID: d.ID, Device: d.Name, By: by, At: s.now().UTC()})
 	if n := len(s.data.Notices) - maxNotices; n > 0 {
 		s.data.Notices = slices.Delete(s.data.Notices, 0, n)
 	}

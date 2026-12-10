@@ -42,7 +42,7 @@ func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
 	t.Setenv(term.Marker, "")
 	for _, marker := range claudeMarkers {
 		t.Setenv(marker, "1")
-		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"delete-account"}} {
+		for _, args := range [][]string{{"pair"}, {"verify"}, {"role", "x", "owner"}, {"notices", "--seen"}, {"remove"}, {"delete-account"}} {
 			if code, out := command(t, "", args...); code == 0 || !strings.Contains(out, "Claude Code") {
 				t.Error(marker, args, out)
 			}

@@ -3,7 +3,6 @@ package review
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -186,16 +185,6 @@ func TestMethodsResolveTheCheckoutAndAnnounceChanges(t *testing.T) {
 	}
 	if len(events) != 2 {
 		t.Fatalf("events after delete %+v", events)
-	}
-}
-
-func TestADamagedFileIsSaidPlainly(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "reviews.json"), []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Open(dir); err == nil || err.Error() != "reviews.json is damaged" {
-		t.Fatalf("Open: %v", err)
 	}
 }
 

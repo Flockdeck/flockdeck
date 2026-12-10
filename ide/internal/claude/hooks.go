@@ -39,6 +39,7 @@ type Event struct {
 	Trigger        string `json:"trigger"`
 	Prompt         string `json:"prompt"`
 	ToolName       string `json:"tool_name"`
+	ToolUseID      string `json:"tool_use_id"`
 	PermissionMode string `json:"permission_mode"`
 	ToolInput      input  `json:"tool_input"`
 	Notification   string `json:"notification_type"`
@@ -101,14 +102,46 @@ func (m *Manager) applyAndKeep(sessionID, launchID string, e Event) *session {
 	m.mu.Lock()
 	of := m.apply(sessionID, launchID, e)
 	var edit fileEdit
+	var sh shellCall
 	if of != nil {
-		edit = editOf(of, e)
+		edit, sh = editOf(of, e), shellOf(of, e)
 	}
 	m.mu.Unlock()
-	if edit.rel != "" && m.o.History != nil {
+	if m.o.History == nil {
+		return of
+	}
+	if edit.rel != "" {
 		m.o.History.Record(edit.dir, edit.rel, edit.by)
 	}
+	switch {
+	case sh.start:
+		m.o.History.ShellStarted(sh.dir, sh.session, sh.id, sh.by)
+	case sh.end:
+		m.o.History.ShellEnded(sh.dir, sh.session, sh.id)
+	}
 	return of
+}
+
+// shellCall is the start or end of a session's Bash call.
+type shellCall struct {
+	start, end       bool
+	dir, session, id string
+	by               proto.HistoryAuthor
+}
+
+// shellOf says whether e starts or ends s's Bash call. A turn that stops
+// ends every call of the session, as one interrupted reports no end.
+func shellOf(s *session, e Event) shellCall {
+	c := shellCall{dir: s.Checkout, session: s.ID, id: e.ToolUseID}
+	switch {
+	case e.Name == "PreToolUse" && e.ToolName == "Bash":
+		c.start, c.by = true, proto.HistoryAuthor{Kind: proto.AuthorSession, Name: s.Name}
+	case (e.Name == "PostToolUse" || e.Name == "PostToolUseFailure" || e.Name == "PermissionDenied") && e.ToolName == "Bash":
+		c.end = true
+	case e.Name == "Stop" || e.Name == "StopFailure" || e.Name == "SessionEnd":
+		c.end, c.id = true, ""
+	}
+	return c
 }
 
 type fileEdit struct {

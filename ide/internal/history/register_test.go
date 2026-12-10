@@ -52,6 +52,7 @@ func TestTheMethodsAndWhoMayUseThem(t *testing.T) {
 	if e := watch.Call("history.list", proto.PathParams{Path: ".git/config"}, nil); e == nil || e.Code != proto.CodeForbidden {
 		t.Errorf("a watching device listed inside .git: %v", e)
 	}
+	// Paths are checked by files.Clean, which has its own tests.
 	if e := owner.Call("history.list", proto.PathParams{Path: "../x"}, nil); e == nil || e.Code != proto.CodeInvalid {
 		t.Errorf("a path outside the project: %v", e)
 	}

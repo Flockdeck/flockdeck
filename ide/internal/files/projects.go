@@ -17,9 +17,9 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 const maxProjectName = 100
@@ -51,24 +51,14 @@ type Projects struct {
 // error rather than an empty list, which the next save would write over it.
 func OpenProjects(dir string) (*Projects, error) {
 	p := &Projects{path: filepath.Join(dir, "config.json"), all: map[string]json.RawMessage{}, list: []proto.Project{}}
-	b, err := os.ReadFile(p.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return p, nil
-	}
-	if err != nil {
+	if _, err := statefile.Load(p.path, &p.all); err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(b, &p.all); err != nil {
-		return nil, fmt.Errorf("config.json is damaged: %w", err)
-	}
-	if raw, ok := p.all["projects"]; ok {
-		if err := json.Unmarshal(raw, &p.list); err != nil {
-			return nil, fmt.Errorf("config.json is damaged: %w", err)
-		}
-	}
-	if raw, ok := p.all["closedProjects"]; ok {
-		if err := json.Unmarshal(raw, &p.closed); err != nil {
-			return nil, fmt.Errorf("config.json is damaged: %w", err)
+	for key, v := range map[string]any{"projects": &p.list, "closedProjects": &p.closed} {
+		if raw, ok := p.all[key]; ok {
+			if err := json.Unmarshal(raw, v); err != nil {
+				return nil, fmt.Errorf("config.json is %w", statefile.ErrDamaged)
+			}
 		}
 	}
 	if p.list == nil {
@@ -84,11 +74,7 @@ func (p *Projects) save(list []proto.Project) error {
 		return err
 	}
 	p.all["projects"] = raw
-	b, err := json.MarshalIndent(p.all, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := store.WriteAtomic(p.path, b); err != nil {
+	if err := statefile.Save(p.path, p.all); err != nil {
 		return err
 	}
 	p.list = list

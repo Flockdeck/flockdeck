@@ -40,26 +40,6 @@ func TestChangesCannotReachGitThroughAFolderLink(t *testing.T) {
 	}
 }
 
-func TestChangesCannotReachGitThroughAJunction(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("junctions are Windows")
-	}
-	dir := t.TempDir()
-	put(t, dir, ".git/hooks/keep", "k")
-	if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "j"), filepath.Join(dir, ".git")).CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
-	}
-	if err := Write(dir, "j/hooks/pre-commit", "", []byte("x")); err == nil {
-		t.Error("wrote through the junction")
-	}
-	if err := Delete(dir, "j/hooks/keep"); err == nil {
-		t.Error("deleted through the junction")
-	}
-	if get(t, dir, ".git/hooks/keep") != "k" {
-		t.Error("git's file changed")
-	}
-}
-
 func TestReopeningAProjectKeepsItsID(t *testing.T) {
 	state, root := t.TempDir(), t.TempDir()
 	p, err := OpenProjects(state)

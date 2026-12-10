@@ -203,6 +203,7 @@ export interface CommitInfo {
   email: string;
   date: string;
   subject: string;
+  session?: string;
 }
 
 export interface CommitParams extends PathsParams {

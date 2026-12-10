@@ -18,6 +18,29 @@ Flockdeck/flockdeck.
 - Text pasted into a terminal, by keys or from the menu, keeps no control
   characters but tab and line breaks, so copied text cannot end the paste
   early and press keys.
+- Local history finds a change made outside Flockdeck, as in a shell,
+  within about 15 seconds anywhere in the project, and the first one to a
+  file keeps the committed version before it. A change made while a
+  session's Bash command runs is credited to that session, or to no one when
+  two sessions' commands were running there.
+- The git log and a commit's view show which session made a commit, as
+  "by" and its name after the author, when the host saw one session's Bash
+  command make it or a helper with its own worktree finish with it. These
+  are kept as long as local history keeps versions.
+- Reformat code formats Python with ruff, which basedpyright cannot do.
+  Install it with `pip install ruff`. It follows the project's
+  `pyproject.toml`, `ruff.toml` or `.ruff.toml`, and is taken from your PATH,
+  never from inside the project. Its lint problems are not shown.
+
+An idle host does less:
+
+- Watched folders are polled only while a window or device has them open,
+  and are no longer checked against the host's own folder at every poll.
+- Local history looks for changes made outside Flockdeck less often in a
+  project where nothing changes, down to every 2 minutes, and at once when a
+  change is seen or a session's Bash command runs.
+- Language servers are told of changes on disk less often while nothing
+  changes, down to every 5 minutes. A request still checks the disk first.
 
 ## v1.0.5 (10 December 2026)
 

@@ -8,9 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
 )
@@ -50,15 +48,8 @@ type Drafts struct {
 // Open reads the drafts kept in dir.
 func Open(dir string) (*Drafts, error) {
 	d := &Drafts{path: filepath.Join(dir, "reviews.json")}
-	data, err := os.ReadFile(d.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return d, nil
-	}
-	if err != nil {
+	if _, err := statefile.Load(d.path, &d.list); err != nil {
 		return nil, err
-	}
-	if err := json.Unmarshal(data, &d.list); err != nil {
-		return nil, errors.New("reviews.json is damaged")
 	}
 	return d, nil
 }

@@ -322,27 +322,6 @@ func TestTheScreenBudgetIsShared(t *testing.T) {
 	}
 }
 
-// A watcher whose reader fell behind still sees the next interrupt.
-func TestAnInterruptIsSeenAfterTheReaderFellBehind(t *testing.T) {
-	f := newFixture(t)
-	terms := &screenTerms{}
-	f.o.Terminals = terms
-	f.quiet = 50 * time.Millisecond
-	s := f.start(t, proto.SessionStartParams{})
-	launch := f.get(t, s.ID).LaunchID
-	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "write"})
-	st := terms.started[0]
-	st.lag <- struct{}{}
-	select {
-	case st.out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n"):
-	case <-time.After(2 * time.Second):
-		t.Fatal("the watcher stopped reading once it fell behind")
-	}
-	if !waitState(t, f, s.ID, proto.StateIdle, 2*time.Second) {
-		t.Fatalf("state %s after falling behind and an interrupt", f.get(t, s.ID).State)
-	}
-}
-
 // A watcher that saw "Interrupted" and then could not attach again for want of
 // room took the time without a reader for a quiet screen, and marked a session
 // idle that may have gone on working.

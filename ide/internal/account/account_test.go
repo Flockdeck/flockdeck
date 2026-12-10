@@ -316,4 +316,3 @@ func TestDeletingTheAccount(t *testing.T) {
 		t.Fatal("a refused delete disconnected or was recorded:", d.calls, *recorded)
 	}
 }
-

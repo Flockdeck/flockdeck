@@ -4,32 +4,17 @@ The IDE is a program for working with Claude Code. One host runs per machine
 and user. You open it in a browser on that computer, in the desktop window, or
 from another device through a relay. The host needs no screen.
 
-## Status
+## Releases
 
-Releases are tagged `v*`; the current one is `v1.0.0`
-([latest](https://github.com/Flockdeck/flockdeck/releases/latest)). Releases
-before it were tagged `ide-v*` and are GitHub pre-releases.
-
-What has been run: the Windows 11 zip, start to finish in PowerShell, and the
-test suites on Linux, Windows and macOS in CI.
-
-What has not:
-
-- Pairing a real device through the live relay and browser client. It passed
-  against a relay run on one computer.
-- Registering a first machine on the live relay with a real email address.
-- Anything on macOS or Linux beyond the automated tests: no install, no
-  desktop window, no systemd unit, no headless sign-in.
-- The Windows installer, and any update from one installed version to the next.
-- Code signing. The programs have no Authenticode signature or Apple
-  notarization, so Windows and macOS warn the first time you open one.
-
-[docs/releasing.md](docs/releasing.md#not-tested-yet) has the full list.
+Releases are tagged `v*`. The newest is on the
+[releases page](https://github.com/Flockdeck/flockdeck/releases/latest), and
+[docs/changes.md](docs/changes.md) lists what each one contains. What has been
+run by hand is listed in [docs/releasing.md](docs/releasing.md#test-status).
 
 ## Install
 
-- With a screen: [First run](https://docs.flockdeck.ai/ide/first-run.html) covers download,
-  checking the files, install, start and a first try of each part.
+- With a screen: [First run](https://docs.flockdeck.ai/ide/first-run.html) covers
+  download, checking the files, install, start and a first try of each part.
 - Without one (a server, a container, a machine you reach over SSH):
   [A machine with no screen](https://docs.flockdeck.ai/ide/headless.html).
 
@@ -57,10 +42,10 @@ go test ./ide/...                          # the host
 cd ide/web && npm run typecheck && npm test   # the client
 ```
 
-`make test` runs both, but it also runs every package in the repository's Go
-module, which takes a long time (the `internal/gitx` tests alone take several
-minutes on Windows). After changing `ide/proto`, run `make generate` to
-rebuild the TypeScript types.
+`make test` runs both, and also every package in the repository's Go module,
+which takes a long time (the `internal/gitx` tests alone take several minutes
+on Windows). After changing `ide/proto`, run `make generate` to rebuild the
+TypeScript types.
 
 ## Layout
 
@@ -72,8 +57,8 @@ rebuild the TypeScript types.
 | `proto/` | The wire protocol, with generated TypeScript in `proto/ts` |
 | `web/` | The browser client (Preact, Vite, CodeMirror) and its tests |
 | `wasm/` | `internal/secure` built for the browser, for pairing and signing |
-| `build/` | Packaging: `pack` makes the release archives, plus icons and Windows resources |
-| `deploy/` | The Dockerfile, systemd unit, install script and Helm chart |
+| `build/` | Packaging: `pack` makes the release archives. Also icons, Windows resources, and the Linux package files and systemd unit |
+| `deploy/` | The Dockerfile, install script and Helm chart |
 | `docs/` | Guides and specifications |
 
 ## Other documents
@@ -82,6 +67,6 @@ rebuild the TypeScript types.
   encryption, pairing, revocation and the relay API.
 - [docs/releasing.md](docs/releasing.md): how a release is made and what remote
   access needs deployed.
-- [Language servers](https://docs.flockdeck.ai/ide/language-servers.html), on the docs site: how the
-  host finds language servers.
+- [Language servers](https://docs.flockdeck.ai/ide/language-servers.html), on
+  the docs site: how the host finds language servers.
 - [docs/changes.md](docs/changes.md): what each release contains.

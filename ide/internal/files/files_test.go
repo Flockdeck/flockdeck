@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -404,7 +405,7 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	var got []string
 	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
 	c := proto.CheckoutParams{ProjectID: "p"}
-	w.Watch(c, dir)
+	w.Watch(c, dir, context.Background())
 	w.Seen(c, "seen")
 	w.Poll()
 	if len(got) != 0 {
@@ -421,8 +422,14 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	if want := []string{"a.txt", "seen/b.txt", "seen/new.txt"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
+	if d := w.Dirs(); len(d) != 1 || d[0] != dir {
+		t.Errorf("dirs %v", d)
+	}
 	got = nil
 	w.Forget("p")
+	if d := w.Dirs(); len(d) != 0 {
+		t.Errorf("dirs after closing %v", d)
+	}
 	put(t, dir, "a.txt", "again, longer")
 	w.Poll()
 	if len(got) != 0 {
@@ -438,7 +445,7 @@ func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
 	var got []string
 	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
 	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
-	w.Watch(c, tree)
+	w.Watch(c, tree, context.Background())
 	if err := os.RemoveAll(tree); err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +471,7 @@ func TestWatchKeepsACheckoutThatComesBack(t *testing.T) {
 	var got []string
 	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
 	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
-	w.Watch(c, tree)
+	w.Watch(c, tree, context.Background())
 	if err := os.RemoveAll(tree); err != nil {
 		t.Fatal(err)
 	}
@@ -480,5 +487,71 @@ func TestWatchKeepsACheckoutThatComesBack(t *testing.T) {
 	w.Poll()
 	if !slices.Equal(got, []string{"c.txt"}) {
 		t.Errorf("a file added after it came back: %q", got)
+	}
+}
+
+// A poll asks whether a folder leads into the state directory only for what
+// is new or of another kind, and asks about everything again once
+// recheckEvery has passed.
+func TestWatchAsksAboutTheStateDirectoryOnlyForWhatIsNew(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"a/x", "b/x", "c/x"} {
+		put(t, dir, f, "x")
+	}
+	var asked []string
+	isProtected = func(p string) bool { asked = append(asked, filepath.Base(p)); return Protected(p) }
+	t.Cleanup(func() { isProtected = Protected })
+	w := NewWatcher(func(proto.FilesChanged) {})
+	w.Watch(proto.CheckoutParams{ProjectID: "p"}, dir, context.Background())
+	w.Poll()
+	asked = nil
+	put(t, dir, "d/x", "x")
+	put(t, dir, "a/y", "y")
+	w.Poll()
+	if !slices.Equal(asked, []string{"d"}) {
+		t.Errorf("asked about %v, want only the new folder", asked)
+	}
+	asked = nil
+	w.recheck = 0
+	w.Poll()
+	slices.Sort(asked)
+	asked = slices.Compact(asked)
+	want := []string{"a", "b", "c", "d", filepath.Base(dir)}
+	slices.Sort(want)
+	if !slices.Equal(asked, want) {
+		t.Errorf("a recheck asked about %v, want %v", asked, want)
+	}
+}
+
+// A checkout no client holds is not polled, and what changed meanwhile is
+// reported once one holds it again.
+func TestWatchPollsOnlyWhileAClientHoldsIt(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.txt", "a")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	first, gone := context.WithCancel(context.Background())
+	w.Watch(c, dir, first)
+	gone()
+	put(t, dir, "a.txt", "changed")
+	until := time.Now().Add(5 * time.Second)
+	for {
+		w.mu.Lock()
+		held := w.trees[c].holders
+		w.mu.Unlock()
+		if held == 0 || time.Now().After(until) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	w.Poll()
+	if len(got) != 0 || len(w.Dirs()) != 1 {
+		t.Fatalf("polled with no client: %v, dirs %v", got, w.Dirs())
+	}
+	w.Watch(c, dir, context.Background())
+	w.Poll()
+	if !slices.Equal(got, []string{"a.txt"}) {
+		t.Errorf("after a client came back: %v", got)
 	}
 }

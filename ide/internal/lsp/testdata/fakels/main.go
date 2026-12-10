@@ -1,5 +1,7 @@
 // Command fakels is a language server for the tests. It starts no processes.
-// A document holding "crash" makes it exit; one holding "oops" has an error.
+// A document holding "crash" makes it exit; one holding "oops" has an error;
+// one holding "show" is formatted to "text=" and its text, and formatting a
+// document that is not open fails.
 // With -plain it offers no formatting or folding. Once initialized it asks
 // for its python and basedpyright settings, and hover says what it was told.
 package main
@@ -20,6 +22,7 @@ type message struct {
 	Method  string          `json:"method,omitempty"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  any             `json:"result,omitempty"`
+	Error   any             `json:"error,omitempty"`
 }
 
 func send(m message) {
@@ -182,6 +185,15 @@ func main() {
 				}})
 			}
 		case "textDocument/formatting":
+			text, open := docs[uri]
+			switch {
+			case !open:
+				send(message{ID: m.ID, Error: map[string]any{"code": -32602, "message": "not open"}})
+				continue
+			case strings.Contains(text, "show"):
+				reply([]any{map[string]any{"range": line(0), "newText": "text=" + text}})
+				continue
+			}
 			// What it was asked, so a test can see it.
 			reply([]any{map[string]any{"range": line(0), "newText": fmt.Sprintf("tab=%d spaces=%v", p.Options.TabSize, p.Options.InsertSpaces)}})
 		case "textDocument/rangeFormatting":
