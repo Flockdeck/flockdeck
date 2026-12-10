@@ -231,15 +231,10 @@ func (t *Term) Info() proto.Terminal {
 	return proto.Terminal{ID: t.id, Title: t.title, Cols: t.cols, Rows: t.rows}
 }
 
-// Attach returns a reader of the terminal's output, starting with at most the
-// last proto.TermReplaySize bytes of it.
-func (t *Term) Attach() *Reader {
-	r, _, _ := t.out.attach(nil) // a nil budget refuses nothing
-	return r
-}
-
-// AttachBudget is Attach with what the reader holds counted against budget. It
-// also returns how many bytes of earlier output the reader starts with.
+// AttachBudget returns a reader of the terminal's output, starting with at
+// most the last proto.TermReplaySize bytes of it, and how many bytes of earlier
+// output that is. What the reader holds counts against budget; a nil budget
+// refuses nothing.
 func (t *Term) AttachBudget(budget Budget) (*Reader, int, error) {
 	return t.out.attach(budget)
 }
