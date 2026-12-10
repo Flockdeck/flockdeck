@@ -235,7 +235,7 @@ export function FileTree() {
         {edit && edit.kind !== "rename" && edit.dir === dir && <NameRow depth={depth} initial="" siblings={siblings(dir)} onDone={done} />}
         {entries.map((entry) => {
           const path = join(dir, entry.name);
-          const isDir = entry.kind === "dir";
+          const isDir = entry.kind === "dir" || entry.target === "dir";
           const expanded = isDir && open.has(path);
           const mark = marks.get(path);
           if (edit?.kind === "rename" && edit.path === path) {

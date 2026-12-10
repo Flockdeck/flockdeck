@@ -127,3 +127,51 @@ func TestAFolderCannotBeMovedIntoItself(t *testing.T) {
 		t.Errorf("a sibling whose name starts the same: %v", err)
 	}
 }
+
+// A link to a folder inside the checkout says so, and lists through the link.
+// One leading outside, or into git's own folder, does not.
+func TestALinkToAFolderCanBeListed(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "project")
+	put(t, dir, "real/f.txt", "f")
+	put(t, dir, ".git/HEAD", "ref")
+	put(t, base, "outside/s.txt", "s")
+	linkDir(t, filepath.Join(dir, "real"), filepath.Join(dir, "in"))
+	linkDir(t, filepath.Join(base, "outside"), filepath.Join(dir, "out"))
+	linkDir(t, filepath.Join(dir, ".git"), filepath.Join(dir, "g"))
+	res, err := Tree(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := map[string]proto.EntryKind{}
+	for _, e := range res.Entries {
+		if e.Kind != proto.KindSymlink {
+			continue
+		}
+		target[e.Name] = e.Target
+	}
+	if target["in"] != proto.KindDir || target["out"] != "" || target["g"] != "" {
+		t.Errorf("targets %v", target)
+	}
+	in, err := Tree(dir, "in")
+	if err != nil || len(in.Entries) != 1 || in.Entries[0].Name != "f.txt" {
+		t.Errorf("listing through the link: %+v %v", in, err)
+	}
+	// What is listed can be opened and saved.
+	b, version, err := Read(dir, "in/f.txt")
+	if err != nil || string(b) != "f" {
+		t.Fatalf("read through the link: %q %v", b, err)
+	}
+	if err := Write(dir, "in/f.txt", version, []byte("g")); err != nil {
+		t.Fatalf("save through the link: %v", err)
+	}
+	if get(t, dir, "real/f.txt") != "g" {
+		t.Error("the save did not reach the file")
+	}
+	if _, err := Tree(dir, "out"); err == nil {
+		t.Error("listed a folder outside through a link")
+	}
+	if err := Write(dir, "g/hooks/x", "", []byte("x")); err == nil {
+		t.Error("wrote into git's folder through a link")
+	}
+}

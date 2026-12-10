@@ -250,6 +250,7 @@ export interface Entry {
   name: string;
   kind: EntryKind;
   size: number;
+  target?: EntryKind;
 }
 
 export interface Error {
