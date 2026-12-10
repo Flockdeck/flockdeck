@@ -16,7 +16,9 @@ export type Tab =
   | { kind: "log" }
   | { kind: "diff"; path: string; checkout: string }
   | { kind: "compare"; path: string; checkout: string }
-  | { kind: "conflict"; path: string; checkout: string };
+  | { kind: "conflict"; path: string; checkout: string }
+  | { kind: "history"; path: string; checkout: string }
+  | { kind: "folderHistory"; path: string; checkout: string };
 
 export interface Group {
   tabs: Tab[];
@@ -40,6 +42,8 @@ export function tabId(t: Tab): string {
     case "diff":
     case "compare":
     case "conflict":
+    case "history":
+    case "folderHistory":
       return `${t.kind}:${t.checkout}:${t.path}`;
     case "review":
     case "merge":

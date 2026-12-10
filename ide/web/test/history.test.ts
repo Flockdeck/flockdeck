@@ -1,0 +1,107 @@
+// The local history: a file's versions beside the file now, restoring one,
+// a folder's files with deleted ones, the places it opens from, and its
+// limits in the settings.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { tabId } from "../src/app/layout.ts";
+import { tabMenu } from "../src/app/Shell.tsx";
+import { FileHistory, FolderHistory } from "../src/history/HistoryTab.tsx";
+import { General } from "../src/settings/General.tsx";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import type { Role } from "../../proto/ts/proto.ts";
+import { button, mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+async function rig(t: { after(f: () => unknown): void }, role: Role = "owner") {
+  const host = new FakeHost();
+  host.role = role;
+  const project = host.addProject("orchard", "/work/orchard", { "a.txt": "now\n" });
+  const yesterday = new Date(Date.now() - 24 * 3600 * 1000);
+  host.keep(project.id, "a.txt", "first\n", { kind: "you" }, yesterday);
+  host.keep(project.id, "a.txt", "second\n", { kind: "session", name: "Prunes" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  return { host, project, app };
+}
+
+const rows = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>(".history-list button")];
+
+/** The text of the compare side named name. */
+const side = (root: HTMLElement, name: string) => root.querySelector(`[aria-label="${name}"]`)?.textContent ?? "";
+
+async function until(f: () => boolean) {
+  for (let i = 0; i < 100 && !f(); i++) await settled();
+  assert.ok(f(), "waited in vain");
+}
+
+test("a file's versions are listed newest first, each beside the file now, and one is restored", { timeout: 20000 }, async (t) => {
+  const { host, project, app } = await rig(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileHistory, { tab: { kind: "history", path: "a.txt", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => rows(view.root).length === 2 && side(view.root, "The file now") !== "");
+  const [newest, oldest] = rows(view.root);
+  assert.match(newest!.textContent!, /Prunes/);
+  assert.match(oldest!.textContent!, /You/);
+  assert.match(oldest!.textContent!, /,/, "yesterday's version has no day");
+  assert.ok(newest!.getAttribute("aria-pressed") === "true");
+  assert.match(side(view.root, "The file now"), /now/);
+  const named = () => view.root.querySelector<HTMLElement>("[aria-label^='Version of']");
+  await until(() => /second/.test(named()?.textContent ?? ""));
+
+  await settled(() => oldest!.click());
+  await until(() => /first/.test(named()?.textContent ?? ""));
+
+  await settled(() => button(view.root, "Restore this version").click());
+  await until(() => rows(view.root).length === 4);
+  assert.equal(host.files.get(project.id)!.get("a.txt")!.text, "first\n");
+  // What the file held is kept, so the restore can be undone.
+  assert.equal(host.history.get(project.id)!.at(-2)!.text, "now\n");
+  assert.match(rows(view.root)[0]!.textContent!, /\(restored\)/);
+  assert.match(app.state.toast?.text ?? "", /a\.txt is back to the version of/);
+});
+
+test("a device that can only watch sees the history and cannot restore", { timeout: 20000 }, async (t) => {
+  const { app } = await rig(t, "watch");
+  const view = await mount(h(App.Provider, { value: app }, h(FileHistory, { tab: { kind: "history", path: "a.txt", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => rows(view.root).length === 2);
+  assert.equal(button(view.root, "Restore this version").disabled, true);
+});
+
+test("a folder's history lists deleted files, and each opens its own history", { timeout: 20000 }, async (t) => {
+  const { host, project, app } = await rig(t);
+  host.keep(project.id, "src/gone.txt", "was here\n");
+  const view = await mount(h(App.Provider, { value: app }, h(FolderHistory, { tab: { kind: "folderHistory", path: "src", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => rows(view.root).length === 1);
+  assert.match(rows(view.root)[0]!.textContent!, /src\/gone\.txt \(deleted\).*1 version/);
+  await settled(() => rows(view.root)[0]!.click());
+  const want = tabId({ kind: "history", path: "src/gone.txt", checkout: "" });
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => tabId(x) === want)), "the file's history did not open");
+});
+
+test("a file's tab menu opens its history, and the settings hold its limits", { timeout: 20000 }, async (t) => {
+  const { host, app } = await rig(t);
+  const tab = { kind: "file" as const, path: "a.txt", checkout: "" };
+  const item = tabMenu(app, tab, [tab]).find((m) => m.label === "Local history");
+  assert.ok(item, "no Local history in the tab menu");
+  item.run();
+  assert.equal(tabId(app.state.layout.groups[app.state.layout.focused]!.tabs.at(-1)!), tabId({ kind: "history", path: "a.txt", checkout: "" }));
+
+  const view = await mount(h(App.Provider, { value: app }, h(General, null)));
+  t.after(() => view.unmount());
+  const label = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Keep versions for");
+  const field = document.getElementById(label!.htmlFor) as HTMLSelectElement;
+  assert.equal(field.value, "30");
+  field.value = "7";
+  await settled(() => field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
+  await until(() => host.settings.history.keepDays === 7);
+  assert.equal(host.settings.history.maxMB, 256);
+});

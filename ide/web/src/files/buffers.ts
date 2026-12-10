@@ -47,6 +47,17 @@ export const editorBuffer = (id: string) => (id.endsWith(conflictEditor) ? id.sl
 
 const params = (r: FileRef) => ({ projectId: r.projectId, checkout: r.checkout, path: r.path });
 
+/** A file's bytes as text, or undefined when they are not UTF-8 text. */
+export function asText(bytes: Uint8Array): string | undefined {
+  if (bytes.includes(0)) return undefined;
+  try {
+    // ignoreBOM keeps a byte order mark, so saving does not strip it.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
 type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" };
 
 export class Buffers {
@@ -75,14 +86,8 @@ export class Buffers {
   async #read(ref: FileRef): Promise<Read> {
     try {
       const r = await this.#transport.call("files.read", params(ref));
-      const bytes = await readAll(this.#transport.stream(r.stream));
-      if (bytes.includes(0)) return { kind: "binary", version: r.version };
-      try {
-        // ignoreBOM keeps a byte order mark, so saving does not strip it.
-        return { kind: "text", version: r.version, text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
-      } catch {
-        return { kind: "binary", version: r.version };
-      }
+      const text = asText(await readAll(this.#transport.stream(r.stream)));
+      return text === undefined ? { kind: "binary", version: r.version } : { kind: "text", version: r.version, text };
     } catch (e) {
       if (e instanceof HostError && e.code === "not_found") return { kind: "gone" };
       throw e;

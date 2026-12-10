@@ -9,6 +9,7 @@ export const defaults: Settings = {
   shortcuts: {},
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
+  history: { keepDays: 30, maxMB: 256 },
 };
 
 export const accents = [

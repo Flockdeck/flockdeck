@@ -220,6 +220,9 @@ export function FileTree() {
             { label: "Copy path", run: () => void copyOrSay(path, (t) => app.say(t)), separated: true },
           ]
         : []),
+      entry && entry.kind !== "dir"
+        ? { label: "Local history", run: () => app.open({ kind: "history", path, checkout }) }
+        : { label: "Show history for this folder", run: () => app.open({ kind: "folderHistory", path: dir, checkout }) },
       ...(!remote && entry
         ? [{ label: "Reveal in folder", disabled, run: () => void app.attempt(() => app.transport.call("files.reveal", { projectId: project!.id, checkout, path })) }]
         : []),
