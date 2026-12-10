@@ -111,7 +111,10 @@ export function menuPlace(e: Event, anchor?: Element): { x: number; y: number } 
 
 export function useMenu() {
   const [at, setAt] = useState<MenuAt>();
+  const show = (place: { x: number; y: number }, items: MenuItem[]) => setAt({ ...place, items, n: ++opened });
   return {
+    /** Shows items at a place, for a caller that has already handled the event. */
+    show,
     /** Opens items for e. at overrides where, as for an editor's cursor. */
     open(e: Event, items: MenuItem[], place?: { x: number; y: number }) {
       // A text field gets its own menu, from ContextMenus.
@@ -120,7 +123,7 @@ export function useMenu() {
       e.stopPropagation();
       // A menu shown inside its surface is not the surface.
       if (e.target instanceof Element && e.target.closest("[role=menu]")) return;
-      setAt({ ...(place ?? menuPlace(e)), items, n: ++opened });
+      show(place ?? menuPlace(e), items);
     },
     node: at ? <Menu key={at.n} at={at} onClose={() => setAt(undefined)} /> : null,
   };

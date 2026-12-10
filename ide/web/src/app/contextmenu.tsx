@@ -2,7 +2,7 @@
 // a surface with items of its own opens its menu (useMenu), and everywhere
 // else this layer opens a menu that fits what was clicked, or none.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Menu, copyOrSay, menuPlace, pasteOrSay, type MenuItem } from "./bits.tsx";
+import { copyOrSay, menuPlace, pasteOrSay, useMenu, type MenuItem } from "./bits.tsx";
 import { fieldOf, insertText, isField, type Field } from "./fields.ts";
 
 /** Whether a key opens the menu for the focused item. */
@@ -59,12 +59,13 @@ const keepsTouch = (target: EventTarget | null) =>
  * page. say shows a short message; without it the layer shows its own.
  */
 export function ContextMenus(p: { say?: (text: string) => void }) {
-  const [at, setAt] = useState<{ x: number; y: number; items: MenuItem[]; n: number }>();
+  const menu = useMenu();
+  const show = useRef(menu.show);
+  show.current = menu.show;
   const [note, setNote] = useState<string>();
   const latest = useRef(p.say);
   latest.current = p.say;
   useEffect(() => {
-    let n = 0;
     let keyed = 0;
     let touched = 0;
     const say = (text: string) => (latest.current ? latest.current(text) : setNote(text));
@@ -95,7 +96,7 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
       if (e.defaultPrevented) return;
       e.preventDefault();
       const items = touch ? [] : fallbackItems(e.target, say);
-      if (items.length > 0) setAt({ ...menuPlace(e, e.target instanceof Element ? e.target : undefined), items, n: ++n });
+      if (items.length > 0) show.current(menuPlace(e, e.target instanceof Element ? e.target : undefined), items);
     };
     addEventListener("keydown", onKey, true);
     addEventListener("pointerdown", onPointer, true);
@@ -115,7 +116,7 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
   }, [note]);
   return (
     <>
-      {at && <Menu key={at.n} at={at} onClose={() => setAt(undefined)} />}
+      {menu.node}
       {note && (
         <div class="menu-note" role="status">
           {note}
