@@ -76,6 +76,54 @@ func TestReports(t *testing.T) {
 	}
 }
 
+// A session that has ended used to stay in the list for as long as the host
+// ran. Its limits are the sign-in's, so they stay until another session
+// reports or they reset.
+func TestAnEndedSessionIsForgotten(t *testing.T) {
+	now := time.Now()
+	b, err := Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.now = func() time.Time { return now }
+	if _, err := b.SetStatusLine(true); err != nil {
+		t.Fatal(err)
+	}
+	reset := now.Add(time.Hour).Unix()
+	r := fmt.Appendf(nil, `{"cost":{"total_cost_usd":1},"rate_limits":{"five_hour":{"used_percentage":40,"resets_at":%d}}}`, reset)
+	if err := b.Report("a", r); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Report("b", []byte(`{"cost":{"total_cost_usd":2}}`)); err != nil {
+		t.Fatal(err)
+	}
+	b.Forget("a")
+	u := b.Get()
+	if len(u.Sessions) != 1 || u.Sessions[0].ID != "b" {
+		t.Fatalf("sessions: %+v", u.Sessions)
+	}
+	if len(u.Windows) != 1 || u.Windows[0].Percent != 40 {
+		t.Fatalf("the sign-in's limits went with the session: %+v", u.Windows)
+	}
+	now = now.Add(2 * time.Hour)
+	if w := b.Get().Windows; len(w) != 0 {
+		t.Fatalf("a limit that has reset is still shown: %+v", w)
+	}
+	b.Forget("nobody")
+
+	// A report sent just before the session ended does not bring it back,
+	// nor its model.
+	if err := b.Report("a", []byte(`{"cost":{"total_cost_usd":3},"model":{"id":"m"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if u := b.Get(); len(u.Sessions) != 1 || u.Sessions[0].ID != "b" {
+		t.Fatalf("a forgotten session came back: %+v", u.Sessions)
+	}
+	if _, ok := b.model["a"]; ok {
+		t.Fatal("a forgotten session's model was kept")
+	}
+}
+
 // /model in the terminal changes what a session runs on; its status line says
 // so, and the host passes it on.
 func TestTheModelIsTheOneTheStatusLineNames(t *testing.T) {

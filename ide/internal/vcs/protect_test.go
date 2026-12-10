@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 func TestStatusAndDiffLeaveOutTheStateDirectory(t *testing.T) {
@@ -37,4 +38,33 @@ func TestStatusAndDiffLeaveOutTheStateDirectory(t *testing.T) {
 	if err := Stage(ctx, dir, []string{"flockdeck-ide/host.json"}); err == nil {
 		t.Error("staged it")
 	}
+}
+
+// The conflict list and Resolve left the state directory in, though every other
+// method that names paths leaves it out.
+func TestConflictsLeaveOutTheStateDirectory(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "state/host.json", "base\n")
+	git(t, work, "add", "-A")
+	git(t, work, "commit", "-q", "-m", "state")
+	git(t, work, "checkout", "-q", "-b", "other")
+	write(t, work, "state/host.json", "theirs\n")
+	write(t, work, "a.txt", "theirs\n")
+	git(t, work, "commit", "-q", "-a", "-m", "theirs")
+	git(t, work, "checkout", "-q", "main")
+	write(t, work, "state/host.json", "ours\n")
+	write(t, work, "a.txt", "ours\n")
+	git(t, work, "commit", "-q", "-a", "-m", "ours")
+	cmd := exec.Command("git", "merge", "other")
+	cmd.Dir = work
+	if out, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("merged cleanly: %s", out)
+	}
+	files.Protect(filepath.Join(work, "state"))
+	defer files.Protect(filepath.Join(work, "nothing"))
+	list, err := Conflicts(ctx, work)
+	if err != nil || len(list.Files) != 1 || list.Files[0].Path != "a.txt" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	code(t, Resolve(ctx, work, "state/host.json", "ours"), proto.CodeForbidden)
 }

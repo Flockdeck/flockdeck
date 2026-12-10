@@ -73,11 +73,13 @@ const (
 	KindSymlink EntryKind = "symlink"
 )
 
-// Entry is one name in a directory.
+// Entry is one name in a directory. Target is KindDir for a link to a folder
+// inside the checkout, which can be listed through the link.
 type Entry struct {
-	Name string    `json:"name"`
-	Kind EntryKind `json:"kind"`
-	Size int64     `json:"size"`
+	Name   string    `json:"name"`
+	Kind   EntryKind `json:"kind"`
+	Size   int64     `json:"size"`
+	Target EntryKind `json:"target,omitempty"`
 }
 
 // TreeResult is one directory's entries. Truncated means the directory holds
@@ -299,7 +301,7 @@ type DiffResult struct {
 	Truncated bool   `json:"truncated"`
 }
 
-// PathsParams stages or reverts paths.
+// PathsParams stages, unstages or reverts paths.
 type PathsParams struct {
 	CheckoutParams
 	Paths []string `json:"paths"`

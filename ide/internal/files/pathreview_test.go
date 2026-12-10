@@ -16,6 +16,8 @@ func TestCleanRefusesWhatTheReviewTried(t *testing.T) {
 	windows := []string{
 		"C:/Windows/win.ini", "C:", "c:foo", "a.txt:stream", "a.txt::$DATA", ".git::$INDEX_ALLOCATION",
 		"sub/a.txt:stream", "NUL", "nul", "con", "CONIN$", "CONOUT$", "COM1", "LPT1", "COM\u00b9", "sub/nul",
+		// Windows drops a trailing dot or space, so these name another file.
+		"a.txt.", "a.txt ", "dir./x", "dir /x", "...", "a/.../b",
 	}
 	bad := everywhere
 	if runtime.GOOS == "windows" {

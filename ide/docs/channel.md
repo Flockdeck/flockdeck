@@ -269,6 +269,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.status` | Watch | |
 | `vcs.diff` | Watch | |
 | `vcs.stage` | Owner | |
+| `vcs.unstage` | Owner | |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | |
 | `vcs.fetch` | Owner | |

@@ -584,6 +584,12 @@ export class FakeHost {
         return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false };
       case "vcs.stage":
         return {};
+      case "vcs.unstage":
+        this.changes.set(
+          p.projectId,
+          (this.changes.get(p.projectId) ?? []).map((c) => (p.paths.includes(c.path) ? { ...c, index: ".", worktree: c.worktree === "." ? c.index : c.worktree } : c)),
+        );
+        return {};
       case "vcs.revert":
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         return {};

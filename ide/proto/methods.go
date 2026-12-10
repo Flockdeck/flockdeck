@@ -60,6 +60,7 @@ var Methods = []Method{
 	watch("vcs.diff", DiffParams{}, DiffResult{}),
 	owner("vcs.stage", PathsParams{}, Empty{}),
 	owner("vcs.revert", PathsParams{}, Empty{}),
+	owner("vcs.unstage", PathsParams{}, Empty{}),
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),

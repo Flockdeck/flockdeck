@@ -359,3 +359,27 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 		t.Errorf("after closing: %v", got)
 	}
 }
+
+// A worktree removed through vcs.worktrees.remove stayed in the watcher until
+// its project was closed.
+func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
+	tree := filepath.Join(t.TempDir(), "tree")
+	put(t, tree, "a.txt", "a")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
+	w.Watch(c, tree)
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	w.Poll()
+	if !slices.Equal(got, []string{""}) {
+		t.Errorf("the gone folder was not reported once: %q", got)
+	}
+	w.mu.Lock()
+	n := len(w.trees)
+	w.mu.Unlock()
+	if n != 0 {
+		t.Error("the gone checkout is still watched")
+	}
+}
