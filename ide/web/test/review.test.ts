@@ -1,8 +1,8 @@
 import { changedLines } from "../src/editor/changed.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { CheckRun } from "../../proto/ts/proto.ts";
-import { branchFiles, checkCounts, status } from "../src/review/model.ts";
+import type { CheckRun, Session } from "../../proto/ts/proto.ts";
+import { branchFiles, checkCounts, sessionTouches, status, vcsTouches } from "../src/review/model.ts";
 
 const run = (patch: Partial<CheckRun> = {}): CheckRun => ({ projectId: "p", commit: "c", name: "a", command: "x", exit: 0, startedAt: "", logFile: "a", ...patch });
 
@@ -33,4 +33,22 @@ test("a branch diff names files git quoted", () => {
   // git quotes a path with non-ASCII bytes (core.quotePath) as octal escapes.
   const diff = 'diff --git "a/caf\\303\\251.txt" "b/caf\\303\\251.txt"\n@@ -1 +1 @@\n-a\n+b\ndiff --git "a/t\\tab" "b/t\\tab"\n@@ -1 +1 @@\n+c\n';
   assert.deepEqual(branchFiles(diff).map((f) => f.path), ["café.txt", "t\tab"]);
+});
+
+test("a review reads again for its own checkout and the branch it merges into", () => {
+  const root = "C:\\work\\orchard";
+  const tree = { projectId: "p", checkout: "C:\\work\\orchard-wt\\moves" };
+  const own = { projectId: "p", checkout: "" };
+  assert.equal(vcsTouches({ projectId: "p", checkout: "C:/work/orchard-wt/moves/" }, tree, root), true);
+  assert.equal(vcsTouches({ projectId: "p", checkout: "C:\\work\\orchard-wt\\other" }, tree, root), false);
+  // A merge into the project's branch changes what every worktree would merge.
+  assert.equal(vcsTouches({ projectId: "p" }, tree, root), true);
+  assert.equal(vcsTouches({ projectId: "q" }, tree, root), false);
+  assert.equal(vcsTouches({ projectId: "p", checkout: root }, own, root), true);
+
+  const session = (checkout: string, state: Session["state"]) => ({ projectId: "p", checkout, state }) as Session;
+  assert.equal(sessionTouches(session("C:\\work\\orchard-wt\\moves", "idle"), tree, root), true);
+  assert.equal(sessionTouches(session("C:\\work\\orchard-wt\\moves", "working"), tree, root), false);
+  assert.equal(sessionTouches(session(root, "waiting"), own, root), true);
+  assert.equal(sessionTouches(session(root, "idle"), tree, root), false);
 });
