@@ -105,12 +105,6 @@ func TestAnEndedSessionIsForgotten(t *testing.T) {
 	if len(u.Windows) != 1 || u.Windows[0].Percent != 40 {
 		t.Fatalf("the sign-in's limits went with the session: %+v", u.Windows)
 	}
-	now = now.Add(2 * time.Hour)
-	if w := b.Get().Windows; len(w) != 0 {
-		t.Fatalf("a limit that has reset is still shown: %+v", w)
-	}
-	b.Forget("nobody")
-
 	// A report sent just before the session ended does not bring it back,
 	// nor its model.
 	if err := b.Report("a", []byte(`{"cost":{"total_cost_usd":3},"model":{"id":"m"}}`)); err != nil {
@@ -121,6 +115,20 @@ func TestAnEndedSessionIsForgotten(t *testing.T) {
 	}
 	if _, ok := b.model["a"]; ok {
 		t.Fatal("a forgotten session's model was kept")
+	}
+	now = now.Add(2 * time.Hour)
+	if w := b.Get().Windows; len(w) != 0 {
+		t.Fatalf("a limit that has reset is still shown: %+v", w)
+	}
+	b.Forget("nobody")
+
+	// Resumed later, the session has the same id, its conversation's, and is
+	// listed again.
+	if err := b.Report("a", []byte(`{"cost":{"total_cost_usd":3}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if u := b.Get(); len(u.Sessions) != 2 {
+		t.Fatalf("a resumed session was left out: %+v", u.Sessions)
 	}
 }
 

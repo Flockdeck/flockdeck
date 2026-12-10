@@ -31,6 +31,11 @@ import (
 // moment after each ends.
 const maxForgotten = 64
 
+// forgetFor is how long after a session ends its reports are ignored. A
+// report on its way when it ended arrives within it. A session resumed later
+// has the same id, the conversation's, and reports again.
+const forgetFor = 5 * time.Second
+
 // One sign-in per host: the limits are its own.
 const account = "claude"
 
@@ -57,7 +62,7 @@ type Book struct {
 	kept []proto.UsageWindow
 	// forgotten are the sessions Forget dropped, newest last, so that a report
 	// sent just before a session ended does not bring it back.
-	forgotten []string
+	forgotten []forgot
 }
 
 // Open reads the switch from dir. It is off unless the user turned it on.
@@ -140,7 +145,7 @@ func (b *Book) Report(sessionID string, raw []byte) error {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.enabled || slices.Contains(b.forgotten, sessionID) {
+	if !b.enabled || b.ended(sessionID) {
 		// A session launched before the switch was turned off, or one that
 		// ended while its last report was on the way.
 		return nil
@@ -191,12 +196,23 @@ func (b *Book) Forget(sessionID string) {
 	b.order = slices.DeleteFunc(b.order, func(id string) bool { return id == sessionID })
 	delete(b.context, sessionID)
 	delete(b.model, sessionID)
-	b.forgotten = append(b.forgotten, sessionID)
+	b.forgotten = append(b.forgotten, forgot{sessionID, b.now()})
 	if len(b.forgotten) > maxForgotten {
 		b.forgotten = b.forgotten[len(b.forgotten)-maxForgotten:]
 	}
 	b.spend.Retain(func(pane string) bool { return pane != sessionID })
 	b.publish()
+}
+
+type forgot struct {
+	id string
+	at time.Time
+}
+
+// ended reports whether the session ended a moment ago.
+func (b *Book) ended(sessionID string) bool {
+	now := b.now()
+	return slices.ContainsFunc(b.forgotten, func(f forgot) bool { return f.id == sessionID && now.Sub(f.at) < forgetFor })
 }
 
 // modelName is the first of the names that can be shown: one line, at most 60
