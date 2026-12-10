@@ -1,6 +1,7 @@
 package files
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -210,5 +211,90 @@ func TestALinkToAFolderCanBeListed(t *testing.T) {
 	}
 	if err := Write(dir, "g/hooks/x", "", []byte("x")); err == nil {
 		t.Error("wrote into git's folder through a link")
+	}
+}
+
+// A project opened through a junction or link to its real folder: a junction
+// inside it names its target by the real path, which was read as outside the
+// project, so the folder it leads to could not be opened.
+func TestAnInnerJunctionWorksInAProjectOpenedThroughOne(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("junctions are Windows")
+	}
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	put(t, real, "sub/f.txt", "f")
+	opened := filepath.Join(base, "opened")
+	for _, j := range [][2]string{{opened, real}, {filepath.Join(real, "j"), filepath.Join(real, "sub")}} {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", j[0], j[1]).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	if data, _, err := Read(opened, "j/f.txt"); err != nil || string(data) != "f" {
+		t.Fatalf("read %q, %v", data, err)
+	}
+	if _, err := Tree(opened, "j"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A Watch device's file list and search asked InGit of every file, which
+// resolves each folder of the path from the drive's root: about a minute for
+// the 50,000 names of a large project. The filter resolves each folder once,
+// and says the same of every path.
+func TestTheGitFilterAgreesWithInGitAndResolvesEachFolderOnce(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, ".git/config", "c")
+	put(t, dir, ".git/hooks/pre-commit", "h")
+	for i := range 20 {
+		for j := range 10 {
+			put(t, dir, fmt.Sprintf("d%d/f%d.txt", i, j), "f")
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "d0", "j"), filepath.Join(dir, ".git")).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	} else if err := os.Symlink("../.git", filepath.Join(dir, "d0", "j")); err != nil {
+		t.Fatal(err)
+	}
+	all := []string{".git/config", ".git/hooks/pre-commit", "d0/j", "d0/j/config", "d0/j/hooks/pre-commit", "missing/x"}
+	for i := range 20 {
+		for j := range 10 {
+			all = append(all, fmt.Sprintf("d%d/f%d.txt", i, j))
+		}
+	}
+	calls := 0
+	inGit = func(dir, rel string) bool { calls++; return InGit(dir, rel) }
+	defer func() { inGit = InGit }()
+	filter := gitFilter(dir)
+	for _, p := range all {
+		if got, want := filter(p), InGit(dir, p); got != want {
+			t.Errorf("%s: the filter says %v, InGit %v", p, got, want)
+		}
+	}
+	if calls > 40 {
+		t.Errorf("InGit was asked %d times for %d paths in 24 folders", calls, len(all))
+	}
+}
+
+// Moving a folder into itself through a link to it gave the system's "The
+// parameter is incorrect", as the plain case did before it was checked.
+func TestAFolderCannotBeMovedIntoItselfThroughALink(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "d/f.txt", "f")
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", filepath.Join(dir, "j"), filepath.Join(dir, "d")).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	} else if err := os.Symlink("d", filepath.Join(dir, "j")); err != nil {
+		t.Fatal(err)
+	}
+	err := Rename(dir, "d", "j/sub")
+	if err == nil || !strings.Contains(err.Error(), "into itself") {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "d", "f.txt")); err != nil {
+		t.Fatal(err)
 	}
 }

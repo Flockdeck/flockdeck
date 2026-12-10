@@ -147,7 +147,7 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 			return "", api.Errorf(proto.CodeInvalid, "too many links")
 		}
 		if filepath.IsAbs(to) {
-			to, err = filepath.Rel(base, to)
+			to, err = inside(base, to)
 		} else {
 			to = filepath.Join(done, to)
 		}
@@ -158,6 +158,33 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 		done = "."
 	}
 	return done, nil
+}
+
+// inside is the absolute target to relative to the checkout at base. A
+// checkout opened through a link or junction, or by a short name, is found by
+// its folder as well as its name: a junction inside it names its target by the
+// real path.
+func inside(base, to string) (string, error) {
+	rel, err := filepath.Rel(base, to)
+	if err == nil && filepath.IsLocal(rel) {
+		return rel, nil
+	}
+	self, serr := os.Stat(base)
+	if serr != nil {
+		return rel, err
+	}
+	for up := to; ; {
+		if fi, serr := os.Stat(up); serr == nil && os.SameFile(fi, self) {
+			if r, rerr := filepath.Rel(up, to); rerr == nil && filepath.IsLocal(r) {
+				return r, nil
+			}
+		}
+		next := filepath.Dir(up)
+		if next == up {
+			return rel, err
+		}
+		up = next
+	}
 }
 
 // fsError turns an error of the file system into one for the client. os.Root
@@ -476,6 +503,19 @@ func Create(dir, p string, kind proto.EntryKind) error {
 	return api.Errorf(proto.CodeInvalid, "only a file or a folder can be created")
 }
 
+var errIntoItself = api.Errorf(proto.CodeInvalid, "a folder cannot be moved into itself")
+
+// intoItself reports whether b is inside the folder a. The system's own answer
+// to moving one there is "The parameter is incorrect". Windows and macOS take
+// Foo and foo/bar to be the same folder.
+func intoItself(a, b string) bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		a, b = strings.ToLower(a), strings.ToLower(b)
+	}
+	rel, err := filepath.Rel(a, b)
+	return err == nil && rel != "." && filepath.IsLocal(rel)
+}
+
 // Rename moves a file or folder inside the checkout, never over another.
 func Rename(dir, from, to string) error {
 	a, err := cleanChange(from)
@@ -492,14 +532,8 @@ func Rename(dir, from, to string) error {
 	if holds(filepath.Join(dir, a)) {
 		return errProtected
 	}
-	// The system's own answer to this is "The parameter is incorrect". Windows
-	// and macOS take Foo and foo/bar to be the same folder.
-	from, into := a, b
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		from, into = strings.ToLower(a), strings.ToLower(b)
-	}
-	if rel, err := filepath.Rel(from, into); err == nil && rel != "." && filepath.IsLocal(rel) {
-		return api.Errorf(proto.CodeInvalid, "a folder cannot be moved into itself")
+	if intoItself(a, b) {
+		return errIntoItself
 	}
 	writes.Lock()
 	defer writes.Unlock()
@@ -514,6 +548,10 @@ func Rename(dir, from, to string) error {
 		}
 		if holds(filepath.Join(dir, a)) {
 			return errProtected
+		}
+		// Asked again with the links resolved: b may reach a through one.
+		if intoItself(a, b) {
+			return errIntoItself
 		}
 		src, err := root.Lstat(a)
 		if err != nil {

@@ -119,3 +119,32 @@ func TestWatchReadsNothingInsideGit(t *testing.T) {
 		t.Error("watch searched a project rooted in .git")
 	}
 }
+
+// A file that grew past what the connection may hold between its size being
+// read and its contents is refused as too much, not as a crash, and holds
+// nothing afterwards.
+func TestAFileThatGrewTooMuchIsRefusedPlainly(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("small\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	grow := true
+	readFile = func(dir, p string) ([]byte, string, error) {
+		if grow {
+			// Past the 96 MB a connection may hold; the pages are never touched.
+			return make([]byte, 100<<20), "", nil
+		}
+		return Read(dir, p)
+	}
+	defer func() { readFile = Read }()
+	srv, checkout := served(t, root)
+	call := dial(t, srv, proto.RoleOwner)
+	read := proto.PathParams{CheckoutParams: checkout, Path: "a.txt"}
+	if e := call("files.read", read); e == nil || e.Code != proto.CodeUnavailable {
+		t.Fatalf("got %+v, want unavailable", e)
+	}
+	grow = false
+	if e := call("files.read", read); e != nil {
+		t.Fatalf("the next read was refused: %+v", e)
+	}
+}

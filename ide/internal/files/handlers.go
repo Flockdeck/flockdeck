@@ -10,6 +10,9 @@ import (
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
+// readFile is Read, replaced by a test.
+var readFile = Read
+
 // Register adds the projects and files methods to srv. The returned watcher
 // reports files.changed once its Run is called.
 func Register(srv *api.Server, p *Projects) *Watcher {
@@ -91,15 +94,18 @@ func Register(srv *api.Server, p *Projects) *Watcher {
 				release()
 			}
 		}()
-		data, version, err := Read(dir, q.Path)
+		data, version, err := readFile(dir, q.Path)
 		if err != nil {
 			return proto.ReadResult{}, err
 		}
-		if int64(len(data)) > size {
-			release()
-			if release, err = c.Reserve(int64(len(data))); err != nil {
+		if grown := int64(len(data)) - size; grown > 0 {
+			// Refused, the first is released on the way out.
+			more, err := c.Reserve(grown)
+			if err != nil {
 				return proto.ReadResult{}, err
 			}
+			first := release
+			release = func() { first(); more() }
 		}
 		w.Seen(q.CheckoutParams, path.Dir(path.Clean(q.Path)))
 		id, err := c.Stream(ctx, func(s *api.Stream) error {
