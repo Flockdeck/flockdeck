@@ -20,6 +20,7 @@ import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
 import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { editorBuffer } from "../files/buffers.ts";
 
 export function language(path: string): Extension {
   const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
@@ -149,7 +150,7 @@ export function CodeEditor(props: CodeEditorProps) {
     v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
     return () => {
       // Not for a file that was closed, which is why the editor is going.
-      if (buffers.get(props.id.split("\n")[0]!)) buffers.editors.set(props.id, { state: v.state, box });
+      if (buffers.get(editorBuffer(props.id))) buffers.editors.set(props.id, { state: v.state, box });
       v.destroy();
     };
   }, [props.id]);

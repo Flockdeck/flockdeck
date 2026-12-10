@@ -6,7 +6,7 @@ import type { Change, Entry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copy, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
-import { closeTab, tabId } from "../app/layout.ts";
+import { tabId } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
 import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -117,18 +117,6 @@ export function FileTree() {
     return Array.isArray(e) ? e.map((x) => x.name) : [];
   };
 
-  // Closes the tabs of a path that is being renamed or deleted.
-  const shut = (path: string) => {
-    let layout = app.state.layout;
-    for (const t of layout.groups.flatMap((g) => g.tabs)) {
-      if ((t.kind === "file" || t.kind === "compare" || t.kind === "diff") && t.checkout === checkout && within(t.path, path)) {
-        if (t.kind === "file") app.buffers.forget(fileKey(app.fileRef(t)));
-        layout = closeTab(layout, tabId(t));
-      }
-    }
-    app.setLayout(layout);
-  };
-
   const unsavedUnder = (path: string) => app.buffers.dirty().filter((b) => b.ref.checkout === checkout && within(b.ref.path, path));
 
   const done = async (name?: string): Promise<string | undefined> => {
@@ -140,8 +128,9 @@ export function FileTree() {
     try {
       if (edit.kind === "rename") {
         if (unsavedUnder(edit.path).length > 0) return "Save the unsaved changes first";
-        await app.transport.call("files.rename", { ...base, path: edit.path, to: join(dirOf(edit.path), name) });
-        shut(edit.path);
+        const to = join(dirOf(edit.path), name);
+        await app.transport.call("files.rename", { ...base, path: edit.path, to });
+        app.pathMoved(checkout, edit.path, to);
         load(dirOf(edit.path));
       } else {
         const path = join(edit.dir, name);
@@ -173,7 +162,7 @@ export function FileTree() {
         danger: true,
         run: async () => {
           await app.transport.call("files.delete", { projectId: project.id, checkout, path });
-          shut(path);
+          app.pathMoved(checkout, path);
           load(dirOf(path));
         },
       },

@@ -70,13 +70,18 @@ const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDHJ]|Digit\d)$|^Mod\+Shift\+Key[ICO
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 
-/** Why this combo cannot be that action's, if it cannot. */
-export function refused(id: Shortcut, combo: string): string | undefined {
+/**
+ * Why this combo cannot be that action's, if it cannot. With the changed
+ * bindings, also when the action that has it could not take this one's in a swap.
+ */
+export function refused(id: Shortcut, combo: string, changed?: Bindings): string | undefined {
   if (browser.test(combo)) return "The browser uses that one.";
   if (shell.test(combo)) return "Terminals use that one.";
   const action = shortcutList.find((s) => s.id === id)!;
   if (action.terminal && !combo.startsWith("Alt+")) return "This one works from a terminal, so it needs Alt.";
   if (combo === "Mod+KeyS" && id !== "save") return "Save uses that one.";
+  const other = changed && clash(id, combo, changed);
+  if (other && refused(other.id, bindingOf(id, changed))) return `${other.label} uses that one, and cannot take ${action.label}'s keys in a swap.`;
   return undefined;
 }
 

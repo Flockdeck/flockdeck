@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shared, sharedText, stateText } from "../src/trees/model.ts";
 import type { Session } from "../../proto/ts/proto.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
 
 const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;
 
@@ -21,4 +24,44 @@ test("a worktree's state says whether it is clean and merged", () => {
   assert.equal(stateText({ path: "/w", branch: "main", main: true }), "clean");
   assert.equal(stateText({ path: "/w", branch: "t", dirty: 2 }), "2 changed");
   assert.equal(stateText({ path: "/w", branch: "t", merged: true }), "merged");
+});
+
+test("a removed worktree leaves nothing open on it", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  const wt = "/work/orchard-wt/moves";
+  app.setCheckout(wt);
+  app.open({ kind: "file", path: "a.txt", checkout: wt });
+  app.open({ kind: "diff", path: "a.txt", checkout: wt });
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  app.store.set({ reviewCheckout: wt });
+  app.checkoutRemoved(wt);
+  const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
+  assert.deepEqual(tabs.map((t) => ("checkout" in t ? t.checkout : "-")), [""]);
+  assert.equal(app.state.checkout, "");
+  assert.equal(app.state.reviewCheckout, "");
+  app.dispose();
+});
+
+test("a renamed file stays open at its new name, and a deleted one closes", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "src/a.txt": "a", "src/b.txt": "b", "c.txt": "c" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  app.open({ kind: "file", path: "src/a.txt", checkout: "" });
+  app.open({ kind: "conflict", path: "src/b.txt", checkout: "" });
+  app.open({ kind: "file", path: "c.txt", checkout: "" });
+  const paths = () => app.state.layout.groups.flatMap((g) => g.tabs).map((t) => `${t.kind}:${"path" in t ? t.path : ""}`);
+  // A folder renamed: what was in it follows.
+  app.pathMoved("", "src", "lib");
+  assert.deepEqual(paths().sort(), ["file:c.txt", "file:lib/a.txt"]);
+  app.pathMoved("", "c.txt");
+  assert.deepEqual(paths(), ["file:lib/a.txt"]);
+  // Another checkout's tab of the same path is left alone.
+  app.open({ kind: "file", path: "lib/a.txt", checkout: "/wt" });
+  app.pathMoved("", "lib/a.txt");
+  assert.deepEqual(paths(), ["file:lib/a.txt"]);
+  app.dispose();
 });

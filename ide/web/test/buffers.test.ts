@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { Buffers, fileKey, isDirty } from "../src/files/buffers.ts";
+import { Buffers, conflictEditor, editorBuffer, fileKey, isDirty } from "../src/files/buffers.ts";
 
 async function setup() {
   const host = new FakeHost();
@@ -83,5 +83,36 @@ test("a deleted file with unsaved text keeps the text", async () => {
   assert.deepEqual(x.get().disk, { text: undefined, version: "" });
   assert.ok(await x.buffers.keepMine(x.key));
   assert.equal(x.disk(), "mine\n");
+  x.t.close();
+});
+
+test("an editor is matched to its file's buffer, so its undo is kept across tabs", () => {
+  // The key has the project, checkout and path in it, each after a newline.
+  const key = fileKey({ projectId: "p1", checkout: "C:\\work\\wt", path: "src/a.ts" });
+  assert.equal(editorBuffer(key), key);
+  assert.equal(editorBuffer(key + conflictEditor), key);
+});
+
+test("a file that could not be edited is read again when it changes", async () => {
+  const x = await setup();
+  x.host.touch(x.p.id, "a.txt", "a\0b");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().status, "binary");
+  // Rewritten as text: it can be edited now, without closing the tab.
+  x.host.touch(x.p.id, "a.txt", "text again\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().status, "ready");
+  assert.equal(x.get().text, "text again\n");
+  assert.ok(!isDirty(x.get()));
+
+  // One that was gone comes back.
+  x.host.files.get(x.p.id)!.delete("a.txt");
+  const ref = { projectId: x.p.id, checkout: "", path: "a.txt" };
+  x.buffers.forget(x.key);
+  await x.buffers.open(ref);
+  assert.equal(x.get().status, "error");
+  x.host.touch(x.p.id, "a.txt", "back\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().text, "back\n");
   x.t.close();
 });
