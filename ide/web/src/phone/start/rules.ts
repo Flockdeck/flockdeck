@@ -14,6 +14,13 @@ export function startBlocked(s: StartState): string | undefined {
   return s.branchError;
 }
 
+/** What the closed Options line says: the choices that are not the
+ * defaults, or "defaults". */
+export function optionsLine(o: { model: string; role?: string; mode: string; effort: string }): string {
+  const set = [o.model, o.role, o.mode, o.effort && `${o.effort} effort`].filter(Boolean);
+  return set.length ? set.join(", ") : "defaults";
+}
+
 /** A branch name from the first message, to be edited or kept. */
 export const suggestBranch = (message: string): string =>
   message

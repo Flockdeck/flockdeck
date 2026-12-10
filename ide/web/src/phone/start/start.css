@@ -49,3 +49,18 @@
   white-space: pre-wrap;
   margin: 0;
 }
+.phone-options-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+.phone-options > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  cursor: pointer;
+}
+.phone-options[open] > summary {
+  margin-bottom: var(--s-8);
+}
