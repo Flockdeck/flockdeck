@@ -299,7 +299,7 @@ type DiffResult struct {
 	Truncated bool   `json:"truncated"`
 }
 
-// PathsParams stages or reverts paths.
+// PathsParams stages, unstages or reverts paths.
 type PathsParams struct {
 	CheckoutParams
 	Paths []string `json:"paths"`

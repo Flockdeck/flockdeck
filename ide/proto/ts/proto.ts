@@ -999,6 +999,7 @@ export interface Methods {
   "vcs.diff": { params: DiffParams; result: DiffResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
+  "vcs.unstage": { params: PathsParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
@@ -1131,6 +1132,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.diff": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
+  "vcs.unstage": "owner",
   "vcs.commit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",

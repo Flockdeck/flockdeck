@@ -495,6 +495,20 @@ export class Controller {
     return done;
   }
 
+  /** Takes a change's staged part out of the index. The file is not touched. */
+  async unstage(c: Change): Promise<void> {
+    const { projectId, checkout } = this.state;
+    if (!projectId || this.readOnly) return;
+    const here = () => this.state.projectId === projectId && this.state.checkout === checkout;
+    this.store.set({ gitError: undefined });
+    try {
+      await this.transport.call("vcs.unstage", { projectId, checkout, paths: c.from ? [c.from, c.path] : [c.path] });
+    } catch (e) {
+      if (here()) this.store.set({ gitError: withDetail(e as HostError) });
+    }
+    await this.refreshStatus();
+  }
+
   /** Commits these changes with the message being written. */
   async commit(checked: Change[]): Promise<void> {
     const { projectId, checkout, commitMessage: message, status, gitBusy } = this.state;

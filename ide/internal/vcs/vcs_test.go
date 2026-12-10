@@ -317,3 +317,51 @@ func TestNotARepositoryAndNoRemote(t *testing.T) {
 	_, err = Push(ctx, dir, "")
 	code(t, err, proto.CodeGit)
 }
+
+// Unstage takes what is staged back out of the index and leaves the working
+// tree as it is.
+func TestUnstage(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "a.txt", "two\n")
+	git(t, work, "add", "a.txt")
+	write(t, work, "a.txt", "three\n")
+	write(t, work, "added.txt", "y\n")
+	git(t, work, "add", "added.txt")
+	git(t, work, "mv", "old name.txt", "renamed.txt")
+	wantStatus(t, work, "MM a.txt", "A. added.txt", "R. renamed.txt <- old name.txt")
+	if err := Unstage(ctx, work, []string{"a.txt", "added.txt", "renamed.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, work, ".M a.txt", "?? added.txt", ".D old name.txt", "?? renamed.txt")
+	if b, err := os.ReadFile(filepath.Join(work, "a.txt")); err != nil || string(b) != "three\n" {
+		t.Errorf("a.txt = %q, %v", b, err)
+	}
+
+	git(t, work, "rm", "--quiet", "--cached", "a.txt")
+	wantStatus(t, work, "D. a.txt", "?? a.txt", "?? added.txt", ".D old name.txt", "?? renamed.txt")
+	if err := Unstage(ctx, work, []string{"a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, work, ".M a.txt", "?? added.txt", ".D old name.txt", "?? renamed.txt")
+
+	code(t, Unstage(ctx, work, []string{"a.txt"}), proto.CodeConflict)
+	code(t, Unstage(ctx, work, []string{"added.txt"}), proto.CodeConflict)
+	code(t, Unstage(ctx, work, []string{"../x"}), proto.CodeInvalid)
+}
+
+func TestUnstageBeforeTheFirstCommit(t *testing.T) {
+	work := t.TempDir()
+	git(t, work, "init", "--initial-branch=main")
+	setup(t, work)
+	write(t, work, "a.txt", "a\n")
+	git(t, work, "add", "a.txt")
+	if err := Unstage(ctx, work, []string{"a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, work, "?? a.txt")
+}
+
+func TestAConflictedFileIsNotUnstaged(t *testing.T) {
+	work := conflicted(t)
+	code(t, Unstage(ctx, work, []string{"a.txt"}), proto.CodeConflict)
+}
