@@ -87,6 +87,13 @@ func Stage(ctx context.Context, dir string, paths []string) error {
 	if err != nil {
 		return err
 	}
+	// git add marks a conflict resolved whatever the file holds. Resolve
+	// looks for markers first.
+	for _, c := range changes {
+		if c.Conflict {
+			return coded(proto.CodeConflict, c.Path+" has an unresolved merge conflict; resolve it first")
+		}
+	}
 	return stage(dir, changes)
 }
 

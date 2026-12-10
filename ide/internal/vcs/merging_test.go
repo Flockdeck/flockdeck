@@ -95,3 +95,13 @@ func TestARefusedMergeCommitStagesNothing(t *testing.T) {
 	code(t, err, proto.CodeConflict)
 	wantStatus(t, main, "A. s.txt", ".M old name.txt")
 }
+
+// Staging a conflicted file marks it resolved, markers and all, which Resolve
+// refuses to do.
+func TestAConflictedFileIsNotStaged(t *testing.T) {
+	work := conflicted(t)
+	code(t, Stage(ctx, work, []string{"a.txt"}), proto.CodeConflict)
+	if l, _ := Conflicts(ctx, work); len(l.Files) != 2 {
+		t.Fatalf("%+v", l)
+	}
+}
