@@ -105,6 +105,11 @@ func (b *Book) sweepDue(open []string) {
 			delete(b.reflogSeen, dir)
 		}
 	}
+	for dir := range b.shells {
+		if !slices.Contains(open, dir) {
+			delete(b.shells, dir)
+		}
+	}
 	b.mu.Unlock()
 }
 

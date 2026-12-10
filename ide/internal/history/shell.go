@@ -17,6 +17,9 @@ const (
 	// shellKept is how long a command is remembered after its window closes.
 	// A sweep can find a change well after it was made.
 	shellKept = 10 * time.Minute
+	// maxShellRuns is the most commands remembered in one checkout; the
+	// oldest go first.
+	maxShellRuns = 256
 )
 
 // shellRun is one shell command a session ran in a checkout. End is zero
@@ -72,9 +75,13 @@ func (b *Book) ShellStarted(dir, session, id string, by proto.HistoryAuthor) {
 	defer b.mu.Unlock()
 	now := b.o.Now()
 	b.nudgeLocked(dir)
-	b.shells[dir] = append(slices.DeleteFunc(b.shells[dir], func(r shellRun) bool {
+	runs := append(slices.DeleteFunc(b.shells[dir], func(r shellRun) bool {
 		return now.After(r.until().Add(shellKept))
 	}), shellRun{session: session, id: id, by: by, start: now})
+	if over := len(runs) - maxShellRuns; over > 0 {
+		runs = slices.Delete(runs, 0, over)
+	}
+	b.shells[dir] = runs
 }
 
 // ShellEnded marks the end of a command ShellStarted marked. An empty id ends
