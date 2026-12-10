@@ -262,3 +262,23 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
   assert.equal(one(locked, "Copy").disabled, false);
   assert.deepEqual(said, []);
 });
+
+test("in a terminal Shift+F10 reaches the program, and the ContextMenu key still opens the terminal's menu", async (t) => {
+  let menus = 0;
+  let reached = 0;
+  const view = await mount([
+    h("div", { class: "xterm", onContextMenu: (e: Event) => (e.preventDefault(), menus++) }, h("textarea", { id: "keys", onKeyDown: () => reached++ })),
+    h(ContextMenus, null),
+  ]);
+  t.after(() => view.unmount());
+  const keys = view.root.querySelector<HTMLTextAreaElement>("#keys")!;
+  keys.focus();
+  const f10 = new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true });
+  keys.dispatchEvent(f10);
+  await settled();
+  assert.equal(f10.defaultPrevented, false, "Shift+F10 was taken from the terminal");
+  assert.equal(reached, 1, "the terminal did not get Shift+F10");
+  assert.equal(menus, 0, "Shift+F10 opened a menu in the terminal");
+  await settled(() => keys.dispatchEvent(new KeyboardEvent("keydown", { key: "ContextMenu", bubbles: true, cancelable: true })));
+  assert.equal(menus, 1, "the ContextMenu key did not open the terminal's menu");
+});

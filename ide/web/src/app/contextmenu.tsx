@@ -71,10 +71,12 @@ export function ContextMenus(p: { say?: (text: string) => void }) {
     const say = (text: string) => (latest.current ? latest.current(text) : setNote(text));
     const onKey = (e: KeyboardEvent) => {
       if (!opensMenu(e)) return;
+      const el = document.activeElement ?? document.body;
+      // Terminal programs use the F-keys; the ContextMenu key opens a terminal's menu.
+      if (e.key === "F10" && el.closest(".xterm")) return;
       e.preventDefault();
       e.stopPropagation();
       keyed = Date.now();
-      const el = document.activeElement ?? document.body;
       // Inside a menu the key does nothing.
       if (el.closest("[role=menu]")) return;
       el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true }));
