@@ -1,6 +1,8 @@
 package history
 
 import (
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -77,5 +79,27 @@ func TestChangesAreCreditedToTheShellCommandRunningThen(t *testing.T) {
 		if v := f.File(dir, rel); len(v) != 1 || v[0].By != want {
 			t.Errorf("%s: %+v, want %+v", rel, v, want)
 		}
+	}
+}
+
+// A checkout remembers a bounded number of shell commands, newest kept, and
+// forgets them once it is no longer open: each hook call adds one.
+func TestShellCommandsAreBounded(t *testing.T) {
+	f := newFixture(t)
+	figs := proto.HistoryAuthor{Kind: proto.AuthorSession, Name: "Figs"}
+	for i := range maxShellRuns + 50 {
+		f.ShellStarted(dir, "s1", fmt.Sprint("call-", i), figs)
+	}
+	f.mu.Lock()
+	runs := slices.Clone(f.shells[dir])
+	f.mu.Unlock()
+	if len(runs) != maxShellRuns || runs[len(runs)-1].id != fmt.Sprint("call-", maxShellRuns+49) {
+		t.Fatalf("%d runs kept, the last %q", len(runs), runs[len(runs)-1].id)
+	}
+	f.sweepDue(nil)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.shells) != 0 {
+		t.Errorf("a closed checkout's commands are kept: %d", len(f.shells[dir]))
 	}
 }

@@ -17,6 +17,9 @@ const (
 	// shellKept is how long a command is remembered after its window closes.
 	// A sweep can find a change well after it was made.
 	shellKept = 10 * time.Minute
+	// maxShellRuns is the most commands remembered in one checkout; the
+	// oldest go first.
+	maxShellRuns = 256
 )
 
 // shellRun is one shell command a session ran in a checkout. End is zero
@@ -40,20 +43,29 @@ func (r shellRun) until() time.Time {
 // ended, or nobody when no session's was, or when more than one session's
 // was, since either could have made it.
 func shellWriter(runs []shellRun, at time.Time) proto.HistoryAuthor {
+	if r, ok := shellRunAt(runs, at); ok {
+		return r.by
+	}
+	return proto.HistoryAuthor{}
+}
+
+// shellRunAt is the command whose session wrote a change made at at, by
+// shellWriter's rule, and false when there is no one session.
+func shellRunAt(runs []shellRun, at time.Time) (shellRun, bool) {
 	var writer *shellRun
 	for i, r := range runs {
 		if at.Before(r.start) || at.After(r.until()) {
 			continue
 		}
 		if writer != nil && writer.session != r.session {
-			return proto.HistoryAuthor{}
+			return shellRun{}, false
 		}
 		writer = &runs[i]
 	}
 	if writer == nil {
-		return proto.HistoryAuthor{}
+		return shellRun{}, false
 	}
-	return writer.by
+	return *writer, true
 }
 
 // ShellStarted marks a session's shell command running in dir. id tells it
@@ -63,9 +75,13 @@ func (b *Book) ShellStarted(dir, session, id string, by proto.HistoryAuthor) {
 	defer b.mu.Unlock()
 	now := b.o.Now()
 	b.nudgeLocked(dir)
-	b.shells[dir] = append(slices.DeleteFunc(b.shells[dir], func(r shellRun) bool {
+	runs := append(slices.DeleteFunc(b.shells[dir], func(r shellRun) bool {
 		return now.After(r.until().Add(shellKept))
 	}), shellRun{session: session, id: id, by: by, start: now})
+	if over := len(runs) - maxShellRuns; over > 0 {
+		runs = slices.Delete(runs, 0, over)
+	}
+	b.shells[dir] = runs
 }
 
 // ShellEnded marks the end of a command ShellStarted marked. An empty id ends

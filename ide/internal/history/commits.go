@@ -54,11 +54,13 @@ func commitWriter(runs []shellRun, m RefMove) proto.HistoryAuthor {
 	for i := range whole {
 		whole[i].start = whole[i].start.Truncate(time.Second)
 	}
-	moved := shellWriter(whole, m.Moved)
-	if moved.Kind != proto.AuthorSession || shellWriter(whole, m.Committed) != moved {
+	// The same session, not only the same name: two sessions may share one.
+	moved, ok := shellRunAt(whole, m.Moved)
+	made, madeOK := shellRunAt(whole, m.Committed)
+	if !ok || !madeOK || moved.by.Kind != proto.AuthorSession || made.session != moved.session {
 		return proto.HistoryAuthor{}
 	}
-	return moved
+	return moved.by
 }
 
 // MadeBy records that session made the commits ids.

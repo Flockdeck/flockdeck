@@ -2,6 +2,7 @@ package history
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -32,6 +33,9 @@ func TestCommitWriter(t *testing.T) {
 		{"no command", nil, at(3), at(3), proto.HistoryAuthor{}},
 		{"two sessions' commands", []shellRun{run("a", figs, 0, 10), run("b", plums, 2, 8)}, at(5), at(5), proto.HistoryAuthor{}},
 		{"made in one session's command, moved in another's", []shellRun{run("a", figs, 0, 4), run("b", plums, 8, 20)}, at(2), at(12), proto.HistoryAuthor{}},
+		// New sessions are all called Claude until renamed: the name alone
+		// would credit one session with another's commit.
+		{"made and moved by two sessions of the same name", []shellRun{run("a", figs, 0, 4), run("b", figs, 8, 20)}, at(2), at(12), proto.HistoryAuthor{}},
 	} {
 		if got := commitWriter(c.runs, RefMove{Commit: "c", Committed: c.committed, Moved: c.moved}); got != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
@@ -106,5 +110,51 @@ func TestCheckoutsReadTheReflog(t *testing.T) {
 	}
 	if later, _ := (Checkouts{}).Moves(repo, time.Now().Add(time.Hour)); len(later) != 0 {
 		t.Errorf("moves after since: %+v", later)
+	}
+}
+
+// Reading the reflog checks no signatures: with log.showSignature set, git
+// would run the gpg.program the repository names on each signed commit.
+func TestTheReflogRunsNoSignatureProgram(t *testing.T) {
+	repo := t.TempDir()
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	program := filepath.Join(t.TempDir(), "gpg.sh")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho ran >> '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Run(t, repo, "init", "-q")
+	gittest.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "one")
+	tree := gittest.Run(t, repo, "rev-parse", "HEAD^{tree}")
+	signed := "tree " + tree + "\n" +
+		"author A <a@example.com> 1700000000 +0000\n" +
+		"committer A <a@example.com> 1700000000 +0000\n" +
+		"gpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\nsigned\n"
+	object := filepath.Join(t.TempDir(), "commit")
+	if err := os.WriteFile(object, []byte(signed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	id := gittest.Run(t, repo, "hash-object", "-t", "commit", "-w", object)
+	gittest.Run(t, repo, "update-ref", "-m", "move", "HEAD", id)
+	gittest.Run(t, repo, "config", "log.showSignature", "true")
+	gittest.Run(t, repo, "config", "gpg.program", filepath.ToSlash(program))
+	moves, err := Checkouts{}.Moves(repo, time.Now().Add(-time.Hour))
+	if err != nil || len(moves) == 0 || moves[0].Commit != id {
+		t.Fatalf("moves %+v, %v", moves, err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("reading the reflog ran the repository's gpg.program")
+	}
+}
+
+// commits.json only says which session made a commit, so a damaged one is
+// started over rather than keeping the host from starting.
+func TestADamagedCommitsFileIsStartedOver(t *testing.T) {
+	f := newFixture(t)
+	path := filepath.Join(t.TempDir(), "commits.json")
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b := f.reopenWith(t, CommitsFile(path)); b.CommitSession("c0") != "" {
+		t.Error("a damaged file credited a commit")
 	}
 }

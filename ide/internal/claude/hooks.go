@@ -73,7 +73,7 @@ func parse(payload []byte) (Event, error) {
 	}
 	e.rawInput = whole.ToolInput
 	for _, s := range []*string{&e.Name, &e.SessionID, &e.Source, &e.Trigger, &e.Prompt, &e.ToolName,
-		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID, &e.PermissionMode} {
+		&e.ToolInput.FilePath, &e.ToolInput.NotebookPath, &e.Notification, &e.AgentID, &e.PermissionMode, &e.ToolUseID} {
 		*s = api.Clip(*s, maxString)
 	}
 	return e, nil

@@ -842,3 +842,15 @@ func TestABashCallsChangesAreCreditedToItsSession(t *testing.T) {
 		t.Errorf("versions %+v, want one by %+v", v, want)
 	}
 }
+
+// A tool call's id is kept by the host for each shell command, so it is
+// clipped like every other string of a payload.
+func TestParseClipsTheToolCallID(t *testing.T) {
+	e, err := parse([]byte(`{"hook_event_name":"PreToolUse","tool_use_id":"` + strings.Repeat("a", 10*maxString) + `"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(e.ToolUseID) > maxString+8 {
+		t.Errorf("id kept at %d bytes", len(e.ToolUseID))
+	}
+}
