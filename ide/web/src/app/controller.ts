@@ -19,6 +19,8 @@ export interface Toast {
   title: string;
   text: string;
   sessionId?: string;
+  /** A notice about a session's state, which goes once the state does. */
+  waiting?: boolean;
 }
 
 export type DialogSpec =
@@ -326,17 +328,19 @@ export class Controller {
     }));
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
-    if (s.state === "waiting" && old?.state !== "waiting") {
+    // A notice that it is waiting is wrong once it has been answered.
+    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id && st.toast.waiting ? { toast: undefined } : {}));
+    const { notify } = this.state;
+    const waiting = s.state === "waiting" && old?.state !== "waiting";
+    // A turn that ended by itself, only if asked for: most turns end so.
+    const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
+    if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const { notify } = this.state;
-      if (notify.inApp && !visible) {
-        this.store.set({ toast: { title: "Flockdeck", text: `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}`, sessionId: s.id } });
-      }
+      const text = waiting ? `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}` : `${s.name} has finished`;
+      if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
-    // A notice that it is waiting is wrong once it has been answered.
-    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id ? { toast: undefined } : {}));
     this.refreshStatusSoon();
   }
 

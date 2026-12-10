@@ -94,3 +94,33 @@ test("answered requests are kept only as far back as a screen shows them", () =>
   // The order is left as it was.
   assert.deepEqual(kept.map((r) => r.id), list.filter((r) => kept.includes(r)).map((r) => r.id));
 });
+
+test("a finished turn is told only when asked for, and its notice stays", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Moves", { state: "working" });
+  const storage = memoryStorage();
+  const app = new Controller(createClient(host.connect), storage);
+  const toast = () => app.state.toast;
+  let shown = 0;
+  app.notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shown++, true) };
+  await settle();
+  assert.equal(app.state.notify.finished, false);
+  host.setSession(s.id, { state: "idle" });
+  await settle();
+  assert.equal(toast(), undefined);
+
+  app.setNotify({ finished: true, browser: true });
+  host.setSession(s.id, { state: "working" });
+  host.setSession(s.id, { state: "idle" });
+  await settle();
+  assert.equal(toast()?.text, "Moves has finished");
+  assert.equal(shown, 1);
+  // Unlike a waiting notice, it is not taken back by the next change.
+  host.setSession(s.id, { state: "idle", tool: undefined });
+  await settle();
+  assert.equal(toast()?.text, "Moves has finished");
+  // The setting is kept with the others.
+  assert.equal(new Controller(createClient(host.connect), storage).state.notify.finished, true);
+  app.dispose();
+});
