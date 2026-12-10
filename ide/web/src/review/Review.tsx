@@ -1,6 +1,7 @@
 // The Review tool window (checks and the merge card), the branch's diff and the
 // "Confirm merge" tab.
-import { useState } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
+import { Fragment } from "preact";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
@@ -8,6 +9,8 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
 import { branchFiles, checkCounts, runOf, selfMerge, status } from "./model.ts";
 import { useChecks, useMerge } from "./use.ts";
+import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
+import type { DiffLineAt } from "./draftComments.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -127,45 +130,56 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
   const { tool } = useAppState();
   const { value: merge, error } = useMerge(checkout);
+  const files = useMemo(() => branchFiles(merge?.diff ?? ""), [merge?.diff]);
+  const lines = useMemo(
+    () => files.flatMap((f) => f.lines.flatMap((l): DiffLineAt[] => (l ? [{ path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text }] : []))),
+    [files],
+  );
+  const commenting = useCommenting(checkout, lines);
   if (app.watchOnly) return <Placeholder>This device can only watch</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
-  const files = branchFiles(merge.diff ?? "");
   return (
-    <div class="diff">
-      {tool !== "review" && (
-        <div class="crumbs">
-          <span class="grow" />
-          <Button small variant="link" onClick={() => app.showReview(checkout)}>
-            Show checks
-          </Button>
-        </div>
-      )}
-      <div class="diff-rows">
-        {selfMerge(merge) ? (
-          <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>
-        ) : (
-          files.length === 0 && !merge.diffCut && <Placeholder>No differences from {merge.into}</Placeholder>
+    <CommentsProvider value={commenting}>
+      <div class="diff">
+        {tool !== "review" && (
+          <div class="crumbs">
+            <span class="grow" />
+            <Button small variant="link" onClick={() => app.showReview(checkout)}>
+              Show checks
+            </Button>
+          </div>
         )}
-        {!selfMerge(merge) &&
-          files.map((f) => (
-            <section key={f.path}>
-              {f.path && <div class="diff-hunk">{f.path}</div>}
-              {f.lines.map((l, i) =>
-                l ? (
-                  <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`} key={i}>
-                    <span class="diff-num">{l.line}</span>
-                    <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>
-                    <span class="diff-text">{l.text}</span>
-                  </div>
-                ) : (
-                  <div class="branch-gap" key={i} />
-                ),
-              )}
-            </section>
-          ))}
-        {merge.diffCut && <Placeholder>The diff is too large to show.</Placeholder>}
+        <CommentsBar />
+        <div class="diff-rows">
+          {selfMerge(merge) ? (
+            <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>
+          ) : (
+            files.length === 0 && !merge.diffCut && <Placeholder>No differences from {merge.into}</Placeholder>
+          )}
+          {!selfMerge(merge) &&
+            files.map((f) => (
+              <section key={f.path}>
+                {f.path && <div class="diff-hunk">{f.path}</div>}
+                {f.lines.map((l, i) => {
+                  if (!l) return <div class="branch-gap" key={i} />;
+                  const at: DiffLineAt = { path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text };
+                  return (
+                    <Fragment key={i}>
+                      <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`}>
+                        <LineNumber at={at} />
+                        <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>
+                        <span class="diff-text">{l.text}</span>
+                      </div>
+                      <LineComments at={at} />
+                    </Fragment>
+                  );
+                })}
+              </section>
+            ))}
+          {merge.diffCut && <Placeholder>The diff is too large to show.</Placeholder>}
+        </div>
       </div>
-    </div>
+    </CommentsProvider>
   );
 }
 

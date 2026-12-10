@@ -10,6 +10,16 @@ Flockdeck/flockdeck.
 
 Fixes from the December audit, not yet in a release.
 
+New:
+
+- Comments on a diff. In the branch's diff, a file's uncommitted diff and the
+  phone's diff, click a line's number to comment on it, or Shift-click a
+  second number to comment on the lines between. "Send to" types every draft
+  comment of the worktree into the session working there as one prompt, which
+  names each file and line. Drafts are kept on the host until they are sent,
+  so the desk and the phone show the same ones. A comment whose lines have
+  changed since is listed as outdated.
+
 Window, host and remote access:
 
 - The desktop window starts the host again when it stops answering, after a
