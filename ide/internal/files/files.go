@@ -44,6 +44,14 @@ func clean(p string) (string, error) {
 	if filepath.Separator == '\\' && strings.Contains(c, ":") {
 		return "", api.Errorf(proto.CodeInvalid, "a name cannot contain a colon")
 	}
+	// Windows drops a trailing dot or space: "a.txt." would be a.txt.
+	if filepath.Separator == '\\' && c != "." {
+		for part := range strings.SplitSeq(c, "/") {
+			if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
+				return "", api.Errorf(proto.CodeInvalid, "a name cannot end in a dot or a space")
+			}
+		}
+	}
 	return filepath.FromSlash(c), nil
 }
 
