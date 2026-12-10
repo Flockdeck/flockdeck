@@ -280,6 +280,7 @@ export class Controller {
       await this.loadSessions();
       const now = this.state.sessions;
       if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
+      await this.#checkSignIn();
       await this.transport.call("usage.get", {}).then(
         (usage) => this.store.set({ usage }),
         () => this.store.set({ usage: undefined }),
@@ -386,12 +387,25 @@ export class Controller {
     void this.#watchProject();
   }
 
+  // A host that restarted has no sign-in terminal. Kept, the sign-in tab
+  // showed one that could not attach, and Start sign-in was never offered.
+  async #checkSignIn(): Promise<void> {
+    const id = this.state.signinTerm;
+    if (!id) return;
+    const { terminals } = await this.transport.call("term.list", { projectId: "" });
+    if (this.state.signinTerm !== id || terminals.some((t) => t.id === id)) return;
+    this.store.set({ signinTerm: undefined });
+    this.#dropTerminal(id);
+  }
+
   // The shells live in the host, so a reloaded page finds them again.
   async #loadShells(projectId: string): Promise<void> {
     // "" is the shells opened with no project.
     await this.attempt(async () => {
-      const { terminals } = await this.transport.call("term.list", { projectId });
+      const listed = await this.transport.call("term.list", { projectId });
       if ((this.state.projectId ?? "") !== projectId) return;
+      // The sign-in terminal is opened with no project too; it has its own tab.
+      const terminals = listed.terminals.filter((t) => t.id !== this.state.signinTerm);
       this.store.set((s) => ({
         dockTerms: terminals,
         dockActive: terminals.some((t) => t.id === s.dockActive) ? s.dockActive : terminals.at(-1)?.id,
