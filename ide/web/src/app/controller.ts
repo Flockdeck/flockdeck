@@ -11,6 +11,7 @@ import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, withDetail } from "./text.ts";
+import { within } from "../files/ops.ts";
 import type { Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
@@ -661,6 +662,24 @@ export class Controller {
   setCheckout(checkout: string): void {
     this.store.set({ checkout, status: undefined, ...noCommit(), treeTick: this.state.treeTick + 1 });
     void this.#watchProject();
+  }
+
+  /**
+   * A file or folder of a checkout was deleted, or renamed to `to`. Its tabs
+   * close; a renamed file's editor opens again at the new name. Unsaved text
+   * is the caller's to ask about first.
+   */
+  pathMoved(checkout: string, path: string, to?: string): void {
+    let layout = this.state.layout;
+    const reopen: Tab[] = [];
+    for (const t of layout.groups.flatMap((g) => g.tabs)) {
+      if (!(t.kind === "file" || t.kind === "compare" || t.kind === "diff" || t.kind === "conflict") || t.checkout !== checkout || !within(t.path, path)) continue;
+      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      if (to !== undefined && t.kind === "file") reopen.push({ kind: "file", path: to + t.path.slice(path.length), checkout });
+      layout = closeTab(layout, tabId(t));
+    }
+    this.setLayout(layout);
+    for (const t of reopen) this.open(t);
   }
 
   /** A worktree's folder was removed: nothing stays open on it. */

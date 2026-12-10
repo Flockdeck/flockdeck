@@ -44,3 +44,24 @@ test("a removed worktree leaves nothing open on it", async () => {
   assert.equal(app.state.reviewCheckout, "");
   app.dispose();
 });
+
+test("a renamed file stays open at its new name, and a deleted one closes", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "src/a.txt": "a", "src/b.txt": "b", "c.txt": "c" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  app.open({ kind: "file", path: "src/a.txt", checkout: "" });
+  app.open({ kind: "conflict", path: "src/b.txt", checkout: "" });
+  app.open({ kind: "file", path: "c.txt", checkout: "" });
+  const paths = () => app.state.layout.groups.flatMap((g) => g.tabs).map((t) => `${t.kind}:${"path" in t ? t.path : ""}`);
+  // A folder renamed: what was in it follows.
+  app.pathMoved("", "src", "lib");
+  assert.deepEqual(paths().sort(), ["file:c.txt", "file:lib/a.txt"]);
+  app.pathMoved("", "c.txt");
+  assert.deepEqual(paths(), ["file:lib/a.txt"]);
+  // Another checkout's tab of the same path is left alone.
+  app.open({ kind: "file", path: "lib/a.txt", checkout: "/wt" });
+  app.pathMoved("", "lib/a.txt");
+  assert.deepEqual(paths(), ["file:lib/a.txt"]);
+  app.dispose();
+});
