@@ -93,6 +93,8 @@ test("diff tabs close once their change is committed, compare tabs once chosen",
 test("closing a project with things running asks, with the counts", async () => {
   const x = await setup();
   x.host.addSession(x.p.id, "work");
+  // Stopped, so not counted as running, and ended with the rest.
+  x.host.addSession(x.p.id, "done", { state: "exited" });
   await x.t.call("term.open", { projectId: x.p.id, checkout: "", cols: 80, rows: 8 });
   await x.app.loadSessions();
   await x.app.closeProject(x.p.id);
@@ -100,7 +102,8 @@ test("closing a project with things running asks, with the counts", async () => 
   const d = confirmDialog(x.app);
   assert.match(d.text, /1 Claude session and 1 shell/);
   await d.other!.run();
-  assert.equal(x.called("sessions.end"), 1);
+  assert.equal(x.called("sessions.end"), 2);
+  assert.ok(!x.app.state.sessions?.some((s) => s.projectId === x.p.id), "a session of the closed project is still listed");
   assert.equal(x.called("term.close"), 1);
   assert.equal(x.called("projects.close"), 1);
   x.done();

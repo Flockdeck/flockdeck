@@ -382,7 +382,8 @@ export class Controller {
 
   #enter(id: string | undefined): void {
     const layout = id ? parseLayout(this.#storage.getItem(layoutKey(id))) : emptyLayout();
-    this.store.set({ projectId: id, checkout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
+    // The checkout Review shows is a folder of the project that was open.
+    this.store.set({ projectId: id, checkout: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.#storage.setItem("flockdeck.project", id);
     void this.#watchProject();
   }
@@ -811,7 +812,8 @@ export class Controller {
 
   async closeProject(id: string): Promise<void> {
     await this.attempt(async () => {
-      const sessions = (this.state.sessions ?? []).filter((s) => s.projectId === id && s.termId && s.state !== "exited");
+      const listed = (this.state.sessions ?? []).filter((s) => s.projectId === id);
+      const sessions = listed.filter((s) => s.termId && s.state !== "exited");
       const { terminals } = await this.transport.call("term.list", { projectId: id });
       const remove = async () => {
         await this.transport.call("projects.close", { id });
@@ -823,7 +825,9 @@ export class Controller {
         }
       };
       const end = async () => {
-        for (const s of sessions) await this.transport.call("sessions.end", { id: s.id });
+        // Those that have stopped are ended too: kept, they stayed listed
+        // under Other folders as if still running.
+        for (const s of listed) await this.transport.call("sessions.end", { id: s.id });
         for (const t of terminals) {
           await this.transport.call("term.close", { id: t.id });
           this.#dropTerminal(t.id);
@@ -940,7 +944,12 @@ export class Controller {
 
   nextWaiting(step: 1 | -1): void {
     const tab = this.activeTab();
-    const next = nextWaiting(this.state.sessions ?? [], tab?.kind === "session" ? tab.sessionId : undefined, step);
+    // A session of a closed project cannot be opened here, and openSession
+    // only says so: counted, it was the next one every time, and the others
+    // were never reached.
+    const { projects } = this.state;
+    const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
+    const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);
     if (next) this.openSession(next.id);
   }
 }

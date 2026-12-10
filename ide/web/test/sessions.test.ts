@@ -190,3 +190,36 @@ test("Fork asks the host for a new session on a copy and opens it", async () => 
 test("the effort levels offered are the ones claude takes", () => {
   assert.deepEqual(efforts.map((e) => e.value), ["", "low", "medium", "high", "xhigh", "max"]);
 });
+
+test("next waiting passes over a session of a closed project", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const shut = host.addProject("shut", "/work/shut");
+  const before = new Date(Date.now() - 60_000).toISOString();
+  const here = host.addSession(p.id, "Here", { state: "waiting", waitingFor: "question", stateSince: before });
+  // The newest waiting, so it came first.
+  host.addSession(shut.id, "Away", { state: "waiting", waitingFor: "question", stateSince: new Date().toISOString() });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  await app.transport.call("projects.close", { id: shut.id });
+  await app.reload();
+  await settle();
+  app.nextWaiting(1);
+  assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: here.id })), "the reachable waiting session was not opened");
+  app.dispose();
+});
+
+test("the checkout Review shows is the open project's", async () => {
+  const host = new FakeHost();
+  const a = host.addProject("orchard", "/work/orchard");
+  const b = host.addProject("shed", "/work/shed");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  app.switchProject(a.id);
+  app.showReview("/work/orchard-wt");
+  assert.equal(app.state.reviewCheckout, "/work/orchard-wt");
+  // Kept, Review asked the next project for the checks of a folder of this one.
+  app.switchProject(b.id);
+  assert.equal(app.state.reviewCheckout, "");
+  app.dispose();
+});

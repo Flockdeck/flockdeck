@@ -97,6 +97,8 @@ export function NewSession(p: { checkout?: string | undefined }) {
     setFailure(undefined);
     try {
       const s = await app.transport.call("sessions.start", params());
+      // Listed first, so its tab shows it even if reading the list fails.
+      app.keepSession(s);
       await app.loadSessions();
       app.close("newSession");
       app.open({ kind: "session", sessionId: s.id });
