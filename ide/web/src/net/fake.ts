@@ -451,7 +451,7 @@ export class FakeHost {
       case "remote.retry":
         return {};
       case "remote.billingLink":
-        return { url: "https://billing.example/start?t=fake", expiresAt: new Date(Date.now() + 600_000).toISOString() };
+        return { ...(p.open ? {} : { url: "https://billing.example/start?t=fake" }), opened: p.open, expiresAt: new Date(Date.now() + 600_000).toISOString() };
       case "remote.emailPairing":
         return (this.remote = { ...this.remote, account: { ...this.remote.account!, emailPairing: p.mode } });
       case "host.updateStatus":

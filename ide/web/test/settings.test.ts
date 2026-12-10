@@ -5,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountPage, accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, openBilling, quitText, rebind, refused, restartText, restartTitle, updateFailedText, versionLine } from "../src/settings/model.ts";
+import { accountPage, accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, restartText, restartTitle, updateFailedText, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -107,28 +107,37 @@ test("account and billing pages are the relay's, not the browser client's", () =
   assert.equal(accountPage({ relay: "", clientOrigin: "" } as never), undefined);
 });
 
-test("Billing asks the host for a link each time and opens it in a tab that cannot reach back", async () => {
+test("Billing is opened by the host at its own computer, and in a tab that cannot reach back elsewhere", async () => {
   const seen: string[] = [];
-  const tab = () => {
-    const t = {
-      opener: "app" as unknown,
-      location: { replace: (url: string) => void seen.push(`${url} opener=${t.opener}`) },
-      close: () => void seen.push("closed"),
-    };
-    return t;
+  const browser = {
+    tab: () => {
+      const t = {
+        opener: "app" as unknown,
+        location: { replace: (url: string) => void seen.push(`tab ${url} opener=${t.opener}`) },
+        close: () => void seen.push("closed"),
+      };
+      return t;
+    },
+    page: (url: string) => void seen.push(`page ${url}`),
   };
-  const host = (answer: () => Promise<unknown>) => ({ call: (method: string) => (seen.push(method), answer()) }) as never;
+  const host = (answer: () => Promise<unknown>) => ({ call: (method: string, p: { open: boolean }) => (seen.push(`${method} open=${p.open}`), answer()) }) as never;
+  const given = host(async () => ({ url: "https://billing.example/start" }));
   const refuse = (code: string) => host(() => Promise.reject(Object.assign(new Error("no"), { code })));
+  const relay = "https://remote.example/";
 
-  assert.equal(await openBilling(host(async () => ({ url: "https://billing.example/start" })), tab, "https://remote.example/"), undefined);
-  assert.deepEqual(seen.splice(0), ["remote.billingLink", "https://billing.example/start opener=null"]);
+  assert.equal(await openBilling(host(async () => ({ opened: true })), true, browser, relay), "Billing opened in your browser.");
+  assert.deepEqual(seen.splice(0), ["remote.billingLink open=true"]);
+  assert.equal(await openBilling(given, false, browser, relay), undefined);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "tab https://billing.example/start opener=null"]);
   // A relay with no such link gets its own page, and the user is told why.
-  assert.match((await openBilling(refuse("not_found"), tab, "https://remote.example/"))!, /paired with the relay/);
-  assert.deepEqual(seen.splice(0), ["remote.billingLink", "https://remote.example/ opener=null"]);
-  await assert.rejects(openBilling(refuse("unavailable"), tab, "https://remote.example/"), /no/);
-  assert.deepEqual(seen.splice(0), ["remote.billingLink", "closed"]);
-  // No tab, as in a window that opens none: nothing is asked of the relay.
-  await assert.rejects(openBilling(refuse("unavailable"), () => null, undefined), /No new tab/);
+  assert.equal(await openBilling(refuse("not_found"), false, browser, relay), billingElsewhere);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", `tab ${relay} opener=null`]);
+  assert.equal(await openBilling(refuse("not_found"), true, browser, relay), billingElsewhere);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink open=true", `page ${relay}`]);
+  await assert.rejects(openBilling(refuse("unavailable"), false, browser, relay), /no/);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink open=false", "closed"]);
+  // No tab: nothing is asked of the relay.
+  await assert.rejects(openBilling(given, false, { ...browser, tab: () => null }, relay), /No new tab/);
   assert.deepEqual(seen, []);
 });
 

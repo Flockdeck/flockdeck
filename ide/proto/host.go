@@ -70,11 +70,19 @@ type EmailPairingParams struct {
 	Mode string `json:"mode"`
 }
 
-// BillingLink answers remote.billingLink: the relay's subscribe or billing
-// page for this account. The URL signs its holder in until it is used or
-// expires, so it goes to a browser and nowhere else.
+// BillingLinkParams asks for the relay's subscribe or billing page. Open has
+// the host open it in this computer's browser, which only a connection from
+// this computer can ask for.
+type BillingLinkParams struct {
+	Open bool `json:"open"`
+}
+
+// BillingLink answers remote.billingLink. The URL signs its holder in until it
+// is used or expires, so it goes to a browser and nowhere else. It is absent
+// when the host opened the page itself.
 type BillingLink struct {
-	URL       string `json:"url"`
+	URL       string `json:"url,omitempty"`
+	Opened    bool   `json:"opened"`
 	ExpiresAt string `json:"expiresAt"` // RFC 3339
 }
 

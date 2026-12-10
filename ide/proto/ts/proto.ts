@@ -77,8 +77,13 @@ export interface AuditParams {
 }
 
 export interface BillingLink {
-  url: string;
+  url?: string;
+  opened: boolean;
   expiresAt: string;
+}
+
+export interface BillingLinkParams {
+  open: boolean;
 }
 
 export interface BranchList {
@@ -1049,7 +1054,7 @@ export interface Methods {
   "remote.set": { params: RemoteSetParams; result: RemoteState };
   "remote.retry": { params: Empty; result: Empty };
   "remote.emailPairing": { params: EmailPairingParams; result: RemoteState };
-  "remote.billingLink": { params: Empty; result: BillingLink };
+  "remote.billingLink": { params: BillingLinkParams; result: BillingLink };
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };

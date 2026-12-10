@@ -44,7 +44,7 @@ func serveRemote(ctx context.Context, dir string, store *trust.Store, srv *api.S
 		pushes.SetRelay(r)
 	}
 	if t, ok := control.Remote.(account.Tunnel); ok {
-		account.Register(srv, account.Options{Tunnel: t, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger})
+		account.Register(srv, account.Options{Tunnel: t, Local: trust.IsLocal, Record: store.Record, Disconnect: store.Disconnect, Log: logger, OpenURL: openPage(openBrowser)})
 		go watchRelay(ctx, t.Status, srv.Broadcast, relayCheck)
 	}
 	trust.RegisterGrants(srv, store, trust.GrantOptions{

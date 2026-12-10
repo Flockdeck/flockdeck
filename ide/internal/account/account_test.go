@@ -82,25 +82,48 @@ func TestOnlyTheMachineTurnsRemoteOn(t *testing.T) {
 	}
 }
 
-// The link is a credential, so the audit says one was made and not what it was.
-// A relay with no billing is told apart by its code, which the page acts on.
+// The link is a credential: at this computer the host opens it and the page
+// never has it, and the audit says one was made and not what it was. A relay
+// with no billing is told apart by its code, which the page acts on.
 func TestBillingLink(t *testing.T) {
-	var recorded []string
+	const link, expires = "https://billing.example/start?t=secret", "2026-12-10T06:10:00Z"
+	var recorded, opened []string
+	var openErr error
+	local := true
 	f := &fake{}
 	h := handlers(Options{
-		Tunnel: f,
-		Record: func(_ context.Context, action, target string) { recorded = append(recorded, action+":"+target) },
+		Tunnel: f, Local: func(context.Context) bool { return local },
+		Record:  func(_ context.Context, action, target string) { recorded = append(recorded, action+":"+target) },
+		OpenURL: func(url string) error { opened = append(opened, url); return openErr },
 	})
-	got, err := h.billingLink(context.Background(), nil, proto.Empty{})
-	if err != nil || got != (proto.BillingLink{URL: "https://billing.example/start?t=secret", ExpiresAt: "2026-12-10T06:10:00Z"}) {
+	ask := func(open bool) (proto.BillingLink, error) {
+		return h.billingLink(context.Background(), nil, proto.BillingLinkParams{Open: open})
+	}
+
+	got, err := ask(true)
+	if err != nil || got != (proto.BillingLink{Opened: true, ExpiresAt: expires}) || strings.Join(opened, ",") != link {
+		t.Fatal(got, err, opened)
+	}
+	// A device elsewhere is given the link, whatever it asks.
+	local, opened = false, nil
+	if got, err := ask(true); err != nil || got != (proto.BillingLink{URL: link, ExpiresAt: expires}) || opened != nil {
+		t.Fatal(got, err, opened)
+	}
+	local = true
+	if got, err := ask(false); err != nil || got.URL != link || opened != nil {
+		t.Fatal(got, err, opened)
+	}
+	openErr = errors.New("exec: " + link + ": failed")
+	if got, err := ask(true); err == nil || strings.Contains(err.Error(), "secret") || got.URL != "" {
 		t.Fatal(got, err)
 	}
-	f.billing = tunnel.ErrBillingUnsupported
-	var coded *proto.Error
-	if _, err := h.billingLink(context.Background(), nil, proto.Empty{}); !errors.As(err, &coded) || coded.Code != proto.CodeNotFound {
-		t.Fatal(err)
-	}
-	if strings.Join(recorded, ",") != "billing link:" {
+	if strings.Join(recorded, ",") != strings.Repeat("billing link:,", 3)+"billing link:" {
 		t.Errorf("recorded %v", recorded)
+	}
+
+	recorded, f.billing = nil, tunnel.ErrBillingUnsupported
+	var coded *proto.Error
+	if _, err := ask(true); !errors.As(err, &coded) || coded.Code != proto.CodeNotFound || recorded != nil {
+		t.Fatal(err, recorded)
 	}
 }

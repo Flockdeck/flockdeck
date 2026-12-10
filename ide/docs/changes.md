@@ -12,7 +12,7 @@ Subscribing from Flockdeck 1.0. See the
 [release notes](../../docs/releases/v1.0.3.md).
 
 - The Billing button in Settings, Remote and account opens the subscribe or
-  billing page directly, with no paired browser.
+  billing page in your browser, with no pairing.
 
 ## v1.0.2 (10 December 2026)
 

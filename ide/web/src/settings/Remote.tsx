@@ -1,6 +1,7 @@
 // Remote access and the account. The host shows status; the account, sign-on
 // and join code pages are the relay's own and open in a new tab. Billing opens
-// from a link the host asks the relay for. The join code row is in the Remote
+// from a link the host asks the relay for, in the system browser at this
+// computer. The join code row is in the Remote
 // section.
 import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
@@ -11,7 +12,7 @@ import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
-import { accountPage, accountRows, importedNotice, joinCode, openBilling } from "./model.ts";
+import { accountPage, accountRows, billingElsewhere, importedNotice, joinCode, openBilling } from "./model.ts";
 
 /** A button for one of the relay's own pages, where there is one. */
 function Page({ state, label }: { state: RemoteState; label: string }) {
@@ -33,7 +34,11 @@ function Plan({ state, plan }: { state: RemoteState; plan: string }) {
     setBusy(true);
     setFailed(undefined);
     setNote(undefined);
-    openBilling(app.transport, () => window.open("", "_blank"), accountPage(state))
+    const browser = {
+      tab: () => window.open("", "_blank"),
+      page: (url: string) => void window.open(url, "_blank", "noopener,noreferrer"),
+    };
+    openBilling(app.transport, state.local, browser, accountPage(state))
       .then(setNote, (e: Error) => setFailed(sentence(e.message)))
       .finally(() => setBusy(false));
   };
@@ -46,7 +51,11 @@ function Plan({ state, plan }: { state: RemoteState; plan: string }) {
         </Button>
       </Row>
       {failed && <ErrorText as="p">{failed}</ErrorText>}
-      {note && <p class="muted">{note}</p>}
+      {note && (
+        <p class="muted" role="status">
+          {note} {note === billingElsewhere && <Page state={state} label="Open the relay's page" />}
+        </p>
+      )}
     </>
   );
 }
@@ -225,7 +234,7 @@ export function Remote() {
           <Row label="Invite by email" help="Sent from the relay's page.">
             <Page state={state} label="Send invite" />
           </Row>
-          <p class="muted">Billing opens from this app, in a new tab. The account, sign-in and email invite pages belong to the relay, and need a browser that is paired with it.</p>
+          <p class="muted">Billing opens from this app. The account, sign-in and email invite pages belong to the relay, and need a browser that is paired with it.</p>
         </>
       )}
 
