@@ -49,6 +49,11 @@ var Methods = []Method{
 	owner("term.resize", TermResizeParams{}, Empty{}),
 	owner("term.close", IDParams{}, Empty{}),
 
+	watch("runs.list", ProjectParams{}, RunList{}),
+	owner("runs.save", RunSaveParams{}, RunConfig{}),
+	owner("runs.delete", RunParams{}, Empty{}),
+	owner("runs.start", RunStartParams{}, Terminal{}),
+
 	watch("sessions.list", Empty{}, SessionList{}),
 	owner("sessions.start", SessionStartParams{}, Session{}),
 	owner("sessions.preview", SessionStartParams{}, SessionPreview{}),
@@ -185,6 +190,7 @@ var Events = []Event{
 	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
 	{"review.changed", CheckoutParams{}},
+	{"runs.changed", ProjectParams{}},
 	{"team.changed", TeamState{}},
 	{"usage.changed", Usage{}},
 	{"device.changed", Device{}},
