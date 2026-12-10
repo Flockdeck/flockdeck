@@ -1,6 +1,7 @@
 // The changed files, commit, push, pull and fetch, and the side by side diff.
 // Review opens in a tab of its own.
-import { useEffect, useState } from "preact/hooks";
+import { Fragment } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
@@ -8,7 +9,9 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { canUnstage, revertText, sideBySide, type Cell } from "./diff.ts";
+import { canUnstage, revertText, sideBySide, type Cell, type Row } from "./diff.ts";
+import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../review/Comments.tsx";
+import type { DiffLineAt } from "../review/draftComments.ts";
 
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
@@ -246,11 +249,17 @@ export function ChangesTool() {
   );
 }
 
-function Half({ cell, sign }: { cell: Cell | undefined; sign: "-" | "+" }) {
+/** A cell's line as a comment names it. An unchanged line is named once, on the right. */
+const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
+  cell && (sign === "+" || cell.changed) ? { path, side: sign === "+" ? "new" : "old", line: cell.line, text: cell.text } : undefined;
+
+const rowLines = (path: string, rows: Row[]) => rows.flatMap((r) => [cellAt(path, r.left, "-"), cellAt(path, r.right, "+")].filter((x) => x !== undefined));
+
+function Half({ cell, sign, at }: { cell: Cell | undefined; sign: "-" | "+"; at?: DiffLineAt }) {
   const kind = !cell ? " is-none" : !cell.changed ? "" : sign === "+" ? " is-added" : " is-removed";
   return (
     <>
-      <span class={"diff-num" + kind}>{cell?.line}</span>
+      {at ? <LineNumber at={at} class={"diff-num" + kind} /> : <span class={"diff-num" + kind}>{cell?.line}</span>}
       <span class={"diff-sign" + kind}>{cell?.changed ? (sign === "+" ? "+" : "−") : ""}</span>
       <span class={"diff-text" + kind}>{cell?.text}</span>
     </>
@@ -272,36 +281,51 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
       current = false;
     };
   }, [tab.path, tab.checkout, status, conn.status]);
+  const text = diff && "diff" in diff && !diff.binary ? diff.diff : "";
+  const rows = useMemo(() => sideBySide(text), [text]);
+  const lines = useMemo(() => rowLines(tab.path, rows), [rows]);
+  const commenting = useCommenting(tab.checkout, lines);
 
   if (!diff) return <Loading text="Opening..." />;
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
   if (diff.binary) return <div class="centre">This file is not text</div>;
-  const rows = sideBySide(diff.diff);
   return (
-    <div class="diff">
-      <div class="crumbs">
-        <span title={tab.path}>Uncommitted change. Left: HEAD. Right: on disk.</span>
-        <span class="grow" />
-        <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
-          Open file
-        </Button>
+    <CommentsProvider value={commenting}>
+      <div class="diff">
+        <div class="crumbs">
+          <span title={tab.path}>Uncommitted change. Left: HEAD. Right: on disk.</span>
+          <span class="grow" />
+          <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
+            Open file
+          </Button>
+        </div>
+        <CommentsBar />
+        {rows.length === 0 && <Placeholder>No differences to show.</Placeholder>}
+        <div class="diff-rows">
+          {rows.map((r, i) => {
+            if (r.hunk !== undefined) {
+              return (
+                <div class="diff-hunk" key={i}>
+                  {r.hunk}
+                </div>
+              );
+            }
+            const left = cellAt(tab.path, r.left, "-");
+            const right = cellAt(tab.path, r.right, "+");
+            return (
+              <Fragment key={i}>
+                <div class="diff-row">
+                  <Half cell={r.left} sign="-" at={left} />
+                  <Half cell={r.right} sign="+" at={right} />
+                </div>
+                {left && <LineComments at={left} />}
+                {right && <LineComments at={right} />}
+              </Fragment>
+            );
+          })}
+        </div>
+        {diff.truncated && <Placeholder>Diff truncated.</Placeholder>}
       </div>
-      {rows.length === 0 && <Placeholder>No differences to show.</Placeholder>}
-      <div class="diff-rows">
-        {rows.map((r, i) =>
-          r.hunk !== undefined ? (
-            <div class="diff-hunk" key={i}>
-              {r.hunk}
-            </div>
-          ) : (
-            <div class="diff-row" key={i}>
-              <Half cell={r.left} sign="-" />
-              <Half cell={r.right} sign="+" />
-            </div>
-          ),
-        )}
-      </div>
-      {diff.truncated && <Placeholder>Diff truncated.</Placeholder>}
-    </div>
+    </CommentsProvider>
   );
 }

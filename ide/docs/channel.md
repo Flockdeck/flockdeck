@@ -254,6 +254,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |
 | `files.upload` | Owner | |
+| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
+| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
@@ -291,6 +293,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
 | `vcs.mergeAbort` | Owner | |
+| `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
+| `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
+| `review.editComment` | Owner | |
+| `review.deleteComments` | Owner | An id already gone is ignored: two devices can send the same drafts |
 | `lsp.status` | Watch | |
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |

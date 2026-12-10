@@ -6,7 +6,8 @@ import { Button, Placeholder } from "../../controls/index.ts";
 import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
 import { terminal, type Held } from "../../term/terminals.ts";
-import { keyData, keys, nextSize, sayData, shortChoice, textSizes } from "./keys.ts";
+import { keyData, keys, nextSize, shortChoice, textSizes } from "./keys.ts";
+import { sayData } from "../../sessions/say.ts";
 import "../cards/cards.css";
 import { dialogChoices, openCount, type DialogChoice } from "../cards/model.ts";
 

@@ -15,6 +15,7 @@ export const MaxFileSize = 5242880;
 export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
+export const MaxReplaceMatches = 1000;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -29,8 +30,13 @@ export type WaitKind = "permission" | "question" | "plan" | "spawn";
 export type Outcome = "open" | "sent" | "confirmed" | "deniedSent" | "answeredAtDesk" | "expired" | "timedOut" | "unused" | "unknown";
 export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
+export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
+
+export interface AddCommentParams extends CheckoutParams, LineRange {
+  body: string;
+}
 
 export interface AgentRole {
   id: string;
@@ -183,6 +189,10 @@ export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
 
+export interface DeleteCommentsParams extends CheckoutParams {
+  ids: string[];
+}
+
 export interface Desktop {
   id: string;
   name: string;
@@ -249,6 +259,11 @@ export interface EarlierConversation {
 
 export interface EarlierList {
   conversations: EarlierConversation[];
+}
+
+export interface EditCommentParams extends CheckoutParams {
+  id: string;
+  body: string;
 }
 
 export interface Empty {
@@ -487,6 +502,14 @@ export interface LSPTextEdit {
   newText: string;
 }
 
+export interface LineRange {
+  path: string;
+  side: DiffSide;
+  line: number;
+  endLine: number;
+  lines: string[];
+}
+
 export interface LogTail {
   lines: string[];
 }
@@ -633,6 +656,11 @@ export interface ReadResult {
   size: number;
 }
 
+export interface RefusedFile {
+  path: string;
+  reason: string;
+}
+
 export interface RelayAccount {
   email?: string;
   plan?: string;
@@ -677,6 +705,50 @@ export interface RemovedDesktop {
 export interface RenameParams {
   id: string;
   name: string;
+}
+
+export interface ReplaceFile {
+  path: string;
+  version: string;
+  matches: ReplaceMatch[];
+}
+
+export interface ReplaceMatch {
+  line: number;
+  col: number;
+  before: string;
+  text: string;
+  after: string;
+  with: string;
+}
+
+export interface ReplaceParams extends ReplacePreviewParams {
+  files: ReplacePick[];
+}
+
+export interface ReplacePick {
+  path: string;
+  version: string;
+  matches: number[];
+}
+
+export interface ReplacePreview {
+  files: ReplaceFile[];
+  truncated: boolean;
+}
+
+export interface ReplacePreviewParams extends SearchParams {
+  replacement: string;
+}
+
+export interface ReplaceResult {
+  replaced: ReplacedFile[];
+  refused: RefusedFile[];
+}
+
+export interface ReplacedFile {
+  path: string;
+  count: number;
 }
 
 export interface Request {
@@ -724,6 +796,15 @@ export interface Result {
 
 export interface ResultList {
   results: Result[];
+}
+
+export interface ReviewComment extends LineRange {
+  id: string;
+  body: string;
+}
+
+export interface ReviewCommentList {
+  comments: ReviewComment[];
 }
 
 export interface RevokeResult {
@@ -1021,6 +1102,8 @@ export interface Methods {
   "files.download": { params: PathParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
   "files.upload": { params: WriteParams; result: StreamResult };
+  "files.replacePreview": { params: ReplacePreviewParams; result: ReplacePreview };
+  "files.replace": { params: ReplaceParams; result: ReplaceResult };
   "term.open": { params: TermOpenParams; result: Terminal };
   "term.list": { params: ProjectParams; result: TermList };
   "term.attach": { params: IDParams; result: TermAttachResult };
@@ -1058,6 +1141,10 @@ export interface Methods {
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };
   "vcs.mergeAbort": { params: CheckoutParams; result: Empty };
+  "review.comments": { params: CheckoutParams; result: ReviewCommentList };
+  "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
+  "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
+  "review.deleteComments": { params: DeleteCommentsParams; result: ReviewCommentList };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -1131,6 +1218,7 @@ export interface Events {
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
+  "review.changed": CheckoutParams;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
@@ -1159,6 +1247,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.download": "owner",
   "files.reveal": "owner",
   "files.upload": "owner",
+  "files.replacePreview": "owner",
+  "files.replace": "owner",
   "term.open": "owner",
   "term.list": "watch",
   "term.attach": "watch",
@@ -1196,6 +1286,10 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.conflicts": "owner",
   "vcs.resolve": "owner",
   "vcs.mergeAbort": "owner",
+  "review.comments": "owner",
+  "review.addComment": "owner",
+  "review.editComment": "owner",
+  "review.deleteComments": "owner",
   "lsp.status": "watch",
   "lsp.sync": "owner",
   "lsp.close": "owner",

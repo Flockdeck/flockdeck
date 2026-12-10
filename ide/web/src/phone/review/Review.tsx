@@ -1,6 +1,7 @@
 // Review on the phone: diff, commit, push, pull, and the merge of a
 // working tree's branch.
-import { useEffect, useState } from "preact/hooks";
+import { Fragment } from "preact";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { ChecksState, Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppState, useLatest } from "../../app/ctx.ts";
@@ -14,6 +15,8 @@ import { stateText } from "../../trees/model.ts";
 import { checksLine } from "./checksLine.ts";
 import { aheadBehind } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
+import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
+import type { DiffLineAt } from "../../review/draftComments.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
@@ -120,6 +123,14 @@ function Changes(p: { onOpen: (path: string) => void }) {
       current = false;
     };
   }, [status]);
+  const lines = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(diffs).map(([path, d]) => [path, diffLines(d.diff).map((l) => ({ ...l, at: l.line ? ({ path, side: l.side!, line: l.line, text: l.text } as DiffLineAt) : undefined }))]),
+      ),
+    [diffs],
+  );
+  const commenting = useCommenting(checkout, useMemo(() => Object.values(lines).flatMap((ls) => ls.flatMap((l) => (l.at ? [l.at] : []))), [lines]));
 
   if (!s) return null;
   const checked = s.changes.filter((c) => !unchecked.has(c.path));
@@ -141,14 +152,15 @@ function Changes(p: { onOpen: (path: string) => void }) {
   };
 
   return (
-    <>
+    <CommentsProvider value={commenting}>
       <p class="muted">
         {branch}, {position}
       </p>
+      <CommentsBar />
       {s.changes.length === 0 && <Placeholder>Nothing to commit.</Placeholder>}
       {s.changes.map((c) => {
         const diff = diffs[c.path];
-        const lines = diff ? diffLines(diff.diff) : undefined;
+        const fileLines = lines[c.path];
         const note = [c.conflict ? "conflict" : "", touchedBy(c)].filter(Boolean).join(", ");
         const open = shown === c.path;
         return (
@@ -158,19 +170,23 @@ function Changes(p: { onOpen: (path: string) => void }) {
               <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
                 <span class="phone-change-name">
                   <b>{baseOf(c.path)}</b>
-                  <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : lines && counts(lines))}</span>
+                  <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : fileLines && counts(fileLines))}</span>
                 </span>
               </button>
             </div>
             {open && (
               <>
                 <pre class="phone-diff">
-                  {lines?.map((l, i) => (
-                    <div key={i} class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined}>
-                      {l.sign === "@" ? l.text : `${l.sign} ${l.text}`}
-                    </div>
+                  {fileLines?.map((l, i) => (
+                    <Fragment key={i}>
+                      <div class={l.sign === "+" ? "is-added" : l.sign === "−" ? "is-removed" : l.sign === "@" ? "muted" : undefined}>
+                        {l.at && <LineNumber at={l.at} class="phone-diff-num" />}
+                        {l.sign === "@" ? l.text : `${l.sign} ${l.text}`}
+                      </div>
+                      {l.at && <LineComments at={l.at} />}
+                    </Fragment>
                   ))}
-                  {lines?.length === 0 && "No differences to show."}
+                  {fileLines?.length === 0 && "No differences to show."}
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
                 <Button variant="link" onClick={() => p.onOpen(c.path)}>
@@ -230,6 +246,6 @@ function Changes(p: { onOpen: (path: string) => void }) {
           </div>
         </>
       )}
-    </>
+    </CommentsProvider>
   );
 }

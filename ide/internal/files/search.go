@@ -170,6 +170,34 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 	if err != nil {
 		return err
 	}
+	found := 0
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	return eachTextFile(ctx, dir, skip, func(p string, data []byte) (bool, error) {
+		lines := bufio.NewScanner(bytes.NewReader(data))
+		lines.Buffer(nil, proto.MaxFileSize+1)
+		for n := 1; lines.Scan(); n++ {
+			line := lines.Bytes()
+			at := match(re, line)
+			if at == nil {
+				continue
+			}
+			hit := proto.SearchHit{Path: p, Line: n, Col: column(line[:at[0]]), Text: excerpt(line, at[0])}
+			if err := enc.Encode(hit); err != nil {
+				return true, err
+			}
+			if found++; found == proto.MaxSearchResults {
+				return true, nil
+			}
+		}
+		return false, nil
+	})
+}
+
+// eachTextFile calls each with the path and contents of every file a search
+// reads, until it says to stop or fails. Binary files, links, files over the
+// size limit, hidden files and what a skip reports are left out.
+func eachTextFile(ctx context.Context, dir string, skip []func(string) bool, each func(p string, data []byte) (stop bool, err error)) error {
 	if err := refuse(dir, "."); err != nil {
 		return err
 	}
@@ -183,9 +211,6 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 		return fsError(err)
 	}
 	defer root.Close()
-	found := 0
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
 	for _, p := range paths {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -193,32 +218,29 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 		if hidden.hides(p) || skipped(skip, p) {
 			continue
 		}
-		local := filepath.FromSlash(p)
-		if fi, err := root.Lstat(local); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
+		data, ok := readText(root, p)
+		if !ok {
 			continue
 		}
-		data, err := readRegular(root, local)
-		if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
-			continue
-		}
-		lines := bufio.NewScanner(bytes.NewReader(data))
-		lines.Buffer(nil, proto.MaxFileSize+1)
-		for n := 1; lines.Scan(); n++ {
-			line := lines.Bytes()
-			at := match(re, line)
-			if at == nil {
-				continue
-			}
-			hit := proto.SearchHit{Path: p, Line: n, Col: column(line[:at[0]]), Text: excerpt(line, at[0])}
-			if err := enc.Encode(hit); err != nil {
-				return err
-			}
-			if found++; found == proto.MaxSearchResults {
-				return nil
-			}
+		if stop, err := each(p, data); stop || err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// readText is the contents of the regular text file at p, or false for
+// anything a search leaves out.
+func readText(root *os.Root, p string) ([]byte, bool) {
+	local := filepath.FromSlash(p)
+	if fi, err := root.Lstat(local); err != nil || !fi.Mode().IsRegular() || fi.Size() > proto.MaxFileSize {
+		return nil, false
+	}
+	data, err := readRegular(root, local)
+	if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+		return nil, false
+	}
+	return data, true
 }
 
 // match is where re first matches some of line. A pattern such as \b or

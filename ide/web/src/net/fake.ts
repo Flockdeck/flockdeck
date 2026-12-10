@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type Change, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus
+  type AuditEntry, type ReviewComment, type Change, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -70,6 +70,8 @@ export class FakeHost {
   #shells = new Map<string, string>(); // shell id -> project id
   changes = new Map<string, Change[]>();
   diffs = new Map<string, string>();
+  /** Draft review comments, with the checkout as the client named it. */
+  comments: (ReviewComment & { checkout: string })[] = [];
   branches = ["main"];
   branch = "main";
   head = "1111111";
@@ -372,6 +374,40 @@ export class FakeHost {
             this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
           }),
         };
+      // Plain text only, matched as typed; the host's own tests cover the rest.
+      case "files.replacePreview":
+        return {
+          files: [...this.#project(p.projectId)]
+            .filter(([path, f]) => !path.endsWith("/") && f.text.includes(p.query))
+            .map(([path, f]) => ({
+              path,
+              version: String(f.version),
+              matches: f.text.split("\n").flatMap((line, n) =>
+                line.split(p.query).slice(1).map((_, i, rest) => {
+                  const before = line.split(p.query).slice(0, i + 1).join(p.query);
+                  return { line: n + 1, col: before.length + 1, before, text: p.query, after: rest.slice(i).join(p.query), with: p.replacement };
+                }),
+              ),
+            })),
+          truncated: false,
+        };
+      case "files.replace": {
+        const files = this.#project(p.projectId);
+        const replaced: { path: string; count: number }[] = [];
+        const refused: { path: string; reason: string }[] = [];
+        for (const pick of p.files as { path: string; version: string; matches: number[] }[]) {
+          const f = files.get(pick.path);
+          if (!f || String(f.version) !== pick.version) {
+            refused.push({ path: pick.path, reason: "it changed since the preview" });
+            continue;
+          }
+          let i = 0;
+          const next = f.text.split(p.query).reduce((out, part, j) => (j === 0 ? part : out + (pick.matches.includes(i++) ? p.replacement : p.query) + part), "");
+          this.touch(p.projectId, pick.path, next);
+          replaced.push({ path: pick.path, count: pick.matches.length });
+        }
+        return { replaced, refused };
+      }
       case "files.names":
         return { paths: [...this.#project(p.projectId).keys()].filter((k) => !k.endsWith("/")).sort(), truncated: false };
       case "files.watch":
@@ -668,6 +704,24 @@ export class FakeHost {
         return { output: "" };
       case "vcs.mergePreview":
         return this.merge;
+      case "review.comments":
+      case "review.addComment":
+      case "review.editComment":
+      case "review.deleteComments": {
+        const checkout = p.checkout ?? "";
+        if (method === "review.addComment") {
+          const { projectId: _, checkout: __, ...c } = p;
+          this.comments.push({ ...c, id: "rc" + this.#nextId++, checkout });
+        } else if (method === "review.editComment") {
+          const c = this.comments.find((x) => x.id === p.id && x.checkout === checkout);
+          if (!c) throw new HostError("not_found", "that comment was sent or deleted");
+          c.body = p.body;
+        } else if (method === "review.deleteComments") {
+          this.comments = this.comments.filter((x) => x.checkout !== checkout || !p.ids.includes(x.id));
+        }
+        if (method !== "review.comments") after.push(() => this.emit("review.changed", { projectId: p.projectId, checkout }));
+        return { comments: this.comments.filter((x) => x.checkout === checkout).map(({ checkout: _, ...c }) => c) };
+      }
       case "vcs.merge":
         if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);

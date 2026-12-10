@@ -1,0 +1,88 @@
+// Draft comments on a diff: where each one shows, and the prompt that sends
+// them all to a session.
+import type { DiffSide, LineRange, ReviewComment, Session } from "../../../proto/ts/proto.ts";
+import { sameCheckout } from "./model.ts";
+
+/** A line a diff view shows, as a comment names it. */
+export interface DiffLineAt {
+  path: string;
+  side: DiffSide;
+  line: number;
+  text: string;
+}
+
+export const lineKey = (at: { path: string; side: DiffSide; line: number }) => `${at.side}:${at.line}:${at.path}`;
+
+/** The text of each line shown, by lineKey. */
+export const shownText = (lines: DiffLineAt[]) => new Map(lines.map((l) => [lineKey(l), l.text]));
+
+/**
+ * The lines from one to the other, either way round, when both are on the same
+ * side of the same file and every line between is shown. Otherwise the one
+ * line to, which is where the user last pointed.
+ */
+export function rangeOf(shown: Map<string, string>, from: DiffLineAt, to: DiffLineAt): LineRange {
+  const one = { path: to.path, side: to.side, line: to.line, endLine: to.line, lines: [to.text] };
+  if (from.path !== to.path || from.side !== to.side) return one;
+  const [first, last] = from.line <= to.line ? [from.line, to.line] : [to.line, from.line];
+  const lines: string[] = [];
+  for (let n = first; n <= last; n++) {
+    const text = shown.get(lineKey({ ...to, line: n }));
+    if (text === undefined) return one;
+    lines.push(text);
+  }
+  return { path: to.path, side: to.side, line: first, endLine: last, lines };
+}
+
+/** Whether the lines a comment was written on are shown, as they were. */
+const current = (c: LineRange, shown: Map<string, string>) => c.lines.every((text, i) => shown.get(lineKey({ ...c, line: c.line + i })) === text);
+
+/**
+ * Where the drafts on the files a view shows go: after the last of their
+ * lines, or, where those lines have changed or gone, among the outdated.
+ * Drafts on files the view does not show are left out.
+ */
+export function placeComments(comments: ReviewComment[], lines: DiffLineAt[]): { after: Map<string, ReviewComment[]>; outdated: ReviewComment[] } {
+  const shown = shownText(lines);
+  const paths = new Set(lines.map((l) => l.path));
+  const after = new Map<string, ReviewComment[]>();
+  const outdated: ReviewComment[] = [];
+  for (const c of comments) {
+    if (!paths.has(c.path)) continue;
+    if (!current(c, shown)) {
+      outdated.push(c);
+      continue;
+    }
+    const key = lineKey({ ...c, line: c.endLine });
+    after.set(key, [...(after.get(key) ?? []), c]);
+  }
+  return { after, outdated };
+}
+
+/** "src/a.ts:12" or "src/a.ts:3-5", and what kind of lines they are. */
+export function commentPlace(c: LineRange): string {
+  const lines = c.line === c.endLine ? `${c.path}:${c.line}` : `${c.path}:${c.line}-${c.endLine}`;
+  return c.side === "old" ? `${lines} (${c.line === c.endLine ? "a removed line" : "removed lines"})` : lines;
+}
+
+const quoted = 3;
+
+/**
+ * The drafts as one prompt, file by file, each with the lines it is on quoted
+ * the way a reviewer would. outdated names those whose lines have changed since.
+ */
+export function reviewPrompt(comments: ReviewComment[], outdated: ReadonlySet<string>): string {
+  const sorted = [...comments].sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
+  const parts = sorted.map((c) => {
+    const quote = c.lines.slice(0, quoted).map((l) => `> ${l}`);
+    if (c.lines.length > quoted) quote.push("> ...");
+    const changed = outdated.has(c.id) ? " (these lines have changed since)" : "";
+    return [`${commentPlace(c)}${changed}`, ...quote, c.body].join("\n");
+  });
+  const one = comments.length === 1;
+  return [`I reviewed the diff of this worktree and left ${one ? "a comment" : `${comments.length} comments`}. Please address ${one ? "it" : "each one"}.`, ...parts].join("\n\n");
+}
+
+/** The sessions that work in a checkout, running or not, oldest first. */
+export const sessionsIn = (sessions: Session[], at: { projectId: string; checkout: string }, root: string) =>
+  sessions.filter((s) => s.projectId === at.projectId && s.state !== "exited" && sameCheckout(s.checkout, at.checkout, root));
