@@ -413,6 +413,10 @@ export interface LSPRangeParams extends PathParams {
   range: LSPRange;
 }
 
+export interface LSPRenameParams extends LSPPositionParams {
+  newName: string;
+}
+
 export interface LSPRestartParams extends CheckoutParams {
   language: string;
 }
@@ -1024,6 +1028,7 @@ export interface Methods {
   "lsp.definition": { params: LSPPositionParams; result: LSPLocations };
   "lsp.references": { params: LSPPositionParams; result: LSPLocations };
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
+  "lsp.rename": { params: LSPRenameParams; result: LSPAction };
   "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
@@ -1158,6 +1163,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.definition": "owner",
   "lsp.references": "owner",
   "lsp.codeActions": "owner",
+  "lsp.rename": "owner",
   "lsp.symbols": "owner",
   "lsp.restart": "owner",
   "checks.get": "watch",

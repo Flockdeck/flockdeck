@@ -72,6 +72,7 @@ func initParams(s *server, program string) any {
 				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"definition":         map[string]any{},
 				"references":         map[string]any{},
+				"rename":             map[string]any{},
 				"codeAction": map[string]any{
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"quickfix"}}},
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},

@@ -394,6 +394,10 @@ export class FakeHost {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
         return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
       }
+      case "lsp.rename": {
+        const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
+        return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };
+      }
       case "lsp.symbols":
         return { symbols: [], truncated: false };
       case "lsp.restart":

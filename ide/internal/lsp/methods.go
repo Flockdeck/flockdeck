@@ -48,6 +48,9 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.codeActions", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRangeParams) (proto.LSPActions, error) {
 		return m.CodeActions(ctx, q)
 	}))
+	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
+		return m.Rename(ctx, q)
+	}))
 	srv.Handle("lsp.symbols", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPSymbolsParams) (proto.LSPSymbols, error) {
 		return m.Symbols(ctx, q)
 	}))
@@ -500,6 +503,45 @@ func (m *Manager) CodeActions(ctx context.Context, q proto.LSPRangeParams) (prot
 			if res.Actions = append(res.Actions, action); len(res.Actions) == maxActions {
 				break
 			}
+		}
+		return nil
+	})
+	return res, err
+}
+
+// Rename is the edits that give the symbol at a place a new name, made by the
+// client like a quick fix. One that would make, move or delete a file, or
+// change one outside the checkout, is refused whole.
+func (m *Manager) Rename(ctx context.Context, q proto.LSPRenameParams) (proto.LSPAction, error) {
+	res := proto.LSPAction{Files: []proto.LSPFileEdit{}}
+	name := strings.TrimSpace(q.NewName)
+	if name == "" || len(name) > 200 || strings.ContainsAny(name, "\r\n") {
+		return res, api.Errorf(proto.CodeInvalid, "a new name is 1 to 200 bytes on one line")
+	}
+	s, p, err := m.document(q.PathParams)
+	if err != nil {
+		return res, err
+	}
+	if s == nil {
+		return res, api.Errorf(proto.CodeInvalid, "no language server reads this file")
+	}
+	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		args := s.at(p, "position", q.LSPPosition)
+		args["newName"] = name
+		var edit *workspaceEdit
+		if err := c.call(ctx, "textDocument/rename", args, &edit); err != nil {
+			return err
+		}
+		if edit == nil {
+			return api.Errorf(proto.CodeNotFound, "there is nothing here to rename")
+		}
+		list, ok := fileEdits(s.dir, edit)
+		if !ok {
+			return api.Errorf(proto.CodeInvalid, "the rename would change files outside the checkout, or make, move or delete one")
+		}
+		res = proto.LSPAction{Title: cut("Rename to "+name, 200), Files: list}
+		if b, err := json.Marshal(res); err != nil || len(b) > maxResult {
+			return api.Errorf(proto.CodeTooLarge, "the rename changes too much to make here")
 		}
 		return nil
 	})

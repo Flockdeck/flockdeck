@@ -133,3 +133,23 @@ test("a question waits for the text that is on its way", async () => {
   lsp.dispose();
   t.close();
 });
+
+test("a rename comes back as edits made in the buffers, left unsaved", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "let oops = 1;\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "a.ts" };
+  await buffers.open(ref);
+  const action = await lsp.rename(ref, at(0, 4), "fine");
+  assert.equal(action.title, "Rename to fine");
+  assert.deepEqual(await lsp.apply(ref, action), ["a.ts"]);
+  const b = buffers.get(fileKey(ref))!;
+  assert.equal(b.text, "let fine = 1;\n");
+  assert.notEqual(b.text, b.saved);
+  lsp.dispose();
+  t.close();
+});

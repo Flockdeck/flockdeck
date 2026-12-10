@@ -13,6 +13,8 @@ export interface Intelligence {
   hover(at: LSPPosition): Promise<{ text: string; source?: string } | undefined>;
   definition(at: LSPPosition): void;
   usages(at: LSPPosition, word: string): void;
+  /** Asks for a new name for what is at a place, and renames it. */
+  rename(at: LSPPosition, word: string): void;
   symbols(): void;
   actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
   apply(action: LSPAction): void;
@@ -242,6 +244,7 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
   const at = posAt(view.state.doc, pos);
   link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at));
   link(`Find usages  ${comboLabel("Alt+F7", isMac())}`, () => on.usages(at, word));
+  link(`Rename  ${comboLabel("Shift+F6", isMac())}`, () => on.rename(at, word));
   link("Go to symbol", () => on.symbols());
   return dom;
 }
@@ -290,6 +293,7 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
     keymap.of([
       { key: "Mod-b", run: (view) => ask(view, (o, at) => o.definition(at)) },
       { key: "Alt-F7", run: (view) => ask(view, (o, at, pos) => o.usages(at, wordAt(view.state, pos))) },
+      { key: "Shift-F6", run: (view) => ask(view, (o, at, pos) => o.rename(at, wordAt(view.state, pos))) },
       {
         key: "Alt-Enter",
         run: (view) =>

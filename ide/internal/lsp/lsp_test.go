@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -436,5 +437,35 @@ func TestProblemsForAnOlderTextAreDropped(t *testing.T) {
 	publish("", "unversioned")
 	if got := shown(); got != "unversioned" {
 		t.Fatalf("a list without a version: %q", got)
+	}
+}
+
+func codeOf(err error) proto.Code {
+	var e *proto.Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
+}
+
+func TestRenameIsEditsForTheClient(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	r.sync("main.go", "one")
+	rename := func(name string) (proto.LSPAction, error) {
+		return r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("main.go"), NewName: name})
+	}
+	a, err := rename(" Other ")
+	if err != nil || a.Title != "Rename to Other" || len(a.Files) != 2 || a.Files[0].Path != "main.go" || a.Files[1].Path != "other.go" || a.Files[1].Edits[0].NewText != "Other" {
+		t.Fatalf("rename: %+v %v", a, err)
+	}
+	for name, code := range map[string]proto.Code{"none": proto.CodeNotFound, "far": proto.CodeInvalid, " ": proto.CodeInvalid, "a\nb": proto.CodeInvalid} {
+		if _, err := rename(name); codeOf(err) != code {
+			t.Errorf("%q: %v, want %s", name, err, code)
+		}
+	}
+	r.write("notes.txt", "x")
+	if _, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("notes.txt"), NewName: "x"}); codeOf(err) != proto.CodeInvalid {
+		t.Errorf("a file no server reads: %v", err)
 	}
 }

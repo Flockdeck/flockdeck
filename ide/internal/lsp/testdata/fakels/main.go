@@ -81,6 +81,7 @@ func main() {
 				URI  string `json:"uri"`
 				Type int    `json:"type"`
 			} `json:"changes"`
+			NewName string `json:"newName"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
 		uri := p.TextDocument.URI
@@ -136,6 +137,19 @@ func main() {
 				map[string]any{"title": "Run something", "command": "fake.run"},
 				map[string]any{"title": "Carried", "command": "_typescript.applyWorkspaceEdit", "arguments": []any{edit(uri)}},
 			})
+		case "textDocument/rename":
+			// "none" has nothing to rename; "far" reaches outside the checkout.
+			switch p.NewName {
+			case "none":
+				reply(nil)
+			case "far":
+				reply(map[string]any{"changes": map[string]any{"file:///elsewhere/lib.go": []any{map[string]any{"range": line(0), "newText": p.NewName}}}})
+			default:
+				reply(map[string]any{"changes": map[string]any{
+					uri:                []any{map[string]any{"range": line(0), "newText": p.NewName}},
+					root + "/other.go": []any{map[string]any{"range": line(0), "newText": p.NewName}},
+				}})
+			}
 		case "workspace/symbol":
 			reply([]any{map[string]any{"name": "Thing", "kind": 12, "location": map[string]any{"uri": root + "/other.go", "range": line(0)}}})
 		case "exit":

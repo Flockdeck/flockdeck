@@ -132,6 +132,12 @@ type LSPAction struct {
 	Files []LSPFileEdit `json:"files"`
 }
 
+// LSPRenameParams renames the symbol at a place.
+type LSPRenameParams struct {
+	LSPPositionParams
+	NewName string `json:"newName"`
+}
+
 // LSPActions are the quick fixes for a range.
 type LSPActions struct {
 	Actions []LSPAction `json:"actions"`
