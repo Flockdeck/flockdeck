@@ -141,6 +141,7 @@ func New(o Options) (*Manager, error) {
 	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor}
 	b, err := os.ReadFile(m.savedPath())
 	if errors.Is(err, fs.ErrNotExist) {
+		m.sweepAttachments(time.Now())
 		return m, nil
 	}
 	if err != nil {
@@ -160,6 +161,7 @@ func New(o Options) (*Manager, error) {
 		}
 		m.sessions = append(m.sessions, &session{Session: s, named: true})
 	}
+	m.sweepAttachments(time.Now())
 	return m, nil
 }
 

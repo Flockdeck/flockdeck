@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
@@ -75,6 +76,57 @@ func (m *Manager) isAttachment(projectID, path string) bool {
 	}
 	fi, err := os.Lstat(path)
 	return err == nil && fi.Mode().IsRegular()
+}
+
+// keepAttachments is how long an upload is kept.
+const keepAttachments = 30 * 24 * time.Hour
+
+// sweepAttachments deletes the upload folders last changed more than
+// keepAttachments ago. It runs as the host starts, when no session is running
+// to name one. Claude keeps an image in its transcript once it has read it, so
+// a resumed conversation does not need the file.
+func (m *Manager) sweepAttachments(now time.Time) {
+	var uploads []string
+	top, _ := os.ReadDir(m.attachments())
+	for _, e := range top {
+		dir := filepath.Join(m.attachments(), e.Name())
+		if !e.IsDir() {
+			continue
+		}
+		if !strings.HasPrefix(e.Name(), "p-") {
+			uploads = append(uploads, dir) // from before folders per project
+			continue
+		}
+		inner, _ := os.ReadDir(dir)
+		for _, u := range inner {
+			if u.IsDir() {
+				uploads = append(uploads, filepath.Join(dir, u.Name()))
+			}
+		}
+	}
+	for _, dir := range uploads {
+		if now.Sub(lastChange(dir)) <= keepAttachments {
+			continue
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			m.o.Log.Printf("claude: removing an old upload: %v", err)
+		}
+	}
+}
+
+// lastChange is the newest time of a folder and the files in it.
+func lastChange(dir string) time.Time {
+	var t time.Time
+	if fi, err := os.Stat(dir); err == nil {
+		t = fi.ModTime()
+	}
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		if fi, err := f.Info(); err == nil && fi.ModTime().After(t) {
+			t = fi.ModTime()
+		}
+	}
+	return t
 }
 
 func saveImage(r io.Reader, path string, size int64) error {

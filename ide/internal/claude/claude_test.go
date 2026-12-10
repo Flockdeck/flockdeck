@@ -811,3 +811,38 @@ func TestUploadsArePerProject(t *testing.T) {
 		t.Fatalf("after a restart added %v", got)
 	}
 }
+
+// Uploads are deleted a month after they were made, whichever layout they are
+// in, when the host starts.
+func TestOldUploadsAreSweptAtStart(t *testing.T) {
+	f := newFixture(t)
+	month := time.Now().Add(-31 * 24 * time.Hour)
+	paths := map[string]bool{ // path: kept
+		filepath.Join(f.projectAttachments("p"), "0000000000000001", "image-old.png"): false,
+		filepath.Join(f.projectAttachments("p"), "0000000000000002", "image-new.png"): true,
+		filepath.Join(f.attachments(), "0000000000000003", "image-old.png"):           false,
+		filepath.Join(f.attachments(), "0000000000000004", "image-new.png"):           true,
+	}
+	for path, kept := range paths {
+		writeImage(t, path)
+		if !kept {
+			for _, p := range []string{path, filepath.Dir(path)} {
+				if err := os.Chtimes(p, month, month); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if _, err := New(f.o); err != nil {
+		t.Fatal(err)
+	}
+	for path, kept := range paths {
+		_, err := os.Stat(filepath.Dir(path))
+		if kept != (err == nil) {
+			t.Errorf("%s: kept %v, want %v", path, err == nil, kept)
+		}
+	}
+	if _, err := os.Stat(f.projectAttachments("p")); err != nil {
+		t.Errorf("the project's folder went: %v", err)
+	}
+}
