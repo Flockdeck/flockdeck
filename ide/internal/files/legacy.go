@@ -113,7 +113,7 @@ func (p *Projects) ImportOld(oldDir string) int {
 			continue
 		}
 		name := strings.TrimSpace(o.Name)
-		if name == "" || len(name) > maxProjectName || strings.ContainsAny(name, "\r\n\t") {
+		if !projectName(name) {
 			name = filepath.Base(root)
 		}
 		opened := o.LastUsed

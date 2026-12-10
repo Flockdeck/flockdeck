@@ -59,6 +59,18 @@ type launcher struct {
 	fetchApp  func(dir, self string)       // gets a missing window for next time
 	wait      time.Duration                // how long to wait for a host
 	noApp     bool                         // do not look for the window
+	// display says whether a window or a browser can be shown here; nil is
+	// yes.
+	display func() bool
+}
+
+// hasDisplay is false on Linux and the BSDs with no X or Wayland display: a
+// shell over SSH, or a server. Windows and macOS always have one.
+func hasDisplay() bool {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return true
+	}
+	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
 }
 
 // noOpenEnv, when set, makes the launcher start the host if it must and then
@@ -74,6 +86,7 @@ func realLauncher() launcher {
 		browse:    openBrowser,
 		fetchApp:  startFetchingApp,
 		wait:      20 * time.Second,
+		display:   hasDisplay,
 	}
 	if os.Getenv(noOpenEnv) != "" {
 		l.startApp = func(string) error { return nil }
@@ -143,12 +156,22 @@ func (l launcher) launch(ctx context.Context, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		return 1
 	}
-	if app, ok := l.findApp(self); ok && !l.noApp {
+	shown := l.display == nil || l.display()
+	if app, ok := l.findApp(self); ok && !l.noApp && shown {
 		if err := l.startApp(app); err != nil {
 			fmt.Fprintln(stderr, "flockdeck: could not open the window:", err)
 			return 1
 		}
 		return 0
+	}
+	if !shown {
+		// A window started here would fail where nobody sees it, and so would
+		// a browser. A host started for it could only be reached with the
+		// token in host.json, so none is started.
+		fmt.Fprintln(stderr, "flockdeck: there is no display here, so no window or browser can be opened.\n"+
+			"Run flockdeck serve to start the host in this shell; it prints the address to open.\n"+
+			"To use it from another device, see flockdeck remote.")
+		return 1
 	}
 	ctx, cancel := context.WithTimeout(ctx, l.wait)
 	defer cancel()

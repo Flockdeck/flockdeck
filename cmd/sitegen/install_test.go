@@ -45,6 +45,7 @@ type releases struct {
 	ghLatest string          // what GitHub's "latest release" API names; "" answers with nothing
 	program  []byte          // the program the archives carry; installArchive's plain text if nil
 	noIcon   bool            // the Linux archives carry no flockdeck.png, as the IDE's do not
+	noChat   bool            // the Windows archives carry no flockdeck-chat.exe, as the IDE's do not
 	asked    []string
 	served   []string // the places an archive was served from
 }
@@ -88,9 +89,15 @@ func testRelease() release {
 // the installed binary's own `update` give it, since those have to be able to
 // execute what the script installs, not merely read its bytes.
 func testReleaseWithProgram(program []byte) release {
+	return testReleaseOf(program, true)
+}
+
+// testReleaseOf is testReleaseWithProgram, with or without the console twin
+// in the Windows archives.
+func testReleaseOf(program []byte, chat bool) release {
 	rel := release{Version: "v9.9.9", Sums: map[string]string{}}
 	for _, name := range archives(rel.Version) {
-		sum := sha256.Sum256(installArchiveWithProgram(name, program, true))
+		sum := sha256.Sum256(installArchive4(name, program, true, chat))
 		rel.Sums[name] = hex.EncodeToString(sum[:])
 	}
 	return rel
@@ -110,8 +117,8 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 	onSite, down, stalled, tampered, forged, latest, ghLatest, program :=
 		r.onSite, r.down, r.stalled, r.tampered, r.forged, r.latest, r.ghLatest, r.program
 	r.mu.Unlock()
-	noIcon := r.noIcon
-	archiveOf := func(name string) []byte { return installArchiveWithProgram(name, program, !noIcon) }
+	noIcon, noChat := r.noIcon, r.noChat
+	archiveOf := func(name string) []byte { return installArchive4(name, program, !noIcon, !noChat) }
 
 	place, rest, _ := strings.Cut(strings.TrimPrefix(req.URL.Path, "/"), "/")
 	if place == "gh" {
@@ -224,6 +231,12 @@ func installArchive(name string) []byte {
 // tests that ask the script to run what it just installed need a real
 // executable there; every other test only ever reads the file back.
 func installArchiveWithProgram(name string, program []byte, withIcon bool) []byte {
+	return installArchive4(name, program, withIcon, true)
+}
+
+// installArchive4 is installArchiveWithProgram, with or without the console
+// twin a Windows archive of the old application carries beside a program.
+func installArchive4(name string, program []byte, withIcon, withChat bool) []byte {
 	var buf bytes.Buffer
 	m := archiveName.FindStringSubmatch(name)
 	body := program
@@ -234,7 +247,7 @@ func installArchiveWithProgram(name string, program []byte, withIcon bool) []byt
 		zw := zip.NewWriter(&buf)
 		w, _ := zw.Create("flockdeck.exe")
 		w.Write(body)
-		if program != nil {
+		if program != nil && withChat {
 			// Real releases carry the console twin beside the program
 			// (selfupdate.chatName); the tests that run what the script
 			// installs need it there too, to exercise install.ps1 running
@@ -1258,4 +1271,47 @@ func TestInstallPs1MovesToTheLatestRelease(t *testing.T) {
 			c.check(t, marker, out)
 		})
 	}
+}
+
+// An update from the old application leaves its flockdeck-chat.exe in the
+// folder, and the IDE's archive has none to replace it. install.ps1 ran
+// `update` through that one, the old application's, rather than through the
+// flockdeck.exe it had just installed; one that does not run stopped the
+// install with an error after the new release was in place.
+func TestInstallPs1UpdatesWithWhatItInstalled(t *testing.T) {
+	ps := installPs1Runner(t)
+	stub := buildUpdateStub(t)
+	dir := t.TempDir()
+	if err := run(dir, defaultRepo, defaultModule, defaultURL, testReleaseOf(stub, false), nil); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	shipped, err := os.ReadFile(filepath.Join(dir, "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReleases(t)
+	r.latest, r.program, r.noChat = "v9.9.10", stub, true
+	script := pointAt(t, string(shipped), r, ps1Addresses)
+	home := t.TempDir()
+	path := filepath.Join(home, "install.ps1")
+	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The old application's, which cannot run here.
+	if err := os.WriteFile(filepath.Join(bin, "flockdeck-chat.exe"), []byte("the old application"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(home, "marker")
+	cmd := exec.Command(ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path)
+	cmd.Env = append(installEnv(r, nil), "FLOCKDECK_INSTALL_DIR="+bin, "FLOCKDECK_NO_MODIFY_PATH=1",
+		"FAKE_UPDATE_MODE=ok", "FAKE_UPDATE_MARKER="+marker)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("install exited %v\n%s", err, out)
+	}
+	updateCase{mode: "ok"}.check(t, marker, out)
 }
