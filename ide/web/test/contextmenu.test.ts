@@ -184,3 +184,18 @@ test("the terminal menu copies the selection, pastes into the terminal, and says
   const watching = { readOnly: true, say: () => {} } as unknown as Controller;
   assert.equal(terminalItems(watching, held).find((i) => i.label === "Paste")!.disabled, true, "a watch-only device pastes");
 });
+
+test("a browser that cannot read the clipboard is told which keys paste, rather than nothing happening", async (t) => {
+  let said = "";
+  const was = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => {} } });
+  t.after(() => (was ? Object.defineProperty(navigator, "clipboard", was) : delete (navigator as { clipboard?: unknown }).clipboard));
+  const view = await mount([h("input", { id: "f", value: "apple" }), h(ContextMenus, { say: (text: string) => (said = text) })]);
+  t.after(() => view.unmount());
+  const input = view.root.querySelector<HTMLInputElement>("#f")!;
+  input.focus();
+  rightClick(input);
+  await settled();
+  await settled(() => button(menuOf(view.root)!, "Paste").click());
+  assert.equal(said, pasteHint());
+});

@@ -196,9 +196,14 @@ export async function copyOrSay(text: string, say: (text: string) => void): Prom
 
 export const pasteHint = () => `Press ${isMac() ? "Cmd" : "Ctrl"}+V to paste`;
 
-/** Reads the clipboard into put. Reading needs the browser's permission; without it, says which keys paste. */
+/**
+ * Reads the clipboard into put. Reading needs the browser's permission, and
+ * some browsers cannot read it at all; then it says which keys paste.
+ */
 export function pasteOrSay(put: (text: string) => void, say: (text: string) => void): void {
-  navigator.clipboard.readText().then(put, () => say(pasteHint()));
+  const read = navigator.clipboard?.readText;
+  if (typeof read !== "function") return say(pasteHint());
+  read.call(navigator.clipboard).then(put, () => say(pasteHint()));
 }
 
 /** Why the git status could not be read, with another try. Nothing when it could. */
