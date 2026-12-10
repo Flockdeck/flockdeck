@@ -1,8 +1,10 @@
 package spawn
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http/httptest"
@@ -418,3 +420,50 @@ func TestASharedFolderHelperReportsOnlyItsOwnChanges(t *testing.T) {
 		t.Errorf("files %v, want %v", got, want)
 	}
 }
+
+// A request over the limit is refused, and the server stays up for the next.
+func TestALongLineDoesNotEndTheMCPServer(t *testing.T) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	done := make(chan int, 1)
+	go func() {
+		done <- RunMCP(context.Background(), []string{"--endpoint", "http://127.0.0.1:1/spawn", "--session", "s"}, inR, outW, io.Discard)
+		outW.Close() // a server that stops early fails the reads below
+	}()
+	go func() {
+		io.WriteString(inW, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spawn","arguments":{"task":"`+strings.Repeat("x", 2<<20)+"\"}}}\r\n")
+		io.WriteString(inW, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`+"\n")
+	}()
+	d := json.NewDecoder(outR)
+	var refused, listed map[string]any
+	if err := d.Decode(&refused); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Decode(&listed); err != nil {
+		t.Fatal(err)
+	}
+	if refused["error"] == nil || refused["id"] != nil {
+		t.Fatalf("the long line got %v", refused)
+	}
+	if listed["id"] != float64(2) || listed["result"] == nil {
+		t.Fatalf("the next request got %v", listed)
+	}
+	inW.Close()
+	if code := <-done; code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestReadLine(t *testing.T) {
+	r := bufio.NewReaderSize(strings.NewReader("short\r\n"+strings.Repeat("y", 40)+"\nlast"), 16)
+	for _, want := range []struct {
+		line string
+		err  error
+	}{{"short", nil}, {"", errLineTooLong}, {"last", io.EOF}} {
+		line, err := readLine(r, 20)
+		if string(line) != want.line || !errors.Is(err, want.err) && err != want.err {
+			t.Fatalf("got %q %v, want %q %v", line, err, want.line, want.err)
+		}
+	}
+}
+
