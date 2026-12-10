@@ -276,6 +276,7 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		spec string
 		args []string
 	}{
+		// Writing files runs any smudge filter, which only local config can name (a clone ships none), for an owner.
 		{deleted.String(), []string{"restore", "--worktree"}},
 		{added.String(), []string{"rm", "--cached", "--force", "--quiet"}},
 		{staged.String(), []string{"restore", "--source=HEAD", "--staged"}},

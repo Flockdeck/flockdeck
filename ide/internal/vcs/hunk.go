@@ -54,6 +54,7 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	case proto.HunkUnstage:
 		side, args = Staged, []string{"apply", "--cached", "--reverse"}
 	case proto.HunkRevert:
+		// Writing the file runs any smudge filter, which only local config can name (a clone ships none), for an owner.
 		args = []string{"apply", "--reverse"}
 	default:
 		return coded(proto.CodeInvalid, "not a hunk action: "+string(p.Action))
