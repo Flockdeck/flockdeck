@@ -6,6 +6,7 @@ import "../devices/devices.css";
 import { App } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
 import { Shell } from "../app/Shell.tsx";
+import { ContextMenus } from "../app/contextmenu.tsx";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { Adaptive } from "../phone/app/PhoneShell.tsx";
 import { PairingView } from "./RemoteRoot.tsx";
@@ -17,6 +18,7 @@ export function previewRemote(app: Controller, into: HTMLElement): void {
       <RemoteContext.Provider value={{ leave: () => {}, refused: false }}>
         <Adaptive desk={() => <Shell />} />
       </RemoteContext.Provider>
+      <ContextMenus say={(text) => app.say(text)} />
     </App.Provider>,
     into,
   );

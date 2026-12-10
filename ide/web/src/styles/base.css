@@ -44,3 +44,15 @@ textarea {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A long press on an app control opens Flockdeck's menu, not the browser's
+   callout. Text, fields, the editor and terminals keep theirs, for selecting. */
+button,
+a,
+[role="tab"],
+[role="menuitem"],
+[role="option"],
+[role="treeitem"],
+.row {
+  -webkit-touch-callout: none;
+}

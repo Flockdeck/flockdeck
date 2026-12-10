@@ -729,6 +729,22 @@ button.status-item.is-bad {
   border-radius: var(--r-pop);
   box-shadow: var(--shadow-pop);
 }
+.editor-menu {
+  display: contents;
+}
+/* A short message from a context menu, where the page has no toasts. */
+.menu-note {
+  position: fixed;
+  bottom: var(--s-16);
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+  padding: var(--s-10) var(--s-12);
+  background: var(--toast);
+  border: 1px solid var(--pop);
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-toast);
+}
 .menu-item {
   justify-content: space-between;
   min-height: var(--target);
