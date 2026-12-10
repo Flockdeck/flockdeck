@@ -94,7 +94,7 @@ export function granting(
 function passkeyFailure(e: unknown): string {
   const name = e instanceof DOMException || e instanceof Error ? e.name : "";
   if (e === undefined || name === "NotAllowedError" || name === "AbortError") {
-    return "The passkey was not confirmed (cancelled, timed out or not recognised). Nothing changed. Try again.";
+    return "The passkey was not confirmed. Nothing changed. Try again.";
   }
   return "This browser could not use the passkey this device was paired with. Nothing changed. Try again; if it keeps failing, pair this device again.";
 }

@@ -144,7 +144,6 @@ export function General() {
         options={options([1000, 5000, 10000, 50000, 100000], (v) => `${v.toLocaleString()} lines`)}
         onInput={(v) => terminal({ scrollback: Number(v) })}
       />
-      <p class="muted">Reconnecting replays at most 512 KiB per session.</p>
       <Select
         label="Cursor"
         value={`${t.cursor}:${t.cursorBlink}`}

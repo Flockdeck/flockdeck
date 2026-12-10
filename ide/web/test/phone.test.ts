@@ -115,7 +115,7 @@ test("a phone that the machine refused says it may have been revoked, not that t
   assert.equal(text, "It may have been revoked. Still retrying.");
   const [offTitle, offText] = unreachableText("jim-pc", seen, false);
   assert.equal(offTitle, "Cannot reach jim-pc");
-  assert.match(offText, /It may be off or without internet/);
+  assert.match(offText, /^Last seen .*\. Check that it is on and online\.$/);
 });
 
 test("the phone keeps clear of the notch and status bar when added to the home screen", () => {

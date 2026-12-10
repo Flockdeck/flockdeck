@@ -6,7 +6,7 @@ import { clock } from "../../app/time.ts";
 
 const lastSeenLine = (seen: Date | undefined) =>
   (seen ? `Last seen ${clock(seen)}. ` : "") +
-  "It may be off or without internet. Its sessions may still be running.";
+  "Check that it is on and online.";
 
 /** The title and line of the unreachable screen. refused: the machine turned
  * this device away, which is what a revoked device sees, so saying the machine
@@ -22,7 +22,6 @@ export function Connecting() {
   return (
     <div class="phone-page" role="status">
       <b>Connecting to {app.machine}...</b>
-      <p class="muted">Setting up encryption.</p>
     </div>
   );
 }

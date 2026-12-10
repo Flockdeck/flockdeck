@@ -165,7 +165,7 @@ function RequestCard(p: { moved: boolean; first: boolean; request: PendingReques
                 onInput={(e) => setReason(e.currentTarget.value)}
               />
               {r.kind === "permission" && (
-                <p class="muted req-hint">Claude reads the reason as a tool error. It may not act on it. To tell Claude what to do, type it in the terminal.</p>
+                <p class="muted req-hint">To tell Claude what to do instead, type it in the terminal.</p>
               )}
             </>
           )}

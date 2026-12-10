@@ -53,13 +53,13 @@ test("only one single-choice question gets buttons", () => {
   assert.equal(ask([one, one]).question, undefined);
 });
 
-test("an answer is never called approved, and confirmed says what it cannot know", () => {
+test("an answer is never called approved", () => {
   const mine = { decision: "allow" as const, at: "11:24:06" };
   const sent = settled(request({ outcome: "sent" }), "Edit x", mine)!;
   assert.equal(sent.heading, "Sent 11:24:06");
   assert.doesNotMatch(sent.lines.join(" "), /approved/i);
   const done = settled(request({ outcome: "confirmed" }), "Edit x", mine, "11:24:07")!;
-  assert.match(done.lines.join(" "), /Edit x ran\. .*does not say whose answer/);
+  assert.deepEqual(done.lines, ["Edit x ran."]);
   assert.doesNotMatch(done.lines.join(" "), /approved/i);
   assert.equal(settled(request({}), "x", undefined), undefined);
   assert.match(settled(request({ outcome: "unused" }), "x", mine)!.lines[0]!, /not used/);

@@ -182,7 +182,7 @@ export function Remote() {
         <>
           <Input label="Join code from another computer (optional)" value={join} onInput={setJoin} disabled={readOnly} />
           <Input label="Invite (optional)" value={invite} onInput={setInvite} disabled={readOnly} />
-          <p class="muted">Used only when you turn remote access on and this computer has no account. A join code adds it to the same account.</p>
+          <p class="muted">Adds this computer to the account that made the code.</p>
         </>
       )}
       <Row label="Pair a device">
@@ -234,7 +234,7 @@ export function Remote() {
           <Row label="Invite by email" help="Sent from the relay's page.">
             <Page state={state} label="Send invite" />
           </Row>
-          <p class="muted">Billing opens from this app. The account, sign-in and email invite pages belong to the relay, and need a browser that is paired with it.</p>
+          <p class="muted">The account, sign-in and invite pages open in a browser that is paired with the relay.</p>
         </>
       )}
 

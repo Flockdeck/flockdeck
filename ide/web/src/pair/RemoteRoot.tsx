@@ -97,7 +97,7 @@ function Machines(p: {
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
       ([machines, pending]) => setHeld({ machines, pending }),
-      () => setError("Could not open browser storage. A private window may not keep a pairing."),
+      () => setError("Could not open browser storage. Pair from a normal window, not a private one."),
     );
   useEffect(() => void load(), []);
   const add = () => {
@@ -228,7 +228,7 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
       return page(
         `Revoke this device on ${state.machine}`,
         <p>
-          {state.machine} may already trust a device with these codes. On {state.machine}, run flockdeck remote revoke and choose {state.deviceName}.
+          You confirmed codes that did not match. On {state.machine}, run flockdeck remote revoke and choose {state.deviceName}.
         </p>,
         back,
       );
@@ -273,7 +273,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
         ? [`${name} refused this device`, "It may have been revoked. Still retrying."]
         : is === "pending"
           ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
-          : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, conn.status === "disconnected" ? "" : "Setting up encryption."];
+          : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
   const ask = asking && (
     <Dialog
       title={asking.title}
