@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/jmwri/flockdeck/ide/internal/files"
 )
 
 func toURI(path string) string {
@@ -34,14 +36,10 @@ func relative(dir, uri string) (string, bool) {
 	if !ok {
 		return uri, false
 	}
-	dirs := []string{dir}
-	if resolved, err := filepath.EvalSymlinks(dir); err == nil && resolved != dir {
-		dirs = append(dirs, resolved)
-	}
-	for _, d := range dirs {
-		if rel, err := filepath.Rel(d, path); err == nil && rel != "." && filepath.IsLocal(rel) {
-			return filepath.ToSlash(rel), true
-		}
+	// A checkout opened through a junction is matched by its real folder,
+	// which is how a server may name its files.
+	if rel, err := files.Inside(dir, path); err == nil && rel != "." && filepath.IsLocal(rel) {
+		return filepath.ToSlash(rel), true
 	}
 	return path, false
 }
