@@ -6,6 +6,21 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## v1.0.2 (10 December 2026)
+
+Fixes to v1.0.1. See the [release notes](../../docs/releases/v1.0.2.md).
+
+- A failed git command shows git's message once.
+- A commit that git finds nothing for says so in one sentence.
+- A file's breadcrumb names the worktree it is from.
+- The "Turn off" and "Change relay" dialogs start on Cancel.
+- `flockdeck --version` and `-version` print the version.
+- The usage text says that `-C <dir>` ignores the directory.
+- No error is logged for push notifications with remote access off.
+- Settings lists release versions without a leading `v`.
+- The Linux install script adds the app-menu entry without an icon, and its
+  unsupported-system message points at the releases page.
+
 ## v1.0.1 (10 December 2026)
 
 Fixes to v1.0.0. See the [release notes](../../docs/releases/v1.0.1.md).
