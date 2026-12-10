@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -58,12 +57,6 @@ func (w Worktree) Label() string {
 		return "detached@" + w.Head[:7]
 	}
 	return filepath.Base(w.Path)
-}
-
-// Available reports whether git is installed.
-func Available() bool {
-	_, err := exec.LookPath("git")
-	return err == nil
 }
 
 // Root returns the top level of the working tree containing dir.
@@ -224,39 +217,6 @@ func listCtx(ctx context.Context, dir string) ([]Worktree, error) {
 
 // BranchExists reports whether a local branch is already present.
 func BranchExists(dir, branch string) bool { return branchExists(dir, branch) }
-
-// IsWorktree reports whether path is inside a linked worktree of a
-// repository -- one `git worktree add` made beside the main checkout -- as
-// opposed to the main checkout itself or a plain directory with no repository
-// at all.
-//
-// It is how a startup sweep for a stale worktree-owning process tells a
-// helper left running in a fan-out's worktree from one merely left running in
-// the project itself: only the former is this run's to reap, since only a
-// worktree is ever removed out from under a process still sitting in it.
-//
-// path need not be a worktree's own root; a fan-out started from a subfolder
-// puts its children below one, and Root finds the worktree they are under
-// exactly as it finds the main checkout that contains a subfolder of that.
-func IsWorktree(path string) (bool, error) {
-	root, err := Root(path)
-	if err != nil {
-		if strings.Contains(err.Error(), "or any of the parent directories") {
-			return false, nil
-		}
-		return false, err
-	}
-	wts, err := List(root)
-	if err != nil {
-		return false, err
-	}
-	for _, wt := range wts {
-		if samePath(wt.Path, root) {
-			return !wt.Main, nil
-		}
-	}
-	return false, nil
-}
 
 // branchExists reports whether a local branch is already present.
 func branchExists(dir, branch string) bool {
@@ -461,10 +421,8 @@ func CommonDir(dir string) (string, error) {
 // AddNewBranch creates a worktree at path on a new branch, starting at the
 // current HEAD, and never checks out a branch that is already there.
 //
-// AddFrom checks out a branch that exists, which is what a person naming one
-// means. A caller that means to make a branch of its own -- and later to
-// delete it again, as a fan-out does for an agent that never started -- has
-// to know it did: handed a branch somebody else made in the meantime, it would
+// A caller that makes a branch of its own -- and may delete it again, as a
+// fan-out does for an agent that never started -- has to know it did: handed a branch somebody else made in the meantime, it would
 // be deleting their branch. A branch that exists is refused instead.
 //
 // `git worktree add -b` makes the branch before the checkout, and leaves it
@@ -730,146 +688,4 @@ func Prune(repoDir string) (int, error) {
 		}
 	}
 	return pruned, nil
-}
-
-// AddFrom creates a worktree at path.
-//
-// When branch names an existing local branch it is checked out; otherwise a new
-// branch is created, starting at base when one is given and at the current HEAD
-// when it is not.
-// The path and the starting point both arrive from the window, so they are put
-// after a "--": without it git reads anything beginning with a dash as one of
-// its own options. A base of "--force" was not refused, it was obeyed, and the
-// new worktree quietly started from HEAD with a force checkout instead of from
-// wherever the user had named.
-func AddFrom(repoDir, path, branch, base string) error {
-	args := []string{"worktree", "add"}
-	newBranch := false
-	switch {
-	case branch == "":
-		args = append(args, "--detach", "--", path)
-		if base != "" {
-			args = append(args, base)
-		}
-	case branchExists(repoDir, branch):
-		args = append(args, "--", path, branch)
-	default:
-		// git's word on a name it will not take is only that it is "not a
-		// valid branch name", after a line of its own progress, which leaves
-		// the person who typed "my feature" to guess what is wrong with it.
-		if _, err := run(repoDir, "check-ref-format", "--branch", branch); err != nil {
-			msg := fmt.Sprintf("%q cannot be a branch name: git allows no spaces, \"..\", \":\", \"~\", \"^\", \"?\", \"*\", \"[\" "+
-				"or backslash in one, and none ending in \"/\" or \".lock\"", branch)
-			if s := branchSuggestion(branch); s != "" && s != branch {
-				if _, serr := run(repoDir, "check-ref-format", "--branch", s); serr == nil {
-					msg += fmt.Sprintf("; %q would do", s)
-				}
-			}
-			return &gitError{msg}
-		}
-		// --no-track, because a branch started from a remote one -- a base of
-		// "origin/main" -- would otherwise track it: the header said the new
-		// branch was "tracking origin/main", and Push, finding an upstream,
-		// pushed plainly and was refused for the names not matching. With
-		// none, the first push sets up one of its own name, as it does for a
-		// branch started anywhere else.
-		args = append(args, "-b", branch, "--no-track", "--", path)
-		if base != "" {
-			args = append(args, base)
-		}
-		newBranch = true
-	}
-	// Under the worktree deadline, as AddNewBranch is: this too writes out a
-	// whole working tree.
-	err := addWorktree(repoDir, path, branch, newBranch, args...)
-	if err != nil && newBranch && !branchTakenFirst(err) {
-		// As AddNewBranch's: the branch -b made before a checkout that then
-		// failed stayed, at the base first asked for, and trying again with
-		// another base checked it out as it was -- from the wrong place.
-		if uerr := undoNewBranch(repoDir, path, branch); uerr != nil {
-			return fmt.Errorf("%w (%v)", err, uerr)
-		}
-		return err
-	}
-	if err != nil && branch != "" {
-		// A branch still recorded as checked out in a worktree whose directory
-		// has gone cannot be checked out again until that record is cleared,
-		// and git says only that it is "already used by worktree at" a path
-		// that is not there -- after a line of its own progress.
-		if wts, lerr := List(repoDir); lerr == nil {
-			for _, wt := range wts {
-				if wt.Branch != branch {
-					continue
-				}
-				if wt.Prunable {
-					return &gitError{fmt.Sprintf("%s is still recorded as checked out in %s, which no longer exists; "+
-						"Prune in the Worktrees panel clears that record, and then it can be created again", branch, wt.Path)}
-				}
-				// Somebody who typed the branch they are already on -- the
-				// main checkout's, as often as not -- was told only that it
-				// was "already used by worktree at" a path.
-				return &gitError{fmt.Sprintf("%s is already checked out in %s; open an agent there from the list, "+
-					"or give the new worktree a branch of its own", branch, wt.Path)}
-			}
-		}
-	}
-	return err
-}
-
-// branchSuggestion turns a name git refused into one it would take, for the
-// message that says so: runs of what a branch cannot hold become one dash,
-// and what it cannot end with is taken off.
-func branchSuggestion(name string) string {
-	var b strings.Builder
-	var dash bool
-	for _, r := range name {
-		if unicode.IsSpace(r) || unicode.IsControl(r) || r == 0x5c || strings.ContainsRune("~^:?*[", r) {
-			if !dash {
-				b.WriteRune('-')
-				dash = true
-			}
-			continue
-		}
-		b.WriteRune(r)
-		dash = false
-	}
-	s := b.String()
-	for strings.Contains(s, "..") {
-		s = strings.ReplaceAll(s, "..", ".")
-	}
-	s = strings.ReplaceAll(s, "@{", "@-")
-	for {
-		trimmed := strings.TrimSuffix(strings.Trim(s, "-/."), ".lock")
-		if trimmed == s {
-			return s
-		}
-		s = trimmed
-	}
-}
-
-// DefaultBase returns a sensible starting point for a new branch: the current
-// branch of the main worktree.
-//
-// A rebase in progress there has to be stepped around. It detaches HEAD while
-// it replays commits, so there is no current branch to offer and "HEAD" means
-// whichever commit the replay happens to be sitting on -- a starting point
-// nobody means, and one that will not exist as anything once the rebase
-// finishes. The branch being rebased still points at where it was before the
-// rebase started, which is a real place to branch from.
-//
-// A branch nobody has committed to yet is not one either: it names no commit,
-// and the panel's pre-filled base made every new worktree in a fresh
-// repository fail with "invalid reference: main". Offering nothing leaves git
-// to start the new branch empty, as it does when no base is given.
-func DefaultBase(repoDir string) string {
-	if b := CurrentBranch(repoDir); b != "" {
-		if !branchExists(repoDir, b) {
-			return ""
-		}
-		return b
-	}
-	if b, _ := operationBranch(context.Background(), repoDir); b != "" {
-		return b
-	}
-	return "HEAD"
 }

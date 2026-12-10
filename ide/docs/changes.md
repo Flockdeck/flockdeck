@@ -41,6 +41,9 @@ Removed, now that Flockdeck no longer keeps older versions working:
   command. `flockdeck` with no command still opens Flockdeck.
 - The site's Enterprise card no longer carries the `#private-relays` anchor
   that v0.2.9 linked to.
+- `cmd/sitegen` takes one release, `-release` with `-checksums`, for both the
+  install scripts and the download section. `-ide-release` and
+  `-ide-checksums` are gone.
 
 Local history:
 
@@ -71,6 +74,12 @@ Desktops on the account:
   access off. Paired devices are kept. It cannot be run inside Claude Code.
 - The host answers `remote.desktops`, `remote.removeDesktop` and
   `remote.joinCode` for Owners.
+- Settings > Remote and account > Delete account, and `flockdeck remote
+  delete-account`, delete the relay account with every computer on it once
+  "delete" is typed. Remote access turns off on each, and paired devices are
+  kept. While a subscription runs, both say to cancel it from Billing first,
+  because deleting the account does not cancel it. The host answers
+  `remote.deleteAccount` for Owners.
 - Settings > Remote and account lists the desktops on the account, each with a
   Remove button that asks first. Create code makes a join code here and shows
   the command to run on the other computer.

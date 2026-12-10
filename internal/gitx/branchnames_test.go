@@ -38,9 +38,7 @@ func TestABranchNamedLikeATagIsListedByItsName(t *testing.T) {
 	}
 
 	path := t.TempDir() + string(os.PathSeparator) + "wt"
-	if err := AddFrom(repo, path, "v1.2", ""); err != nil {
-		t.Fatal(err)
-	}
+	gitRun(t, repo, "worktree", "add", path, "v1.2")
 	if got := CurrentBranch(path); got != "v1.2" {
 		t.Errorf("the worktree for the listed branch is on %q, want v1.2", got)
 	}

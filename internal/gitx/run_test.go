@@ -3,7 +3,6 @@ package gitx
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ import (
 // used to outlast the deadline by as long as the child cared to run.
 func TestDeadlineHoldsWhenAChildKeepsTheOutputOpen(t *testing.T) {
 	t.Parallel()
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	// The child is left running on purpose, and Windows will not delete a
@@ -104,14 +103,6 @@ func TestHeadWriterKeepsOnlyWhatIsShown(t *testing.T) {
 // argument list, absolute paths and all, before what git said was wrong.
 func TestErrorsNameTheCommandNotItsArguments(t *testing.T) {
 	t.Parallel()
-	repo := newRepo(t)
-	err := AddFrom(repo, filepath.Join(t.TempDir(), "wt"), "topic", "no-such-base")
-	if err == nil {
-		t.Fatal("a base that does not exist should fail")
-	}
-	if got := err.Error(); got != "git worktree add: invalid reference: no-such-base" {
-		t.Errorf("error = %q", got)
-	}
 	for _, tc := range []struct {
 		args []string
 		want string

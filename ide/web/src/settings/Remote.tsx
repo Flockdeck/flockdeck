@@ -8,6 +8,7 @@ import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
+import { DeleteAccount } from "./DeleteAccount.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
@@ -185,6 +186,7 @@ export function Remote() {
             ),
           )}
           <Desktops state={state} loads={loads} onChanged={load} />
+          <DeleteAccount account={account} local={state.local} onDeleted={load} />
         </>
       )}
 

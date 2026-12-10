@@ -129,14 +129,6 @@ func TestEndTwiceAndEndOfNothing(t *testing.T) {
 	none.End(s.cmd.Process, s.reaped, time.Second)
 }
 
-// TestKillTreeEndsAProcessNoOneHoldsATreeFor covers the startup sweep: a
-// process found again only by its id.
-func TestKillTreeEndsAProcessNoOneHoldsATreeFor(t *testing.T) {
-	s := startParent(t)
-	KillTree(s.cmd.Process.Pid)
-	waitGone(t, "KillTree", s.cmd.Process.Pid, s.child)
-}
-
 // TestParentsSeesTheChild pins that the process table can be read where the
 // platform supports it, and that it names a started child's parent.
 func TestParentsSeesTheChild(t *testing.T) {

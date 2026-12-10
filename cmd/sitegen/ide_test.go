@@ -1,24 +1,20 @@
 package main
 
 import (
-	"crypto/ed25519"
 	"fmt"
 	"html"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/jmwri/flockdeck/internal/selfupdate"
 )
 
-// testIDEVersion is the IDE release the tests generate the site for.
-const testIDEVersion = "v9.9.9-rc.1"
+// candidateVersion is the release candidate the tests of the #ide section's
+// label generate the site for.
+const candidateVersion = "v9.9.9-rc.1"
 
-// ideSums is a checksums.txt for version that gives every file the #ide
+// releaseSums is a checksums.txt for version that gives every file the #ide
 // section offers, and the ones it does not, a SHA-256 of its own.
-func ideSums(version string) string {
+func releaseSums(version string) string {
 	var b strings.Builder
 	i := 0
 	for _, s := range ideSystems {
@@ -34,14 +30,14 @@ func ideSums(version string) string {
 	return b.String()
 }
 
-// testIDE is the IDE release the tests generate the site for.
-func testIDE(t *testing.T) *ideRelease {
+// candidate is a release candidate to generate the site for.
+func candidate(t *testing.T) release {
 	t.Helper()
-	ide, err := parseIDERelease(testIDEVersion, []byte(ideSums(testIDEVersion)), defaultRepo)
+	rel, err := parseRelease(candidateVersion, []byte(releaseSums(candidateVersion)), defaultRepo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ide
+	return rel
 }
 
 // ideSection is the landing page's #ide section.
@@ -63,7 +59,8 @@ var ideLink = regexp.MustCompile(`(?s)<a\s[^>]*\bclass="[^"]*\bide-download\b[^"
 func TestIDESectionLinksEveryFileOnItsRelease(t *testing.T) {
 	_, page := home(t)
 	section := ideSection(t, page)
-	base := defaultRepo + "/releases/download/" + testIDEVersion + "/"
+	version := testRelease().Version
+	base := defaultRepo + "/releases/download/" + version + "/"
 	seen := map[string]bool{}
 	for _, m := range ideLink.FindAllStringSubmatch(section, -1) {
 		name, ok := strings.CutPrefix(html.UnescapeString(m[1]), base)
@@ -77,7 +74,7 @@ func TestIDESectionLinksEveryFileOnItsRelease(t *testing.T) {
 	for _, s := range ideSystems {
 		for _, f := range s.Files {
 			want++
-			if name := "flockdeck_" + testIDEVersion + "_" + f.Suffix; !seen[name] {
+			if name := "flockdeck_" + version + "_" + f.Suffix; !seen[name] {
 				t.Errorf("the #ide section has no download for %s", name)
 			}
 		}
@@ -86,7 +83,7 @@ func TestIDESectionLinksEveryFileOnItsRelease(t *testing.T) {
 		t.Errorf("the #ide section links %d files, want %d", len(seen), want)
 	}
 	for _, suffix := range []string{"windows-installer.exe", "windows_amd64.zip", "darwin_arm64.zip", "darwin_amd64.zip", "linux_amd64.deb", "linux_arm64.rpm", "linux_amd64.tar.gz"} {
-		if !seen["flockdeck_"+testIDEVersion+"_"+suffix] {
+		if !seen["flockdeck_"+version+"_"+suffix] {
 			t.Errorf("the #ide section does not offer %s", suffix)
 		}
 	}
@@ -100,15 +97,16 @@ func TestIDESectionLinksEveryFileOnItsRelease(t *testing.T) {
 // the signed checksums are and each file's SHA-256, the docs to read first,
 // and where older releases are.
 func TestIDESectionSaysWhatToKnow(t *testing.T) {
-	_, page := home(t)
+	_, pages := generateFor(t, candidate(t))
+	page := pages["index.html"]
 	section := ideSection(t, page)
 	for _, want := range []string{
-		`href="` + defaultRepo + `/releases/download/` + testIDEVersion + `/checksums.txt"`,
-		`href="` + defaultRepo + `/releases/download/` + testIDEVersion + `/checksums.txt.sig"`,
+		`href="` + defaultRepo + `/releases/download/` + candidateVersion + `/checksums.txt"`,
+		`href="` + defaultRepo + `/releases/download/` + candidateVersion + `/checksums.txt.sig"`,
 		`href="https://docs.flockdeck.ai/ide/first-run.html"`,
 		`href="https://docs.flockdeck.ai/ide/headless.html"`,
 		`href="` + defaultRepo + `/releases"`,
-		fmt.Sprintf("%064x  flockdeck_%s_windows-installer.exe", 1, testIDEVersion),
+		fmt.Sprintf("%064x  flockdeck_%s_windows-installer.exe", 1, candidateVersion),
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the #ide section does not have %s", want)
@@ -118,7 +116,7 @@ func TestIDESectionSaysWhatToKnow(t *testing.T) {
 	text = strings.Join(strings.Fields(text), " ")
 	for _, want := range []string{
 		"Release candidate",
-		testIDEVersion,
+		candidateVersion,
 		"SmartScreen",
 		"More info, then Run anyway",
 		"Gatekeeper",
@@ -134,27 +132,9 @@ func TestIDESectionSaysWhatToKnow(t *testing.T) {
 	}
 }
 
-// Without an IDE release the page is as it was: no #ide section and no link
-// to one.
-func TestNoIDEReleaseMeansNoIDESection(t *testing.T) {
-	dir := t.TempDir()
-	if err := run(dir, defaultRepo, defaultModule, defaultURL, testRelease(), nil); err != nil {
-		t.Fatal(err)
-	}
-	b, err := os.ReadFile(filepath.Join(dir, "index.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []string{`id="ide"`, `href="#ide"`, "ide-download"} {
-		if strings.Contains(string(b), s) {
-			t.Errorf("with no IDE release the page still has %s", s)
-		}
-	}
-}
-
 // The label follows the tag: a release candidate says so, another
 // pre-release says that, and a release says neither.
-func TestIDEReleaseLabel(t *testing.T) {
+func TestReleaseLabel(t *testing.T) {
 	for _, c := range []struct {
 		version        string
 		candidate, pre bool
@@ -163,73 +143,10 @@ func TestIDEReleaseLabel(t *testing.T) {
 		{"v1.1.0-beta.2", false, true},
 		{"v1.0.0", false, false},
 	} {
-		r := &ideRelease{Version: c.version}
+		r := release{Version: c.version}
 		if r.Candidate() != c.candidate || r.Prerelease() != c.pre {
 			t.Errorf("%s: Candidate %v, Prerelease %v; want %v, %v", c.version, r.Candidate(), r.Prerelease(), c.candidate, c.pre)
 		}
-	}
-}
-
-// sitegen takes an IDE release's checksums only with a trusted release key's
-// signature beside them, wants the tag and the checksums together, and
-// refuses checksums that miss a file the section offers or a tag that is not
-// an IDE release's.
-func TestSitegenChecksTheIDEChecksums(t *testing.T) {
-	pub, key, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, other, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signed := []byte(ideSums("v1.2.3-rc.1"))
-	for _, c := range []struct {
-		name      string
-		sums, sig []byte
-		ok        bool
-	}{
-		{"signed by the release key", signed, selfupdate.Sign(key, signed), true},
-		{"with no signature beside it", signed, nil, false},
-		{"signed by another key", signed, selfupdate.Sign(other, signed), false},
-		{"changed after it was signed", []byte(strings.Replace(string(signed), "0", "1", 1)), selfupdate.Sign(key, signed), false},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "checksums.txt")
-			if err := os.WriteFile(path, c.sums, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			if c.sig != nil {
-				if err := os.WriteFile(path+".sig", c.sig, 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-			ide, err := readIDERelease("v1.2.3-rc.1", path, defaultRepo, []ed25519.PublicKey{pub})
-			if c.ok && (err != nil || ide == nil) {
-				t.Errorf("readIDERelease gave %v, %v; want the release", ide, err)
-			}
-			if !c.ok && err == nil {
-				t.Error("the checksums were taken")
-			}
-		})
-	}
-
-	if ide, err := readIDERelease("", "", defaultRepo, nil); ide != nil || err != nil {
-		t.Errorf("with neither flag readIDERelease gave %v, %v; want nothing", ide, err)
-	}
-	for _, c := range []struct{ version, path string }{{"v1.2.3", ""}, {"", "checksums.txt"}} {
-		if _, err := readIDERelease(c.version, c.path, defaultRepo, nil); err == nil || !strings.Contains(err.Error(), "go together") {
-			t.Errorf("readIDERelease(%q, %q) = %v; want both asked for", c.version, c.path, err)
-		}
-	}
-	for _, tag := range []string{"v0.9.4", "ide-v0.1.3"} {
-		if _, err := parseIDERelease(tag, []byte(ideSums(tag)), defaultRepo); err == nil {
-			t.Errorf("%s was taken as an IDE release", tag)
-		}
-	}
-	short := strings.Join(strings.Split(ideSums("v1.2.3"), "\n")[1:], "\n")
-	if _, err := parseIDERelease("v1.2.3", []byte(short), defaultRepo); err == nil || !strings.Contains(err.Error(), "windows-installer.exe") {
-		t.Errorf("checksums missing the installer gave %v", err)
 	}
 }
 

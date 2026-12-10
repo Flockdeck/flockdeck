@@ -15,7 +15,7 @@ import (
 // where the user has not chosen an ssh command of their own, which would be
 // overridden, and which is often what names the key a repository needs.
 func TestNetworkCommandsKeepSSHFromAskingUnlessTheUserChoseTheirOwn(t *testing.T) {
-	if !Available() {
+	if !gitAvailable() {
 		t.Skip("git is not installed")
 	}
 	// The developer's own git config may choose an ssh command; nothing here

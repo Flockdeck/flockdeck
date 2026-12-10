@@ -144,22 +144,6 @@ func Sign(k ed25519.PrivateKey, data []byte) []byte {
 // whose releaseKey is still the placeholder.
 var errNoKey = errors.New("this build has no release key to check signatures with")
 
-// Verify reports whether sig, the content of a .sig file, is key's signature
-// of data.
-func Verify(key ed25519.PublicKey, data, sig []byte) error {
-	if key == nil {
-		return errNoKey
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
-	if err != nil || len(raw) != ed25519.SignatureSize {
-		return fmt.Errorf("the signature is not %d bytes of base64", ed25519.SignatureSize)
-	}
-	if !ed25519.Verify(key, data, raw) {
-		return errors.New("the signature does not match the release key")
-	}
-	return nil
-}
-
 // VerifyAny reports whether sig, the content of a .sig file, is any of keys'
 // signature of data: the primary release key's, or the standby's once it
 // holds one. It refuses everything, as errNoKey, when keys is empty, which is
