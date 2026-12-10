@@ -3,6 +3,7 @@ package vcs
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -92,6 +93,8 @@ func TestLogOfABranch(t *testing.T) {
 		{proto.LogParams{Ref: "nothing"}, proto.CodeNotFound},
 		{proto.LogParams{Limit: proto.MaxLogLimit + 1}, proto.CodeInvalid},
 		{proto.LogParams{Cursor: "x:1"}, proto.CodeInvalid},
+		// A cursor no page could have given, which would walk the history for nothing.
+		{proto.LogParams{Cursor: strings.Repeat("a", 40) + ":" + strconv.Itoa(maxLogSkip+1)}, proto.CodeInvalid},
 		{proto.LogParams{Path: "../out"}, proto.CodeInvalid},
 	} {
 		_, err := Log(ctx, work, c.p)
