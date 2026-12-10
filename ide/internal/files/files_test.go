@@ -343,6 +343,10 @@ func TestSearchByPatternAndWholeWord(t *testing.T) {
 		{Query{Text: `r\w{2}`, Regex: true, WholeWord: true, CaseSensitive: true}, nil}, // run_it is one word
 		{Query{Text: `r\w+`, Regex: true, WholeWord: true, CaseSensitive: true}, []string{"a.go:2:1", "a.go:3:1"}},
 		{Query{Text: "f(x)"}, []string{"a.go:2:11"}}, // a literal is not a pattern
+		// A pattern that matches no text in places, though not in empty text,
+		// hit every line that has a word, at no text.
+		{Query{Text: `\b`, Regex: true}, nil},
+		{Query{Text: `x|\b`, Regex: true}, []string{"a.go:2:13"}},
 	} {
 		got, err := find(c.q)
 		if err != nil || !slices.Equal(got, c.want) {

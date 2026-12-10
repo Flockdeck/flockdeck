@@ -289,6 +289,20 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 		}
 	}
 	if len(untracked) > 0 {
+		// Asked before anything is deleted: a folder that holds nothing git
+		// tracks is listed whole, with a trailing slash.
+		var newFolders []string
+		if out, err := gitx.ReadOnly(ctx, dir, "ls-files", "-z", "--others", "--directory", "--exclude-standard"); err == nil {
+			for _, p := range strings.Split(out, "\x00") {
+				if strings.HasSuffix(p, "/") {
+					newFolders = append(newFolders, p)
+				}
+			}
+		}
+		isNew := func(folder string) bool {
+			folder = filepath.ToSlash(folder) + "/"
+			return slices.ContainsFunc(newFolders, func(f string) bool { return strings.HasPrefix(folder, f) })
+		}
 		// A root, so that a folder swapped for a link cannot lead outside.
 		root, err := os.OpenRoot(dir)
 		if err != nil {
@@ -302,8 +316,10 @@ func Revert(ctx context.Context, dir string, paths []string) error {
 			}
 			// The folders it was made in go too, while nothing else is in
 			// them: git lists no folder of its own, so one left empty would
-			// stay in the tree with nothing to revert.
-			for dir := filepath.Dir(name); dir != "."; dir = filepath.Dir(dir) {
+			// stay in the tree with nothing to revert. Only a folder git
+			// listed as untracked: one whose tracked files were deleted
+			// stays, as the commit has it.
+			for dir := filepath.Dir(name); dir != "." && isNew(dir); dir = filepath.Dir(dir) {
 				if root.Remove(dir) != nil {
 					break
 				}

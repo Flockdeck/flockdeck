@@ -147,7 +147,7 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 			return "", api.Errorf(proto.CodeInvalid, "too many links")
 		}
 		if filepath.IsAbs(to) {
-			to, err = inside(base, to)
+			to, err = Inside(base, to)
 		} else {
 			to = filepath.Join(done, to)
 		}
@@ -160,11 +160,11 @@ func follow(root *os.Root, c string, last, git bool) (string, error) {
 	return done, nil
 }
 
-// inside is the absolute target to relative to the checkout at base. A
-// checkout opened through a link or junction, or by a short name, is found by
-// its folder as well as its name: a junction inside it names its target by the
-// real path.
-func inside(base, to string) (string, error) {
+// Inside is the absolute path to relative to the checkout at base; the result
+// leads outside when it is not under it. A checkout opened through a link or
+// junction, or by a short name, is found by its folder as well as its name: a
+// junction inside it, or a language server, names it by the real path.
+func Inside(base, to string) (string, error) {
 	rel, err := filepath.Rel(base, to)
 	if err == nil && filepath.IsLocal(rel) {
 		return rel, nil

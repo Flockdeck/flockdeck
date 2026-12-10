@@ -384,3 +384,23 @@ func TestAConflictedFileIsNotUnstaged(t *testing.T) {
 	work := conflicted(t)
 	code(t, Unstage(ctx, work, []string{"a.txt"}), proto.CodeConflict)
 }
+
+// Reverting a new file took the folder it was in whenever that was left
+// empty, also one in the last commit whose files had been deleted.
+func TestRevertKeepsATrackedFolderLeftEmpty(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "src/keep.txt", "k\n")
+	git(t, work, "add", "-A")
+	git(t, work, "commit", "-m", "src")
+	if err := os.Remove(filepath.Join(work, "src", "keep.txt")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "src/new.txt", "n\n")
+	if err := Revert(ctx, work, []string{"src/new.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "src")); err != nil {
+		t.Errorf("the tracked folder went: %v", err)
+	}
+	wantStatus(t, work, ".D src/keep.txt")
+}

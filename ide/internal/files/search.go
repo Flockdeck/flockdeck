@@ -205,7 +205,7 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 		lines.Buffer(nil, proto.MaxFileSize+1)
 		for n := 1; lines.Scan(); n++ {
 			line := lines.Bytes()
-			at := re.FindIndex(line)
+			at := match(re, line)
 			if at == nil {
 				continue
 			}
@@ -216,6 +216,21 @@ func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(
 			if found++; found == proto.MaxSearchResults {
 				return nil
 			}
+		}
+	}
+	return nil
+}
+
+// match is where re first matches some of line. A pattern such as \b or
+// a|^ matches no text in places; such a place is no hit.
+func match(re *regexp.Regexp, line []byte) []int {
+	at := re.FindIndex(line)
+	if at == nil || at[1] > at[0] {
+		return at
+	}
+	for _, at := range re.FindAllIndex(line, -1) {
+		if at[1] > at[0] {
+			return at
 		}
 	}
 	return nil
