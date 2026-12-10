@@ -45,7 +45,7 @@ func Defaults() proto.Settings {
 
 var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
-var actions = []string{"commandBox", "files", "sessions", "changes", "worktrees", "team", "dock", "waitingNext", "waitingPrev", "save", "replace"}
+var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "dock", "waitingNext", "waitingPrev", "save", "replace", "rerun"}
 
 var combo = regexp.MustCompile(`^(Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$`)
 

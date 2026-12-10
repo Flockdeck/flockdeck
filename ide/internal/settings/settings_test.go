@@ -3,6 +3,9 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
@@ -115,5 +118,22 @@ func TestAWrongTypeGivesWayToTheDefault(t *testing.T) {
 		if got, err := s.Set(proto.SettingsPatch{Accent: &accent}); err != nil || got.Accent != accent {
 			t.Errorf("%s: set gave %+v, %v", raw, got, err)
 		}
+	}
+}
+
+// Every shortcut the window lists can be changed: the host knows each action.
+func TestTheHostKnowsEveryShortcutTheWindowLists(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "settings", "model.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _, _ := strings.Cut(string(src)[strings.Index(string(src), "export const shortcutList"):], "];")
+	ids := regexp.MustCompile(`\{ id: "(\w+)"`).FindAllStringSubmatch(list, -1)
+	var web []string
+	for _, m := range ids {
+		web = append(web, m[1])
+	}
+	if !slices.Equal(web, actions) {
+		t.Errorf("the window lists %v, the host knows %v", web, actions)
 	}
 }
