@@ -123,6 +123,10 @@ func TestAFolderCannotBeMovedIntoItself(t *testing.T) {
 	if get(t, dir, "d/f.txt") != "f" {
 		t.Error("the folder changed")
 	}
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		// The same folder in other letters.
+		wantCode(t, Rename(dir, "d", "D/sub"), proto.CodeInvalid)
+	}
 	if err := Rename(dir, "d", "dd"); err != nil {
 		t.Errorf("a sibling whose name starts the same: %v", err)
 	}

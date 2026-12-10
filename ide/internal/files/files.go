@@ -493,8 +493,13 @@ func Rename(dir, from, to string) error {
 	if holds(filepath.Join(dir, a)) {
 		return errProtected
 	}
-	// The system's own answer to this is "The parameter is incorrect".
-	if rel, err := filepath.Rel(a, b); err == nil && rel != "." && filepath.IsLocal(rel) {
+	// The system's own answer to this is "The parameter is incorrect". Windows
+	// and macOS take Foo and foo/bar to be the same folder.
+	from, into := a, b
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		from, into = strings.ToLower(a), strings.ToLower(b)
+	}
+	if rel, err := filepath.Rel(from, into); err == nil && rel != "." && filepath.IsLocal(rel) {
 		return api.Errorf(proto.CodeInvalid, "a folder cannot be moved into itself")
 	}
 	writes.Lock()
