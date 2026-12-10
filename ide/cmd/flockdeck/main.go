@@ -147,10 +147,14 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer release()
 	// A window may start this host again by itself from now on.
 	_ = desk.ClearQuit(dir)
+	// No other host can be writing: what a crash cut short goes.
+	state.SweepTemps(dir, time.Hour)
 	kept, restarted := takeHandover(dir)
 	if restarted {
 		*addr = kept.Addr
 	}
+	// Run after the host has stopped: a signal stops it as a quit does.
+	defer quitIfSignalled(ctx, dir)
 	ctx, end := context.WithCancel(ctx)
 	defer end()
 	ln, err := listenLoopback(*addr)
@@ -326,6 +330,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 	}
 	return 0, again
+}
+
+// quitIfSignalled marks the host as quit when signals, the context of a
+// foreground serve that ends on Ctrl+C, SIGTERM or SIGHUP, has ended. An open
+// window then leaves it stopped, as after host.quit. An update's restart and
+// a failed start end only the host's own context, and are not marked.
+func quitIfSignalled(signals context.Context, dir string) {
+	if signals.Err() != nil {
+		_ = desk.MarkQuit(dir)
+	}
 }
 
 func machineName() string {
