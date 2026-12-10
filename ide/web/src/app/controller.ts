@@ -663,6 +663,19 @@ export class Controller {
     void this.#watchProject();
   }
 
+  /** A worktree's folder was removed: nothing stays open on it. */
+  checkoutRemoved(path: string): void {
+    let layout = this.state.layout;
+    for (const t of layout.groups.flatMap((g) => g.tabs)) {
+      if (!("checkout" in t) || t.checkout !== path) continue;
+      if (t.kind === "file" || t.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(t)));
+      layout = closeTab(layout, tabId(t));
+    }
+    this.setLayout(layout);
+    if (this.state.checkout === path) this.setCheckout("");
+    if (this.state.reviewCheckout === path) this.store.set({ reviewCheckout: "" });
+  }
+
   /** Opens a folder. Returns the error to show under the field, if any. */
   async openProject(path: string): Promise<string | undefined> {
     try {

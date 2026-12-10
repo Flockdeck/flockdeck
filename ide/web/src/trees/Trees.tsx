@@ -55,7 +55,10 @@ export function Trees() {
     await read();
   };
 
-  const remove = (w: Worktree) =>
+  const remove = (w: Worktree) => {
+    // Its tabs close with it, and unsaved text in them would go too.
+    const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && b.ref.checkout === w.path);
+    if (unsaved.length > 0) return setError(`Save or close ${unsaved.map((b) => baseOf(b.ref.path)).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
     app.store.set({
       dialog: {
         kind: "confirm",
@@ -66,10 +69,12 @@ export function Trees() {
         danger: true,
         run: async () => {
           await app.transport.call("vcs.worktrees.remove", { projectId: projectId!, path: w.path });
+          app.checkoutRemoved(w.path);
           await read();
         },
       },
     });
+  };
 
   const prune = () =>
     app.store.set({

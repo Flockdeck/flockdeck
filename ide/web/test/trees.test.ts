@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { shared, sharedText, stateText } from "../src/trees/model.ts";
 import type { Session } from "../../proto/ts/proto.ts";
+import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
 
 const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;
 
@@ -21,4 +24,23 @@ test("a worktree's state says whether it is clean and merged", () => {
   assert.equal(stateText({ path: "/w", branch: "main", main: true }), "clean");
   assert.equal(stateText({ path: "/w", branch: "t", dirty: 2 }), "2 changed");
   assert.equal(stateText({ path: "/w", branch: "t", merged: true }), "merged");
+});
+
+test("a removed worktree leaves nothing open on it", async () => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await new Promise((r) => setTimeout(r, 30));
+  const wt = "/work/orchard-wt/moves";
+  app.setCheckout(wt);
+  app.open({ kind: "file", path: "a.txt", checkout: wt });
+  app.open({ kind: "diff", path: "a.txt", checkout: wt });
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  app.store.set({ reviewCheckout: wt });
+  app.checkoutRemoved(wt);
+  const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
+  assert.deepEqual(tabs.map((t) => ("checkout" in t ? t.checkout : "-")), [""]);
+  assert.equal(app.state.checkout, "");
+  assert.equal(app.state.reviewCheckout, "");
+  app.dispose();
 });
