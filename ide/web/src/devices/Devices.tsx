@@ -294,7 +294,7 @@ export function DevicesButton() {
   const [open, setOpen] = useState(false);
   // A host without remote has no list, so a failed read shows nothing.
   const read = useLoad(
-    () => app.transport.call("devices.list", {}).then((r) => ({ all: unseen(r.notices ?? [], localStorage), devices: r.devices ?? [] })),
+    () => app.transport.call("devices.list", {}).then((r) => ({ all: unseen(r.notices ?? [], app.storage), devices: r.devices ?? [] })),
     [],
     { follow: (again) => [app.transport.on("device.changed", again)] },
   );
@@ -308,7 +308,7 @@ export function DevicesButton() {
           <Button
             variant="link"
             onClick={() => {
-              dismiss(first.id, localStorage);
+              dismiss(first.id, app.storage);
               read.set({ ...notices, all: notices.all.slice(1) });
             }}
           >

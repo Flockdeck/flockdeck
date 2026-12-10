@@ -22,7 +22,7 @@ export function PhoneTerminal(p: { session: Session }) {
   const [error, setError] = useState<string>();
   const [text, setText] = useState("");
   const [size, setSize] = useState(() => {
-    const kept = Number(localStorage.getItem(sizeKey));
+    const kept = Number(app.storage.getItem(sizeKey));
     return textSizes.includes(kept) ? kept : textSizes[0]!;
   });
   const id = p.session.termId;
@@ -166,7 +166,7 @@ export function PhoneTerminal(p: { session: Session }) {
           onClick={() => {
             const next = nextSize(size);
             setSize(next);
-            localStorage.setItem(sizeKey, String(next));
+            app.storage.setItem(sizeKey, String(next));
             held.current?.setFontSize(next);
           }}
         >

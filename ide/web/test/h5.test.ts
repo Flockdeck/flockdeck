@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PendingRequest } from "../../proto/ts/proto.ts";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { grantReady } from "../src/devices/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";

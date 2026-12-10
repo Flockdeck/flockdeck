@@ -17,7 +17,7 @@ import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed,
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import type { Storage } from "./storage.ts";
+import { memoryStorage, type Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review";
 
@@ -98,11 +98,6 @@ export interface State {
   quit: boolean;
 }
 
-export const memoryStorage = (): Storage => {
-  const m = new Map<string, string>();
-  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
-};
-
 /** The CLI does the signing in; Flockdeck never sees the password. */
 export const signInCommand = "claude auth login";
 
@@ -120,7 +115,8 @@ export class Controller {
   /** Set by the phone companion: the sessions its screen shows, in place of
    * the desk's tabs, which it does not draw. */
   showing: (() => string[]) | undefined;
-  #storage: Storage;
+  /** Where this window keeps what it remembers between visits. */
+  readonly storage: Storage;
   #offs: (() => void)[] = [];
   #termGone = new Set<(id?: string) => void>();
   readonly #git: Git;
@@ -130,7 +126,7 @@ export class Controller {
 
   constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
     this.transport = transport;
-    this.#storage = storage;
+    this.storage = storage;
     this.buffers = new Buffers(transport);
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
@@ -228,7 +224,7 @@ export class Controller {
 
   #json<T>(key: string): T | undefined {
     try {
-      return JSON.parse(this.#storage.getItem(key) ?? "") as T;
+      return JSON.parse(this.storage.getItem(key) ?? "") as T;
     } catch {
       return undefined;
     }
@@ -247,7 +243,7 @@ export class Controller {
   async reload(): Promise<void> {
     await this.attempt(async () => {
       const { projects } = await this.transport.call("projects.list", {});
-      const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
+      const wanted = this.state.projectId ?? this.storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
       // A session ended while this window was away sent its event to no one.
@@ -332,15 +328,15 @@ export class Controller {
 
   setNotify(patch: Partial<NotifySettings>): void {
     const notify = { ...this.state.notify, ...patch };
-    writeSettings(this.#storage, notify);
+    writeSettings(this.storage, notify);
     this.store.set(notify.inApp ? { notify } : { notify, toast: undefined });
   }
 
   #enter(id: string | undefined): void {
-    const layout = id ? parseLayout(this.#storage.getItem(layoutKey(id))) : emptyLayout();
+    const layout = id ? parseLayout(this.storage.getItem(layoutKey(id))) : emptyLayout();
     // The checkout Review shows is a folder of the project that was open.
     this.store.set({ projectId: id, checkout: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
-    if (id) this.#storage.setItem("flockdeck.project", id);
+    if (id) this.storage.setItem("flockdeck.project", id);
     void this.#watchProject();
   }
 
@@ -454,7 +450,7 @@ export class Controller {
   setLayout(layout: Layout): void {
     this.store.set({ layout, cursor: undefined });
     const id = this.state.projectId;
-    if (id) this.#storage.setItem(layoutKey(id), JSON.stringify(layout));
+    if (id) this.storage.setItem(layoutKey(id), JSON.stringify(layout));
   }
 
   open(tab: Tab): void {
@@ -766,7 +762,7 @@ export class Controller {
   setSizes(patch: { toolWidth?: number | undefined; dockHeight?: number; dockOpen?: boolean }): void {
     this.store.set(patch.toolWidth === undefined ? patch : { ...patch, toolWidth: clamp(patch.toolWidth, 200, 480) });
     const { toolWidth, dockHeight, dockOpen } = this.state;
-    this.#storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
+    this.storage.setItem("flockdeck.sizes", JSON.stringify({ toolWidth, dockHeight, dockOpen }));
   }
 
   showResults(view: "usages" | "problems"): void {

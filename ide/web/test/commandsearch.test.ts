@@ -2,7 +2,8 @@
 import "./dom.ts";
 import { after, test } from "node:test";
 import { h } from "preact";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
 import { createClient } from "../src/net/client.ts";

@@ -43,12 +43,12 @@ export function PushDevices() {
         // subscription of its own to remove, but the host may still hold one
         // for this device.
         await app.transport.call("push.unsubscribe", {});
-        if (browser) await unsubscribe(browser, app.machine, localStorage);
+        if (browser) await unsubscribe(browser, app.machine, app.storage);
         return;
       }
       if (!browser) return;
       if ((await app.notifier.ask()) !== "granted") throw new Error("Notifications are blocked. Allow them in your browser settings.");
-      const endpoint = await subscribe(browser, status.key, app.machine, localStorage);
+      const endpoint = await subscribe(browser, status.key, app.machine, app.storage);
       await app.transport.call("push.subscribe", { endpoint, kinds: defaults });
     });
 

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Controller, memoryStorage, signInCommand } from "../src/app/controller.ts";
+import { Controller, signInCommand } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { emptyLayout, openTab } from "../src/app/layout.ts";
 import { setupStep } from "../src/claude/setup.ts";
 import { createClient } from "../src/net/client.ts";
