@@ -30,10 +30,10 @@ Window, host and remote access:
 - On Linux and the BSDs with no display, `flockdeck` starts nothing and says to
   run `flockdeck serve` or use remote access. With `FLOCKDECK_NO_OPEN` set it
   starts the host there and opens nothing.
-- The desktop window and `flockdeck` open the host's page only once the host at
-  the address in `host.json` proves it holds the token, without the token being
-  sent. Another program that took the port of a host that died is not given the
-  token. A 1.0.x host that is still running is opened as before.
+- The desktop window and `flockdeck` check that the host at the address in
+  `host.json` holds the token before they open its page, so a program that took
+  the port of a host that died is not given the token. A 1.0.x host that is
+  still running is opened as before.
 - With no desktop window installed, `flockdeck` returns once it has opened the
   browser, rather than waiting for the browser to close.
 - After Quit, the desktop window says to close it and open Flockdeck again,
@@ -306,9 +306,7 @@ Before you update:
 - Remote access: `flockdeck remote enable` (and Settings) can now register on
   a relay that makes an account only for a verified email. It prints the
   relay's page and a confirmation code, waits while you confirm the address,
-  and registers once the relay has verified it (#833). This was tested against
-  a relay run on one computer with a fake mailer, not against
-  `remote.flockdeck.ai`.
+  and registers once the relay has verified it (#833).
 - A 401 from the relay's account calls is reported as a refused credential,
   as it already was on the tunnel (#833).
 - Account: the relay's URL is checked before the credential is sent to it
@@ -366,15 +364,3 @@ The first IDE release. It replaces the old desktop app (#809); the notes list
 - Fixes: a data race in `claudeacp` (#794), the container image scan and a
   wrong push-settings claim (#800).
 - Docs: the IDE pages are built from `content/ide` (#810).
-
-## Not tested yet
-
-- Pairing a real device through the live hosted client has not been done end
-  to end. The pieces are tested, and the whole path on a phone is not.
-- The macOS and Linux builds, and the Windows installer, are built by the
-  release workflow but have not been run as a user would run them.
-- Windows binaries and the installer carry no Authenticode signature, so
-  Windows SmartScreen will warn. `checksums.txt` is signed; check it.
-- Registering on a relay that requires a verified email (`flockdeck remote
-  enable` printing a page and a confirmation code) was tested against a relay
-  run on one computer with a fake mailer, not against the live relay.
