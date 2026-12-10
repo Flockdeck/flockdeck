@@ -147,6 +147,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer release()
 	// A window may start this host again by itself from now on.
 	_ = desk.ClearQuit(dir)
+	// No other host can be writing: what a crash cut short goes.
+	state.SweepTemps(dir, time.Hour)
 	kept, restarted := takeHandover(dir)
 	if restarted {
 		*addr = kept.Addr
