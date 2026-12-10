@@ -33,7 +33,7 @@ function actions(app: Controller): Row[] {
   add("Files", () => app.showTool("files", false), keys("files"));
   add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
   add("Changes", () => app.showTool("changes", false), keys("changes"));
-  if (!app.readOnly) add("Replace in files", () => app.open({ kind: "replace" }));
+  if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
