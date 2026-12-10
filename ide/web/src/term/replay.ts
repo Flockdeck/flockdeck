@@ -8,17 +8,24 @@ interface ReplayGate {
 }
 
 /**
- * Calls again when the host resets a terminal's stream, as it does to a reader
- * that fell too far behind the output, unless stopped says the terminal is
- * gone. A stream the host ends because the process ended is left ended. A
- * stream lost with its connection is reset too; the terminal is then disposed
- * on the reconnect, which stopped reports, or the attach fails.
+ * Watches how a terminal's stream ends, unless stopped says the terminal is
+ * gone. The host ends it when the process has ended and its output is all
+ * sent. It resets it to drop a reader that fell too far behind the output,
+ * which is attached again. A stream lost with its connection is reset too; the
+ * terminal is then disposed on the reconnect, which stopped reports, or the
+ * attach fails.
  */
-export function reattachOnReset(stream: { readonly done: Promise<void> }, stopped: () => boolean, again: () => void): void {
+export function watchStreamEnd(
+  stream: { readonly done: Promise<void> },
+  stopped: () => boolean,
+  on: { ended(): void; reset(): void },
+): void {
   stream.done.then(
-    () => {},
     () => {
-      if (!stopped()) again();
+      if (!stopped()) on.ended();
+    },
+    () => {
+      if (!stopped()) on.reset();
     },
   );
 }
