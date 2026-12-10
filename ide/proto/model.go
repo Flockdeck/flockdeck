@@ -52,30 +52,30 @@ const (
 
 // Session is one Claude Code conversation the host runs.
 type Session struct {
-	ID             string       `json:"id"` // also Claude's --session-id
-	ConversationID string       `json:"conversationId"`
-	ProjectID      string       `json:"projectId"`
-	Checkout       string       `json:"checkout"` // path of the working tree
-	Name           string       `json:"name"`
-	RoleID         string       `json:"roleId,omitempty"`
-	Model          string       `json:"model,omitempty"`
-	PermissionMode string       `json:"permissionMode,omitempty"`
-	Effort         string       `json:"effort,omitempty"` // --effort it was started with
+	ID             string `json:"id"` // also Claude's --session-id
+	ConversationID string `json:"conversationId"`
+	ProjectID      string `json:"projectId"`
+	Checkout       string `json:"checkout"` // path of the working tree
+	Name           string `json:"name"`
+	RoleID         string `json:"roleId,omitempty"`
+	Model          string `json:"model,omitempty"`
+	PermissionMode string `json:"permissionMode,omitempty"`
+	Effort         string `json:"effort,omitempty"` // --effort it was started with
 	// ForkOf is the conversation a fork was copied from, for as long as
 	// the copy may not be stored yet.
-	ForkOf string `json:"forkOf,omitempty"`
-	ParentID       string       `json:"parentId,omitempty"`
-	State          SessionState `json:"state"`
-	WaitingFor     WaitKind     `json:"waitingFor,omitempty"`
-	ExitCode       *int         `json:"exitCode,omitempty"`
-	StateSince     string       `json:"stateSince"`
-	Tool           string       `json:"tool,omitempty"`
-	Background     int          `json:"background"`
-	StartedBy      string       `json:"startedBy"`
-	LaunchID       string       `json:"launchId"`
-	PID            int          `json:"pid,omitempty"`
-	TermID         string       `json:"termId,omitempty"` // terminal the CLI runs in
-	FilesTouched   []string     `json:"filesTouched"`     // from hook events
+	ForkOf       string       `json:"forkOf,omitempty"`
+	ParentID     string       `json:"parentId,omitempty"`
+	State        SessionState `json:"state"`
+	WaitingFor   WaitKind     `json:"waitingFor,omitempty"`
+	ExitCode     *int         `json:"exitCode,omitempty"`
+	StateSince   string       `json:"stateSince"`
+	Tool         string       `json:"tool,omitempty"`
+	Background   int          `json:"background"`
+	StartedBy    string       `json:"startedBy"`
+	LaunchID     string       `json:"launchId"`
+	PID          int          `json:"pid,omitempty"`
+	TermID       string       `json:"termId,omitempty"` // terminal the CLI runs in
+	FilesTouched []string     `json:"filesTouched"`     // from hook events
 	// Mode is the permission mode the session is in now, as its last hook
 	// said; PermissionMode is the one it was started with.
 	Mode string `json:"mode,omitempty"`

@@ -2,8 +2,8 @@ package claude
 
 import (
 	"context"
-	"io"
 	"errors"
+	"io"
 	"strings"
 	"sync/atomic"
 	"testing"
