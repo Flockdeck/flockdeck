@@ -187,6 +187,11 @@ func (b *Book) Report(sessionID string, raw []byte) error {
 func (b *Book) Forget(sessionID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// Also one that has not reported: its first report may be on its way.
+	b.forgotten = append(b.forgotten, forgot{sessionID, b.now()})
+	if len(b.forgotten) > maxForgotten {
+		b.forgotten = b.forgotten[len(b.forgotten)-maxForgotten:]
+	}
 	if !slices.Contains(b.order, sessionID) {
 		return
 	}
@@ -196,10 +201,6 @@ func (b *Book) Forget(sessionID string) {
 	b.order = slices.DeleteFunc(b.order, func(id string) bool { return id == sessionID })
 	delete(b.context, sessionID)
 	delete(b.model, sessionID)
-	b.forgotten = append(b.forgotten, forgot{sessionID, b.now()})
-	if len(b.forgotten) > maxForgotten {
-		b.forgotten = b.forgotten[len(b.forgotten)-maxForgotten:]
-	}
 	b.spend.Retain(func(pane string) bool { return pane != sessionID })
 	b.publish()
 }
