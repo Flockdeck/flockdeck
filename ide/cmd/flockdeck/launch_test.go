@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -100,7 +99,7 @@ func TestLaunchFindsTheWindowOnPath(t *testing.T) {
 
 func TestLaunchWithoutAWindowStartsOneHostAndOpensTheBrowser(t *testing.T) {
 	f := newFake(t)
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("tok"))
 	defer srv.Close()
 	addr := strings.TrimPrefix(srv.URL, "http://")
 	f.l.startHost = func(string) error {
@@ -134,7 +133,7 @@ func TestLaunchSaysWhenNoHostStartsOrTheBrowserFails(t *testing.T) {
 	}
 
 	f = newFake(t)
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("secret-token"))
 	defer srv.Close()
 	state.WriteHost(f.dir, state.HostInfo{Addr: strings.TrimPrefix(srv.URL, "http://"), Token: "secret-token"})
 	f.l.browse = func(string) error { return errors.New("no browser") }
@@ -151,7 +150,7 @@ func TestNoOpenEnvOpensNothing(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("HOME", dir)
 	l := realLauncher()
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("tok"))
 	defer srv.Close()
 	state := t.TempDir()
 	l.dir = func() (string, error) { return state, nil }
@@ -179,7 +178,7 @@ func writeHost(dir, addr string) error {
 
 // The window is fetched for only when the browser stood in for it.
 func TestLaunchFetchesAMissingWindow(t *testing.T) {
-	page := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	page := httptest.NewServer(state.ProofHandler("t"))
 	t.Cleanup(page.Close)
 	for _, c := range []struct {
 		name        string
@@ -252,7 +251,7 @@ func TestHasDisplay(t *testing.T) {
 // was closed.
 func TestLaunchDoesNotWaitForTheBrowserToClose(t *testing.T) {
 	f := newFake(t)
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("tok"))
 	defer srv.Close()
 	if err := writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")); err != nil {
 		t.Fatal(err)
@@ -279,7 +278,7 @@ func TestNoOpenStartsTheHostWithNoDisplay(t *testing.T) {
 	f := newFake(t)
 	f.l.noApp = true
 	f.l.display = func() bool { return false }
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("tok"))
 	defer srv.Close()
 	starts := 0
 	f.l.startHost = func(string) error { starts++; return writeHost(f.dir, strings.TrimPrefix(srv.URL, "http://")) }

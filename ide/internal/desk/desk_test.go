@@ -2,6 +2,7 @@ package desk
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,7 +18,7 @@ func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
 
 func TestOpenFindsARunningHostAndStartsOneOnlyWhenNoneAnswers(t *testing.T) {
 	dir := t.TempDir()
-	srv := httptest.NewServer(http.NotFoundHandler())
+	srv := httptest.NewServer(state.ProofHandler("tok"))
 	defer srv.Close()
 	starts := 0
 	start := func() error {
@@ -52,5 +53,51 @@ func TestAHostThatNeverStartsIsSaid(t *testing.T) {
 	defer cancel()
 	if _, err := Open(ctx, t.TempDir(), func() error { return nil }); err == nil {
 		t.Fatal("opened")
+	}
+}
+
+// A host that died leaves host.json behind, and another program can later
+// listen on its port. Its page was opened with the token in the address,
+// where that page's script could read it. Only a host that proves it holds
+// the token, without being sent it, is opened now.
+func TestAnotherProgramOnTheHostsPortIsNotOpened(t *testing.T) {
+	dir := t.TempDir()
+	var asked []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.String()+" "+strings.Join(r.Header.Values("Authorization"), ","))
+		w.Header().Set(state.ProofHeader, "0123")
+	}))
+	defer other.Close()
+	if err := state.WriteHost(dir, state.HostInfo{Addr: strings.TrimPrefix(other.URL, "http://"), Token: "secret-token"}); err != nil {
+		t.Fatal(err)
+	}
+	if url, found := Probe(dir); found != Unproven || url != "" {
+		t.Fatalf("%q, %v", url, found)
+	}
+	for _, a := range asked {
+		if strings.Contains(a, "secret-token") {
+			t.Errorf("the token was sent: %s", a)
+		}
+	}
+	// A host started over it takes host.json over, and that one is opened.
+	real := httptest.NewServer(state.ProofHandler("new-token"))
+	defer real.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	url, err := Open(ctx, dir, func() error {
+		return state.WriteHost(dir, state.HostInfo{Addr: strings.TrimPrefix(real.URL, "http://"), Token: "new-token"})
+	})
+	if err != nil || url != real.URL+"/#token=new-token" {
+		t.Fatal(url, err)
+	}
+	// An older host, which holds the lock and cannot prove itself: the new
+	// host stops, and Open says to restart it rather than opening the page.
+	if err := state.WriteHost(dir, state.HostInfo{Addr: strings.TrimPrefix(other.URL, "http://"), Token: "secret-token"}); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel2 := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel2()
+	if _, err := Open(short, dir, func() error { return nil }); !errors.Is(err, ErrUnproven) {
+		t.Fatalf("got %v", err)
 	}
 }
