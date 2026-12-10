@@ -204,7 +204,9 @@ export const copyItem = (label: string, text: string, say: (text: string) => voi
   run: () => void copyOrSay(text, say),
 });
 
-export const pasteHint = () => `Press ${isMac() ? "Cmd" : "Ctrl"}+V to paste`;
+/** What to do when the browser will not paste: the keys, or on a touch screen the keyboard's own paste. */
+export const pasteHint = () =>
+  globalThis.matchMedia?.("(pointer: coarse)")?.matches ? "The browser did not allow pasting. Paste from your keyboard instead." : `Press ${isMac() ? "Cmd" : "Ctrl"}+V to paste`;
 
 /**
  * Reads the clipboard into put. Reading needs the browser's permission, and

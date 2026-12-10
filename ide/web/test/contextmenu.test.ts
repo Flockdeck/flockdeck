@@ -204,18 +204,55 @@ test("a browser that cannot read the clipboard is told which keys paste, rather 
   assert.equal(said, pasteHint());
 });
 
-test("a long press on a phone keeps selecting text and a field's own menu, and shows no callout over a control", async (t) => {
-  const view = await mount([h("p", { id: "words" }, "Some words"), h("input", { id: "f" }), h("button", { id: "b" }, "Push"), h(ContextMenus, null)]);
+test("a long press on a phone opens the app's menu, except on text it lets the browser select", async (t) => {
+  const written = clipboard(t, async () => "pasted");
+  const view = await mount([
+    h("p", { id: "words" }, "Some words"),
+    h("input", { id: "f", value: "apple" }),
+    h("a", { id: "l", href: "https://example.com/" }, "a link"),
+    h("button", { id: "b" }, "Push"),
+    h(ContextMenus, null),
+  ]);
   t.after(() => view.unmount());
   const press = (el: Element) => {
     el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
     return rightClick(el);
   };
-  assert.equal(press(view.root.querySelector("#words")!).defaultPrevented, false, "text could not be selected");
-  assert.equal(press(view.root.querySelector("#f")!).defaultPrevented, false, "the field lost its own menu");
-  assert.equal(press(view.root.querySelector("#b")!).defaultPrevented, true, "a callout showed over a button");
+  const words = view.root.querySelector("#words")!;
+  // Text not yet selected: the browser selects the word, with its handles.
+  assert.equal(press(words).defaultPrevented, false, "text could not be selected");
+  assert.equal(menuOf(view.root), null);
+
+  // On the selection the browser made, the app's menu copies it.
+  document.getSelection()!.selectAllChildren(words);
+  assert.equal(press(words).defaultPrevented, true);
   await settled();
-  assert.equal(menuOf(view.root), null, "a touch opened a desktop menu");
+  assert.deepEqual(labels(view.root), ["Copy"]);
+  await settled(() => button(menuOf(view.root)!, "Copy").click());
+  assert.deepEqual(written, ["Some words"]);
+  document.getSelection()!.removeAllRanges();
+
+  const field = view.root.querySelector<HTMLInputElement>("#f")!;
+  field.focus();
+  assert.equal(press(field).defaultPrevented, true, "the browser's menu showed over a field");
+  await settled();
+  assert.deepEqual(labels(view.root), ["Cut", "Copy", "Paste", "Select all"]);
+  await settled(() => button(menuOf(view.root)!, "Paste").click());
+  assert.ok(field.value.includes("pasted"), field.value);
+
+  assert.equal(press(view.root.querySelector("#l")!).defaultPrevented, true);
+  await settled();
+  assert.deepEqual(labels(view.root), ["Open link", "Copy link address"]);
+  await settled(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+
+  assert.equal(press(view.root.querySelector("#b")!).defaultPrevented, true, "a callout showed over a button");
+});
+
+test("a touch screen is told to paste from its keyboard when the browser refuses", async (t) => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+  Object.defineProperty(globalThis, "matchMedia", { configurable: true, value: (q: string) => ({ matches: q === "(pointer: coarse)" }) });
+  t.after(() => (was ? Object.defineProperty(globalThis, "matchMedia", was) : delete (globalThis as { matchMedia?: unknown }).matchMedia));
+  assert.equal(pasteHint(), "The browser did not allow pasting. Paste from your keyboard instead.");
 });
 
 test("the editor menu keeps the file's line endings, offers code intelligence only with a server, and changes nothing read-only", async (t) => {
