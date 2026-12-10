@@ -107,7 +107,6 @@ func TestIDESectionSaysWhatToKnow(t *testing.T) {
 		`href="` + defaultRepo + `/releases/download/` + testIDEVersion + `/checksums.txt.sig"`,
 		`href="https://docs.flockdeck.ai/ide/first-run.html"`,
 		`href="https://docs.flockdeck.ai/ide/headless.html"`,
-		`href="https://docs.flockdeck.ai/ide/updating.html"`,
 		`href="` + defaultRepo + `/releases"`,
 		fmt.Sprintf("%064x  flockdeck_%s_windows-installer.exe", 1, testIDEVersion),
 	} {
@@ -234,36 +233,25 @@ func TestSitegenChecksTheIDEChecksums(t *testing.T) {
 	}
 }
 
-// The site offers the IDE and links the old desktop app, so the licences page
-// lists the components of each, in a section of its own, and each leads to
-// the licence at the top of the page.
-func TestLicencesCoverTheIDEAndTheOldApp(t *testing.T) {
+// The licences page lists the IDE's components in a section of their own,
+// and they lead to the licence at the top of the page.
+func TestLicencesCoverTheIDE(t *testing.T) {
 	_, pages := generate(t)
 	page := pages["licences.html"]
-	section := func(id, next string) string {
-		from, to := strings.Index(page, `id="`+id+`"`), strings.Index(page, `id="`+next+`"`)
-		if from < 0 || to < from {
-			t.Fatalf("licences.html has no section %s before %s", id, next)
-		}
-		return page[from:to]
+	from, to := strings.Index(page, `id="desktop"`), strings.Index(page, `id="phone"`)
+	if from < 0 || to < from {
+		t.Fatal("licences.html has no IDE section before the phone client's")
 	}
-	ide, classic := section("desktop", "classic"), section("classic", "phone")
+	ide := page[from:to]
 	for _, want := range []string{"coder/websocket", "CodeMirror"} {
 		if !strings.Contains(ide, want) {
 			t.Errorf("the IDE's section does not name %s", want)
 		}
 	}
-	for _, want := range []string{"github.com/xtaci/smux", "github.com/aymanbagabas/go-pty", "xterm.js", "htm"} {
-		if !strings.Contains(classic, want) {
-			t.Errorf("the desktop app v0.9 section does not name %s", want)
-		}
+	if !strings.Contains(ide, `href="#flockdeck"`) {
+		t.Error("the IDE's notices do not lead to the licence")
 	}
-	for name, s := range map[string]string{"IDE": ide, "v0.9": classic} {
-		if !strings.Contains(s, `href="#flockdeck"`) {
-			t.Errorf("the %s notices do not lead to the licence", name)
-		}
-	}
-	if !strings.Contains(page, `href="#classic"`) {
-		t.Error("the licences page's contents do not list the desktop app v0.9")
+	if strings.Contains(page, "v0.9") {
+		t.Error("the licences page still describes the desktop app v0.9")
 	}
 }

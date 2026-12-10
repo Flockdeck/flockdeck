@@ -16,37 +16,30 @@
     <h1>Licences</h1>
     <p class="doc-lede">Flockdeck is free, with its source available for
        noncommercial use. This page gives its licence, then every third-party
-       component that Flockdeck (the IDE, from version 1.0), the desktop app
-       v0.9, the phone client and the relay are built with, each with its
+       component that Flockdeck, its browser client, the relay and the relay's
+       web pages are built with, each with its
        licence and its copyright holder.
        Open <em>Full licence text</em> under any of them to read that licence
        in full.</p>
 
     <h2 id="flockdeck">Flockdeck's licence</h2>
-    <p>Flockdeck, both the IDE and the desktop app v0.9 before it, is made by
-       Jim Wright and released under the PolyForm Noncommercial licence:</p>
+    <p>Flockdeck is made by Jim Wright and released under the PolyForm Noncommercial licence:</p>
     <pre class="licence"><code>{{.Licences.Own}}</code></pre>
     <p>Its source is on GitHub: <a href="{{.Repo}}">flockdeck</a>.</p>
 
     <h2 id="desktop">The Flockdeck IDE</h2>
     <p>The program built from the source above, released under
-       <code>v*</code> tags from <code>v1.0.0</code>. The site's install scripts
-       and download buttons give it. Every release carries these notices beside
-       the programs, as <code>THIRD-PARTY-NOTICES.md</code>.</p>
+       <code>v*</code> tags. The site's install scripts and download buttons
+       give it. Every release carries these notices beside the programs, as
+       <code>THIRD-PARTY-NOTICES.md</code>. The browser client at
+       app.flockdeck.ai is the same web client, built from the same source.</p>
     {{.Licences.Desktop}}
 
-    <h2 id="classic">The desktop app v0.9</h2>
-    <p>The desktop app that came before version 1.0. It is no longer developed,
-       and <a href="{{.Repo}}/releases/tag/v0.9.4">v0.9.4</a> stays available.
-       That release carries these notices beside the binary, and it is under the
-       same licence.</p>
-    {{.Licences.Classic}}
-
-    <h2 id="phone">The phone client</h2>
-    <p>The web client you open on a phone, tablet or laptop paired with the
-       desktop app v0.9. It is compiled into the relay, which serves it. It is proprietary:
+    <h2 id="phone">The relay's web pages</h2>
+    <p>The pages the relay serves itself at remote.flockdeck.ai, such as its
+       account and sign-in pages. They are compiled into the relay. They are proprietary:
        © 2026 Jim Wright, all rights reserved. These are the third-party
-       components it is built with, each under its own licence.</p>
+       components they are built with, each under its own licence.</p>
     {{.Licences.Phone}}
     <h3 id="phone-fonts">The fonts' licence</h3>
     <p>Both typefaces are under the SIL Open Font License, Version 1.1, and
@@ -65,18 +58,16 @@
 
     <h2 id="website">This website</h2>
     <p>flockdeck.ai is set in IBM Plex Sans and JetBrains Mono, the phone
-       client's two typefaces, served from the site itself under the
+       pages' two typefaces, served from the site itself under the
        <a href="#phone-fonts">SIL Open Font License 1.1</a>. Their licences are
        also beside the fonts, as <a href="fonts/OFL-IBMPlexSans.txt">OFL-IBMPlexSans.txt</a>
        and <a href="fonts/OFL-JetBrainsMono.txt">OFL-JetBrainsMono.txt</a>.
        Everything else on the site is Flockdeck's own.</p>
 
     <h2 id="agents">Agents</h2>
-    <p>Flockdeck runs Claude Code, which you install yourself, and the desktop
-       app v0.9 also started other agents, such as Codex, Gemini CLI and
-       opencode. None of them is part of Flockdeck or distributed with it. Each
-       keeps its own licence and terms, which are between you and whoever
-       provides it; the
+    <p>Flockdeck runs Claude Code, which you install yourself. Claude Code is
+       not part of Flockdeck or distributed with it. It keeps its own licence
+       and terms, which are between you and Anthropic; the
        <a href="terms.html#third-party-software-and-services">terms</a> say the
        same.</p>
   </article>

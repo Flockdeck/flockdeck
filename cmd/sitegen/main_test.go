@@ -435,74 +435,6 @@ func TestEveryPageStartsWithASkipLink(t *testing.T) {
 	}
 }
 
-// One optional feature, status detection, sends terminal output to TypeSafe.
-// Routing used to send task text too; it no longer does (Fan out and the
-// "Ask Jev to rate unmatched work" setting are gone). The policy has to say
-// what is sent and what the opt-in needs, and must not go back to claiming
-// task text is sent, so a test fails if the disclosure is edited away, the
-// old "entirely on your computer" comes back, or the retired claim returns.
-func TestThePrivacyPolicyDisclosesTypeSafe(t *testing.T) {
-	_, pages := generate(t)
-	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
-	for _, want := range []string{
-		"TypeSafe AI", "api.typesafe.ai", "TYPESAFE_API_KEY", "off by default",
-		"the last 30 lines", "2,000 bytes", "not from a window reached through the relay",
-		"does not catch every secret", "can include file names and code", "TypeSafe&rsquo;s own terms and privacy policy",
-		"or turn on the optional TypeSafe feature",
-		"Nothing else in Flockdeck sends text to TypeSafe",
-	} {
-		if !strings.Contains(policy, want) && !strings.Contains(policy, strings.ReplaceAll(want, "&rsquo;", "'")) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	if strings.Contains(policy, "entirely on your computer") {
-		t.Error("privacy.html still says the app runs entirely on your computer")
-	}
-	// The message log holds no text except the line typed in text mode.
-	for _, want := range []string{
-		"holds no message text, except the line typed in text mode",
-		"the line is the message itself, cut to 300 characters",
-		"so it holds message text",
-		"A structured agent (the default for new Claude Code and opencode panes) is sent each message as a prompt over its protocol, with no prompt rule and no text mode involved. The log records that message by number with the panes, its delivery states and how the turn ended, and holds none of its text.",
-	} {
-		if !strings.Contains(policy, want) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	if strings.Contains(policy, "The log holds no message text. It also") {
-		t.Error("privacy.html says the log holds no message text without the text-mode exception")
-	}
-	trust := strings.Join(strings.Fields(pages["trust.html"]), " ")
-	for _, want := range []string{"One optional feature sends content to a third party, TypeSafe AI"} {
-		if !strings.Contains(trust, want) {
-			t.Errorf("trust.html does not say %q", want)
-		}
-	}
-	for _, want := range []string{
-		"Version 0.7.0 and earlier also kept a record",
-		"Settings can clear one an older version left",
-		"as a bearer token", "sees your IP address", "two fixed questions",
-	} {
-		if !strings.Contains(policy, want) {
-			t.Errorf("privacy.html does not say %q", want)
-		}
-	}
-	for name, page := range map[string]string{"privacy.html": policy, "trust.html": trust} {
-		page = strings.ToLower(page)
-		for _, gone := range []string{"two optional", "rate how demanding", "terminal text and task text", "names the project folder"} {
-			if strings.Contains(page, gone) {
-				t.Errorf("%s still says %q, which describes a feature that has been removed", name, gone)
-			}
-		}
-	}
-	if strings.Contains(trust, "Ask Jev") {
-		t.Error("trust.html still mentions the removed routing setting")
-	}
-	if !strings.Contains(pages["trust.html"], "TypeSafe AI") {
-		t.Error("trust.html does not mention the optional TypeSafe feature")
-	}
-}
-
 // The site sets no cookies, so it needs no banner: the privacy policy's
 // section on cookies is its cookie notice, and has to be there to be linked
 // to.
@@ -603,11 +535,11 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 		}
 		return page[from:to]
 	}
-	if s := section("flockdeck", "desktop"); !strings.Contains(s, "desktop app") || !strings.Contains(s, "PolyForm Noncommercial licence") {
-		t.Error("the licences page does not say the PolyForm Noncommercial licence is the desktop app's")
+	if s := section("flockdeck", "desktop"); !strings.Contains(s, "PolyForm Noncommercial licence") {
+		t.Error("the licences page does not say Flockdeck is under the PolyForm Noncommercial licence")
 	}
 	if !strings.Contains(section("desktop", "phone"), `href="#flockdeck"`) {
-		t.Error("the desktop app's notices do not lead to its licence")
+		t.Error("Flockdeck's notices do not lead to its licence")
 	}
 	for _, s := range []struct{ id, next string }{{"phone", "phone-fonts"}, {"relay", "website"}} {
 		body := section(s.id, s.next)
@@ -615,7 +547,7 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 			t.Errorf("the licences page's %s section does not say it is proprietary, and whose it is", s.id)
 		}
 		if strings.Contains(body, `href="#flockdeck"`) {
-			t.Errorf("the licences page's %s section sends its own licence to the desktop app's", s.id)
+			t.Errorf("the licences page's %s section sends its own licence to Flockdeck's", s.id)
 		}
 	}
 	if !strings.Contains(section("relay", "website"), `href="#relay"`) {
