@@ -18,6 +18,7 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
 import { UpdateRow } from "../src/phone/more/UpdateRow.tsx";
 import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
+import { Cards } from "../src/phone/cards/Cards.tsx";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -108,5 +109,21 @@ test("on the phone, a session with no process offers Resume and nothing to type 
   assert.match(html, /This session is not running/);
   assert.match(html, />Resume</);
   assert.doesNotMatch(html, /Type to Claude|Attach photo/);
+  app.dispose();
+});
+
+test("a card answered at the desk while the phone was away still says so when it comes back", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "Bash" });
+  host.requests.push({ id: "r1", sessionId: s.id, kind: "permission", toolName: "Bash", toolInput: { command: "make" }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const cards = () => render(h(App.Provider, { value: app }, h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} })));
+  assert.match(cards(), />Allow</);
+  // The screen goes while offline, and the card is answered at the desk.
+  host.setRequest("r1", { outcome: "answeredAtDesk" });
+  await settle();
+  assert.match(cards(), /answered or dropped at the desk/);
   app.dispose();
 });
