@@ -247,7 +247,11 @@ export class Controller {
       const wanted = this.state.projectId ?? this.#storage.getItem("flockdeck.project") ?? undefined;
       const id = projects.some((p) => p.id === wanted) ? wanted : projects[0]?.id;
       this.store.set({ projects });
+      // A session ended while this window was away sent its event to no one.
+      const before = this.state.sessions ?? [];
       await this.loadSessions();
+      const now = this.state.sessions;
+      if (now) for (const s of before) if (!now.some((x) => x.id === s.id)) this.#gone(s.id, s.termId);
       await this.transport.call("usage.get", {}).then(
         (usage) => this.store.set({ usage }),
         () => this.store.set({ usage: undefined }),
@@ -285,6 +289,10 @@ export class Controller {
     const termId = this.state.sessions?.find((s) => s.id === id)?.termId;
     await this.loadSessions();
     if (!this.state.sessions || this.state.sessions.some((s) => s.id === id)) return;
+    this.#gone(id, termId);
+  }
+
+  #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
     for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
   }
