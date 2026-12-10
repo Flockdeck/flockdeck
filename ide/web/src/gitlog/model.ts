@@ -29,18 +29,20 @@ export function logHeading(t: GitLogTab): string {
 }
 
 /** The choices of the git log's branch picker: this checkout first, then each branch. */
-export const branchOptions = (b: BranchList) => [{ value: "", label: "This checkout" }, ...b.branches.map((name) => ({ value: name, label: name }))];
+/** The choices of a branch pick: none, named first, then each branch. */
+export const branchOptions = (b: BranchList, first: string) => [{ value: "", label: first }, ...b.branches.map((name) => ({ value: name, label: name }))];
 
 export function gitLogTitle(t: GitLogTab): string {
   if (t.path) return `${baseOf(t.path)} git log`;
   return t.ref ? `${t.ref} git log` : "Git log";
 }
 
-/** A file's two histories, side by side in every menu of a file: the versions
- * Flockdeck kept of it, and its commits. */
+/** A file's histories, side by side in every menu of a file: the versions
+ * Flockdeck kept of it, its commits, and the file as a branch has it. */
 export const fileHistoryItems = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem[] => [
   { label: "Local history", separated, run: () => open({ kind: "history", checkout, path }) },
   gitLogItem(open, checkout, path),
+  { label: "Compare with branch...", run: () => open({ kind: "compareRef", checkout, path }) },
 ];
 
 /** The "Show git history" item, for a file or a checkout's change. */

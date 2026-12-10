@@ -10,6 +10,7 @@ import { baseOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
 import { fileHistoryItems, gitLogTitle, shortId } from "../gitlog/model.ts";
+import { refLabel } from "../compare/model.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
@@ -28,6 +29,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: `Commit ${shortId(tab.commit)}` };
     case "compare":
       return { title: baseOf(tab.path) + " compare" };
+    case "compareRef":
+      return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "history":
       return { title: baseOf(tab.path) + " history" };
     case "folderHistory":

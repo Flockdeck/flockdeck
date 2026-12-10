@@ -1,0 +1,123 @@
+// A file at a branch or commit beside the working copy.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { App, useAppState } from "../src/app/ctx.ts";
+import { CompareRefTab } from "../src/compare/CompareRefTab.tsx";
+import { compare, refLabel, type AtRef, type Side } from "../src/compare/model.ts";
+import { CommitTab } from "../src/gitlog/GitLog.tsx";
+import { fileHistoryItems } from "../src/gitlog/model.ts";
+import { fileKey } from "../src/files/buffers.ts";
+import type { Tab } from "../src/app/layout.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const text = (t: string): Side => ({ kind: "text", text: t });
+const missing: Side = { kind: "missing" };
+const binary: Side = { kind: "binary" };
+const at = (side: Side, path = "src/a.ts"): AtRef => ({ side, commit: "c".repeat(40), path });
+
+test("how a file at a branch and the working copy compare", () => {
+  assert.deepEqual(compare("src/a.ts", "main", at(text("1")), text("2")), { kind: "texts", left: "1", right: "2", notes: [] });
+  assert.deepEqual(compare("src/a.ts", "main", at(text("1")), text("1")), { kind: "texts", left: "1", right: "1", notes: ["No differences."] });
+  assert.deepEqual(compare("src/a.ts", "main", at(missing), text("2")), { kind: "texts", left: "", right: "2", notes: ["main has no a.ts."] });
+  assert.deepEqual(compare("src/a.ts", "main", at(text("1")), missing), { kind: "texts", left: "1", right: "", notes: ["The working copy has no a.ts."] });
+  assert.deepEqual(compare("src/a.ts", "main", at(text("1"), "src/old.ts"), text("2")), { kind: "texts", left: "1", right: "2", notes: ["On main it is src/old.ts."] });
+  assert.deepEqual(compare("src/a.ts", "main", at(missing), missing), { kind: "note", note: "Neither main nor the working copy has a.ts." });
+  const commit = "ab".repeat(20);
+  assert.deepEqual(compare("src/a.ts", commit, at(binary), text("x")), { kind: "note", note: "a.ts is binary on commit abababab, so it cannot be compared as text." });
+  assert.deepEqual(compare("src/a.ts", "main", at(text("x")), binary), { kind: "note", note: "a.ts is binary in the working copy, so it cannot be compared as text." });
+  assert.deepEqual(compare("src/a.ts", "main", at(binary), binary), { kind: "note", note: "a.ts is binary on both sides, so it cannot be compared as text." });
+  assert.equal(refLabel("feature/x"), "feature/x");
+});
+
+test("every file menu has Compare with branch, which opens the comparison without a branch yet", () => {
+  const opened: Tab[] = [];
+  const items = fileHistoryItems((t) => opened.push(t), "", "src/a.ts");
+  items.find((i) => i.label === "Compare with branch...")!.run();
+  assert.deepEqual(opened, [{ kind: "compareRef", checkout: "", path: "src/a.ts" }]);
+});
+
+async function setup(t: { after(f: () => unknown): void }, files: Record<string, string> = { "a.ts": "now\n" }) {
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard", files);
+  host.branches = ["main", "side"];
+  host.atRef.set("side", new Map([["a.ts", { text: "then\n" }]]));
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  // The tab as the layout holds it, as the editor area shows it.
+  const Shown = () => {
+    useAppState();
+    const tab = app.activeTab();
+    return tab?.kind === "compareRef" ? h(CompareRefTab, { key: tab.ref ?? "", tab }) : null;
+  };
+  const view = await mount(h(App.Provider, { value: app }, h(Shown, {})));
+  t.after(() => view.unmount());
+  return { host, app, view, text: () => view.root.textContent ?? "" };
+}
+
+test("Compare with branch asks for a branch, then shows the file there beside the working copy", { timeout: 20000 }, async (t) => {
+  const { app, view, text } = await setup(t);
+  await settled(() => app.open({ kind: "compareRef", checkout: "", path: "a.ts" }));
+  const select = () => view.root.querySelector<HTMLSelectElement>("select");
+  await until(() => !!select());
+  assert.ok(document.activeElement === select(), "the branch pick has the focus");
+  assert.match(text(), /Pick a branch to compare a\.ts with/);
+  assert.equal(view.root.querySelector("label")?.textContent, "Compare a.ts with");
+  select()!.value = "side";
+  await settled(() => select()!.dispatchEvent(new Event("input", { bubbles: true })));
+  assert.deepEqual(app.activeTab(), { kind: "compareRef", checkout: "", path: "a.ts", ref: "side" });
+  await until(() => !!view.root.querySelector(".cm-mergeView"));
+  assert.match(text(), /Left: a\.ts on side\. Right: the working copy\./);
+  const sides = [...view.root.querySelectorAll(".cm-content")].map((c) => c.textContent);
+  assert.deepEqual(sides, ["then", "now"]);
+  assert.deepEqual(
+    [...view.root.querySelectorAll(".cm-content")].map((c) => c.getAttribute("aria-label")),
+    ["a.ts on side", "The working copy"],
+  );
+});
+
+test("the working copy side is the editor's text when it has unsaved changes", { timeout: 20000 }, async (t) => {
+  const { app, view, text } = await setup(t);
+  const ref = app.fileRef({ path: "a.ts", checkout: "" });
+  await app.buffers.open(ref);
+  await settled(() => app.buffers.replace(fileKey(ref), "typed\n"));
+  await settled(() => app.open({ kind: "compareRef", checkout: "", path: "a.ts", ref: "side" }));
+  await until(() => !!view.root.querySelector(".cm-mergeView"));
+  assert.match(text(), /Right: the working copy, with unsaved changes\./);
+  assert.equal(view.root.querySelectorAll(".cm-content")[1]?.textContent, "typed");
+});
+
+test("a file the branch lacks, a binary file and an unknown ref are said", { timeout: 20000 }, async (t) => {
+  const { host, app, view, text } = await setup(t, { "a.ts": "now\n", "new.ts": "fresh\n", "pic.png": "\u0000png" });
+  await settled(() => app.open({ kind: "compareRef", checkout: "", path: "new.ts", ref: "side" }));
+  await until(() => text().includes("side has no new.ts."));
+  assert.ok(view.root.querySelector(".cm-mergeView"), "what the working copy has is still shown");
+  host.atRef.get("side")!.set("pic.png", { text: "\u0000old" });
+  await settled(() => app.open({ kind: "compareRef", checkout: "", path: "pic.png", ref: "side" }));
+  await until(() => text().includes("pic.png is binary on both sides"));
+  await settled(() => app.open({ kind: "compareRef", checkout: "", path: "a.ts", ref: "gone" }));
+  await until(() => text().includes("Cannot compare a.ts"));
+  assert.match(text(), /no commit called gone/);
+});
+
+test("a commit's file opens at the commit beside the working copy", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup(t);
+  const id = "1".repeat(40);
+  host.commits = [{ id, parents: [], author: "Ada", email: "a@x", date: "2026-03-01T10:00:00Z", subject: "One" }];
+  host.commitFiles.set(id, [{ path: "a.ts", status: "M" }]);
+  const view = await mount(h(App.Provider, { value: app }, h(CommitTab, { tab: { kind: "commit", checkout: "", commit: id } })));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent?.includes("Compare with working copy") ?? false);
+  const compareButton = button(view.root, "Compare with working copy");
+  assert.equal(compareButton.getAttribute("aria-label"), "Compare a.ts at 11111111 with the working copy");
+  await settled(() => compareButton.click());
+  assert.deepEqual(app.activeTab(), { kind: "compareRef", path: "a.ts", checkout: "", ref: id });
+});

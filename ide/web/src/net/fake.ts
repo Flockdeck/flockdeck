@@ -78,6 +78,12 @@ export class FakeHost {
   blames = new Map<string, BlameResult>();
   /** Run configurations, by project. */
   runs = new Map<string, RunConfig[]>();
+  /**
+   * Files as a branch or commit has them, by ref and then by their name now.
+   * from is their name at the ref after a rename. A ref not here names no
+   * commit; a path not under it is missing there.
+   */
+  atRef = new Map<string, Map<string, { text: string; from?: string }>>();
   /** Draft review comments, with the checkout as the client named it. */
   comments: (ReviewComment & { checkout: string })[] = [];
   branches = ["main"];
@@ -801,6 +807,14 @@ export class FakeHost {
         return {};
       case "vcs.blame":
         return this.blames.get(p.path) ?? { commits: [], ranges: [] };
+      case "vcs.fileAt": {
+        const files = this.atRef.get(p.ref);
+        if (!files) throw new HostError("not_found", `no commit called ${p.ref}`);
+        const commit = /^[0-9a-f]{40}$/.test(p.ref) ? p.ref : "c".repeat(40);
+        const f = files.get(p.path);
+        if (!f) return { commit, path: p.path, missing: true, size: 0 };
+        return { commit, path: f.from ?? p.path, stream: this.#download(link, f.text, after), size: utf8(f.text).length };
+      }
       case "vcs.stage":
         return {};
       case "vcs.unstage":

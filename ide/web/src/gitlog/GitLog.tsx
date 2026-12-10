@@ -1,7 +1,7 @@
 // The git log of a checkout, a branch or a file, and one commit's changed files.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
-import { Announce, Banner, Button, Placeholder, Select } from "../controls/index.ts";
+import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
@@ -9,7 +9,8 @@ import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
 import { plural } from "../app/text.ts";
-import { branchOptions, byline, logHeading, shortId } from "./model.ts";
+import { BranchPick } from "./BranchPick.tsx";
+import { byline, logHeading, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -52,7 +53,12 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const show = (c: CommitInfo) => open({ kind: "commit", checkout: tab.checkout, commit: c.id });
   const items = (c: CommitInfo): MenuItem[] => [
     { label: "Show commit", run: () => show(c) },
-    ...(tab.path ? [{ label: "Show diff of this file", run: () => open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) }] : []),
+    ...(tab.path
+      ? [
+          { label: "Show diff of this file", run: () => open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) },
+          { label: "Compare with the working copy", run: () => open({ kind: "compareRef", path: tab.path!, checkout: tab.checkout, ref: c.id }) },
+        ]
+      : []),
     copyItem("Copy commit id", c.id, (t) => app.say(t), () => setSaid("Copied the commit id.")),
   ];
   return (
@@ -60,7 +66,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       {menu.node}
       <Announce text={said} />
       <div class="crumbs">{logHeading(tab)}</div>
-      <BranchPick tab={tab} />
+      <LogBranchPick tab={tab} />
       {page.commits.length === 0 && <Placeholder>No commits yet.</Placeholder>}
       <div class="diff-rows" role="list" ref={rows}>
         {page.commits.map((c) => (
@@ -90,19 +96,10 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
 const statusWord: Record<string, string> = { A: "added", M: "changed", D: "deleted", R: "renamed", C: "copied", T: "type changed" };
 
 /** Picks whose log to read: this checkout's, or a branch's, which opens as its own log. */
-function BranchPick({ tab }: { tab: TabOf<"gitLog"> }) {
-  const app = useApp();
+function LogBranchPick({ tab }: { tab: TabOf<"gitLog"> }) {
   const open = useOpen();
-  const { projectId } = useAppState();
-  const branches = useLoad(() => app.transport.call("vcs.branches", { projectId: projectId! }), [projectId]);
-  // Without the names, the log of this checkout is still there to read.
-  if (!branches.value) return null;
   const pick = (ref: string) => open({ kind: "gitLog", checkout: tab.checkout, ...(tab.path ? { path: tab.path } : {}), ...(ref ? { ref } : {}) });
-  return (
-    <div class="gitlog-branch">
-      <Select label="Branch" value={tab.ref ?? ""} options={branchOptions(branches.value)} onInput={pick} />
-    </div>
-  );
+  return <BranchPick label="Branch" value={tab.ref ?? ""} first="This checkout" onPick={pick} />;
 }
 
 export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
@@ -146,6 +143,9 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
               </button>
               <span class="list-line">{f.from ? `${statusWord[f.status]} from ${f.from}` : (statusWord[f.status] ?? f.status)}</span>
             </div>
+            <Button small variant="link" label={`Compare ${f.path} at ${shortId(detail.id)} with the working copy`} onClick={() => open({ kind: "compareRef", path: f.path, checkout: tab.checkout, ref: detail.id })}>
+              Compare with working copy
+            </Button>
           </div>
         ))}
         {detail.truncated && <Placeholder>More files changed than are listed.</Placeholder>}

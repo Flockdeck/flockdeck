@@ -286,6 +286,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
 | `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
+| `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |

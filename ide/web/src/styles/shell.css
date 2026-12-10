@@ -280,6 +280,14 @@ p {
   max-width: 320px;
   padding: 0 var(--s-12) var(--s-8);
 }
+.compare-ref .gitlog-branch {
+  padding-top: var(--s-8);
+}
+.compare-notes {
+  flex: none;
+  margin: 0;
+  padding: 0 var(--s-12) var(--s-8);
+}
 .editor {
   flex: 1;
   min-height: 0;

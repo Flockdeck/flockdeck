@@ -333,6 +333,18 @@ export interface Error {
   detail?: string;
 }
 
+export interface FileAtParams extends PathParams {
+  ref: string;
+}
+
+export interface FileAtResult {
+  commit: string;
+  path: string;
+  missing?: boolean;
+  stream?: number;
+  size: number;
+}
+
 export interface FilesChanged extends CheckoutParams {
   paths: string[];
 }
@@ -1311,6 +1323,7 @@ export interface Methods {
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
   "vcs.blame": { params: PathParams; result: BlameResult };
+  "vcs.fileAt": { params: FileAtParams; result: FileAtResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
@@ -1473,6 +1486,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.log": "watch",
   "vcs.show": "watch",
   "vcs.blame": "watch",
+  "vcs.fileAt": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
   "vcs.unstage": "owner",

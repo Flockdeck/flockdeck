@@ -54,20 +54,11 @@ func handle[P, R any](srv *api.Server, resolve resolver, h GitRuns, method strin
 		if err != nil {
 			return none, err
 		}
-		// A Watch device reads nothing inside .git.
-		if c.Role() != proto.RoleOwner {
-			path, read := readOf(p)
-			if read > 0 {
-				release, err := c.Reserve(int64(read))
-				if err != nil {
-					return none, err
-				}
-				defer release()
-			}
-			if files.InGit(dir, path) {
-				return none, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
-			}
+		release, err := watchRead(c, dir, p)
+		if err != nil {
+			return none, err
 		}
+		defer release()
 		if changes {
 			ctx = context.WithoutCancel(ctx)
 			defer srv.Broadcast("vcs.changed", checkout(p))
@@ -75,6 +66,26 @@ func handle[P, R any](srv *api.Server, resolve resolver, h GitRuns, method strin
 		}
 		return run(ctx, dir, p)
 	}))
+}
+
+// watchRead holds room for what a Watch device's read keeps in memory, and
+// refuses one inside .git. An Owner's read is not limited here.
+func watchRead(c *api.Conn, dir string, p any) (release func(), err error) {
+	release = func() {}
+	if c.Role() == proto.RoleOwner {
+		return release, nil
+	}
+	path, read := readOf(p)
+	if read > 0 {
+		if release, err = c.Reserve(int64(read)); err != nil {
+			return nil, err
+		}
+	}
+	if files.InGit(dir, path) {
+		release()
+		return nil, api.Errorf(proto.CodeForbidden, "this device can only watch, and cannot read inside .git")
+	}
+	return release, nil
 }
 
 // readOf is the path a read names, and the most it holds in memory, which a
@@ -89,6 +100,8 @@ func readOf(p any) (path string, read int) {
 		return "", maxLogRead
 	case proto.PathParams:
 		return p.Path, maxBlameRead
+	case proto.FileAtParams:
+		return p.Path, proto.MaxFileSize
 	}
 	return "", 0
 }
@@ -144,6 +157,23 @@ func Register(srv *api.Server, resolve resolver, h History) {
 			res.Session = h.CommitSession(res.ID)
 			return res, err
 		})
+	// The file comes on a stream, so this one is not registered by handle.
+	srv.Handle("vcs.fileAt", api.Func(func(ctx context.Context, c *api.Conn, p proto.FileAtParams) (proto.FileAtResult, error) {
+		dir, err := resolve(p.CheckoutParams)
+		if err != nil {
+			return proto.FileAtResult{}, err
+		}
+		release, err := watchRead(c, dir, p)
+		if err != nil {
+			return proto.FileAtResult{}, err
+		}
+		res, data, err := FileAt(ctx, dir, p.Path, p.Ref)
+		release()
+		if err != nil || res.Missing {
+			return res, err
+		}
+		return res, sendFile(ctx, c, data, &res)
+	}))
 	paths := func(p proto.PathsParams) proto.CheckoutParams { return p.CheckoutParams }
 	handle(srv, resolve, h, "vcs.stage", true, paths,
 		func(ctx context.Context, dir string, p proto.PathsParams) (proto.Empty, error) {
@@ -188,4 +218,21 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
 			return Branches(ctx, dir)
 		})
+}
+
+// sendFile puts data on a stream for res, holding room for it until it is sent.
+func sendFile(ctx context.Context, c *api.Conn, data []byte, res *proto.FileAtResult) error {
+	hold, err := c.Reserve(int64(len(data)))
+	if err != nil {
+		return err
+	}
+	res.Size = int64(len(data))
+	res.Stream, err = c.Stream(ctx, func(s *api.Stream) error {
+		_, _ = s.Write(data)
+		return nil
+	}, hold)
+	if err != nil {
+		hold()
+	}
+	return err
 }

@@ -48,6 +48,11 @@ Flockdeck/flockdeck.
   arrow keys, filters by name, and Enter or a click goes to the symbol.
 - Go to symbol (Alt+Shift+N) opens the search on the checkout's symbols.
   Both keys can be changed in Settings.
+- "Compare with branch..." in every file menu, and in the search box for the
+  open file, shows the file as a branch has it beside the working copy, with
+  any unsaved text. A commit's files, and a file's git log, have "Compare with
+  the working copy" to do the same at that commit. A file the branch lacks, a
+  file renamed since, and binary files are each said.
 
 An idle host does less:
 
