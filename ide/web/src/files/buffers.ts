@@ -39,6 +39,12 @@ export interface Buffer {
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
 export const isDirty = (b: Buffer) => b.status === "ready" && b.text !== b.saved;
 
+/** The suffix of the id of a conflict tab's editor, which holds the same buffer. */
+export const conflictEditor = "\nconflict";
+
+/** The buffer an editor id shows: its file's key, without the conflict suffix. */
+export const editorBuffer = (id: string) => (id.endsWith(conflictEditor) ? id.slice(0, -conflictEditor.length) : id);
+
 const params = (r: FileRef) => ({ projectId: r.projectId, checkout: r.checkout, path: r.path });
 
 type Read = { kind: "text"; text: string; version: string } | { kind: "binary"; version: string } | { kind: "gone" };
@@ -113,7 +119,7 @@ export class Buffers {
 
   forget(key: string): void {
     this.editors.delete(key);
-    this.editors.delete(key + "\nconflict");
+    this.editors.delete(key + conflictEditor);
     this.store.set((s) => {
       const all = { ...s.all };
       delete all[key];
