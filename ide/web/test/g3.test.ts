@@ -37,5 +37,5 @@ test("the answer buttons are held when a card changes height", () => {
 test("an outcome nobody knows is not called confirmed", () => {
   const s = settled(request({ outcome: "unknown" }), "Bash", { decision: "allow", at: "11:00:00" }, undefined)!;
   assert.equal(s.tone, "closed");
-  assert.match(s.lines.join(" "), /did not say/);
+  assert.match(s.lines.join(" "), /see what happened/);
 });

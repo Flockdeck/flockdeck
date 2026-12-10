@@ -126,8 +126,8 @@ function tidy(l: Layout): Layout {
 }
 
 /**
- * A file tab without the place it was opened at, once the cursor is there. Kept,
- * the place would take the cursor back to it whenever the tab is shown again,
+ * A file tab without the place it was opened at, once the cursor is there.
+ * Otherwise showing the tab again would take the cursor back to that place,
  * and opening the same place again would not move it.
  */
 export function landTab(l: Layout, id: string): Layout {

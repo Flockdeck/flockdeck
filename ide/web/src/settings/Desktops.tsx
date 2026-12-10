@@ -44,7 +44,7 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
   );
 }
 
-/** The desktops on the account, each with its Remove button. loads counts the reads of the remote state, so that each read the list too. */
+/** The desktops on the account, each with its Remove button. loads counts the reads of the remote state, and each one reads the list again. */
 export function Desktops({ state, loads, onChanged }: { state: RemoteState; loads: number; onChanged: () => void }) {
   const app = useApp();
   const [list, setList] = useState<Desktop[]>();

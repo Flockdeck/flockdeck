@@ -114,7 +114,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
           </>
         }
       >
-        <div>It is disconnected now.{also.length > 0 && " These devices it added are revoked too:"}</div>
+        <div>It disconnects at once.{also.length > 0 && " These devices it added are revoked too:"}</div>
         {also.map((x) => (
           <b key={x.id}>{deviceName(x)}</b>
         ))}

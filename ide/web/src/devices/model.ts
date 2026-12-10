@@ -29,10 +29,6 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
 }
 
 /**
- * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
- * set when this window quit the host, which stopped every session with it.
- */
-/**
  * Whether this page is in the desktop window, which marks the address it
  * opens (desk.AppURL in the host).
  */
@@ -40,6 +36,10 @@ export function inDesktopWindow(search = globalThis.location?.search ?? ""): boo
   return new URLSearchParams(search).get("window") === "app";
 }
 
+/**
+ * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
+ * set when this window quit the host, which stopped every session with it.
+ */
 export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false, inWindow = false): string {
   const why = quit
     ? inWindow

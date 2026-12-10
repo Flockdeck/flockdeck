@@ -65,7 +65,6 @@ export interface State {
   command: { chip: string; find?: boolean } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
-  /** The notice about the previous version of the app is due. */
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
@@ -378,10 +377,9 @@ export class Controller {
     void this.#watchProject();
   }
 
-  // A host that restarted has no sign-in terminal. Kept, the sign-in tab
-  // showed one that could not attach, and Start sign-in was never offered.
-  // Terminals that could not be listed leave the tab as it is, and the
-  // reload goes on.
+  // A host that restarted has no sign-in terminal, so the tab drops its old
+  // one and offers Start sign-in again. If the terminals cannot be listed, the
+  // tab stays as it is and the reload goes on.
   async #checkSignIn(): Promise<void> {
     const id = this.state.signinTerm;
     if (!id) return;
@@ -417,7 +415,7 @@ export class Controller {
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {
-      await this.transport.call("files.watch", { projectId, checkout }).catch((e) => this.#failed("Changes on disk will not show until the page is reloaded", e));
+      await this.transport.call("files.watch", { projectId, checkout }).catch((e) => this.#failed("Reload the page to see changes on disk", e));
     }
     await this.refreshStatus();
   }
@@ -498,7 +496,7 @@ export class Controller {
     // The change was made over the defaults on screen, not over the host's.
     if (!this.#settingsRead) {
       await this.#readSettings();
-      if (this.#settingsRead) this.say("The settings have been read now. Make the change again.");
+      if (this.#settingsRead) this.say("The settings have loaded. Make the change again.");
       return false;
     }
     const before = this.state.settings;
@@ -853,8 +851,8 @@ export class Controller {
         }
       };
       const end = async () => {
-        // Those that have stopped are ended too: kept, they stayed listed
-        // under Other folders as if still running.
+        // Stopped sessions are ended too, or they stay listed under Other
+        // folders as if running.
         for (const s of listed) await this.transport.call("sessions.end", { id: s.id });
         for (const t of terminals) {
           await this.transport.call("term.close", { id: t.id });
@@ -973,8 +971,8 @@ export class Controller {
   nextWaiting(step: 1 | -1): void {
     const tab = this.activeTab();
     // A session of a closed project cannot be opened here, and openSession
-    // only says so: counted, it was the next one every time, and the others
-    // were never reached.
+    // only says so. Counted, it would be the next one every time and the
+    // others would never be reached.
     const { projects } = this.state;
     const reachable = (this.state.sessions ?? []).filter((s) => !projects || projects.some((p) => p.id === s.projectId));
     const next = nextWaiting(reachable, tab?.kind === "session" ? tab.sessionId : undefined, step);

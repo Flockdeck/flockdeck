@@ -1,4 +1,4 @@
-// Pairing, from the link to the stored pin (sections 5.2 and 5.5).
+// Pairing, from the link to the stored pin (ide/docs/channel.md sections 5.2 and 5.5).
 import { carry, dialMachine, troubleOf, type Remote } from "../net/remote/connect.ts";
 import { cleanName, fromBase64url } from "../net/remote/text.ts";
 import { codeOf, type Channel, type Dialing, type Keys } from "../net/remote/secure.ts";

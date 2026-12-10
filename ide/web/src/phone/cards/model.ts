@@ -211,7 +211,7 @@ export function settled(r: PendingRequest, title: string, mine: Answered | undef
     case "expired":
       return { heading: "Closed", lines: [`The session ended or restarted before an answer: ${what}.`], tone: "closed" };
     case "unknown":
-      return { heading: "Unknown", lines: [`Claude did not say what happened: ${what}.`, "Look in the terminal."], tone: "closed" };
+      return { heading: "Unknown", lines: [what, "Look in the terminal to see what happened."], tone: "closed" };
     case "unused":
       return { heading: "Closed", lines: [`Your answer was not used: ${what}.`], tone: "closed" };
   }

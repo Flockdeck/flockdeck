@@ -171,7 +171,7 @@ export function SessionsTool() {
                         <Button
                           small
                           variant="link"
-                          disabledReason={app.whyReadOnly ?? (closed && !known ? "The host no longer has this project's folder" : undefined)}
+                          disabledReason={app.whyReadOnly ?? (closed && !known ? "Open its folder with Open folder..." : undefined)}
                           busyLabel={!app.readOnly && !closed ? "Reading..." : undefined}
                           onClick={() => known && void app.reopenProject(known)}
                         >

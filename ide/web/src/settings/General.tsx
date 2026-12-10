@@ -67,7 +67,7 @@ const cursors = ["block", "bar", "underline"].flatMap((c) => {
   ];
 });
 
-/** A setting with one value for now. */
+/** A setting that has only one value. */
 function Fixed(p: { label: string; value: string }) {
   return (
     <div class="field">

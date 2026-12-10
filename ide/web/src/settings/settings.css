@@ -52,7 +52,7 @@
 .audit-bar { display: flex; gap: var(--s-8); margin-bottom: var(--s-8); }
 .audit-bar input { width: 180px; }
 
-/* Section 3: under 1100, or in a narrow group, the nav is a select. */
+/* Under 1100 px, or in a narrow group, the nav is a select. */
 .settings-wrap { display: flex; flex: 1; min-height: 0; container-type: inline-size; }
 .settings { flex: 1; min-width: 0; }
 .settings-pick { display: none; margin: var(--s-8) var(--s-12) 0; }

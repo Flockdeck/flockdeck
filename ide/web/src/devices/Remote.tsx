@@ -35,7 +35,7 @@ export function RemoteChip() {
   );
 }
 
-/** The two sentences, as text: a tooltip is not seen on a touch screen. */
+/** The sealed line as text, because a tooltip is not seen on a touch screen. */
 export function Sealed() {
   const remote = useContext(RemoteContext);
   if (!remote) return null;

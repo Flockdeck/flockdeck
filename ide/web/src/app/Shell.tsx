@@ -544,7 +544,7 @@ function Offline() {
   };
   return (
     <Banner tone="warning" title={`${app.machine} cannot reach the relay`}>
-      <span class="grow">Other devices cannot connect. Work on this machine is not affected. Retrying.</span>
+      <span class="grow">Other devices cannot connect. Retrying.</span>
       {!app.watchOnly && (
         <Button small busyLabel={busy ? "Retrying..." : undefined} onClick={() => void retry()}>
           Retry
