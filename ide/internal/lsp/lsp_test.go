@@ -678,3 +678,119 @@ func TestRealBasedpyrightRunsNoPythonFromTheCheckout(t *testing.T) {
 		}
 	}
 }
+
+// Python is formatted by ruff, from the text the client has, and a problem
+// ruff reports is not shown in place of basedpyright's. Without ruff, Reformat
+// says how to install it.
+func TestRuffFormatsPython(t *testing.T) {
+	fake() // built while go is on PATH
+	t.Setenv("PATH", filepath.Dir(pythonOn(t, t.TempDir())))
+	var asked sync.Map
+	r := newRig(t, Options{Program: func(name, _ string) (string, []string, bool) {
+		asked.Store(name, true)
+		return fake(), nil, true
+	}})
+	r.write("app.py", "on disk\n")
+	r.sync("app.py", "show oops")
+	format := func(r *rig) (proto.LSPEdits, error) {
+		return r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("app.py"), TabSize: 4, InsertSpaces: true})
+	}
+	got, err := format(r)
+	if err != nil || len(got.Edits) != 1 || got.Edits[0].NewText != "text=show oops" {
+		t.Fatalf("edits %+v %v", got, err)
+	}
+	if _, ok := asked.Load("ruff"); !ok {
+		t.Fatal("ruff was not started")
+	}
+	r.write("b.py", "show saved\n")
+	if got, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("b.py"), TabSize: 4}); err != nil || got.Edits[0].NewText != "text=show saved\n" {
+		t.Fatalf("a file not open: %+v %v", got, err)
+	}
+	until(t, "basedpyright's problem", func() bool {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		return len(s.Files) == 1
+	})
+	s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+	if s.Files[0].Language != "python" {
+		t.Errorf("problems %+v", s.Files)
+	}
+
+	missing := newRig(t, Options{Program: func(name, _ string) (string, []string, bool) { return fake(), nil, name != "ruff" }})
+	missing.write("app.py", "x\n")
+	_, err = format(missing)
+	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "ruff is not installed. Install it with: pip install ruff") {
+		t.Fatalf("without ruff: %v", err)
+	}
+}
+
+// ruff is started to format only, by itself, and from PATH outside the
+// checkout.
+func TestRuffIsToldToFormatOnlyAndFoundOutsideTheCheckout(t *testing.T) {
+	s := &server{lang: ruff, dir: t.TempDir()}
+	b, _ := json.Marshal(initParams(s, "ruff"))
+	if want := `"initializationOptions":{"settings":{"format":{"backend":"internal"},"lint":{"enable":false}}}`; !strings.Contains(string(b), want) {
+		t.Errorf("init %s, want %s", b, want)
+	}
+	if languageNamed("ruff") != ruff || languageOf("a.py") == ruff {
+		t.Error("ruff is not named, or reads Python files of its own")
+	}
+
+	checkout, elsewhere := t.TempDir(), t.TempDir()
+	name := "ruff"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	for _, dir := range []string{filepath.Join(checkout, "bin"), elsewhere} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", filepath.Join(checkout, "bin")+string(os.PathListSeparator)+elsewhere)
+	if p, ok := find(ruff, checkout); !ok || p != filepath.Join(elsewhere, name) {
+		t.Errorf("found %q %v", p, ok)
+	}
+}
+
+// The real ruff formats a Python file.
+func TestRealRuffFormats(t *testing.T) {
+	checkout := t.TempDir()
+	if _, ok := find(ruff, checkout); !ok {
+		t.Skip("ruff is not installed")
+	}
+	r := newRig(t, Options{Program: func(name, dir string) (string, []string, bool) {
+		p, ok := find(languageNamed(name), dir)
+		return p, languageNamed(name).args, ok
+	}})
+	r.dir = checkout
+	r.write("app.py", "x=[1,2]\n")
+	got, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("app.py"), TabSize: 4, InsertSpaces: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := applied("x=[1,2]\n", got.Edits); text != "x = [1, 2]\n" {
+		t.Errorf("formatted to %q from %+v", text, got.Edits)
+	}
+}
+
+// applied is ASCII text with edits made, last first.
+func applied(text string, edits []proto.LSPTextEdit) string {
+	offset := func(p proto.LSPPosition) int {
+		at := 0
+		for range p.Line {
+			i := strings.IndexByte(text[at:], '\n')
+			if i < 0 {
+				return len(text)
+			}
+			at += i + 1
+		}
+		return min(at+p.Character, len(text))
+	}
+	for i := len(edits) - 1; i >= 0; i-- {
+		e := edits[i]
+		text = text[:offset(e.Range.Start)] + e.NewText + text[offset(e.Range.End):]
+	}
+	return text
+}

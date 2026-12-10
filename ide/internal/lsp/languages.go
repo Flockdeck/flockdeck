@@ -19,6 +19,23 @@ type language struct {
 	// configure gives the answers to the server's workspace/configuration
 	// for a checkout, by section, or why the server cannot run there.
 	configure func(checkout string) (map[string]any, string)
+	// formatter formats the language's files in place of its server.
+	formatter *language
+	// formatOnly is a server only asked to format, whose problems are not
+	// shown: they would take the place of the language server's.
+	formatOnly bool
+}
+
+// ruff formats Python, which basedpyright does not. It reads only its config
+// (pyproject.toml, ruff.toml or .ruff.toml) and the files it formats. It is
+// told to leave problems to basedpyright, and to format by itself rather than
+// through uv, the one program it can be set to run.
+var ruff = &language{
+	name: "ruff", command: "ruff", args: []string{"server"},
+	install:    "pip install ruff",
+	ids:        map[string]string{".py": "python", ".pyi": "python"},
+	markers:    []string{"pyproject.toml", "ruff.toml", ".ruff.toml"},
+	formatOnly: true,
 }
 
 var languages = []*language{
@@ -43,6 +60,7 @@ var languages = []*language{
 		ids:       map[string]string{".py": "python", ".pyi": "python"},
 		markers:   []string{"pyproject.toml", "pyrightconfig.json", "setup.py", "setup.cfg", "requirements.txt"},
 		configure: pythonSettings,
+		formatter: ruff,
 	},
 }
 
@@ -66,14 +84,19 @@ func pythonSettings(checkout string) (map[string]any, string) {
 	}, ""
 }
 
-// interpreter is the first Python on PATH that is not inside the checkout,
-// through any link. basedpyright tries python3 first except on Windows, where
-// python3 may be the store's installer.
+// interpreter is the first Python on PATH outside the checkout.
+// basedpyright tries python3 first except on Windows, where python3 may be
+// the store's installer.
 func interpreter(checkout string) (string, bool) {
-	names := []string{"python3", "python"}
 	if runtime.GOOS == "windows" {
-		names = []string{"python"}
+		return outsideOnPath(checkout, "python")
 	}
+	return outsideOnPath(checkout, "python3", "python")
+}
+
+// outsideOnPath is the first program of names on PATH that is not inside the
+// checkout, through any link.
+func outsideOnPath(checkout string, names ...string) (string, bool) {
 	for _, name := range names {
 		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
 			if !filepath.IsAbs(dir) || inside(checkout, dir) {
@@ -107,6 +130,9 @@ func languageNamed(name string) *language {
 		if l.name == name {
 			return l
 		}
+		if f := l.formatter; f != nil && f.name == name {
+			return f
+		}
 	}
 	return nil
 }
@@ -119,6 +145,9 @@ func (l *language) id(path string) string { return l.ids[strings.ToLower(filepat
 // the same reason a TypeScript server with no TypeScript of its own is not
 // used.
 func find(l *language, checkout string) (string, bool) {
+	if l == ruff {
+		return outsideOnPath(checkout, l.command)
+	}
 	candidates := []string{}
 	if p, err := exec.LookPath(l.command); err == nil {
 		candidates = append(candidates, p)

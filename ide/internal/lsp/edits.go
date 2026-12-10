@@ -247,8 +247,34 @@ func (m *Manager) Rename(ctx context.Context, q proto.LSPRenameParams) (proto.LS
 	return res, err
 }
 
+// lend is how the text of a file of s, as the client has it or else as it is
+// on disk, is opened in a formatter's server and closed again.
+func (m *Manager) lend(s *server, p string) (func(*rpc) func(), error) {
+	m.mu.Lock()
+	d := s.docs[p]
+	text := ""
+	if d != nil {
+		text = d.text
+	}
+	m.mu.Unlock()
+	if d == nil {
+		data, _, err := files.Read(s.dir, p)
+		if err != nil {
+			return nil, err
+		}
+		text = string(data)
+	}
+	return func(c *rpc) func() {
+		uri := s.uri(p)
+		c.notify("textDocument/didOpen", map[string]any{"textDocument": map[string]any{
+			"uri": uri, "languageId": s.lang.id(p), "version": 1, "text": text,
+		}})
+		return func() { c.notify("textDocument/didClose", map[string]any{"textDocument": map[string]any{"uri": uri}}) }
+	}, nil
+}
+
 // Format is the edits that format a file, or a range of it, for the client to
-// make in its buffer like a rename.
+// make in its buffer like a rename. Python is formatted by ruff.
 func (m *Manager) Format(ctx context.Context, q proto.LSPFormatParams) (proto.LSPEdits, error) {
 	res := proto.LSPEdits{Edits: []proto.LSPTextEdit{}}
 	if q.TabSize < 1 || q.TabSize > 16 {
@@ -264,7 +290,21 @@ func (m *Manager) Format(ctx context.Context, q proto.LSPFormatParams) (proto.LS
 	if s == nil {
 		return res, api.Errorf(proto.CodeInvalid, "no language server reads this file")
 	}
+	var lend func(*rpc) (done func())
+	if f := s.lang.formatter; f != nil {
+		if lend, err = m.lend(s, p); err != nil {
+			return res, err
+		}
+		if s, err = m.server(q.CheckoutParams, f); err != nil {
+			return res, err
+		}
+		m.formatting.Lock()
+		defer m.formatting.Unlock()
+	}
 	err = m.ask(ctx, s, func(ctx context.Context, c *rpc) error {
+		if lend != nil {
+			defer lend(c)()
+		}
 		offers := m.offered(s)
 		args := s.at(p, "options", map[string]any{"tabSize": q.TabSize, "insertSpaces": q.InsertSpaces})
 		method := "textDocument/formatting"

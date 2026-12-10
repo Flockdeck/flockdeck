@@ -288,6 +288,10 @@ Files and editor:
   sets another. It uses the Python on your PATH, never one inside the project.
   To use the packages of a project's virtual environment, name it with
   `venvPath` and `venv` in `pyrightconfig.json` or `[tool.basedpyright]`.
+- Reformat code formats Python with ruff, which basedpyright cannot do.
+  Install it with `pip install ruff`. It follows the project's
+  `pyproject.toml`, `ruff.toml` or `.ruff.toml`, and is taken from your PATH,
+  never from inside the project. Its lint problems are not shown.
 
 Git, worktrees and checks:
 

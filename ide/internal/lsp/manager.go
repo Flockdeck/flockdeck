@@ -1,5 +1,6 @@
-// Package lsp runs the language servers of the open checkouts: gopls and
-// typescript-language-server. It starts one when a file of its language is
+// Package lsp runs the language servers of the open checkouts: gopls,
+// typescript-language-server, basedpyright and, to format Python, ruff. It
+// starts one when a file of its language is
 // first needed, restarts it twice if it crashes, stops it when it has been
 // idle or holds too much memory, and answers the lsp.* methods from it.
 package lsp
@@ -105,10 +106,12 @@ type Manager struct {
 
 	mu      sync.Mutex
 	servers map[key]*server
-	conns   map[*api.Conn]bool
-	closed  bool
-	stop    chan struct{}
-	ending  sync.WaitGroup
+	// formatting lets one file at a time be opened in a formatter's server.
+	formatting sync.Mutex
+	conns      map[*api.Conn]bool
+	closed     bool
+	stop       chan struct{}
+	ending     sync.WaitGroup
 }
 
 // New returns a manager. Close it to stop what it started.

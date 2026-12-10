@@ -77,6 +77,12 @@ func (s *server) folders() []any {
 
 func initParams(s *server, program string) any {
 	options := map[string]any{}
+	if s.lang == ruff {
+		options["settings"] = map[string]any{
+			"lint":   map[string]any{"enable": false},
+			"format": map[string]any{"backend": "internal"},
+		}
+	}
 	if s.lang.name == "typescript" {
 		options["disableAutomaticTypingAcquisition"] = true
 		if lib := tsserver(program); lib != "" {
@@ -148,7 +154,7 @@ func (s *server) onCall(settings map[string]any, method string, params json.RawM
 }
 
 func (m *Manager) onNotify(s *server, gen int, method string, params json.RawMessage) {
-	if method != "textDocument/publishDiagnostics" {
+	if method != "textDocument/publishDiagnostics" || s.lang.formatOnly {
 		return
 	}
 	var p struct {
