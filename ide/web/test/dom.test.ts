@@ -255,17 +255,17 @@ function fakeServiceWorker(): EventTarget {
 
 test("a push tap opens the one waiting session once the sessions load, and only once", { timeout: 20000 }, async (t) => {
   fakeServiceWorker();
-  window.happyDOM.setURL("http://localhost/phone?from=push");
+  window.happyDOM.setURL("http://localhost/phone");
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.addSession(p.id, "Moves", { state: "working" });
   const s = host.addSession(p.id, "Prunes", { state: "waiting", waitingFor: "permission", tool: "Bash" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   t.after(() => app.dispose());
-  // Drawn before the sessions are known.
-  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {} })));
+  // Drawn before the sessions are known. Adaptive takes ?from=push out of the
+  // address and passes it on (tested with the desk below).
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneShell, { onFullIde: () => {}, fromPush: true })));
   t.after(() => view.unmount());
-  assert.equal(location.search, "", "the mark is taken out of the address");
   const title = () => view.root.querySelector("h1")?.textContent;
   await until(() => title() === "Prunes");
   // Back on the list, a later change to the sessions does not open it again.
