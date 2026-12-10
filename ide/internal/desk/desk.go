@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/state"
@@ -85,6 +86,17 @@ func Probe(dir string) (string, Found) {
 // browser never sends in a request.
 func PageURL(addr, token string) string {
 	return fmt.Sprintf("http://%s/#%s=%s", addr, proto.TokenFragment, token)
+}
+
+// AppURL is a page URL as the desktop window opens it: marked, so that the
+// page can say what to do in a window rather than in a browser. The mark is
+// a query, before the fragment that holds the token.
+func AppURL(page string) string {
+	before, frag, hasFrag := strings.Cut(page, "#")
+	if hasFrag {
+		frag = "#" + frag
+	}
+	return before + "?window=app" + frag
 }
 
 // HostProgram is the host beside this program.

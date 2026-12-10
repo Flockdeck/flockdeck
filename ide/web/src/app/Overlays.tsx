@@ -10,7 +10,7 @@ import type { DialogSpec } from "./controller.ts";
 import { useStore } from "./store.ts";
 import { baseOf } from "../files/ops.ts";
 import { isDirty } from "../files/buffers.ts";
-import { lostText } from "../devices/model.ts";
+import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural } from "./text.ts";
@@ -246,7 +246,7 @@ export function Disconnected() {
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
-        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined, quit)}</div>
+        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
       )}
       {dirty > 0 && (
         <div>

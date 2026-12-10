@@ -101,3 +101,10 @@ func TestAnotherProgramOnTheHostsPortIsNotOpened(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// The desktop window marks the page it opens, before the token's fragment.
+func TestAppURLMarksThePageForTheWindow(t *testing.T) {
+	if got := AppURL("http://127.0.0.1:5/#token=t"); got != "http://127.0.0.1:5/?window=app#token=t" {
+		t.Error(got)
+	}
+}
