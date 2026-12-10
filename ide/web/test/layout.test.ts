@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeTab, emptyLayout, fitGroups, groupsAllowed, landTab, oneGroup, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
+import { closeTab, emptyLayout, fitGroups, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
 import { actionFor, doubleShift, type Key } from "../src/app/shortcuts.ts";
 
 const file = (path: string): Tab => ({ kind: "file", path, checkout: "" });
@@ -52,7 +52,7 @@ test("split right makes at most three groups, and a narrow window draws one", ()
   l = splitRight(l, "file::c");
   assert.equal(l.groups.length, 3);
   assert.equal(splitRight(l, "file::a").groups.length, 3);
-  assert.equal(oneGroup(l).groups[0]!.tabs.length, 4);
+  assert.equal(fitGroups(l, 1).layout.groups[0]!.tabs.length, 4);
 });
 
 test("a stored layout that is not usable is dropped", () => {

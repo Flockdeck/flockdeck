@@ -6,14 +6,14 @@ import { copyOrSay, menuPlace, pasteOrSay, useMenu, type MenuItem } from "./bits
 import { fieldOf, insertText, isField, type Field } from "./fields.ts";
 
 /** Whether a key opens the menu for the focused item. */
-export const opensMenu = (e: KeyboardEvent) =>
+const opensMenu = (e: KeyboardEvent) =>
   (e.key === "ContextMenu" && !e.ctrlKey && !e.altKey && !e.metaKey) || (e.key === "F10" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey);
 
 const selected = (el: Field | HTMLElement) =>
   isField(el) ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0) : (getSelection()?.toString() ?? "");
 
 /** Cut, copy, paste and select all for a text field. */
-export function fieldItems(el: Field | HTMLElement, say: (text: string) => void): MenuItem[] {
+function fieldItems(el: Field | HTMLElement, say: (text: string) => void): MenuItem[] {
   const locked = isField(el) ? el.readOnly || el.disabled : !el.isContentEditable;
   const secret = el instanceof HTMLInputElement && el.type === "password";
   const text = selected(el);
@@ -34,7 +34,7 @@ export function fieldItems(el: Field | HTMLElement, say: (text: string) => void)
 }
 
 /** The menu for a place with no menu of its own: a field, a link or selected text. */
-export function fallbackItems(target: EventTarget | null, say: (text: string) => void): MenuItem[] {
+function fallbackItems(target: EventTarget | null, say: (text: string) => void): MenuItem[] {
   const field = fieldOf(target);
   if (field) return fieldItems(field, say);
   const items: MenuItem[] = [];

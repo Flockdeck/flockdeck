@@ -8,7 +8,7 @@ import { askerOf } from "./extension.ts";
 import { asFile, offsetIn, posAt } from "./places.ts";
 
 /** The file's indent, as a server is told it. */
-export function formatOptions(state: EditorState): { tabSize: number; insertSpaces: boolean } {
+function formatOptions(state: EditorState): { tabSize: number; insertSpaces: boolean } {
   const tabs = state.facet(indentUnit).includes("\t");
   return { tabSize: tabs ? state.tabSize : getIndentUnit(state), insertSpaces: !tabs };
 }

@@ -184,14 +184,14 @@ export const quitText = (open: number): string =>
   open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
 /** A new tab, as far as Billing uses one. */
-export interface BillingTab {
+interface BillingTab {
   opener: unknown;
   location: { replace(url: string): void };
   close(): void;
 }
 
 /** What Billing needs of the browser the page is in. */
-export interface BillingBrowser {
+interface BillingBrowser {
   /** A blank tab, or null where none can be opened. */
   tab(): BillingTab | null;
 }

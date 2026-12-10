@@ -10,7 +10,7 @@ class Stretch extends RangeValue {}
 const stretch = new Stretch();
 
 /** The server's folds for the text as it is now. */
-export const setServerFolds = StateEffect.define<LSPFold[]>();
+const setServerFolds = StateEffect.define<LSPFold[]>();
 
 const serverFolds = StateField.define<RangeSet<Stretch>>({
   create: () => RangeSet.empty,

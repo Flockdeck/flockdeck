@@ -47,7 +47,7 @@ interface MenuAt {
 let opened = 0;
 
 /** A popup menu. Arrows move, Enter chooses, Esc and a click outside close. */
-export function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
+function Menu({ at, onClose }: { at: MenuAt; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const back = opener();

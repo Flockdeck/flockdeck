@@ -161,11 +161,6 @@ export function splitRight(l: Layout, id: string): Layout {
   return { groups, focused: at.group + 1, ratios: groups.map(() => 1) };
 }
 
-/** The layout a narrow window draws: every tab in one group. */
-export function oneGroup(l: Layout): Layout {
-  return fitGroups(l, 1).layout;
-}
-
 /**
  * The layout as a window with room for n groups draws it: the groups past
  * the room are drawn as one, the last. Groups before `merged` are the

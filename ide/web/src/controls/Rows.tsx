@@ -51,7 +51,7 @@ export function closesTab(e: { key?: string; button?: number }): boolean {
  * Where an arrow key moves among n tabs from the one at i: Left and Right
  * step and wrap, Home and End go to the ends. Undefined for any other key.
  */
-export function tabStep(key: string, i: number, n: number): number | undefined {
+function tabStep(key: string, i: number, n: number): number | undefined {
   if (n === 0) return undefined;
   if (key === "ArrowRight") return (i + 1) % n;
   if (key === "ArrowLeft") return (i - 1 + n) % n;
