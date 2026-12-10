@@ -1,0 +1,66 @@
+// The dock's TODO view: the TODO items of the checkout, by file. It searches
+// again when files change, while it is shown.
+import { useEffect, useState } from "preact/hooks";
+import type { SearchHit } from "../../../proto/ts/proto.ts";
+import { MaxSearchResults } from "../../../proto/ts/proto.ts";
+import { ErrorText, Placeholder } from "../controls/index.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { plural } from "../app/text.ts";
+import { todoSearch, type SearchState } from "../search/search.ts";
+import { byFile } from "./model.ts";
+
+// Changes on disk come in bursts, as when a branch is checked out.
+const settle = 500;
+
+export function TodoView() {
+  const app = useApp();
+  const { projectId = "", checkout, treeTick } = useAppState();
+  const [found, setFound] = useState<{ hits: SearchHit[]; state: SearchState }>({ hits: [], state: "running" });
+  // The first search runs at once and the ones after a change wait for quiet.
+  const [first, setFirst] = useState(true);
+  useEffect(() => {
+    if (!projectId) return;
+    let search: { cancel(): void } | undefined;
+    const timer = setTimeout(
+      () => {
+        setFirst(false);
+        search = todoSearch(app.transport, { projectId, checkout }, (hits, state) => setFound((f) => (state === "running" && f.state !== "running" ? f : { hits, state })));
+      },
+      first ? 0 : settle,
+    );
+    return () => {
+      clearTimeout(timer);
+      search?.cancel();
+    };
+  }, [projectId, checkout, treeTick]);
+  if (!projectId) return <Placeholder>Open a project to see its TODO items.</Placeholder>;
+  const { hits, state } = found;
+  if (typeof state === "object") return <ErrorText>{state.error}</ErrorText>;
+  if (state === "done" && hits.length === 0) return <Placeholder>No TODO items</Placeholder>;
+  const files = byFile(hits);
+  return (
+    <>
+      <div>
+        {hits.length >= MaxSearchResults ? "First " : ""}
+        {plural(hits.length, "item")} in {plural(files.length, "file")}
+        {state === "running" && <span class="muted"> Searching...</span>}
+      </div>
+      {files.map((f) => (
+        <div key={f.path} role="group" aria-label={f.path}>
+          <b>{f.path}</b>
+          {f.items.map((h) => (
+            <button
+              key={`${h.line}:${h.col}`}
+              type="button"
+              class="lsp-row"
+              onClick={() => app.open({ kind: "file", path: h.path, checkout, line: h.line, col: h.col })}
+            >
+              <span class="muted">{h.line}</span>
+              <span>{h.text.trim()}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}

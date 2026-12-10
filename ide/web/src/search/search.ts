@@ -1,5 +1,5 @@
 // The command box's matching, and the reading of text search results.
-import { MaxSearchResults, type SearchHit, type SearchParams } from "../../../proto/ts/proto.ts";
+import { MaxSearchResults, type CheckoutParams, type SearchHit, type SearchParams, type StreamResult } from "../../../proto/ts/proto.ts";
 import type { HostStream, Transport } from "../net/transport.ts";
 
 export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "Text in files"] as const;
@@ -67,11 +67,16 @@ interface TextSearch {
 
 export type SearchState = "running" | "done" | { error: string };
 
-export function textSearch(
-  transport: Transport,
-  params: SearchParams,
-  update: (hits: SearchHit[], state: SearchState) => void,
-): TextSearch {
+/** Searches the text of a checkout's files. */
+export const textSearch = (transport: Transport, params: SearchParams, update: (hits: SearchHit[], state: SearchState) => void): TextSearch =>
+  hitStream(transport, () => transport.call("files.search", params), update);
+
+/** Finds the TODO items of a checkout. */
+export const todoSearch = (transport: Transport, params: CheckoutParams, update: (hits: SearchHit[], state: SearchState) => void): TextSearch =>
+  hitStream(transport, () => transport.call("files.todos", params), update);
+
+/** Reads the hits of a search start begins, up to the cap, telling update of each. */
+function hitStream(transport: Transport, start: () => Promise<StreamResult>, update: (hits: SearchHit[], state: SearchState) => void): TextSearch {
   let stream: HostStream | undefined;
   let cancelled = false;
   // The cap was reached: the host is told to stop, and nothing more is read.
@@ -83,7 +88,7 @@ export function textSearch(
     if (!cancelled) update([...hits], state);
   };
   report("running");
-  transport.call("files.search", params).then(
+  start().then(
     (r) => {
       stream = transport.stream(r.stream);
       if (cancelled) return stream.cancel();

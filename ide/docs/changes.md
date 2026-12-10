@@ -8,6 +8,12 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- A TODO view in the dock lists the comments in the checkout that hold TODO,
+  FIXME, HACK or XXX, by file. Click one to open it at its line. The list
+  follows changes on disk while it is shown. The words are in Settings >
+  General, and a watching device can see the list too.
+- Go to symbol, Structure and Run the last configuration again can have their
+  shortcuts changed in the settings.
 - Run configurations: a project keeps named commands, each run in a new
   terminal in a folder of the checkout open, from the Run configurations tab
   or the command box. Alt+F10 runs the last one again and replaces its

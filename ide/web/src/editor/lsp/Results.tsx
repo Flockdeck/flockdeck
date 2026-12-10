@@ -1,4 +1,4 @@
-// The dock's Find usages and Problems views, and the status bar's language items.
+// The dock's Find usages, Problems and TODO views, and the status bar's language items.
 import type { ComponentChildren } from "preact";
 import { Button, Placeholder, Tab } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
@@ -6,6 +6,7 @@ import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
 import { fileKey } from "../../files/buffers.ts";
 import { plural } from "../../app/text.ts";
+import { TodoView } from "../../todo/TodoView.tsx";
 
 function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
   const app = useApp();
@@ -45,12 +46,13 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
     <section class="dock" aria-label="Results">
       {p.children}
       <div class="dock-head">
-        <h2>{dockView === "usages" ? (defined ? "Definitions" : "Find usages") : "Problems"}</h2>
+        <h2>{dockView === "usages" ? (defined ? "Definitions" : "Find usages") : dockView === "todo" ? "TODO" : "Problems"}</h2>
         <div class="tabs" role="tablist">
           {usages && (
             <Tab title={usages.query || (defined ? "Definitions" : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
           )}
           <Tab title={`Problems ${count}`} selected={dockView === "problems"} focusedGroup onSelect={() => app.store.set({ dockView: "problems" })} />
+          <Tab title="TODO" selected={dockView === "todo"} focusedGroup onSelect={() => app.store.set({ dockView: "todo" })} />
         </div>
         <Button small variant="link" onClick={() => app.store.set({ dockView: "terminal" })}>
           Terminal
@@ -72,6 +74,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
             ))}
           </>
         )}
+        {dockView === "todo" && <TodoView />}
         {dockView === "problems" && count === 0 && <Placeholder>No problems</Placeholder>}
         {dockView === "problems" &&
           mine.flatMap((f) =>
