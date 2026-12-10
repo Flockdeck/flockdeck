@@ -9,7 +9,8 @@ import { opener } from "../controls/opener.ts";
 import { fieldOf } from "./fields.ts";
 
 export function Loading(p: { text: string }) {
-  return useDelayed() ? <Placeholder>{p.text}</Placeholder> : null;
+  // A status, so a screen reader says what is loading when it takes a while.
+  return useDelayed() ? <Placeholder status>{p.text}</Placeholder> : null;
 }
 
 /** A state dot. Its shape differs by state, and it is named. */

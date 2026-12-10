@@ -1,4 +1,4 @@
-import { changedLines } from "../src/editor/changed.ts";
+import { changedLines } from "../src/changes/diff.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRun, Session } from "../../proto/ts/proto.ts";

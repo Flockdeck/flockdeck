@@ -8,20 +8,15 @@ import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from
 import { useStore } from "./store.ts";
 import { GroupTab, MergedTab } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
-import { DiffTab } from "../changes/Changes.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
-import { FileHistory, FolderHistory } from "../history/HistoryTab.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
 import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 import { Trees } from "../trees/Trees.tsx";
-import { ConflictTab } from "../conflict/ConflictTab.tsx";
 import { TeamTab } from "../team/TeamTab.tsx";
+// Review is also a tool window, so its code is there from the start.
 import { BranchDiff, MergeTab } from "../review/Review.tsx";
-import { ReplaceTab } from "../search/Replace.tsx";
-import { CommitTab, GitLogTab } from "../gitlog/GitLog.tsx";
-import { LogTab } from "../settings/Help.tsx";
-import { SettingsTab } from "../settings/Settings.tsx";
+import { CommitTab, ConflictTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, ReplaceTab, SettingsTab } from "./views.ts";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;

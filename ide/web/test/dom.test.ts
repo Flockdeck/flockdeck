@@ -16,28 +16,20 @@ import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
 import { useMenu } from "../src/app/bits.tsx";
 import { useState } from "preact/hooks";
 import type { Tab } from "../src/app/layout.ts";
-import { DiffTab } from "../src/changes/Changes.tsx";
+import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
-import { Adaptive } from "../src/phone/app/PhoneShell.tsx";
+import { Adaptive } from "../src/phone/app/Adaptive.tsx";
 import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
 /** Waits, letting renders and effects run, until ok() holds. */
-async function until(ok: () => boolean, ms = 10000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await settled();
-  }
-}
-
 test("a notice held when it went does not hold the next one", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");

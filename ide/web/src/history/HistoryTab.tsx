@@ -6,7 +6,7 @@ import { Loading } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Tab } from "../app/layout.ts";
-import { Compare } from "../editor/Compare.tsx";
+import { Compare } from "../editor/views.ts";
 import { baseOf } from "../files/ops.ts";
 import { plural } from "../app/text.ts";
 import type { HistoryEntry, HistoryFile } from "../../../proto/ts/proto.ts";

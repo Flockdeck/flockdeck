@@ -12,7 +12,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { picksOf } from "../src/search/picks.ts";
 import { ReplaceTab } from "../src/search/Replace.tsx";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -28,14 +28,6 @@ test("the matches picked are all but those taken out, in files with no unsaved e
   };
   assert.deepEqual(picksOf(preview, new Set(["a.ts#1", "b.ts#0"]), new Set(["c.ts"])), [{ path: "a.ts", version: "1", matches: [0, 2] }]);
 });
-
-async function until(ok: () => boolean, ms = 10000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await settled();
-  }
-}
 
 function type(root: HTMLElement, label: string, text: string) {
   const id = [...root.querySelectorAll("label")].find((l) => l.textContent === label)!.getAttribute("for")!;

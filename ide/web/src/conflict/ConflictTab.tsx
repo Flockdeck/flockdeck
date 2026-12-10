@@ -8,7 +8,7 @@ import { useApp, useAppState } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
-import { CodeEditor } from "../editor/CodeEditor.tsx";
+import { CodeEditor } from "../editor/views.ts";
 import { conflictEditor, fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, keep } from "./model.ts";
 import "./conflict.css";

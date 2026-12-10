@@ -51,8 +51,12 @@ export function Announce(p: { text: string }) {
 }
 
 /** What a list or tree shows while it loads or when it is empty. */
-export function Placeholder(p: { children: ComponentChildren }) {
-  return <div class="placeholder">{p.children}</div>;
+export function Placeholder(p: { children: ComponentChildren; status?: boolean }) {
+  return (
+    <div class="placeholder" role={p.status ? "status" : undefined}>
+      {p.children}
+    </div>
+  );
 }
 
 /** Whether a key press or mouse press on a tab asks to close it: Delete, or the middle button. */

@@ -5,10 +5,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useApp } from "../../app/ctx.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Opener } from "../../app/open.ts";
-import { DiffTab } from "../../changes/Changes.tsx";
 import { Button } from "../../controls/index.ts";
-import { CommitTab, GitLogTab } from "../../gitlog/GitLog.tsx";
-import { FileHistory } from "../../history/HistoryTab.tsx";
+import { CommitTab, DiffTab, FileHistory, GitLogTab } from "../../app/views.ts";
 
 /** The views a phone shows here. */
 export type HistoryView = Extract<Tab, { kind: "history" | "gitLog" | "commit" | "diff" }>;

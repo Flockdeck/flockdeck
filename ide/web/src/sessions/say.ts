@@ -1,7 +1,7 @@
 // Typing a prompt into a Claude session, as the user would.
 import type { Session } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
-import { heldTerminal } from "../term/terminals.ts";
+import { heldTerminal } from "../term/held.ts";
 
 /**
  * The text, then Enter on its own so it is not read as part of a paste. A

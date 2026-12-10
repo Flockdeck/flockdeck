@@ -12,29 +12,7 @@ import type { HostStream } from "../net/transport.ts";
 import { remeasureWhenLoaded } from "./fonts.ts";
 import { replayGate, watchStreamEnd } from "./replay.ts";
 import { watchTouch } from "./touch.ts";
-
-export interface Held {
-  id: string;
-  element: HTMLDivElement;
-  term: Xterm;
-  /** Shows the terminal in a container and returns what takes it out again. */
-  mount(container: HTMLElement): () => void;
-  find(query: string, back: boolean): void;
-  /** Changes the text size and sizes the PTY to what then fits. */
-  setFontSize(px: number): void;
-  /** Sizes the PTY to this window, as typing in it does. */
-  takeSize(): void;
-  onMatches(listener: (index: number, count: number) => void): () => void;
-  onError(listener: (message: string | undefined) => void): () => void;
-  /** Called once the host has attached the terminal, at once if it has. */
-  onReady(listener: () => void): () => void;
-}
-
-interface Inner extends Held {
-  /** Attaches again on a new connection, keeping the element and its focus. */
-  reattach(): void;
-  dispose(): void;
-}
+import { all, type Held, type Inner } from "./held.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
 const decorations = (accent: string): ISearchOptions["decorations"] => ({
@@ -266,11 +244,6 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
     },
   };
 }
-
-const all = new WeakMap<Controller, Map<string, Inner>>();
-
-/** The terminal of this id if this window already holds it. Attaches nothing. */
-export const heldTerminal = (app: Controller, id: string): Held | undefined => all.get(app)?.get(id);
 
 /** The terminal of this id, attached on first use and again after a reconnect. */
 export function terminal(app: Controller, id: string, kind: "claude" | "shell"): Held {

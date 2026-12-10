@@ -48,6 +48,15 @@ export async function settled(f: () => unknown = () => {}): Promise<void> {
   });
 }
 
+/** Waits, letting renders settle, until ok holds: for a view whose code loads lazily, say. */
+export async function until(ok: () => boolean, ms = 10000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timed out waiting");
+    await settled();
+  }
+}
+
 /** The button whose text is label, which must be there. */
 export function button(root: HTMLElement, label: string): HTMLButtonElement {
   const b = [...root.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);

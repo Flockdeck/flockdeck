@@ -10,12 +10,12 @@ import { tabMenu } from "../src/app/TabStrip.tsx";
 import { tabId, type Tab } from "../src/app/layout.ts";
 import { Histories } from "../src/phone/files/Histories.tsx";
 import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
-import { DiffTab } from "../src/changes/Changes.tsx";
+import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { whenText } from "../src/gitlog/model.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Role } from "../../proto/ts/proto.ts";
-import { button, clipboard, mount, settled, window } from "./dom.ts";
+import { button, clipboard, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -143,8 +143,8 @@ test("on the phone a branch's log opens on top, and Back returns to the checkout
   );
   t.after(() => view.unmount());
   const text = () => view.root.textContent ?? "";
-  await settled();
-  assert.ok(text().includes("Commits that changed a.txt") && text().includes("Change 2"), text());
+  await until(() => text().includes("Change 2"));
+  assert.ok(text().includes("Commits that changed a.txt"), text());
   const select = await picker(view.root);
   select.value = "side";
   await settled(() => select.dispatchEvent(new Event("input", { bubbles: true })));

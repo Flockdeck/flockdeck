@@ -10,7 +10,7 @@ import { FileTab } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
-import { mount, settled, window } from "./dom.ts";
+import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -22,7 +22,8 @@ async function open(t: { after(f: () => unknown): void }, files: Record<string, 
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path, checkout: "" } })));
   t.after(() => view.unmount());
-  await settled();
+  // The editor's code loads the first time a file opens.
+  await until(() => !!view.root.querySelector(".cm-editor"));
   return { app, host, view };
 }
 

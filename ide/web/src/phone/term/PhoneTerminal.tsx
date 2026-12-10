@@ -1,11 +1,13 @@
 // The CLI itself, with a row of keys and a field to type in.
 import { useEffect, useRef, useState } from "preact/hooks";
+import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
 import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
-import { terminal, type Held } from "../../term/terminals.ts";
+import type { Held } from "../../term/held.ts";
+import { terminal } from "../../term/terminals.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes } from "./keys.ts";
 import { sayData } from "../../sessions/say.ts";
 import "../cards/cards.css";

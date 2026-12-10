@@ -11,7 +11,7 @@ import { bindingOf, comboLabel, type Shortcut, shortcutList } from "../settings/
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
-import { terminal } from "../term/terminals.ts";
+import { heldTerminal } from "../term/held.ts";
 import { chips, lineQuery, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { baseOf } from "../files/ops.ts";
 
@@ -63,7 +63,8 @@ function FindInTerminal({ focus }: { focus: boolean }) {
   const [count, setCount] = useState<[number, number]>();
   const input = useRef<HTMLInputElement>(null);
   const target = findTarget(app);
-  const held = target && terminal(app, target.id, target.kind);
+  // Only a terminal on screen can be searched, and on screen it is held.
+  const held = target && heldTerminal(app, target.id);
   useEffect(() => held?.onMatches((i, n) => setCount([i, n])), [target?.id]);
   useEffect(() => {
     if (focus) input.current?.focus();

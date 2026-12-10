@@ -7,12 +7,12 @@ import type { ReviewComment, Session } from "../../proto/ts/proto.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { DiffTab } from "../src/changes/Changes.tsx";
+import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "../src/review/draftComments.ts";
 import { whyNotSay } from "../src/sessions/say.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -78,14 +78,6 @@ test("nothing is typed into a session that is asking something, starting or gone
   assert.equal(whyNotSay(s({ state: "starting" })), "Moves is still starting");
   assert.equal(whyNotSay(s({ state: "exited", termId: undefined })), "Moves is not running");
 });
-
-async function until(ok: () => boolean, ms = 10000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await settled();
-  }
-}
 
 function type(field: HTMLTextAreaElement, text: string) {
   field.value = text;

@@ -11,7 +11,7 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTree } from "../src/files/Tree.tsx";
-import { terminalItems } from "../src/term/TerminalView.tsx";
+import { terminalItems } from "../src/term/menu.ts";
 import { editorItems } from "../src/editor/menu.ts";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";

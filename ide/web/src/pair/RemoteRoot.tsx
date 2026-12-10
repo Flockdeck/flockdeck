@@ -19,7 +19,7 @@ import { HomeScreenHint, homeScreenText } from "../phone/pair/hint.tsx";
 import { CodeStep } from "./CodeStep.tsx";
 import { parseFragment, parseLink, type PairLink } from "./link.ts";
 import { enrolPasskey } from "./passkey.ts";
-import { Adaptive } from "../phone/app/PhoneShell.tsx";
+import { Adaptive } from "../phone/app/Adaptive.tsx";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "./pairing.ts";
 
 type Screen =

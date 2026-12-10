@@ -8,17 +8,9 @@ import { App } from "../src/app/ctx.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { mount, settled, window } from "./dom.ts";
+import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
-
-async function until(ok: () => boolean, ms = 10000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await settled();
-  }
-}
 
 test("search in files by whole word and by pattern", { timeout: 30000 }, async (t) => {
   const host = new FakeHost();
