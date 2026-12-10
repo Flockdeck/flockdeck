@@ -5,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountPage, accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, quitText, rebind, refused, restartText, restartTitle, updateFailedText, versionLine } from "../src/settings/model.ts";
+import { accountPage, accountRows, importedProjectsText, busyCounts, joinCode, clash, comboLabel, comboOf, openBilling, quitText, rebind, refused, restartText, restartTitle, updateFailedText, versionLine } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -105,6 +105,31 @@ test("the restart dialog names Flockdeck and counts busy sessions from the live 
 test("account and billing pages are the relay's, not the browser client's", () => {
   assert.equal(accountPage({ relay: "https://remote.example", clientOrigin: "https://app.example" } as never), "https://remote.example/");
   assert.equal(accountPage({ relay: "", clientOrigin: "" } as never), undefined);
+});
+
+test("Billing asks the host for a link each time and opens it in a tab that cannot reach back", async () => {
+  const seen: string[] = [];
+  const tab = () => {
+    const t = {
+      opener: "app" as unknown,
+      location: { replace: (url: string) => void seen.push(`${url} opener=${t.opener}`) },
+      close: () => void seen.push("closed"),
+    };
+    return t;
+  };
+  const host = (answer: () => Promise<unknown>) => ({ call: (method: string) => (seen.push(method), answer()) }) as never;
+  const refuse = (code: string) => host(() => Promise.reject(Object.assign(new Error("no"), { code })));
+
+  assert.equal(await openBilling(host(async () => ({ url: "https://billing.example/start" })), tab, "https://remote.example/"), undefined);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink", "https://billing.example/start opener=null"]);
+  // A relay with no such link gets its own page, and the user is told why.
+  assert.match((await openBilling(refuse("not_found"), tab, "https://remote.example/"))!, /paired with the relay/);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink", "https://remote.example/ opener=null"]);
+  await assert.rejects(openBilling(refuse("unavailable"), tab, "https://remote.example/"), /no/);
+  assert.deepEqual(seen.splice(0), ["remote.billingLink", "closed"]);
+  // No tab, as in a window that opens none: nothing is asked of the relay.
+  await assert.rejects(openBilling(refuse("unavailable"), () => null, undefined), /No new tab/);
+  assert.deepEqual(seen, []);
 });
 
 test("set-remote's join code: the relay makes one, and this machine takes one only before it turns remote on", () => {

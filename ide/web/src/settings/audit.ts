@@ -34,6 +34,7 @@ export function whatText(e: AuditEntry): string {
     disable: "Turned remote access off",
     "remote on": `Turned remote access on (${t})`,
     "remote off": "Turned remote access off",
+    "billing link": "Asked for a link to billing",
     "email pairing": `Set pairing by email to ${t === "link+code" ? "a link and a code" : t === "link" ? "a link" : "off"}`,
     update: `Updated Flockdeck to ${versionName(t)}`,
     restart: "Restarted Flockdeck",

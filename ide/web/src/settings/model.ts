@@ -2,6 +2,7 @@
 // has answered, and the shortcuts with what may replace them.
 import type { RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
 import { plural, sentence, versionName } from "../app/text.ts";
+import type { Transport } from "../net/transport.ts";
 
 export const defaults: Settings = {
   accent: "#5b83ff",
@@ -158,6 +159,37 @@ export const cutoverNotice =
 
 /** Where the relay's own account and billing pages are. */
 export const accountPage = (s: { relay: string }) => (s.relay ? s.relay.replace(/\/+$/, "") + "/" : undefined);
+
+/** A new tab, as far as Billing uses one. */
+export interface BillingTab {
+  opener: unknown;
+  location: { replace(url: string): void };
+  close(): void;
+}
+
+/**
+ * The Billing button. The host asks the relay for a link that signs this
+ * account in to its subscribe or billing page, a new one each time. The tab is
+ * opened before asking, while the click still counts, or a browser blocks it as
+ * a pop-up; its opener is cut before it goes anywhere. A relay with no such
+ * link gets its own page instead, and the answer says so.
+ */
+export async function openBilling(host: Pick<Transport, "call">, open: () => BillingTab | null, page: string | undefined): Promise<string | undefined> {
+  const tab = open();
+  if (!tab) throw new Error("No new tab could be opened. Allow pop-ups for this page, or open Flockdeck in a web browser.");
+  tab.opener = null;
+  try {
+    tab.location.replace((await host.call("remote.billingLink", {})).url);
+    return undefined;
+  } catch (e) {
+    if ((e as { code?: string }).code === "not_found" && page) {
+      tab.location.replace(page);
+      return "This relay cannot open billing from here, so its own page was opened. That page needs a browser that is paired with the relay.";
+    }
+    tab.close();
+    throw e;
+  }
+}
 
 /**
  * The "Join code for another computer". A code is made on the relay's

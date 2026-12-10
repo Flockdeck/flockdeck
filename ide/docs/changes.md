@@ -6,6 +6,14 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## v1.0.3 (10 December 2026)
+
+Subscribing from Flockdeck 1.0. See the
+[release notes](../../docs/releases/v1.0.3.md).
+
+- The Billing button in Settings, Remote and account opens the subscribe or
+  billing page directly, with no paired browser.
+
 ## v1.0.2 (10 December 2026)
 
 Fixes to v1.0.1. See the [release notes](../../docs/releases/v1.0.2.md).
