@@ -92,3 +92,27 @@ test("an editor is matched to its file's buffer, so its undo is kept across tabs
   assert.equal(editorBuffer(key), key);
   assert.equal(editorBuffer(key + conflictEditor), key);
 });
+
+test("a file that could not be edited is read again when it changes", async () => {
+  const x = await setup();
+  x.host.touch(x.p.id, "a.txt", "a\0b");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().status, "binary");
+  // Rewritten as text: it can be edited now, without closing the tab.
+  x.host.touch(x.p.id, "a.txt", "text again\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().status, "ready");
+  assert.equal(x.get().text, "text again\n");
+  assert.ok(!isDirty(x.get()));
+
+  // One that was gone comes back.
+  x.host.files.get(x.p.id)!.delete("a.txt");
+  const ref = { projectId: x.p.id, checkout: "", path: "a.txt" };
+  x.buffers.forget(x.key);
+  await x.buffers.open(ref);
+  assert.equal(x.get().status, "error");
+  x.host.touch(x.p.id, "a.txt", "back\n");
+  await x.buffers.changedOnDisk(x.key);
+  assert.equal(x.get().text, "back\n");
+  x.t.close();
+});
