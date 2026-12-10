@@ -14,23 +14,33 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
 	files    = 5
 	fileSize = 5 << 20
+	// retryRotation is how long after a rotation that could not move the
+	// file aside the next is tried. Meanwhile the file grows past its size.
+	retryRotation = time.Minute
 )
+
+// rename moves a file; a test makes it fail.
+var rename = os.Rename
 
 // Log writes the rotating file. A write never fails the caller: a log that
 // cannot be written must not stop the host.
 type Log struct {
 	path string
 	max  int64
+	now  func() time.Time
 
 	mu     sync.Mutex
 	f      *os.File
 	size   int64
 	closed bool
+	// retryAt is when a rotation is tried again after one that failed.
+	retryAt time.Time
 }
 
 // Open returns the log kept under dir.
@@ -39,7 +49,7 @@ func Open(dir string) (*Log, error) {
 	if err := os.MkdirAll(logs, 0o700); err != nil {
 		return nil, err
 	}
-	l := &Log{path: filepath.Join(logs, "host.log"), max: fileSize}
+	l := &Log{path: filepath.Join(logs, "host.log"), max: fileSize, now: time.Now}
 	return l, l.open()
 }
 
@@ -99,7 +109,7 @@ func (l *Log) Write(p []byte) (int, error) {
 	if l.closed {
 		return len(p), nil
 	}
-	if l.size > 0 && l.size+int64(len(b)) > l.max {
+	if l.size > 0 && l.size+int64(len(b)) > l.max && !l.now().Before(l.retryAt) {
 		l.rotate()
 	}
 	// A rotation that could not open the new file is tried again, so one
@@ -116,16 +126,35 @@ func (l *Log) Write(p []byte) (int, error) {
 
 func (l *Log) old(i int) string { return fmt.Sprintf("%s.%d", l.path, i) }
 
+// rotate moves the file to host.log.1, and the older ones up by one, dropping
+// the oldest. The file is moved aside first: if another program holds it so
+// that it cannot be (on Windows, one that opened it without letting it be
+// renamed), nothing older is moved either. Shifting them anyway, on every
+// write, would push out the older logs while the file stayed where it was.
 func (l *Log) rotate() {
 	if l.f != nil {
 		l.f.Close()
 		l.f = nil
 	}
+	moving := l.path + ".rotating"
+	moved := true
+	if err := rename(l.path, moving); err != nil {
+		moved = false
+		if !errors.Is(err, fs.ErrNotExist) {
+			l.retryAt = l.now().Add(retryRotation)
+			if err := l.open(); err != nil {
+				l.size = 0
+			}
+			return
+		}
+	}
 	os.Remove(l.old(files - 1))
 	for i := files - 2; i >= 1; i-- {
-		os.Rename(l.old(i), l.old(i+1))
+		rename(l.old(i), l.old(i+1))
 	}
-	os.Rename(l.path, l.old(1))
+	if moved {
+		rename(moving, l.old(1))
+	}
 	if err := l.open(); err != nil {
 		l.size = 0
 	}
