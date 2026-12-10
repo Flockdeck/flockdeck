@@ -240,13 +240,27 @@ func TestDesktopsNeedARegisteredComputer(t *testing.T) {
 	d, s, _ := newDesktops()
 	d.joinErr = ErrNotRegistered
 	var coded *proto.Error
-	if _, _, err := s.JoinCode(context.Background()); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
+	if _, _, err := s.JoinCode(context.Background(), true); !errors.As(err, &coded) || coded.Code != proto.CodeConflict {
 		t.Fatal(err)
 	}
 	d.joinErr = nil
-	code, expires, err := s.JoinCode(context.Background())
+	code, expires, err := s.JoinCode(context.Background(), true)
 	if err != nil || code != "ABCD-EFGH" || !expires.Equal(time.Date(2026, 12, 10, 21, 0, 0, 0, time.UTC)) {
 		t.Fatal(code, expires, err)
+	}
+}
+
+// A device through the relay may take its own desktop off the account, but
+// may not take another off or make a code that adds one: what changes the
+// account beyond the computer it reached stays at a computer on it.
+func TestADeviceChangesOnlyTheDesktopItReached(t *testing.T) {
+	d, s, _ := newDesktops()
+	var coded *proto.Error
+	if _, err := s.RemoveDesktop(context.Background(), "lab", false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || d.calls != nil {
+		t.Fatal("a device removed another desktop:", err, d.calls)
+	}
+	if code, _, err := s.JoinCode(context.Background(), false); !errors.As(err, &coded) || coded.Code != proto.CodeForbidden || code != "" {
+		t.Fatal("a device made a join code:", code, err)
 	}
 }
 

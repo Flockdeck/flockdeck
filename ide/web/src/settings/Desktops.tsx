@@ -87,7 +87,13 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
               <span class="grow">
                 <b>{d.name}</b> <span class="muted">{d.self ? (state.local ? "This computer" : "You are connected to this one") : desktopState(d)}</span>
               </span>
-              <Button small label={`Remove ${d.name}`} disabled={app.readOnly || busy} onClick={() => setAsking(d)}>
+              <Button
+                small
+                label={`Remove ${d.name}`}
+                disabledReason={d.self || state.local ? undefined : "Remove other desktops from a computer on the account"}
+                disabled={app.readOnly || busy}
+                onClick={() => setAsking(d)}
+              >
                 Remove
               </Button>
             </li>

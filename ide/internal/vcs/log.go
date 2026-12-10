@@ -94,12 +94,16 @@ type cursor struct {
 	skip int
 }
 
+// maxLogSkip is the furthest into a history a cursor may start: far past any
+// page a person scrolls to, and short of a walk of a huge history per call.
+const maxLogSkip = 1_000_000
+
 func (c cursor) String() string { return c.tip + ":" + strconv.Itoa(c.skip) }
 
 func parseCursor(s string) (cursor, error) {
 	tip, n, ok := strings.Cut(s, ":")
 	skip, err := strconv.Atoi(n)
-	if !ok || err != nil || skip < 0 || !commitID.MatchString(tip) {
+	if !ok || err != nil || skip < 0 || skip > maxLogSkip || !commitID.MatchString(tip) {
 		return cursor{}, coded(proto.CodeInvalid, "not a log cursor: "+s)
 	}
 	return cursor{tip, skip}, nil

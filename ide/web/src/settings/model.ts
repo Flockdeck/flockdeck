@@ -245,11 +245,13 @@ export async function openBilling(host: Pick<Transport, "call">, local: boolean,
  * once this computer is on an account. A code from another computer is
  * entered here only while remote access is off on this machine: turning it on
  * is when the host registers, and a host that has registered does not use one.
+ * A code is made only at a computer on the account, not from a device.
  */
 export function joinCode(s: RemoteState): { reason?: string; enter: boolean } {
   const enter = s.local && !s.enabled;
   if (!s.enabled) return { reason: "Turn remote access on first", enter };
   if (!s.account) return { reason: s.accountError ? "The relay did not answer" : "Not registered with the relay yet", enter };
+  if (!s.local) return { reason: "Make a join code on a computer on the account", enter };
   return { enter };
 }
 

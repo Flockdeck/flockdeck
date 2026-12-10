@@ -125,7 +125,7 @@ func registerDesktops(srv *api.Server, s *Service) {
 		return proto.RemovedDesktop{Left: left}, err
 	}))
 	srv.Handle("remote.joinCode", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.JoinCode, error) {
-		code, expires, err := s.JoinCode(ctx)
+		code, expires, err := s.JoinCode(ctx, s.o.Local(ctx))
 		return proto.JoinCode{Code: code, ExpiresAt: expires.UTC().Format(time.RFC3339)}, err
 	}))
 	srv.Handle("remote.deleteAccount", api.Func(func(ctx context.Context, _ *api.Conn, p proto.DeleteAccountParams) (proto.AccountDeleted, error) {
