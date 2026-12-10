@@ -26,7 +26,7 @@ func reveal(p *Projects, local func(context.Context) bool, show func(string, boo
 		if err != nil {
 			return proto.Empty{}, err
 		}
-		c, err := clean(q.Path)
+		c, err := Clean(q.Path)
 		if err != nil {
 			return proto.Empty{}, err
 		}

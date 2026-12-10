@@ -52,8 +52,12 @@ func TestTheMethodsAndWhoMayUseThem(t *testing.T) {
 	if e := watch.Call("history.list", proto.PathParams{Path: ".git/config"}, nil); e == nil || e.Code != proto.CodeForbidden {
 		t.Errorf("a watching device listed inside .git: %v", e)
 	}
-	if e := owner.Call("history.list", proto.PathParams{Path: "../x"}, nil); e == nil || e.Code != proto.CodeInvalid {
-		t.Errorf("a path outside the project: %v", e)
+	// History takes the same paths files.read does, so a backslash or a NUL
+	// is refused here too.
+	for _, p := range []string{"../x", `src\a.go`, "src/a.go\x00"} {
+		if e := owner.Call("history.list", proto.PathParams{Path: p}, nil); e == nil || e.Code != proto.CodeInvalid {
+			t.Errorf("history.list %q: %v", p, e)
+		}
 	}
 	if e := owner.Call("history.restore", first, nil); e != nil || string(f.src.Get(root, "src/a.go")) != "first" {
 		t.Fatalf("restore: %v, file holds %q", e, f.src.Get(root, "src/a.go"))

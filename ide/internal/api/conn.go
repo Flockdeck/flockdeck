@@ -368,9 +368,8 @@ func (c *Conn) run(req proto.Request, h Handler) {
 		}()
 		result, err = h(context.WithValue(c.ctx, callKey{}, cl), c, req.Params)
 	}()
-	var coded *proto.Error
-	if err != nil && !errors.As(err, &coded) {
-		err = c.internal(req.Method, err)
+	if err != nil {
+		err = c.coded(req.Method, err)
 	}
 	c.respond(req.ID, result, err, cl)
 }
@@ -391,11 +390,7 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call) {
 		}
 	}
 	if err != nil {
-		var coded *proto.Error
-		if !errors.As(err, &coded) {
-			coded = c.internal("response", err)
-		}
-		resp.Error = coded
+		resp.Error = c.coded("response", err)
 	}
 	msg, merr := json.Marshal(resp)
 	if merr != nil {
@@ -419,6 +414,16 @@ func (c *Conn) respond(id uint64, result any, err error, cl *call) {
 			st.serve()
 		}()
 	}
+}
+
+// coded is err as the client is told it: a coded error as it is, and any other
+// as internal.
+func (c *Conn) coded(what string, err error) *proto.Error {
+	var coded *proto.Error
+	if errors.As(err, &coded) {
+		return coded
+	}
+	return c.internal(what, err)
 }
 
 // internal logs what went wrong and returns an error holding only the id to
