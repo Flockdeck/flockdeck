@@ -9,6 +9,16 @@ release's notes. Numbers are pull requests in Flockdeck/flockdeck.
 
 Fixes from the December audit, not yet released.
 
+An idle host does less:
+
+- Watched folders are polled only while a window or device has them open,
+  and are no longer checked against the host's own folder at every poll.
+- Local history looks for changes made outside Flockdeck less often in a
+  project where nothing changes, down to every 2 minutes, and at once when a
+  change is seen or a session's Bash command runs.
+- Language servers are told of changes on disk less often while nothing
+  changes, down to every 5 minutes. A request still checks the disk first.
+
 Removed with support for the old app and earlier releases:
 
 - The first run no longer brings over projects from the old app. The notice
