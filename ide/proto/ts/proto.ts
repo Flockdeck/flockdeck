@@ -743,6 +743,7 @@ export interface Session {
   model?: string;
   permissionMode?: string;
   effort?: string;
+  forkOf?: string;
   parentId?: string;
   state: SessionState;
   waitingFor?: WaitKind;
@@ -770,6 +771,7 @@ export interface SessionList {
 
 export interface SessionPreview {
   command: string;
+  note?: string;
 }
 
 export interface SessionResumeParams {

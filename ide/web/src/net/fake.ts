@@ -88,6 +88,8 @@ export class FakeHost {
 
   /** What the language server was last given, by path. */
   synced = new Map<string, string>();
+  /** What sessions.preview says a start would be refused for, if anything. */
+  previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
 
   addProject(name: string, root: string, files: Record<string, string> = {}): Project {
@@ -591,7 +593,10 @@ export class FakeHost {
         return this.addSession(p.projectId, c?.title ?? "Resumed", { conversationId: p.conversationId });
       }
       case "sessions.preview":
-        return { command: ["claude", p.model && `--model ${p.model}`, p.prompt && JSON.stringify(p.prompt)].filter(Boolean).join(" ") };
+        return {
+          command: ["claude", p.model && `--model ${p.model}`, p.prompt && JSON.stringify(p.prompt)].filter(Boolean).join(" "),
+          ...(this.previewNote ? { note: this.previewNote } : {}),
+        };
       case "sessions.stats":
         return { stats: this.sessions.filter((s) => s.state !== "exited").map((s) => ({ id: s.id, processes: 3, memory: 412 << 20, cpuPercent: 14 })) };
       case "sessions.listEarlier":

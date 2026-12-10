@@ -3,7 +3,9 @@ package claude
 import (
 	"context"
 	"io"
+	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,9 +19,16 @@ type screenTerm struct {
 	*fakeTerm
 	out chan []byte
 	lag chan struct{} // a send makes the reader fall behind
+	// refuse makes attaching fail, as a full budget does.
+	refuse atomic.Bool
 }
 
-func (s *screenTerm) Output(term.Budget) (OutputReader, int, error) { return screenReader{s}, 0, nil }
+func (s *screenTerm) Output(term.Budget) (OutputReader, int, error) {
+	if s.refuse.Load() {
+		return nil, 0, errors.New("no room")
+	}
+	return screenReader{s}, 0, nil
+}
 
 type screenReader struct{ s *screenTerm }
 
@@ -331,5 +340,35 @@ func TestAnInterruptIsSeenAfterTheReaderFellBehind(t *testing.T) {
 	}
 	if !waitState(t, f, s.ID, proto.StateIdle, 2*time.Second) {
 		t.Fatalf("state %s after falling behind and an interrupt", f.get(t, s.ID).State)
+	}
+}
+
+// A watcher that saw "Interrupted" and then could not attach again for want of
+// room took the time without a reader for a quiet screen, and marked a session
+// idle that may have gone on working.
+func TestNoReaderIsNotAQuietScreen(t *testing.T) {
+	f := newFixture(t)
+	terms := &screenTerms{}
+	f.o.Terminals = terms
+	f.quiet = 50 * time.Millisecond
+	s := f.start(t, proto.SessionStartParams{})
+	launch := f.get(t, s.ID).LaunchID
+	f.Apply(s.ID, launch, Event{Name: "UserPromptSubmit", Prompt: "write"})
+	st := terms.started[0]
+	st.refuse.Store(true)
+	st.out <- []byte("\x1b[31mInterrupted\x1b[39m · What should Claude do instead?\r\n")
+	st.lag <- struct{}{}
+	if waitState(t, f, s.ID, proto.StateIdle, 300*time.Millisecond) {
+		t.Fatal("marked idle while no reader was attached")
+	}
+	// Attached again, the next interrupt is seen as before.
+	st.refuse.Store(false)
+	select {
+	case st.out <- []byte("\x1b[31mInterrupted\x1b[39m\r\n"):
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watcher did not attach again")
+	}
+	if !waitState(t, f, s.ID, proto.StateIdle, 2*time.Second) {
+		t.Fatalf("state %s after attaching again and an interrupt", f.get(t, s.ID).State)
 	}
 }

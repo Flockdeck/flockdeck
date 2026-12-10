@@ -340,6 +340,10 @@ func (m *Manager) claim(id string) (*session, Terminal, error) {
 	return s, s.term, nil
 }
 
+// endWait is how long End waits for an ended process's terminal to finish,
+// for its exit code. A terminal reads output for up to a second after the end.
+const endWait = 2 * time.Second
+
 // End stops a session's process and takes it off the list. The conversation
 // stays and can be resumed.
 func (m *Manager) End(id string) error {
@@ -350,6 +354,12 @@ func (m *Manager) End(id string) error {
 	code := -1
 	if t != nil {
 		_ = t.Close()
+		// Close returns once the process is gone; its exit code is known once
+		// the terminal has also read the last of its output.
+		select {
+		case <-t.Done():
+		case <-time.After(endWait):
+		}
 		code = t.ExitCode()
 	}
 	m.mu.Lock()

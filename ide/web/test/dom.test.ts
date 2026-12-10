@@ -483,3 +483,19 @@ test("push is turned off at the host even where the browser cannot push", { time
   await until(() => host.calls.some((c) => c.method === "push.unsubscribe"));
   assert.deepEqual(host.push.devices, []);
 });
+
+// Start refused an effort level on an older Claude Code, after the form had
+// shown the command as if it would run.
+test("the new session form says beside the command why a start would be refused", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  host.previewNote = "An effort level needs Claude Code 2.1.341 or later.";
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.sessions);
+  app.switchProject(p.id);
+  const view = await mount(h(App.Provider, { value: app }, h(NewSession, { checkout: "/work/orchard" })));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector("pre.runs"));
+  await until(() => view.root.querySelector(".field-error")?.textContent === host.previewNote);
+});

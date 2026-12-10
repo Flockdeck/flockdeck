@@ -65,6 +65,11 @@ func (b *screenBudget) reserve(n int64) (func(), error) {
 
 var errScreensFull = errors.New("claude: the screen readers hold all they may")
 
+// errNotAttached is what screenOutput.Next fails with when ctx ends while it
+// waits to attach a reader again. The screen may have changed meanwhile, so
+// its quiet says nothing.
+var errNotAttached = errors.New("claude: the screen reader is not attached")
+
 // reattachAfter is how long a screen reader that could not be attached waits
 // to try again.
 const reattachAfter = time.Second
@@ -90,7 +95,7 @@ func (s *screenOutput) Next(ctx context.Context) ([]byte, error) {
 				case <-time.After(s.retry):
 					continue
 				case <-ctx.Done():
-					return nil, ctx.Err()
+					return nil, errNotAttached
 				}
 			}
 			s.r, s.skip = r, replay
@@ -164,7 +169,15 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		p, err := r.Next(rctx)
 		stop()
 		if err != nil {
-			if seen && errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			switch {
+			case ctx.Err() != nil:
+				return
+			case errors.Is(err, errNotAttached):
+				// Unread output may have followed the notice: a new turn, say.
+				// The interrupt cannot be told from that, so it is let go.
+				seen = false
+				continue
+			case seen && errors.Is(err, context.DeadlineExceeded):
 				m.interrupted(s, launchID)
 				seen = false
 				continue

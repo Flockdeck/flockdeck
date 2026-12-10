@@ -61,6 +61,9 @@ type Session struct {
 	Model          string       `json:"model,omitempty"`
 	PermissionMode string       `json:"permissionMode,omitempty"`
 	Effort         string       `json:"effort,omitempty"` // --effort it was started with
+	// ForkOf is the conversation a fork was copied from, for as long as
+	// the copy may not be stored yet.
+	ForkOf string `json:"forkOf,omitempty"`
 	ParentID       string       `json:"parentId,omitempty"`
 	State          SessionState `json:"state"`
 	WaitingFor     WaitKind     `json:"waitingFor,omitempty"`

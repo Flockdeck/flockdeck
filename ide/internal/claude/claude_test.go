@@ -966,3 +966,119 @@ func TestAResumedOrForkedConversationRunsOnTheProjectsModel(t *testing.T) {
 		t.Fatalf("a fork of a closed conversation ran on %q", got)
 	}
 }
+
+// A fork restarted before its copy was stored started an empty conversation,
+// and the context it was a fork of was gone.
+func TestAForkRestartedBeforeItsCopyIsStoredIsForkedAgain(t *testing.T) {
+	f := newFixture(t)
+	f.version.version = "2.1.341 (Claude Code)"
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(id string) {
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(`{"type":"user","message":{"content":"Add a retry button"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("aaaa")
+	fork, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: "aaaa", Fork: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fork.ForkOf != "aaaa" {
+		t.Fatalf("the fork does not say what it is of: %+v", fork)
+	}
+	tail := func(n int) []string {
+		argv := f.terms.started[n].spec.Argv
+		i := slices.Index(argv, "--resume")
+		if i < 0 {
+			return nil
+		}
+		return argv[i:min(len(argv), i+5)]
+	}
+	if _, err := f.Restart(context.Background(), fork.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tail(1), []string{"--resume", "aaaa", "--fork-session", "--session-id", fork.ID}; !slices.Equal(got, want) {
+		t.Fatalf("restarted with %v, want %v", got, want)
+	}
+	write(fork.ID)
+	if _, err := f.Restart(context.Background(), fork.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := tail(2); len(got) < 2 || got[1] != fork.ID || slices.Contains(got, "--fork-session") {
+		t.Fatalf("a stored copy was not resumed: %v", f.terms.started[2].spec.Argv)
+	}
+}
+
+// The New session form showed a command with --effort that Start then refused
+// on an older Claude Code; the preview now says so beside the command.
+func TestThePreviewSaysWhatStartWouldRefuse(t *testing.T) {
+	f := newFixture(t) // 2.1.337, older than the options need
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Effort: "high"}
+	got, err := f.Preview(p)
+	if err != nil || !strings.Contains(got.Command, "--effort high") || !strings.Contains(got.Note, "needs Claude Code 2.1.341") {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := f.Start(context.Background(), p); err == nil || !strings.Contains(err.Error(), got.Note) {
+		t.Fatalf("start refused otherwise: %v", err)
+	}
+	if got, _ := f.Preview(proto.SessionStartParams{CheckoutParams: p.CheckoutParams}); got.Note != "" {
+		t.Fatalf("a note without an effort: %q", got.Note)
+	}
+	f.version.version = "2.1.341 (Claude Code)"
+	if got, _ := f.Preview(p); got.Note != "" {
+		t.Fatalf("a note for a new enough Claude: %q", got.Note)
+	}
+}
+
+// slowTerm finishes a moment after Close returns, as a host terminal does
+// while it reads the last of the output; its exit code is known only then.
+type slowTerm struct{ *fakeTerm }
+
+func (s slowTerm) Close() error {
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		s.fakeTerm.Close()
+	}()
+	return nil
+}
+
+func (s slowTerm) ExitCode() int {
+	select {
+	case <-s.done:
+		return s.code
+	default:
+		return -1
+	}
+}
+
+type slowTerms struct{ fakeTerms }
+
+func (f *slowTerms) Start(s term.Spec) (Terminal, error) {
+	t, _ := f.fakeTerms.Start(s)
+	t.(*fakeTerm).code = 3
+	return slowTerm{t.(*fakeTerm)}, nil
+}
+
+// End read the exit code as Close returned, before the terminal had it, so
+// an ended session always said -1.
+func TestEndReportsTheExitCode(t *testing.T) {
+	f := newFixture(t)
+	f.o.Terminals = &slowTerms{}
+	var exited []proto.SessionExited
+	f.o.Broadcast = func(_ string, data any) {
+		if e, ok := data.(proto.SessionExited); ok {
+			exited = append(exited, e)
+		}
+	}
+	s := f.start(t, proto.SessionStartParams{})
+	if err := f.End(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(exited) != 1 || exited[0].ExitCode != 3 || !exited[0].Ended {
+		t.Fatalf("exited %+v", exited)
+	}
+}
