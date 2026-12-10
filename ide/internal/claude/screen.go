@@ -1,11 +1,14 @@
 package claude
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -26,9 +29,96 @@ type OutputReader interface {
 	Close()
 }
 
-// Outputs is a Terminal whose output can be read.
+// Outputs is a Terminal whose output can be read. What the reader holds is
+// counted against budget, and replay is how many bytes of earlier output it
+// starts with.
 type Outputs interface {
-	Output() OutputReader
+	Output(budget term.Budget) (r OutputReader, replay int, err error)
+}
+
+// maxScreenHeld is what the readers of all sessions' screens may hold at once.
+// Each holds at least the replay it starts with; one that would hold more is
+// dropped and attached again.
+const maxScreenHeld = 64 << 20
+
+// screenBudget counts what the screen readers hold, as api.Conn.Reserve does
+// for a client.
+type screenBudget struct {
+	mu   sync.Mutex
+	held int64
+	max  int64 // 0 is maxScreenHeld
+}
+
+func (b *screenBudget) reserve(n int64) (func(), error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.held+n > cmp.Or(b.max, maxScreenHeld) {
+		return nil, errScreensFull
+	}
+	b.held += n
+	return sync.OnceFunc(func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.held -= n
+	}), nil
+}
+
+var errScreensFull = errors.New("claude: the screen readers hold all they may")
+
+// reattachAfter is how long a screen reader that could not be attached waits
+// to try again.
+const reattachAfter = time.Second
+
+// screenOutput reads a terminal's output as the watcher needs it: counted
+// against the host's budget for screens, attached again when it falls behind
+// or is refused room, and without the replay of what came before, which has
+// been read already or belongs to an earlier launch.
+type screenOutput struct {
+	o      Outputs
+	budget term.Budget
+	retry  time.Duration
+	r      OutputReader
+	skip   int
+}
+
+func (s *screenOutput) Next(ctx context.Context) ([]byte, error) {
+	for {
+		if s.r == nil {
+			r, replay, err := s.o.Output(s.budget)
+			if err != nil {
+				select {
+				case <-time.After(s.retry):
+					continue
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			s.r, s.skip = r, replay
+		}
+		p, err := s.r.Next(ctx)
+		if errors.Is(err, term.ErrLagged) {
+			// What was written meanwhile is lost; the watcher goes on with
+			// what follows.
+			s.r.Close()
+			s.r = nil
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if s.skip >= len(p) {
+			s.skip -= len(p)
+			continue
+		}
+		p, s.skip = p[s.skip:], 0
+		return p, nil
+	}
+}
+
+func (s *screenOutput) Close() {
+	if s.r != nil {
+		s.r.Close()
+	}
 }
 
 // A permission answered Yes in the terminal sends no hook until the tool has
@@ -53,7 +143,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 	if !ok {
 		return
 	}
-	r := o.Output()
+	r := &screenOutput{o: o, budget: m.screens.reserve, retry: reattachAfter}
 	defer r.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

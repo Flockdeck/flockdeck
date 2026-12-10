@@ -56,7 +56,13 @@ func (h hostTerminals) Start(s term.Spec) (Terminal, error) {
 // hostTerm is a host terminal whose output a session reads.
 type hostTerm struct{ *term.Term }
 
-func (h hostTerm) Output() OutputReader { return h.Attach() }
+func (h hostTerm) Output(budget term.Budget) (OutputReader, int, error) {
+	r, replay, err := h.AttachBudget(budget)
+	if err != nil {
+		return nil, 0, err
+	}
+	return r, replay, nil
+}
 
 // Hosted is the host's terminal manager as Terminals.
 func Hosted(m *term.Manager) Terminals { return hostTerminals{m} }
@@ -122,6 +128,7 @@ type Manager struct {
 	sessions []*session
 	stats    sampler
 	requests []*request // oldest first; memory only
+	screens  screenBudget
 
 	goos  string
 	hold  time.Duration

@@ -475,6 +475,9 @@ type SessionUsage struct {
 	ID             string  `json:"id"`
 	ContextPercent *int    `json:"contextPercent,omitempty"`
 	CostUSD        float64 `json:"costUsd,omitempty"`
+	// Model is what the session runs on now, as its status line names it,
+	// which /model may have changed since the launch.
+	Model string `json:"model,omitempty"`
 }
 
 // Usage answers usage.get and travels with usage.changed. Windows is empty for
