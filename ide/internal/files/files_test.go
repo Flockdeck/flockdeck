@@ -575,3 +575,26 @@ func TestFolderStaysInsideTheCheckout(t *testing.T) {
 		}
 	}
 }
+
+// A run's folder reached through a link is held to the same rules: a link out
+// of the checkout, a link into git's folder, an absolute path and git's folder
+// in other letter case are refused, and a link to a folder inside is fine.
+func TestFolderFollowsLinksOnlyInside(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	put(t, dir, "app/main.go", "x")
+	if err := os.MkdirAll(filepath.Join(dir, ".git", "hooks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linkDir(t, outside, filepath.Join(dir, "out"))
+	linkDir(t, filepath.Join(dir, ".git"), filepath.Join(dir, "g"))
+	linkDir(t, filepath.Join(dir, "app"), filepath.Join(dir, "in"))
+	for _, p := range []string{"out", "g", "g/hooks", outside, filepath.ToSlash(outside), ".GIT/hooks", "app/../../x"} {
+		if got, err := Folder(dir, p); err == nil {
+			t.Errorf("%q gave %q", p, got)
+		}
+	}
+	if got, err := Folder(dir, "in"); err != nil || !strings.HasSuffix(filepath.ToSlash(got), "/app") {
+		t.Errorf("a link inside: %q %v", got, err)
+	}
+}
