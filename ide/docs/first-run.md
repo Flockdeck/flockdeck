@@ -180,7 +180,9 @@ changes each time the host starts, and so does the token.
 
 The desktop window, `flockdeck-app` (Flockdeck in the Start menu after the
 installer), starts the host if none is running and shows the page itself, so
-no address is printed. Closing the window leaves the host running. While the
+no address is printed. It, and `flockdeck` with no command, open the page only
+once the host at the address in `host.json` proves it holds the token (see
+channel.md, "Local host check"). Closing the window leaves the host running. While the
 window is open, it starts the host again when the host has not answered for
 10 seconds, after a crash for example, unless the host was quit (see Stop).
 
@@ -316,7 +318,9 @@ how many sessions are running; their current turns are lost and the
 conversations can be resumed. The host exits and the page shows a "Lost connection to
 <computer>" box: Flockdeck was quit and its sessions were stopped, and to use it
 again, run `flockdeck serve` and open the address it prints. A new host has a
-new token, so the tab then asks for that address.
+new token, so the tab then asks for that address. In the desktop window the box
+says instead to close the window and open Flockdeck again, which starts the
+host.
 
 Ctrl+C in the window where `flockdeck serve` runs also quits the host, and so
 does stopping its service. An open desktop window does not start a host that
