@@ -75,3 +75,32 @@ func TestReports(t *testing.T) {
 		t.Fatalf("api key: %+v", u)
 	}
 }
+
+// /model in the terminal changes what a session runs on; its status line says
+// so, and the host passes it on.
+func TestTheModelIsTheOneTheStatusLineNames(t *testing.T) {
+	b, err := Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SetStatusLine(true); err != nil {
+		t.Fatal(err)
+	}
+	model := func() string { return b.Get().Sessions[0].Model }
+	for _, c := range []struct{ payload, want string }{
+		{`{"model":{"id":"claude-opus-5-5","display_name":"Opus 5.5"}}`, "Opus 5.5"},
+		{`{"model":{"id":"claude-haiku-5-5"}}`, "claude-haiku-5-5"},
+		{`{"cost":{"total_cost_usd":1}}`, "claude-haiku-5-5"}, // a report without one keeps the last
+		{`{"model":{"id":"x","display_name":"Sonnet‮"}}`, "x"},
+	} {
+		if err := b.Report("s", []byte(c.payload)); err != nil {
+			t.Fatal(err)
+		}
+		if got := model(); got != c.want {
+			t.Fatalf("%s: model %q, want %q", c.payload, got, c.want)
+		}
+	}
+	if _, err := b.SetStatusLine(false); err != nil || len(b.model) != 0 {
+		t.Fatalf("turning off kept the models: %v", err)
+	}
+}
