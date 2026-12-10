@@ -22,10 +22,12 @@ export function UpdateRow() {
   const [asking, setAsking] = useState(false);
   const live = busyCounts(useAppState().sessions ?? []);
   useEffect(() => {
+    // Only an Owner may read the update or install it.
+    if (app.watchOnly) return;
     app.transport.call("host.updateStatus", {}).then(setStatus, () => setStatus(undefined));
     return app.transport.on("host.update", setStatus);
-  }, []);
-  if (!status?.available || !status.latest) return null;
+  }, [app.watchOnly]);
+  if (app.watchOnly || !status?.available || !status.latest) return null;
   const version = status.latest;
   const go = (whenIdle: boolean) => {
     setAsking(false);

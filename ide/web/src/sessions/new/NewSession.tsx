@@ -1,7 +1,7 @@
 // The form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AgentRole, SessionStartParams } from "../../../../proto/ts/proto.ts";
-import { Banner, Button, Input, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
+import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
@@ -125,6 +125,9 @@ export function NewSession(p: { checkout?: string | undefined }) {
     }
   };
 
+  // Starting a session, and the branches and roles the form offers, are the
+  // Owner's.
+  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   return (
     <form
       class="page new-session"
