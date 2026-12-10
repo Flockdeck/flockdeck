@@ -48,21 +48,24 @@ export function Trees() {
   const here = (w: Worktree) => sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
   const stale = list.worktrees.filter((w) => w.prunable);
-  const rowItems = (w: Worktree): MenuItem[] => {
-    const open = !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
-    const branchOnly = !w.main && !w.prunable;
-    return [
-      ...(open ? [{ label: "Open session", disabled: !!why, run: () => app.open({ kind: "newSession", checkout: w.main ? "" : w.path }) }] : []),
-      ...(branchOnly
-        ? [
-            { label: "Review", run: () => (app.setCheckout(w.path), app.showReview(w.path)) },
-            { label: "Changes", run: () => (app.setCheckout(w.path), app.showTool("changes")) },
-          ]
-        : []),
-      { label: "Copy path", separated: true, run: () => void copyOrSay(w.path, (t) => app.say(t)) },
-      ...(branchOnly ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => remove(w) }] : []),
-    ];
-  };
+  // What a row offers, for its buttons and its menu alike. A merged, clean
+  // branch with nothing running in it is there to be removed, not opened.
+  const opensSession = (w: Worktree) => !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
+  const isBranch = (w: Worktree) => !w.main && !w.prunable;
+  const openSession = (w: Worktree) => app.open({ kind: "newSession", checkout: w.main ? "" : w.path });
+  const review = (w: Worktree) => (app.setCheckout(w.path), app.showReview(w.path));
+  const changes = (w: Worktree) => (app.setCheckout(w.path), app.showTool("changes"));
+  const rowItems = (w: Worktree): MenuItem[] => [
+    ...(opensSession(w) ? [{ label: "Open session", disabled: !!why, run: () => openSession(w) }] : []),
+    ...(isBranch(w)
+      ? [
+          { label: "Review", run: () => review(w) },
+          { label: "Changes", run: () => changes(w) },
+        ]
+      : []),
+    { label: "Copy path", separated: true, run: () => void copyOrSay(w.path, (t) => app.say(t)) },
+    ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => remove(w) }] : []),
+  ];
 
   const create = async () => {
     setCreating(true);
@@ -172,26 +175,22 @@ export function Trees() {
                   ))}
                 </td>
                 <td class="table-actions">
-                  {!w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0) && (
-                    <Button
-                      small
-                      disabledReason={why}
-                      onClick={() => app.open({ kind: "newSession", checkout: w.main ? "" : w.path })}
-                    >
+                  {opensSession(w) && (
+                    <Button small disabledReason={why} onClick={() => openSession(w)}>
                       Open session
                     </Button>
                   )}
-                  {!w.main && !w.prunable && (
+                  {isBranch(w) && (
                     <>
-                      <Button small onClick={() => (app.setCheckout(w.path), app.showReview(w.path))}>
+                      <Button small onClick={() => review(w)}>
                         Review
                       </Button>
-                      <Button small onClick={() => (app.setCheckout(w.path), app.showTool("changes"))}>
+                      <Button small onClick={() => changes(w)}>
                         Changes
                       </Button>
                     </>
                   )}
-                  {!w.main && !w.prunable && (
+                  {isBranch(w) && (
                     <Button small variant="danger" disabledReason={why ?? (w.kept ? `Kept: ${w.kept}` : undefined)} onClick={() => remove(w)}>
                       Remove
                     </Button>
