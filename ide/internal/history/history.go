@@ -126,6 +126,7 @@ type Book struct {
 	// checkout's reflog has been read.
 	made       map[string]CommitAuthor
 	reflogSeen map[string]time.Time
+	plans      map[string]*sweepPlan // checkout folder to its next sweep
 }
 
 // ErrNotFound is the answer for a version that is not kept.
@@ -141,7 +142,7 @@ func Open(o Options) (*Book, error) {
 		return nil, err
 	}
 	b := &Book{o: o, entries: all, gitTill: map[string]time.Time{}, gitNow: map[string]int{}, swept: map[string]map[string]string{}, shells: map[string][]shellRun{},
-		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}}
+		made: map[string]CommitAuthor{}, reflogSeen: map[string]time.Time{}, plans: map[string]*sweepPlan{}}
 	if o.Commits != nil {
 		made, err := o.Commits.Load()
 		if err != nil {
@@ -223,6 +224,7 @@ func (b *Book) Changed(dir string, rels []string) {
 	by := proto.HistoryAuthor{}
 	var fresh []string
 	b.mu.Lock()
+	b.nudgeLocked(dir)
 	git := b.gitBusyLocked(dir)
 	shells := slices.Clone(b.shells[dir])
 	if git {

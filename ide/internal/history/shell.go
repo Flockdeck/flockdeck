@@ -62,6 +62,7 @@ func (b *Book) ShellStarted(dir, session, id string, by proto.HistoryAuthor) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.o.Now()
+	b.nudgeLocked(dir)
 	b.shells[dir] = append(slices.DeleteFunc(b.shells[dir], func(r shellRun) bool {
 		return now.After(r.until().Add(shellKept))
 	}), shellRun{session: session, id: id, by: by, start: now})

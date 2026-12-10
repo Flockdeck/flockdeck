@@ -144,3 +144,48 @@ func TestCheckoutsListModifiedAndReadCommitted(t *testing.T) {
 		t.Error("a folder that is not a repository listed changes")
 	}
 }
+
+// A checkout where nothing changes is swept half as often each time, down to
+// sweepQuiet. A change the watcher reports has it swept at the next round,
+// and a change found or a session's shell command at every round.
+func TestAQuietCheckoutIsSweptLessOften(t *testing.T) {
+	f := newFixture(t)
+	f.src.Commit(dir, "a.go", []byte("committed"))
+	f.src.Put(dir, "a.go", []byte("committed"))
+	asked := func() int {
+		f.src.mu.Lock()
+		defer f.src.mu.Unlock()
+		return f.src.Asked[dir]
+	}
+	// One round every sweepEvery for this long: which rounds sweep.
+	rounds := func(n int) []int {
+		var swept []int
+		for i := range n {
+			before := asked()
+			f.sweepDue([]string{dir})
+			if asked() > before {
+				swept = append(swept, i)
+			}
+			f.now = f.now.Add(sweepEvery)
+		}
+		return swept
+	}
+	// Waits of 30 s, 60 s, then 2 minutes at most.
+	if got := rounds(32); !slices.Equal(got, []int{0, 2, 6, 14, 22, 30}) {
+		t.Fatalf("quiet rounds swept %v", got)
+	}
+	f.Changed(dir, []string{"b.go"})
+	if got := rounds(3); !slices.Equal(got, []int{0, 2}) {
+		t.Errorf("after the watcher saw a change, rounds swept %v", got)
+	}
+	f.src.Put(dir, "a.go", []byte("edited"))
+	rounds(8)
+	f.ShellStarted(dir, "s1", "call-1", proto.HistoryAuthor{Kind: proto.AuthorSession, Name: "Figs"})
+	if got := rounds(4); !slices.Equal(got, []int{0, 1, 2, 3}) {
+		t.Errorf("while a shell command ran, rounds swept %v", got)
+	}
+	f.sweepDue(nil)
+	if len(f.plans) != 0 || len(f.swept) != 0 {
+		t.Error("a checkout no longer open keeps its plan")
+	}
+}

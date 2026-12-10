@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
@@ -99,13 +100,13 @@ const maxStatus = 8 << 20
 func (Checkouts) Modified(dir string) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	prefix, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--show-prefix")
+	prefix, err := prefixOf(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
-	prefix = strings.TrimRight(prefix, "\r\n")
 	out, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, "status", "--porcelain=v1", "-z", "--untracked-files=no", "--no-renames")
 	if err != nil {
+		prefixes.Delete(dir)
 		return nil, err
 	}
 	changed := map[string]string{}
@@ -208,6 +209,23 @@ func (Checkouts) Moves(dir string, since time.Time) ([]RefMove, error) {
 		moves = append(moves, m)
 	}
 	return moves, nil
+}
+
+// prefixes keeps each folder's place in its repository, which git status
+// paths start with. It is asked again after git fails there.
+var prefixes sync.Map
+
+func prefixOf(ctx context.Context, dir string) (string, error) {
+	if p, ok := prefixes.Load(dir); ok {
+		return p.(string), nil
+	}
+	p, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--show-prefix")
+	if err != nil {
+		return "", err
+	}
+	p = strings.TrimRight(p, "\r\n")
+	prefixes.Store(dir, p)
+	return p, nil
 }
 
 // Version is the editor's version of contents.
