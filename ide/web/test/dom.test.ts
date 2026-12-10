@@ -20,6 +20,7 @@ import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { SessionsTool } from "../src/sessions/Sessions.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Adaptive } from "../src/phone/app/PhoneShell.tsx";
+import { PushDevices } from "../src/notify/PushDevices.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { act } from "preact/test-utils";
@@ -465,3 +466,20 @@ test("Earlier is read again after Resume", { timeout: 20000 }, async (t) => {
   await until(() => view.root.textContent!.includes("No earlier conversations"));
 });
 
+// Turning push off on a browser that cannot push did nothing, and the host
+// went on pushing to this device.
+test("push is turned off at the host even where the browser cannot push", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.push = { key: "k", self: "d1", devices: [{ id: "d1", name: "This phone", kinds: { waiting: true, finished: false, error: true } }] };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(PushDevices, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('input[role="switch"]'));
+  const on = view.root.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  assert.ok(on.checked && !on.disabled);
+  await settled(() => on.click());
+  await until(() => host.calls.some((c) => c.method === "push.unsubscribe"));
+  assert.deepEqual(host.push.devices, []);
+});
