@@ -198,3 +198,20 @@ func TestTheCutoverNoticeDoesNotStopALaterImport(t *testing.T) {
 		}
 	}
 }
+
+// A name with a character a screen hides is not carried over; the folder's
+// name is used, as for a name that is too long.
+func TestImportOldDropsAHiddenName(t *testing.T) {
+	a := t.TempDir()
+	ide, oldDir := importFixture(t, []legacyProject{{Root: a, LastUsed: time.Now(), Name: "shop\u202egnp.exe"}})
+	p, err := OpenProjects(ide)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := p.ImportOld(oldDir); n != 1 || p.List()[0].Name != filepath.Base(a) {
+		t.Fatalf("imported %d: %+v", n, p.List())
+	}
+	if _, err := p.Rename(p.List()[0].ID, "shop\u202egnp"); err == nil {
+		t.Fatal("a rename to a hidden name was let through")
+	}
+}
