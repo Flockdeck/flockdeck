@@ -99,7 +99,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.version.exe, m.version.version = exe, "2.1.337 (Claude Code)"
+	m.version.exe, m.version.stamp, m.version.version = exe, stampOf(exe), "2.1.337 (Claude Code)"
 	f.Manager = m
 	return f
 }
@@ -1031,6 +1031,28 @@ func TestThePreviewSaysWhatStartWouldRefuse(t *testing.T) {
 	f.version.version = "2.1.341 (Claude Code)"
 	if got, _ := f.Preview(p); got.Note != "" {
 		t.Fatalf("a note for a new enough Claude: %q", got.Note)
+	}
+}
+
+// After `claude update` replaced the program at the same path, an effort
+// level or a fork was refused until the host restarted, because the version
+// read at the first start was kept for that path.
+func TestAnUpdatedClaudeIsReadAgain(t *testing.T) {
+	f := newFixture(t) // 2.1.337, older than the options need
+	p := proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Effort: "high"}
+	if _, err := f.Start(context.Background(), p); err == nil {
+		t.Fatal("an effort level was passed to 2.1.337")
+	}
+	f.version.read = func(context.Context, string) (string, error) { return "2.1.341 (Claude Code)", nil }
+	if err := os.WriteFile(f.o.Program, []byte("updated"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(f.o.Program, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Start(context.Background(), p); err != nil {
+		t.Fatalf("the updated Claude Code was not read again: %v", err)
 	}
 }
 

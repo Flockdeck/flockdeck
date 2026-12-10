@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -263,7 +264,31 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 type versionCache struct {
 	sync.Mutex
 	exe     string
+	stamp   string // the size and modification time of exe when it was read
 	version string
+	// read runs `exe --version`; tests replace it.
+	read func(ctx context.Context, exe string) (string, error)
+}
+
+// stampOf changes when the program at exe is replaced, as `claude update`
+// does in place.
+func stampOf(exe string) string {
+	fi, err := os.Stat(exe)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d %d", fi.Size(), fi.ModTime().UnixNano())
+}
+
+func readVersion(ctx context.Context, exe string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
+	sysproc.NoWindow(cmd)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
 }
 
 // program finds claude and refuses one too old to report its state.
@@ -278,17 +303,15 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 	}
 	m.version.Lock()
 	defer m.version.Unlock()
-	if m.version.exe == exe && atLeast(m.version.version, minVersion) {
+	stamp := stampOf(exe)
+	if m.version.exe == exe && m.version.stamp == stamp && atLeast(m.version.version, minVersion) {
 		return exe, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, exe, "--version")
-	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
-	sysproc.NoWindow(cmd)
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	version := strings.TrimSpace(string(out))
+	read := m.version.read
+	if read == nil {
+		read = readVersion
+	}
+	version, err := read(ctx, exe)
 	if version == "" {
 		m.o.Log.Printf("claude: --version: %v", err)
 		return "", api.Errorf(proto.CodeClaude, "could not read Claude Code's version")
@@ -297,7 +320,7 @@ func (m *Manager) program(ctx context.Context) (string, error) {
 		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %d.%d.%d or later is needed",
 			shorten(version), minVersion[0], minVersion[1], minVersion[2])
 	}
-	m.version.exe, m.version.version = exe, version
+	m.version.exe, m.version.stamp, m.version.version = exe, stamp, version
 	return exe, nil
 }
 
