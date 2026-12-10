@@ -741,7 +741,6 @@ export interface RemoteState {
   relay: string;
   clientOrigin: string;
   error?: string;
-  imported?: boolean;
   verify?: RemoteVerify;
   local: boolean;
   account?: RelayAccount;

@@ -14,6 +14,9 @@ Removed, now that Flockdeck no longer keeps older versions working:
 
 - The first run no longer brings over projects from the old app, and the
   notice about its missing commands is gone, with `projects.dismissCutover`.
+- The host no longer carries over the old app's relay account, so the
+  account notice in Settings and the `imported` field of `remote.get` are
+  gone. Turn remote access on to register.
 
 Local history:
 

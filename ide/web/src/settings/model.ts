@@ -183,9 +183,6 @@ export function restartText(b: Busy): string {
 export const quitText = (open: number): string =>
   open === 0 ? "No session is running." : `${sessions(open)} running. Their current turns are lost. Conversations can be resumed.`;
 
-/** Shown while the account in use is the one the previous version of the app had. */
-export const importedNotice = "The account from the previous version was kept. Devices paired with it must pair again.";
-
 /** A new tab, as far as Billing uses one. */
 export interface BillingTab {
   opener: unknown;

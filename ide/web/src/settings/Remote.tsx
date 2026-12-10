@@ -10,7 +10,7 @@ import { Devices } from "../devices/Devices.tsx";
 import { Desktops, JoinCodeRow } from "./Desktops.tsx";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
-import { accountRows, importedNotice, joinCode, openBilling } from "./model.ts";
+import { accountRows, joinCode, openBilling } from "./model.ts";
 
 /** The Plan row and its Billing button, with what went wrong under it. */
 function Plan({ state, plan }: { state: RemoteState; plan: string }) {
@@ -124,7 +124,6 @@ export function Remote() {
               : "Not connected to the relay."}
       </p>
       {!state.enabled && !state.verify && state.error && <ErrorText as="p">{sentence(state.error)}</ErrorText>}
-      {state.imported && <p class="muted">{importedNotice}</p>}
       {state.verify && (
         <div class="settings-rows">
           <p>This relay makes an account only for a verified email address.</p>

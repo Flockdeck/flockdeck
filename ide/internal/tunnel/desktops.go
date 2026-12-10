@@ -66,7 +66,7 @@ func (r *Remote) Unregister(ctx context.Context) error {
 	r.mu.Lock()
 	set := r.set
 	r.mu.Unlock()
-	set.Enabled, set.Credential, set.Imported = false, "", false
+	set.Enabled, set.Credential = false, ""
 	return r.save(set)
 }
 

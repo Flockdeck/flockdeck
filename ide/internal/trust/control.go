@@ -28,8 +28,6 @@ type RemoteStatus struct {
 	ClientOrigin string `json:"clientOrigin,omitempty"`
 	Error        string `json:"error,omitempty"`
 	Refused      bool   `json:"refused,omitempty"`
-	// Imported is set while the account is the previous version's.
-	Imported bool `json:"imported,omitempty"`
 	// Verify is set while a registration waits for the person to verify
 	// their email.
 	Verify *Verify `json:"verify,omitempty"`

@@ -373,9 +373,6 @@ func machineName() string {
 	return name
 }
 
-// oldAppDir is the previous app's directory, which sits beside this one.
-func oldAppDir(dir string) string { return filepath.Join(filepath.Dir(dir), "flockdeck") }
-
 // listenLoopback refuses any address that another machine could reach. The
 // host opens no network port; remote access dials out.
 func listenLoopback(addr string) (net.Listener, error) {
