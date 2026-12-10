@@ -44,9 +44,18 @@ function Earlier() {
   const app = useApp();
   const { projectId, conn } = useAppState();
   const [list, setList] = useState<EarlierConversation[]>();
+  // Another project's list is not shown while this one's is read.
+  useEffect(() => setList(undefined), [projectId]);
   useEffect(() => {
     if (!projectId || conn.status !== "connected" || app.readOnly) return;
-    void app.attempt(async () => setList((await app.transport.call("sessions.listEarlier", { projectId })).conversations));
+    let current = true;
+    void app.attempt(async () => {
+      const { conversations } = await app.transport.call("sessions.listEarlier", { projectId });
+      if (current) setList(conversations);
+    });
+    return () => {
+      current = false;
+    };
   }, [projectId, conn.status]);
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   if (!list) return <Loading text="Loading sessions..." />;
