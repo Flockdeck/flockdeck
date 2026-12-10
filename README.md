@@ -90,7 +90,6 @@ directory and network.
 | `internal` | shared packages: git, process trees, state, self-update, test isolation |
 | `cmd/release` | release checksums and signing |
 | `cmd/docgen`, `cmd/sitegen` | the generators the docs and website repositories build from |
-| `ui/help` | help pages that `cmd/docgen` renders |
 
 After changing a type in `ide/proto`, run `go generate ./ide/proto`. Releasing
 is described in [ide/docs/releasing.md](ide/docs/releasing.md).
