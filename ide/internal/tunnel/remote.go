@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,7 +15,7 @@ import (
 	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
-	"github.com/jmwri/flockdeck/internal/store"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 )
 
 // Where the hosted service is. Both can only be changed in remote.json or by
@@ -76,15 +74,8 @@ type Remote struct {
 // registers with the relay as. Nothing is dialled until Start or Enable.
 func NewRemote(cfg Config, name string) *Remote {
 	r := &Remote{cfg: cfg, name: name, parent: context.Background()}
-	b, err := os.ReadFile(filepath.Join(cfg.StateDir, remoteFile))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		r.loadErr = err
-	default:
-		if err := json.Unmarshal(b, &r.set); err != nil {
-			r.set, r.loadErr = settings{}, err
-		}
+	if _, err := statefile.Load(filepath.Join(cfg.StateDir, remoteFile), &r.set); err != nil {
+		r.set, r.loadErr = settings{}, err
 	}
 	return r
 }
@@ -390,11 +381,7 @@ func (r *Remote) halt() *Host {
 }
 
 func (r *Remote) save(set settings) error {
-	b, err := json.Marshal(set)
-	if err != nil {
-		return err
-	}
-	if err := store.WriteAtomic(filepath.Join(r.cfg.StateDir, remoteFile), b); err != nil {
+	if err := statefile.Save(filepath.Join(r.cfg.StateDir, remoteFile), set); err != nil {
 		return err
 	}
 	r.mu.Lock()

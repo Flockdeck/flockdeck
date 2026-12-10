@@ -5,10 +5,6 @@ package keys
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -17,8 +13,8 @@ import (
 	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // A name is limited to Claude's own variables, so that a key cannot be PATH or
@@ -47,16 +43,8 @@ type Store struct {
 // Open reads the keys in dir.
 func Open(dir string) (*Store, error) {
 	s := &Store{path: filepath.Join(dir, "keys.json")}
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
+	if _, err := statefile.Load(s.path, &s.list); err != nil {
 		return nil, err
-	}
-	if err := json.Unmarshal(data, &s.list); err != nil {
-		// The parser's message is not carried: it can quote the file.
-		return nil, errors.New("keys.json is damaged")
 	}
 	return s, nil
 }
@@ -64,11 +52,7 @@ func Open(dir string) (*Store, error) {
 // save writes list, mode 0600, and keeps it only if that worked. The caller
 // holds s.mu.
 func (s *Store) save(list []entry) error {
-	data, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := store.WriteAtomic(s.path, data); err != nil {
+	if err := statefile.Save(s.path, list); err != nil {
 		return err
 	}
 	s.list = list

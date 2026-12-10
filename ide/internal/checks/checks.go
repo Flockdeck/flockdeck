@@ -23,10 +23,10 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 	"github.com/jmwri/flockdeck/internal/proctree"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // File is where a project's checks are listed, relative to the checkout.
@@ -84,15 +84,8 @@ func Open(stateDir string, broadcast func(string, any), logger *log.Logger) (*Ru
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(r.statePath())
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	if _, err := statefile.Load(r.statePath(), &r.state); err != nil {
 		return nil, err
-	default:
-		if err := json.Unmarshal(data, &r.state); err != nil {
-			return nil, fmt.Errorf("checks/state.json is damaged: %w", err)
-		}
 	}
 	if r.state.Allowed == nil {
 		r.state.Allowed = map[string]string{}
@@ -115,11 +108,7 @@ func (r *Runner) statePath() string { return filepath.Join(r.dir, "state.json") 
 
 // save writes the state. The caller holds r.mu.
 func (r *Runner) save() error {
-	data, err := json.Marshal(r.state)
-	if err != nil {
-		return err
-	}
-	return store.WriteAtomic(r.statePath(), data)
+	return statefile.Save(r.statePath(), r.state)
 }
 
 // list reads the checks file of a checkout. A link that leads outside the

@@ -7,13 +7,9 @@ package claude
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -24,9 +20,9 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // Terminal is the process a session runs in.
@@ -154,17 +150,14 @@ func New(o Options) (*Manager, error) {
 		o.Broadcast = func(string, any) {}
 	}
 	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor}
-	b, err := os.ReadFile(m.savedPath())
-	if errors.Is(err, fs.ErrNotExist) {
-		m.sweepAttachments(time.Now())
-		return m, nil
-	}
+	var saved []proto.Session
+	found, err := statefile.Load(m.savedPath(), &saved)
 	if err != nil {
 		return nil, err
 	}
-	var saved []proto.Session
-	if err := json.Unmarshal(b, &saved); err != nil {
-		return nil, fmt.Errorf("sessions.json is damaged: %w", err)
+	if !found {
+		m.sweepAttachments(time.Now())
+		return m, nil
 	}
 	for _, s := range saved {
 		if !validID(s.ID) {
@@ -191,11 +184,7 @@ func (m *Manager) save() {
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		list = append(list, x)
 	}
-	b, err := json.MarshalIndent(list, "", "  ")
-	if err == nil {
-		err = store.WriteAtomic(m.savedPath(), b)
-	}
-	if err != nil {
+	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
 	}
 }

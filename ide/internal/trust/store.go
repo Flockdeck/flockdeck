@@ -6,13 +6,10 @@ import (
 	"crypto/rand"
 	"crypto/sha512"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,8 +19,8 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/secure"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 const (
@@ -185,17 +182,10 @@ func Open(o Options) *Store {
 		pairs:  map[*pairConn]struct{}{},
 		nonces: map[string]*challenge{},
 	}
-	b, err := os.ReadFile(filepath.Join(o.Dir, listFile))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
+	if _, err := statefile.Load(filepath.Join(o.Dir, listFile), &s.data); err != nil {
 		s.broken = err
-	default:
-		if err := json.Unmarshal(b, &s.data); err != nil {
-			s.broken = err
-		} else if slices.Contains(s.data.Devices, nil) {
-			s.broken = errors.New("an empty entry")
-		}
+	} else if slices.Contains(s.data.Devices, nil) {
+		s.broken = errors.New("an empty entry")
 	}
 	if s.broken != nil {
 		s.data = listData{}
@@ -253,10 +243,7 @@ func (s *Store) saveLocked() error {
 	if s.broken != nil {
 		return ErrUnreadable
 	}
-	b, err := json.MarshalIndent(s.data, "", "  ")
-	if err == nil {
-		err = store.WriteAtomic(filepath.Join(s.o.Dir, listFile), b)
-	}
+	err := statefile.Save(filepath.Join(s.o.Dir, listFile), s.data)
 	if err != nil {
 		s.o.Log.Printf("trust: writing %s: %v", listFile, err)
 	}
