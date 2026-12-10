@@ -17,7 +17,7 @@ import { html } from "@codemirror/lang-html";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, offsetIn, posAt, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { editorBuffer } from "../files/buffers.ts";
@@ -78,8 +78,11 @@ interface CodeEditorProps {
   text: string;
   revision: number;
   readOnly: boolean;
+  /** Where to put the cursor, as git, search and language servers count lines. */
   line?: number | undefined;
   col?: number | undefined;
+  /** Called as the cursor is put there, so it is put there once. */
+  onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
   /** Lines that differ from the last commit. */
@@ -128,8 +131,8 @@ function create(box: Box): EditorState {
         if (u.docChanged) box.current.onChange(u.state.sliceDoc());
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
-          const line = u.state.doc.lineAt(head);
-          box.current.onCursor(line.number, head - line.from + 1);
+          const at = posAt(u.state.doc, head);
+          box.current.onCursor(at.line + 1, at.character + 1);
           box.current.onSymbol?.(symbolAt(u.state, head));
         }
       }),
@@ -185,8 +188,9 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     const v = view.current!;
     if (!props.line) return;
-    const line = v.state.doc.line(Math.min(Math.max(1, props.line), v.state.doc.lines));
-    const at = Math.min(line.from + Math.max(0, (props.col ?? 1) - 1), line.to);
+    const at = offsetIn(v.state.doc, { line: Math.max(1, props.line) - 1, character: Math.max(0, (props.col ?? 1) - 1) });
+    // Before the cursor moves: clearing the place also clears the cursor shown.
+    props.onJumped?.();
     v.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
     v.focus();
   }, [props.id, props.line, props.col]);

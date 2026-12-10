@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeTab, emptyLayout, fitGroups, groupsAllowed, oneGroup, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
+import { closeTab, emptyLayout, fitGroups, groupsAllowed, landTab, oneGroup, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
 import { actionFor, doubleShift, type Key } from "../src/app/shortcuts.ts";
 
 const file = (path: string): Tab => ({ kind: "file", path, checkout: "" });
@@ -21,6 +21,20 @@ test("opening a tab twice focuses it, and one group is kept when only one fits",
   assert.equal(l.groups.length, 1);
   assert.equal(l.groups[0]!.tabs.length, 2);
   assert.equal(l.groups[0]!.active, 0);
+});
+
+// The place stayed on the tab: showing the tab again took the cursor back to
+// it, and opening that place again did not move the cursor.
+test("a file tab lets go of the place it was opened at once the cursor is there", () => {
+  const at: Tab = { kind: "file", path: "a.ts", checkout: "", line: 12, col: 5 };
+  let l = openTab(openTab(emptyLayout(), session), at);
+  l = landTab(l, tabId(at));
+  assert.deepEqual(l.groups[1]!.tabs[0], file("a.ts"));
+  assert.equal(l.focused, 1);
+  assert.equal(landTab(l, tabId(at)), l, "nothing to let go of");
+  assert.equal(landTab(l, "session:s1"), l);
+  l = openTab(l, at);
+  assert.deepEqual(l.groups[1]!.tabs[0], at, "the same place again");
 });
 
 test("closing the last tab of a group removes the group", () => {

@@ -110,6 +110,20 @@ function tidy(l: Layout): Layout {
   };
 }
 
+/**
+ * A file tab without the place it was opened at, once the cursor is there. Kept,
+ * the place would take the cursor back to it whenever the tab is shown again,
+ * and opening the same place again would not move it.
+ */
+export function landTab(l: Layout, id: string): Layout {
+  const at = find(l, id);
+  const t = at && l.groups[at.group]!.tabs[at.index]!;
+  if (!at || t?.kind !== "file" || (t.line === undefined && t.col === undefined)) return l;
+  const g = l.groups[at.group]!;
+  const tabs = g.tabs.map((x, i) => (i === at.index ? { kind: "file" as const, path: t.path, checkout: t.checkout } : x));
+  return replace(l, at.group, { ...g, tabs });
+}
+
 export function closeTab(l: Layout, id: string): Layout {
   const at = find(l, id);
   if (!at) return l;

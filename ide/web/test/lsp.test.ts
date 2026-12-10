@@ -7,7 +7,8 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
 import { applyEdits, errorCounts, Lsp } from "../src/editor/lsp/model.ts";
-import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
+import { offsetIn, plain, posAt, symbolAt } from "../src/editor/lsp/extension.ts";
+import type { Transport } from "../src/net/transport.ts";
 
 const at = (line: number, character: number) => ({ line, character });
 const edit = (a: number, b: number, c: number, d: number, newText: string) => ({ range: { start: at(a, b), end: at(c, d) }, newText });
@@ -77,4 +78,58 @@ test("a hover is shown without its markdown", () => {
   const fence = "`".repeat(3);
   const got = plain([fence + "go", "func F()", fence, "", "---", "", "See [`p.F` on pkg](https://x)"].join("\n"));
   assert.equal(got, "func F()\n\nSee p.F on pkg");
+});
+
+// The editor splits a CRLF file only at CRLF, so a stray LF stayed inside its
+// line and every place after it was a line off from what the server said.
+test("places count every line ending, as servers do, also in a file that mixes them", () => {
+  for (const sep of ["\r\n", "\n"]) {
+    const text = sep === "\r\n" ? "a\r\nb\nc\r\nd" : "a\nb\rc\nd";
+    const doc = EditorState.create({ doc: text, extensions: EditorState.lineSeparator.of(sep) }).doc;
+    assert.equal(doc.lines, 3, sep);
+    const d = doc.toString().indexOf("d");
+    assert.deepEqual(posAt(doc, d), at(3, 0), sep);
+    assert.equal(offsetIn(doc, at(3, 0)), d, sep);
+    assert.equal(offsetIn(doc, at(2, 0)), doc.toString().indexOf("c"), sep);
+    assert.deepEqual(posAt(doc, doc.toString().indexOf("c")), at(2, 0), sep);
+    assert.equal(offsetIn(doc, at(1, 9)), doc.toString().indexOf("b") + 1, "kept within its line");
+    assert.equal(offsetIn(doc, at(9, 0)), doc.length);
+  }
+  const plainDoc = EditorState.create({ doc: "x\nyé\nz" }).doc;
+  assert.deepEqual(posAt(plainDoc, 4), at(1, 2));
+  assert.equal(offsetIn(plainDoc, at(2, 0)), 5);
+});
+
+// A question asked while the text was on its way went ahead of it, and was
+// answered about the text before.
+test("a question waits for the text that is on its way", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "let x = 1;\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const order: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const slow = {
+    ...t,
+    on: t.on.bind(t),
+    stream: t.stream.bind(t),
+    call: (async (method: string, params: unknown) => {
+      if (method === "lsp.sync") await held;
+      order.push(method);
+      return (t.call as (m: string, q: unknown) => Promise<unknown>)(method, params);
+    }) as Transport["call"],
+  } as Transport;
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(slow, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = { projectId: p.id, checkout: "", path: "a.ts" };
+  await buffers.open(ref);
+  const asked = lsp.definition(ref, at(0, 4));
+  await new Promise((r) => setTimeout(r, 20));
+  release();
+  await asked;
+  assert.deepEqual(order.filter((m) => m !== "lsp.status"), ["lsp.sync", "lsp.definition"]);
+  lsp.dispose();
+  t.close();
 });

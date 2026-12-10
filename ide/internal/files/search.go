@@ -20,8 +20,14 @@ import (
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
+// Files listed, at most: for the command box's names, and for a search, which
+// streams what it finds and so needs no list kept short. Variables for tests.
+var (
+	maxListed   = 50000
+	maxSearched = 1 << 20
+)
+
 const (
-	maxListed    = 50000
 	maxLsFiles   = 16 << 20
 	maxNameBytes = 900 << 10
 	maxHitText   = 400
@@ -31,7 +37,7 @@ const (
 // listFiles returns the files under dir, relative with forward slashes. In a
 // git checkout it leaves out what git ignores; elsewhere it leaves out only
 // .git and node_modules.
-func listFiles(ctx context.Context, dir string) (paths []string, truncated bool, err error) {
+func listFiles(ctx context.Context, dir string, limit int) (paths []string, truncated bool, err error) {
 	if gitx.IsRepo(dir) {
 		out, err := gitx.ReadOnlyCapped(ctx, dir, maxLsFiles, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 		if err != nil {
@@ -42,8 +48,8 @@ func listFiles(ctx context.Context, dir string) (paths []string, truncated bool,
 		all = all[:len(all)-1] // after the last NUL: nothing, or a cut name
 		slices.Sort(all)
 		all = slices.Compact(all) // a conflicted file is listed per stage
-		if len(all) > maxListed {
-			all, truncated = all[:maxListed], true
+		if len(all) > limit {
+			all, truncated = all[:limit], true
 		}
 		return all, truncated, nil
 	}
@@ -63,7 +69,7 @@ func listFiles(ctx context.Context, dir string) (paths []string, truncated bool,
 			}
 			return nil
 		}
-		if len(paths) == maxListed {
+		if len(paths) == limit {
 			truncated = true
 			return fs.SkipAll
 		}
@@ -85,7 +91,7 @@ func Names(ctx context.Context, dir string, skip ...func(rel string) bool) (prot
 		return res, err
 	}
 	hidden := newShield(dir)
-	all, truncated, err := listFiles(ctx, dir)
+	all, truncated, err := listFiles(ctx, dir, maxListed)
 	if err != nil {
 		return res, fsError(err)
 	}
@@ -123,7 +129,7 @@ func Search(ctx context.Context, dir, query string, caseSensitive bool, w io.Wri
 		return err
 	}
 	hidden := newShield(dir)
-	paths, _, err := listFiles(ctx, dir)
+	paths, _, err := listFiles(ctx, dir, maxSearched)
 	if err != nil {
 		return fsError(err)
 	}

@@ -9,7 +9,7 @@ import { Lsp } from "../editor/lsp/model.ts";
 import { nextWaiting, termSize } from "../sessions/model.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, withDetail } from "./text.ts";
 import { within } from "../files/ops.ts";
 import type { Storage } from "./storage.ts";
@@ -639,8 +639,14 @@ export class Controller {
     });
   }
 
-  openFile(path: string, line?: number): void {
-    this.open({ kind: "file", path, checkout: this.state.checkout, line });
+  openFile(path: string, line?: number, col?: number): void {
+    this.open({ kind: "file", path, checkout: this.state.checkout, line, col });
+  }
+
+  /** A file tab's cursor is at the place it was opened at. */
+  landed(tab: Tab): void {
+    const layout = landTab(this.state.layout, tabId(tab));
+    if (layout !== this.state.layout) this.setLayout(layout);
   }
 
   openSession(sessionId: string): void {

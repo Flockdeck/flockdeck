@@ -67,8 +67,8 @@ export class Lsp {
   #buffers: Buffers;
   #mayAsk: () => boolean;
   #delay: number;
-  /** The text the host was last given, by file key. */
-  #sent = new Map<string, { ref: FileRef; text: string }>();
+  /** The text the host was last given, by file key, and when it has it. */
+  #sent = new Map<string, { ref: FileRef; text: string; done: Promise<void> }>();
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #offs: (() => void)[];
 
@@ -147,16 +147,22 @@ export class Lsp {
     clearTimeout(this.#timers.get(key));
     const b = this.#buffers.get(key);
     if (!b || b.status !== "ready" || !hasServer(b.ref.path) || !this.#mayAsk()) return;
-    if (this.#sent.get(key)?.text === b.text) return;
+    // Sent already, maybe not yet taken: a question asked now must wait for it,
+    // or the host could answer it about the text before.
+    const sent = this.#sent.get(key);
+    if (sent?.text === b.text) return sent.done;
     // A character is at most three bytes, so most files need no counting.
     if (b.text.length * 3 > MaxLSPText && new TextEncoder().encode(b.text).length > MaxLSPText) return;
-    this.#sent.set(key, { ref: b.ref, text: b.text });
-    try {
-      const r = await this.#transport.call("lsp.sync", { ...b.ref, text: b.text });
-      if (r.server.language) this.#server(r.server);
-    } catch {
-      this.#sent.delete(key); // sent again with the next change
-    }
+    const done = this.#transport.call("lsp.sync", { ...b.ref, text: b.text }).then(
+      (r) => {
+        if (r.server.language) this.#server(r.server);
+      },
+      () => {
+        if (this.#sent.get(key)?.done === done) this.#sent.delete(key); // sent again with the next change
+      },
+    );
+    this.#sent.set(key, { ref: b.ref, text: b.text, done });
+    return done;
   }
 
   async #at(ref: FileRef, p: LSPPosition) {
