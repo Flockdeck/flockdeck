@@ -113,8 +113,10 @@ Don't use the relay to:
 We may limit, suspend or remove an account, computer or device that breaks
 these terms or that puts the relay or its users at risk. Where it's
 reasonable, we'll say why. You can stop using the relay at any time by turning
-Flockdeck Remote off. To have your data deleted from it, email us, as the
-[privacy policy](privacy.html#how-long-it-is-kept) describes.
+Flockdeck Remote off. You can remove a computer from your account yourself,
+in Flockdeck's Settings or with `flockdeck remote remove`. To have the account
+and your data deleted from the relay, email us, as the [privacy
+policy](privacy.html#how-long-it-is-kept) describes.
 
 ## Availability and changes
 

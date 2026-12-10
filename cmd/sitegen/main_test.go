@@ -540,16 +540,16 @@ func TestEveryComponentHasItsLicenceText(t *testing.T) {
 			t.Errorf("%s</h4> has no licence text", title)
 		}
 	}
-	// The desktop's nine and the relay's seven, and the two fonts.
-	if components < 18 {
+	// The desktop's nine and the relay's five, and the two fonts.
+	if components < 16 {
 		t.Errorf("the licences page lists %d components", components)
 	}
 }
 
-// Only the desktop app's source is available. The phone client and the relay
-// are a proprietary service, so the licences page says so of each and sends
-// neither's own licence to the desktop app's PolyForm Noncommercial licence,
-// and no page offers their source or a relay of your own. Enterprise is
+// Only the desktop app's source is available. The relay is a proprietary
+// service, so the licences page says so and does not send its own licence to
+// the desktop app's PolyForm Noncommercial licence, and no page offers its
+// source or a relay of your own. Enterprise is
 // announced, but only as coming, for companies, under licence: "run the relay
 // on your own infrastructure" is that announcement, which is why these
 // phrases stop short of "your own" alone.
@@ -566,17 +566,15 @@ func TestOnlyTheDesktopAppsSourceIsAvailable(t *testing.T) {
 	if s := section("flockdeck", "desktop"); !strings.Contains(s, "PolyForm Noncommercial licence") {
 		t.Error("the licences page does not say Flockdeck is under the PolyForm Noncommercial licence")
 	}
-	if !strings.Contains(section("desktop", "phone"), `href="#flockdeck"`) {
+	if !strings.Contains(section("desktop", "relay"), `href="#flockdeck"`) {
 		t.Error("Flockdeck's notices do not lead to its licence")
 	}
-	for _, s := range []struct{ id, next string }{{"phone", "phone-fonts"}, {"relay", "website"}} {
-		body := section(s.id, s.next)
-		if !strings.Contains(body, "proprietary") || !strings.Contains(body, "© 2026 Jim Wright") {
-			t.Errorf("the licences page's %s section does not say it is proprietary, and whose it is", s.id)
-		}
-		if strings.Contains(body, `href="#flockdeck"`) {
-			t.Errorf("the licences page's %s section sends its own licence to Flockdeck's", s.id)
-		}
+	relay := section("relay", "website")
+	if !strings.Contains(relay, "proprietary") || !strings.Contains(relay, "© 2026 Jim Wright") {
+		t.Error("the licences page's relay section does not say it is proprietary, and whose it is")
+	}
+	if strings.Contains(relay, `href="#flockdeck"`) {
+		t.Error("the licences page's relay section sends its own licence to Flockdeck's")
 	}
 	if !strings.Contains(section("relay", "website"), `href="#relay"`) {
 		t.Error("the relay's notices do not lead to the relay's own licence")
@@ -1247,8 +1245,7 @@ func TestThePrivacyPolicyDisclosesTheVerifiedEmail(t *testing.T) {
 		"the address goes to an email delivery provider",
 		"the email delivery provider and GitHub are United States companies",
 		"To confirm an email address when a relay asks for one",
-		"An account made before the relay asked for an address has none",
-		"For an account made with a confirmed email address",
+		"For an account with a confirmed email address",
 	} {
 		if !strings.Contains(policy, want) {
 			t.Errorf("privacy.html does not say %q", want)
@@ -1359,5 +1356,31 @@ func TestRemoteIsDescribedAsAnAddOnNotATunnel(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(strings.Fields(pages["refunds.html"]), " "), "the Flockdeck Remote subscription") {
 		t.Error("the refund policy does not name the Flockdeck Remote subscription")
+	}
+}
+
+// The relay sets no cookies and keeps no device or public key, and a computer
+// is removed from the account in Flockdeck itself. The policy used to describe
+// a sign-in cookie on the relay's own pages, and sent every removal to email.
+func TestThePrivacyPolicyDescribesTheRelayAsItIs(t *testing.T) {
+	_, pages := generate(t)
+	policy := strings.Join(strings.Fields(pages["privacy.html"]), " ")
+	for _, want := range []string{
+		"The relay sets no cookies.",
+		"<code>flockdeck remote remove</code>",
+		"Remote and account, Desktops",
+		"join code",
+	} {
+		if !strings.Contains(policy, want) {
+			t.Errorf("privacy.html does not say %q", want)
+		}
+	}
+	for _, gone := range []string{"__Host-fdr", "sign-in cookie", "timestamps, public keys"} {
+		if strings.Contains(policy, gone) {
+			t.Errorf("privacy.html still says %q", gone)
+		}
+	}
+	if !strings.Contains(pages["terms.html"], "<code>flockdeck remote remove</code>") {
+		t.Error("terms.html does not say a computer can be removed with flockdeck remote remove")
 	}
 }
