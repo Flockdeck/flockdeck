@@ -4,7 +4,7 @@ import { Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult, HunkAction } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
-import { Loading, StatusError, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
@@ -91,7 +91,7 @@ export function ChangesTool() {
     ...(c.index === "?" ? [] : [gitLogItem((t) => app.open(t), checkout, c.path)]),
     ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
     { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert(c) },
-    { label: "Copy path", separated: true, run: () => void copyOrSay(c.path, (t) => app.say(t)) },
+    copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
   return (

@@ -197,6 +197,13 @@ export async function copyOrSay(text: string, say: (text: string) => void): Prom
   return ok;
 }
 
+/** A menu item that copies text, below a line. */
+export const copyItem = (label: string, text: string, say: (text: string) => void): MenuItem => ({
+  label,
+  separated: true,
+  run: () => void copyOrSay(text, say),
+});
+
 export const pasteHint = () => `Press ${isMac() ? "Cmd" : "Ctrl"}+V to paste`;
 
 /**

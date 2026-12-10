@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
-import { Loading, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
@@ -218,7 +218,7 @@ export function FileTree() {
         ? [
             { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
-            { label: "Copy path", run: () => void copyOrSay(path, (t) => app.say(t)), separated: true },
+            copyItem("Copy path", path, (t) => app.say(t)),
           ]
         : []),
       ...(entry && entry.kind !== "dir"

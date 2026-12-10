@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import type { Overlap, Worktree } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
-import { Loading, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
@@ -54,7 +54,7 @@ export function Trees() {
         ]
       : []),
     ...(w.prunable ? [] : [{ label: "Show git history", run: () => app.open({ kind: "gitLog", checkout: w.main ? "" : w.path }) }]),
-    { label: "Copy path", separated: true, run: () => void copyOrSay(w.path, (t) => app.say(t)) },
+    copyItem("Copy path", w.path, (t) => app.say(t)),
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => remove(w) }] : []),
   ];
 

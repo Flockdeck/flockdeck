@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { Button, Input } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
-import { copyOrSay, useMenu } from "../app/bits.tsx";
+import { copyItem, useMenu } from "../app/bits.tsx";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 
@@ -75,7 +75,7 @@ export function ProjectsTab() {
                   { label: "Open", run: () => app.switchProject(x.id) },
                   { label: "Rename...", disabled: !!why, run: () => rename(x.id, x.name) },
                   { label: "Close", disabled: !!why, run: () => void app.closeProject(x.id) },
-                  { label: "Copy path", separated: true, run: () => void copyOrSay(x.root, (t) => app.say(t)) },
+                  copyItem("Copy path", x.root, (t) => app.say(t)),
                 ])
               }
             >

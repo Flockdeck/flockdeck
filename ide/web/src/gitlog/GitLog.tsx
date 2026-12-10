@@ -2,7 +2,7 @@
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { Loading, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
@@ -34,7 +34,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const items = (c: CommitInfo): MenuItem[] => [
     { label: "Show commit", run: () => open(c) },
     ...(tab.path ? [{ label: "Show diff of this file", run: () => app.open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) }] : []),
-    { label: "Copy commit id", separated: true, run: () => void copyOrSay(c.id, (t) => app.say(t)) },
+    copyItem("Copy commit id", c.id, (t) => app.say(t)),
   ];
   return (
     <div class="diff">
