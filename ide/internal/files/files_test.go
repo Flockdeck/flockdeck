@@ -295,6 +295,34 @@ func TestSearchSkipsIgnoredAndBinaryFiles(t *testing.T) {
 	}
 }
 
+// A search looked only at the first 50,000 files the command box lists, so in
+// a larger checkout it said nothing of the files after them.
+func TestSearchLooksPastTheNamesListed(t *testing.T) {
+	defer func(n int) { maxListed = n }(maxListed)
+	maxListed = 2
+	for _, inGit := range []bool{false, true} {
+		dir := t.TempDir()
+		if inGit {
+			git(t, dir, "init", "-q")
+		}
+		for _, name := range []string{"a", "b", "c", "d"} {
+			put(t, dir, name, name+"\n")
+		}
+		put(t, dir, "e", "needle\n")
+		names, err := Names(context.Background(), dir)
+		if err != nil || !names.Truncated {
+			t.Fatalf("git %v: names %v %v", inGit, names, err)
+		}
+		var out bytes.Buffer
+		if err := Search(context.Background(), dir, "needle", false, &out); err != nil {
+			t.Fatal(err)
+		}
+		if got := hits(t, out.Bytes()); !slices.Equal(got, []string{"e:1:1"}) {
+			t.Errorf("git %v: hits %v", inGit, got)
+		}
+	}
+}
+
 type cancelling struct {
 	n      int
 	cancel context.CancelFunc
