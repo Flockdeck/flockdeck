@@ -1,9 +1,10 @@
 // The desktops on the relay account, and the join code that adds one.
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { sentence } from "../app/text.ts";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";
@@ -40,36 +41,32 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
 /** The desktops on the account, each with its Remove button. loads counts the reads of the remote state, and each one reads the list again. */
 export function Desktops({ state, loads, onChanged }: { state: RemoteState; loads: number; onChanged: () => void }) {
   const app = useApp();
-  const [list, setList] = useState<Desktop[]>();
-  const [failed, setFailed] = useState<string>();
   const [asking, setAsking] = useState<Desktop>();
   const removing = useAction();
   const busy = !!removing.busy;
-  const load = () => {
-    setFailed(undefined);
+  const desktops = useLoad(() => {
+    // A failed removal is old news once the list is read again.
     removing.setError(undefined);
-    app.transport.call("remote.desktops", {}).then(
-      (r) => setList(r.desktops),
-      (e: Error) => setFailed(sentence(e.message)),
-    );
-  };
-  useEffect(load, [loads]);
+    return app.transport.call("remote.desktops", {}).then((r) => r.desktops);
+  }, [loads]);
+  const list = desktops.value;
   const remove = (d: Desktop) => {
     setAsking(undefined);
     void removing.run(async () => {
       await app.transport.call("remote.removeDesktop", { id: d.id });
-      setList((l) => l?.filter((x) => x.id !== d.id));
+      desktops.set((l) => (l ?? []).filter((x) => x.id !== d.id));
       onChanged();
     });
   };
 
+  const failed = desktops.error && sentence(desktops.error);
   const error = removing.error ? sentence(removing.error) : failed;
   let body;
   if (failed && !list)
     body = (
       <>
         <ErrorText as="p">{failed}</ErrorText>
-        <Button onClick={load}>Retry</Button>
+        <Button onClick={() => void desktops.again()}>Retry</Button>
       </>
     );
   else if (!list) body = <Placeholder>Loading...</Placeholder>;

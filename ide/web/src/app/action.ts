@@ -15,8 +15,11 @@ export interface Action<Doing> {
   attempt(act: () => Promise<unknown>, doing?: Doing): Promise<boolean>;
 }
 
-/** Doing names the actions of a view that runs more than one, so each button knows whether it is the one waiting. */
-export function useAction<Doing = true>(): Action<Doing> {
+/**
+ * Doing names the actions of a view that runs more than one, so each button knows whether it is the one waiting.
+ * describe words a failure for a view that shows more than errorText does, such as git's own output.
+ */
+export function useAction<Doing = true>(describe?: (e: unknown) => string): Action<Doing> {
   const app = useApp();
   const [busy, setBusy] = useState<Doing>();
   const [error, setError] = useState<string>();
@@ -39,7 +42,7 @@ export function useAction<Doing = true>(): Action<Doing> {
           await act();
           return true;
         } catch (e) {
-          setError(errorText(e, app.machine));
+          setError(describe ? describe(e) : errorText(e, app.machine));
           return false;
         }
       }),

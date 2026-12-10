@@ -15,12 +15,12 @@ import { mount, settled, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
-async function view() {
+async function view(describe?: (e: unknown) => string) {
   const app = new Controller(createClient(new FakeHost().connect), memoryStorage());
   await settled();
   const seen: { now?: Action<true> } = {};
   function Probe() {
-    seen.now = useAction();
+    seen.now = useAction(describe);
     return null;
   }
   const shown = await mount(h(App.Provider, { value: app }, h(Probe, null)));
@@ -52,6 +52,15 @@ test("an action is busy until it ends, worked or not, and its error clears when 
   await settled(() => working.resolve());
   assert.equal(await ran, true);
   assert.equal(v.seen().busy, undefined);
+});
+
+test("a view that words failures itself keeps its own text", async (t) => {
+  const v = await view((e) => `said: ${(e as Error).message}`);
+  t.after(v.close);
+  await settled(async () => {
+    await v.seen().run(() => Promise.reject(new HostError("forbidden", "role watch may not call vcs.commit")));
+  });
+  assert.equal(v.seen().error, "said: role watch may not call vcs.commit");
 });
 
 test("an attempted action's failure is said by the window, not kept by the view", async (t) => {

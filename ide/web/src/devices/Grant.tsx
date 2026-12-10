@@ -1,10 +1,11 @@
 // Making a pairing link, verifying a device and raising its role. A
 // remote device confirms each with its passkey; this computer needs none. The
 // box starts unticked, and nothing can be confirmed until it is ticked.
-import { useContext, useEffect, useState } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
@@ -18,23 +19,18 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   const app = useApp();
   const remote = useContext(RemoteContext);
   const device = ask.kind === "link" ? undefined : ask.device;
-  const [target, setTarget] = useState<Target>();
   const [ticked, setTicked] = useState(false);
   const [proof, setProof] = useState<GrantProof>();
   const step = useAction<"passkey" | "grant" | "refuse">();
-  const { busy, error, setError } = step;
+  const { busy, setError } = step;
   const [link, setLink] = useState<{ url: string; copied?: boolean }>();
 
   // A remote device works the code out itself from the keys; this computer
   // shows the host's.
-  useEffect(() => {
-    if (!device) return;
-    if (remote?.granting) {
-      remote.granting.target(app.transport, device.id).then(setTarget, (e: Error) => setError(e.message));
-    } else if (!remote) {
-      setTarget({ id: device.id, code: device.safetyCode, fingerprint: device.fingerprint });
-    }
-  }, [device?.id]);
+  const granting = remote?.granting;
+  const worked = useLoad(() => granting!.target(app.transport, device!.id), [device?.id], { skip: !device || !granting });
+  const target: Target | undefined = device && !remote ? { id: device.id, code: device.safetyCode, fingerprint: device.fingerprint } : worked.value;
+  const error = step.error ?? worked.error;
 
   const ready = grantReady({ needsCode: !!device, hasCode: !!target, ticked, needsPasskey: !!remote, hasProof: !!proof });
 

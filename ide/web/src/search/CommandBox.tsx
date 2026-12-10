@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
-import { isMac, useApp, useAppState, useLatest } from "../app/ctx.ts";
+import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
@@ -104,8 +105,6 @@ export function CommandBox() {
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);
-  const [files, setFiles] = useState<string[]>();
-  const [fileError, setFileError] = useState<string>();
   const [caseSensitive, setCase] = useState(false);
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
@@ -128,15 +127,9 @@ export function CommandBox() {
     };
   }, []);
 
-  const askNames = useLatest();
-  useEffect(() => {
-    const wanted = askNames();
-    if (!projectId) return;
-    app.transport.call("files.names", { projectId, checkout }).then(
-      (r) => wanted() && setFiles(r.paths),
-      (e: Error) => wanted() && setFileError(e.message),
-    );
-  }, [projectId, checkout]);
+  const names = useLoad(() => app.transport.call("files.names", { projectId: projectId!, checkout }).then((r) => r.paths), [projectId, checkout], {
+    skip: !projectId,
+  });
 
   const text = chip === "Text in files";
   useEffect(() => {
@@ -212,7 +205,7 @@ export function CommandBox() {
     const wanted = (c: Chip) => chip === "Everything" || chip === c;
     return sections<Row>(query, [
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
-      ...(wanted("Files") ? [{ items: files ?? [], text: (p: string) => p, rows: fileRows, limit: 30 }] : []),
+      ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30 }] : []),
       ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
     ]);
   };
@@ -292,7 +285,7 @@ export function CommandBox() {
           )}
         </div>
         {note && <Placeholder>{note}</Placeholder>}
-        {fileError && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {fileError}</Placeholder>}
+        {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {names.error}</Placeholder>}
         <div class="command-results" role="listbox" id="command-results">
           {list.map((row, i) => (
             <button
