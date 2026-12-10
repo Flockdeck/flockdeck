@@ -342,6 +342,7 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 		name                          string
 		startedIn, nowIn, runs, asked string
 		wantMode, wantModel           string
+		effort                        string
 	}{
 		{name: "mode", startedIn: "plan", wantMode: "plan"},
 		// A bypass session switched to plan starts no bypass helpers.
@@ -349,7 +350,9 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 		// Seen with the real Claude: a helper asked for with no model, of a
 		// role with none, ran on Claude's default and not its parent's.
 		{name: "parent's model", runs: "haiku", wantModel: "haiku"},
-		{name: "chosen model", runs: "haiku", asked: "sonnet", wantModel: "sonnet"},
+		// And a helper of a session started at high effort ran at Claude's
+		// default.
+		{name: "chosen model, parent's effort", runs: "haiku", asked: "sonnet", wantModel: "sonnet", effort: "high"},
 	} {
 		parent := lead
 		if c.startedIn != "" {
@@ -359,12 +362,13 @@ func TestAHelperGetsItsParentsModeAndModel(t *testing.T) {
 			parent.Mode = c.nowIn
 		}
 		parent.Model = c.runs
+		parent.Effort = c.effort
 		if _, err := team.Spawn(context.Background(), parent, SpawnArgs{Task: "one\ntwo", Model: c.asked}); err != nil {
 			t.Fatal(c.name, err)
 		}
 		got := f.started[len(f.started)-1]
-		if c.wantMode != "" && got.PermissionMode != c.wantMode || c.wantModel != "" && got.Model != c.wantModel {
-			t.Errorf("%s: mode %q, model %q", c.name, got.PermissionMode, got.Model)
+		if c.wantMode != "" && got.PermissionMode != c.wantMode || c.wantModel != "" && got.Model != c.wantModel || got.Effort != c.effort {
+			t.Errorf("%s: mode %q, model %q, effort %q", c.name, got.PermissionMode, got.Model, got.Effort)
 		}
 	}
 }

@@ -160,3 +160,22 @@ func TestTheModelIsTheOneTheStatusLineNames(t *testing.T) {
 		t.Fatalf("turning off kept the models: %v", err)
 	}
 }
+
+// A session that ended before its first report was taken in was not
+// remembered as ended, so that report put it on the list for good.
+func TestAFirstReportAfterTheEndIsIgnored(t *testing.T) {
+	b, err := Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SetStatusLine(true); err != nil {
+		t.Fatal(err)
+	}
+	b.Forget("late")
+	if err := b.Report("late", []byte(`{"cost":{"total_cost_usd":1}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if u := b.Get(); len(u.Sessions) != 0 {
+		t.Fatalf("an ended session is listed: %+v", u.Sessions)
+	}
+}

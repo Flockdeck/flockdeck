@@ -478,8 +478,9 @@ func (t *Team) Spawn(ctx context.Context, parent proto.Session, a SpawnArgs) (st
 	s, err := t.sessions.StartHelper(context.WithoutCancel(ctx), proto.SessionStartParams{
 		CheckoutParams: proto.CheckoutParams{ProjectID: parent.ProjectID, Checkout: parent.Checkout},
 		Prompt:         a.Task, Model: a.Model, NewBranch: a.Worktree, RoleID: role.ID, Cols: helperCols, Rows: helperRows,
-		// A helper may do no more unasked than the session that started it.
-		PermissionMode: modeNow(parent),
+		// A helper may do no more unasked than the session that started it,
+		// and thinks as hard as it does.
+		PermissionMode: modeNow(parent), Effort: parent.Effort,
 	}, parent.ID)
 	if err != nil {
 		return "", err
