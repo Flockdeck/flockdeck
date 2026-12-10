@@ -139,3 +139,34 @@ func TestCloseEndsRetries(t *testing.T) {
 		t.Fatal("Close waited on the retries")
 	}
 }
+
+// offRelay fails each push it is given, and turns the device's waiting
+// notifications off as the first one fails.
+type offRelay struct {
+	flakyRelay
+	devices *fakeDevices
+}
+
+func (o *offRelay) Push(ctx context.Context, e string) (bool, error) {
+	if o.count() == 0 {
+		o.devices.mu.Lock()
+		sub := o.devices.subs["phone"]
+		sub.Kinds.Waiting = false
+		o.devices.subs["phone"] = sub
+		o.devices.mu.Unlock()
+	}
+	return o.flakyRelay.Push(ctx, e)
+}
+
+// A retry that waited out the relay went even after the device had turned
+// that kind of notification off.
+func TestARetryStopsOnceTheDeviceNoLongerWantsIt(t *testing.T) {
+	relay := &offRelay{flakyRelay: flakyRelay{fails: 5, err: later{errors.New("the relay could not be reached")}}}
+	s, _, _ := retrying(t, relay)
+	relay.devices = s.devices.(*fakeDevices)
+	s.Observe("session.changed", proto.Session{ID: "1", State: proto.StateWaiting})
+	s.Wait()
+	if relay.count() != 1 {
+		t.Errorf("tried %d times after waiting was turned off", relay.count())
+	}
+}

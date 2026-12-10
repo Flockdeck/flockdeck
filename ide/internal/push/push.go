@@ -171,14 +171,14 @@ func (s *Service) notify(what kind) {
 		}
 		s.busy[d.ID] = true
 		s.wg.Add(1)
-		go s.deliver(relay, d.ID)
+		go s.deliver(relay, d.ID, what)
 	}
 }
 
 // deliver sends one notification to a device, again with backoff while the
 // relay cannot take it, and marks it sent once it went. Nothing is said while
-// remote access is off.
-func (s *Service) deliver(relay Relay, id string) {
+// remote access is off, nor once the device no longer wants this kind.
+func (s *Service) deliver(relay Relay, id string, what kind) {
 	defer s.wg.Done()
 	defer func() {
 		s.mu.Lock()
@@ -187,9 +187,10 @@ func (s *Service) deliver(relay Relay, id string) {
 	}()
 	start, wait := s.now(), firstRetry
 	for {
-		// Read again each time: the device may have gone or subscribed anew.
+		// Read again each time: the device may have gone, subscribed anew, or
+		// turned this kind off while the relay was away.
 		d, ok := s.device(id)
-		if !ok {
+		if !ok || !wants(d.Sub.Kinds, what) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(s.ctx, sendLimit)
