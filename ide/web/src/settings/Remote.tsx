@@ -4,6 +4,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Input, Placeholder, Switch, ErrorText } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
 import { Devices } from "../devices/Devices.tsx";
@@ -15,27 +16,22 @@ import { accountRows, joinCode, openBilling } from "./model.ts";
 /** The Plan row and its Billing button, with what went wrong under it. */
 function Plan({ state, plan }: { state: RemoteState; plan: string }) {
   const app = useApp();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string>();
+  const opening = useAction();
   const [note, setNote] = useState<string>();
   const open = () => {
-    setBusy(true);
-    setFailed(undefined);
     setNote(undefined);
     const browser = { tab: () => window.open("", "_blank") };
-    openBilling(app.transport, state.local, browser)
-      .then(setNote, (e: Error) => setFailed(sentence(e.message)))
-      .finally(() => setBusy(false));
+    void opening.run(async () => setNote(await openBilling(app.transport, state.local, browser)));
   };
   return (
     <>
       <Row label="Plan">
         <span>{plan}</span>
-        <Button small disabled={app.readOnly} busyLabel={busy ? "Opening..." : undefined} onClick={open}>
+        <Button small disabled={app.readOnly} busyLabel={opening.busy ? "Opening..." : undefined} onClick={open}>
           Billing
         </Button>
       </Row>
-      {failed && <ErrorText as="p">{failed}</ErrorText>}
+      {opening.error && <ErrorText as="p">{sentence(opening.error)}</ErrorText>}
       {note && (
         <p class="muted" role="status">
           {note}
@@ -48,11 +44,12 @@ function Plan({ state, plan }: { state: RemoteState; plan: string }) {
 export function Remote() {
   const app = useApp();
   const [state, setState] = useState<RemoteState>();
-  const [failed, setFailed] = useState<string>();
   const [relay, setRelay] = useState("");
   const [join, setJoin] = useState("");
   const [invite, setInvite] = useState("");
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const failed = action.error;
+  const busy = !!action.busy;
   const [asking, setAsking] = useState<"off" | "relay">();
   const [pairing, setPairing] = useState(false);
   const [loads, setLoads] = useState(0);
@@ -61,14 +58,9 @@ export function Remote() {
     setState(s);
     setLoads((n) => n + 1);
     setRelay(s.relay);
-    setFailed(undefined);
+    action.setError(undefined);
   };
-  const run = (what: () => Promise<RemoteState>) => {
-    setBusy(true);
-    what()
-      .then(take, (e: Error) => setFailed(e.message))
-      .finally(() => setBusy(false));
-  };
+  const run = (what: () => Promise<RemoteState>) => void action.run(async () => take(await what()));
   const load = () => run(() => app.transport.call("remote.get", {}));
   useEffect(load, []);
   // What changed on the relay while this page was in the background shows when it is back.

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { sentence } from "../app/text.ts";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
@@ -12,25 +13,17 @@ import { desktopState, joinCode, joinCommand } from "./model.ts";
 export function JoinCodeRow({ state }: { state: RemoteState }) {
   const app = useApp();
   const [code, setCode] = useState<JoinCode>();
-  const [failed, setFailed] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const making = useAction();
   const { reason } = joinCode(state);
-  const make = () => {
-    setBusy(true);
-    setFailed(undefined);
-    app.transport
-      .call("remote.joinCode", {})
-      .then(setCode, (e: Error) => setFailed(sentence(e.message)))
-      .finally(() => setBusy(false));
-  };
+  const make = () => void making.run(async () => setCode(await app.transport.call("remote.joinCode", {})));
   return (
     <>
       <Row label="Join code for another computer" help="Puts another computer on this account.">
-        <Button small disabledReason={reason} disabled={app.readOnly} busyLabel={busy ? "Making..." : undefined} onClick={make}>
+        <Button small disabledReason={reason} disabled={app.readOnly} busyLabel={making.busy ? "Making..." : undefined} onClick={make}>
           Create code
         </Button>
       </Row>
-      {failed && <ErrorText as="p">{failed}</ErrorText>}
+      {making.error && <ErrorText as="p">{sentence(making.error)}</ErrorText>}
       {code && !reason && (
         <div class="settings-rows" role="status">
           <p>
@@ -50,9 +43,11 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
   const [list, setList] = useState<Desktop[]>();
   const [failed, setFailed] = useState<string>();
   const [asking, setAsking] = useState<Desktop>();
-  const [busy, setBusy] = useState(false);
+  const removing = useAction();
+  const busy = !!removing.busy;
   const load = () => {
     setFailed(undefined);
+    removing.setError(undefined);
     app.transport.call("remote.desktops", {}).then(
       (r) => setList(r.desktops),
       (e: Error) => setFailed(sentence(e.message)),
@@ -61,16 +56,14 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
   useEffect(load, [loads]);
   const remove = (d: Desktop) => {
     setAsking(undefined);
-    setBusy(true);
-    app.transport
-      .call("remote.removeDesktop", { id: d.id })
-      .then(
-        () => (setList((l) => l?.filter((x) => x.id !== d.id)), onChanged()),
-        (e: Error) => setFailed(sentence(e.message)),
-      )
-      .finally(() => setBusy(false));
+    void removing.run(async () => {
+      await app.transport.call("remote.removeDesktop", { id: d.id });
+      setList((l) => l?.filter((x) => x.id !== d.id));
+      onChanged();
+    });
   };
 
+  const error = removing.error ? sentence(removing.error) : failed;
   let body;
   if (failed && !list)
     body = (
@@ -83,7 +76,7 @@ export function Desktops({ state, loads, onChanged }: { state: RemoteState; load
   else
     body = (
       <>
-        {failed && <ErrorText as="p">{failed}</ErrorText>}
+        {error && <ErrorText as="p">{error}</ErrorText>}
         <ul class="settings-desktops">
           {list.map((d) => (
             <li key={d.id}>

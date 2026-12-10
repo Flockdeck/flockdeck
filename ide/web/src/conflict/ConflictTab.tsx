@@ -1,11 +1,12 @@
 // Resolve a merge conflict: each side of one block, and the file
 // itself, editable, below.
-import { useEffect, useState } from "preact/hooks";
-import type { ConflictFile } from "../../../proto/ts/proto.ts";
+import { useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState, useLatest } from "../app/ctx.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
 import { closeTab, tabId, type Tab } from "../app/layout.ts";
+import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/CodeEditor.tsx";
 import { conflictEditor, fileKey } from "../files/buffers.ts";
@@ -15,49 +16,40 @@ import { baseOf } from "../files/ops.ts";
 
 export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
   const app = useApp();
-  const { projectId, conn, status } = useAppState();
+  const { projectId, status } = useAppState();
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];
-  const [file, setFile] = useState<ConflictFile | "none">();
   const [at, setAt] = useState(0);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const saving = useAction();
   const why = app.whyReadOnly;
   const params = { projectId: projectId!, checkout: tab.checkout };
 
-  const askConflicts = useLatest();
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly) return;
-    const wanted = askConflicts();
-    app.transport.call("vcs.conflicts", params).then(
-      (r) => wanted() && setFile(r.files.find((f) => f.path === tab.path) ?? "none"),
-      (e: Error) => wanted() && setError(e.message),
-    );
-    void app.buffers.open(ref);
-    // Read again with git status: an aborted merge leaves nothing to resolve.
-  }, [key, conn.status, status]);
+  // Read again with git status: an aborted merge leaves nothing to resolve.
+  const conflict = useLoad(
+    async () => {
+      void app.buffers.open(ref);
+      const r = await app.transport.call("vcs.conflicts", params);
+      return r.files.find((f) => f.path === tab.path) ?? "none";
+    },
+    [key, status],
+    { skip: app.watchOnly },
+  );
+  const file = conflict.value;
+  const error = saving.error ?? conflict.error;
 
-  const done = async (take: string) => {
-    setSaving(true);
-    setError(undefined);
-    try {
+  const done = (take: string) =>
+    saving.run(async () => {
       // A failed save leaves its own message on the buffer.
       if (take === "" && !(await app.buffers.save(key))) {
-        setError(app.buffers.get(key)?.saveError ?? "The file changed on disk. Open it and choose which to keep.");
-      } else {
-        await app.transport.call("vcs.resolve", { ...params, path: tab.path, take: take || undefined });
-        app.buffers.forget(key);
-        app.setLayout(closeTab(app.state.layout, tabId(tab)));
-        app.store.set({ tool: "changes" });
-        await app.refreshStatus();
-        return;
+        throw new Error(app.buffers.get(key)?.saveError ?? "The file changed on disk. Open it and choose which to keep.");
       }
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setSaving(false);
-  };
+      await app.transport.call("vcs.resolve", { ...params, path: tab.path, take: take || undefined });
+      app.buffers.forget(key);
+      app.setLayout(closeTab(app.state.layout, tabId(tab)));
+      app.store.set({ tool: "changes" });
+      await app.refreshStatus();
+    });
 
   const remove = () =>
     app.store.set({
@@ -68,7 +60,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
         action: "Delete the file",
         busy: "Deleting...",
         danger: true,
-        run: () => done("delete"),
+        run: async () => void (await done("delete")),
       },
     });
 
@@ -87,7 +79,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const n = Math.min(at, Math.max(0, found.length - 1));
   const hunk = found[n];
   const whole = !file.ours || !file.theirs || buffer?.status === "binary" || buffer?.status === "tooLarge";
-  const busy = saving ? "Saving..." : undefined;
+  const busy = saving.busy ? "Saving..." : undefined;
   const unsure = hunk?.ambiguous ? "A line of ======= makes the sides unclear: edit the result by hand" : undefined;
 
   if (whole) {

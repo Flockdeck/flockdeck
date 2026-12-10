@@ -1,19 +1,16 @@
 // A helper that needs your yes. Refuse has the focus, so that
 // typing meant for a terminal cannot start one.
-import { useState } from "preact/hooks";
 import type { SpawnRequest } from "../../../proto/ts/proto.ts";
 import { Button, Dialog } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { useTeam } from "./state.ts";
 
 function Ask({ ask }: { ask: SpawnRequest }) {
   const app = useApp();
-  const [sending, setSending] = useState(false);
-  const answer = async (allow: boolean) => {
-    setSending(true);
-    await app.attempt(() => app.transport.call("team.approveSpawn", { id: ask.id, allow }));
-    setSending(false);
-  };
+  const action = useAction();
+  const sending = !!action.busy;
+  const answer = (allow: boolean) => action.attempt(() => app.transport.call("team.approveSpawn", { id: ask.id, allow }));
   const why = sending ? "Sending..." : undefined;
   return (
     <Dialog

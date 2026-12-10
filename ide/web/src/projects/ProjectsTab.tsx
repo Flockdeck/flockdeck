@@ -1,6 +1,7 @@
 // Open a folder, switch, rename and close.
 import { useState } from "preact/hooks";
 import { Button, Input } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { copyOrSay, useMenu } from "../app/bits.tsx";
 import type { Session } from "../../../proto/ts/proto.ts";
@@ -9,19 +10,19 @@ import { waiting } from "../sessions/model.ts";
 function OpenFolder(p: { label: string }) {
   const app = useApp();
   const [path, setPath] = useState("");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const opening = useAction();
   const submit = async (e: Event) => {
     e.preventDefault();
     if (!path.trim()) return;
-    setBusy(true);
-    setError(await app.openProject(path));
-    setBusy(false);
+    await opening.run(async () => {
+      const failed = await app.openProject(path);
+      if (failed) throw new Error(failed);
+    });
   };
   return (
     <form class="open-folder" onSubmit={submit}>
-      <Input label={p.label} value={path} onInput={setPath} error={error} disabled={app.readOnly} />
-      <Button submit variant="primary" disabled={app.readOnly} busyLabel={busy ? "Opening..." : undefined}>
+      <Input label={p.label} value={path} onInput={setPath} error={opening.error} disabled={app.readOnly} />
+      <Button submit variant="primary" disabled={app.readOnly} busyLabel={opening.busy ? "Opening..." : undefined}>
         Open
       </Button>
     </form>

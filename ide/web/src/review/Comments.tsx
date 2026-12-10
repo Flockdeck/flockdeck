@@ -5,7 +5,9 @@
 import { createContext } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LineRange, ReviewComment } from "../../../proto/ts/proto.ts";
-import { useApp, useAppState, useLatest } from "../app/ctx.ts";
+import { useAction } from "../app/action.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
 import { plural } from "../app/text.ts";
 import { say, whyNotSay } from "../sessions/say.ts";
@@ -13,26 +15,19 @@ import { commentPlace, lineKey, placeComments, rangeOf, reviewPrompt, sessionsIn
 import { sameCheckout } from "./model.ts";
 import "./review.css";
 
+const noComments: ReviewComment[] = [];
+
 /** The checkout's drafts, read again whenever any device changes them. */
-function useDrafts(checkout: string): { comments: ReviewComment[]; error?: string } {
+function useDrafts(checkout: string): { comments: ReviewComment[]; error?: string | undefined } {
   const app = useApp();
-  const { projectId, conn } = useAppState();
-  const [comments, setComments] = useState<ReviewComment[]>([]);
-  const [error, setError] = useState<string>();
-  const ask = useLatest();
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly || !projectId) return;
-    const read = () => {
-      const wanted = ask();
-      app.transport.call("review.comments", { projectId, checkout }).then(
-        (r) => wanted() && (setComments(r.comments), setError(undefined)),
-        (e: Error) => wanted() && setError(e.message),
-      );
-    };
-    read();
-    return app.transport.on("review.changed", (e) => e.projectId === projectId && sameCheckout(e.checkout ?? "", checkout, app.project?.root ?? "") && read());
-  }, [projectId, checkout, conn.status]);
-  return { comments, error };
+  const { projectId } = useAppState();
+  const drafts = useLoad(() => app.transport.call("review.comments", { projectId: projectId!, checkout }).then((r) => r.comments), [projectId, checkout], {
+    skip: app.watchOnly || !projectId,
+    follow: (again) => [
+      app.transport.on("review.changed", (e) => e.projectId === projectId && sameCheckout(e.checkout ?? "", checkout, app.project?.root ?? "") && again()),
+    ],
+  });
+  return { comments: drafts.value ?? noComments, error: drafts.error };
 }
 
 interface Commenting {
@@ -99,20 +94,16 @@ export function LineNumber({ at, class: cls }: { at: DiffLineAt; class?: string 
 
 function Editor(p: { label: string; initial: string; save: (body: string) => Promise<void>; close: () => void }) {
   const [body, setBody] = useState(p.initial);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const saving = useAction();
+  const { busy, error } = saving;
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), []);
   const save = async () => {
     if (!body.trim() || busy) return;
-    setBusy(true);
-    try {
+    await saving.run(async () => {
       await p.save(body);
       p.close();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
+    });
   };
   return (
     <div class="diff-comment is-editing">
@@ -220,7 +211,8 @@ export function CommentsBar() {
   const c = useContext(Context);
   const { sessions = [], projectId } = useAppState();
   const [chosen, setChosen] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const sending = useAction();
+  const busy = sending.busy;
   if (!c || (c.comments.length === 0 && !c.error)) return null;
   const at = { projectId: projectId!, checkout: c.checkout };
   const working = sessionsIn(sessions, at, app.project?.root ?? "");
@@ -228,13 +220,11 @@ export function CommentsBar() {
   const why = c.why ?? (!target ? "No session works in this worktree" : whyNotSay(target));
   const send = async () => {
     if (!target) return;
-    setBusy(true);
     const sent = c.comments;
-    const ok = await app.attempt(async () => {
+    const ok = await sending.attempt(async () => {
       await say(app, target, reviewPrompt(sent, new Set(c.outdated.map((x) => x.id))));
       await app.transport.call("review.deleteComments", { ...at, ids: sent.map((x) => x.id) });
     });
-    setBusy(false);
     if (ok) app.say(`Sent ${plural(sent.length, "comment")} to ${target.name}.`);
   };
   return (

@@ -1,55 +1,35 @@
 // The git log of a checkout, a branch or a file, and one commit's changed files.
-import { useEffect, useState } from "preact/hooks";
-import type { CommitDetail, CommitInfo } from "../../../proto/ts/proto.ts";
+import type { CommitInfo } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { Loading, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
+import { useLoad } from "../app/load.ts";
 import { byline, shortId } from "./model.ts";
 
 type TabOf<K> = Extract<Tab, { kind: K }>;
 
-interface Page {
-  commits: CommitInfo[];
-  next?: string | undefined;
-}
-
 export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const app = useApp();
-  const { projectId, conn } = useAppState();
-  const [page, setPage] = useState<Page | { error: string }>();
-  const [more, setMore] = useState(false);
+  const { projectId } = useAppState();
+  const more = useAction();
   const menu = useMenu();
   const ask = (cursor?: string) =>
     app.transport.call("vcs.log", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, path: tab.path, cursor });
+  const log = useLoad(() => ask(), [tab.checkout, tab.ref, tab.path], {
+    follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())],
+  });
 
-  useEffect(() => {
-    if (conn.status !== "connected") return;
-    let current = true;
-    const read = () =>
-      ask().then(
-        (r) => current && setPage(r),
-        (e: Error) => current && setPage({ error: e.message }),
-      );
-    void read();
-    const off = app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && void read());
-    return () => {
-      current = false;
-      off();
-    };
-  }, [tab.checkout, tab.ref, tab.path, conn.status]);
-
+  if (log.error) return <Banner tone="error" title="Cannot show the git log">{log.error}</Banner>;
+  const page = log.value;
   if (!page) return <Loading text="Loading the git log..." />;
-  if ("error" in page) return <Banner tone="error" title="Cannot show the git log">{page.error}</Banner>;
 
-  const loadMore = async () => {
-    setMore(true);
-    await app.attempt(async () => {
+  const loadMore = () =>
+    more.attempt(async () => {
       const r = await ask(page.next);
-      setPage({ commits: [...page.commits, ...r.commits], next: r.next });
+      log.set({ ...r, commits: [...page.commits, ...r.commits] });
     });
-    setMore(false);
-  };
   const open = (c: CommitInfo) => app.open({ kind: "commit", checkout: tab.checkout, commit: c.id });
   const items = (c: CommitInfo): MenuItem[] => [
     { label: "Show commit", run: () => open(c) },
@@ -76,7 +56,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
         ))}
         {page.next && (
           <div class="change">
-            <Button small busyLabel={more ? "Loading..." : undefined} onClick={() => void loadMore()}>
+            <Button small busyLabel={more.busy ? "Loading..." : undefined} onClick={() => void loadMore()}>
               Load more
             </Button>
           </div>
@@ -90,22 +70,12 @@ const statusWord: Record<string, string> = { A: "added", M: "changed", D: "delet
 
 export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
   const app = useApp();
-  const { projectId, conn } = useAppState();
-  const [detail, setDetail] = useState<CommitDetail | { error: string }>();
-  useEffect(() => {
-    if (conn.status !== "connected") return;
-    let current = true;
-    app.transport.call("vcs.show", { projectId: projectId!, checkout: tab.checkout, commit: tab.commit }).then(
-      (r) => current && setDetail(r),
-      (e: Error) => current && setDetail({ error: e.message }),
-    );
-    return () => {
-      current = false;
-    };
-  }, [tab.checkout, tab.commit, conn.status]);
+  const { projectId } = useAppState();
+  const shown = useLoad(() => app.transport.call("vcs.show", { projectId: projectId!, checkout: tab.checkout, commit: tab.commit }), [tab.checkout, tab.commit]);
 
+  if (shown.error) return <Banner tone="error" title="Cannot show the commit">{shown.error}</Banner>;
+  const detail = shown.value;
   if (!detail) return <Loading text="Opening..." />;
-  if ("error" in detail) return <Banner tone="error" title="Cannot show the commit">{detail.error}</Banner>;
   const rest = detail.body.slice(detail.subject.length).trim();
   return (
     <div class="diff">

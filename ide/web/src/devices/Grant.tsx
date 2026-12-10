@@ -3,6 +3,7 @@
 // box starts unticked, and nothing can be confirmed until it is ticked.
 import { useContext, useEffect, useState } from "preact/hooks";
 import type { Device, GrantProof } from "../../../proto/ts/proto.ts";
+import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
@@ -20,8 +21,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   const [target, setTarget] = useState<Target>();
   const [ticked, setTicked] = useState(false);
   const [proof, setProof] = useState<GrantProof>();
-  const [busy, setBusy] = useState<"passkey" | "grant" | "refuse">();
-  const [error, setError] = useState<string>();
+  const step = useAction<"passkey" | "grant" | "refuse">();
+  const { busy, error, setError } = step;
   const [link, setLink] = useState<{ url: string; copied?: boolean }>();
 
   // A remote device works the code out itself from the keys; this computer
@@ -38,16 +39,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   const ready = grantReady({ needsCode: !!device, hasCode: !!target, ticked, needsPasskey: !!remote, hasProof: !!proof });
 
   const run = async (what: NonNullable<typeof busy>, act: () => Promise<void>) => {
-    setBusy(what);
-    setError(undefined);
-    try {
-      await act();
-    } catch (e) {
-      setError((e as Error).message);
-      // A nonce is good once.
-      setProof(undefined);
-    }
-    setBusy(undefined);
+    // A nonce is good once.
+    if (!(await step.run(act, what))) setProof(undefined);
   };
 
   const passkey = () =>

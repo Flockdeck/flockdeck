@@ -3,6 +3,7 @@
 import { useState } from "preact/hooks";
 import type { ReplacePreview, ReplacePreviewParams, ReplaceResult } from "../../../proto/ts/proto.ts";
 import { MaxReplaceMatches } from "../../../proto/ts/proto.ts";
+import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { plural } from "../app/text.ts";
@@ -24,8 +25,8 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
   const [result, setResult] = useState<ReplaceResult & { unsaved: string[] }>();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState<"preview" | "replace">();
+  const action = useAction<"preview" | "replace">();
+  const { busy, error } = action;
 
   const at = { projectId: projectId!, checkout };
   const asked: Asked = { query, replacement, caseSensitive, wholeWord, regex };
@@ -39,30 +40,20 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
 
   const preview = async () => {
     if (!query || busy) return;
-    setBusy("preview");
-    setError(undefined);
     setResult(undefined);
-    try {
+    await action.run(async () => {
       setShown({ asked, preview: await app.transport.call("files.replacePreview", { ...at, ...asked }) });
       setUnpicked(new Set());
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(undefined);
+    }, "preview");
   };
 
   const replace = async () => {
     if (!shown || busy) return;
-    setBusy("replace");
-    setError(undefined);
-    try {
+    await action.run(async () => {
       const done = await app.transport.call("files.replace", { ...at, ...shown.asked, files: picks });
       setResult({ ...done, unsaved: [...unsaved] });
       setShown(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(undefined);
+    }, "replace");
   };
 
   const toggle = (keys: string[], on: boolean) => {

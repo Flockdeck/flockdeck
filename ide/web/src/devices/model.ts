@@ -1,6 +1,5 @@
 // The device list's rules, apart from how it is drawn.
-import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
-import type { Transport } from "../net/transport.ts";
+import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
 
@@ -80,10 +79,3 @@ export function grantReady(g: { needsCode: boolean; hasCode: boolean; ticked: bo
   const compared = !g.needsCode || (g.hasCode && g.ticked);
   return { passkey: compared, grant: compared && (!g.needsPasskey || g.hasProof) };
 }
-
-/** Reads the list. A read that works clears the error of one that did not. */
-export const readDevices = (transport: Transport, set: (list: DeviceList) => void, setError: (e: string | undefined) => void) =>
-  transport.call("devices.list", {}).then(
-    (list) => (set(list), setError(undefined)),
-    (e: Error) => setError(e.message),
-  );
