@@ -27,7 +27,7 @@ func TestGitFolderIsHiddenInAnyLetterCase(t *testing.T) {
 		}
 	}
 
-	snap, ok := snapshot(dir, ".")
+	snap, ok := snapshot(dir, ".", nil)
 	if !ok {
 		t.Fatal("no snapshot")
 	}

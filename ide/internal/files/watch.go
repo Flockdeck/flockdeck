@@ -26,7 +26,14 @@ const (
 	// before it is no longer watched. A worktree removed and made again at the
 	// same path, or a folder moved away for a moment, is watched on.
 	goneAfter = 5
+	// recheckEvery is how often a folder, or an entry of it whose kind has
+	// not changed, is asked again whether it leads into the state directory.
+	// Asking walks the whole path, so it is not done at every poll.
+	recheckEvery = time.Minute
 )
+
+// isProtected is Protected; a test counts the calls.
+var isProtected = Protected
 
 type stamp struct {
 	size int64
@@ -41,11 +48,17 @@ type watched struct {
 	folders map[string]map[string]stamp
 	// missing counts the polls in a row that found dir gone.
 	missing int
+	// holders counts the clients watching; with none it is not polled.
+	holders int
+	// checked is when its folders were last asked about the state directory.
+	checked time.Time
 }
 
 // Watcher reports changes in the watched folders of watched checkouts.
 type Watcher struct {
 	notify func(proto.FilesChanged)
+
+	recheck time.Duration
 
 	mu    sync.Mutex
 	trees map[proto.CheckoutParams]*watched
@@ -53,16 +66,26 @@ type Watcher struct {
 
 // NewWatcher returns a watcher that calls notify. Run makes it look.
 func NewWatcher(notify func(proto.FilesChanged)) *Watcher {
-	return &Watcher{notify: notify, trees: map[proto.CheckoutParams]*watched{}}
+	return &Watcher{notify: notify, recheck: recheckEvery, trees: map[proto.CheckoutParams]*watched{}}
 }
 
-// Watch starts watching a checkout's top folder.
-func (w *Watcher) Watch(c proto.CheckoutParams, dir string) {
+// Watch starts watching a checkout's top folder for a client, until held
+// ends. A checkout no client holds is not polled; what changed meanwhile is
+// reported when one holds it again. Dirs still lists it.
+func (w *Watcher) Watch(c proto.CheckoutParams, dir string, held context.Context) {
 	w.mu.Lock()
-	if w.trees[c] == nil {
-		w.trees[c] = &watched{params: c, dir: dir, folders: map[string]map[string]stamp{}}
+	t := w.trees[c]
+	if t == nil {
+		t = &watched{params: c, dir: dir, folders: map[string]map[string]stamp{}, checked: time.Now()}
+		w.trees[c] = t
 	}
+	t.holders++
 	w.mu.Unlock()
+	context.AfterFunc(held, func() {
+		w.mu.Lock()
+		t.holders--
+		w.mu.Unlock()
+	})
 	w.Seen(c, "")
 }
 
@@ -81,7 +104,7 @@ func (w *Watcher) Seen(c proto.CheckoutParams, folder string) {
 	if _, ok := t.folders[folder]; ok {
 		return
 	}
-	if now, ok := snapshot(t.dir, folder); ok {
+	if now, ok := snapshot(t.dir, folder, nil); ok {
 		t.folders[folder] = now
 	}
 }
@@ -110,7 +133,10 @@ func (w *Watcher) Forget(projectID string) {
 	}
 }
 
-func snapshot(dir, folder string) (map[string]stamp, bool) {
+// snapshot reads a folder's entries. Given before, its last snapshot, it asks
+// about the state directory only for an entry that is new or of another kind;
+// given none, for the folder and all its entries.
+func snapshot(dir, folder string, before map[string]stamp) (map[string]stamp, bool) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, false
@@ -130,14 +156,16 @@ func snapshot(dir, folder string) (map[string]stamp, bool) {
 		return nil, false
 	}
 	at := filepath.Join(dir, filepath.FromSlash(folder))
-	if Protected(at) {
+	if before == nil && isProtected(at) {
 		return nil, false
 	}
 	out := make(map[string]stamp, len(all))
 	for _, d := range all {
 		// Only a folder or a link can be, or lead into, the state directory.
 		leads := d.Type()&(fs.ModeDir|fs.ModeSymlink|fs.ModeIrregular) != 0
-		if isGitName(d.Name()) || (leads && Protected(filepath.Join(at, d.Name()))) {
+		old, had := before[d.Name()]
+		ask := leads && (!had || old.mode.Type() != d.Type())
+		if isGitName(d.Name()) || (ask && isProtected(filepath.Join(at, d.Name()))) {
 			continue
 		}
 		fi, err := d.Info()
@@ -159,9 +187,20 @@ func (w *Watcher) Poll() {
 	w.mu.Lock()
 	var events []proto.FilesChanged
 	for key, t := range w.trees {
+		if t.holders == 0 {
+			continue
+		}
+		recheck := time.Since(t.checked) >= w.recheck
+		if recheck {
+			t.checked = time.Now()
+		}
 		var changed []string
 		for folder, before := range t.folders {
-			now, ok := snapshot(t.dir, folder)
+			last := before
+			if recheck {
+				last = nil
+			}
+			now, ok := snapshot(t.dir, folder, last)
 			if !ok {
 				delete(t.folders, folder)
 				changed = append(changed, folder)
@@ -193,7 +232,7 @@ func (w *Watcher) Poll() {
 		} else if t.missing > 0 {
 			t.missing = 0
 			if _, ok := t.folders[""]; !ok {
-				if now, ok := snapshot(t.dir, ""); ok {
+				if now, ok := snapshot(t.dir, "", nil); ok {
 					t.folders[""] = now
 					events = append(events, proto.FilesChanged{CheckoutParams: t.params, Paths: []string{""}})
 				}

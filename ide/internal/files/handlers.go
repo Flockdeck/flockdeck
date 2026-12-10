@@ -220,10 +220,10 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return Replace(dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
 	}))
 
-	srv.Handle("files.watch", api.Func(func(_ context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
+	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q)
 		if err == nil {
-			w.Watch(q, dir)
+			w.Watch(q, dir, c.Context())
 		}
 		return proto.Empty{}, err
 	}))
