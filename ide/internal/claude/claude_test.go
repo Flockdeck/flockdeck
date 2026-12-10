@@ -669,3 +669,39 @@ func TestImageUploadsCountAgainstTheConnection(t *testing.T) {
 		t.Fatal("32 uploads of the largest image were all let through")
 	}
 }
+
+// After /clear a session holds a new conversation under its old id. The one it
+// cleared is listed as earlier and must still open.
+func TestTheConversationBeforeAClearCanBeResumed(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	name, _ := slug(f.root)
+	dir := filepath.Join(f.claude, "projects", name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"type":"user","message":{"content":"Fix the build"}}`
+	if err := os.WriteFile(filepath.Join(dir, s.ID+".jsonl"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := newID()
+	f.Apply(s.ID, f.get(t, s.ID).LaunchID, Event{Name: "SessionStart", Source: "clear", SessionID: after})
+	list, err := f.Earlier("p")
+	if err != nil || len(list.Conversations) != 1 || list.Conversations[0].ConversationID != s.ID {
+		t.Fatalf("earlier %+v %v", list, err)
+	}
+	r, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: s.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ID == s.ID || r.ConversationID != s.ID {
+		t.Fatalf("resumed as %+v", r)
+	}
+	argv := f.terms.started[1].spec.Argv
+	if i := slices.Index(argv, "--resume"); i < 0 || argv[i+1] != s.ID {
+		t.Fatalf("argv %v", argv)
+	}
+	if _, err := f.Resume(context.Background(), proto.SessionResumeParams{ProjectID: "p", ConversationID: s.ID}); err != nil || len(f.terms.started) != 2 {
+		t.Fatalf("a second resume started another: %v", err)
+	}
+}

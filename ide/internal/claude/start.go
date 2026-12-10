@@ -550,8 +550,15 @@ func (m *Manager) Resume(ctx context.Context, p proto.SessionResumeParams) (prot
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, err := m.find(s.ID); err == nil {
+	if slices.ContainsFunc(m.sessions, func(x *session) bool {
+		return x.ConversationID == p.ConversationID && x.ProjectID == p.ProjectID
+	}) {
 		return none, api.Errorf(proto.CodeConflict, "that conversation is already open")
+	}
+	// The session that started this conversation and then cleared it keeps
+	// its id while it holds another conversation.
+	if _, err := m.find(s.ID); err == nil {
+		s.ID = newID()
 	}
 	if err := m.run(s, exe, launch{id: s.ID, resume: p.ConversationID}, p.Cols, p.Rows); err != nil {
 		m.removeSettings(s.ID)
