@@ -339,7 +339,9 @@ func replacesUntracked(ctx context.Context, into, span string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	top := into
+	// prefix ends in a slash after each folder, so the top is that many
+	// folders up from into, once a trailing separator is gone.
+	top := filepath.Clean(into)
 	for range strings.Count(prefix, "/") {
 		top = filepath.Dir(top)
 	}

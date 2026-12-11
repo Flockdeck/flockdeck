@@ -114,7 +114,7 @@ func TestASubfolderMergeIsBlockedByAnIgnoredFileAtTheTop(t *testing.T) {
 	write(t, side, ".env", "from the branch\n")
 	git(t, side, "add", "-f", ".env")
 	git(t, side, "commit", "-q", "-m", "add .env")
-	s, err := MergePreview(ctx, filepath.Join(side, "sub"), filepath.Join(main, "sub"))
+	s, err := MergePreview(ctx, filepath.Join(side, "sub"), filepath.Join(main, "sub")+string(filepath.Separator))
 	if err != nil {
 		t.Fatal(err)
 	}
