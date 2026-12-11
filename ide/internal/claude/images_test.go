@@ -2,6 +2,7 @@ package claude
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -144,6 +145,32 @@ func newRepo(t *testing.T, f *fixture) string {
 	return root
 }
 
+// When the images cannot be copied into a new worktree, here because the
+// branch has a file where their folder goes, the start fails and says the
+// worktree was kept.
+func TestAFailedCopySaysTheWorktreeWasKept(t *testing.T) {
+	f := newFixture(t)
+	root := newRepo(t, f)
+	writeImage(t, attach.Dir(root))
+	git(t, root, "add", "-f", ".flockdeck/attachments")
+	git(t, root, "commit", "-q", "-m", "a file where the uploads go")
+	if err := os.Remove(attach.Dir(root)); err != nil {
+		t.Fatal(err)
+	}
+	_, path, err := f.imagePath(proto.AttachImageParams{ProjectID: "p", Name: "a.png", Size: int64(len(png))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := attach.Save(root, path, []byte(png)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, NewBranch: "feature", Images: []string{path}})
+	var e *proto.Error
+	if !errors.As(err, &e) || !strings.Contains(e.Detail, "The worktree was kept at ") {
+		t.Errorf("the start said %v", err)
+	}
+}
+
 // An image attached before a session that starts on a new branch is copied
 // into the new worktree, and the session is given the copy; git does not see
 // the uploads.
@@ -210,10 +237,15 @@ func TestAHelpersTaskNamesCopiesOfItsParentsImages(t *testing.T) {
 func TestOldUploadsAreSweptAtStart(t *testing.T) {
 	f := newFixture(t)
 	f.start(t, proto.SessionStartParams{})
+	old := filepath.Join(f.o.StateDir, "attachments")
 	month := time.Now().Add(-31 * 24 * time.Hour)
 	paths := map[string]bool{ // path: kept
 		filepath.Join(attach.Dir(f.root), "0000000000000001", "image-old.png"): false,
 		filepath.Join(attach.Dir(f.root), "0000000000000002", "image-new.png"): true,
+		// In the state directory, from before uploads went in checkouts.
+		filepath.Join(old, "p-p", "0000000000000003", "image-old.png"): false,
+		filepath.Join(old, "p-p", "0000000000000004", "image-new.png"): true,
+		filepath.Join(old, "0000000000000005", "image-old.png"):        false,
 	}
 	for path, kept := range paths {
 		writeImage(t, path)
@@ -225,8 +257,6 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 			}
 		}
 	}
-	legacy := filepath.Join(f.o.StateDir, "attachments", "p-p", "0000000000000003", "image-x.png")
-	writeImage(t, legacy)
 	if _, err := New(f.o); err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +266,17 @@ func TestOldUploadsAreSweptAtStart(t *testing.T) {
 			t.Errorf("%s: kept %v, want %v", path, err == nil, kept)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(f.o.StateDir, "attachments")); err == nil {
+	// Once its last upload is old, the state directory's folder goes.
+	if err := os.Chtimes(filepath.Join(old, "p-p", "0000000000000004"), month, month); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(old, "p-p", "0000000000000004", "image-new.png"), month, month); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(f.o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); err == nil {
 		t.Error("the old uploads folder in the state directory was kept")
 	}
 }

@@ -180,6 +180,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	if err != nil || launchID == "" || s.LaunchID != launchID || s.State == proto.StateExited {
 		return nil
 	}
+	s.begin()
 	m.settle(s.ID, e)
 	before := s.view()
 	// A subagent may run in a mode of its own.
@@ -203,7 +204,8 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		s.wait(proto.WaitSpawn, s.Tool)
 	}
 	after := s.view()
-	if after.ConversationID != before.ConversationID || after.Name != before.Name ||
+	// The mode too, which the next host starts the session again in.
+	if after.ConversationID != before.ConversationID || after.Name != before.Name || after.Mode != before.Mode ||
 		len(after.FilesTouched) != len(before.FilesTouched) {
 		m.save()
 	}

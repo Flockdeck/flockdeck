@@ -266,6 +266,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// Before the terminals close, so the sessions running now stay saved as
 	// running.
 	defer sessions.Stop()
+	projects.WhenForgotten(sessions.ForgetProject)
 	claude.Register(host, sessions)
 	team.Bind(sessions)
 	spawn.Register(host, team, devices.Record)

@@ -128,6 +128,11 @@ type session struct {
 	// resume says the session had a process when the last host stopped, and
 	// is to be started again.
 	resume bool
+	// begun is closed by the first hook of the launch, once it has started.
+	begun chan struct{}
+	// projectGone says the session's project was forgotten, so it is not
+	// started again after a restart.
+	projectGone bool
 }
 
 // saved is a session as sessions.json keeps it. Live says it had a process
@@ -151,11 +156,11 @@ type Manager struct {
 	requests []*request // oldest first; memory only
 	screens  screenBudget
 
-	goos    string
-	hold    time.Duration
-	quiet   time.Duration
-	going   time.Duration
-	startup time.Duration
+	goos  string
+	hold  time.Duration
+	quiet time.Duration
+	going time.Duration
+	again time.Duration // how long StartAgain waits for one session to start
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
@@ -167,7 +172,7 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, startup: startupFor}
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, again: startAgainWait}
 	var list []saved
 	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
@@ -201,7 +206,7 @@ func (m *Manager) save() {
 		x := s.Session
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
-		live := s.resume || s.term != nil && s.State != proto.StateExited
+		live := !s.projectGone && (s.resume || s.term != nil && s.State != proto.StateExited)
 		list = append(list, saved{Session: x, Live: live})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {
@@ -407,47 +412,6 @@ func (m *Manager) watch(s *session, t Terminal) {
 	m.changed(s)
 	m.save()
 	m.o.Broadcast("session.exited", proto.SessionExited{ID: s.ID, ExitCode: code})
-}
-
-// Stop is called as the host stops, before its terminals close. The sessions
-// whose processes end then stay saved as running.
-func (m *Manager) Stop() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.stopping = true
-}
-
-// StartAgain starts the sessions that were running when the last host
-// stopped, one at a time, each resuming its conversation. A helper so comes
-// back after an update as it was, and its parent can still message it.
-func (m *Manager) StartAgain(ctx context.Context) {
-	m.mu.Lock()
-	var ids []string
-	for _, s := range m.sessions {
-		if s.resume {
-			ids = append(ids, s.ID)
-		}
-	}
-	m.mu.Unlock()
-	for _, id := range ids {
-		if ctx.Err() != nil {
-			return
-		}
-		s, old, err := m.claim(id)
-		if err != nil {
-			continue // ended, or being restarted by hand
-		}
-		if old != nil {
-			// Started by hand meanwhile.
-			m.mu.Lock()
-			s.busy, s.resume = false, false
-			m.mu.Unlock()
-			continue
-		}
-		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
-			m.o.Log.Printf("claude: starting %s again after the host restarted: %v", s.Name, err)
-		}
-	}
 }
 
 // Register adds the session and request methods to srv.

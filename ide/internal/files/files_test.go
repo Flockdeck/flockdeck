@@ -362,15 +362,16 @@ func TestADamagedConfigIsSetAside(t *testing.T) {
 }
 
 // A closed project is kept so that opening its folder again gives it back.
-// Once it falls off the closed list it is forgotten, and whoever kept things
-// under its id is told.
+// Once it falls off the closed list it is forgotten, and each that kept
+// things under its id is told.
 func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
 	p, err := OpenProjects(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var forgotten []string
+	var forgotten, alsoTold []string
 	p.WhenForgotten(func(id string) { forgotten = append(forgotten, id) })
+	p.WhenForgotten(func(id string) { alsoTold = append(alsoTold, id) })
 	var first string
 	for i := range maxClosed + 1 {
 		dir := filepath.Join(t.TempDir(), fmt.Sprint("p", i))
@@ -393,6 +394,9 @@ func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
 	}
 	if len(forgotten) != 1 || forgotten[0] != first || p.Known(first) {
 		t.Errorf("forgotten %v, want %s", forgotten, first)
+	}
+	if !slices.Equal(alsoTold, forgotten) {
+		t.Errorf("the second to ask was told %v", alsoTold)
 	}
 }
 
