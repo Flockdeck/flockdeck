@@ -217,6 +217,8 @@ func TestAHunkIsUndoneInASubfolderCheckout(t *testing.T) {
 	main, _ := repos(t)
 	write(t, main, "sub/n.txt", twenty(nil))
 	into := commitAll(t, main, "twenty")
+	// Asked to, git would name the diff's files from the subfolder.
+	git(t, main, "config", "diff.relative", "true")
 	side := filepath.Join(t.TempDir(), "side")
 	git(t, main, "worktree", "add", "-q", "-b", "side", side)
 	write(t, side, "sub/n.txt", twenty(map[int]string{15: "fifteen by the agent"}))
