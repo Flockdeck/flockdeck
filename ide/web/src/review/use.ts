@@ -13,7 +13,7 @@ type Opts = { paused?: boolean; project?: string };
 
 function useReview<T>(checkout: string, skip: boolean, name: string, read: (at: At) => Promise<T>, { paused = false, project }: Opts = {}) {
   const app = useApp();
-  const picked = useAppPick("projectId", "projects", "sessions");
+  const picked = useAppPick("projectId", "projects");
   const projectId = project ?? picked.projectId;
   const at = { projectId: projectId!, checkout };
   return useLoad(() => read(at), [projectId, checkout], {
