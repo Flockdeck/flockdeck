@@ -58,6 +58,9 @@ Security fixes:
 - Format on save, a setting kept for each project on the host: saving a
   changed file reformats it through its language server first. A file
   its server cannot format is saved as it is, and the reason is said.
+- Rename file... on an editor tab's menu renames the file in its folder,
+  with the language servers' edits for it shown first, as the file tree
+  does. The tab follows the file.
 
 ## v1.0.8 (11 December 2026)
 
