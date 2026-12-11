@@ -17,6 +17,10 @@ Fixes:
   refused the SHA-1 empty tree they were compared with.
 - On Windows, a file whose path is longer than 260 characters shows in
   Changes and can be committed. git skipped it without saying so.
+- A rename that changes only the case of a name (a.txt to A.txt) can be
+  committed on Windows and macOS. git refused it as an alias of the old
+  name. It is committed with everything staged, and anything else staged
+  has to be chosen too.
 
 ## v1.0.10 (11 December 2026)
 
