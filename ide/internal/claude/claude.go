@@ -125,6 +125,17 @@ type session struct {
 	final   string // the answer the last stop reported
 	asking  int    // spawns of it the user is being asked about
 	deskRan bool   // the screen showed a permission answered at the desk
+	// resume says the session had a process when the last host stopped, and
+	// is to be started again.
+	resume bool
+}
+
+// saved is a session as sessions.json keeps it. Live says it had a process
+// when the file was written, so that a host that stops with it running, for
+// an update say, starts it again the next time.
+type saved struct {
+	proto.Session
+	Live bool `json:"live,omitempty"`
 }
 
 // Manager holds the sessions.
@@ -135,18 +146,20 @@ type Manager struct {
 
 	mu       sync.Mutex
 	sessions []*session
+	stopping bool // the host is stopping, and the processes end with it
 	stats    sampler
 	requests []*request // oldest first; memory only
 	screens  screenBudget
 
-	goos  string
-	hold  time.Duration
-	quiet time.Duration
-	going time.Duration
+	goos    string
+	hold    time.Duration
+	quiet   time.Duration
+	going   time.Duration
+	startup time.Duration
 }
 
 // New returns a manager holding the sessions the last run saved, each in state
-// "unknown" and with no process.
+// "unknown" and with no process. StartAgain starts those that were running.
 func New(o Options) (*Manager, error) {
 	if o.Log == nil {
 		o.Log = log.New(io.Discard, "", 0)
@@ -154,9 +167,9 @@ func New(o Options) (*Manager, error) {
 	if o.Broadcast == nil {
 		o.Broadcast = func(string, any) {}
 	}
-	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor}
-	var saved []proto.Session
-	found, _, err := statefile.Recover(m.savedPath(), &saved)
+	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor, startup: startupFor}
+	var list []saved
+	found, _, err := statefile.Recover(m.savedPath(), &list)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +177,8 @@ func New(o Options) (*Manager, error) {
 		m.sweepAttachments(time.Now())
 		return m, nil
 	}
-	for _, s := range saved {
+	for _, x := range list {
+		s := x.Session
 		if !validID(s.ID) {
 			continue
 		}
@@ -172,7 +186,7 @@ func New(o Options) (*Manager, error) {
 		if s.FilesTouched == nil {
 			s.FilesTouched = []string{}
 		}
-		m.sessions = append(m.sessions, &session{Session: s, named: true})
+		m.sessions = append(m.sessions, &session{Session: s, named: true, resume: x.Live})
 	}
 	m.sweepAttachments(time.Now())
 	return m, nil
@@ -182,12 +196,13 @@ func (m *Manager) savedPath() string { return filepath.Join(m.o.StateDir, "sessi
 
 // save writes what outlives the host. The caller holds m.mu.
 func (m *Manager) save() {
-	list := make([]proto.Session, 0, len(m.sessions))
+	list := make([]saved, 0, len(m.sessions))
 	for _, s := range m.sessions {
 		x := s.Session
 		x.State, x.StateSince, x.WaitingFor, x.Tool = "", "", "", ""
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
-		list = append(list, x)
+		live := s.resume || s.term != nil && s.State != proto.StateExited
+		list = append(list, saved{Session: x, Live: live})
 	}
 	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
@@ -378,7 +393,9 @@ func (m *Manager) watch(s *session, t Terminal) {
 	<-t.Done()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s.term != t || s.busy || !slices.Contains(m.sessions, s) {
+	// A process that ends with the host is left as running, to be started
+	// again by the next one.
+	if m.stopping || s.term != t || s.busy || !slices.Contains(m.sessions, s) {
 		return
 	}
 	code := t.ExitCode()
@@ -388,7 +405,49 @@ func (m *Manager) watch(s *session, t Terminal) {
 	s.agents, s.shells = nil, 0
 	m.tell(s)
 	m.changed(s)
+	m.save()
 	m.o.Broadcast("session.exited", proto.SessionExited{ID: s.ID, ExitCode: code})
+}
+
+// Stop is called as the host stops, before its terminals close. The sessions
+// whose processes end then stay saved as running.
+func (m *Manager) Stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stopping = true
+}
+
+// StartAgain starts the sessions that were running when the last host
+// stopped, one at a time, each resuming its conversation. A helper so comes
+// back after an update as it was, and its parent can still message it.
+func (m *Manager) StartAgain(ctx context.Context) {
+	m.mu.Lock()
+	var ids []string
+	for _, s := range m.sessions {
+		if s.resume {
+			ids = append(ids, s.ID)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return
+		}
+		s, old, err := m.claim(id)
+		if err != nil {
+			continue // ended, or being restarted by hand
+		}
+		if old != nil {
+			// Started by hand meanwhile.
+			m.mu.Lock()
+			s.busy, s.resume = false, false
+			m.mu.Unlock()
+			continue
+		}
+		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
+			m.o.Log.Printf("claude: starting %s again after the host restarted: %v", s.Name, err)
+		}
+	}
 }
 
 // Register adds the session and request methods to srv.
@@ -435,7 +494,7 @@ func Register(srv *api.Server, m *Manager) {
 		return m.Stats(), nil
 	}))
 	srv.Handle("sessions.attachImage", api.Func(func(ctx context.Context, c *api.Conn, p proto.AttachImageParams) (proto.AttachImageResult, error) {
-		path, err := m.imagePath(p)
+		checkout, path, err := m.imagePath(p)
 		if err != nil {
 			return proto.AttachImageResult{}, err
 		}
@@ -445,7 +504,7 @@ func Register(srv *api.Server, m *Manager) {
 		if err != nil {
 			return proto.AttachImageResult{}, err
 		}
-		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, path, p.Size) }, release)
+		id, err := c.Stream(ctx, func(s *api.Stream) error { return saveImage(s, checkout, path, p.Size) }, release)
 		if err != nil {
 			release()
 		}

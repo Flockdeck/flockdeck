@@ -217,11 +217,9 @@ func TestSettingsAndCommandLine(t *testing.T) {
 	}
 	s := f.start(t, p)
 	spec := f.terms.started[0].spec
-	uploads := f.projectAttachments("p")
-	if fi, err := os.Stat(uploads); err != nil || !fi.IsDir() {
-		t.Fatalf("the uploads folder given to claude is not there: %v", err)
-	}
-	want := []string{"--add-dir", uploads, "--session-id", s.ID, "--settings", f.settingsPath(s.ID), "--model", "opus", "--permission-mode", "plan", "--", "-n is a flag"}
+	// No folder is added: one outside the checkout makes claude ask at start
+	// whether it is trusted, and nothing answers a helper.
+	want := []string{"--session-id", s.ID, "--settings", f.settingsPath(s.ID), "--model", "opus", "--permission-mode", "plan", "--", "-n is a flag"}
 	if !slices.Equal(spec.Argv[1:], want) {
 		t.Errorf("argv %v", spec.Argv[1:])
 	}

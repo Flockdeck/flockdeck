@@ -75,6 +75,7 @@ type child struct {
 	record
 	lastEvent time.Time
 	state     proto.SessionState
+	waiting   proto.WaitKind
 	finish    int // counts finishes, so that an old one is not stored late
 }
 
@@ -244,6 +245,15 @@ func (t *Team) Tree() proto.TeamState {
 	return t.state()
 }
 
+// status is what a parent is told a helper is doing.
+func (t *Team) status(c *child) string {
+	state := t.stateOf(c)
+	if state == proto.StateWaiting && c.waiting == proto.WaitStartup {
+		return "waiting on a startup prompt in its pane"
+	}
+	return string(state)
+}
+
 func (t *Team) stateOf(c *child) proto.SessionState {
 	if c.state == proto.StateWorking && !c.lastEvent.IsZero() && t.now().Sub(c.lastEvent) > quiet {
 		return proto.StateUnknown
@@ -262,8 +272,8 @@ func (t *Team) Event(s proto.Session, final string) {
 		return
 	}
 	c.lastEvent = t.now()
-	was, name := c.state, c.Name
-	c.state, c.Name = s.State, s.Name
+	was, waiting, name := c.state, c.waiting, c.Name
+	c.state, c.waiting, c.Name = s.State, s.WaitingFor, s.Name
 	switch {
 	case s.State == proto.StateFinished && was != proto.StateFinished:
 		if len(final) > maxAnswer {
@@ -275,7 +285,7 @@ func (t *Team) Event(s proto.Session, final string) {
 		c.FinishedAt = ""
 		t.bg.Add(1)
 		go t.finished(c, c.finish, final, c.Checkout, c.Base, c.Dirty)
-	case was == s.State && name == s.Name:
+	case was == s.State && waiting == s.WaitingFor && name == s.Name:
 		return
 	}
 	t.changed()

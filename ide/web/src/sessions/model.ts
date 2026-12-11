@@ -1,5 +1,5 @@
 // What a session list says about sessions.
-import type { Session, SessionStats } from "../../../proto/ts/proto.ts";
+import type { Session, SessionStats, WaitKind } from "../../../proto/ts/proto.ts";
 import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
 
@@ -13,7 +13,7 @@ export function dot(s: Session): Dot {
 
 const time = (iso: string) => clock(new Date(iso));
 
-const kinds = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper" };
+const kinds: Record<WaitKind, string> = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper", startup: "a startup prompt in its pane" };
 
 /** The state in words. The dot is never the only way it is told. */
 export function stateLine(s: Session): string {
@@ -58,7 +58,8 @@ export const waiting = (sessions: Session[]) =>
   sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
 
 /** What a notice says of a waiting session. */
-export const waitingText = (s: Session) => `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}`;
+export const waitingText = (s: Session) =>
+  `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
 
 /** The waiting session one step on from the current one, going round. */
 export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
@@ -81,6 +82,7 @@ export function needsLine(s: Session): string {
   if (s.waitingFor === "question") return "Asked a question";
   if (s.waitingFor === "plan") return "Wants a plan approved";
   if (s.waitingFor === "spawn") return "Wants to start a helper";
+  if (s.waitingFor === "startup") return "Asks something in its pane before it starts";
   if (s.waitingFor === "permission" && s.tool) return `Wants to use ${s.tool}`;
   return "Waiting";
 }

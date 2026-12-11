@@ -35,7 +35,7 @@ func (t *Team) Handover(parentID string) string {
 	defer t.mu.Unlock()
 	var b strings.Builder
 	for _, c := range t.unread(parentID) {
-		text := report(c, proto.StateFinished)
+		text := report(c, string(proto.StateFinished))
 		if b.Len() > 0 && b.Len()+len(text) > maxHandover {
 			break
 		}
@@ -63,8 +63,8 @@ func (t *Team) unread(parentID string) []*child {
 	return out
 }
 
-func report(c *child, state proto.SessionState) string {
-	s := fmt.Sprintf("helper %s (%s): %s\n", c.SessionID, c.Name, state)
+func report(c *child, status string) string {
+	s := fmt.Sprintf("helper %s (%s): %s\n", c.SessionID, c.Name, status)
 	if c.FinishedAt == "" {
 		return s
 	}
@@ -115,16 +115,18 @@ func (t *Team) Wait(ctx context.Context, parentID string, ids []string, timeout 
 			}
 			switch state := t.stateOf(c); {
 			case c.FinishedAt != "" && !c.ReadByParent:
-				done.WriteString(report(c, proto.StateFinished))
+				done.WriteString(report(c, string(proto.StateFinished)))
 				c.ReadByParent, read = true, true
 				t.save(c)
 			case !running[id]:
-				done.WriteString(report(c, proto.StateExited))
+				done.WriteString(report(c, string(proto.StateExited)))
+			case state == proto.StateWaiting && c.waiting == proto.WaitStartup:
+				fmt.Fprintf(&done, "helper %s (%s): %s; the user has to answer it\n", id, c.Name, t.status(c))
 			case state == proto.StateWaiting:
 				fmt.Fprintf(&done, "helper %s (%s): needs the user\n", id, c.Name)
 			default:
 				pending = pending || c.FinishedAt == "" || state == proto.StateWorking
-				fmt.Fprintf(&others, "helper %s (%s): %s\n", id, c.Name, state)
+				fmt.Fprintf(&others, "helper %s (%s): %s\n", id, c.Name, t.status(c))
 			}
 		}
 		if read {
@@ -160,12 +162,12 @@ func (t *Team) Result(parentID, id string) (string, error) {
 		return "", err
 	}
 	if c.FinishedAt == "" {
-		return report(c, t.stateOf(c)) + "It has not finished, so there is no answer yet.", nil
+		return report(c, t.status(c)) + "It has not finished, so there is no answer yet.", nil
 	}
 	if !c.ReadByParent {
 		c.ReadByParent = true
 		t.save(c)
 		t.changed()
 	}
-	return report(c, proto.StateFinished), nil
+	return report(c, string(proto.StateFinished)), nil
 }

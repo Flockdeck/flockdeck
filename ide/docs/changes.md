@@ -72,6 +72,21 @@ Features:
 
 Fixes:
 
+- Sessions and helpers running when the host restarts, for an update say,
+  are started again when it is back, each resuming its conversation, so a
+  manager can still message its helpers. Before, they came back with no
+  process until each was resumed by hand. A session whose process had
+  ended on its own stays stopped.
+- Helpers and sessions no longer wait at Claude Code's "is this a folder
+  you trust?" question when they start. Attached images are kept in the
+  session's own checkout, under `.flockdeck/attachments`, which a
+  `.gitignore` inside it keeps out of git, and no other folder is added.
+  A session or helper started on a new branch gets copies of the images
+  its prompt or task names, in its worktree.
+- A session that has not started 20 seconds after launch, because Claude
+  asks something in its pane first, is shown as waiting on a startup
+  prompt instead of starting. A parent's wait and result tools say its
+  helper is "waiting on a startup prompt in its pane".
 - Staging, unstaging or reverting tens of thousands of changed files at
   once no longer keeps the host busy for seconds to match them up.
 - Blame works in a repository of SHA-256 objects. It read only 40

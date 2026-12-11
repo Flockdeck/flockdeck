@@ -857,3 +857,24 @@ func TestGitListsFilesWithoutWritingTheIndex(t *testing.T) {
 		t.Errorf("files %q", files)
 	}
 }
+
+// A helper held at a question in its pane before it starts is reported as
+// that, not as starting, and wait returns for it as for one that needs the
+// user.
+func TestAHelperAtAStartupPromptIsReported(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), true)
+	a := start(t, team, "a")
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateWaiting, WaitingFor: proto.WaitStartup}, "")
+	out, err := team.Wait(context.Background(), "lead", []string{a}, time.Minute)
+	if err != nil || !strings.Contains(out, "waiting on a startup prompt in its pane") {
+		t.Errorf("wait said %q %v", out, err)
+	}
+	out, err = team.Result("lead", a)
+	if err != nil || !strings.Contains(out, "waiting on a startup prompt in its pane") {
+		t.Errorf("result said %q %v", out, err)
+	}
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateIdle}, "")
+	if out, _ := team.Result("lead", a); strings.Contains(out, "startup prompt") {
+		t.Errorf("still reported at the prompt once started: %q", out)
+	}
+}

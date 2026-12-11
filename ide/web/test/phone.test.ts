@@ -342,6 +342,7 @@ test("a row's second line says what the spec says (p-list)", () => {
   assert.equal(reason(s({ waitingFor: "permission", tool: "Edit" }), "orchard", asked), "wants to edit submit.ts");
   assert.equal(reason(s({ waitingFor: "plan" }), "orchard"), "plan ready");
   assert.equal(reason(s({ waitingFor: "spawn", tool: "mcp__flockdeck__spawn" }), "orchard"), "wants to start a helper");
+  assert.equal(reason(s({ waitingFor: "startup" }), "orchard"), "asks something before it starts");
   assert.equal(reason(s({ state: "working", tool: "Bash", background: 2 }), "orchard"), "Bash, 2 in background");
   assert.equal(reason(s({ state: "idle" }), "orchard"), "orchard");
   assert.equal(usageLine({ statusLine: true, windows: [{ name: "seven_day", percent: 61 }], sessions: [{ id: "a", costUsd: 3.05 }] }), "Weekly limit 61%. Session cost ~$3.05.");
