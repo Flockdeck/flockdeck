@@ -186,3 +186,30 @@ test("a passkey that does not confirm says so plainly, not in the browser's word
   const none = granting(secure, vault, machine, { get: async () => null });
   await assert.rejects(none.prove(transport, "devices.startPairing"), /not confirmed/);
 });
+
+test("Allow pairing by email shows the host's setting, turns it off and on, and says why the host refused", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  const view = await mount(h(App.Provider, { value: app }, h(DevicesPage, {})));
+  t.after(() => view.unmount());
+  const toggle = () =>
+    [...view.root.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((i) => i.parentElement!.textContent === "Allow pairing by email");
+  await until(() => toggle()?.checked === true);
+
+  await settled(() => toggle()!.click());
+  await until(() => !host.emailPairing && toggle()?.checked === false);
+
+  host.local = false;
+  await settled(() => toggle()!.click());
+
+  // An Owner device refused at the computer is told why, not that it can only watch.
+  await until(() => /only at this computer/.test(view.root.querySelector(".devices-email")?.textContent ?? ""));
+  assert.equal(host.emailPairing, false);
+
+  host.local = true;
+  await settled(() => toggle()!.click());
+  await until(() => host.emailPairing && toggle()?.checked === true);
+  assert.doesNotMatch(view.root.querySelector(".devices-email")!.textContent!, /only at this computer/, "a later success clears the error");
+});

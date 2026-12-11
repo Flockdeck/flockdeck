@@ -47,8 +47,8 @@ export const emailPairingText = (on: boolean, machine: string): string =>
     ? `A device can pair with ${machine} by a link emailed to the account's address. It joins as Watch. To confirm one, compare the safety code it shows with the one listed here.`
     : `Devices pair with ${machine} by the link from Pair a device or flockdeck remote pair.`;
 
-/** Why a device cannot turn email pairing on. */
-export const emailPairingAtComputer = "Turn this on at the computer";
+/** Why a device cannot turn on a setting only the host's own computer turns on: pairing by email, starting at sign-in. */
+export const turnOnAtComputer = "Turn this on at the computer";
 
 export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
   return new URLSearchParams(search).get("window") === "app";

@@ -8,6 +8,7 @@ import { capital, plural } from "../app/text.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 import { OwnerButton } from "../app/owner.tsx";
 import { useAction } from "../app/action.ts";
+import { turnOnAtComputer } from "../devices/model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -124,7 +125,7 @@ function StartAtSignIn() {
         label="Start Flockdeck when you sign in"
         checked={status.on}
         saving={!!saving.busy}
-        disabledReason={app.whyReadOnly ?? (!status.on && !status.local ? `Turn this on at ${app.machine}` : undefined)}
+        disabledReason={app.whyReadOnly ?? (!status.on && !status.local ? turnOnAtComputer : undefined)}
         onChange={(on) => void saving.attempt(async () => setStatus(await app.transport.call("host.setAutostart", { on })))}
       />
     </>
