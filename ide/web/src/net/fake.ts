@@ -1208,9 +1208,12 @@ export class FakeHost {
       }
       case "vcs.worktrees.ignored":
         return this.ignored;
-      case "vcs.worktrees.remove":
+      case "vcs.worktrees.remove": {
+        const gone = this.worktrees.find((w) => w.path === p.path);
         this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
+        if (p.deleteBranch && gone) this.branches = this.branches.filter((b) => b !== gone.branch);
         return {};
+      }
       case "vcs.worktrees.prune": {
         const before = this.worktrees.length;
         this.worktrees = this.worktrees.filter((w) => !w.prunable);

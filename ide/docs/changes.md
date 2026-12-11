@@ -8,6 +8,8 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Features:
+
 - A session whose working tree git predicts will conflict with another
   session's, or with the project folder's branch, says so on its row in
   the session list and on the phone, naming each and how many files. A
@@ -15,6 +17,13 @@ Flockdeck/flockdeck.
   Worktrees, and the status bar counts the predicted conflicts. The
   window reads the forecast once for all of them, again after a git
   change and at most every 10 seconds while files change.
+- The Worktrees page says how many commits each worktree's branch is
+  behind the project's, and marks one 20 or more behind as stale. A row
+  can rebase its branch onto the project's. With a session running in
+  the worktree, that takes a second confirmation.
+- Removing a merged worktree deletes its branch in the same step, and the
+  dialog still names the ignored files that go with it. "Remove, keep
+  branch" leaves the branch.
 
 Fixes:
 
@@ -47,6 +56,9 @@ Fixes:
   without end.
 - A file moved or renamed while open keeps its caret and undo history in
   the tab that follows it.
+- A rebase is refused while the checkout has uncommitted changes, even
+  where rebase.autoStash is set. git stashed them and put them back after,
+  under an agent that might be editing them.
 
 ## v1.0.10 (11 December 2026)
 

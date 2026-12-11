@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -49,6 +50,7 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 			// Exit 1 is "not an ancestor"; any failure keeps the tree.
 			_, err := gitx.ReadOnly(ctx, root, "merge-base", "--is-ancestor", w.Head, base)
 			t.Merged = err == nil
+			t.Behind, t.Ahead = apart(ctx, root, base, w.Head)
 		}
 		switch {
 		case w.Main:
@@ -69,6 +71,25 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// apart counts the commits of base that head lacks, and of head that base
+// lacks. A count git cannot give is left at zero.
+func apart(ctx context.Context, root, base, head string) (behind, ahead int) {
+	if !commitID.MatchString(base) || !commitID.MatchString(head) {
+		return 0, 0
+	}
+	out, err := gitx.ReadOnly(ctx, root, "rev-list", "--left-right", "--count", base+"..."+head)
+	if err != nil {
+		return 0, 0
+	}
+	f := strings.Fields(out)
+	if len(f) != 2 {
+		return 0, 0
+	}
+	behind, _ = strconv.Atoi(f[0])
+	ahead, _ = strconv.Atoi(f[1])
+	return behind, ahead
 }
 
 // Overlaps compares the working trees that differ from the project folder's
@@ -174,8 +195,10 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 }
 
 // RemoveWorktree deletes the folder of a working tree that is clean, merged and
-// unused, as it is now and not as a client last saw it. Its branch stays.
-func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
+// unused, as it is now and not as a client last saw it. Its branch stays,
+// unless deleteBranch is set: then the tree must be on a branch, asked before
+// the folder goes, and the branch is deleted only as merged (git branch -d).
+func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBranch bool) error {
 	trees, err := Worktrees(ctx, root, used)
 	if err != nil {
 		return err
@@ -187,7 +210,27 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
 		if t.Kept != "" {
 			return coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
 		}
-		return gitFailed(gitx.Remove(root, t.Path, false))
+		branch := ""
+		if deleteBranch {
+			branch = gitx.CurrentBranch(t.Path)
+			if branch == "" || localBranch(ctx, root, branch) != nil {
+				return coded(proto.CodeInvalid, "this working tree is not on a branch, so there is none to delete")
+			}
+		}
+		if err := gitx.Remove(root, t.Path, false); err != nil {
+			return gitFailed(err)
+		}
+		if branch == "" {
+			return nil
+		}
+		if _, err := DeleteBranch(ctx, root, branch, false); err != nil {
+			why := err.Error()
+			if pe, ok := errors.AsType[*proto.Error](err); ok {
+				why = pe.Message
+			}
+			return coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+why)
+		}
+		return nil
 	}
 	return coded(proto.CodeNotFound, "that is not a working tree of the project")
 }
@@ -317,7 +360,7 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 			return proto.Empty{}, err
 		}
 		defer changed(p.ProjectID)
-		if err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used); err != nil {
+		if err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch); err != nil {
 			return proto.Empty{}, err
 		}
 		removals.removed(filepath.Clean(p.Path))

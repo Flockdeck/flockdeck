@@ -1026,6 +1026,10 @@ type Worktree struct {
 	Merged   bool   `json:"merged,omitempty"`
 	Prunable bool   `json:"prunable,omitempty"`
 	Kept     string `json:"kept,omitempty"`
+	// Behind and Ahead count the commits of the project folder's HEAD that
+	// this tree's HEAD lacks, and its own that the project folder's lacks.
+	Behind int `json:"behind,omitempty"`
+	Ahead  int `json:"ahead,omitempty"`
 }
 
 // IgnoredFiles is what removing a working tree deletes that git does not
@@ -1064,6 +1068,9 @@ type WorktreeCreateParams struct {
 type WorktreeRemoveParams struct {
 	ProjectID string `json:"projectId"`
 	Path      string `json:"path"`
+	// DeleteBranch deletes the tree's branch too, once the folder is
+	// removed, and only as merged.
+	DeleteBranch bool `json:"deleteBranch,omitempty"`
 }
 
 // PruneResult is how many records of missing folders were dropped.

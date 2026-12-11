@@ -1818,6 +1818,8 @@ export interface Worktree {
   merged?: boolean;
   prunable?: boolean;
   kept?: string;
+  behind?: number;
+  ahead?: number;
 }
 
 export interface WorktreeCreateParams {
@@ -1843,6 +1845,7 @@ export interface WorktreeList {
 export interface WorktreeRemoveParams {
   projectId: string;
   path: string;
+  deleteBranch?: boolean;
 }
 
 export interface WriteParams extends PathParams {

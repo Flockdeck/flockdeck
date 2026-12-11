@@ -245,7 +245,16 @@ func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.Oper
 	}
 	args := []string{"merge", "--no-edit", "--end-of-options", branch}
 	if rebase {
-		args = []string{"rebase", "--end-of-options", branch}
+		// rebase.autoStash would stash uncommitted work and put it back after,
+		// under an agent that may be editing it, so it is refused instead.
+		changed, err := gitx.ReadOnly(ctx, dir, "status", "--porcelain", "--untracked-files=no")
+		if err != nil {
+			return none, gitFailed(err)
+		}
+		if strings.TrimSpace(changed) != "" {
+			return none, coded(proto.CodeConflict, "commit or stash the changes in this checkout before rebasing it")
+		}
+		args = []string{"rebase", "--no-autostash", "--end-of-options", branch}
 	}
 	return mayConflict(ctx, dir, args...)
 }
