@@ -8,6 +8,11 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
+  Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
+  shortcut that works from a terminal can use Cmd on a Mac.
+- A bookmarked line has a mark beside its number, and the bookmark moves with
+  the line as you edit the file.
 - Navigation: Back (Alt+-) and Forward (Alt+=) return to where the caret was
   before going to a definition, a search result, a symbol, a TODO item or any
   other place in a file. Ctrl+E lists the files opened last, Ctrl+Shift+E the
