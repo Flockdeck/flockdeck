@@ -12,7 +12,9 @@ import { Review } from "../src/phone/review/Review.tsx";
 import { treeActions } from "../src/trees/actions.ts";
 import { loadScriptOffers } from "../src/runs/scripts.ts";
 import { gitFile, projectFile, repoFolder, repoOfPath, severalRepos } from "../src/repos/repos.ts";
-import type { Repo, WorktreeList } from "../../proto/ts/proto.ts";
+import type { Repo, StatusResult, WorktreeList } from "../../proto/ts/proto.ts";
+import { createStore } from "../src/app/store.ts";
+import { RepoReads, type RepoReadsState } from "../src/repos/reads.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
 
@@ -346,4 +348,75 @@ test("with ten repositories at 470 ms a status, the first group shows after one 
   assert.ok(first < 1500, `first group after ${first} ms`);
   assert.ok(all < 10 * 470, `all ten after ${all} ms`);
   assert.equal(statusOrder(x, from).length, 1);
+});
+
+test("a repository whose status could not be read is read again when Changes is shown again or its group is opened", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.failing.add("vcs.status");
+  const first = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  await until(() => repos.every((r) => x.app.state.repoStatus[r.path]?.error !== undefined && !x.app.state.repoStatus[r.path]?.reading));
+  await first.unmount();
+  x.host.failing.delete("vcs.status");
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => /main\.go/.test(view.root.textContent ?? "") && /app\.ts/.test(view.root.textContent ?? ""));
+
+  x.host.failing.add("vcs.status");
+  x.app.repoReads.changed("api");
+  await until(() => x.app.state.repoStatus["api"]?.error !== undefined && !x.app.state.repoStatus["api"]?.reading);
+  x.host.failing.delete("vcs.status");
+  x.app.toggleRepo("api");
+  const from = x.host.calls.length;
+  x.app.toggleRepo("api");
+  await until(() => statusOrder(x, from).length > 0);
+  assert.deepEqual(statusOrder(x, from), ["/o/api"]);
+});
+
+test("a repository picked in Changes that is taken away leaves every repository shown, and one that comes back is read again", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status).length === 3);
+  x.app.setChangesRepo("web");
+  await until(() => !view.root.querySelector("section.repo-group") && /app\.ts/.test(view.root.textContent ?? ""));
+
+  x.host.repos = repos.filter((r) => r.path !== "web");
+  x.host.emit("vcs.repos", { projectId: x.p.id });
+  await until(() => view.root.querySelectorAll("section.repo-group").length === 2);
+  assert.equal(x.app.state.changesRepo, undefined);
+  assert.equal(view.root.querySelector<HTMLSelectElement>("select[aria-label=Repository]")!.value, "");
+  assert.doesNotMatch(view.root.textContent ?? "", /app\.ts/);
+
+  // Cloned again with other changes: what was read before it went is not shown.
+  x.host.repoChanges.set("/o/web", [change("fresh.ts")]);
+  x.host.repos = repos;
+  x.host.emit("vcs.repos", { projectId: x.p.id });
+  await until(() => /fresh\.ts/.test(view.root.textContent ?? ""));
+  assert.doesNotMatch(view.root.textContent ?? "", /app\.ts/);
+});
+
+test("a repository changed again while it is read shows a status read after the change, whichever answer comes first", async () => {
+  const store = createStore<RepoReadsState>({ projectId: "p", repos: [{ path: "api", branch: "main" }], repo: "", repoStatus: {}, collapsedRepos: new Set() });
+  // Each read answers with its number, the newest of those waiting first.
+  const waiting: { n: number; answer: (s: StatusResult) => void }[] = [];
+  let made = 0;
+  const reads = new RepoReads({
+    store,
+    transport: { call: () => new Promise<StatusResult>((answer) => waiting.push({ n: ++made, answer })) },
+    root: () => "/o",
+    shown: () => true,
+    read: () => {},
+  });
+  const status = (path: string): StatusResult => ({ checkout: { path: "/o/api", branch: "main", projectId: "p", dirty: true, ahead: 0, behind: 0 }, head: "h", changes: [change(path)] });
+  reads.all();
+  reads.changed("api");
+  for (let i = 0; i < 20 && (waiting.length > 0 || store.get().repoStatus["api"]?.reading); i++) {
+    const next = waiting.pop();
+    next?.answer(status(`read${next.n}.ts`));
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  assert.ok(made >= 2, "the change is read again");
+  assert.deepEqual(store.get().repoStatus["api"]?.status?.changes.map((c) => c.path), [`read${made}.ts`]);
 });

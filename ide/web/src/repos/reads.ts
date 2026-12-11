@@ -40,6 +40,9 @@ export interface RepoReadsWindow {
   read(repo: string, status: StatusResult): void;
 }
 
+/** Whether a repository's status is to be read when it is shown: never read, changed since, or its last read failed. */
+export const wantsRead = (known: RepoRead | undefined): boolean => !known || !!known.stale || known.error !== undefined;
+
 /** How many statuses are read at once. */
 export const readsAtOnce = 2;
 
@@ -47,6 +50,9 @@ export class RepoReads {
   #w: RepoReadsWindow;
   #wanted = new Set<string>();
   #running = 0;
+  // Those being read: one is not read twice at once, as the earlier answer
+  // could come last and show what was there before the change.
+  #reading = new Set<string>();
   // When each repository last changed, by a counter: higher is newer.
   #touched = new Map<string, number>();
   #tick = 0;
@@ -68,7 +74,7 @@ export class RepoReads {
     const { repoStatus, collapsedRepos } = this.#w.store.get();
     for (const r of this.order()) {
       const known = repoStatus[r.path];
-      if ((!known || known.stale) && !collapsedRepos.has(r.path)) this.#wanted.add(r.path);
+      if (wantsRead(known) && !collapsedRepos.has(r.path)) this.#wanted.add(r.path);
     }
     this.#pump();
   }
@@ -114,14 +120,26 @@ export class RepoReads {
     this.#w.store.set({ repoStatus: {} });
   }
 
+  /** Drops what was read of repositories no longer in the project folder: one cloned there again is read afresh. */
+  keep(repos: readonly Repo[]): void {
+    const listed = new Set(repos.map((r) => r.path));
+    const gone = (repo: string) => !listed.has(repo);
+    [...this.#wanted].filter(gone).forEach((r) => this.#wanted.delete(r));
+    [...this.#touched.keys()].filter(gone).forEach((r) => this.#touched.delete(r));
+    const { repoStatus } = this.#w.store.get();
+    if (Object.keys(repoStatus).some(gone)) this.#w.store.set({ repoStatus: Object.fromEntries(Object.entries(repoStatus).filter(([r]) => !gone(r))) });
+  }
+
   #set(repo: string, read: RepoRead): void {
     this.#w.store.set((s) => ({ repoStatus: { ...s.repoStatus, [repo]: { ...s.repoStatus[repo], ...read } } }));
   }
 
   #pump(): void {
-    while (this.#running < readsAtOnce && this.#wanted.size > 0) {
-      // The best placed of those wanted, as the order is now.
-      const next = this.order().find((r) => this.#wanted.has(r.path))?.path ?? this.#wanted.values().next().value!;
+    while (this.#running < readsAtOnce) {
+      // The best placed of those wanted, as the order is now; one being read waits for that read to end.
+      const free = (repo: string) => this.#wanted.has(repo) && !this.#reading.has(repo);
+      const next = this.order().find((r) => free(r.path))?.path ?? [...this.#wanted].find(free);
+      if (next === undefined) return;
       this.#wanted.delete(next);
       void this.#read(next);
     }
@@ -131,6 +149,7 @@ export class RepoReads {
     const { projectId } = this.#w.store.get();
     if (!projectId) return;
     this.#running++;
+    this.#reading.add(repo);
     this.#set(repo, { reading: true, stale: false });
     try {
       const status = await this.#w.transport.call("vcs.status", { projectId, checkout: repoFolder(this.#w.root(), repo) });
@@ -141,6 +160,7 @@ export class RepoReads {
       if (this.#w.store.get().projectId === projectId) this.#set(repo, { error: withDetail(e), reading: false });
     } finally {
       this.#running--;
+      this.#reading.delete(repo);
       this.#pump();
     }
   }
