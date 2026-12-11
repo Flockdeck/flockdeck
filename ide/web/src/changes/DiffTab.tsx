@@ -15,6 +15,7 @@ import { Half, type Pick } from "./DiffRows.tsx";
 import { shortId } from "../gitlog/model.ts";
 import { plural, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { usableButton } from "../controls/opener.ts";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -35,7 +36,7 @@ function focusAfterHunk(box: HTMLElement, n: number): void {
   if (at && at !== document.body && at.isConnected) return;
   const hunks = [...box.querySelectorAll(".diff-hunk")];
   const hunk = hunks[Math.min(n, hunks.length - 1)];
-  (hunk?.querySelector<HTMLElement>("button:not(:disabled)") ?? box.querySelector<HTMLElement>(".crumbs button:not(:disabled)"))?.focus();
+  (hunk?.querySelector<HTMLElement>(usableButton) ?? box.querySelector<HTMLElement>(`.crumbs ${usableButton}`))?.focus();
 }
 
 export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {

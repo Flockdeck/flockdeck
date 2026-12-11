@@ -753,7 +753,7 @@ button.status-item.is-bad {
   background: var(--on-y);
   color: #ffffff;
 }
-.card-waiting > .btn + .btn {
+.card-waiting > .btn ~ .btn {
   background: transparent;
   color: var(--on-y);
 }

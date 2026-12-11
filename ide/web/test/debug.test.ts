@@ -16,7 +16,7 @@ import { Dialogs } from "../src/app/Overlays.tsx";
 import { breakpoints } from "../src/editor/breakpoints.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { mount, settled, until, window } from "./dom.ts";
+import { mount, settled, until, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -166,7 +166,7 @@ test("the Debug view lists frames and opens variables one level, and an array a 
   await settled(() => steps[6]!.click());
   await until(() => app.debug.store.get().status?.state === "ended");
   assert.ok(
-    steps.slice(0, 5).every((b) => b.disabled),
+    steps.slice(0, 5).every(isOff),
     "the steps stay offered after the end",
   );
 });
@@ -231,7 +231,7 @@ test("Pause stops a program that is running", { timeout: 20000 }, async (t) => {
   await settled(() => pause.click());
   await until(() => app.debug.store.get().status?.state === "stopped");
   assert.equal(stateText(app.debug.store.get().status), "Paused");
-  assert.ok(pause.disabled, "Pause is offered while stopped");
+  assert.ok(isOff(pause), "Pause is offered while stopped");
 });
 
 test("a breakpoint the debugger cannot place is hollow while the session lasts", { timeout: 20000 }, async (t) => {

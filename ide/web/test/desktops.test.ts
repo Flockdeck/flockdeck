@@ -10,7 +10,7 @@ import { App } from "../src/app/ctx.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Remote } from "../src/settings/Remote.tsx";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -93,7 +93,7 @@ test("the account is deleted only once delete is typed, and the page says what g
   await settled(() => button(root, "Delete account").click());
   assert.ok(text().includes("The relay account for j***@example.com is deleted, with its 2 desktops"), text());
   assert.ok(text().includes("Paired devices are kept."), text());
-  assert.ok(button(dialog(), "Delete account").disabled);
+  assert.ok(isOff(button(dialog(), "Delete account")));
   const field = dialog().querySelector("input")!;
   field.value = "delete";
   await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
@@ -109,7 +109,7 @@ test("the account is deleted only once delete is typed, and the page says what g
 test("a subscribed account cannot be deleted until the subscription is cancelled", async (t) => {
   const { host, root, text } = await open(t);
   const b = button(root, "Delete account");
-  assert.ok(b.disabled && b.title === "Cancel the subscription from Billing first", b.title);
+  assert.ok(isOff(b) && b.title === "Cancel the subscription from Billing first", b.title);
   assert.ok(text().includes("Deleting the account does not cancel the subscription."), text());
   assert.equal(called(host, "remote.deleteAccount").length, 0);
 });
@@ -119,6 +119,6 @@ test("a device cannot delete the account, and the button says where to", async (
   host.remote = { ...host.remote, local: false, account: { ...host.remote.account!, subscribed: false } };
   const { root } = await open(t, host);
   const b = button(root, "Delete account");
-  assert.ok(b.disabled && b.title === "Delete the account from a desktop on the account", b.title);
+  assert.ok(isOff(b) && b.title === "Delete the account from a desktop on the account", b.title);
   assert.equal(called(host, "remote.deleteAccount").length, 0);
 });

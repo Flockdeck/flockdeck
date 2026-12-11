@@ -10,7 +10,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { commitBlocked, noChangesText } from "../src/changes/git.ts";
 import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, window, isOff } from "./dom.ts";
 import { measure, measureAsync } from "./renders.ts";
 
 after(() => window.happyDOM.close());
@@ -75,7 +75,7 @@ test("Amend fills in the last message, warns when it was pushed, and replaces th
   // With no file checked, an amend changes only the message.
   for (const c of view.root.querySelectorAll<HTMLInputElement>(".change input[type=checkbox]")) await settled(() => c.click());
   const amendButton = button(view.root, "Amend");
-  assert.ok(!amendButton.disabled);
+  assert.ok(!isOff(amendButton));
   await settled(() => amendButton.click());
   const call = x.host.calls.filter((c) => c.method === "vcs.commit").at(-1)!.params as { amend?: boolean; expectedHead?: string; paths: string[]; message: string };
   assert.deepEqual([call.amend, call.expectedHead, call.paths, call.message], [true, "1111111", [], "first\n\nwith a body"]);
@@ -128,7 +128,7 @@ test("Recent messages puts a message used before back in the box", { timeout: 20
   await x.app.refreshStatus();
   const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
   t.after(() => view.unmount());
-  assert.ok(button(view.root, "Recent messages").disabled, "nothing to offer yet");
+  assert.ok(isOff(button(view.root, "Recent messages")), "nothing to offer yet");
   await settled(() => x.app.store.set({ commitMessage: "Fix the parser\n\nIt dropped tabs." }));
   await settled(() => button(view.root, "Commit 1").click());
   await settled(() => button(view.root, "Recent messages").click());

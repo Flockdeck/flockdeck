@@ -1,7 +1,7 @@
 // Where focus goes when the terminal dock or a tool window is shown or hidden
 // from the keyboard: into it, and back out to where it was.
 import type { Controller } from "./controller.ts";
-import { focusable } from "../controls/opener.ts";
+import { focusable, usable } from "../controls/opener.ts";
 
 interface Target {
   isConnected: boolean;
@@ -108,11 +108,11 @@ function focusSoon(view: string, bodyOf: string): void {
   const look = () => {
     const tool = document.querySelector<HTMLElement>(view);
     const body = tool?.matches(bodyOf) ? tool : tool?.querySelector<HTMLElement>(bodyOf);
-    const inBody = body?.querySelector<HTMLElement>('[tabindex="0"]') ?? [...(body?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => !el.matches('[tabindex="-1"]'));
+    const inBody = body?.querySelector<HTMLElement>('[tabindex="0"]') ?? [...(body?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => !el.matches('[tabindex="-1"]') && usable(el));
     if (inBody) return inBody.focus();
     if (performance.now() < stop) return void requestAnimationFrame(look);
     // Nothing in the body to focus, such as an empty list: a control of the window will do.
-    [...(tool?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => !el.matches('[tabindex="-1"]') && !el.closest(".split"))?.focus();
+    [...(tool?.querySelectorAll<HTMLElement>(focusable) ?? [])].find((el) => !el.matches('[tabindex="-1"]') && !el.closest(".split") && usable(el))?.focus();
   };
   look();
 }

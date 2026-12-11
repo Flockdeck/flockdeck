@@ -16,7 +16,7 @@ import { File as PhoneFile } from "../src/phone/files/File.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Role } from "../../proto/ts/proto.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, window, isOff } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -141,7 +141,7 @@ test("the phone's file view shows the local history and the git history, and Bac
   await settled(() => button(view.root, "Local history").click());
   await until(() => rows(view.root).length === 2);
   assert.ok(focused() === "Back to the file", focused()!);
-  assert.equal(button(view.root, "Restore this version").disabled, false);
+  assert.equal(isOff(button(view.root, "Restore this version")), false);
   await settled(() => button(view.root, "Back to the file").click());
   await until(() => text().includes("Git history"));
   assert.ok(focused() === "Local history", focused()!);
