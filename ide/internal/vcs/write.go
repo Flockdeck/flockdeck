@@ -133,6 +133,24 @@ func Unstage(ctx context.Context, dir string, paths []string) error {
 // that may be staged. It fails with a conflict when expectedHead is set and the
 // branch has moved from it. The repository's hooks run.
 func Commit(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
+	return commit(ctx, dir, paths, message, expectedHead, false)
+}
+
+// Amend replaces the last commit, expectedHead, with one that has message and
+// also the paths as they are in the working tree. With no paths only the
+// message changes. A merge or cherry-pick in progress is finished with Commit,
+// and a rebase is continued; none is amended.
+func Amend(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
+	if expectedHead == "" {
+		return proto.CommitResult{}, coded(proto.CodeInvalid, "an amend names the commit it replaces")
+	}
+	if op := operation(ctx, dir); op != "" {
+		return proto.CommitResult{}, coded(proto.CodeConflict, "a "+string(op)+" is in progress: finish or abort it before amending")
+	}
+	return commit(ctx, dir, paths, message, expectedHead, true)
+}
+
+func commit(ctx context.Context, dir string, paths []string, message, expectedHead string, amend bool) (proto.CommitResult, error) {
 	var res proto.CommitResult
 	if strings.TrimSpace(message) == "" {
 		return res, coded(proto.CodeInvalid, "the commit message is empty")
@@ -146,7 +164,7 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	// git commits a stopped merge or cherry-pick whole.
 	whole := op != ""
-	if len(paths) == 0 && whole {
+	if len(paths) == 0 && (amend || whole) {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.
 		st, err = Status(ctx, "", dir)
@@ -190,10 +208,20 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	defer os.Remove(file)
 	all := func(proto.Change, string) bool { return true }
-	if whole {
+	args := []string{"commit", "--only", "-F", file}
+	if amend {
+		args = append(args, "--amend")
+	}
+	committing(dir)
+	switch {
+	case whole:
 		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
-	} else {
-		err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)
+	case len(changes) == 0:
+		// An amend of the message alone: --only with no paths keeps the
+		// commit's files and leaves whatever is staged out.
+		err = gitx.WriteIndex(dir, "", args...)
+	default:
+		err = gitx.WriteIndex(dir, specs(changes, all), onStdin(args...)...)
 	}
 	if err != nil {
 		// git answers this with the whole of git status, which can read as if
@@ -209,7 +237,42 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, gitFailed(err)
 	}
 	res.Commit = strings.TrimSpace(head)
+	if amend {
+		return res, amendedExpected(ctx, dir, res.Commit, expectedHead)
+	}
 	return res, nil
+}
+
+// committing is called just before git commit runs, for a test to move the
+// branch in the gap between checking it and committing.
+var committing = func(dir string) {}
+
+// amendedExpected checks that the amend that made commit replaced expected.
+// The branch is checked before git commit runs, and something else, such as
+// an agent in a terminal, may commit in between; git then amends that commit
+// instead. Then the branch is put back to the commit git replaced, if it has
+// not moved again, and the amend is refused: what it took in stays staged.
+func amendedExpected(ctx context.Context, dir, commit, expected string) error {
+	parents := func(rev string) string {
+		out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--end-of-options", rev+"^@")
+		if err != nil {
+			return "?" + rev
+		}
+		return strings.TrimSpace(out)
+	}
+	if parents(commit) == parents(expected) {
+		return nil
+	}
+	conflict := coded(proto.CodeConflict, "the branch had a new commit when the amend ran, so it amended that one instead")
+	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--verify", "--quiet", "HEAD@{1}")
+	replaced := strings.TrimSpace(out)
+	if err != nil || !commitID.MatchString(replaced) || parents(replaced) != parents(commit) {
+		return coded(proto.CodeConflict, "the branch had a new commit when the amend ran, so it amended that one instead: git reflog has the commit it replaced")
+	}
+	if err := gitx.WriteIndex(dir, "", "update-ref", "-m", "flockdeck: undo an amend of a commit that was not shown", "HEAD", replaced, commit); err != nil {
+		return coded(proto.CodeConflict, "the branch had a new commit when the amend ran, so it amended that one instead, and moved again: git reflog has the commit it replaced")
+	}
+	return conflict
 }
 
 // nothingStaged reports whether none of the changes differs from HEAD in the

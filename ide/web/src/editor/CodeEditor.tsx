@@ -2,7 +2,7 @@
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
 import { useEffect, useRef } from "preact/hooks";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
@@ -12,10 +12,11 @@ import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, inde
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, lspCommands, refreshHints, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { editorBuffer } from "../files/buffers.ts";
@@ -44,6 +45,7 @@ const theme = EditorView.theme(
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--sel)" },
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
     ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
+    ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
   },
   { dark: true },
@@ -75,6 +77,10 @@ interface CodeEditorProps {
   onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
+  /** The bookmarked lines, counted from 1. */
+  bookmarks?: readonly number[] | undefined;
+  /** Called with the bookmarked lines when edits here move them. */
+  onBookmarks?: (lines: number[]) => void;
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
@@ -96,7 +102,7 @@ export interface Annotate {
 }
 
 /** What each of the editor's own keys does. */
-export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode };
+export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode, ...lspCommands };
 
 const writable = new Compartment();
 const annotations = new Compartment();
@@ -118,6 +124,7 @@ function create(box: Box, markers: boolean): EditorState {
       // Keep the file's line endings.
       EditorState.lineSeparator.of(eolOf(p.text)),
       lineNumbers(),
+      bookmarkGutter,
       codeFolding(),
       // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
@@ -143,6 +150,11 @@ function create(box: Box, markers: boolean): EditorState {
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) box.current.onChange(u.state.sliceDoc());
+        if (u.docChanged) {
+          const was = bookmarkLines(u.startState);
+          const now = bookmarkLines(u.state);
+          if (was.join() !== now.join()) box.current.onBookmarks?.(now);
+        }
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
           const at = posAt(u.state.doc, head);
@@ -157,7 +169,7 @@ function create(box: Box, markers: boolean): EditorState {
 export function CodeEditor(props: CodeEditorProps) {
   const app = useApp();
   const { buffers } = app;
-  const markers = useAppState().settings.editor.foldGutter;
+  const { foldGutter: markers, inlayHints } = useAppPick("settings").settings.editor;
   const menu = useMenu();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
@@ -190,7 +202,7 @@ export function CodeEditor(props: CodeEditorProps) {
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
     if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers));
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) }, annotations: fromOutside.of(true) });
   }, [props.revision]);
 
   useEffect(() => {
@@ -202,12 +214,23 @@ export function CodeEditor(props: CodeEditorProps) {
   }, [props.id, props.changed, props.revision]);
 
   useEffect(() => {
+    const v = view.current!;
+    const lines = props.bookmarks ?? [];
+    if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: setBookmarks.of(lines) });
+  }, [props.id, (props.bookmarks ?? []).join()]);
+
+  useEffect(() => {
     view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
   }, [props.readOnly]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: gutter.reconfigure(foldMarkers(markers)) });
   }, [props.id, markers]);
+
+  // Turned on or off, the hints are asked for again: off, none come.
+  useEffect(() => {
+    if (view.current) refreshHints(view.current);
+  }, [inlayHints]);
 
   useEffect(() => {
     const v = view.current!;

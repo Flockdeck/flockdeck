@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
-import { App, useAppState } from "../src/app/ctx.ts";
+import { App, useAppPick } from "../src/app/ctx.ts";
 import { CompareRefTab } from "../src/compare/CompareRefTab.tsx";
 import { compare, refLabel, type AtRef, type Side } from "../src/compare/model.ts";
 import { CommitTab } from "../src/gitlog/GitLog.tsx";
@@ -54,7 +54,7 @@ async function setup(t: { after(f: () => unknown): void }, files: Record<string,
   await settled();
   // The tab as the layout holds it, as the editor area shows it.
   const Shown = () => {
-    useAppState();
+    useAppPick("layout");
     const tab = app.activeTab();
     return tab?.kind === "compareRef" ? h(CompareRefTab, { key: tab.ref ?? "", tab }) : null;
   };
@@ -76,6 +76,8 @@ test("Compare with branch asks for a branch, then shows the file there beside th
   assert.deepEqual(app.activeTab(), { kind: "compareRef", checkout: "", path: "a.ts", ref: "side" });
   await until(() => !!view.root.querySelector(".cm-mergeView"));
   assert.match(text(), /Left: a\.ts on side\. Right: the working copy\./);
+  // The focus stays on the pick, so the result is said.
+  assert.equal(view.root.querySelector("[role=status]")?.textContent, "Left: a.ts on side. Right: the working copy.");
   const sides = [...view.root.querySelectorAll(".cm-content")].map((c) => c.textContent);
   assert.deepEqual(sides, ["then", "now"]);
   assert.deepEqual(

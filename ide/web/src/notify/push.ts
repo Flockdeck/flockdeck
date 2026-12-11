@@ -14,6 +14,29 @@ const key = "flockdeck.push";
 export const pushBrowser = (): PushBrowser | undefined =>
   typeof navigator !== "undefined" && "serviceWorker" in navigator && "PushManager" in globalThis ? navigator : undefined;
 
+/** Where this page runs, as far as push cares. */
+export interface PushPlace {
+  /** navigator.platform, and maxTouchPoints, as an iPad says it is a Mac. */
+  platform: string;
+  touchPoints: number;
+  /** Opened from the Home Screen. */
+  standalone: boolean;
+}
+
+export const pushPlace = (): PushPlace => ({
+  platform: globalThis.navigator?.platform ?? "",
+  touchPoints: globalThis.navigator?.maxTouchPoints ?? 0,
+  standalone: globalThis.matchMedia?.("(display-mode: standalone)").matches ?? false,
+});
+
+/** Why this browser cannot take push, and what to do about it. */
+export function noPushText(p: PushPlace): string {
+  const apple = /iPhone|iPad|iPod/.test(p.platform) || (p.platform === "MacIntel" && p.touchPoints > 1);
+  // Safari on iPhone and iPad gives push only to a page opened from the Home Screen.
+  if (apple && !p.standalone) return "On iPhone and iPad, push works from the Home Screen. In Safari, tap Share, then Add to Home Screen, and open Flockdeck from there.";
+  return "This browser does not support push notifications.";
+}
+
 /** Subscribes this browser and gives back the endpoint to hand the host. */
 export async function subscribe(browser: PushBrowser, vapidKey: string, machine: string, storage: Storage): Promise<string> {
   const registration = await browser.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });

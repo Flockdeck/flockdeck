@@ -3,13 +3,13 @@ import { useEffect, useState } from "preact/hooks";
 import type { TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Select, Switch, ErrorText } from "../controls/index.ts";
 import { todoWords } from "../todo/model.ts";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { plural } from "../app/text.ts";
-import { accents, defaults, bindingOf, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
+import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
-  const { settings } = useAppState();
+  const { settings } = useAppPick("settings");
   const [combo, setCombo] = useState<string>();
   const action = shortcutList.find((s) => s.id === id)!;
   useEffect(() => {
@@ -28,10 +28,11 @@ function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
       app.store.set({ recording: false });
     };
   }, []);
-  const why = combo ? refused(id, combo, settings.shortcuts) : undefined;
-  const other = combo && !why ? clash(id, combo, settings.shortcuts) : undefined;
+  const changed = changedOn(settings);
+  const why = combo ? refused(id, combo, changed) : undefined;
+  const other = combo && !why ? clash(id, combo, changed) : undefined;
   const save = () => {
-    void app.saveSettings({ shortcuts: rebind(settings.shortcuts, id, combo!) });
+    void app.saveSettings(shortcutsPatch(rebind(changed, id, combo!)));
     onClose();
   };
   return (
@@ -80,7 +81,7 @@ function Fixed(p: { label: string; value: string }) {
 
 function TodoSetting() {
   const app = useApp();
-  const { settings } = useAppState();
+  const { settings } = useAppPick("settings", "conn");
   const saved = settings.todo.join(", ");
   const [text, setText] = useState(saved);
   useEffect(() => setText(saved), [saved]);
@@ -104,7 +105,7 @@ function TodoSetting() {
 
 export function General() {
   const app = useApp();
-  const { settings } = useAppState();
+  const { settings } = useAppPick("settings", "conn");
   const [recording, setRecording] = useState<Shortcut>();
   const t = settings.terminal;
   const h = settings.history;
@@ -136,12 +137,13 @@ export function General() {
 
       <h3>Keys</h3>
       <Fixed label="Keymap" value="JetBrains style" />
+      <p class="muted">{isMac() ? "These are the keys on a Mac. Windows and Linux keep their own." : "These are the keys on Windows and Linux. A Mac keeps its own."}</p>
       <dl class="settings-keys">
         {shortcutList.map((s) => (
           <div key={s.id}>
             <dt>{s.label}</dt>
             <dd>
-              <kbd>{comboLabel(bindingOf(s.id, settings.shortcuts), isMac())}</kbd>
+              <kbd>{comboLabel(bindingOf(s.id, changedOn(settings)), isMac())}</kbd>
               <Button small disabledReason={app.whyReadOnly} onClick={() => setRecording(s.id)}>
                 Change<span class="sr"> {s.label}</span>
               </Button>
@@ -149,8 +151,8 @@ export function General() {
           </div>
         ))}
       </dl>
-      {Object.keys(settings.shortcuts).length > 0 && !readOnly && (
-        <Button variant="link" onClick={() => void app.saveSettings({ shortcuts: {} })}>
+      {Object.keys(changedOn(settings)).length > 0 && !readOnly && (
+        <Button variant="link" onClick={() => void app.saveSettings(shortcutsPatch({}))}>
           Restore default keys
         </Button>
       )}
@@ -161,6 +163,12 @@ export function General() {
         checked={settings.editor.foldGutter}
         disabled={readOnly}
         onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
+      />
+      <Switch
+        label="Inlay hints: types and parameter names from the language server"
+        checked={settings.editor.inlayHints}
+        disabled={readOnly}
+        onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
       />
 
       <h3>Terminal</h3>

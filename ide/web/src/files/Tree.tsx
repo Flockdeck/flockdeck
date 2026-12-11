@@ -6,15 +6,17 @@ import type { Change, Entry } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { fileHistoryItems } from "../gitlog/model.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
-import { useStore } from "../app/store.ts";
+import { useCurrent, useSelect } from "../app/store.ts";
+import { memo } from "../app/memo.ts";
 import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
-import { fileKey, isDirty } from "./buffers.ts";
+import { unsavedPaths } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, renamedIn, treeKey, within } from "./ops.ts";
 import { arrowFocus } from "../app/arrows.ts";
+import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 
 // The two letter tag of a script file.
@@ -60,8 +62,16 @@ function NameRow(p: { depth: number; initial: string; siblings: string[]; onDone
 
 export function FileTree() {
   const app = useApp();
-  const { projectId, checkout, treeTick, status, projects = [] } = useAppState();
-  useStore(app.buffers.store);
+  // Only what the tree shows: a caret move or a keystroke elsewhere does not
+  // draw thousands of rows again.
+  const { projectId, checkout, treeTick, status, projects = [] } = useSelect(app.store, (s) => ({
+    projectId: s.projectId,
+    checkout: s.checkout,
+    treeTick: s.treeTick,
+    status: s.status,
+    projects: s.projects,
+  }));
+  const unsaved = useSelect(app.buffers.store, (b) => unsavedPaths(b.all, projectId, checkout));
   const [open, setOpen] = useState<Set<string>>(new Set([""]));
   const [dirs, setDirs] = useState<Record<string, Entry[] | { error: string }>>({});
   const [truncated, setTruncated] = useState<Set<string>>(new Set());
@@ -74,6 +84,8 @@ export function FileTree() {
   const root = `${projectId}\n${checkout}`;
 
   const shown = useRef<string | undefined>(undefined);
+  const tree = useRef<HTMLDivElement>(null);
+  useRoving(tree, ".tree-row");
   const load = (dir: string) => {
     if (!projectId) return;
     app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
@@ -240,6 +252,18 @@ export function FileTree() {
     ];
   };
 
+  // The rows' handlers, one object across redraws, so that a row whose own
+  // props are the same is not drawn again.
+  const on = useCurrent<LineHandlers>({
+    keyDown,
+    menu: (e, path, entry) => menu.open(e, items(path, entry)),
+    choose: (path, isDir) => {
+      setSelected(path);
+      if (isDir) toggle(path);
+      else app.openFile(path);
+    },
+  });
+
   const rows = (dir: string, depth: number): ComponentChildren => {
     const entries = dirs[dir];
     if (!entries) return <Loading text="Loading files..." />;
@@ -255,37 +279,20 @@ export function FileTree() {
           if (edit?.kind === "rename" && edit.path === path) {
             return <NameRow key={path} depth={depth} initial={baseOf(path)} siblings={siblings(dir)} onDone={done} />;
           }
-          const buffer = app.buffers.get(fileKey({ projectId: project.id, checkout, path }));
           return (
             <div key={path} role="none">
-              <div role="none" onContextMenu={(e) => menu.open(e, items(path, entry))}>
-                <TreeRow
-                  depth={depth}
-                  selected={selected === path}
-                  expanded={isDir ? expanded : undefined}
-                  path={path}
-                  onKeyDown={(e) => keyDown(e, path, entry)}
-                  onClick={() => {
-                    setSelected(path);
-                    if (isDir) toggle(path);
-                    else app.openFile(path);
-                  }}
-                >
-                  <span class="twist" aria-hidden="true">
-                    {isDir ? (expanded ? "▾" : "▸") : ""}
-                  </span>
-                  {!isDir && (
-                    <span class="tree-type" aria-hidden="true">
-                      {tag(entry.name)}
-                    </span>
-                  )}
-                  <span class={mark ? "tree-name changed" : "tree-name"}>
-                    {entry.name}
-                    {buffer && isDirty(buffer) ? " •" : ""}
-                  </span>
-                  {mark && <span class={mark.conflict ? "tree-mark conflict" : "tree-mark"}>{changeWord(mark)}</span>}
-                </TreeRow>
-              </div>
+              <FileLine
+                path={path}
+                entry={entry}
+                depth={depth}
+                isDir={isDir}
+                expanded={expanded}
+                selected={selected === path}
+                mark={mark ? changeWord(mark) : undefined}
+                conflict={!!mark?.conflict}
+                unsaved={unsaved.includes(path)}
+                on={on}
+              />
               {expanded && rows(path, depth + 1)}
             </div>
           );
@@ -302,7 +309,7 @@ export function FileTree() {
           Projects
         </Button>
       </ToolHeader>
-      <div class="tool-body" onContextMenu={(e) => menu.open(e, items("", undefined))}>
+      <div class="tool-body" role="tree" aria-label="Files" ref={tree} onContextMenu={(e) => menu.open(e, items("", undefined))}>
         <TreeRow depth={0} expanded={open.has("")} path="" onKeyDown={(e) => keyDown(e, "", undefined)} onClick={() => toggle("")}>
           <span class="twist" aria-hidden="true">
             {open.has("") ? "▾" : "▸"}
@@ -325,3 +332,50 @@ export function FileTree() {
     </>
   );
 }
+
+interface LineHandlers {
+  keyDown(e: KeyboardEvent, path: string, entry: Entry | undefined): void;
+  menu(e: MouseEvent, path: string, entry: Entry): void;
+  choose(path: string, isDir: boolean): void;
+}
+
+/** A file or folder's row. Drawn again only when its own props change. */
+const FileLine = memo(function FileLine(p: {
+  path: string;
+  entry: Entry;
+  depth: number;
+  isDir: boolean;
+  expanded: boolean;
+  selected: boolean;
+  mark: string | undefined;
+  conflict: boolean;
+  unsaved: boolean;
+  on: { current: LineHandlers };
+}) {
+  return (
+    <div role="none" onContextMenu={(e) => p.on.current.menu(e, p.path, p.entry)}>
+      <TreeRow
+        depth={p.depth}
+        selected={p.selected}
+        expanded={p.isDir ? p.expanded : undefined}
+        path={p.path}
+        onKeyDown={(e) => p.on.current.keyDown(e, p.path, p.entry)}
+        onClick={() => p.on.current.choose(p.path, p.isDir)}
+      >
+        <span class="twist" aria-hidden="true">
+          {p.isDir ? (p.expanded ? "▾" : "▸") : ""}
+        </span>
+        {!p.isDir && (
+          <span class="tree-type" aria-hidden="true">
+            {tag(p.entry.name)}
+          </span>
+        )}
+        <span class={p.mark ? "tree-name changed" : "tree-name"}>
+          {p.entry.name}
+          {p.unsaved ? " •" : ""}
+        </span>
+        {p.mark && <span class={p.conflict ? "tree-mark conflict" : "tree-mark"}>{p.mark}</span>}
+      </TreeRow>
+    </div>
+  );
+});

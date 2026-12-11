@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -88,7 +89,11 @@ func main() {
 				URI  string `json:"uri"`
 				Type int    `json:"type"`
 			} `json:"changes"`
-			NewName string `json:"newName"`
+			NewName  string `json:"newName"`
+			Position pos    `json:"position"`
+			Context  struct {
+				Only []string `json:"only"`
+			} `json:"context"`
 			Query   string `json:"query"`
 			Range   rng    `json:"range"`
 			Options struct {
@@ -120,13 +125,25 @@ func main() {
 			config = string(b)
 			continue
 		}
+		// The same hostile answer to every method whose answer the host caps:
+		// more empty objects than the largest of their caps allows.
+		if strings.Contains(docs[uri], "hostile-many") && slices.Contains([]string{"textDocument/codeAction", "textDocument/rename",
+			"textDocument/inlayHint", "textDocument/signatureHelp", "textDocument/prepareRename"}, m.Method) {
+			many := make([]any, 500_000)
+			for i := range many {
+				many[i] = map[string]any{}
+			}
+			reply(many)
+			continue
+		}
 		switch m.Method {
 		case "initialized":
 			items, _ := json.Marshal(map[string]any{"items": []any{map[string]any{"section": "python"}, map[string]any{"section": "basedpyright"}}})
 			send(message{ID: json.RawMessage(`"cfg"`), Method: "workspace/configuration", Params: items})
 		case "initialize":
 			root = p.RootURI
-			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "documentSymbolProvider": true}
+			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "documentSymbolProvider": true,
+				"renameProvider": map[string]any{"prepareProvider": true}, "signatureHelpProvider": map[string]any{"triggerCharacters": []string{"("}}, "inlayHintProvider": true}
 			if len(os.Args) > 1 && os.Args[1] == "-plain" {
 				caps = map[string]any{"documentFormattingProvider": false}
 			}
@@ -156,12 +173,17 @@ func main() {
 			edit := func(u string) any {
 				return map[string]any{"changes": map[string]any{u: []any{map[string]any{"range": line(0), "newText": "fixed"}}}}
 			}
-			reply([]any{
+			actions := []any{
 				map[string]any{"title": "Fix it", "edit": edit(uri)},
 				map[string]any{"title": "Fix outside", "edit": edit("file:///elsewhere/lib.go")},
 				map[string]any{"title": "Run something", "command": "fake.run"},
 				map[string]any{"title": "Carried", "command": "_typescript.applyWorkspaceEdit", "arguments": []any{edit(uri)}},
-			})
+			}
+			// Refactorings only for a client that asks for them.
+			if slices.Contains(p.Context.Only, "refactor") {
+				actions = append(actions, map[string]any{"title": "Extract", "kind": "refactor.extract", "edit": edit(uri)})
+			}
+			reply(actions)
 		case "textDocument/completion":
 			at := pos{0, 2}
 			reply(map[string]any{"isIncomplete": false, "items": []any{
@@ -186,6 +208,32 @@ func main() {
 					root + "/other.go": []any{map[string]any{"range": line(0), "newText": p.NewName}},
 				}})
 			}
+		case "textDocument/prepareRename":
+			// Line 1 has nothing to rename; line 2 gives a placeholder.
+			switch p.Position.Line {
+			case 1:
+				reply(nil)
+			case 2:
+				reply(map[string]any{"range": line(2), "placeholder": "Thing"})
+			default:
+				reply(line(p.Position.Line))
+			}
+		case "textDocument/signatureHelp":
+			if p.Position.Line == 1 {
+				reply(nil)
+				continue
+			}
+			reply(map[string]any{"activeSignature": 1, "activeParameter": 0, "signatures": []any{
+				map[string]any{"label": "add(a int)", "parameters": []any{map[string]any{"label": "a int"}}},
+				map[string]any{"label": "add(a, b int) int", "documentation": map[string]any{"kind": "markdown", "value": "Adds."},
+					"parameters": []any{map[string]any{"label": []int{4, 5}}, map[string]any{"label": "b int"}}, "activeParameter": 1},
+			}})
+		case "textDocument/inlayHint":
+			reply([]any{
+				map[string]any{"position": pos{p.Range.Start.Line, 1}, "label": ": int", "kind": 1, "paddingLeft": true},
+				map[string]any{"position": pos{p.Range.Start.Line, 2}, "label": []any{map[string]any{"value": "a"}, map[string]any{"value": ":"}}, "kind": 2, "paddingRight": true},
+				map[string]any{"position": pos{p.Range.Start.Line, 3}, "label": "two\nlines"},
+			})
 		case "textDocument/formatting":
 			text, open := docs[uri]
 			switch {

@@ -1,13 +1,14 @@
 // Files, sessions, actions, text in files and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
-import { isMac, useApp, useAppState } from "../app/ctx.ts";
+import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
+import { plural } from "../app/text.ts";
+import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
-import { refocus } from "../app/dockfocus.ts";
-import { bindingOf, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
+import { focusResultsSoon, refocus } from "../app/dockfocus.ts";
+import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
@@ -31,7 +32,7 @@ interface Row {
 function actions(app: Controller): Row[] {
   const out: Row[] = [];
   const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });
-  const keys = (id: Shortcut) => comboLabel(bindingOf(id, app.state.settings.shortcuts), isMac());
+  const keys = (id: Shortcut) => comboLabel(bindingOf(id, changedOn(app.state.settings)), isMac());
   add("New session", () => app.open({ kind: "newSession" }));
   add("Sign in to Claude", () => void app.signIn());
   add("All projects", () => app.open({ kind: "projects" }));
@@ -47,7 +48,7 @@ function actions(app: Controller): Row[] {
   add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
   add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
   if (app.nav.store.get().bookmarks.length) add("Remove all bookmarks", () => app.nav.clearBookmarks());
-  add("TODO", () => app.showResults("todo"));
+  add("TODO", () => (app.showResults("todo"), focusResultsSoon()));
   add("Run configurations", () => app.open({ kind: "runs" }));
   if (!app.readOnly) {
     add(label("rerun"), () => void app.runs.rerun(), keys("rerun"));
@@ -120,7 +121,7 @@ const typingPause = 200;
 
 export function CommandBox() {
   const app = useApp();
-  const { command, projectId, checkout, sessions = [], conn } = useAppState();
+  const { command, projectId, checkout, sessions = [], conn } = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "dockOpen", "dockActive");
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);
@@ -277,7 +278,7 @@ export function CommandBox() {
   else if (text && typeof searching === "object") note = `Search failed: ${searching.error}`;
   else if (text && searching === "running") note = "Searching...";
   else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
-  else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", app.state.settings.shortcuts), isMac())} bookmarks the caret's line.`;
+  else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", changedOn(app.state.settings)), isMac())} bookmarks the caret's line.`;
   else if (list.length === 0 && !query && (chip === "Recent files" || chip === "Recent locations")) note = "Nothing yet. Files and places you open are listed here.";
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
@@ -323,6 +324,8 @@ export function CommandBox() {
             </>
           )}
         </div>
+        {/* The options are read one at a time: how many there are, or why there are none, is said here. */}
+        <Announce text={note ?? `${plural(list.length, "result")}.`} />
         {note && <Placeholder>{note}</Placeholder>}
         {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {names.error}</Placeholder>}
         <div class="command-results" role="listbox" id="command-results">

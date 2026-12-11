@@ -1,8 +1,9 @@
 // What the language servers know, as the window holds it. The editor's buffers
 // are sent to the host as they change; errors come back as events.
-import { MaxLSPText, type LSPAction, type LSPDiagnostic, type LSPFileDiagnostics, type LSPFold, type LSPLocation, type LSPPosition, type LSPRange, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
+import { MaxLSPText, type LSPAction, type LSPInlayHint, type LSPPrepareRename, type LSPSignatureHelp, type LSPDiagnostic, type LSPFileDiagnostics, type LSPFold, type LSPLocation, type LSPPosition, type LSPRange, type LSPServer, type LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../../app/store.ts";
-import { fileKey, type Buffers, type FileRef } from "../../files/buffers.ts";
+import type { LineChange } from "../../search/picks.ts";
+import { fileKey, isDirty, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
 
 interface FileProblems {
@@ -54,6 +55,29 @@ function offsetOf(text: string, starts: number[], p: LSPPosition): number {
 }
 
 /** The text with the edits made. They are all against the text as it was. */
+/** One place an edit changes, on its first line, as Replace in files shows a match. */
+export type EditMatch = LineChange;
+
+/** Where edits change a text, in order, as a preview shows them. */
+export function editMatches(text: string, edits: LSPTextEdit[]): EditMatch[] {
+  const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+  return [...edits]
+    .sort((a, b) => a.range.start.line - b.range.start.line || a.range.start.character - b.range.start.character)
+    .map((e) => {
+      const { start, end } = e.range;
+      const first = lines[start.line] ?? "";
+      const last = lines[end.line] ?? "";
+      const gone = start.line === end.line ? first.slice(start.character, end.character) : [first.slice(start.character), ...lines.slice(start.line + 1, end.line), last.slice(0, end.character)].join("\n");
+      return { line: start.line + 1, before: first.slice(0, start.character), text: gone, with: e.newText, after: last.slice(end.character) };
+    });
+}
+
+/** The text a range covers when it is on one line, as a rename's starting name; otherwise nothing. */
+export function textIn(text: string, r: LSPRange): string {
+  if (r.start.line !== r.end.line) return "";
+  return (text.split("\n")[r.start.line] ?? "").slice(r.start.character, r.end.character);
+}
+
 export function applyEdits(text: string, edits: LSPTextEdit[]): string {
   const starts = lineStarts(text);
   const at = edits
@@ -222,6 +246,22 @@ export class Lsp {
     return (await this.#transport.call("lsp.folds", ref)).folds;
   }
 
+  /** What a rename at a place would rename: refused when there is nothing there. */
+  async prepareRename(ref: FileRef, p: LSPPosition): Promise<LSPPrepareRename> {
+    return this.#transport.call("lsp.prepareRename", await this.#at(ref, p));
+  }
+
+  /** The signatures of the call being typed at a place. */
+  async signatureHelp(ref: FileRef, p: LSPPosition): Promise<LSPSignatureHelp> {
+    return this.#transport.call("lsp.signatureHelp", await this.#at(ref, p));
+  }
+
+  /** The server's notes, such as types and argument names, for a range of a file. */
+  async inlayHints(ref: FileRef, range: LSPRange): Promise<LSPInlayHint[]> {
+    await this.flush(fileKey(ref));
+    return (await this.#transport.call("lsp.inlayHints", { ...ref, range })).hints;
+  }
+
   /** The edits that rename what is at a place, for apply. */
   async rename(ref: FileRef, p: LSPPosition, newName: string): Promise<LSPAction> {
     return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
@@ -248,18 +288,58 @@ export class Lsp {
    * changed. Nothing is changed if one of them cannot be edited.
    */
   async apply(ref: FileRef, action: LSPAction): Promise<string[]> {
-    const targets = action.files.map((f) => ({ ref: { ...ref, path: f.path }, edits: f.edits }));
-    for (const t of targets) {
-      await this.#buffers.open(t.ref);
-      const b = this.#buffers.get(fileKey(t.ref));
-      if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
-    }
+    const targets = await this.#targets(ref, action);
     for (const t of targets) {
       const key = fileKey(t.ref);
       this.#buffers.replace(key, applyEdits(this.#buffers.get(key)!.text, t.edits));
     }
     return targets.map((t) => t.ref.path);
   }
+
+  /** The files an action changes, each opened and ready to edit; refused if one is not. */
+  async #targets(ref: FileRef, action: LSPAction) {
+    const targets = action.files.map((f) => ({ ref: { ...ref, path: f.path }, edits: f.edits }));
+    for (const t of targets) {
+      await this.#buffers.open(t.ref);
+      const b = this.#buffers.get(fileKey(t.ref));
+      if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
+    }
+    return targets;
+  }
+
+  /**
+   * What an action would change in each file, and whether the file holds
+   * unsaved edits, which the action is then left among, unsaved.
+   */
+  async preview(ref: FileRef, action: LSPAction): Promise<EditPreview[]> {
+    return (await this.#targets(ref, action)).map((t) => {
+      const b = this.#buffers.get(fileKey(t.ref))!;
+      return { path: t.ref.path, matches: editMatches(b.text, t.edits), unsaved: isDirty(b) };
+    });
+  }
+
+  /**
+   * Makes an action and saves each file it changed that had no unsaved edits
+   * before, so the host's local history keeps the version before it. Returns
+   * the files left unsaved: those that had edits of their own, and any whose
+   * save failed.
+   */
+  async applyAndSave(ref: FileRef, action: LSPAction): Promise<string[]> {
+    const before = new Set((await this.preview(ref, action)).filter((f) => f.unsaved).map((f) => f.path));
+    const changed = await this.apply(ref, action);
+    const left: string[] = [];
+    for (const path of changed) {
+      if (before.has(path) || !(await this.#buffers.save(fileKey({ ...ref, path })))) left.push(path);
+    }
+    return left;
+  }
+}
+
+/** One file of an action's preview. */
+export interface EditPreview {
+  path: string;
+  matches: EditMatch[];
+  unsaved: boolean;
 }
 
 /** "TypeScript: 1 error" for each language with errors in this checkout. */

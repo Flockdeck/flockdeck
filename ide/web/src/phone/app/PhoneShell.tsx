@@ -8,13 +8,14 @@ import "../term/term.css";
 import "../start/start.css";
 import "../files/files.css";
 import "../review/review.css";
-import { useApp, useAppState, useWindow } from "../../app/ctx.ts";
+import { useApp, useAppPick, useWindow } from "../../app/ctx.ts";
 import { Dialogs, Toast } from "../../app/Overlays.tsx";
 import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { Logo } from "../../controls/Icon.tsx";
 import { checkoutName } from "../../sessions/model.ts";
+import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { More } from "../more/More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
@@ -42,7 +43,7 @@ const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) =>
 
 export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   const app = useApp();
-  const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppState();
+  const { conn, everConnected, sessions, toast, projectId, requests, status } = useAppPick("conn", "everConnected", "sessions", "toast", "projectId", "requests", "status", "projects");
   const nav = useMemo(createNav, []);
   const { tab, screen } = useStore(nav);
 
@@ -113,7 +114,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
         <div class="phone-page">
           <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
           <p>
-            {conn.status === "outdated" ? "The machine runs a newer version." : "Open the new address Flockdeck printed on the machine."}
+            {conn.status === "outdated" ? versionText(app.machine) : "Open the new address Flockdeck printed on the machine."}
           </p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload

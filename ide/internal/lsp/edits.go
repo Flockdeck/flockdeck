@@ -79,7 +79,11 @@ func before(a, b proto.LSPPosition) bool {
 	return a.Line < b.Line || a.Line == b.Line && a.Character < b.Character
 }
 
-// CodeActions are the quick fixes that only edit files.
+// actionKinds are the code actions asked for: fixes, refactorings and
+// tidying, of which only those that are edits to files are passed on.
+var actionKinds = []string{"quickfix", "refactor", "source.organizeImports"}
+
+// CodeActions are the quick fixes and refactorings that only edit files.
 func (m *Manager) CodeActions(ctx context.Context, q proto.LSPRangeParams) (proto.LSPActions, error) {
 	res := proto.LSPActions{Actions: []proto.LSPAction{}}
 	s, p, err := m.document(q.PathParams)
@@ -96,7 +100,7 @@ func (m *Manager) CodeActions(ctx context.Context, q proto.LSPRangeParams) (prot
 		}
 		m.mu.Unlock()
 		args := s.at(p, "range", q.Range)
-		args["context"] = map[string]any{"diagnostics": diags, "only": []string{"quickfix"}}
+		args["context"] = map[string]any{"diagnostics": diags, "only": actionKinds}
 		var raw []json.RawMessage
 		if err := c.call(ctx, "textDocument/codeAction", args, &raw); err != nil {
 			return err

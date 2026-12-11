@@ -3,7 +3,7 @@ import type { Stash } from "../../../proto/ts/proto.ts";
 import { Banner, Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { operate } from "./ops.ts";
 import { whenText } from "./model.ts";
@@ -11,7 +11,7 @@ import { visible } from "../app/text.ts";
 
 export function StashesTab({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId");
   const base = { projectId: projectId!, checkout };
   const list = useLoad(() => app.transport.call("vcs.stashes", base), [projectId, checkout], {
     follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === checkout && again())],

@@ -72,6 +72,8 @@ test("Go to symbol searches the checkout's symbols and opens the file at the one
   await settled(() => input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
   const rows = () => [...view.root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
   await until(() => rows().length === 1);
+  // The options are read one at a time; their count is said.
+  assert.equal(view.root.querySelector(".command [role=status]")?.textContent, "1 result.");
   assert.match(rows()[0]!, /Server\.Stop/);
   assert.match(rows()[0]!, /a\.go:3/);
   await settled(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));

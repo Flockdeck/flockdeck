@@ -6,6 +6,8 @@ import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
 import { tabId } from "../app/layout.ts";
 import { withDetail } from "../app/text.ts";
+import type { Storage } from "../app/storage.ts";
+import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
 
 /** Whether the operation under way is finished by a commit, which takes everything staged. */
@@ -20,12 +22,14 @@ export type GitAction = "fetch" | "pull" | "push";
 const statusDelay = 250;
 
 /** The commit being written and git's last words, as they are for a checkout just opened. */
-export const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), statusError: undefined, gitError: undefined, pushRejected: undefined });
+export const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), amending: undefined, statusError: undefined, gitError: undefined, pushRejected: undefined });
 
 /** What the git actions need from the window. */
 export interface GitWindow {
-  readonly store: Store<Pick<State, "conn" | "projectId" | "checkout" | "status" | "statusError" | "commitMessage" | "unchecked" | "gitBusy" | "gitError" | "pushRejected" | "dialog">>;
+  readonly store: Store<Pick<State, "conn" | "projectId" | "checkout" | "status" | "statusError" | "commitMessage" | "unchecked" | "amending" | "gitBusy" | "gitError" | "pushRejected" | "dialog">>;
   readonly transport: Pick<Transport, "call">;
+  /** Where the messages used before are kept. */
+  readonly storage: Storage;
   readOnly(): boolean;
   say(text: string): void;
   /** Closes the tab if it is open, without asking. */
@@ -144,12 +148,39 @@ export class Git {
   }
 
   /** Commits these changes with the message being written. */
-  async commit(checked: Change[]): Promise<void> {
+  /**
+   * Turns amending on: the commit made next replaces the last one. Its message
+   * fills the box when the box is empty.
+   */
+  async startAmend(): Promise<void> {
     const { store, transport } = this.#w;
-    const { projectId, checkout, commitMessage: message, status, gitBusy } = store.get();
+    const { projectId, checkout } = store.get();
+    if (!projectId || this.#w.readOnly()) return;
+    const here = this.#here();
+    try {
+      const last = await transport.call("vcs.lastCommit", { projectId, checkout });
+      if (!here()) return;
+      store.set({ amending: last, gitError: undefined });
+      if (!store.get().commitMessage.trim()) store.set({ commitMessage: last.message });
+    } catch (e) {
+      if (here()) store.set({ gitError: withDetail(e as HostError) });
+    }
+  }
+
+  /** Turns amending off, and takes back the message it filled in if it is unchanged. */
+  stopAmend(): void {
+    const { store } = this.#w;
+    const { amending, commitMessage } = store.get();
+    store.set({ amending: undefined, commitMessage: amending && commitMessage === amending.message ? "" : commitMessage });
+  }
+
+  async commit(checked: Change[]): Promise<void> {
+    const { store, transport, storage } = this.#w;
+    const { projectId, checkout, commitMessage: message, status, gitBusy, amending } = store.get();
     if (!projectId || typeof status !== "object" || this.#w.readOnly() || gitBusy || !message.trim()) return;
-    // A merge resolved to our side changes nothing and is still committed.
-    if (checked.length === 0 && !(committedWhole(status) && status.changes.length === 0)) return;
+    // A merge or cherry-pick resolved to our side changes nothing and is still
+    // committed, and an amend may change only the message.
+    if (checked.length === 0 && !amending && !(committedWhole(status) && status.changes.length === 0)) return;
     const here = this.#here();
     store.set({ gitBusy: "commit", gitError: undefined });
     try {
@@ -159,12 +190,20 @@ export class Git {
         // A rename is committed with both of its paths.
         paths: checked.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])),
         message,
-        expectedHead: status.head || undefined,
+        // An amend replaces the commit that was shown, and no other.
+        expectedHead: amending ? amending.id : status.head || undefined,
+        amend: amending ? true : undefined,
       });
-      if (here()) store.set({ commitMessage: "", unchecked: new Set() });
+      rememberMessage(storage, projectId, message);
+      if (here()) store.set({ commitMessage: "", unchecked: new Set(), amending: undefined });
     } catch (e) {
       const err = e as HostError;
-      const text = err.code === "conflict" ? "The branch moved since it was shown. Check the changes and commit again." : withDetail(err);
+      const text =
+        err.code === "conflict"
+          ? amending
+            ? "The branch moved since amending began. Turn Amend off and on to amend the commit now last."
+            : "The branch moved since it was shown. Check the changes and commit again."
+          : withDetail(err);
       if (here()) store.set({ gitError: text });
     }
     store.set({ gitBusy: undefined });

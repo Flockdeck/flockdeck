@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { Button, Dialog, Switch } from "../controls/index.ts";
 import { PushDevices } from "./PushDevices.tsx";
 
@@ -7,7 +7,9 @@ const cannot = "This browser cannot show notifications from this page.";
 
 export function NotificationSettings() {
   const app = useApp();
-  const { notify } = useAppState();
+  const { notify, width } = useAppPick("notify", "width");
+  // Phone browsers notify only through a service worker, which is push.
+  const inPage = width !== "phone";
   const [permission, setPermission] = useState(() => app.notifier.permission());
   const [said, setSaid] = useState<string>();
 
@@ -26,12 +28,16 @@ export function NotificationSettings() {
     <>
       <Switch label="Notice in this window when a session is waiting" checked={notify.inApp} onChange={(inApp) => app.setNotify({ inApp })} />
       <Switch label="Also when a session finishes its turn" checked={notify.finished} onChange={(finished) => app.setNotify({ finished })} />
-      <Switch label="Browser notification" checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />
-      {permission === "denied" && <p class="muted">Notifications are blocked. Allow them in your browser settings.</p>}
-      {permission === "unsupported" && <p class="muted">{cannot}</p>}
-      {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
-      {said && <p role="status">{said}</p>}
-      <p class="muted">A notification says only that something needs you. It reaches this browser only while Flockdeck is open in it.</p>
+      {inPage && (
+        <>
+          <Switch label="Browser notification" checked={on} disabled={permission === "denied" || permission === "unsupported"} onChange={(v) => void browser(v)} />
+          {permission === "denied" && <p class="muted">Notifications are blocked. Allow them in your browser settings.</p>}
+          {permission === "unsupported" && <p class="muted">{cannot}</p>}
+          {on && <Button onClick={() => setSaid(app.notifier.show() ? "Sent." : cannot)}>Send test</Button>}
+          {said && <p role="status">{said}</p>}
+          <p class="muted">A notification says only that something needs you. It reaches this browser only while Flockdeck is open in it.</p>
+        </>
+      )}
       <PushDevices />
     </>
   );

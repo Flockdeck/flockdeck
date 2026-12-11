@@ -3,7 +3,7 @@
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../app/dockfocus.ts";
 import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
@@ -14,7 +14,7 @@ const short = (commit: string) => commit.slice(0, 7);
 
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { projectId, dialog } = useAppState();
+  const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
   const { value: merge, error, setError, again: read } = useMerge(checkout);
   const [done, setDone] = useState<string>();
   const remote = useContext(RemoteContext);

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { EarlierConversation, Session } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach } from "./actions.ts";
@@ -14,7 +14,7 @@ import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
 
 function useSession(id: string): Session | undefined | null {
-  const { sessions } = useAppState();
+  const { sessions } = useAppPick("sessions");
   return sessions ? (sessions.find((s) => s.id === id) ?? null) : undefined;
 }
 
@@ -22,7 +22,7 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const s = useSession(sessionId);
   const menu = useMenu();
-  const usage = headLine(useAppState().usage?.sessions.find((x) => x.id === sessionId));
+  const usage = headLine(useAppPick("usage", "conn", "projects", "projectId").usage?.sessions.find((x) => x.id === sessionId));
   const picker = useRef<HTMLInputElement>(null);
   if (s === undefined) return <Loading text="Loading sessions..." />;
   if (s === null) return <Placeholder>This session is gone.</Placeholder>;
@@ -104,7 +104,7 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
   const app = useApp();
   const s = useSession(sessionId);
   const stats = useStats();
-  const { projects = [], conn, usage: reported } = useAppState();
+  const { projects = [], conn, usage: reported } = useAppPick("projects", "conn", "usage");
   const [earlier, setEarlier] = useState<EarlierConversation[]>([]);
   useEffect(() => {
     if (!s || app.readOnly) return;

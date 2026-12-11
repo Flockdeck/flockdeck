@@ -395,12 +395,13 @@ test("revoking takes what the device added or verified", () => {
 });
 
 test("an open window that is refused says so, and not that sessions are running", () => {
-  assert.equal(lostText("pc", true, 2), "pc refused this device. If it was revoked, pair it again. Reconnecting, attempt 2.");
-  assert.equal(lostText("pc", false, undefined), "Your sessions are still running there. Reconnecting.");
+  assert.equal(lostText("pc", "refused", 2), "pc refused this device. If it was revoked, forget pc here and pair it again. Reconnecting, attempt 2.");
+  assert.equal(lostText("pc", undefined, undefined), "Your sessions are still running there. Reconnecting.");
+  assert.match(lostText("pc", "version", 1), /^This page and pc run different versions of Flockdeck\. Reload the page\./);
 });
 
 test("after Quit the window says the host was stopped and how to start it", () => {
-  const text = lostText("pc", false, 3, true);
+  const text = lostText("pc", undefined, 3, true);
   assert.match(text, /quit on pc.*sessions were stopped/);
   assert.match(text, /run flockdeck serve on pc/);
   assert.match(text, /attempt 3/);
@@ -410,7 +411,7 @@ test("after Quit the window says the host was stopped and how to start it", () =
 test("after Quit the desktop window says to open it again, not to run serve", () => {
   assert.equal(inDesktopWindow("?window=app"), true);
   assert.equal(inDesktopWindow(""), false);
-  const text = lostText("pc", false, 1, true, true);
+  const text = lostText("pc", undefined, 1, true, true);
   assert.match(text, /close this window and open Flockdeck/);
   assert.doesNotMatch(text, /flockdeck serve/);
 });

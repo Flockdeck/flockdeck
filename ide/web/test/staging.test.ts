@@ -6,7 +6,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Controller } from "../src/app/controller.ts";
 import { find, tabId } from "../src/app/layout.ts";
-import { canUnstage, revertText } from "../src/changes/diff.ts";
+import { canUnstage, revertManyText, revertText } from "../src/changes/diff.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { confirmDialog, fakeDesk, settle } from "./fakedesk.ts";
 
@@ -106,4 +106,20 @@ test("reverting says what is lost, and keeps what is not committed", () => {
   assert.match(added.text, /stays on disk/);
   assert.match(revertText({ path: "n", index: "R", worktree: ".", from: "o", conflict: false }).text, /o is restored/);
   assert.equal(revertText({ path: "n", index: "?", worktree: "?", conflict: false }).action, "Delete");
+});
+
+test("reverting several files says what happens to each kind, and where they are kept", () => {
+  const changed = { path: "a.txt", index: ".", worktree: "M", conflict: false };
+  const added = { path: "n.txt", index: "A", worktree: ".", conflict: false };
+  const loose = { path: "x.txt", index: "?", worktree: "?", conflict: false };
+  const renamed = { path: "new.txt", from: "old.txt", index: "R", worktree: ".", conflict: false };
+  assert.deepEqual(revertManyText([changed]), revertText(changed));
+  const all = revertManyText([changed, added, loose, renamed]);
+  assert.equal(all.title, "Revert 4 files?");
+  assert.equal(
+    all.text,
+    "1 file goes back to the last commit. 2 files not in the last commit leave the index and stay on disk. 1 file not in git is deleted. Local history keeps each text file under 1 MB as it was.",
+  );
+  assert.equal(revertManyText([added, renamed]).danger, false, "nothing is thrown away");
+  assert.match(revertManyText([changed, { ...changed, path: "b.txt" }]).text, /^2 files go back to the last commit\./);
 });

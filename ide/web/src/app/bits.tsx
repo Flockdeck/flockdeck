@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import type { Dot } from "../sessions/model.ts";
-import { isMac, useApp, useAppState, useDelayed } from "./ctx.ts";
+import { isMac, useApp, useAppPick, useDelayed } from "./ctx.ts";
 import { arrowFocus } from "./arrows.ts";
 import { opener } from "../controls/opener.ts";
 import { fieldOf } from "./fields.ts";
@@ -222,7 +222,7 @@ export function pasteOrSay(put: (text: string) => void, say: (text: string) => v
 /** Why the git status could not be read, with another try. Nothing when it could. */
 export function StatusError() {
   const app = useApp();
-  const { statusError } = useAppState();
+  const { statusError } = useAppPick("statusError");
   if (!statusError) return null;
   return (
     <Banner tone="error" title="The changes could not be read">

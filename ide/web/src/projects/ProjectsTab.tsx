@@ -2,13 +2,14 @@
 import { useState } from "preact/hooks";
 import { Button, Input } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { copyItem, useMenu } from "../app/bits.tsx";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
 
 function OpenFolder(p: { label: string }) {
   const app = useApp();
+  useAppPick("conn");
   const [path, setPath] = useState("");
   const opening = useAction();
   const submit = async (e: Event) => {
@@ -45,7 +46,7 @@ function SessionCount({ sessions }: { sessions: Session[] }) {
 
 export function ProjectsTab() {
   const app = useApp();
-  const { projects = [], sessions = [], projectId } = useAppState();
+  const { projects = [], sessions = [], projectId } = useAppPick("projects", "sessions", "projectId", "conn");
   const why = app.whyReadOnly;
   const menu = useMenu();
   const rename = (id: string, name: string) =>

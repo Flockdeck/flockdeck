@@ -3,7 +3,7 @@ import { useRef, useState } from "preact/hooks";
 import type { Desktop, JoinCode, RemoteState } from "../../../proto/ts/proto.ts";
 import { Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { refocusWhenGone } from "../app/dockfocus.ts";
 import { sentence } from "../app/text.ts";
@@ -14,6 +14,7 @@ import { desktopState, joinCode, joinCommand } from "./model.ts";
 /** The join code row, and the code once one is made. */
 export function JoinCodeRow({ state }: { state: RemoteState }) {
   const app = useApp();
+  useAppPick("conn");
   const [code, setCode] = useState<JoinCode>();
   const making = useAction();
   const { reason } = joinCode(state);
@@ -42,6 +43,7 @@ export function JoinCodeRow({ state }: { state: RemoteState }) {
 /** The desktops on the account, each with its Remove button. loads counts the reads of the remote state, and each one reads the list again. */
 export function Desktops({ state, loads, onChanged }: { state: RemoteState; loads: number; onChanged: () => void }) {
   const app = useApp();
+  useAppPick("conn");
   const [asking, setAsking] = useState<Desktop>();
   const removing = useAction();
   const busy = !!removing.busy;

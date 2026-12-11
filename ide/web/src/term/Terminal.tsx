@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import "@xterm/xterm/css/xterm.css";
 import { Placeholder } from "../controls/index.ts";
-import { useApp, useAppState, useEpoch } from "../app/ctx.ts";
+import { useApp, useAppPick, useEpoch } from "../app/ctx.ts";
 import { Loading, useMenu } from "../app/bits.tsx";
 import { terminalItems } from "./menu.ts";
 import { terminal } from "./terminals.ts";
@@ -10,7 +10,7 @@ import { terminal } from "./terminals.ts";
 export function TerminalView(p: { id: string; kind: "claude" | "shell" }) {
   const app = useApp();
   const menu = useMenu();
-  const { conn, everConnected } = useAppState();
+  const { conn, everConnected } = useAppPick("conn", "everConnected");
   const box = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);

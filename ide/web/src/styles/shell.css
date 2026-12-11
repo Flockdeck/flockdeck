@@ -966,6 +966,24 @@ button.status-item.is-offscreen {
   overflow-wrap: anywhere;
   font-family: var(--mono);
 }
+/* The call being typed: a card of its own, as it is not a hover's. */
+.lsp-signature {
+  border: 1px solid var(--pop);
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-pop);
+}
+.lsp-signature b {
+  font-weight: 700;
+  text-decoration: underline;
+}
+/* An inlay hint: quieter than the code it is between. */
+.lsp-hint {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--pn);
+  color: var(--mu);
+  font-size: 0.9em;
+}
 .lsp-links {
   display: flex;
   flex-wrap: wrap;
@@ -1087,6 +1105,12 @@ button.status-item.is-offscreen {
 }
 .tool-foot.commit textarea {
   min-height: 26px;
+}
+.commit-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8);
 }
 
 /* First open */

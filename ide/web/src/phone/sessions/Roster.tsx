@@ -1,13 +1,13 @@
 import { useState } from "preact/hooks";
 import { Loading, StateDot } from "../../app/bits.tsx";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
 import { dot } from "../../sessions/model.ts";
 import { reason, roster, usageLine } from "./groups.ts";
 
 export function Roster(p: { onOpen: (sessionId: string) => void; onStart: () => void }) {
   const app = useApp();
-  const { sessions, projects = [], usage, requests } = useAppState();
+  const { sessions, projects = [], usage, requests } = useAppPick("sessions", "projects", "usage", "requests", "conn");
   const [only, setOnly] = useState<string>();
   if (!sessions) return <Loading text="Connecting..." />;
   const filter = projects.some((x) => x.id === only) ? only : undefined;

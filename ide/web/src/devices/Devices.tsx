@@ -3,7 +3,7 @@
 import { useState } from "preact/hooks";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Banner, Button, Dialog, Input, Placeholder, ErrorText } from "../controls/index.ts";
 import { ago } from "../sessions/model.ts";
@@ -22,7 +22,7 @@ export const when = (at: string | undefined) => (at ? new Date(at).toLocaleStrin
 
 export function useDevices() {
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   const { value: list, error, again: load } = useLoad(() => app.transport.call("devices.list", {}), [], {
     follow: (again) => [app.transport.on("device.changed", again)],
   });
@@ -218,6 +218,7 @@ export function DevicesPage() {
 
 function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void }) {
   const app = useApp();
+  useAppPick("conn");
   const { list, devices, error, owner } = devs;
   return (
     <div class="devices">

@@ -4,11 +4,14 @@ package proto
 // by every window and paired device.
 type Settings struct {
 	Accent string `json:"accent"`
-	// Shortcuts holds only the changed ones: action name to combo, such as
-	// "Alt+KeyJ" or "Mod+KeyP", where Mod is Ctrl, or Cmd on a Mac.
+	// Shortcuts holds only the changed ones on Windows and Linux: action name
+	// to combo, such as "Alt+KeyJ" or "Mod+KeyP", where Mod is Ctrl.
 	Shortcuts map[string]string `json:"shortcuts"`
-	Terminal  TerminalSettings  `json:"terminal"`
-	Editor    EditorSettings    `json:"editor"`
+	// MacShortcuts holds those changed on a Mac, where Mod is Cmd and
+	// "Mod+Alt+" (Cmd+Option) is allowed too.
+	MacShortcuts map[string]string `json:"macShortcuts"`
+	Terminal     TerminalSettings  `json:"terminal"`
+	Editor       EditorSettings    `json:"editor"`
 	// UpdateCheck looks for a release once a day. Nothing installs by itself.
 	UpdateCheck bool            `json:"updateCheck"`
 	History     HistorySettings `json:"history"`
@@ -43,16 +46,19 @@ type TerminalSettings struct {
 // EditorSettings are how code editors are drawn.
 type EditorSettings struct {
 	FoldGutter bool `json:"foldGutter"` // fold markers beside the line numbers
+	InlayHints bool `json:"inlayHints"` // the language server's notes, such as types, between the code
 }
 
 // SettingsPatch changes the fields it carries and leaves the rest.
 type SettingsPatch struct {
 	Accent *string `json:"accent,omitempty"`
-	// Shortcuts replaces every changed shortcut; an empty map restores all.
-	Shortcuts   *map[string]string `json:"shortcuts,omitempty"`
-	Terminal    *TerminalSettings  `json:"terminal,omitempty"`
-	Editor      *EditorSettings    `json:"editor,omitempty"`
-	UpdateCheck *bool              `json:"updateCheck,omitempty"`
-	History     *HistorySettings   `json:"history,omitempty"`
-	Todo        *[]string          `json:"todo,omitempty"`
+	// Shortcuts and MacShortcuts replace every changed shortcut of their
+	// platform; an empty map restores all of them.
+	Shortcuts    *map[string]string `json:"shortcuts,omitempty"`
+	MacShortcuts *map[string]string `json:"macShortcuts,omitempty"`
+	Terminal     *TerminalSettings  `json:"terminal,omitempty"`
+	Editor       *EditorSettings    `json:"editor,omitempty"`
+	UpdateCheck  *bool              `json:"updateCheck,omitempty"`
+	History      *HistorySettings   `json:"history,omitempty"`
+	Todo         *[]string          `json:"todo,omitempty"`
 }

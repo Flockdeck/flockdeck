@@ -4,7 +4,7 @@ import type { Overlap, Worktree } from "../../../proto/ts/proto.ts";
 import { Button, Card, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
 import { shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
@@ -12,7 +12,7 @@ import { baseOf } from "../files/ops.ts";
 
 export function Trees() {
   const app = useApp();
-  const { projectId, sessions = [], treeTick } = useAppState();
+  const { projectId, sessions = [], treeTick } = useAppPick("projectId", "sessions", "treeTick", "conn", "projects");
   const [branch, setBranch] = useState("");
   const action = useAction();
   const why = app.whyReadOnly;
@@ -113,7 +113,7 @@ export function Trees() {
   const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map(baseOf) ?? [];
 
   return (
-    <div class="page">
+    <div class="page worktrees">
       {overlaps.map((s) => (
         <Card tone="waiting" key={s.checkout}>
           <b>{sharedTitle(s)}</b>

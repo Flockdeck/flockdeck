@@ -6,7 +6,7 @@ import { createContext } from "preact";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { LineRange, ReviewComment } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
 import { opener } from "../controls/opener.ts";
@@ -22,7 +22,7 @@ const noComments: ReviewComment[] = [];
 /** The checkout's drafts, read again whenever any device changes them. */
 function useDrafts(checkout: string): { comments: ReviewComment[]; error?: string | undefined } {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId", "conn", "projects");
   const drafts = useLoad(() => app.transport.call("review.comments", { projectId: projectId!, checkout }).then((r) => r.comments), [projectId, checkout], {
     skip: app.watchOnly || !projectId,
     follow: (again) => [
@@ -170,6 +170,7 @@ function Editor(p: { label: string; initial: string; editing?: string; save: (bo
 
 function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: boolean }) {
   const app = useApp();
+  useAppPick("projectId");
   const c = useContext(Context)!;
   const at = { projectId: app.state.projectId!, checkout: c.checkout };
   const box = useRef<HTMLDivElement>(null);
@@ -221,6 +222,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
 /** The comments that end on a line, and the one being written if it ends there. */
 export function LineComments({ at }: { at: DiffLineAt }) {
   const app = useApp();
+  useAppPick("projectId");
   const c = useContext(Context);
   if (!c) return null;
   const here = c.after.get(lineKey(at)) ?? [];
@@ -252,7 +254,7 @@ export function LineComments({ at }: { at: DiffLineAt }) {
 export function CommentsBar() {
   const app = useApp();
   const c = useContext(Context);
-  const { sessions = [], projectId } = useAppState();
+  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "projects");
   const [chosen, setChosen] = useState<string>();
   const sending = useAction();
   const busy = sending.busy;

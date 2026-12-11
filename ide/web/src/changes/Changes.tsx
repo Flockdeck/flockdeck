@@ -2,14 +2,14 @@
 // tab of its own (DiffTab.tsx), as review does.
 import { useEffect } from "preact/hooks";
 import { useAction } from "../app/action.ts";
-import type { Change } from "../../../proto/ts/proto.ts";
-import { Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
+import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
+import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { canUnstage, revertText } from "./diff.ts";
-
+import { canUnstage, revertManyText } from "./diff.ts";
+import { recentByFirstLine, recentMessages } from "./messages.ts";
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural } from "../app/text.ts";
@@ -20,9 +20,17 @@ import { committedWhole } from "./git.ts";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 
+/** What an amend replaces, and what pushing it then meets. */
+const amendText = (last: LastCommit) =>
+  last.pushed.length > 0
+    ? `Replaces "${last.subject}", which is already on ${last.pushed.join(", ")}. Push will then be refused there; only a force push from a terminal replaces it.`
+    : `Replaces "${last.subject}".`;
+
 export function ChangesTool() {
   const app = useApp();
-  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
+  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppPick(
+    "status", "statusError", "projectId", "checkout", "sessions", "pushRejected", "unchecked", "commitMessage", "amending", "gitBusy", "gitError", "conn", "projects",
+  );
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
   const menu = useMenu();
@@ -54,6 +62,7 @@ export function ChangesTool() {
   }
 
   const base = { projectId: app.project.id, checkout };
+  const recent = recentMessages(app.storage, base.projectId);
   const changes = status.changes;
   const checked = changes.filter((c) => !off.has(c.path));
   const why = app.whyReadOnly;
@@ -70,13 +79,14 @@ export function ChangesTool() {
     refocus(".commit textarea");
   };
 
-  const revert = (c: Change) => {
+  const revert = (cs: Change[]) => {
     app.store.set({
       dialog: {
         kind: "confirm",
-        ...revertText(c),
+        ...revertManyText(cs),
         run: async () => {
-          await app.transport.call("vcs.revert", { ...base, paths: c.from ? [c.from, c.path] : [c.path] });
+          // A rename is reverted with both of its paths.
+          await app.transport.call("vcs.revert", { ...base, paths: cs.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])) });
           await app.refreshStatus();
         },
       },
@@ -92,7 +102,9 @@ export function ChangesTool() {
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
     ...(c.index === "?" ? [] : [gitLogItem((t) => app.open(t), checkout, c.path)]),
     ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
-    { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert(c) },
+    { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
+    // The checked files, when this is one of several.
+    ...(checked.length > 1 && !off.has(c.path) ? [{ label: `Revert ${checked.length} checked files...`, disabled: !!why, danger: true, run: () => revert(checked) }] : []),
     copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
@@ -166,7 +178,7 @@ export function ChangesTool() {
                 Unstage
               </Button>
             )}
-            <Button small variant="link" disabledReason={why} onClick={() => revert(c)}>
+            <Button small variant="link" disabledReason={why} onClick={() => revert([c])}>
               Revert
             </Button>
           </div>
@@ -188,6 +200,38 @@ export function ChangesTool() {
             }
           }}
         />
+        <div class="commit-options">
+          <Checkbox
+            label="Amend last commit"
+            checked={!!amending}
+            disabled={app.readOnly || !!op || !status.head}
+            onChange={(on) => void app.amend(on)}
+          />
+          <button
+            type="button"
+            class="btn btn-link btn-small"
+            aria-haspopup="menu"
+            disabled={app.readOnly || recent.length === 0}
+            title={recent.length === 0 ? "No message has been committed here yet" : undefined}
+            onClick={(e) =>
+              menu.open(
+                e,
+                recentByFirstLine(recent).map(([label, m]) => ({
+                  label,
+                  run: () => {
+                    setMessage(m);
+                    // The box, not the button, is where the next key goes.
+                    document.querySelector<HTMLTextAreaElement>(".commit textarea")?.focus();
+                  },
+                })),
+              )
+            }
+          >
+            Recent messages
+          </button>
+        </div>
+        {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
+        <Announce text={amending ? amendText(amending) : ""} />
         {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
         {error && (
           <pre class="output is-bad" role="alert">
@@ -197,12 +241,12 @@ export function ChangesTool() {
         <div class="actions">
           <Button
             variant="primary"
-            busyLabel={busy === "commit" ? "Committing..." : undefined}
+            busyLabel={busy === "commit" ? (amending ? "Amending..." : "Committing...") : undefined}
             disabledReason={
               why ??
               (op === "rebase"
                 ? "Continue the rebase instead"
-                : checked.length === 0 && !(committedWhole(status) && changes.length === 0)
+                : checked.length === 0 && !amending && !(committedWhole(status) && changes.length === 0)
                   ? "No file is checked"
                   : !message.trim()
                     ? "Write a commit message"
@@ -210,7 +254,7 @@ export function ChangesTool() {
             }
             onClick={() => void commit()}
           >
-            {`Commit ${checked.length}`}
+            {amending ? (checked.length > 0 ? `Amend with ${checked.length}` : "Amend") : `Commit ${checked.length}`}
           </Button>
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
           <Button onClick={() => app.open({ kind: "gitLog", checkout })}>Git log</Button>

@@ -1,7 +1,7 @@
 // The dock's Find usages, Problems and TODO views, and the status bar's language items.
 import type { ComponentChildren } from "preact";
 import { Button, Placeholder, Tab } from "../../controls/index.ts";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
 import { fileKey } from "../../files/buffers.ts";
@@ -26,7 +26,7 @@ function Row(p: { path: string; checkout: string; line: number; col: number; tex
 
 function useProblems() {
   const app = useApp();
-  const { projectId = "", checkout } = useAppState();
+  const { projectId = "", checkout } = useAppPick("projectId", "checkout");
   const { problems, usages, servers } = useStore(app.lsp.store);
   const mine = Object.values(problems)
     .filter((f) => f.ref.projectId === projectId && f.ref.checkout === checkout)
@@ -38,7 +38,7 @@ function useProblems() {
 
 export function ResultsDock(p: { children?: ComponentChildren }) {
   const app = useApp();
-  const { dockView } = useAppState();
+  const { dockView } = useAppPick("dockView");
   const { mine, count, usages } = useProblems();
   const files = new Set(usages?.locations.map((l) => l.path)).size;
   const defined = usages?.kind === "definitions";

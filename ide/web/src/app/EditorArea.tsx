@@ -3,7 +3,7 @@ import { Fragment } from "preact";
 import { useRef } from "preact/hooks";
 import { Button } from "../controls/index.ts";
 import { Splitter } from "./bits.tsx";
-import { useApp, useAppState, useKeys } from "./ctx.ts";
+import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { activeTab, fitGroups, groupsAllowed, tabId, type Group, type Tab } from "./layout.ts";
 import { useStore } from "./store.ts";
 import { GroupTab, MergedTab } from "./TabStrip.tsx";
@@ -76,7 +76,7 @@ function TabBody({ tab }: { tab: Tab }) {
 
 function NoSessions() {
   const app = useApp();
-  const { sessions = [], projectId } = useAppState();
+  const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn", "projects");
   const none = !sessions.some((s) => s.projectId === projectId);
   const keys = useKeys();
   return (
@@ -100,7 +100,7 @@ function NoSessions() {
 
 export function EditorArea() {
   const app = useApp();
-  const { layout, width } = useAppState();
+  const { layout, width } = useAppPick("layout", "width");
   useStore(app.buffers.store); // dirty marks on tabs
   const area = useRef<HTMLElement>(null);
   // Groups past the room the width has are drawn as one, as in a narrow window.

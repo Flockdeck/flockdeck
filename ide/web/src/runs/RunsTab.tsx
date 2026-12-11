@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import type { RunConfig } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Dialog, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState, useKeys } from "../app/ctx.ts";
+import { useApp, useAppPick, useKeys } from "../app/ctx.ts";
 
 const blank: RunConfig = { id: "", name: "", command: "" };
 
@@ -55,7 +55,7 @@ function RunDialog(p: { run: RunConfig; done: () => void }) {
 
 export function RunsTab() {
   const app = useApp();
-  const { runs, runsUnreadable, lastRun, projectId } = useAppState();
+  const { runs, runsUnreadable, lastRun, projectId } = useAppPick("runs", "runsUnreadable", "lastRun", "projectId", "conn");
   const keys = useKeys();
   const [editing, setEditing] = useState<RunConfig>();
   const why = app.whyReadOnly;
@@ -102,10 +102,10 @@ export function RunsTab() {
                 </td>
                 <td>{r.folder || "top"}</td>
                 <td class="table-actions">
-                  <Button small disabledReason={why} onClick={() => void app.runs.start(r)}>
+                  <Button small label={`Run ${r.name}`} disabledReason={why} onClick={() => void app.runs.start(r)}>
                     Run
                   </Button>
-                  <Button small disabledReason={why} onClick={() => setEditing(r)}>
+                  <Button small label={`Edit ${r.name}`} disabledReason={why} onClick={() => setEditing(r)}>
                     Edit
                   </Button>
                 </td>

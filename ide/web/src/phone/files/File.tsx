@@ -2,7 +2,7 @@
 // and git history. No code intelligence.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
-import { useApp, useAppState } from "../../app/ctx.ts";
+import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { Banner, Button, Placeholder } from "../../controls/index.ts";
 import { CodeEditor, Compare } from "../../editor/views.ts";
@@ -13,7 +13,7 @@ import { Histories, type HistoryView } from "./Histories.tsx";
 
 export function File(p: { path: string; line?: number | undefined; onOpenFile: (path: string) => void }) {
   const app = useApp();
-  const { conn, projectId } = useAppState();
+  const { conn, projectId } = useAppPick("conn", "projectId");
   const ref = app.fileRef({ path: p.path, checkout: "" });
   const key = fileKey(ref);
   const buffer = useStore(app.buffers.store).all[key];

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { memoryStorage } from "../src/app/storage.ts";
-import { subscribe, unsubscribe, type PushBrowser } from "../src/notify/push.ts";
+import { noPushText, subscribe, unsubscribe, type PushBrowser } from "../src/notify/push.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
 import { answerAsks, askMessage, takePushTap, tapMessage, tapTarget } from "../src/phone/app/pushTap.ts";
 import type { Session } from "../../proto/ts/proto.ts";
@@ -141,4 +141,13 @@ test("the phone takes the push mark out of the address, and opens the one sessio
   assert.equal(tapTarget([s("a", "working"), s("b", "waiting")]), "b");
   assert.equal(tapTarget([s("a", "waiting"), s("b", "waiting")]), undefined);
   assert.equal(tapTarget([]), undefined);
+});
+
+test("a browser without push says what to do: on an iPhone or iPad, open Flockdeck from the Home Screen", () => {
+  const home = /Add to Home Screen, and open Flockdeck from there\.$/;
+  assert.match(noPushText({ platform: "iPhone", touchPoints: 5, standalone: false }), home);
+  // An iPad says it is a Mac, and has a touch screen.
+  assert.match(noPushText({ platform: "MacIntel", touchPoints: 5, standalone: false }), home);
+  assert.equal(noPushText({ platform: "MacIntel", touchPoints: 0, standalone: false }), "This browser does not support push notifications.");
+  assert.equal(noPushText({ platform: "iPhone", touchPoints: 5, standalone: true }), "This browser does not support push notifications.");
 });

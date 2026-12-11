@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { AgentRole, TeamState } from "../../../proto/ts/proto.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Transport } from "../net/transport.ts";
 
@@ -29,7 +29,7 @@ export function followTeam(transport: Transport, set: (team: TeamState | undefin
 /** The helpers and the open questions, as the host last said. */
 export function useTeam(): TeamState | undefined {
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   const [team, setTeam] = useState<TeamState>();
   useEffect(() => {
     if (conn.status !== "connected") return;

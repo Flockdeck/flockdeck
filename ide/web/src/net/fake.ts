@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -91,6 +91,8 @@ export class FakeHost {
   branches = ["main"];
   branch = "main";
   head = "1111111";
+  /** The message of the commit at head. */
+  headMessage = "first\n\nwith a body";
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
   /** An operation under way other than a merge, told to an Owner only. */
@@ -125,6 +127,8 @@ export class FakeHost {
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
+  /** How many times inlay hints were asked for. */
+  hintsAsked = 0;
 
   addProject(name: string, root: string, files: Record<string, string> = {}): Project {
     const p = { id: "p" + this.#nextId++, name, root, openedAt: new Date().toISOString() };
@@ -308,6 +312,20 @@ export class FakeHost {
     return t;
   }
 
+  #newestKept(projectId: string, path: string): string | undefined {
+    return (this.history.get(projectId) ?? []).findLast((v) => v.entry.path === path)?.text;
+  }
+
+  /** The word at a place of a file, as the editor or the disk has it. */
+  #wordAt(projectId: string, path: string, line: number, character: number): { text: string; range: LSPRange } | undefined {
+    const text = this.synced.get(path) ?? this.#project(projectId).get(path)?.text ?? "";
+    const l = text.split("\n")[line] ?? "";
+    for (const m of l.matchAll(/\w+/g)) {
+      if (m.index <= character && character <= m.index + m[0].length) return { text: m[0], range: { start: { line, character: m.index }, end: { line, character: m.index + m[0].length } } };
+    }
+    return undefined;
+  }
+
   #project(id: string): Map<string, FakeFile> {
     const files = this.files.get(id);
     if (!files) throw new HostError("not_found", "No such project");
@@ -409,7 +427,10 @@ export class FakeHost {
             const files = this.#project(p.projectId);
             const now = files.get(p.path);
             if ((now ? String(now.version) : "") !== p.expectedVersion) throw new HostError("conflict", "The file changed on disk");
+            // Local history keeps the version before and the one written, as the host does.
+            if (now && this.#newestKept(p.projectId, p.path) !== now.text) this.keep(p.projectId, p.path, now.text);
             files.set(p.path, { text: text(bytes), version: (now?.version ?? 0) + 1 });
+            this.keep(p.projectId, p.path, text(bytes), { kind: "you" });
             this.emit("files.changed", { projectId: p.projectId, paths: [p.path] });
           }),
         };
@@ -492,9 +513,47 @@ export class FakeHost {
           ],
           incomplete: false,
         };
+      // A rename changes the word at the place wherever it is a whole word,
+      // in every file of the project.
+      case "lsp.prepareRename": {
+        const word = this.#wordAt(p.projectId, p.path, p.line, p.character);
+        if (!word) throw new HostError("not_found", "there is nothing here to rename");
+        return { range: word.range, placeholder: "" };
+      }
       case "lsp.rename": {
-        const range = { start: { line: p.line, character: p.character }, end: { line: p.line, character: p.character + 4 } };
-        return { title: `Rename to ${p.newName}`, files: [{ path: p.path, edits: [{ range, newText: p.newName }] }] };
+        const word = this.#wordAt(p.projectId, p.path, p.line, p.character);
+        if (!word) throw new HostError("not_found", "there is nothing here to rename");
+        const files = [...this.#project(p.projectId)]
+          .filter(([path]) => !path.endsWith("/"))
+          .map(([path, f]) => {
+            const lines = (this.synced.get(path) ?? f.text).split("\n");
+            const edits = lines.flatMap((line, i) =>
+              [...line.matchAll(new RegExp(`\\b${word.text}\\b`, "g"))].map((m) => ({ range: { start: { line: i, character: m.index }, end: { line: i, character: m.index + word.text.length } }, newText: p.newName })),
+            );
+            return { path, edits };
+          })
+          .filter((f) => f.edits.length)
+          .sort((a, b) => a.path.localeCompare(b.path));
+        return { title: `Rename to ${p.newName}`, files };
+      }
+      // A call is "name(": its signature has two parameters, a and b.
+      case "lsp.signatureHelp": {
+        const line = (this.synced.get(p.path) ?? "").split("\n")[p.line] ?? "";
+        const open = line.slice(0, p.character).lastIndexOf("(");
+        if (open < 0 || line.slice(open, p.character).includes(")")) return { signatures: [], active: 0, parameter: 0 };
+        const commas = line.slice(open, p.character).split(",").length - 1;
+        return { signatures: [{ label: "add(a: number, b: number): number", doc: "Adds two numbers.", params: [{ start: 4, end: 13 }, { start: 15, end: 24 }] }], active: 0, parameter: commas };
+      }
+      // A type after each "let x".
+      case "lsp.inlayHints": {
+        this.hintsAsked++;
+        const lines = (this.synced.get(p.path) ?? "").split("\n");
+        return {
+          hints: lines.flatMap((line, i) => {
+            const m = /let (\w+)/.exec(line);
+            return m && i >= p.range.start.line && i <= p.range.end.line ? [{ position: { line: i, character: m.index + m[0].length }, label: ": number", kind: "type", padLeft: false }] : [];
+          }),
+        };
       }
       case "lsp.format": {
         // Takes the spaces off the ends of lines.
@@ -845,9 +904,24 @@ export class FakeHost {
         if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         this.head = "c" + this.#nextId++;
-        this.ahead++;
+        this.headMessage = p.message;
+        // An amend replaces a commit: one that was pushed is now one ahead and one behind.
+        if (p.amend && this.ahead === 0) this.behind++;
+        if (!p.amend || this.ahead === 0) this.ahead++;
         return { commit: this.head };
       }
+      case "vcs.lastCommit":
+        return {
+          id: this.head,
+          parents: [],
+          author: "Ada",
+          email: "ada@example.com",
+          date: "2026-03-01T10:00:00Z",
+          subject: this.headMessage.split("\n", 1)[0]!,
+          message: this.headMessage,
+          // In this fake, a commit is on the remote until a commit is made after a push.
+          pushed: this.ahead === 0 ? ["origin/" + this.branch] : [],
+        };
       case "vcs.fetch":
       case "vcs.pull":
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);

@@ -1,5 +1,6 @@
 // Window state and the actions that change it.
-import type { Change, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
+import type { EditsDialog } from "../editor/lsp/Preview.tsx";
+import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
@@ -20,7 +21,7 @@ import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed,
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
-import { memoryStorage, type Storage } from "./storage.ts";
+import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
 
@@ -39,6 +40,7 @@ export type DialogSpec =
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }
   | { kind: "unsaved"; keys: string[]; then: () => void }
+  | EditsDialog
   | { kind: "help" };
 
 export interface Cursor {
@@ -100,6 +102,8 @@ export interface State {
   /** The commit being written. It belongs to one checkout of one project. */
   commitMessage: string;
   unchecked: ReadonlySet<string>;
+  /** The commit that the next commit replaces, while Amend is on. */
+  amending: LastCommit | undefined;
   gitBusy: GitAction | "commit" | undefined;
   gitError: string | undefined;
   /** Why the host is not on the relay; undefined while it is. */
@@ -142,7 +146,7 @@ export class Controller {
     this.buffers = new Buffers(transport);
     this.lsp = new Lsp(transport, this.buffers, () => !this.readOnly);
     const width = widthClass(px);
-    const sizes = this.#json<{ toolWidth?: number; dockHeight?: number; dockOpen?: boolean }>("flockdeck.sizes") ?? {};
+    const sizes = (parseJSON(this.storage.getItem("flockdeck.sizes")) ?? {}) as { toolWidth?: number; dockHeight?: number; dockOpen?: boolean };
     this.store = createStore<State>({
       conn: transport.state, everConnected: false, projects: undefined, projectId: undefined, checkout: "",
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
@@ -158,7 +162,7 @@ export class Controller {
     const say = (text: string) => this.say(text);
     const attempt = (action: () => Promise<unknown>) => this.attempt(action);
     const failed = (what: string, e: unknown) => this.#failed(what, e);
-    this.#git = new Git({ store, transport, readOnly, say, closeTab: (id) => this.#closeIfOpen(id) });
+    this.#git = new Git({ store, transport, storage, readOnly, say, closeTab: (id) => this.#closeIfOpen(id) });
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
@@ -240,14 +244,6 @@ export class Controller {
 
   get project(): Project | undefined {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
-  }
-
-  #json<T>(key: string): T | undefined {
-    try {
-      return JSON.parse(this.storage.getItem(key) ?? "") as T;
-    } catch {
-      return undefined;
-    }
   }
 
   #connection(conn: ConnectionState): void {
@@ -438,9 +434,16 @@ export class Controller {
     return this.#git.unstage(c);
   }
 
-  /** Commits these changes with the message being written. */
+  /** Commits these changes with the message being written, or amends the last commit while Amend is on. */
   commit(checked: Change[]): Promise<void> {
     return this.#git.commit(checked);
+  }
+
+  /** Turns Amend on or off for the commit being written. */
+  amend(on: boolean): Promise<void> {
+    if (on) return this.#git.startAmend();
+    this.#git.stopAmend();
+    return Promise.resolve();
   }
 
   /** Pulls, and pushes only if the pull worked. */

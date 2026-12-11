@@ -1,5 +1,5 @@
 // A very small observable value, and the hook that reads it.
-import { useLayoutEffect, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 export interface Store<T> {
   get(): T;
@@ -34,4 +34,43 @@ export function useStore<T extends object>(store: Store<T>): T {
     return off;
   }, [store]);
   return store.get();
+}
+
+/** Whether two values are the same, or objects or arrays with the same own values. */
+export function shallowEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  return ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/**
+ * Part of a store, redrawn only when that part changes: useStore redraws its
+ * component on every change to the store, such as each caret move.
+ */
+export function useSelect<T extends object, R>(store: Store<T>, select: (state: T) => R): R {
+  const [, setTick] = useState(0);
+  const latest = useCurrent(select);
+  const value = select(store.get());
+  const shown = useCurrent(value);
+  useLayoutEffect(() => {
+    const check = () => {
+      if (!shallowEqual(latest.current(store.get()), shown.current)) setTick((n) => n + 1);
+    };
+    const off = store.subscribe(check);
+    check();
+    return off;
+  }, [store]);
+  return value;
+}
+
+/**
+ * A ref that holds this render's value, for handlers and effects made once
+ * that must use the latest one, and for props that stay the same object.
+ */
+export function useCurrent<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  ref.current = value;
+  return ref;
 }

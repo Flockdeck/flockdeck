@@ -3,10 +3,10 @@
 import { useState } from "preact/hooks";
 import type { PushKinds } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, Switch } from "../controls/index.ts";
-import { pushBrowser, subscribe, unsubscribe } from "./push.ts";
+import { noPushText, pushBrowser, pushPlace, subscribe, unsubscribe } from "./push.ts";
 
 const defaults: PushKinds = { waiting: true, finished: false, error: true };
 const columns = [
@@ -17,7 +17,7 @@ const columns = [
 
 export function PushDevices() {
   const app = useApp();
-  const { conn } = useAppState();
+  const { conn } = useAppPick("conn");
   const loaded = useLoad(() => app.transport.call("push.status", {}), []);
   const action = useAction();
   const busy = !!action.busy;
@@ -58,7 +58,7 @@ export function PushDevices() {
       {status.self && (
         <Switch label="Push to this device" checked={mine} saving={busy} disabled={!mine && (!status.key || !browser)} onChange={(v) => void here(v)} />
       )}
-      {status.self && !browser && <p class="muted">This browser does not support push notifications.</p>}
+      {status.self && !browser && <p class="muted">{noPushText(pushPlace())}</p>}
       {!status.key && <p class="muted">Push needs remote access and a relay that supports it.</p>}
       {status.devices.length > 0 && (
         <table class="push-devices">

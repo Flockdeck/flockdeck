@@ -2,7 +2,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { HostStatus } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { useApp } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { readAll } from "../net/transport.ts";
 import { Row } from "./Row.tsx";
 import { saveFile } from "./download.ts";
@@ -23,6 +23,7 @@ function useLog() {
 
 export function LogTab() {
   const app = useApp();
+  useAppPick("conn");
   const { lines, load } = useLog();
   return (
     <div class="log-view">
@@ -43,6 +44,7 @@ export function LogTab() {
 
 export function Help() {
   const app = useApp();
+  useAppPick("conn");
   const { lines } = useLog();
   const [status, setStatus] = useState<HostStatus>();
   useEffect(() => void app.transport.call("host.status", {}).then(setStatus, () => {}), []);

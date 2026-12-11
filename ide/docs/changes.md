@@ -19,6 +19,75 @@ Flockdeck/flockdeck.
   message, and the Stashes tab pops, applies or drops them. Local history
   keeps the files each of these may write over before git runs. A watching
   device sees none of it.
+- A remote window that cannot reach its machine, or that the machine
+  refused, can choose another machine, and forget one that refused it,
+  on the phone and on the desktop. Before, the phone offered only Retry.
+- A phone that wakes, comes back to the page or changes network connects
+  again at once, instead of waiting up to a minute.
+- When the page and the machine run different versions, the window says
+  to reload the page or update Flockdeck on the machine, and offers Reload.
+- A tap on a notification that opens the remote page goes straight to
+  the machine when only one is paired. With more, the list says one of
+  them needs you.
+- The phone's field for Claude keeps the lines of pasted text, and leaves
+  case and spelling as typed. A prompt is no longer typed twice by a
+  second tap, or by sending again after its Enter was lost.
+- On an iPhone or iPad, the push settings say to open Flockdeck from the
+  Home Screen, where Safari allows push.
+- A watching device is told how to become an owner, and sees the checks
+  on the phone's review tab.
+- Rename (Shift+F6) shows every file and line it changes before it changes
+  anything, then saves the files, so local history keeps the version before
+  each. A file with unsaved edits keeps the rename unsaved with them.
+- Alt+Enter (Ctrl+Enter or Option+Enter on a Mac) offers the server's
+  refactorings and Organize imports as well as its quick fixes. Only those
+  that edit files in the checkout are offered.
+- Typing ( or , in a call shows its signature, with the argument being
+  typed in bold. Ctrl+Shift+Space (Cmd+Shift+Space on a Mac) shows it, and
+  Escape hides it.
+- Inlay hints, such as types and parameter names, can be turned on in
+  Settings, under Editor. They are off by default.
+- The editor's language server keys are in the shortcuts list.
+- Moving the caret or typing no longer draws the file tree, Structure, the
+  TODO list or an open git log again. With a 20,000-line file, its 2,000
+  symbols in Structure and 500 TODO items, a caret move takes about a sixth
+  of the time it did; with 5,000 rows open in the file tree or 2,100 commits
+  in the git log it is about a thousand times quicker.
+- The file tree, Structure, the session list and the team's lists are each
+  one Tab stop. The arrow keys move in them, Tab leaves, and coming back lands
+  on the item used last. Typing letters goes to the next name that starts
+  with them. Screen readers hear the two trees as trees, with each row's
+  level.
+- A tool window's shortcut (Files, Sessions, Changes, Team, Structure) moves
+  the focus into the window it shows. Pressed again while the focus is
+  there, it hides the window and puts the focus back where it was.
+  Worktrees' shortcut moves the focus into its tab, and pressed again there
+  puts the focus back and leaves the tab open.
+
+## v1.0.6 (11 December 2026)
+
+- On a Mac, Option with a key types a character, so no shortcut uses Option
+  alone there any more. Files, Sessions, Changes, Worktrees and Team are
+  Cmd+Option+1 to 5, the terminal is Cmd+Option+0, and the next and previous
+  session that needs you are Cmd+Option+] and Cmd+Option+[. These work from a
+  terminal too. Run the last configuration again is Cmd+F10, Go to symbol is
+  Cmd+Option+O, and in the editor the occurrence keys are Ctrl+G,
+  Ctrl+Shift+G and Ctrl+Cmd+G, and Reformat code is Ctrl+Shift+L. Windows
+  and Linux keep their keys.
+- Shortcuts changed on a Mac apply to Macs, and those changed on Windows or
+  Linux apply there, so each keeps a key that works on it. Shortcuts changed
+  before this keep applying to Windows and Linux.
+- Screen readers hear more of the new views: how many symbols the Structure
+  filter leaves, the TODO count when a search ends, the search box's result
+  count, a bookmark put on or taken off, what Compare with branch shows, and
+  what an amend replaces. Run configurations name their Run and Edit buttons.
+  TODO from the search box moves the focus to the TODO view, and picking a
+  recent commit message moves it to the message box.
+- On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
+  Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
+  shortcut that works from a terminal can use Cmd on a Mac.
+- A bookmarked line has a mark beside its number, and the bookmark moves with
+  the line as you edit the file.
 - Navigation: Back (Alt+-) and Forward (Alt+=) return to where the caret was
   before going to a definition, a search result, a symbol, a TODO item or any
   other place in a file. Ctrl+E lists the files opened last, Ctrl+Shift+E the
@@ -26,10 +95,19 @@ Flockdeck/flockdeck.
   Ctrl+Shift+F2 to list the bookmarks. Each list takes a filter. The lists
   and bookmarks are kept by project in the browser. Every one of these keys
   can be changed in the settings, which now also take - and = with Alt.
+- "Amend last commit" in Changes replaces the last commit with the files you
+  check and the message in the box, which it fills with the last message. It
+  says when that commit is already on a remote branch, where Push will then
+  refuse the new one.
+- "Recent messages" beside the commit box offers the project's last 20
+  commit messages again.
+- A checked file's menu in Changes has "Revert N checked files...", which
+  reverts them together after one question. Revert questions now say that
+  Local history keeps the files as they were.
 - A TODO view in the dock lists the comments in the checkout that hold TODO,
   FIXME, HACK or XXX, by file. Click one to open it at its line. The list
   follows changes on disk while it is shown. The words are in Settings >
-  General, and a watching device can see the list too.
+  Appearance, keys, terminal, and a watching device can see the list too.
 - Go to symbol, Structure and Run the last configuration again can have their
   shortcuts changed in the settings.
 - Run configurations: a project keeps named commands, each run in a new
@@ -72,6 +150,41 @@ Flockdeck/flockdeck.
   the working copy" to do the same at that commit. A file the branch lacks, a
   file renamed since, and binary files are each said.
 
+- On a phone, a file opened from Files has Local history and Git history
+  buttons. What they open stacks on top, and Back returns to the file.
+- The git log has a branch picker: this checkout's log, or a local
+  branch's, which opens as its own tab. A watching device can use it.
+- On a touch screen, a long press opens the app's menu in fields, on links
+  and on selections. iPhone and iPad show their own edit menu instead.
+- Screen readers hear more: what Replace in files found and changed, each
+  commit and copy in the git log, and each hunk's and comment's buttons by
+  name. The focus stays in place after acting on a hunk, a comment or a
+  desktop.
+- The app starts faster. Views, the terminal, the editor and each editor
+  language load when first shown, and the host sends the app compressed to
+  a browser that accepts it. The first script is about a sixth of its
+  former size.
+- When one of the host's own files, such as its project list or sessions, is
+  damaged, the host moves it aside with the time in its name and starts
+  without it, instead of not starting. The log names each one, and the Run
+  configurations tab says where its file went.
+- When a pairing link can't be copied or doesn't work, the message says
+  why and what to do.
+
+Security fixes:
+
+- A status line set by a project's own `.claude` settings is no longer run
+  by Flockdeck; only the user's own is. With usage reading on, a cloned
+  repository's status line command could run before the folder was trusted.
+- Listing what a helper changed no longer runs a clean filter that the
+  repository's own git configuration names. It compares commits only while
+  one is set, and a pipe left in the checkout can no longer hold up a
+  helper.
+- A language server's answer of more than 4 MB, or with far more items than
+  any real server sends, is refused before it is read.
+- install.sh follows a redirect only to https, so a download host cannot
+  send it to a plain http address.
+
 An idle host does less:
 
 - Watched folders are polled only while a window or device has them open,
@@ -82,10 +195,6 @@ An idle host does less:
 - Language servers are told of changes on disk less often while nothing
   changes, down to every 5 minutes. A request still checks the disk first.
 
-Security fixes:
-
-- A status line set by a project's own `.claude` settings is no longer run
-  by Flockdeck; only the user's own is.
 
 ## v1.0.5 (10 December 2026)
 
@@ -162,7 +271,7 @@ Local history:
 - "Show history for this folder" in the file tree's menu lists the files
   under a folder with versions kept, deleted files included, so a deleted
   file can be brought back.
-- Settings > General > Local history sets how long versions are kept (30
+- Settings > Appearance, keys, terminal > Local history sets how long versions are kept (30
   days by default) and how much space they take (256 MB by default).
 
 Desktops on the account:

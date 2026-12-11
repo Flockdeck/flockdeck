@@ -293,7 +293,8 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.unstage` | Owner | |
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed |
 | `vcs.revert` | Owner | |
-| `vcs.commit` | Owner | |
+| `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
+| `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
 | `vcs.fetch` | Owner | |
 | `vcs.pull` | Owner | |
 | `vcs.push` | Owner | |
@@ -330,7 +331,10 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.codeActions` | Owner | |
+| `lsp.prepareRename` | Owner | |
 | `lsp.rename` | Owner | |
+| `lsp.signatureHelp` | Owner | |
+| `lsp.inlayHints` | Owner | |
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |

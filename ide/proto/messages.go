@@ -579,7 +579,22 @@ type CommitParams struct {
 	PathsParams
 	Message      string `json:"message"`
 	ExpectedHead string `json:"expectedHead,omitempty"`
+	// Amend replaces the last commit, which must be ExpectedHead, with one
+	// that has the message and also the paths, which may be none.
+	Amend bool `json:"amend,omitempty"`
 }
+
+// LastCommit is the commit an amend would replace. Pushed names the
+// remote-tracking branches that already have it, at most MaxPushedBranches;
+// an amend makes a new commit, which a push to them refuses.
+type LastCommit struct {
+	CommitInfo
+	Message string   `json:"message"`
+	Pushed  []string `json:"pushed"`
+}
+
+// MaxPushedBranches is the most remote branches LastCommit names.
+const MaxPushedBranches = 5
 
 // CommitResult is the new commit.
 type CommitResult struct {

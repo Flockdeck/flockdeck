@@ -103,6 +103,11 @@ func TestFileAtRunsNothingTheRepositoryNames(t *testing.T) {
 		git(t, work, "config", k, "echo ran >> '"+marker+"'; echo changed")
 	}
 	git(t, work, "mv", "old name.txt", "renamed.txt")
+	// Setting up may itself run the clean filter: git re-reads a racily
+	// clean file through it. Only what FileAt runs counts.
+	if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
 	for _, path := range []string{"a.txt", "renamed.txt"} {
 		if _, data, err := FileAt(ctx, work, path, "main"); err != nil || strings.Contains(string(data), "changed") {
 			t.Errorf("%s: %q %v", path, data, err)

@@ -5,7 +5,7 @@ import { Fragment } from "preact";
 import type { CheckOutput } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
 import { branchFiles, checkCounts, runOf, selfMerge, status } from "./model.ts";
 import { useChecks, useMerge } from "./use.ts";
@@ -17,7 +17,7 @@ import { RemoteContext } from "../devices/Remote.tsx";
 
 export function ReviewTool() {
   const app = useApp();
-  const { reviewCheckout: checkout, projectId } = useAppState();
+  const { reviewCheckout: checkout, projectId } = useAppPick("reviewCheckout", "projectId", "projects");
   return (
     <>
       <ToolHeader title="Review" />
@@ -28,7 +28,7 @@ export function ReviewTool() {
 
 function Checks({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { projectId } = useAppState();
+  const { projectId } = useAppPick("projectId", "conn", "projects");
   const { value: checks, error, setError, again } = useChecks(checkout);
   const [shown, setShown] = useState<{ name: string; output: CheckOutput }>();
   const why = app.whyReadOnly;
@@ -128,7 +128,7 @@ function Checks({ checkout }: { checkout: string }) {
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { tool } = useAppState();
+  const { tool } = useAppPick("tool", "conn");
   const { value: merge, error } = useMerge(checkout);
   const files = useMemo(() => branchFiles(merge?.diff ?? ""), [merge?.diff]);
   const lines = useMemo(
@@ -186,6 +186,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
 export function MergeTab({ checkout }: { checkout: string }) {
   const remote = useContext(RemoteContext);
   const app = useApp();
+  useAppPick("conn");
   const { value: merge, error } = useMerge(checkout);
   const { value: checks } = useChecks(checkout);
   if (app.watchOnly) return <Placeholder>Only an owner device can merge</Placeholder>;

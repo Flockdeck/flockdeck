@@ -19,6 +19,7 @@ import { ConflictTab } from "../src/conflict/ConflictTab.tsx";
 import { UpdateRow } from "../src/phone/more/UpdateRow.tsx";
 import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { Cards } from "../src/phone/cards/Cards.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -59,9 +60,12 @@ test("the session header has an Esc button that sends Escape to the session's te
   app.dispose();
 });
 
-test("a watch-only device is told so where starting a session or resolving a conflict would be", async () => {
+test("a watch-only device is told so, and how to become an owner, and is not sent to a terminal it cannot type in", async () => {
   const host = new FakeHost();
   const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Asks", { state: "waiting", waitingFor: "permission", tool: "AskUserQuestion" });
+  const questions = [{ question: "Which?", header: "Pick", multiSelect: false, options: [{ label: "A", description: "" }, { label: "B", description: "" }] }];
+  host.requests.push({ id: "q1", sessionId: s.id, kind: "question", toolName: "AskUserQuestion", toolInput: { questions }, openedAt: "2026-12-05T10:00:00Z", outcome: "open" });
   host.role = "watch";
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settle();
@@ -71,6 +75,10 @@ test("a watch-only device is told so where starting a session or resolving a con
   assert.match(draw(h(NewSession, { checkout: undefined })), /This device can only watch\./);
   assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /This device can only watch\./);
   assert.equal(draw(h(UpdateRow, {})), "");
+  assert.match(draw(h(Start, { onStarted: () => {} })), /make it an owner: on .+, open Settings, then Devices, and choose Make owner\./);
+  const cards = draw(h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} }));
+  assert.match(cards, /can only watch, so it cannot answer/);
+  assert.doesNotMatch(cards, /answer it there|use the terminal/);
   app.dispose();
 });
 
@@ -87,6 +95,21 @@ test("on the phone, a session with no process offers Resume and nothing to type 
   assert.match(html, /This session is not running/);
   assert.match(html, />Resume</);
   assert.doesNotMatch(html, /Type to Claude|Attach photo/);
+  app.dispose();
+});
+
+test("the phone's field for Claude keeps the lines of a paste, and leaves case and spelling as typed", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Moves", { state: "working", termId: "t1" });
+  (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const html = render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
+  // A one-line field drops the line breaks of what is pasted into it.
+  const field = /<textarea[^>]*aria-label="Type to Claude"[^>]*>/.exec(html)?.[0] ?? "";
+  assert.ok(field, "the field is a text area");
+  for (const off of [/autocapitalize="off"/, /autocorrect="off"/, /spellcheck="false"/]) assert.match(field, off);
   app.dispose();
 });
 

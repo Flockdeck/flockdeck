@@ -1,11 +1,11 @@
 // Settings: a list of sections and the one chosen.
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { pages } from "./pages.tsx";
 import "./settings.css";
 
 export function SettingsTab() {
   const app = useApp();
-  const { settingsPage } = useAppState();
+  const { settingsPage } = useAppPick("settingsPage");
   const current = pages.find((p) => p.id === settingsPage) ?? pages[0]!;
   const Page = current.page;
   return (

@@ -1,6 +1,8 @@
 // Places in files, as plain values: where Back and Forward go, the files and
 // places seen last, and bookmarks.
 
+import { parseJSON } from "../app/storage.ts";
+
 /** A caret position in a file of a checkout. Line and col count from 1. */
 export interface Place {
   checkout: string;
@@ -56,21 +58,43 @@ export function step(t: Trail, at: Place | undefined, dir: -1 | 1): { to: Place;
   return { to, trail: dir < 0 ? { back: from, forward: kept } : { back: kept, forward: from } };
 }
 
+/** How many bookmarks are kept. */
+export const maxBookmarks = maxPlaces * 4;
+
 /** A bookmark on the line of p is taken off; otherwise one is put there. */
 export function toggled(marks: readonly Place[], p: Place): Place[] {
-  return marks.some((m) => sameLine(m, p)) ? marks.filter((m) => !sameLine(m, p)) : [...marks, { ...p, col: 1 }].slice(-maxPlaces * 4);
+  return marks.some((m) => sameLine(m, p)) ? marks.filter((m) => !sameLine(m, p)) : [...marks, { ...p, col: 1 }].slice(-maxBookmarks);
 }
 
-/** What storage held, keeping only well-formed places. */
-export function parsePlaces<T extends FilePlace>(text: string | null, lines: boolean): T[] {
-  try {
-    const v: unknown = JSON.parse(text ?? "[]");
-    if (!Array.isArray(v)) return [];
-    return v.filter(
-      (p) =>
-        typeof p?.checkout === "string" && typeof p?.path === "string" && (!lines || (Number.isInteger(p.line) && p.line > 0 && Number.isInteger(p.col) && p.col > 0)),
-    ) as T[];
-  } catch {
-    return [];
+/** The bookmarked lines of a file. */
+export const bookmarkLinesOf = (marks: readonly Place[], file: FilePlace): number[] => marks.filter((m) => sameFile(m, file)).map((m) => m.line);
+
+/** The bookmarks with those of a file put on lines, which edits have moved them to. */
+export function movedTo(marks: readonly Place[], file: FilePlace, lines: readonly number[]): Place[] {
+  return [...marks.filter((m) => !sameFile(m, file)), ...lines.map((line) => ({ checkout: file.checkout, path: file.path, line, col: 1 }))];
+}
+
+/** The longest path, and the furthest line or column, a stored place may have. */
+const maxPath = 4096;
+const maxLine = 10_000_000;
+
+const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) <= maxLine;
+
+/**
+ * What storage held: the first max well-formed places, each with only the
+ * fields a place has. Anything else, damaged or not a list, is nothing.
+ */
+export function parsePlaces(text: string | null, lines: false, max: number): FilePlace[];
+export function parsePlaces(text: string | null, lines: true, max: number): Place[];
+export function parsePlaces(text: string | null, lines: boolean, max: number): FilePlace[] {
+  const v = parseJSON(text);
+  if (!Array.isArray(v)) return [];
+  const out: FilePlace[] = [];
+  for (const p of v) {
+    if (out.length === max) break;
+    if (typeof p?.checkout !== "string" || typeof p?.path !== "string" || !p.path || p.path.length > maxPath || p.checkout.length > maxPath) continue;
+    if (!lines) out.push({ checkout: p.checkout, path: p.path });
+    else if (count(p.line) && count(p.col)) out.push({ checkout: p.checkout, path: p.path, line: p.line, col: p.col } as Place);
   }
+  return out;
 }

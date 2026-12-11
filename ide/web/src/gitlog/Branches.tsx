@@ -6,7 +6,7 @@ import type { LocalBranch, RefList } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
-import { useApp, useAppState } from "../app/ctx.ts";
+import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { baseOf } from "../files/ops.ts";
 import { branchActions, type Picked } from "./branchops.ts";
@@ -14,7 +14,7 @@ import { visible } from "../app/text.ts";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
-  const { projectId, checkout } = useAppState();
+  const { projectId, checkout } = useAppPick("projectId", "checkout");
   const refs = useLoad(() => app.transport.call("vcs.refs", { projectId: projectId!, checkout }), [projectId, checkout]);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Picked>();

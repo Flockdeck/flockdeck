@@ -3,7 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { Tab as TabControl } from "../controls/index.ts";
 import { useMenu, type MenuItem } from "./bits.tsx";
 import type { Controller } from "./controller.ts";
-import { useApp } from "./ctx.ts";
+import { useApp, useAppPick } from "./ctx.ts";
 import { groupsAllowed, tabId, type Tab } from "./layout.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
@@ -96,6 +96,7 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
 
 export function GroupTab(p: { tab: Tab; group: number; index: number; selected: boolean; focused: boolean }) {
   const app = useApp();
+  useAppPick("layout");
   const menu = useMenu();
   const t = useTabTitle(p.tab);
   const id = tabId(p.tab);
