@@ -60,7 +60,38 @@ type BrowseResult struct {
 // CheckoutParams names a working tree.
 type CheckoutParams struct {
 	ProjectID string `json:"projectId"`
-	Checkout  string `json:"checkout,omitempty"` // empty means the project root
+	// Repo is the git repository the request acts on, as a path relative to
+	// the project folder with forward slashes. Empty means the project
+	// folder itself, which is the only repository of a single-repo project.
+	Repo     string `json:"repo,omitempty"`
+	Checkout string `json:"checkout,omitempty"` // empty means Repo's main working tree
+}
+
+// RepoParams names one repository of a project, as CheckoutParams.Repo does.
+type RepoParams struct {
+	ProjectID string `json:"projectId"`
+	Repo      string `json:"repo,omitempty"`
+}
+
+// Checkout is the repository's main working tree.
+func (p RepoParams) Checkout() CheckoutParams {
+	return CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo}
+}
+
+// Repo is a git repository in a project folder.
+type Repo struct {
+	// Path is relative to the project folder, with forward slashes; empty
+	// for the project folder itself.
+	Path string `json:"path"`
+	// Branch is the branch checked out in its main working tree, empty when
+	// detached.
+	Branch string `json:"branch"`
+}
+
+// RepoList is a project's repositories, the project folder's own first.
+// A project folder that is a repository has only that one.
+type RepoList struct {
+	Repos []Repo `json:"repos"`
 }
 
 // Target is the working tree a request names. A params type that embeds
@@ -1099,8 +1130,11 @@ type UsageSetParams struct {
 // with uncommitted or untracked changes. Kept says why it cannot be removed,
 // and is empty when it can.
 type Worktree struct {
-	Path     string `json:"path"`
-	Branch   string `json:"branch"`
+	Path   string `json:"path"`
+	Branch string `json:"branch"`
+	// Repo is the repository it belongs to, as the request for the list named
+	// it: empty for the project folder's own.
+	Repo     string `json:"repo,omitempty"`
 	Main     bool   `json:"main,omitempty"`
 	Dirty    int    `json:"dirty,omitempty"`
 	Merged   bool   `json:"merged,omitempty"`
@@ -1158,14 +1192,14 @@ type MergeHurt struct {
 
 // WorktreeCreateParams makes a working tree on a new branch.
 type WorktreeCreateParams struct {
-	ProjectID string `json:"projectId"`
-	Branch    string `json:"branch"`
+	RepoParams
+	Branch string `json:"branch"`
 }
 
 // WorktreeRemoveParams removes a working tree that is clean and merged.
 type WorktreeRemoveParams struct {
-	ProjectID string `json:"projectId"`
-	Path      string `json:"path"`
+	RepoParams
+	Path string `json:"path"`
 	// DeleteBranch deletes the tree's branch too, once the folder is
 	// removed, and only as merged.
 	DeleteBranch bool `json:"deleteBranch,omitempty"`

@@ -13,7 +13,9 @@ import { shortId } from "../gitlog/model.ts";
 
 export function PushDialog({ close }: { close: () => void }) {
   const app = useApp();
-  const { projectId, checkout } = useAppPick("projectId", "checkout");
+  const { projectId } = useAppPick("projectId", "checkout", "repos", "repo");
+  // In a project folder that holds repositories, the one picked.
+  const checkout = app.gitCheckout();
   const plan = useLoad(() => app.transport.call("vcs.pushPlan", { projectId: projectId!, checkout }), [projectId, checkout]);
   const [track, setTrack] = useState(true);
   const p = plan.value;

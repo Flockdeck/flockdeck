@@ -8,10 +8,14 @@ import { HostError } from "../../net/transport.ts";
 import { upload } from "../actions.ts";
 import { branchError, checkoutName, efforts, imageTypes, models, nextSessionBranch, permissionModes, setupURL, termSize } from "../model.ts";
 import { ownerOnly } from "../../devices/model.ts";
+import { RepoSelect, repoParam, useRepoChoice } from "../../repos/RepoChoice.tsx";
 
 export function NewSession(p: { checkout?: string | undefined }) {
   const app = useApp();
   const { projectId, checkout, status, conn } = useAppPick("projectId", "checkout", "status", "conn", "projects");
+  // In a project folder that holds repositories, which one a new worktree is of.
+  const choice = useRepoChoice(!checkout && !p.checkout);
+  const { repo } = choice;
   const git = typeof status === "object";
   const [where, setWhere] = useState<"worktree" | "shared">("worktree");
   // Until a name is typed, the first free session-n, so Start session works at once.
@@ -43,14 +47,14 @@ export function NewSession(p: { checkout?: string | undefined }) {
   useEffect(() => {
     if (!projectId || app.readOnly) return;
     let current = true;
-    app.transport.call("vcs.branches", { projectId }).then(
+    app.transport.call("vcs.branches", { projectId, ...repoParam(repo) }).then(
       (r) => current && setBranches(r.branches),
       () => current && setBranches([]),
     );
     return () => {
       current = false;
     };
-  }, [projectId, conn.status]);
+  }, [projectId, repo, conn.status]);
 
   const params = (): SessionStartParams => ({
     projectId: projectId!,
@@ -62,6 +66,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
     permissionMode: mode || undefined,
     effort: effort || undefined,
     newBranch: worktree ? branch : undefined,
+    ...(worktree ? repoParam(repo) : {}),
     images: images.length ? images.map((i) => i.path) : undefined,
     ...termSize,
   });
@@ -80,7 +85,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
       clearTimeout(t);
     };
-  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, images, conn.status]);
+  }, [projectId, checkout, p.checkout, name, prompt, model, roleId, mode, effort, worktree, branch, repo, images, conn.status]);
 
   const bad = worktree ? branchError(branch, branches) : undefined;
   const why = app.whyReadOnly ?? bad;
@@ -168,6 +173,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
           </span>
         </div>
       )}
+      {worktree && <RepoSelect choice={choice} />}
       {worktree && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Input label="Name" value={name} onInput={setName} />
       <div class="role-row">

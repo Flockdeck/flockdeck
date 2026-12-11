@@ -17,7 +17,9 @@ import { OwnerButton } from "../app/owner.tsx";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
-  const { projectId, checkout } = useAppPick("projectId", "checkout");
+  const { projectId } = useAppPick("projectId", "checkout", "repos", "repo");
+  // In a project folder that holds repositories, the one picked.
+  const checkout = app.gitCheckout();
   const refs = useLoad(() => app.transport.call("vcs.refs", { projectId: projectId!, checkout }), [projectId, checkout]);
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Picked>();

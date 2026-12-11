@@ -27,11 +27,11 @@ export function Trees() {
   const { list, act } = trees;
   if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
   const error = action.error ?? trees.error;
-  const { nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove } = act;
+  const { nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove } = act;
   // What a row offers, for its buttons and its menu alike. A merged, clean
   // branch with nothing running in it is there to be removed, not opened.
   const opensSession = (w: Worktree) => !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
-  const openSession = (w: Worktree) => app.open({ kind: "newSession", checkout: w.main ? "" : w.path });
+  const openSession = (w: Worktree) => app.open({ kind: "newSession", checkout: checkoutOf(w) });
   const review = (w: Worktree) => (app.setCheckout(w.path), app.showReview(w.path));
   const changes = (w: Worktree) => (app.setCheckout(w.path), app.showTool("changes"));
   const rowItems = (w: Worktree): MenuItem[] => [
@@ -42,8 +42,8 @@ export function Trees() {
           { label: "Changes", run: () => changes(w) },
         ]
       : []),
-    ...(w.prunable ? [] : [{ label: "Show git history", run: () => app.open({ kind: "gitLog", checkout: w.main ? "" : w.path }) }]),
-    ...(rebases(w) ? [{ label: `Rebase onto ${visible(onto)}...`, disabled: !!rebaseBlocked(w), run: () => rebase(w) }] : []),
+    ...(w.prunable ? [] : [{ label: "Show git history", run: () => app.open({ kind: "gitLog", checkout: checkoutOf(w) }) }]),
+    ...(rebases(w) ? [{ label: `Rebase onto ${visible(onto(w))}...`, disabled: !!rebaseBlocked(w), run: () => rebase(w) }] : []),
     copyItem("Copy path", w.path, (t) => app.say(t)),
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!removeBlocked(w), run: () => void remove(w) }] : []),
   ];
@@ -93,7 +93,7 @@ export function Trees() {
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
                 <td>
                   {stateText(w)}
-                  {behindText(w, projectBranch) && <div class={w.behind! >= StaleBehind ? "is-waiting" : undefined}>{behindText(w, projectBranch)}</div>}
+                  {behindText(w, projectBranch(w)) && <div class={w.behind! >= StaleBehind ? "is-waiting" : undefined}>{behindText(w, projectBranch(w))}</div>}
                 </td>
                 <td class="is-waiting">
                   {sharedFiles && <div>{sharedFiles}</div>}
@@ -103,7 +103,7 @@ export function Trees() {
                     </div>
                   ))}
                 </td>
-                <td class={order?.clean === false ? "is-waiting" : undefined}>{orderText(order, nameOf, projectBranch)}</td>
+                <td class={order?.clean === false ? "is-waiting" : undefined}>{orderText(order, nameOf, projectBranch(w))}</td>
                 <td class="table-actions">
                   {opensSession(w) && (
                     <OwnerButton small onClick={() => openSession(w)}>
@@ -122,7 +122,7 @@ export function Trees() {
                   )}
                   {rebases(w) && (
                     <Button small disabledReason={rebaseBlocked(w)} onClick={() => rebase(w)}>
-                      Rebase onto {visible(onto)}
+                      Rebase onto {visible(onto(w))}
                     </Button>
                   )}
                   {isBranch(w) && (

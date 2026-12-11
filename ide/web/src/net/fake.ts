@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type Repo, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile, type Patch
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -245,6 +245,13 @@ export class FakeHost {
   pushRisk: string | undefined;
   pullError: string | undefined;
   notGit = false;
+  /**
+   * A project folder that holds these repositories rather than being one.
+   * Each is reached by its folder, a checkout under the project's root, and
+   * has the changes repoChanges keeps by that folder.
+   */
+  repos: Repo[] | undefined;
+  repoChanges = new Map<string, Change[]>();
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
   /** Methods whose calls wait for release(), as a slow host's would. */
@@ -530,8 +537,21 @@ export class FakeHost {
       if (!t) throw new HostError("not_found", "No such terminal");
       return t;
     };
+    // In a folder of repositories, the one a request names by its folder.
+    const inRepo = () => {
+      const root = this.projects.find((x) => x.id === p.projectId)?.root ?? "";
+      const at = p.checkout ?? "";
+      const r = this.repos?.find((x) => (p.repo ? x.path === p.repo : at === `${root}/${x.path}`));
+      if (!r) throw new HostError("not_found", "this folder is not a git repository");
+      return { repo: r, checkout: at || `${root}/${r.path}` };
+    };
     const status = () => {
       if (this.notGit) throw new HostError("not_found", "this folder is not a git repository");
+      if (this.repos) {
+        const { repo, checkout } = inRepo();
+        const changes = this.repoChanges.get(checkout) ?? [];
+        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: 0, behind: 0 }, head: "h-" + repo.path, changes };
+      }
       return {
         checkout: {
           path: p.checkout ?? this.projects.find((x) => x.id === p.projectId)?.root ?? "", branch: this.branch,
@@ -1143,6 +1163,9 @@ export class FakeHost {
         const path = "/tmp/images/" + p.name;
         return { stream: this.#upload(link, p.size, () => {}), path };
       }
+      case "vcs.repos":
+        if (this.repos) return { repos: this.repos };
+        return { repos: this.notGit ? [] : [{ path: "", branch: this.branch }] };
       case "vcs.status":
         return status();
       case "vcs.diff":
@@ -1185,6 +1208,11 @@ export class FakeHost {
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         return {};
       case "vcs.commit": {
+        if (this.repos) {
+          const { checkout } = inRepo();
+          this.repoChanges.set(checkout, (this.repoChanges.get(checkout) ?? []).filter((c) => !p.paths.includes(c.path)));
+          return { commit: "c" + this.#nextId++ };
+        }
         if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         this.head = "c" + this.#nextId++;
@@ -1371,9 +1399,14 @@ export class FakeHost {
         if (this.notGit) throw new HostError("git", "fatal: not a git repository");
         return { current: this.branch, branches: this.branches };
       case "vcs.worktrees.list":
+        if (this.repos) {
+          const worktrees = this.worktrees.filter((w) => (w.repo ?? "") === (p.repo ?? ""));
+          const paths = new Set(worktrees.map((w) => w.path));
+          return { worktrees, overlaps: this.overlaps.filter((o) => paths.has(o.a)), order: this.order.filter((o) => paths.has(o.path)) };
+        }
         return { worktrees: this.worktrees, overlaps: this.overlaps, order: this.order };
       case "vcs.worktrees.create": {
-        const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true };
+        const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true, ...(p.repo ? { repo: p.repo } : {}) };
         this.worktrees.push(w);
         return w;
       }

@@ -57,6 +57,8 @@ export interface GitWindow {
   readonly transport: Pick<Transport, "call">;
   /** Where the messages used before are kept. */
   readonly storage: Storage;
+  /** The checkout git works on: the one open, or the repository picked in a folder of several. */
+  gitCheckout(): string;
   readOnly(): boolean;
   say(text: string): void;
   /** Closes the tab if it is open, without asking. */
@@ -76,11 +78,16 @@ export class Git {
     clearTimeout(this.#statusTimer);
   }
 
+  /** The project and the checkout git works on. */
+  #at(): { projectId: string | undefined; checkout: string } {
+    return { projectId: this.#w.store.get().projectId, checkout: this.#w.gitCheckout() };
+  }
+
   // A reply is shown only while the same checkout is open.
   #here(): () => boolean {
-    const { projectId, checkout } = this.#w.store.get();
+    const { projectId, checkout } = this.#at();
     return () => {
-      const now = this.#w.store.get();
+      const now = this.#at();
       return now.projectId === projectId && now.checkout === checkout;
     };
   }
@@ -92,7 +99,7 @@ export class Git {
 
   async refreshStatus(): Promise<void> {
     const { store, transport } = this.#w;
-    const { projectId, checkout } = store.get();
+    const { projectId, checkout } = this.#at();
     if (!projectId) return;
     const here = this.#here();
     try {
@@ -123,7 +130,8 @@ export class Git {
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
   async run(what: GitAction, opts: GitOptions = {}): Promise<boolean> {
     const { store, transport } = this.#w;
-    const { projectId, checkout, gitBusy } = store.get();
+    const { projectId, checkout } = this.#at();
+    const { gitBusy } = store.get();
     if (!projectId || gitBusy) return false;
     const base = { projectId, checkout };
     const here = this.#here();
@@ -172,7 +180,7 @@ export class Git {
   /** Takes a change's staged part out of the index. The file is not touched. */
   async unstage(c: Change): Promise<void> {
     const { store, transport } = this.#w;
-    const { projectId, checkout } = store.get();
+    const { projectId, checkout } = this.#at();
     if (!projectId || this.#w.readOnly()) return;
     const here = this.#here();
     store.set({ gitError: undefined });
@@ -191,7 +199,7 @@ export class Git {
    */
   async startAmend(): Promise<void> {
     const { store, transport } = this.#w;
-    const { projectId, checkout } = store.get();
+    const { projectId, checkout } = this.#at();
     if (!projectId || this.#w.readOnly()) return;
     const here = this.#here();
     try {
@@ -213,7 +221,8 @@ export class Git {
 
   async commit(checked: Change[]): Promise<void> {
     const { store, transport, storage } = this.#w;
-    const { projectId, checkout, commitMessage: message, status, gitBusy, amending } = store.get();
+    const { projectId, checkout } = this.#at();
+    const { commitMessage: message, status, gitBusy, amending } = store.get();
     if (!projectId || typeof status !== "object" || this.#w.readOnly() || gitBusy) return;
     if (commitBlocked(status, { checked: checked.length, amending: !!amending, message })) return;
     const here = this.#here();

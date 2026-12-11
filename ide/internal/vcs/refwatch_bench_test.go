@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/proto"
 )
 
 // fakeRefs is a git folder with branches loose branch files, as refFiles
@@ -53,5 +56,64 @@ func TestRefFilesStatNoBranchAgain(t *testing.T) {
 	common := fakeRefs(t, 200)
 	if n := testing.AllocsPerRun(3, func() { refFiles(common) }); n > 5*200 {
 		t.Errorf("%.0f allocations for 200 branches", n)
+	}
+}
+
+// tenRepos is a project folder that holds ten repositories, each with one
+// commit, and 100 folders of loose files beside them.
+func tenRepos(b *testing.B) string {
+	b.Helper()
+	root := b.TempDir()
+	for i := range 10 {
+		dir := filepath.Join(root, fmt.Sprintf("repo%02d", i))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			b.Fatal(err)
+		}
+		git(b, dir, "init", "-q", "--initial-branch=main")
+		write(b, dir, "a.txt", "one\n")
+		git(b, dir, "add", "-A")
+		git(b, dir, "commit", "-q", "-m", "first")
+	}
+	for i := range 100 {
+		write(b, root, fmt.Sprintf("loose%03d/notes.md", i), "notes\n")
+	}
+	return root
+}
+
+// One poll of a project folder of ten repositories, as the watcher makes
+// every two seconds: the ref files of each, with no rescan of the folder.
+func BenchmarkRefWatcherPollTenRepos(b *testing.B) {
+	root := tenRepos(b)
+	w := NewRefWatcher(func(proto.CheckoutParams) {}, func(string) {})
+	if got := w.Track("p", root); len(got) != 10 {
+		b.Fatalf("tracked %d repositories", len(got))
+	}
+	for b.Loop() {
+		w.Poll()
+	}
+}
+
+// Looking through the folder for its repositories, as Track does every
+// repoRescan.
+func BenchmarkReposTenRepos(b *testing.B) {
+	root := tenRepos(b)
+	for b.Loop() {
+		if got := files.Repos(root); len(got) != 10 {
+			b.Fatal(len(got))
+		}
+	}
+}
+
+// The status of every repository of the folder, as Changes reads one and
+// the Repository list's ten would cost if each were read.
+func BenchmarkStatusTenRepos(b *testing.B) {
+	root := tenRepos(b)
+	dirs, _ := filepath.Glob(filepath.Join(root, "repo*"))
+	for b.Loop() {
+		for _, dir := range dirs {
+			if _, err := Status(ctx, "p", dir); err != nil {
+				b.Fatal(err)
+			}
+		}
 	}
 }

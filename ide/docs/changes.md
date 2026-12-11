@@ -30,6 +30,17 @@ Features:
   the next time Flockdeck starts. The settings page "Appearance, keys,
   terminal" is now General.
 
+- A project folder can hold several git repositories, such as a folder of
+  related clones. Flockdeck finds each one up to three folders down, and
+  git features work on the repository of the file open, or the one picked
+  in Changes: status, commit, push and pull, branches, stashes, the git
+  log, blame, Compare, Review and the merge card. New worktree and New
+  session ask which repository a worktree is of, the Worktrees page and
+  the conflict forecast cover every repository, search and local history
+  follow each repository's ignore rules, language servers get each
+  repository as a workspace folder, and Run configurations offer each
+  repository's package.json scripts. The phone's Changes, Review and Start
+  do the same. A project that is one repository works as before.
 - Replace in files has Undo replace. It puts each file back as local
   history kept it just before the replace, and leaves alone a file written
   since, saying so, whatever wrote it: a session, a terminal, a formatter
