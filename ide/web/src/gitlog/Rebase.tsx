@@ -1,8 +1,8 @@
 // The interactive rebase dialog: the commits after the one picked in the git
 // log, oldest first, to reorder and to pick, reword, squash, fix up or drop.
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { CommitInfo, RebaseAction } from "../../../proto/ts/proto.ts";
-import { Button, Dialog, ErrorText, Select, TextArea } from "../controls/index.ts";
+import { Announce, Button, Dialog, ErrorText, Select, TextArea } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { visible } from "../app/text.ts";
@@ -30,6 +30,25 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
   const order = [...spec.commits].reverse().map((c) => c.id);
   const run = useAction();
   const problem = planProblem(plan, order);
+  // A move is said, and when it takes a commit to the top or the bottom, the
+  // button that moved it is disabled, so the focus goes to the other one.
+  const [said, setSaid] = useState("");
+  const steps = useRef<HTMLOListElement>(null);
+  const [refocus, setRefocus] = useState<{ id: string; n: number }>();
+  useEffect(() => {
+    const row = refocus && steps.current?.querySelector<HTMLElement>(`[data-key="${refocus.id}"]`);
+    const at = document.activeElement as HTMLButtonElement | null;
+    // Only a focus the move lost is put back: one on another control stays.
+    const lost = !at || at === document.body || at.getAttribute("role") === "dialog" || at.disabled;
+    if (!row || !lost) return;
+    [...row.querySelectorAll<HTMLButtonElement>(".rebase-head button")].find((b) => !b.disabled)?.focus();
+  }, [refocus]);
+  const move = (i: number, by: -1 | 1) => {
+    const s = plan[i]!;
+    setPlan(moved(plan, i, by));
+    setSaid(`Moved ${visible(s.commit.subject)} to ${i + by + 1} of ${plan.length}.`);
+    setRefocus((r) => ({ id: s.commit.id, n: (r?.n ?? 0) + 1 }));
+  };
   const set = (id: string, change: Partial<PlannedStep>) => setPlan((now) => now.map((s) => (s.commit.id === id ? { ...s, ...change } : s)));
   // A reword starts from the whole message, body included, which the log
   // does not list; until it is read, the subject stands in.
@@ -87,19 +106,19 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
       }
     >
       <p class="muted">Oldest first. Each commit is applied in this order, after {shortId(spec.onto)}.</p>
-      <ol class="rebase-steps">
+      <ol class="rebase-steps" ref={steps}>
         {plan.map((s, i) => {
           const name = visible(s.commit.subject);
           return (
-            <li key={s.commit.id} class={"rebase-step" + (s.action === "drop" ? " is-dropped" : "")}>
+            <li key={s.commit.id} data-key={s.commit.id} class={"rebase-step" + (s.action === "drop" ? " is-dropped" : "")}>
               <div class="rebase-head">
                 <span class="grow">
                   <code>{shortId(s.commit.id)}</code> {name}
                 </span>
-                <Button small variant="link" label={`Move ${name} earlier`} disabledReason={i === 0 ? "It is first" : undefined} onClick={() => setPlan(moved(plan, i, -1))}>
+                <Button small variant="link" label={`Move ${name} earlier`} disabledReason={i === 0 ? "It is first" : undefined} onClick={() => move(i, -1)}>
                   Up
                 </Button>
-                <Button small variant="link" label={`Move ${name} later`} disabledReason={i === plan.length - 1 ? "It is last" : undefined} onClick={() => setPlan(moved(plan, i, 1))}>
+                <Button small variant="link" label={`Move ${name} later`} disabledReason={i === plan.length - 1 ? "It is last" : undefined} onClick={() => move(i, 1)}>
                   Down
                 </Button>
               </div>
@@ -110,6 +129,7 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
         })}
       </ol>
       {problem && <p class="muted">{problem}.</p>}
+      <Announce text={said} />
       {run.error && <ErrorText>{run.error}</ErrorText>}
     </Dialog>
   );

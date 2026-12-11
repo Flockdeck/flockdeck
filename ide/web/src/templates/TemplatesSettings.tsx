@@ -1,12 +1,12 @@
 // The Live templates settings page: the person's templates, which the host
 // keeps, to add, change and remove, and the editor's own, to read. A template
 // a repository has is never one of them.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
 import { useStore } from "../app/store.ts";
 import { sentence, visible } from "../app/text.ts";
-import { Button, Input, Select, TextArea } from "../controls/index.ts";
+import { Announce, Button, Input, Select, TextArea } from "../controls/index.ts";
 import { builtInTemplates } from "./model.ts";
 
 const languages = [
@@ -22,9 +22,28 @@ export function TemplatesSettings() {
   const { mine, unreadable } = useStore(app.templates.store);
   // The template being edited: its place in the list, or -1 for a new one.
   const [editing, setEditing] = useState<{ at: number; t: LiveTemplate }>();
-  const remove = (at: number) => void app.attempt(() => app.templates.save(mine.filter((_, i) => i !== at)));
+  const page = useRef<HTMLDivElement>(null);
+  const [said, setSaid] = useState("");
+  // Where the focus goes once the list is drawn again: the Edit of the
+  // template at that place, the one before it if it was the last, or New
+  // template. Set when the form closes and when a template is removed.
+  const [focusAfter, setFocusAfter] = useState<{ at: number; n: number }>();
+  useEffect(() => {
+    if (!focusAfter) return;
+    const edits = [...(page.current?.querySelectorAll<HTMLButtonElement>('tbody button[aria-label^="Edit "]') ?? [])];
+    const to = focusAfter.at < 0 ? undefined : edits[Math.min(focusAfter.at, edits.length - 1)];
+    (to ?? page.current?.querySelector<HTMLButtonElement>(".template-new button"))?.focus();
+  }, [focusAfter]);
+  const refocus = (at: number) => setFocusAfter((f) => ({ at, n: (f?.n ?? 0) + 1 }));
+  const remove = (at: number) =>
+    void app.attempt(async () => {
+      const t = mine[at]!;
+      await app.templates.save(mine.filter((_, i) => i !== at));
+      setSaid(`Removed ${t.abbr}.`);
+      refocus(at);
+    });
   return (
-    <>
+    <div ref={page}>
       <h3>Live templates</h3>
       <p class="muted">
         Type a template's abbreviation and press Tab to write it. Tab and Shift+Tab then move between its fields. In a template, <code>{"${1:name}"}</code> is a field with
@@ -63,9 +82,9 @@ export function TemplatesSettings() {
         </table>
       )}
       {editing ? (
-        <TemplateForm key={editing.at} start={editing.t} onDone={() => setEditing(undefined)} save={(t) => app.templates.save(editing.at < 0 ? [...mine, t] : mine.map((x, i) => (i === editing.at ? t : x)))} />
+        <TemplateForm key={editing.at} start={editing.t} onDone={() => (setEditing(undefined), refocus(editing.at))} save={(t) => app.templates.save(editing.at < 0 ? [...mine, t] : mine.map((x, i) => (i === editing.at ? t : x)))} />
       ) : (
-        <div class="actions">
+        <div class="actions template-new">
           <Button disabledReason={app.whyReadOnly} onClick={() => setEditing({ at: -1, t: { abbr: "", language: "", body: "" } })}>
             New template
           </Button>
@@ -85,7 +104,8 @@ export function TemplatesSettings() {
           ))}
         </tbody>
       </table>
-    </>
+      <Announce text={said} />
+    </div>
   );
 }
 
@@ -94,6 +114,9 @@ function TemplateForm(p: { start: LiveTemplate; save: (t: LiveTemplate) => Promi
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<LiveTemplate>) => setT((x) => ({ ...x, ...patch }));
+  // The form takes the focus; the page puts it back when the form closes.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => form.current?.querySelector<HTMLElement>("input")?.focus(), []);
   const submit = async () => {
     setBusy(true);
     try {
@@ -108,6 +131,7 @@ function TemplateForm(p: { start: LiveTemplate; save: (t: LiveTemplate) => Promi
   };
   return (
     <form
+      ref={form}
       class="template-form"
       aria-label={p.start.abbr ? `Edit ${p.start.abbr}` : "New template"}
       onSubmit={(e) => {

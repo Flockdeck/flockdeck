@@ -191,6 +191,15 @@ test("commits are reordered, reworded and dropped in the rebase dialog, and push
 
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Move Three earlier"]')!.click());
   assert.deepEqual(subjects(), ["One", "Three", "Two"]);
+  assert.equal(dialog(view.root).querySelector("[role=status]")!.textContent, "Moved Three to 2 of 3.");
+  // Moved to the top, its Up is disabled, so the focus goes to its Down.
+  const up = view.root.querySelector<HTMLButtonElement>('[aria-label="Move Three earlier"]')!;
+  up.focus();
+  await settled(() => up.click());
+  assert.deepEqual(subjects(), ["Three", "One", "Two"]);
+  // assert.ok, not assert.equal: a failing equal prints both elements whole.
+  assert.ok(document.activeElement === view.root.querySelector('[aria-label="Move Three later"]'), "the focus is not on Down but on " + (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.className ?? document.activeElement?.tagName));
+  await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Move Three later"]')!.click());
   host.bodies.set(c1, "One\n\nWith a body");
   await choose("What to do with One", "reword");
   await until(() => field<HTMLTextAreaElement>("New message for One").value === "One\n\nWith a body");

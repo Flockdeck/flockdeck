@@ -1,7 +1,8 @@
 // Resolve a merge conflict in the merge editor: yours, the result and theirs
 // side by side, with the block's original above when git wrote it.
 import { useState } from "preact/hooks";
-import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
+import { plural } from "../app/text.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -16,6 +17,8 @@ import { comboLabel, editorKey, onMac } from "../settings/model.ts";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
 
+const tookText: Record<Kept, string> = { ours: "Took yours", theirs: "Took theirs", both: "Kept both", base: "Kept the original" };
+
 export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
   const app = useApp();
   const { projectId, status } = useAppPick("projectId", "status", "conn", "layout");
@@ -25,6 +28,9 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const [at, setAt] = useState(0);
   // Counts the asks to put the caret on block at.
   const [go, setGo] = useState(0);
+  // What a screen reader is told of a side taken. The banner, an alert, says
+  // which conflict is current.
+  const [said, setSaid] = useState("");
   const saving = useAction();
   const why = app.whyReadOnly;
   const params = { projectId: projectId!, checkout: tab.checkout };
@@ -136,7 +142,11 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   const takeIn = (block: number, side: Kept) => {
     const now = app.buffers.get(key)!.text;
     const h = hunks(now)[block];
-    if (h) app.buffers.replace(key, keep(now, h, side));
+    if (!h) return;
+    const next = keep(now, h, side);
+    app.buffers.replace(key, next);
+    const left = hunks(next).length;
+    setSaid(`${tookText[side]} for conflict ${block + 1}. ${left ? `${plural(left, "conflict")} left.` : "No conflicts are left: Apply resolves the file."}`);
   };
   const show = (block: number) => {
     setAt(block);
@@ -157,6 +167,20 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
             </Button>
             <Button small label={`Next conflict (${comboLabel(editorKey("nextConflict"), onMac())})`} onClick={() => show(n === found.length - 1 ? 0 : n + 1)}>
               Next
+            </Button>
+          </>
+        )}
+        {/* The keyboard's way to the gutter's buttons; with the original shown, its columns have them. */}
+        {hunk && hunk.base === undefined && (
+          <>
+            <Button small label={`Take yours for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "ours")}>
+              Take yours
+            </Button>
+            <Button small label={`Keep both for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "both")}>
+              Keep both
+            </Button>
+            <Button small label={`Take theirs for conflict ${n + 1}`} disabledReason={why ?? unsure} onClick={() => takeIn(n, "theirs")}>
+              Take theirs
             </Button>
           </>
         )}
@@ -181,6 +205,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
         onTake={(block, side) => takeIn(block, side)}
         onCurrent={setAt}
       />
+      <Announce text={said} />
       <div class="conflict-bar">
         <span class="grow muted">{hunk ? "The gutter beside each conflict takes yours (»), both (+) or theirs («)." : "No conflict markers are left."}</span>
         <Button

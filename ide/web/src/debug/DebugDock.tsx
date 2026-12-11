@@ -10,6 +10,8 @@ import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { useStore } from "../app/store.ts";
 import { visible } from "../app/text.ts";
+import { useRoving } from "../app/roving.ts";
+import { listKeyDown, treeKeyDown } from "../app/arrows.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { maxWatches, stateText, type Step } from "./debug.ts";
 import { DockHead } from "../app/DockHead.tsx";
@@ -28,7 +30,7 @@ export function DebugDock(p: { children?: ComponentChildren }) {
   const app = useApp();
   const { runs, settings } = useAppPick("runs", "settings");
   const runToKey = comboLabel(bindingOf("runToCursor", changedOn(settings)), isMac());
-  const { status, frames, frame, stop } = useStore(app.debug.store);
+  const { status, frame, stop } = useStore(app.debug.store);
   const name = runs.find((r) => r.id === status?.run)?.name;
   const stopped = status?.state === "stopped";
   const live = !!status && status.state !== "ended";
@@ -61,18 +63,7 @@ export function DebugDock(p: { children?: ComponentChildren }) {
         <div class="debug-body">
           <div class="debug-frames">
             <Threads key={stop} />
-            <ul aria-label="Frames">
-              {frames.map((f) => (
-                <li key={f.id}>
-                  <button type="button" class={f.id === frame ? "on" : ""} aria-current={f.id === frame ? "true" : undefined} onClick={() => app.debug.selectFrame(f.id)}>
-                    <span>{visible(f.name)}</span>
-                    <span class="muted">
-                      {visible(f.path || f.source || "")}:{f.line}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <Frames />
           </div>
           {frame !== undefined && (
             <div class="debug-vars">
@@ -85,6 +76,35 @@ export function DebugDock(p: { children?: ComponentChildren }) {
         <Placeholder>{status?.state === "running" ? "The program is running. It stops at a breakpoint." : stateText(status)}</Placeholder>
       )}
     </section>
+  );
+}
+
+/** The shown thread's frames: one Tab stop, Up and Down moving through them. */
+function Frames() {
+  const app = useApp();
+  const { frames, frame } = useStore(app.debug.store);
+  const framesBox = useRef<HTMLUListElement>(null);
+  useRoving(framesBox, ".debug-frame");
+  return (
+    <ul aria-label="Frames" ref={framesBox}>
+      {frames.map((f) => (
+        <li key={f.id}>
+          <button
+            type="button"
+            class={f.id === frame ? "debug-frame on" : "debug-frame"}
+            data-key={String(f.id)}
+            aria-current={f.id === frame ? "true" : undefined}
+            onKeyDown={(e) => listKeyDown(e, framesBox.current, ".debug-frame")}
+            onClick={() => app.debug.selectFrame(f.id)}
+          >
+            <span>{visible(f.name)}</span>
+            <span class="muted">
+              {visible(f.path || f.source || "")}:{f.line}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -153,9 +173,9 @@ function Evaluate(p: { frame: number; stop: number }) {
         </Button>
       </div>
       {asked && (
-        <ul role="tree" aria-label="Result">
+        <VarTree label="Result">
           <Node key={got.n} v={got.v ?? { name: asked, value: got.error ?? "Reading..." }} failed={!!got.error} />
-        </ul>
+        </VarTree>
       )}
     </div>
   );
@@ -174,11 +194,11 @@ function Variables(p: { frame: number }) {
   return (
     <>
       <Watches frame={p.frame} />
-      <ul role="tree" aria-label="Variables">
+      <VarTree label="Variables">
         {scopes.map((s, i) => (
           <Node key={s.ref} v={{ name: s.name, value: "", ref: s.ref }} open={i === 0} />
         ))}
-      </ul>
+      </VarTree>
     </>
   );
 }
@@ -189,11 +209,13 @@ function Watches(p: { frame: number }) {
   const { watches } = useStore(app.debug.store);
   const [typed, setTyped] = useState("");
   return (
-    <ul role="tree" aria-label="Watches">
-      {watches.map((w) => (
-        <Watch key={w} frame={p.frame} expression={w} />
-      ))}
-      <li>
+    <>
+      <VarTree label="Watches">
+        {watches.map((w) => (
+          <Watch key={w} frame={p.frame} expression={w} />
+        ))}
+      </VarTree>
+      <div class="debug-watch-add">
         <input
           type="text"
           class="input debug-watch-input"
@@ -208,7 +230,21 @@ function Watches(p: { frame: number }) {
             setTyped("");
           }}
         />
-      </li>
+      </div>
+    </>
+  );
+}
+
+/**
+ * Variables, watches or a result: one Tab stop, the arrow keys moving round
+ * it, Right opening an item and Left closing it or going to the one above.
+ */
+function VarTree(p: { label: string; children: ComponentChildren }) {
+  const box = useRef<HTMLUListElement>(null);
+  useRoving(box, ".debug-var");
+  return (
+    <ul class="debug-tree" aria-label={p.label} ref={box}>
+      {p.children}
     </ul>
   );
 }
@@ -245,22 +281,34 @@ function Node(p: { v: DebugVariable; open?: boolean; remove?: () => void; failed
   }, [open]);
   const parent = !!p.v.ref;
   return (
-    <li role="treeitem" aria-expanded={parent ? open : undefined}>
+    <li>
       <div class="debug-row">
-        <button type="button" class="debug-var" disabled={!parent} onClick={() => setOpen(!open)}>
+        <button
+          type="button"
+          class="debug-var"
+          data-key={`${p.v.name}:${p.v.ref ?? ""}`}
+          aria-expanded={parent ? open : undefined}
+          aria-keyshortcuts={p.remove ? "Delete" : undefined}
+          onClick={() => parent && setOpen(!open)}
+          onKeyDown={(e) => {
+            if (e.key === "Delete" && p.remove) return (e.preventDefault(), p.remove());
+            treeKeyDown(e, (e.currentTarget as HTMLElement).closest(".debug-tree"), ".debug-var", { parent, open, toggle: () => setOpen(!open) });
+          }}
+        >
           <span class="debug-twisty">{parent ? (open ? "▾" : "▸") : ""}</span>
           <span>{visible(p.v.name)}</span>
           {p.v.value && <span class={p.failed ? "muted" : "debug-value"}> {visible(p.v.value)}</span>}
           {p.v.type && <span class="muted"> {visible(p.v.type)}</span>}
         </button>
         {p.remove && (
-          <button type="button" class="icon-btn debug-unwatch" aria-label={`Stop watching ${visible(p.v.name)}`} onClick={p.remove}>
+          // Delete on the watch does the same from the keyboard, so this is not a Tab stop of its own.
+          <button type="button" class="icon-btn debug-unwatch" tabIndex={-1} aria-label={`Stop watching ${visible(p.v.name)}`} onClick={p.remove}>
             ×
           </button>
         )}
       </div>
       {open && parent && (
-        <ul role="group">
+        <ul>
           {error && <li class="muted">{error}</li>}
           {!children && !error && <li class="muted">Reading...</li>}
           {children?.map((c, i) => (

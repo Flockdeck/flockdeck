@@ -1,7 +1,9 @@
 // The dock's call or type hierarchy: the function or type it was asked at,
 // and under it its callers, callees, supertypes or subtypes, each opened a
 // level at a time, as the language server is asked about that item's place.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
+import { useRoving } from "../../app/roving.ts";
+import { treeKeyDown } from "../../app/arrows.ts";
 import type { LSPHierarchyItem } from "../../../../proto/ts/proto.ts";
 import { useApp } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
@@ -34,14 +36,23 @@ export function HierarchyView() {
           </Button>
         ))}
       </div>
-      <ul class="hierarchy" aria-label={titles[h.kind]} key={`${h.kind}:${h.root.location.path}:${h.root.location.range.start.line}`}>
-        {h.items.map((it, i) => (
-          <Item key={i} item={it} h={h} />
-        ))}
-        {!h.items.length && <li class="muted">None found</li>}
-        {h.truncated && <li class="muted">Only the first are listed.</li>}
-      </ul>
+      <Items key={`${h.kind}:${h.root.location.path}:${h.root.location.range.start.line}`} h={h} />
     </>
+  );
+}
+
+/** The items under the root: one Tab stop, the arrow keys moving, Right and Left opening and closing an item. */
+function Items({ h }: { h: Hierarchy }) {
+  const box = useRef<HTMLUListElement>(null);
+  useRoving(box, ".hierarchy-item");
+  return (
+    <ul class="hierarchy" aria-label={titles[h.kind]} ref={box}>
+      {h.items.map((it, i) => (
+        <Item key={i} item={it} h={h} />
+      ))}
+      {!h.items.length && <li class="muted">None found</li>}
+      {h.truncated && <li class="muted">Only the first are listed.</li>}
+    </ul>
   );
 }
 
@@ -59,14 +70,18 @@ function Item({ item, h }: { item: LSPHierarchyItem; h: Hierarchy }) {
   return (
     <li>
       <div class="hierarchy-row">
-        <button type="button" class="hierarchy-twisty" aria-expanded={open} aria-label={`${open ? "Close" : "Open"} ${visible(item.name)}`} disabled={at.external} onClick={toggle}>
+        {/* For the mouse: from the keyboard, Right and Left on the row open and close it. */}
+        <button type="button" class="hierarchy-twisty" tabIndex={-1} aria-hidden="true" disabled={at.external} onClick={toggle}>
           {at.external ? "" : open ? "▾" : "▸"}
         </button>
         <button
           type="button"
-          class="lsp-row"
-          disabled={at.external}
-          onClick={() => app.open({ kind: "file", path: at.path, checkout: h.checkout, line: at.range.start.line + 1, col: at.range.start.character + 1 })}
+          class="lsp-row hierarchy-item"
+          data-key={`${at.path}:${at.range.start.line}:${at.range.start.character}`}
+          aria-expanded={at.external ? undefined : open}
+          aria-disabled={at.external ? "true" : undefined}
+          onKeyDown={(e) => treeKeyDown(e, (e.currentTarget as HTMLElement).closest(".hierarchy"), ".hierarchy-item", { parent: !at.external, open, toggle })}
+          onClick={() => !at.external && app.open({ kind: "file", path: at.path, checkout: h.checkout, line: at.range.start.line + 1, col: at.range.start.character + 1 })}
         >
           <span>{visible(item.name)}</span>
           <span class="muted">

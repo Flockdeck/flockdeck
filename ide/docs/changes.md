@@ -95,6 +95,20 @@ Security fixes:
 - Search (Shift twice) also finds settings, each opening its page, and
   symbols once a language server of the checkout is running. A click
   between the two Shift presses no longer counts as Shift twice.
+- The Debug view's frames, variables and watches, the Tests list, Problems
+  and the call and type hierarchies are each one Tab stop, moved round with
+  the arrow keys: Right opens an item and Left closes it or goes to the one
+  above. Delete on a watch stops watching it. Ctrl+Shift+F8 (Cmd+Shift+F8
+  on a Mac) opens the breakpoint dialog for the caret's line, and the debug
+  status says the file and line it stopped at. A screen reader hears each
+  test's result and each problem's severity.
+- The merge editor's banner takes yours, theirs or both for the current
+  conflict, the keyboard's way to the gutter's buttons, and a screen reader
+  hears each side taken and how many conflicts are left. Moving a commit in
+  the rebase dialog is said, and the focus stays on the commit when it
+  reaches the top or the bottom. The Live templates page puts the focus in
+  the form when it opens, and back on the list when it closes or a template
+  is removed.
 
 ## v1.0.7 (11 December 2026)
 

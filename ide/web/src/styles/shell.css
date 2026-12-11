@@ -1298,12 +1298,11 @@ button.status-item.is-offscreen {
   background: var(--sel);
 }
 .debug-frames button:hover,
-.debug-var:hover:not(:disabled) {
+.debug-var[aria-expanded]:hover {
   background: var(--hov);
 }
-.debug-var:disabled {
+.debug-var:not([aria-expanded]) {
   cursor: default;
-  color: inherit;
 }
 .debug-vars {
   flex: 1;

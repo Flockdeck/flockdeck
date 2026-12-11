@@ -126,12 +126,14 @@ test("the merge editor shows yours, the result and theirs, and the gutter takes 
   const [left, , right] = panesText(view.root);
   assert.equal(left, "a|mine|b|m2|c|");
   assert.equal(right, "a|theirs|b|t2|c|");
-  const take = (label: string) => view.root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  const take = (label: string) => view.root.querySelector<HTMLButtonElement>(`.merge-take[aria-label="${label}"]`)!;
   assert.ok(take("Take yours for conflict 2") && take("Keep both for conflict 1"));
+  assert.equal(take("Take yours for conflict 2").tabIndex, -1, "a gutter button, hidden from screen readers, is a Tab stop");
   await settled(() => take("Take theirs for conflict 1").click());
   assert.equal(bufferText(app), "a\ntheirs\nb\n<<<<<<< HEAD\nm2\n=======\nt2\n>>>>>>> other\nc\n");
   await until(() => panesText(view.root)[0] === "a|theirs|b|m2|c|");
   assert.match(view.root.textContent!, /Conflict 1 of 1\./);
+  assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took theirs for conflict 1. 1 conflict left.");
   assert.equal(button(view.root, "Apply").getAttribute("aria-disabled") ?? String(button(view.root, "Apply").disabled), "true");
   await settled(() => take("Keep both for conflict 1").click());
   assert.equal(bufferText(app), "a\ntheirs\nb\nm2\nt2\nc\n");
@@ -155,10 +157,12 @@ test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply 
   assert.match(view.root.textContent!, /Conflict 2 of 2\./);
   assert.ok(view.root.querySelectorAll(".merge-block.is-current").length > 0);
 
-  for (const label of ["Take yours for conflict 1", "Take yours for conflict 1"]) {
-    await settled(() => view.root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
-  }
+  // The banner's buttons take a side for the current conflict, from the keyboard.
+  const banner = (text: string) => [...view.root.querySelectorAll<HTMLButtonElement>(".banner button")].find((b) => b.textContent === text)!;
+  await settled(() => banner("Take yours").click());
+  await settled(() => banner("Take yours").click());
   assert.equal(bufferText(app), "a\nmine\nb\nm2\nc\n");
+  assert.equal(view.root.querySelector(".merge-editor [role=status]")!.textContent, "Took yours for conflict 1. No conflicts are left: Apply resolves the file.");
   await settled(() => button(view.root, "Apply").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, undefined);

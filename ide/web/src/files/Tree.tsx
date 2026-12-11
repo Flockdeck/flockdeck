@@ -14,8 +14,8 @@ import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { unsavedPaths } from "./buffers.ts";
-import { baseOf, dirOf, join, nameError, renamedIn, treeKey, within } from "./ops.ts";
-import { arrowFocus } from "../app/arrows.ts";
+import { baseOf, dirOf, join, nameError, renamedIn, within } from "./ops.ts";
+import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
 
