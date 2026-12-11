@@ -79,7 +79,10 @@ class Stream implements HostStream {
 
   onData(handler: (chunk: Uint8Array<ArrayBuffer>) => void | Promise<void>): void {
     this.#handler = handler;
-    for (const chunk of this.#queued.splice(0)) this.#deliver(chunk);
+    const queued = this.#queued.splice(0);
+    for (const chunk of queued) this.#deliver(chunk);
+    // A stream that ended before anyone read it is done once they have.
+    if (this.#ended && queued.length) void this.#delivery.then(() => this.#resolve());
   }
 
   #deliver(chunk: Uint8Array<ArrayBuffer>): void {
@@ -143,7 +146,8 @@ class Stream implements HostStream {
       this.#waiting.splice(0).forEach((r) => r());
     } else if (frame.type === FrameClose) {
       this.#ended = true;
-      void this.#delivery.then(() => this.#resolve());
+      // Chunks that came before anyone read them are read first: done waits for onData.
+      if (this.#handler || !this.#queued.length) void this.#delivery.then(() => this.#resolve());
       if (this.#sendClosed) this.forget();
     } else {
       let e: { code?: HostError["code"]; message?: string; detail?: string } = {};
