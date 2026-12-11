@@ -474,7 +474,7 @@ func TestPrepareRenameSaysWhatARenameWouldChange(t *testing.T) {
 	if got, err := on(2); err != nil || got.Placeholder != "Thing" || got.Range.Start.Line != 2 {
 		t.Errorf("a placeholder: %+v %v", got, err)
 	}
-	if _, err := on(1); codeOf(err) != proto.CodeNotFound {
+	if _, err := on(1); apitest.CodeOf(err) != proto.CodeNotFound {
 		t.Errorf("nothing to rename: %v", err)
 	}
 	// A server that cannot prepare leaves the rename to say.
@@ -983,6 +983,24 @@ func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
 		r.sync("main.go", text)
 		if _, err := r.m.Symbols(context.Background(), in("main.go")); apitest.CodeOf(err) != proto.CodeTooLarge {
 			t.Errorf("%s: %v", strings.TrimSpace(text), err)
+		}
+	}
+	// The methods added since, and those whose answers carry edits.
+	r.sync("main.go", "hostile-many\n")
+	ctx := context.Background()
+	whole := proto.LSPRangeParams{PathParams: in("main.go"), Range: proto.LSPRange{End: proto.LSPPosition{Line: 1}}}
+	for name, ask := range map[string]func() error{
+		"code actions": func() error { _, err := r.m.CodeActions(ctx, whole); return err },
+		"rename": func() error {
+			_, err := r.m.Rename(ctx, proto.LSPRenameParams{LSPPositionParams: at("main.go"), NewName: "x"})
+			return err
+		},
+		"inlay hints":    func() error { _, err := r.m.InlayHints(ctx, whole); return err },
+		"signature help": func() error { _, err := r.m.SignatureHelp(ctx, at("main.go")); return err },
+		"prepare rename": func() error { _, err := r.m.PrepareRename(ctx, at("main.go")); return err },
+	} {
+		if err := ask(); apitest.CodeOf(err) != proto.CodeTooLarge {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 	r.sync("main.go", "a\nb\nc\nd\ne\n")

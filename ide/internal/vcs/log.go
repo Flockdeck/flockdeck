@@ -21,7 +21,7 @@ const (
 	maxCommitFiles = 2000
 )
 
-// commitLayout is how a log is written for parseCommits to read: each record
+// commitLayout is how a log is written for parse to read: each record
 // starts with record and its fields are split by field. With body, the whole
 // message comes last.
 //

@@ -37,6 +37,15 @@ var answerLimits = map[string]answerLimit{
 	"workspace/symbol":            {bytes: 4 << 20, values: 50_000},
 	"textDocument/references":     {bytes: 4 << 20, values: 50_000},
 	"textDocument/definition":     {bytes: 4 << 20, values: 50_000},
+	// What a client is shown is cut to maxResult, and an edit takes four
+	// objects (the edit, its range and two positions), so these allow ten
+	// times what could be passed on.
+	"textDocument/codeAction":    {bytes: 8 << 20, values: 400_000},
+	"codeAction/resolve":         {bytes: 8 << 20, values: 400_000},
+	"textDocument/rename":        {bytes: 8 << 20, values: 400_000},
+	"textDocument/inlayHint":     {bytes: 4 << 20, values: 100_000},
+	"textDocument/signatureHelp": {bytes: 1 << 20, values: 20_000},
+	"textDocument/prepareRename": {bytes: 64 << 10, values: 64},
 }
 
 var errAnswerTooLarge = api.Errorf(proto.CodeTooLarge, "the language server's answer is too large")
