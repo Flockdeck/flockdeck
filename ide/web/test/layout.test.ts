@@ -99,11 +99,16 @@ test("in a focused editor Alt+J and Shift+Alt+J are the editor's, elsewhere Alt+
 test("shift twice, with nothing between", () => {
   const twice = doubleShift();
   const shift = key("ShiftLeft", { key: "Shift", shiftKey: true });
-  assert.equal(twice(shift, 0), false);
-  assert.equal(twice(shift, 100), true);
-  assert.equal(twice(shift, 200), false);
-  twice(key("KeyA"), 250);
-  assert.equal(twice(shift, 300), false);
+  assert.equal(twice.press(shift, 0), false);
+  assert.equal(twice.press(shift, 100), true);
+  assert.equal(twice.press(shift, 200), false);
+  twice.press(key("KeyA"), 250);
+  assert.equal(twice.press(shift, 300), false);
+  assert.equal(twice.press({ ...shift, repeat: true }, 350), false, "a held Shift");
+  // Shift+click, then Shift again, as when extending a selection.
+  twice.press(shift, 1000);
+  twice.click();
+  assert.equal(twice.press(shift, 1100), false);
 });
 
 test("a window with room for fewer groups draws the extra ones as its last", () => {

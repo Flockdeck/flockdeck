@@ -38,7 +38,7 @@ function useShortcuts() {
     const mac = isMac();
     const onKey = (e: KeyboardEvent) => {
       if (app.state.recording) return;
-      if (twice(e, e.timeStamp)) {
+      if (twice.press(e, e.timeStamp)) {
         app.store.set({ command: { chip: "Everything" } });
         return;
       }
@@ -74,9 +74,12 @@ function useShortcuts() {
       } else if (action.tool === "worktrees") worktreesShortcut(app);
       else toolShortcut(app, action.tool);
     };
+    const onPointer = () => twice.click();
     window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", onPointer, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", onPointer, true);
     };
   }, []);
 }

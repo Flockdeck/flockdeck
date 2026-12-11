@@ -88,6 +88,9 @@ Security fixes:
   and main, and TypeScript fn and test. Add your own in Settings, Live
   templates, for one language or every language; they are kept on the host,
   never read from a repository, and yours come before the editor's own.
+- Search (Shift twice) also finds settings, each opening its page, and
+  symbols once a language server of the checkout is running. A click
+  between the two Shift presses no longer counts as Shift twice.
 
 ## v1.0.7 (11 December 2026)
 

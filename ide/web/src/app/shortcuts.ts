@@ -83,16 +83,24 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
   return undefined;
 }
 
-/** Reports the second of two Shift presses with nothing in between. */
-export function doubleShift(window = 400): (e: Key, time: number) => boolean {
+/**
+ * Reports the second of two Shift presses with nothing in between: no other
+ * key, and no click, so Shift+click to select and click again is not one.
+ */
+export function doubleShift(window = 400): { press(e: Key, time: number): boolean; click(): void } {
   let last = -Infinity;
-  return (e, time) => {
-    if (e.key !== "Shift" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) {
+  return {
+    press(e, time) {
+      if (e.key !== "Shift" || e.repeat || e.ctrlKey || e.altKey || e.metaKey) {
+        last = -Infinity;
+        return false;
+      }
+      const twice = time - last <= window;
+      last = twice ? -Infinity : time;
+      return twice;
+    },
+    click() {
       last = -Infinity;
-      return false;
-    }
-    const twice = time - last <= window;
-    last = twice ? -Infinity : time;
-    return twice;
+    },
   };
 }

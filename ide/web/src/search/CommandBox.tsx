@@ -23,7 +23,7 @@ import { fileHistoryItems } from "../gitlog/model.ts";
 const label = (id: Shortcut) => shortcutList.find((s) => s.id === id)!.label;
 
 interface Row {
-  kind: "File" | "Symbol" | "Session" | "Action" | "Text" | "Line";
+  kind: "File" | "Symbol" | "Session" | "Action" | "Setting" | "Text" | "Line";
   label: string;
   detail: string;
   run: () => void;
@@ -71,6 +71,11 @@ function actions(app: Controller): Row[] {
 }
 
 /** The terminal on screen that "Find in terminal" searches. */
+/** Each setting, as Search finds it: its name, and the page it is on. */
+function settingRows(app: Controller): Row[] {
+  return pages.flatMap((p) => p.settings.map((s): Row => ({ kind: "Setting", label: s, detail: p.label, run: () => app.openSettings(p.id) })));
+}
+
 function findTarget(app: Controller): { id: string; kind: "claude" | "shell" } | undefined {
   const tab = app.activeTab();
   const s = tab?.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
@@ -174,11 +179,15 @@ export function CommandBox() {
     };
   }, [text, query, caseSensitive, regex, wholeWord, projectId, checkout]);
 
-  // Symbols are asked for only under their own filter: it can start a server.
+  // Symbols are asked for under their own filter, which can start a server,
+  // and under Everything once a server of the checkout runs.
+  const { servers } = useStore(app.lsp.store);
+  const serving = Object.values(servers).some((s) => s.projectId === projectId && (s.checkout ?? "") === checkout && s.state === "running");
+  const askSymbols = chip === "Symbols" || (chip === "Everything" && serving && query.trim().length >= 2);
   useEffect(() => {
     setSymbols([]);
     setSymbolNote(undefined);
-    if (chip !== "Symbols" || !projectId || !query.trim()) return;
+    if (!askSymbols || !projectId || !query.trim()) return;
     let stale = false;
     setSymbolNote("Searching...");
     const t = setTimeout(() => {
@@ -195,7 +204,18 @@ export function CommandBox() {
       stale = true;
       clearTimeout(t);
     };
-  }, [chip, query, projectId, checkout]);
+  }, [askSymbols, chip, query, projectId, checkout]);
+
+  const symbolRows = (list: LSPSymbol[]): Row[] =>
+    list.map((s) => {
+      const { path, range } = s.location;
+      return {
+        kind: "Symbol",
+        label: s.container ? `${s.container}.${s.name}` : s.name,
+        detail: `${path}:${range.start.line + 1}`,
+        run: () => app.open({ kind: "file", path, checkout, line: range.start.line + 1, col: range.start.character + 1 }),
+      };
+    });
 
   const rows = (): Row[] => {
     const go = lineQuery(query);
@@ -203,17 +223,7 @@ export function CommandBox() {
     if (go !== undefined && tab?.kind === "file") {
       return [{ kind: "Line", label: `Go to line ${go}`, detail: tab.path, run: () => app.open({ ...tab, line: go }) }];
     }
-    if (chip === "Symbols") {
-      return symbols.map((s) => {
-        const { path, range } = s.location;
-        return {
-          kind: "Symbol",
-          label: s.container ? `${s.container}.${s.name}` : s.name,
-          detail: `${path}:${range.start.line + 1}`,
-          run: () => app.open({ kind: "file", path, checkout, line: range.start.line + 1, col: range.start.character + 1 }),
-        };
-      });
-    }
+    if (chip === "Symbols") return symbolRows(symbols);
     if (text) {
       return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${h.path}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col) }));
     }
@@ -232,6 +242,8 @@ export function CommandBox() {
       ...(wanted("Sessions") ? [{ items: ordered, text: (s: Session) => s.name, rows: sessionRows, limit: 10 }] : []),
       ...(wanted("Files") ? [{ items: names.value ?? [], text: (p: string) => p, rows: fileRows, limit: 30 }] : []),
       ...(wanted("Actions") ? [{ items: actions(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: chip === "Actions" ? 50 : 8 }] : []),
+      ...(chip === "Everything" ? [{ items: settingRows(app), text: (a: Row) => a.label, rows: (l: Row[]) => l, limit: 5 }] : []),
+      ...(chip === "Everything" && symbols.length ? [{ items: symbols, text: (s: LSPSymbol) => s.name, rows: symbolRows, limit: 8 }] : []),
     ]);
   };
   // The text of a line of a file the editor holds, to show beside its place.
