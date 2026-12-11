@@ -319,7 +319,7 @@ func TestARestartingRelayIsTriedAgainSoon(t *testing.T) {
 		{websocket.StatusInternalError, "restarting"},
 	} {
 		for _, d := range waits(c.close, c.code) {
-			if d < time.Second || d > 2*time.Second {
+			if d < 500*time.Millisecond || d > 1500*time.Millisecond {
 				t.Errorf("closed with %d, then 503 %q: a wait of %v", c.close, c.code, d)
 			}
 		}

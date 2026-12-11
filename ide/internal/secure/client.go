@@ -162,9 +162,10 @@ const (
 	// starts again from the bottom.
 	backoffSettled = time.Minute
 	// A relay that is restarting is back within a few seconds to a minute, so
-	// for about a minute the tries come every restartStep to twice that.
+	// for about a minute the tries come every half restartStep to one and a
+	// half, spread as the other delays are.
 	restartStep  = time.Second
-	restartTries = 40
+	restartTries = 60
 )
 
 // Delay is how long to wait before the next try: between half the current
@@ -175,7 +176,7 @@ const (
 func (b *Backoff) Delay() time.Duration {
 	if b.quick > 0 {
 		b.quick--
-		return restartStep + rand.N(restartStep+1)
+		return restartStep/2 + rand.N(restartStep+1)
 	}
 	step := max(b.next, backoffMin)
 	b.next = min(step*3/2, backoffMax)

@@ -199,26 +199,27 @@ func TestBackoffSpreadsTheFirstRetry(t *testing.T) {
 func TestBackoffAfterARestart(t *testing.T) {
 	var b Backoff
 	b.Delay()
-	b.Delay() // the step is now 4s
+	b.Delay()
+	step := b.next // where the growing delays had got to
 	b.Restarting()
 	var quick time.Duration
 	for range restartTries {
 		d := b.Delay()
-		if d < time.Second || d > 2*time.Second {
-			t.Fatalf("a quick try after %v, want 1s to 2s", d)
+		if d < restartStep/2 || d > restartStep*3/2 {
+			t.Fatalf("a quick try after %v, want %v to %v", d, restartStep/2, restartStep*3/2)
 		}
 		quick += d
 		b.Restarting() // each refusal says it again
 	}
-	if quick < 40*time.Second || quick > 80*time.Second {
+	if quick < 30*time.Second || quick > 90*time.Second {
 		t.Errorf("the quick tries took %v, want about a minute", quick)
 	}
-	if d := b.Delay(); d < 2*time.Second || d > 4*time.Second {
-		t.Errorf("after the quick tries the delay is %v, want the doubling step of 4s", d)
+	if d := b.Delay(); d < step/2 || d > step {
+		t.Errorf("after the quick tries the delay is %v, want the step they left off at, %v, spread", d, step)
 	}
 	b.Ended(time.Second) // it came back, so the next restart is a new outage
 	b.Restarting()
-	if d := b.Delay(); d > 2*time.Second {
+	if d := b.Delay(); d > restartStep*3/2 {
 		t.Errorf("a second restart waited %v", d)
 	}
 }
