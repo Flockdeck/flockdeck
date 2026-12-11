@@ -4,7 +4,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
-import { restart } from "../../sessions/actions.ts";
+import { end, rename, restart, whyNoEnd } from "../../sessions/actions.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import "../cards/cards.css";
@@ -68,6 +68,18 @@ export function PhoneTerminal(p: { session: Session }) {
           send={(data) => app.transport.call("term.input", { id, data })}
           onError={setError}
         />
+      )}
+      {!app.watchOnly && (
+        <div class="phone-term-tools">
+          <Button variant="link" disabledReason={app.whyReadOnly} onClick={() => rename(app, p.session)}>
+            Rename
+          </Button>
+          {!whyNoEnd(p.session) && (
+            <Button variant="link" disabledReason={app.whyReadOnly} onClick={() => end(app, p.session)}>
+              End session
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

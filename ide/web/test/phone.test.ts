@@ -19,6 +19,7 @@ import { permissionModes } from "../src/sessions/model.ts";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
 import { Controls, Latest } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
+import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
@@ -176,6 +177,39 @@ test("with Select on, a drag selects on the phone, and Copy copies the selection
   // Off again, a drag scrolls, here and on the desktop.
   await settled(() => button(root, "Select").click());
   assert.equal(term.touchSelects, false);
+});
+
+test("the phone renames and ends a session with the desktop's dialogs, and a watching phone is offered neither", { timeout: 20000 }, async (t) => {
+  const screen = async (role: "owner" | "watch", state: Session["state"] = "idle") => {
+    const host = new FakeHost();
+    host.role = role;
+    const p = host.addProject("orchard", "/work/orchard");
+    // No process, so no terminal to draw.
+    const s = host.addSession(p.id, "Moves", { state, termId: undefined });
+    const app = new Controller(createClient(host.connect), memoryStorage());
+    t.after(() => app.dispose());
+    await until(() => app.state.conn.status === "connected" && !!app.state.sessions);
+    const view = await mount(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
+    t.after(() => view.unmount());
+    const labels = () => [...view.root.querySelectorAll("button")].map((b) => b.textContent);
+    return { host, app, root: view.root, labels };
+  };
+  const { host, app, root } = await screen("owner");
+  await settled(() => button(root, "Rename").click());
+  const named = app.state.dialog;
+  assert.equal(named?.kind, "rename");
+  await (named?.kind === "rename" && named.run("Planting"));
+  assert.equal(host.sessions[0]!.name, "Planting");
+  await settled(() => button(root, "End session").click());
+  const ending = app.state.dialog;
+  assert.ok(ending?.kind === "confirm" && /^End "/.test(ending.title), "End asks first");
+  assert.equal(host.sessions.length, 1);
+  await ending.run();
+  assert.equal(host.sessions.length, 0);
+
+  assert.ok(!(await screen("owner", "exited")).labels().includes("End session"), "an exited session has nothing to end");
+  const watching = (await screen("watch")).labels();
+  assert.ok(!watching.includes("Rename") && !watching.includes("End session"), `a watching phone offers ${watching.join(", ")}`);
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {

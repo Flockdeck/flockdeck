@@ -24,6 +24,9 @@ export function restart(app: Controller, s: Session): void {
   });
 }
 
+/** Why the session cannot be ended, or undefined. */
+export const whyNoEnd = (s: Session): string | undefined => (s.state === "exited" ? "The session has exited" : undefined);
+
 export function end(app: Controller, s: Session): void {
   app.store.set({
     dialog: {
@@ -76,7 +79,7 @@ export async function upload(app: Controller, projectId: string, file: File, ses
 
 /** Why an image cannot be attached to the session now, or undefined. */
 export const whyNoAttach = (s: Session): string | undefined =>
-  s.state === "exited" ? "The session has exited" : !s.termId ? "The session is not running" : undefined;
+  whyNoEnd(s) ?? (!s.termId ? "The session is not running" : undefined);
 
 /** The path is pasted into the terminal's input, not sent. */
 export async function attachToSession(app: Controller, s: Session, file: File): Promise<void> {
@@ -123,6 +126,6 @@ export function sessionMenu(app: Controller, s: Session): MenuItem[] {
     { label: "Session info", run: () => app.open({ kind: "sessionInfo", sessionId: s.id }) },
     { label: "Attach image...", run: () => pickImage(app, s), disabled: disabled || !!whyNoAttach(s) },
     { label: "Find in terminal", run: () => (app.openSession(s.id), app.store.set({ command: { chip: "Everything", find: true } })) },
-    { label: "End session...", run: () => end(app, s), disabled: disabled || exited, separated: true, danger: true },
+    { label: "End session...", run: () => end(app, s), disabled: disabled || !!whyNoEnd(s), separated: true, danger: true },
   ];
 }
