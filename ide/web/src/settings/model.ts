@@ -180,6 +180,10 @@ export const editorKey = (id: EditorKey, mac = onMac()) => editorKeyOf(editorKey
  *   P, N, F, L and R, Firefox F, R, U and Shift+] and, for its developer
  *   tools, I, K, C, E, M and S, and macOS D, H and M. Digits, [ and ] are
  *   free, and so is O.
+ * - Ctrl on a Mac is free in both browsers' Mac tables but for Firefox's
+ *   Ctrl+Z, X and M, and Ctrl+Option is VoiceOver's, so the editor's own Mac
+ *   keys use Ctrl or Ctrl+Shift: Reformat is Ctrl+Shift+L, since
+ *   Cmd+Option+L shows Chrome's downloads.
  * - Safari's source was not read; the rules hold it to the same list.
  */
 const browser =
