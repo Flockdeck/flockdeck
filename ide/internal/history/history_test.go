@@ -316,6 +316,37 @@ func TestAFolderListsItsFilesDeletedOnesIncluded(t *testing.T) {
 // When git cannot say what a repository ignores, nothing in it is kept: an
 // ignored .env or build output must not be copied into the history because
 // git failed.
+// One damaged line in the log, however long, costs only itself: the versions
+// before and after it are still listed, the last line included when no newline
+// follows it.
+func TestALongDamagedLogLineIsSkipped(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	log, err := os.OpenFile(f.store.logPath(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = log.WriteString(strings.Repeat("x", 2<<20) + "\n")
+	if cerr := log.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.save("a.go", "second", you)
+	data, err := os.ReadFile(f.store.logPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.store.logPath(), bytes.TrimSuffix(data, []byte("\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := f.store.Entries()
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("Entries = %d entries, %v; want both versions", len(entries), err)
+	}
+}
+
 func TestARepositoryGitCannotReadKeepsNothing(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

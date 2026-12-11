@@ -2,8 +2,10 @@ package history
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -56,11 +58,17 @@ func (s *DiskStore) Entries() ([]Entry, error) {
 	defer f.Close()
 	var out []Entry
 	at := map[string]int{}
-	scan := bufio.NewScanner(f)
-	scan.Buffer(make([]byte, 64<<10), 1<<20)
-	for scan.Scan() {
+	r := bufio.NewReaderSize(f, 64<<10)
+	for {
+		text, err := readLine(r, maxLine)
+		if err == io.EOF {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
 		var l line
-		if json.Unmarshal(scan.Bytes(), &l) != nil || l.ID == "" {
+		if text == nil || json.Unmarshal(text, &l) != nil || l.ID == "" {
 			continue
 		}
 		switch i, ok := at[l.ID]; {
@@ -71,7 +79,40 @@ func (s *DiskStore) Entries() ([]Entry, error) {
 			out = append(out, l.Entry)
 		}
 	}
-	return out, scan.Err()
+}
+
+// maxLine is the longest log line read. An entry is a few hundred bytes; a
+// longer line is damage, such as a write that left no newline before the next.
+const maxLine = 1 << 20
+
+// readLine reads the next line from r, without its newline. A line longer than
+// limit is read past and returned as nil, so that one damaged line does not keep
+// every version from being listed. It returns io.EOF only when nothing is left.
+func readLine(r *bufio.Reader, limit int) ([]byte, error) {
+	var text []byte
+	tooLong := false
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if !tooLong {
+			if len(text)+len(chunk) > limit+1 {
+				tooLong, text = true, nil
+			} else {
+				text = append(text, chunk...)
+			}
+		}
+		switch {
+		case err == bufio.ErrBufferFull:
+			continue
+		case err == io.EOF && (len(text) > 0 || tooLong):
+			// The last line, with no newline after it.
+		case err != nil:
+			return nil, err
+		}
+		if tooLong {
+			return nil, nil
+		}
+		return bytes.TrimSuffix(text, []byte("\n")), nil
+	}
 }
 
 func (s *DiskStore) appendLine(l line) error {
