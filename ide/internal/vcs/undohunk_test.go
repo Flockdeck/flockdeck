@@ -10,6 +10,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -173,4 +174,19 @@ func TestAHunkOfALinkIsNotUndone(t *testing.T) {
 	if got := git(t, side, "status", "--porcelain"); got != "" {
 		t.Fatalf("the link was touched: %q", got)
 	}
+}
+
+// A hunk in Flockdeck's own state folder is not found, as everywhere else.
+func TestAHunkInTheStateFolderIsNotUndone(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "state/n.txt", twenty(nil))
+	into := commitAll(t, main, "state")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "state/n.txt", twenty(map[int]string{15: "fifteen by the agent"}))
+	head := commitAll(t, side, "agent")
+	files.Protect(filepath.Join(side, "state"))
+	defer files.Protect(filepath.Join(side, "nothing"))
+	p := proto.UndoHunkParams{Path: "state/n.txt", Into: into, Commit: head, Hunk: 0, Lines: " 12\n 13\n 14\n-15\n+fifteen by the agent\n 16\n 17\n 18"}
+	code(t, UndoHunk(ctx, side, p), proto.CodeNotFound)
 }

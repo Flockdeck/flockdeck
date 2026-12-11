@@ -227,7 +227,7 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 // with. The hunk must come out cleanly, asked of git before the file is
 // written.
 func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
-	if err := checkPath(p.Path); err != nil {
+	if err := visible(dir, p.Path); err != nil {
 		return err
 	}
 	if !commitID.MatchString(p.Into) || !commitID.MatchString(p.Commit) {
