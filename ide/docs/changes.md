@@ -101,6 +101,9 @@ Fixes:
   "3 commits behind " and "conflicts with : rebase it first".
 - The bisect card's buttons wait for a mark to finish. On a slow
   connection a second press of Good or Bad marked the next commit too.
+- The git log keeps to its filter when Load more was pressed just before
+  the filter changed, or a git change read the log again. The older page
+  came back after and replaced the list with the unfiltered commits.
 
 ## v1.0.10 (11 December 2026)
 

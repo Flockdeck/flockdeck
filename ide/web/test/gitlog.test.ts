@@ -181,3 +181,29 @@ test("on the phone a branch's log opens on top, and Back returns to the checkout
   await settled(() => button(view.root, "Back").click());
   assert.ok(text().includes("Commits that changed a.txt"), text());
 });
+
+test("a page that Load more asked for before the filter changed is not added to the filtered log", { timeout: 20000 }, async (t) => {
+  const { host, app } = await setup();
+  t.after(() => app.dispose());
+  host.logPage = 2;
+  const view = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => view.unmount());
+  await settled();
+  const shown = () => [...view.root.querySelectorAll(".change-path")].map((b) => b.textContent);
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((method: string, params: { cursor?: string }) =>
+    method === "vcs.log" && params.cursor ? held.then(() => call(method as never, params as never)) : call(method as never, params as never)) as typeof app.transport.call;
+  await settled(() => button(view.root, "Load more").click());
+  const field = [...view.root.querySelectorAll("label")].find((l) => l.textContent === "Filter by path")!.control as HTMLInputElement;
+  await settled(() => {
+    field.value = "a.txt";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await until(() => shown().join() === "Change 2");
+  release();
+  await settled();
+  await settled();
+  assert.deepEqual(shown(), ["Change 2"]);
+});
