@@ -1,12 +1,13 @@
 // Files, sessions, actions, text in files and find in terminal.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
-import { Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
+import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
+import { plural } from "../app/text.ts";
 import { isMac, useApp, useAppState } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
-import { refocus } from "../app/dockfocus.ts";
+import { focusResultsSoon, refocus } from "../app/dockfocus.ts";
 import { bindingOf, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
@@ -47,7 +48,7 @@ function actions(app: Controller): Row[] {
   add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
   add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
   if (app.nav.store.get().bookmarks.length) add("Remove all bookmarks", () => app.nav.clearBookmarks());
-  add("TODO", () => app.showResults("todo"));
+  add("TODO", () => (app.showResults("todo"), focusResultsSoon()));
   add("Run configurations", () => app.open({ kind: "runs" }));
   if (!app.readOnly) {
     add(label("rerun"), () => void app.runs.rerun(), keys("rerun"));
@@ -323,6 +324,8 @@ export function CommandBox() {
             </>
           )}
         </div>
+        {/* The options are read one at a time: how many there are, or why there are none, is said here. */}
+        <Announce text={note ?? `${plural(list.length, "result")}.`} />
         {note && <Placeholder>{note}</Placeholder>}
         {names.error && (chip === "Files" || chip === "Everything") && query && <Placeholder>File names are not available: {names.error}</Placeholder>}
         <div class="command-results" role="listbox" id="command-results">

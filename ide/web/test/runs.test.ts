@@ -71,6 +71,9 @@ test("the tab lists the configurations and runs one", async (t) => {
   const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
   t.after(() => view.unmount());
   assert.match(view.root.textContent!, /Lint.*golangci-lint run.*top/);
+  // Each row's buttons say whose they are.
+  assert.equal(button(view.root, "Run").getAttribute("aria-label"), "Run Lint");
+  assert.equal(button(view.root, "Edit").getAttribute("aria-label"), "Edit Lint");
   await settled(() => button(view.root, "Run").click());
   await settle();
   assert.equal(starts(host).length, 1);

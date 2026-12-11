@@ -12,6 +12,8 @@ export interface NavState {
   /** The places the caret jumped from and to, newest first. */
   locations: Place[];
   bookmarks: Place[];
+  /** What the last bookmark toggle did, for a screen reader: the mark beside the line is all a sighted person gets. */
+  said: string;
 }
 
 /** What navigation needs from the window. */
@@ -26,7 +28,7 @@ export interface NavWindow {
 
 const keys = { files: "flockdeck.recentFiles.", locations: "flockdeck.recentPlaces.", bookmarks: "flockdeck.bookmarks." } as const;
 
-const empty = (): NavState => ({ trail: emptyTrail(), files: [], locations: [], bookmarks: [] });
+const empty = (): NavState => ({ trail: emptyTrail(), files: [], locations: [], bookmarks: [], said: "" });
 
 export class Nav {
   readonly store: Store<NavState> = createStore(empty());
@@ -47,6 +49,7 @@ export class Nav {
       files: parsePlaces<FilePlace>(read(keys.files), false),
       locations: parsePlaces<Place>(read(keys.locations), true),
       bookmarks: parsePlaces<Place>(read(keys.bookmarks), true),
+      said: "",
     });
   }
 
@@ -95,7 +98,9 @@ export class Nav {
   toggleBookmark(): void {
     const here = this.#w.here();
     if (!here) return this.#w.say("Put the caret on a line of a file to bookmark it.");
-    this.#set({ bookmarks: toggled(this.store.get().bookmarks, here) });
+    const was = this.store.get().bookmarks;
+    const bookmarks = toggled(was, here);
+    this.#set({ bookmarks, said: bookmarks.length > was.length ? `Bookmarked line ${here.line}.` : `Took the bookmark off line ${here.line}.` });
   }
 
   /** Edits moved a file's bookmarks to these lines. */

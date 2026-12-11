@@ -1,8 +1,9 @@
 // The Structure tool window: the open file's symbols as a tree. It marks the
 // symbol at the caret, and picking one goes to it.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
+import { Announce, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
+import { plural } from "../app/text.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
@@ -113,6 +114,7 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
           onKeyDown={filterKey}
         />
       </div>
+      <Announce text={filter.trim() && loaded.value ? (rows.length ? `${plural(rows.length, "symbol")} match.` : "No symbols match.") : ""} />
       <div class="tool-body" ref={body}>
         {loaded.error && <ErrorText>{loaded.error}</ErrorText>}
         {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." />}

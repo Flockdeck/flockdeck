@@ -93,6 +93,11 @@ test("recent files, recent places and bookmarks are kept for the project across 
   app.open({ kind: "file", path: "b.txt", checkout: "" });
   app.store.set({ cursor: { line: 2, col: 1 } });
   app.nav.toggleBookmark();
+  // The mark beside the line is all a sighted person gets; a screen reader is told.
+  assert.equal(app.nav.store.get().said, "Bookmarked line 2.");
+  app.nav.toggleBookmark();
+  assert.equal(app.nav.store.get().said, "Took the bookmark off line 2.");
+  app.nav.toggleBookmark();
   app.open({ kind: "file", path: "c.txt", checkout: "", line: 1, col: 1 });
   const { files, locations, bookmarks } = app.nav.store.get();
   assert.deepEqual(files.map((f) => f.path), ["c.txt", "b.txt", "a.txt"]);
