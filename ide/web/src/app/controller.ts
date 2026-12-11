@@ -129,6 +129,8 @@ export interface State {
   toast: Toast | undefined;
   /** The notices this window has shown, newest first. */
   notices: Notice[];
+  /** The file Files is asked to show and select; n tells one ask from the next. */
+  selectInFiles: { path: string; n: number } | undefined;
   /** What Claude is waiting on, and what was recently. */
   requests: PendingRequest[];
   /** What this window answered, by request id. */
@@ -227,7 +229,7 @@ export class Controller {
       sessions: undefined, status: undefined, layout: emptyLayout(), width,
       panes: loadPanes(storage, isSmall(width)),
       reviewCheckout: "",
-      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [],
+      dockView: "problems", replaceSearch: { kind: "replace" }, dockTerms: [], dockActive: undefined, signinTerm: undefined, claudeSignedIn: undefined, runs: [], runsUnreadable: undefined, lastRun: undefined, command: undefined, dialog: undefined, toast: undefined, notices: [], selectInFiles: undefined,
       requests: [], answers: {}, notify: readSettings(storage),
       cursor: undefined, usage: undefined, treeTick: 0, settings: defaults, settingsPage: "general", recording: false, gitBusy: undefined, relayDown: undefined, quit: false, fullIde: false, ...noCommit(),
     });
@@ -1100,6 +1102,13 @@ export class Controller {
     const held = this.#heldOnlyBy(tab);
     const b = held && this.buffers.get(held);
     return !!b && isDirty(b);
+  }
+
+  /** Shows a file in Files, its folders opened and its row selected, in the checkout it is of. */
+  selectInFiles(file: { path: string; checkout: string }): void {
+    if (file.checkout !== this.state.checkout) this.setCheckout(file.checkout);
+    this.showPane("files");
+    this.store.set({ selectInFiles: { path: file.path, n: (this.state.selectInFiles?.n ?? 0) + 1 } });
   }
 
   pinTab(id: string, on: boolean): void {

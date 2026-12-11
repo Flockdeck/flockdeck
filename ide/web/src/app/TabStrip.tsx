@@ -112,7 +112,8 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
     ...tabLayoutItems(app, tab, strip),
     ...(tab.kind === "file"
       ? [
-          { label: "Rename file...", separated: true, disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
+          { label: "Select in Files", separated: true, run: () => app.selectInFiles(tab) },
+          { label: "Rename file...", disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
           ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true),
         ]
       : []),

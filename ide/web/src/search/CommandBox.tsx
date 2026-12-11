@@ -81,6 +81,8 @@ function actions(app: Controller): Row[] {
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
+  const shownFile = app.activeTab();
+  if (shownFile?.kind === "file") add(label("selectInFiles"), () => app.selectInFiles(shownFile), keys("selectInFiles"));
   const id = app.activeTabId();
   const tab = app.activeTab();
   const strip = app.state.layout.groups.find((g) => g.tabs.some((t) => tabId(t) === id))?.tabs ?? [];

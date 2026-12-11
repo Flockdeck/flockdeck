@@ -10,6 +10,9 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Select in Files (Alt+F1, Cmd+Option+F1 on a Mac), in the editor's and a
+  file tab's menus and in Search, shows the file in Files with its
+  folders opened and its row selected.
 - Unsplit, in a tab's menu and in Search, puts the tabs of its group into
   the group beside it, and Unsplit all makes one group of them all.
 - Tabs can be pinned, from their menu or Search. A pinned tab comes first

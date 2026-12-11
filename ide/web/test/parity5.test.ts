@@ -9,7 +9,11 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { tabMenu } from "../src/app/TabStrip.tsx";
-import { settled, until, window } from "./dom.ts";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { actionFor, type Key } from "../src/app/shortcuts.ts";
+import { DockArea, PaneLayer } from "../src/dock/Panes.tsx";
+import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -84,4 +88,21 @@ test("the tab menu closes many tabs with one question for unsaved ones, pins, an
   assert.equal(app.state.layout.groups.length, 2);
   item(file("b.ts"), "Unsplit").run();
   assert.equal(app.state.layout.groups.length, 1);
+});
+
+const key = (code: string, k: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...k });
+
+test("Select in Files opens the file's folders in Files and selects its row; Alt+F1 asks for it", { timeout: 20000 }, async (t) => {
+  assert.deepEqual(actionFor(key("F1", { key: "F1", altKey: true }), "editor", false), { type: "selectInFiles" });
+  assert.deepEqual(actionFor(key("F1", { key: "F1", altKey: true, metaKey: true }), "editor", true), { type: "selectInFiles" });
+  const { app } = await desk(t, { "a.ts": "a\n", "src/deep/b.ts": "b\n" });
+  app.hidePane("files");
+  const view = await mount(h(App.Provider, { value: app }, [h(DockArea, { area: "left" }), h(PaneLayer, {})]));
+  t.after(() => view.unmount());
+  await settled(() => app.openFile("src/deep/b.ts"));
+  await settled(() => app.selectInFiles(file("src/deep/b.ts") as { path: string; checkout: string }));
+  assert.ok(app.paneShown("files"));
+  await until(() => (document.activeElement as HTMLElement | null)?.dataset?.path === "src/deep/b.ts");
+  const rows = [...view.root.querySelectorAll<HTMLElement>(".tree-row")].map((r) => r.dataset.path);
+  assert.deepEqual(rows, ["", "src", "src/deep", "src/deep/b.ts", "a.ts"], "the project, then the folders opened down to the file");
 });

@@ -20,6 +20,7 @@ export type Action =
   | { type: "settings" }
   | { type: "help" }
   | { type: "goToLine" }
+  | { type: "selectInFiles" }
   | { type: "region"; step: 1 | -1 }
   | { type: "escape" };
 
@@ -65,6 +66,8 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "commandBox", chip: "Bookmarks" };
       case "settings":
         return { type: "settings" };
+      case "selectInFiles":
+        return { type: "selectInFiles" };
       case "back":
         return { type: "go", step: -1 };
       case "forward":
