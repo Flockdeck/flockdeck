@@ -459,26 +459,7 @@ func (b *Book) prune() error {
 	l := b.o.Limits()
 	b.pruneCommitsLocked(l.Age)
 	cut := b.o.Now().Add(-l.Age)
-	keep := slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) })
-	// Newest first, the sizes of distinct contents and of every version's
-	// line in the log are added up; from the first version that does not
-	// fit, the older ones go.
-	sizes := map[string]bool{}
-	var total int64
-	from := 0
-	for i := len(keep) - 1; i >= 0; i-- {
-		e := keep[i]
-		if !sizes[e.Hash] {
-			sizes[e.Hash] = true
-			total += e.Size
-		}
-		total += e.logBytes()
-		if total > l.Bytes {
-			from = i + 1
-			break
-		}
-	}
-	keep = keep[from:]
+	keep := fitSize(slices.DeleteFunc(slices.Clone(b.entries), func(e Entry) bool { return e.At.Before(cut) }), l.Bytes)
 	if len(keep) == len(b.entries) {
 		return nil
 	}
@@ -496,4 +477,59 @@ func (e Entry) logBytes() int64 { return 200 + int64(len(e.Dir)+len(e.Path)) }
 // Proto is e as clients see it.
 func (e Entry) Proto() proto.HistoryEntry {
 	return proto.HistoryEntry{ID: e.ID, Path: e.Path, At: e.At.UTC().Format(time.RFC3339), By: e.By, Size: e.Size, Restored: e.Restored}
+}
+
+// keptNewest is how many of each file's newest versions size is the last to
+// take: the one before a change and the one after, or a deleted file's last.
+const keptNewest = 2
+
+// fitSize is entries, oldest first, less the oldest versions that take them
+// over limit: the size of each distinct content and every version's line in
+// the log. A file's keptNewest newest versions go only once no other version
+// is left to drop, so one file saved over and over gives up its own old
+// versions before another file's recent ones.
+func fitSize(entries []Entry, limit int64) []Entry {
+	uses := map[string]int{}
+	var total int64
+	for _, e := range entries {
+		if uses[e.Hash] == 0 {
+			total += e.Size
+		}
+		uses[e.Hash]++
+		total += e.logBytes()
+	}
+	if total <= limit {
+		return entries
+	}
+	type file struct{ dir, path string }
+	newer := map[file]int{}
+	among := make([]bool, len(entries)) // among its file's keptNewest newest
+	for i := len(entries) - 1; i >= 0; i-- {
+		k := file{entries[i].Dir, entries[i].Path}
+		among[i] = newer[k] < keptNewest
+		newer[k]++
+	}
+	gone := make([]bool, len(entries))
+	drop := func(i int) {
+		e := entries[i]
+		gone[i] = true
+		total -= e.logBytes()
+		if uses[e.Hash]--; uses[e.Hash] == 0 {
+			total -= e.Size
+		}
+	}
+	for _, spare := range []bool{false, true} {
+		for i := 0; i < len(entries) && total > limit; i++ {
+			if !gone[i] && (spare || !among[i]) {
+				drop(i)
+			}
+		}
+	}
+	out := entries[:0:0]
+	for i, e := range entries {
+		if !gone[i] {
+			out = append(out, e)
+		}
+	}
+	return out
 }
