@@ -381,7 +381,7 @@ test("a phone that the machine refused says to pair again if revoked, one on ano
   // Nor is an account whose trial or subscription has ended.
   assert.deepEqual(unreachableText("jim-pc", seen, "lapsed"), [
     "Cannot reach jim-pc",
-    "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account.",
+    "Flockdeck Remote's trial or subscription has ended for this account. Subscribe in Flockdeck on your desktop, under Settings > Remote and account. This page connects by itself once you have.",
   ]);
 });
 

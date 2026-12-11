@@ -342,6 +342,14 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
   await settled(() => named(refused.root, "Forget this machine")!.click());
   assert.deepEqual(did, ["leave", "forget"]);
+  await refused.unmount();
+  // A lapsed account: Retry cannot help, so none is offered; the client keeps trying by itself.
+  const lapsed = await mount(shell("lapsed"));
+  t.after(() => lapsed.unmount());
+  await until(() => !!lapsed.root.querySelector(".phone-lost"));
+  assert.match(lapsed.root.textContent!, /connects by itself once you have/);
+  assert.ok(!named(lapsed.root, "Retry"), "Retry is not offered for a lapsed account");
+  assert.ok(named(lapsed.root, "Choose another machine"));
 });
 
 test("a tap that opens the remote page goes to its machine, or the only one, and with more and none named says one needs you", { timeout: 20000 }, async (t) => {
