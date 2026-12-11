@@ -7,13 +7,9 @@ package claude
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -24,9 +20,9 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // Terminal is the process a session runs in.
@@ -96,10 +92,15 @@ type Options struct {
 	History History
 }
 
-// History keeps versions of files. Record is called without the manager's
-// lock, and before an edit tool runs it must have read the file.
+// History keeps versions of files. Its methods are called without the
+// manager's lock. Before an edit tool runs Record must have read the file.
 type History interface {
 	Record(dir, rel string, by proto.HistoryAuthor)
+	// ShellStarted and ShellEnded bound a session's shell command in dir, so
+	// that what changes there meanwhile is credited to it. An empty id ends
+	// every command of the session.
+	ShellStarted(dir, session, id string, by proto.HistoryAuthor)
+	ShellEnded(dir, session, id string)
 }
 
 // Team is what sessions need of roles and helpers.
@@ -154,17 +155,14 @@ func New(o Options) (*Manager, error) {
 		o.Broadcast = func(string, any) {}
 	}
 	m := &Manager{o: o, hookToken: id.New(32), goos: runtime.GOOS, hold: holdFor, quiet: quietFor, going: goingFor}
-	b, err := os.ReadFile(m.savedPath())
-	if errors.Is(err, fs.ErrNotExist) {
-		m.sweepAttachments(time.Now())
-		return m, nil
-	}
+	var saved []proto.Session
+	found, _, err := statefile.Recover(m.savedPath(), &saved)
 	if err != nil {
 		return nil, err
 	}
-	var saved []proto.Session
-	if err := json.Unmarshal(b, &saved); err != nil {
-		return nil, fmt.Errorf("sessions.json is damaged: %w", err)
+	if !found {
+		m.sweepAttachments(time.Now())
+		return m, nil
 	}
 	for _, s := range saved {
 		if !validID(s.ID) {
@@ -191,11 +189,7 @@ func (m *Manager) save() {
 		x.ExitCode, x.PID, x.TermID, x.LaunchID, x.Background = nil, 0, "", "", 0
 		list = append(list, x)
 	}
-	b, err := json.MarshalIndent(list, "", "  ")
-	if err == nil {
-		err = store.WriteAtomic(m.savedPath(), b)
-	}
-	if err != nil {
+	if err := statefile.Save(m.savedPath(), list); err != nil {
 		m.o.Log.Printf("claude: saving sessions: %v", err)
 	}
 }

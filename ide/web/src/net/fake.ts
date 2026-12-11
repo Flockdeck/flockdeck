@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -69,16 +69,30 @@ export class FakeHost {
   diffs = new Map<string, string>();
   /** The log, newest first, read logPage commits at a time. */
   commits: CommitInfo[] = [];
+  /** The logs of other branches, by name. */
+  branchCommits = new Map<string, CommitInfo[]>();
   logPage = 100;
   /** The files of each commit, by id. */
   commitFiles = new Map<string, CommitFile[]>();
   /** What vcs.blame answers, by path. */
   blames = new Map<string, BlameResult>();
+  /** Run configurations, by project. */
+  runs = new Map<string, RunConfig[]>();
+  /**
+   * Files as a branch or commit has them, by ref and then by their name now.
+   * from is their name at the ref after a rename. A ref not here names no
+   * commit; a path not under it is missing there.
+   */
+  atRef = new Map<string, Map<string, { text: string; from?: string }>>();
+  /** Where the host moved run configurations it could not read. */
+  runsUnreadable: string | undefined;
   /** Draft review comments, with the checkout as the client named it. */
   comments: (ReviewComment & { checkout: string })[] = [];
   branches = ["main"];
   branch = "main";
   head = "1111111";
+  /** The message of the commit at head. */
+  headMessage = "first\n\nwith a body";
   /** The message of a merge under way, if there is one. */
   merging: string | undefined;
   ahead = 0;
@@ -100,6 +114,8 @@ export class FakeHost {
 
   /** What the language server was last given, by path. */
   synced = new Map<string, string>();
+  /** Each file's structure, by path. The symbol search looks through them too. */
+  symbols = new Map<string, LSPDocumentSymbol[]>();
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
@@ -485,7 +501,20 @@ export class FakeHost {
       case "lsp.folds":
         return { folds: [] };
       case "lsp.symbols":
-        return { symbols: [], truncated: false };
+        return { symbols: this.symbols.get(p.path) ?? [], truncated: false };
+      case "lsp.workspaceSymbols": {
+        const found: LSPSymbol[] = [];
+        const look = (path: string, list: LSPDocumentSymbol[], container?: string) => {
+          for (const s of list) {
+            if (s.name.toLowerCase().includes(p.query.toLowerCase())) {
+              found.push({ name: s.name, kind: s.kind, ...(container ? { container } : {}), location: { path, range: s.selection, external: false, preview: "" } });
+            }
+            look(path, s.children ?? [], s.name);
+          }
+        };
+        for (const [path, list] of this.symbols) look(path, list);
+        return { symbols: found.slice(0, p.limit || 100), truncated: found.length > (p.limit || 100) };
+      }
       case "lsp.restart":
         return {};
       case "files.search": {
@@ -502,6 +531,18 @@ export class FakeHost {
           f.text.split("\n").forEach((line, i) => {
             const col = line.search(re);
             if (col >= 0 && hits.length < 500) hits.push(JSON.stringify({ path, line: i + 1, col: col + 1, text: line }) + "\n");
+          });
+        }
+        return { stream: this.#download(link, hits.join(""), after) };
+      }
+      case "files.todos": {
+        // The host's pattern: a word of the setting after a comment's start.
+        const re = new RegExp(`(?://|/\\*|^\\s*\\*|#|--|<!--).*?\\b(${this.settings.todo.join("|")})\\b`);
+        const hits: string[] = [];
+        for (const [path, f] of this.#project(p.projectId)) {
+          f.text.split("\n").forEach((line, i) => {
+            const m = re.exec(line);
+            if (m && hits.length < 500) hits.push(JSON.stringify({ path, line: i + 1, col: m.index + m[0].length - m[1]!.length + 1, text: line }) + "\n");
           });
         }
         return { stream: this.#download(link, hits.join(""), after) };
@@ -526,6 +567,36 @@ export class FakeHost {
       }
       case "term.open": {
         const t = this.#terminal("shell", p.cols, p.rows);
+        this.#shells.set(t.id, p.projectId);
+        return t;
+      }
+      case "runs.list":
+        // As the host does, a watching device is not shown the commands.
+        if (this.role !== "owner") return { runs: (this.runs.get(p.projectId) ?? []).map((r) => ({ ...r, command: "" })) };
+        return { runs: this.runs.get(p.projectId) ?? [], ...(this.runsUnreadable ? { unreadable: this.runsUnreadable } : {}) };
+      case "runs.told":
+        this.runsUnreadable = undefined;
+        return {};
+      case "runs.save": {
+        const list = [...(this.runs.get(p.projectId) ?? [])];
+        const run: RunConfig = { ...p.run, id: p.run.id || "r" + this.#nextId++ };
+        const i = list.findIndex((r) => r.id === run.id);
+        if (i >= 0) list[i] = run;
+        else list.push(run);
+        this.runs.set(p.projectId, list);
+        after.push(() => this.emit("runs.changed", { projectId: p.projectId }));
+        return run;
+      }
+      case "runs.delete":
+        this.runs.set(p.projectId, (this.runs.get(p.projectId) ?? []).filter((r) => r.id !== p.id));
+        after.push(() => this.emit("runs.changed", { projectId: p.projectId }));
+        return {};
+      case "runs.start": {
+        const run = this.runs.get(p.projectId)?.find((r) => r.id === p.id);
+        if (!run) throw new HostError("not_found", "that run configuration is gone");
+        if (run.command !== p.command) throw new HostError("conflict", `${run.name} has changed since it was shown; check the command and run it again`);
+        if (p.replace) this.terminals.delete(p.replace);
+        const t = this.#terminal(run.name, p.cols, p.rows, `$ ${run.command}\r\n`);
         this.#shells.set(t.id, p.projectId);
         return t;
       }
@@ -576,6 +647,11 @@ export class FakeHost {
         else this.remote = { ...this.remote, account: { ...this.remote.account!, desktops: this.desktops.length } };
         return { left: d.self };
       }
+      case "remote.deleteAccount":
+        if (p.confirm !== "delete") throw new HostError("invalid", "Type delete to confirm.");
+        if (this.remote.account?.subscribed) throw new HostError("conflict", "This account has a subscription, and deleting the account does not cancel it.");
+        this.remote = { ...this.remote, enabled: false, connected: false, account: undefined };
+        return { desktops: this.desktops.splice(0).length };
       case "remote.joinCode":
         return { code: "ABCD-EFGH", expiresAt: new Date(Date.now() + 3_600_000).toISOString() };
       case "host.updateStatus":
@@ -726,7 +802,7 @@ export class FakeHost {
         return { diff: this.diffs.get(p.path) ?? "", binary: false, truncated: false, version: "v1" };
       case "vcs.log": {
         const at = Number(p.cursor ?? 0);
-        const list = this.commits.filter((c) => !p.path || this.commitFiles.get(c.id)?.some((f) => f.path === p.path));
+        const list = (p.ref ? (this.branchCommits.get(p.ref) ?? []) : this.commits).filter((c) => !p.path || this.commitFiles.get(c.id)?.some((f) => f.path === p.path));
         const next = at + this.logPage < list.length ? String(at + this.logPage) : undefined;
         return { commits: list.slice(at, at + this.logPage), next };
       }
@@ -739,6 +815,14 @@ export class FakeHost {
         return {};
       case "vcs.blame":
         return this.blames.get(p.path) ?? { commits: [], ranges: [] };
+      case "vcs.fileAt": {
+        const files = this.atRef.get(p.ref);
+        if (!files) throw new HostError("not_found", `no commit called ${p.ref}`);
+        const commit = /^[0-9a-f]{40}$/.test(p.ref) ? p.ref : "c".repeat(40);
+        const f = files.get(p.path);
+        if (!f) return { commit, path: p.path, missing: true, size: 0 };
+        return { commit, path: f.from ?? p.path, stream: this.#download(link, f.text, after), size: utf8(f.text).length };
+      }
       case "vcs.stage":
         return {};
       case "vcs.unstage":
@@ -754,9 +838,24 @@ export class FakeHost {
         if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths.includes(c.path)));
         this.head = "c" + this.#nextId++;
-        this.ahead++;
+        this.headMessage = p.message;
+        // An amend replaces a commit: one that was pushed is now one ahead and one behind.
+        if (p.amend && this.ahead === 0) this.behind++;
+        if (!p.amend || this.ahead === 0) this.ahead++;
         return { commit: this.head };
       }
+      case "vcs.lastCommit":
+        return {
+          id: this.head,
+          parents: [],
+          author: "Ada",
+          email: "ada@example.com",
+          date: "2026-03-01T10:00:00Z",
+          subject: this.headMessage.split("\n", 1)[0]!,
+          message: this.headMessage,
+          // In this fake, a commit is on the remote until a commit is made after a push.
+          pushed: this.ahead === 0 ? ["origin/" + this.branch] : [],
+        };
       case "vcs.fetch":
       case "vcs.pull":
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);

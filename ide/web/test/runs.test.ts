@@ -1,0 +1,115 @@
+// Run configurations: running one in a shell of the dock, running the last one
+// again, and never typing a command that changed since it was seen.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { actionFor } from "../src/app/shortcuts.ts";
+import { RunsTab } from "../src/runs/RunsTab.tsx";
+import { fakeDesk, settle } from "./fakedesk.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const starts = (host: { calls: { method: string; params: any }[] }) => host.calls.filter((c) => c.method === "runs.start").map((c) => c.params);
+
+test("a configuration runs in a new shell of the dock, and running it again replaces that shell", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  await app.runs.save({ id: "", name: "Tests", command: "go test ./...", folder: "app" });
+  const [run] = app.state.runs;
+  assert.equal(run?.name, "Tests");
+
+  await app.runs.start(run!);
+  const first = app.state.dockActive!;
+  assert.deepEqual(app.state.dockTerms.map((x) => x.title), ["Tests"]);
+  assert.ok(app.state.dockOpen);
+  assert.deepEqual(app.state.lastRun, { projectId: p.id, id: run!.id, command: "go test ./...", termId: first });
+
+  // The key is the dock's, so it works with the shell focused.
+  assert.deepEqual(actionFor({ code: "F10", key: "F10", altKey: true, ctrlKey: false, metaKey: false, shiftKey: false }, "terminal", false), { type: "rerun" });
+  await app.runs.rerun();
+  assert.equal(starts(host).at(-1).replace, first);
+  assert.equal(starts(host).at(-1).command, "go test ./...");
+  assert.deepEqual(app.state.dockTerms.map((x) => x.id), [app.state.dockActive]);
+  assert.notEqual(app.state.dockActive, first);
+});
+
+test("a configuration changed since it last ran is shown, not run again", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  await app.runs.save({ id: "", name: "Serve", command: "npm start" });
+  await app.runs.start(app.state.runs[0]!);
+  // Another window changes the command; this one hears of it.
+  await app.transport.call("runs.save", { projectId: p.id, run: { ...app.state.runs[0]!, command: "npm run danger" } });
+  await until(() => app.state.runs[0]?.command === "npm run danger");
+
+  await app.runs.rerun();
+  assert.equal(starts(host).length, 1);
+  assert.match(app.state.toast!.text, /Serve has changed since it last ran/);
+  assert.equal(app.activeTab()?.kind, "runs");
+});
+
+test("a run of a command the host no longer has is refused, and the list is read again", async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  await app.runs.save({ id: "", name: "Build", command: "make" });
+  const shown = app.state.runs[0]!;
+  // Changed behind the window's back, with no event.
+  host.runs.set(p.id, [{ ...shown, command: "make clean" }]);
+  await app.runs.start(shown);
+  assert.equal(app.state.dockTerms.length, 0);
+  assert.match(app.state.toast!.text, /changed since it was shown/);
+  assert.equal(app.state.runs[0]!.command, "make clean");
+});
+
+test("the tab lists the configurations and runs one", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  await app.runs.save({ id: "", name: "Lint", command: "golangci-lint run" });
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /Lint.*golangci-lint run.*top/);
+  // Each row's buttons say whose they are.
+  assert.equal(button(view.root, "Run").getAttribute("aria-label"), "Run Lint");
+  assert.equal(button(view.root, "Edit").getAttribute("aria-label"), "Edit Lint");
+  await settled(() => button(view.root, "Run").click());
+  await settle();
+  assert.equal(starts(host).length, 1);
+  assert.match(view.root.textContent!, /Lint \(last run\)/);
+});
+
+test("a watching device sees the names, and neither the commands nor a way to run them", async (t) => {
+  const { host, p, t: transport, done } = await fakeDesk();
+  t.after(done);
+  host.runs.set(p.id, [{ id: "r1", name: "Deploy", command: "TOKEN=secret ./deploy" }]);
+  host.role = "watch";
+  transport.close();
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const app = new Controller(createClient(host.connect));
+  t.after(() => app.dispose());
+  await until(() => app.state.runs.length === 1);
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  assert.doesNotMatch(view.root.textContent!, /secret/);
+  assert.ok(button(view.root, "Run").disabled);
+});
+
+test("configurations the host could not read are said once, with where the file is kept", async (t) => {
+  const { host, app, done } = await fakeDesk();
+  t.after(done);
+  host.runsUnreadable = "/home/me/.config/flockdeck-ide/runs.json.damaged-20261210-150405.000";
+  await app.runs.load(app.state.projectId!);
+  const view = await mount(h(App.Provider, { value: app }, h(RunsTab, {})));
+  t.after(() => view.unmount());
+  assert.match(view.root.textContent!, /could not be read.*runs\.json\.damaged-20261210/);
+  await settled(() => button(view.root, "OK").click());
+  await settle();
+  assert.ok(host.calls.some((c) => c.method === "runs.told"));
+  assert.doesNotMatch(view.root.textContent!, /could not be read/);
+  await app.runs.load(app.state.projectId!);
+  await settled();
+  assert.doesNotMatch(view.root.textContent!, /could not be read/, "said again");
+});

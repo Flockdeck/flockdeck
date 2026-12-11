@@ -29,9 +29,11 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/lsp"
 	"github.com/jmwri/flockdeck/ide/internal/push"
 	"github.com/jmwri/flockdeck/ide/internal/review"
+	"github.com/jmwri/flockdeck/ide/internal/runs"
 	"github.com/jmwri/flockdeck/ide/internal/settings"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/state"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/internal/term"
 	"github.com/jmwri/flockdeck/ide/internal/trust"
 	"github.com/jmwri/flockdeck/ide/internal/update"
@@ -184,8 +186,13 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	history.Register(host, local, projects.Checkout)
-	go files.Register(host, projects, local).Run(ctx)
+	watcher := files.Register(host, projects, local)
+	go watcher.Run(ctx)
+	// The watcher sees the folders a client has open; a sweep finds a change
+	// made anywhere in an open checkout.
+	go local.SweepEach(ctx, watcher.Dirs)
 	files.RegisterReveal(host, projects, trust.IsLocal, files.ShowInFolder)
+	files.RegisterTodos(host, projects, func() []string { s, _ := prefs.Get(); return s.Todo })
 	hostctl.Register(host, version, hostLog)
 	terms := term.NewManager()
 	defer terms.CloseAll()
@@ -230,7 +237,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
-	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger})
+	team, err := spawn.Open(spawn.Options{StateDir: dir, Roles: roles, Project: projects.Get, Broadcast: host.Broadcast, Log: logger, Made: local.MadeBy})
 	if err != nil {
 		return fail(err)
 	}
@@ -256,6 +263,25 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	claude.Register(host, sessions)
 	team.Bind(sessions)
 	spawn.Register(host, team, devices.Record)
+	runBook, err := runs.Open(runs.File(filepath.Join(dir, "runs.json")))
+	if err != nil {
+		return fail(err)
+	}
+	// A project dropped while the host was not running, and each one dropped
+	// from now on, takes its configurations with it.
+	if err := runBook.Forget(projects.Known); err != nil {
+		logger.Printf("runs: forgetting removed projects: %v", err)
+	}
+	projects.WhenForgotten(func(string) {
+		if err := runBook.Forget(projects.Known); err != nil {
+			logger.Printf("runs: forgetting a removed project: %v", err)
+		}
+	})
+
+	runs.Register(host, runBook, runs.Deps{
+		Resolve: projects.Checkout, Folder: files.Folder, Terminals: term.Runner{M: terms},
+		Record: devices.Record, Broadcast: host.Broadcast,
+	})
 	host.Handle("team.setSpawnAsk", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
 		project, err := projects.SetSpawnAsk(p.ProjectID, p.Ask)
 		if err == nil {
@@ -308,6 +334,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	// Proves to a window or the launcher that this is the host host.json names.
 	mux.Handle(state.ProofPath, state.ProofHandler(host.Token()))
 	mux.Handle("/", webui.Handler())
+	for _, aside := range statefile.SetAside() {
+		logger.Printf("a state file could not be read: it was moved to %s, and the host started without it", aside)
+	}
 	defer serveRemote(ctx, dir, devices, host, mux, terms, pushes, logger)()
 	srv := &http.Server{
 		Handler:           api.RequireLoopback(mux),
@@ -390,6 +419,7 @@ func openHistory(dir string, prefs *settings.Store) (*history.Book, error) {
 	}
 	return history.Open(history.Options{
 		Store: store, Source: history.Checkouts{}, Now: time.Now,
+		Commits: history.CommitsFile(filepath.Join(dir, "history", "commits.json")),
 		Limits: func() history.Limits {
 			s, err := prefs.Get()
 			if err != nil {

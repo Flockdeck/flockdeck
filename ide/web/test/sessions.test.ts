@@ -1,13 +1,20 @@
-// What the window keeps about sessions as they change, and across a dropped connection.
+// What the window keeps about sessions and their requests as they change and
+// across a dropped connection, the notices it gives, and closing a project
+// with sessions running.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PendingRequest } from "../../proto/ts/proto.ts";
-import { Controller, keepRequests, memoryStorage, settledKept } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { keepRequests, settledKept } from "../src/sessions/requests.ts";
 import { find, tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { attachToSession, resume, whyNoAttach } from "../src/sessions/actions.ts";
 import { efforts } from "../src/sessions/model.ts";
+import { body, browserNotifier, title, type Notifier } from "../src/notify/notify.ts";
+import { confirmDialog, fakeDesk } from "./fakedesk.ts";
+import { request } from "./request.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -244,4 +251,72 @@ test("a closed project's session offers to reopen its folder", async () => {
   assert.equal(app.state.projectId, shut.id);
   assert.ok(find(app.state.layout, tabId({ kind: "session", sessionId: s.id })), "the session was not opened");
   app.dispose();
+});
+
+test("the window follows requests, and its answer stays sent until the host says more", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Validate", { state: "working" });
+  host.requests.push(request({ id: "r1", sessionId: s.id }));
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  await settle();
+  assert.equal(app.state.requests.length, 1);
+  await app.answer("r1", { decision: "allow", at: "now" });
+  await settle();
+  assert.equal(app.state.requests[0]!.outcome, "sent");
+  host.setRequest("r1", { outcome: "confirmed" });
+  await settle();
+  assert.equal(app.state.requests[0]!.outcome, "confirmed");
+  // An answer the host refuses is not remembered as sent.
+  await assert.rejects(app.answer("r1", { decision: "deny", at: "later" }));
+  assert.equal(app.state.answers["r1"]!.decision, "allow");
+});
+
+test("notices follow this client's settings, and the browser's says nothing about the work", async () => {
+  const made: [string, NotificationOptions | undefined][] = [];
+  class Fake {
+    static permission = "granted";
+    onclick: (() => void) | null = null;
+    constructor(t: string, o?: NotificationOptions) {
+      made.push([t, o]);
+    }
+    close() {}
+  }
+  assert.equal(browserNotifier(Fake as unknown as typeof Notification).show(), true);
+  assert.deepEqual([made[0]![0], made[0]![1]!.body], [title, body]);
+  assert.deepEqual([title, body], ["Flockdeck", "Something needs you"]);
+  assert.equal(browserNotifier(undefined).show(), false);
+
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(p.id, "Secret name", { state: "working" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  let shownCount = 0;
+  const notifier: Notifier = { permission: () => "granted", ask: async () => "granted", show: () => (shownCount++, true) };
+  app.notifier = notifier;
+  await settle();
+  app.setNotify({ inApp: false, browser: true });
+  host.setSession(s.id, { state: "waiting" });
+  await settle();
+  assert.equal(app.state.toast, undefined);
+  assert.equal(shownCount, 1);
+});
+
+test("closing a project with things running asks, with the counts", async () => {
+  const x = await fakeDesk();
+  x.host.addSession(x.p.id, "work");
+  // Stopped, so not counted as running, and ended with the rest.
+  x.host.addSession(x.p.id, "done", { state: "exited" });
+  await x.t.call("term.open", { projectId: x.p.id, checkout: "", cols: 80, rows: 8 });
+  await x.app.loadSessions();
+  await x.app.closeProject(x.p.id);
+  assert.equal(x.called("projects.close"), 0);
+  const d = confirmDialog(x.app);
+  assert.match(d.text, /1 Claude session and 1 shell/);
+  await d.other!.run();
+  assert.equal(x.called("sessions.end"), 2);
+  assert.ok(!x.app.state.sessions?.some((s) => s.projectId === x.p.id), "a session of the closed project is still listed");
+  assert.equal(x.called("term.close"), 1);
+  assert.equal(x.called("projects.close"), 1);
+  x.done();
 });

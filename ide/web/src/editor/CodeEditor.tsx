@@ -11,18 +11,12 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
-import { javascript } from "@codemirror/lang-javascript";
-import { go } from "@codemirror/lang-go";
-import { json } from "@codemirror/lang-json";
-import { css } from "@codemirror/lang-css";
-import { html } from "@codemirror/lang-html";
-import { markdown } from "@codemirror/lang-markdown";
-import { python } from "@codemirror/lang-python";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
 import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { editorBuffer } from "../files/buffers.ts";
@@ -30,21 +24,7 @@ import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
 import { formatCode } from "./lsp/format.ts";
-
-export function language(path: string): Extension {
-  const ext = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  if (["js", "mjs", "cjs"].includes(ext)) return javascript();
-  if (ext === "jsx") return javascript({ jsx: true });
-  if (["ts", "mts", "cts"].includes(ext)) return javascript({ typescript: true });
-  if (ext === "tsx") return javascript({ typescript: true, jsx: true });
-  if (ext === "go") return go();
-  if (ext === "json") return json();
-  if (ext === "css") return css();
-  if (ext === "html" || ext === "htm") return html();
-  if (ext === "md" || ext === "markdown") return markdown();
-  if (ext === "py") return python();
-  return [];
-}
+import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
 const highlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.modifier], color: "#ffffff", fontWeight: "700" },
@@ -65,6 +45,7 @@ const theme = EditorView.theme(
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--sel)" },
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
     ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
+    ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
   },
   { dark: true },
@@ -96,6 +77,10 @@ interface CodeEditorProps {
   onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
+  /** The bookmarked lines, counted from 1. */
+  bookmarks?: readonly number[] | undefined;
+  /** Called with the bookmarked lines when edits here move them. */
+  onBookmarks?: (lines: number[]) => void;
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
@@ -139,6 +124,7 @@ function create(box: Box, markers: boolean): EditorState {
       // Keep the file's line endings.
       EditorState.lineSeparator.of(eolOf(p.text)),
       lineNumbers(),
+      bookmarkGutter,
       codeFolding(),
       // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
@@ -157,13 +143,18 @@ function create(box: Box, markers: boolean): EditorState {
       EditorState.tabSize.of(4),
       editorKeys(editorCommands, isMac()),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-      language(p.path),
+      syntaxOf(p.path),
       intelligence(() => box.current.intelligence),
       look,
       EditorView.contentAttributes.of({ "aria-label": p.path }),
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) box.current.onChange(u.state.sliceDoc());
+        if (u.docChanged) {
+          const was = bookmarkLines(u.startState);
+          const now = bookmarkLines(u.state);
+          if (was.join() !== now.join()) box.current.onBookmarks?.(now);
+        }
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
           const at = posAt(u.state.doc, head);
@@ -195,7 +186,10 @@ export function CodeEditor(props: CodeEditorProps) {
     const v = new EditorView({ state: usable ? old.state : create(box, markers), parent: host.current! });
     view.current = v;
     v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
+    let live = true;
+    loadSyntax(props.path, () => v.state, (language) => live && v.dispatch({ effects: syntax.reconfigure(language) }));
     return () => {
+      live = false;
       // Not for a file that was closed, which is why the editor is going.
       if (buffers.get(editorBuffer(props.id))) buffers.editors.set(props.id, { state: v.state, box });
       v.destroy();
@@ -208,7 +202,7 @@ export function CodeEditor(props: CodeEditorProps) {
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
     if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers));
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) }, annotations: fromOutside.of(true) });
   }, [props.revision]);
 
   useEffect(() => {
@@ -218,6 +212,12 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     view.current!.dispatch({ effects: setChanged.of(props.changed ?? []) });
   }, [props.id, props.changed, props.revision]);
+
+  useEffect(() => {
+    const v = view.current!;
+    const lines = props.bookmarks ?? [];
+    if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: setBookmarks.of(lines) });
+  }, [props.id, (props.bookmarks ?? []).join()]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });

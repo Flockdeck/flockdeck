@@ -264,9 +264,9 @@ func TestPublishScriptOrder(t *testing.T) {
 	}
 
 	var archives int
-	for _, pl := range platforms {
-		name := fmt.Sprintf("flockdeck_%s_%s%s", pl.OS, pl.Arch, archiveExt(pl.OS))
-		versioned := fmt.Sprintf("flockdeck_v9.9.9_%s_%s%s", pl.OS, pl.Arch, archiveExt(pl.OS))
+	for _, pl := range selfupdate.Platforms {
+		versioned := selfupdate.ArchiveName("v9.9.9", pl.OS, pl.Arch)
+		name := strings.Replace(versioned, "_v9.9.9", "", 1)
 		a, err := os.ReadFile(filepath.Join(p.store, "latest", name))
 		b, _ := os.ReadFile(filepath.Join(p.dist, versioned))
 		if err != nil || !bytes.Equal(a, b) {
@@ -324,7 +324,7 @@ func TestPublishScriptLeavesLatestAloneForAPreRelease(t *testing.T) {
 			t.Errorf("a pre-release uploaded %s", k)
 		}
 	}
-	if len(keys) != len(platforms)+len(otherFormats)+4 {
+	if len(keys) != len(selfupdate.Platforms)+len(otherFormats)+4 {
 		t.Errorf("uploaded %v, want the archives, the signed checksums and the signed manifest", keys)
 	}
 	if !strings.Contains(out, "pre-release") {
@@ -332,8 +332,8 @@ func TestPublishScriptLeavesLatestAloneForAPreRelease(t *testing.T) {
 	}
 }
 
-// A release older than the one latest.json already names -- a fix to an older
-// line cut after a newer release, or an older tag published again -- goes up
+// A release older than the one latest.json already names (a fix to an older
+// line cut after a newer release, or an older tag published again) goes up
 // under its version and moves nothing else. latest.json moved back handed the
 // site's buttons the older build, and had every copy that had staged the newer
 // one throw it away as withdrawn. The versions are compared as numbers, and a

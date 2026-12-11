@@ -1,23 +1,30 @@
 package history
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strings"
 	"sync"
+	"time"
 )
 
 // FakeSource is a Source held in memory, for tests.
 type FakeSource struct {
 	mu      sync.Mutex
-	Files   map[string][]byte // dir + "|" + rel
-	Ignore  map[string]bool   // rel
-	Refused error             // what Write answers, if set
+	Files   map[string][]byte    // dir + "|" + rel
+	Ignore  map[string]bool      // rel
+	Head    map[string][]byte    // the commit's files, dir + "|" + rel
+	Times   map[string]time.Time // when files were written, dir + "|" + rel
+	Reflog  map[string][]RefMove // dir to HEAD's moves, newest first
+	Asked   map[string]int       // dir to how often Modified was called
+	Refused error                // what Write answers, if set
 }
 
 // NewFakeSource returns an empty FakeSource.
 func NewFakeSource() *FakeSource {
-	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}}
+	return &FakeSource{Files: map[string][]byte{}, Ignore: map[string]bool{}, Head: map[string][]byte{}, Times: map[string]time.Time{}, Reflog: map[string][]RefMove{}, Asked: map[string]int{}}
 }
 
 func key(dir, rel string) string { return dir + "|" + rel }
@@ -69,6 +76,65 @@ func (f *FakeSource) Write(dir, rel, expected string, data []byte) error {
 	}
 	f.Put(dir, rel, data)
 	return nil
+}
+
+// Commit sets a file's contents in the commit.
+func (f *FakeSource) Commit(dir, rel string, data []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Head[key(dir, rel)] = data
+}
+
+func (f *FakeSource) Modified(dir string) (map[string]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Asked[dir]++
+	out := map[string]string{}
+	for k, head := range f.Head {
+		d, rel, _ := strings.Cut(k, "|")
+		if now, ok := f.Files[k]; d == dir && ok && !bytes.Equal(now, head) {
+			out[rel] = f.Version(now)
+		}
+	}
+	return out, nil
+}
+
+func (f *FakeSource) Committed(dir string, rels []string) map[string][]byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string][]byte{}
+	for _, rel := range rels {
+		if data, ok := f.Head[key(dir, rel)]; ok && len(data) <= MaxSize {
+			out[rel] = data
+		}
+	}
+	return out
+}
+
+// Touch sets when a file was written.
+func (f *FakeSource) Touch(dir, rel string, at time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Times[key(dir, rel)] = at
+}
+
+func (f *FakeSource) ModTime(dir, rel string) (time.Time, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	at, ok := f.Times[key(dir, rel)]
+	return at, ok
+}
+
+func (f *FakeSource) Moves(dir string, since time.Time) ([]RefMove, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []RefMove
+	for _, m := range f.Reflog[dir] {
+		if !m.Moved.Before(since) {
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }
 
 func (f *FakeSource) Version(data []byte) string {

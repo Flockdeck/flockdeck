@@ -12,7 +12,7 @@ import { Controller } from "./app/controller.ts";
 import { App } from "./app/ctx.ts";
 import { Shell } from "./app/Shell.tsx";
 import { ContextMenus } from "./app/contextmenu.tsx";
-import { Adaptive } from "./phone/app/PhoneShell.tsx";
+import { Adaptive } from "./phone/app/Adaptive.tsx";
 import { createClient, type Connect } from "./net/client.ts";
 import { takeToken, webSocketConnect } from "./net/socket.ts";
 

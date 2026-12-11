@@ -14,17 +14,17 @@ import (
 // maxCounted bounds how many files have their lines counted, whether the
 // number comes from git or from reading a new file here.
 //
-// The count is a nicety -- a "+40" beside the name -- and it is not cheap:
-// every untracked file is one to read to the end, and every tracked one is a
-// diff for git to compute. Reading 20,000 new files at once brought them down
-// from 27s to 6s, which is still seconds of the panel not appearing, for
-// numbers on rows nobody scrolls to. Past this many a file is still listed,
-// without a count, which is how a file with nothing added in it looks anyway.
+// The count is a nicety (a "+40" beside the name), and it is not cheap: every
+// untracked file is one to read to the end, and every tracked one is a diff
+// for git to compute. Reading 20,000 new files at once brought them down from
+// 27s to 6s, which is still seconds of the panel not appearing, for numbers on
+// rows nobody scrolls to. Past this many a file is still listed, without a
+// count, which is how a file with nothing added in it looks anyway.
 const maxCounted = 1000
 
 // unmerged holds the porcelain codes git uses for a conflicted file. Several
-// of them contain no "U" at all -- "AA" is both sides adding, "DD" both
-// deleting -- so they have to be recognised as a set before the letters are
+// of them contain no "U" at all ("AA" is both sides adding, "DD" both
+// deleting), so they have to be recognised as a set before the letters are
 // read individually, or a conflict is labelled "added" or "deleted".
 var unmerged = map[string]bool{
 	"DD": true, "AU": true, "UD": true, "UA": true,
@@ -74,12 +74,12 @@ func Diff(dir, path string) (string, error) {
 		return "", &gitError{"not a path inside the working tree: " + path}
 	}
 	full := filepath.Join(dir, path)
-	// Two questions are asked of every click -- is this something git does
-	// not track, and what is its diff against the last commit -- and they are
-	// asked at once. Each is a process, and one after the other they were most
-	// of the wait: 282ms a click in BenchmarkDiff on Windows. The diff is
-	// thrown away for a new file, which costs that click nothing it did not
-	// already wait for.
+	// Two questions are asked of every click, and they are asked at once: is
+	// this something git does not track, and what is its diff against the last
+	// commit? Each is a process, and one after the other they were most of the
+	// wait: 282ms a click in BenchmarkDiff on Windows. The diff is thrown away
+	// for a new file, which costs that click nothing it did not already wait
+	// for.
 	//
 	// Lstat, so a symlink is seen as a symlink rather than as whatever it
 	// points at. A directory is only ever asked about with a slash on the end,
@@ -97,8 +97,8 @@ func Diff(dir, path string) (string, error) {
 
 	// HEAD covers staged and unstaged changes together, which is what someone
 	// reviewing "what changed" wants to see. Before the first commit there is
-	// no HEAD to name -- git fails with "bad revision" rather than treating it
-	// as empty -- and everything staged is the change.
+	// no HEAD to name, and git fails with "bad revision" rather than treating
+	// it as empty. Then everything staged is the change.
 	//
 	// Trying it and falling back costs one call in a repository that has a
 	// commit, where asking first cost two: this runs on every click in the
@@ -138,11 +138,11 @@ func Diff(dir, path string) (string, error) {
 			}
 		}
 	}
-	// A submodule whose only change is work inside it -- a new file there --
-	// has no diff of its own here: nothing at all, which the panel explained
-	// as a file that matches the last commit, or git's one line that it
-	// "contains untracked content". Asked only of an empty diff or a
-	// submodule's, so an ordinary file's click costs nothing more.
+	// A submodule whose only change is work inside it (a new file there) has
+	// no diff of its own here: nothing at all, which the panel explained as a
+	// file that matches the last commit, or git's one line that it "contains
+	// untracked content". Asked only of an empty diff or a submodule's, so an
+	// ordinary file's click costs nothing more.
 	if t := strings.TrimSpace(out); t == "" || strings.HasPrefix(t, "Submodule ") {
 		if subs := submoduleWork(dir, path); len(subs) > 0 {
 			return fmt.Sprintf("%s is a submodule with work inside it that is not committed there yet. That work belongs "+
@@ -151,15 +151,15 @@ func Diff(dir, path string) (string, error) {
 	}
 	// An empty answer is the answer. Asking again for the index against the
 	// working tree, as this once did, only ever found something when the
-	// working tree had gone back to the last commit and the index had not --
-	// and then showed an edit the commit would not contain: a line staged and
-	// then taken out again read as a line being deleted.
+	// working tree had gone back to the last commit and the index had not. It
+	// then showed an edit the commit would not contain: a line staged and then
+	// taken out again read as a line being deleted.
 	return out, nil
 }
 
 // newFileDiff shows something git does not track yet, and so has no diff for.
 // ok is false for what it leaves to git: anything that is neither a regular
-// file, a symlink nor a repository -- a named pipe, a device -- which reading
+// file, a symlink nor a repository (a named pipe, a device), which reading
 // here could block on until something else writes to it.
 func newFileDiff(path, full string, fi os.FileInfo) (text string, ok bool, err error) {
 	switch {
@@ -208,7 +208,7 @@ func newFileDiff(path, full string, fi os.FileInfo) (text string, ok bool, err e
 // than as a pattern.
 //
 // A bare pathspec is glob-matched, so a file genuinely called "report[1].csv"
-// -- what a browser calls a second download -- does not match itself, and does
+// (what a browser calls a second download) does not match itself, and does
 // match "report1.csv" instead: clicking the first in the review panel showed
 // the diff of the second alongside it. ":(literal)" turns matching off, and
 // stops a name that begins with a colon being read as magic in its own right.
@@ -227,7 +227,7 @@ func pathspec(path string) string { return ":(literal)" + path }
 // "diff.noprefix" rename or drop the "a/" and "b/" that an untracked file's
 // rendering writes by hand, leaving the two sources of diff text unalike.
 // "--submodule=log" shows a submodule that moved as the commits it moved
-// through, by subject -- "> fix the parser", "<" for one it went back past --
+// through, by subject ("> fix the parser", "<" for one it went back past),
 // where the default was two forty-character hashes that said nothing of what
 // changed, and nothing of a bump being undone.
 var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=log"}

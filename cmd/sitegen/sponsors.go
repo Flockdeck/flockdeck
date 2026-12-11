@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // sponsorList is the sponsors who asked to be named, as the site lists them.
@@ -22,7 +24,7 @@ type sponsor struct{ Name, Link string }
 
 // loadSponsors reads assets/sponsors.txt.
 func loadSponsors() ([]sponsor, error) {
-	list, err := parseSponsors(string(lf(sponsorList)))
+	list, err := parseSponsors(string(siteout.LF(sponsorList)))
 	if err != nil {
 		return nil, fmt.Errorf("assets/sponsors.txt: %w", err)
 	}

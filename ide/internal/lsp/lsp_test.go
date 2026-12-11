@@ -221,10 +221,6 @@ func TestAnswersFromTheServer(t *testing.T) {
 	if err != nil || len(actions.Actions) != 2 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" {
 		t.Fatalf("actions: %+v %v", actions, err)
 	}
-	syms, err := r.m.Symbols(ctx, proto.LSPSymbolsParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Query: "Th"})
-	if err != nil || len(syms.Symbols) != 1 || syms.Symbols[0].Kind != "function" || syms.Symbols[0].Location.Path != "other.go" {
-		t.Fatal(syms, err)
-	}
 
 	r.sync("main.go", "better")
 	until(t, "diagnostics to clear", func() bool {
@@ -675,6 +671,282 @@ func TestRealBasedpyrightRunsNoPythonFromTheCheckout(t *testing.T) {
 	for _, dir := range places {
 		if _, err := os.Stat(filepath.Join(checkout, filepath.FromSlash(dir), exe+".ran")); err == nil {
 			t.Errorf("basedpyright ran the checkout's %s", filepath.Join(dir, exe))
+		}
+	}
+}
+
+// Python is formatted by ruff, from the text the client has, and a problem
+// ruff reports is not shown in place of basedpyright's. Without ruff, Reformat
+// says how to install it.
+func TestRuffFormatsPython(t *testing.T) {
+	fake() // built while go is on PATH
+	t.Setenv("PATH", filepath.Dir(pythonOn(t, t.TempDir())))
+	var asked sync.Map
+	r := newRig(t, Options{Program: func(name, _ string) (string, []string, bool) {
+		asked.Store(name, true)
+		return fake(), nil, true
+	}})
+	r.write("app.py", "on disk\n")
+	r.sync("app.py", "show oops")
+	format := func(r *rig) (proto.LSPEdits, error) {
+		return r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("app.py"), TabSize: 4, InsertSpaces: true})
+	}
+	got, err := format(r)
+	if err != nil || len(got.Edits) != 1 || got.Edits[0].NewText != "text=show oops" {
+		t.Fatalf("edits %+v %v", got, err)
+	}
+	if _, ok := asked.Load("ruff"); !ok {
+		t.Fatal("ruff was not started")
+	}
+	r.write("b.py", "show saved\n")
+	if got, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("b.py"), TabSize: 4}); err != nil || got.Edits[0].NewText != "text=show saved\n" {
+		t.Fatalf("a file not open: %+v %v", got, err)
+	}
+	until(t, "basedpyright's problem", func() bool {
+		s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+		return len(s.Files) == 1
+	})
+	s, _ := r.m.Status(proto.CheckoutParams{ProjectID: "p"})
+	if s.Files[0].Language != "python" {
+		t.Errorf("problems %+v", s.Files)
+	}
+
+	missing := newRig(t, Options{Program: func(name, _ string) (string, []string, bool) { return fake(), nil, name != "ruff" }})
+	missing.write("app.py", "x\n")
+	_, err = format(missing)
+	if codeOf(err) != proto.CodeUnavailable || !strings.Contains(err.Error(), "ruff is not installed. Install it with: pip install ruff") {
+		t.Fatalf("without ruff: %v", err)
+	}
+}
+
+// ruff is started to format only, by itself, and from PATH outside the
+// checkout.
+func TestRuffIsToldToFormatOnlyAndFoundOutsideTheCheckout(t *testing.T) {
+	s := &server{lang: ruff, dir: t.TempDir()}
+	b, _ := json.Marshal(initParams(s, "ruff"))
+	if want := `"initializationOptions":{"settings":{"format":{"backend":"internal"},"lint":{"enable":false}}}`; !strings.Contains(string(b), want) {
+		t.Errorf("init %s, want %s", b, want)
+	}
+	if languageNamed("ruff") != ruff || languageOf("a.py") == ruff {
+		t.Error("ruff is not named, or reads Python files of its own")
+	}
+
+	checkout, elsewhere := t.TempDir(), t.TempDir()
+	name := "ruff"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	for _, dir := range []string{filepath.Join(checkout, "bin"), elsewhere} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", filepath.Join(checkout, "bin")+string(os.PathListSeparator)+elsewhere)
+	if p, ok := find(ruff, checkout); !ok || p != filepath.Join(elsewhere, name) {
+		t.Errorf("found %q %v", p, ok)
+	}
+}
+
+// The real ruff formats a Python file.
+func TestRealRuffFormats(t *testing.T) {
+	checkout := t.TempDir()
+	if _, ok := find(ruff, checkout); !ok {
+		t.Skip("ruff is not installed")
+	}
+	r := newRig(t, Options{Program: func(name, dir string) (string, []string, bool) {
+		p, ok := find(languageNamed(name), dir)
+		return p, languageNamed(name).args, ok
+	}})
+	r.dir = checkout
+	r.write("app.py", "x=[1,2]\n")
+	got, err := r.m.Format(context.Background(), proto.LSPFormatParams{PathParams: in("app.py"), TabSize: 4, InsertSpaces: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := applied("x=[1,2]\n", got.Edits); text != "x = [1, 2]\n" {
+		t.Errorf("formatted to %q from %+v", text, got.Edits)
+	}
+}
+
+// applied is ASCII text with edits made, last first.
+func applied(text string, edits []proto.LSPTextEdit) string {
+	offset := func(p proto.LSPPosition) int {
+		at := 0
+		for range p.Line {
+			i := strings.IndexByte(text[at:], '\n')
+			if i < 0 {
+				return len(text)
+			}
+			at += i + 1
+		}
+		return min(at+p.Character, len(text))
+	}
+	for i := len(edits) - 1; i >= 0; i-- {
+		e := edits[i]
+		text = text[:offset(e.Range.Start)] + e.NewText + text[offset(e.Range.End):]
+	}
+	return text
+}
+
+// A tick's look that finds nothing doubles the wait before the next, up to
+// ten times ScanEvery; one that finds a change sets it back.
+func TestTheTickLooksLessOftenWhileNothingChanges(t *testing.T) {
+	every := 30 * time.Millisecond
+	r := newRig(t, Options{Tick: time.Hour, ScanEvery: every})
+	r.sync("main.go", "x")
+	r.hover("main.go")
+	quiet := func() time.Duration {
+		r.m.mu.Lock()
+		var s *server
+		for _, x := range r.m.servers {
+			s = x
+		}
+		r.m.mu.Unlock()
+		s.scanMu.Lock()
+		defer s.scanMu.Unlock()
+		return s.quiet
+	}
+	var waits []time.Duration
+	for range 5 {
+		time.Sleep(max(quiet(), every) + 10*time.Millisecond)
+		r.m.sweep()
+		waits = append(waits, quiet()/every)
+	}
+	if want := []time.Duration{2, 4, 8, 10, 10}; fmt.Sprint(waits) != fmt.Sprint(want) {
+		t.Fatalf("waits in ScanEvery %v, want %v", waits, want)
+	}
+	r.m.sweep()
+	if quiet() != 10*every {
+		t.Fatal("a look within the wait changed it")
+	}
+	r.write("added.go", "y")
+	time.Sleep(10*every + 10*time.Millisecond)
+	r.m.sweep()
+	if quiet() != 0 || !strings.Contains(r.hover("main.go"), "1 added.go") {
+		t.Errorf("after a change: wait %v", quiet())
+	}
+}
+
+func TestAFilesStructureIsItsSymbolsAsATree(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a\nb\nc\nd\ne\n")
+	got, err := r.m.Symbols(context.Background(), in("main.go"))
+	if err != nil || got.Truncated {
+		t.Fatal(got, err)
+	}
+	// The nameless one is left out.
+	want := []proto.LSPDocumentSymbol{
+		{Name: "Server", Kind: "struct", Detail: "struct",
+			Range:     proto.LSPRange{End: proto.LSPPosition{Line: 3, Character: 1}},
+			Selection: proto.LSPRange{Start: proto.LSPPosition{Character: 5}, End: proto.LSPPosition{Character: 11}},
+			Children:  []proto.LSPDocumentSymbol{{Name: "Start", Kind: "method", Range: lineRange(1), Selection: lineRange(1)}}},
+		{Name: "main", Kind: "function", Range: lineRange(4), Selection: lineRange(4)},
+	}
+	if fmt.Sprint(got.Symbols) != fmt.Sprint(want) {
+		t.Fatalf("got %+v\nwant %+v", got.Symbols, want)
+	}
+
+	// A server that gives a list: each symbol's place is its name's, and
+	// those of other files are left out.
+	r.sync("main.go", "flat\n")
+	got, err = r.m.Symbols(context.Background(), in("main.go"))
+	want = []proto.LSPDocumentSymbol{{Name: "Flat", Kind: "class", Range: lineRange(0), Selection: lineRange(0)}}
+	if err != nil || fmt.Sprint(got.Symbols) != fmt.Sprint(want) {
+		t.Fatalf("a list: %+v %v", got.Symbols, err)
+	}
+
+	plain := plainRig(t)
+	plain.sync("main.go", "a\n")
+	if got, err := plain.m.Symbols(context.Background(), in("main.go")); err != nil || len(got.Symbols) != 0 {
+		t.Fatalf("a server that offers no symbols: %v %v", got, err)
+	}
+}
+
+func lineRange(n int) proto.LSPRange {
+	return proto.LSPRange{Start: proto.LSPPosition{Line: n}, End: proto.LSPPosition{Line: n, Character: 4}}
+}
+
+func TestASymbolSearchGivesAtMostItsLimit(t *testing.T) {
+	r := newRig(t, Options{})
+	ctx := context.Background()
+	search := func(query string, limit int) (proto.LSPWorkspaceSymbols, error) {
+		return r.m.WorkspaceSymbols(ctx, proto.LSPWorkspaceSymbolsParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Query: query, Limit: limit})
+	}
+	all, err := search("Th", 0)
+	if err != nil || len(all.Symbols) != 3 || all.Truncated {
+		t.Fatal(all, err)
+	}
+	if s := all.Symbols[0]; s.Name != "Thing" || s.Kind != "function" || s.Location.Path != "other.go" || s.Location.Preview != "func Thing() {}" {
+		t.Fatalf("first: %+v", s)
+	}
+	two, err := search("Th", 2)
+	if err != nil || len(two.Symbols) != 2 || !two.Truncated {
+		t.Fatal(two, err)
+	}
+	if _, err := search("Th", proto.MaxWorkspaceSymbols+1); codeOf(err) != proto.CodeInvalid {
+		t.Fatalf("a limit over the most: %v", err)
+	}
+	if none, err := search("  ", 0); err != nil || len(none.Symbols) != 0 {
+		t.Fatalf("an empty query: %v %v", none, err)
+	}
+}
+
+// A file's structure is cut at the size it is sent at, not the size of its
+// names: a detail of characters JSON escapes is six times longer on the wire,
+// and an answer past the control limit would show as an error, not a tree.
+func TestAStructureIsCutAtTheSizeItIsSent(t *testing.T) {
+	list := make([]docSymbol, proto.MaxDocumentSymbols)
+	for i := range list {
+		list[i] = docSymbol{Name: fmt.Sprint("s", i), Kind: 12, Detail: strings.Repeat("<", 200), Range: &proto.LSPRange{}}
+	}
+	o := &outline{}
+	res := proto.LSPDocumentSymbols{Symbols: o.add(list), Truncated: o.truncated}
+	b, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) > maxResult+4<<10 || !res.Truncated {
+		t.Errorf("%d bytes sent, truncated %v", len(b), res.Truncated)
+	}
+}
+
+// A server's answer to a list method is refused before it is decoded when it
+// is larger, or holds more objects, than a real server sends: 300,000 empty
+// objects are a few megabytes on the wire and many times that decoded. The
+// server stays usable.
+func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
+	r := newRig(t, Options{})
+	for _, text := range []string{"hostile-many\n", "hostile-long\n"} {
+		r.sync("main.go", text)
+		if _, err := r.m.Symbols(context.Background(), in("main.go")); codeOf(err) != proto.CodeTooLarge {
+			t.Errorf("%s: %v", strings.TrimSpace(text), err)
+		}
+	}
+	r.sync("main.go", "a\nb\nc\nd\ne\n")
+	if got, err := r.m.Symbols(context.Background(), in("main.go")); err != nil || len(got.Symbols) == 0 {
+		t.Errorf("after: %+v %v", got, err)
+	}
+}
+
+// Objects and arrays are counted without decoding, and brackets inside
+// strings, escaped quotes included, are text.
+func TestTooManyValuesCountsOnlyObjectsAndArrays(t *testing.T) {
+	for _, c := range []struct {
+		json string
+		max  int
+		want bool
+	}{
+		{`[{},{}]`, 3, false},
+		{`[{},{},{}]`, 3, true},
+		{`[{"name":"{[{[{["}]`, 2, false},
+		{`[{"name":"a\"{{{{"}]`, 2, false},
+		{`[{"name":"a\\"},{}]`, 2, true},
+	} {
+		if got := tooManyValues([]byte(c.json), c.max); got != c.want {
+			t.Errorf("%s at most %d: %v", c.json, c.max, got)
 		}
 	}
 }

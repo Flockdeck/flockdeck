@@ -3,28 +3,19 @@ package gitx
 import (
 	"bytes"
 	"context"
-	"crypto/sha1"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"hash/fnv"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
-	"sync/atomic"
-	"syscall"
-	"time"
 )
 
-// This file is what the conflict radar (internal/radar) asks of git: a commit
-// holding everything a checkout has -- committed, uncommitted and untracked --
-// made without touching the checkout's index, working tree or refs, and the
-// merge of two such commits, which git does in memory.
+// This file is what the conflict radar (internal/radar) asks of git. It makes
+// a commit holding everything a checkout has (committed, uncommitted and
+// untracked) without touching the checkout's index, working tree or refs, and
+// merges two such commits in memory.
 //
 // What is not verified, because nothing here was run against them: a clean
 // filter or LFS (git add -A runs the filter, and LFS writes its own files under
@@ -37,9 +28,9 @@ import (
 
 // MaxSnapshotFiles bounds how many changed paths a checkout may have and still
 // be compared. It is changes.go's maxCounted for the same reason: a checkout
-// with more than that changed -- a build's output left untracked, a rename of
-// a whole tree -- is not the few files two agents are fighting over, and
-// hashing and diffing it every refresh is the cost the radar must not add.
+// with more than that changed (a build's output left untracked, a rename of a
+// whole tree) is not the few files two agents are fighting over, and hashing
+// and diffing it every refresh is the cost the radar must not add.
 const MaxSnapshotFiles = maxCounted
 
 // ErrTooManyFiles is what Snapshot returns for a checkout past MaxSnapshotFiles.
@@ -56,116 +47,9 @@ var ErrMidOperation = errors.New("in the middle of an operation")
 // have, so "nothing in common" is not something it can say.
 var ErrShallow = errors.New("a shallow clone cannot say whether its history is shared with the base")
 
-// Scratch is a throwaway object store and a place for scratch indexes. The
-// repository's own object directory is read through as an alternate, and what
-// is written -- the blobs of untracked and edited files, the trees, the
-// snapshot commits and the trees merge-tree makes -- goes into the scratch
-// directory, which Close removes. The radar makes one per repository per
-// refresh.
-//
-// Nothing is written to the repository's object store by git itself, and the
-// scratch commands are given configuration that keeps them from writing
-// anything else into its git directory: core.splitIndex is off, since a split
-// index writes a shared index file there (sharedindex.<id>), and
-// core.fsmonitor is off. A clean filter that writes there itself is not
-// prevented; see the top of this file.
-type Scratch struct {
-	root   string
-	env    []string
-	closed atomic.Bool
-}
-
-// errNoScratch is what a call that needs a Scratch says when it is given none,
-// or one that has been closed: a caller that did that has a bug, and a panic in
-// a goroutine of its own is no way to be told.
-var errNoScratch = errors.New("no scratch directory to work in")
-
-func (s *Scratch) usable() bool { return s != nil && !s.closed.Load() }
-
 // scratchPrefix names the directories NewScratch makes, which SweepScratch
 // looks for.
 const scratchPrefix = "flockdeck-radar-"
-
-// NewScratch makes a Scratch for the repository whose git directory
-// CommonDir reports.
-func NewScratch(commonDir string) (*Scratch, error) {
-	root, err := os.MkdirTemp("", scratchPrefix)
-	if err != nil {
-		return nil, err
-	}
-	objects := filepath.Join(root, "obj")
-	// The repository's objects are named in the scratch store's alternates file
-	// rather than in GIT_ALTERNATE_OBJECT_DIRECTORIES, whose entries are split
-	// on ":" (";" on Windows) and so cannot name a directory whose path has one.
-	if err := os.MkdirAll(filepath.Join(objects, "info"), 0o700); err != nil {
-		_ = os.RemoveAll(root)
-		return nil, err
-	}
-	alternates := filepath.Join(commonDir, "objects") + "\n"
-	if err := os.WriteFile(filepath.Join(objects, "info", "alternates"), []byte(alternates), 0o600); err != nil {
-		_ = os.RemoveAll(root)
-		return nil, err
-	}
-	config := [][2]string{
-		// A signing key set in the user's configuration is not asked for.
-		{"commit.gpgsign", "false"},
-		// A split index writes sharedindex.<id> into the real git directory,
-		// and the scratch index is the one thing here that would be split.
-		{"core.splitIndex", "false"},
-		// A path past Windows's default limit is otherwise skipped by git without a
-		// word, and the snapshot would lack the file.
-		{"core.longpaths", "true"},
-	}
-	// The user's own GIT_CONFIG_COUNT entries are kept, and these come after
-	// them: a count of ours alone would drop theirs.
-	first, _ := strconv.Atoi(os.Getenv("GIT_CONFIG_COUNT"))
-	if first < 0 {
-		first = 0
-	}
-	env := []string{
-		"GIT_OBJECT_DIRECTORY=" + objects,
-		// commit-tree needs somebody to be the author, and a machine with no
-		// identity configured would otherwise refuse. Nothing here is kept.
-		"GIT_AUTHOR_NAME=Flockdeck", "GIT_AUTHOR_EMAIL=radar@flockdeck.invalid",
-		"GIT_COMMITTER_NAME=Flockdeck", "GIT_COMMITTER_EMAIL=radar@flockdeck.invalid",
-		// From git 2.44: a partial clone's merge-tree does not go to the
-		// network for a blob it lacks.
-		"GIT_NO_LAZY_FETCH=1",
-		// What the user's environment says about how pathspecs are read must not
-		// change how the ones the scratch commands pass are: GIT_LITERAL_PATHSPECS
-		// stops ":(exclude)" being understood at all.
-		"GIT_LITERAL_PATHSPECS=0", "GIT_GLOB_PATHSPECS=0", "GIT_NOGLOB_PATHSPECS=0", "GIT_ICASE_PATHSPECS=0",
-		// Git's messages are in one language, for the log. Only the messages are pinned:
-		// LC_ALL and LC_CTYPE stay as they are, because a clean filter that git add runs
-		// (Git LFS, a formatter) may need the user's character set to work at all.
-		"LANGUAGE=C", "LC_MESSAGES=C", "GIT_TERMINAL_PROMPT=0",
-		"GIT_CONFIG_COUNT=" + strconv.Itoa(first+len(config)),
-	}
-	for i, kv := range config {
-		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", first+i, kv[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", first+i, kv[1]))
-	}
-	return &Scratch{root: root, env: env}, nil
-}
-
-// Close removes everything the scratch held. The error is for the caller to
-// log: git's object files are read-only, and a file a virus scanner or an
-// indexer holds open cannot be removed on Windows.
-func (s *Scratch) Close() error {
-	s.closed.Store(true)
-	return os.RemoveAll(s.root)
-}
-
-// index names the scratch index for the checkout at dir: one file per checkout,
-// since snapshots of several checkouts are made at once.
-func (s *Scratch) index(dir string) string {
-	h := fnv.New64a()
-	_, _ = h.Write([]byte(dir))
-	return filepath.Join(s.root, "idx-"+strconv.FormatUint(h.Sum64(), 16))
-}
-
-func (s *Scratch) envFor(index string) []string {
-	return append(append([]string{}, s.env...), "GIT_INDEX_FILE="+index)
-}
 
 // Snap is a snapshot of one checkout.
 type Snap struct {
@@ -182,8 +66,8 @@ type Snap struct {
 	// another checkout adds under one of them meets; see changedPaths.
 	Dirs []string
 	// Paths are the files the checkout changes against the merge base with the
-	// base branch -- committed work counts, not only what is uncommitted --
-	// both names of a rename, and a submodule bumped to another commit.
+	// base branch (committed work counts, not only what is uncommitted), both
+	// names of a rename, and a submodule bumped to another commit.
 	Paths []string
 	// Empty says there is nothing to compare: no change against the base.
 	// Commit, Tree and Paths are then unset.
@@ -203,10 +87,11 @@ type Snap struct {
 // The checkout's own index is never opened for writing and its lock never
 // taken. The scratch index is seeded with a copy of the real one, so git add
 // has a stat cache to skip unchanged files by, which matters on a large
-// checkout; the copy is checked (see indexIsWhole) and, when it cannot be read
-// -- caught mid-write, or a split index whose shared part is elsewhere -- the
-// scratch index starts from HEAD instead. git's own messages are dropped: the
-// CRLF warnings of a Windows checkout are not the radar's to show.
+// checkout. The copy is checked (see indexIsWhole), and when it cannot be
+// read, because it was caught mid-write or is a split index whose shared part
+// is elsewhere, the scratch index starts from HEAD instead. git's own messages
+// are dropped: the CRLF warnings of a Windows checkout are not the radar's to
+// show.
 //
 // An untracked file is in no index, so the stat cache does not help with it:
 // every one is read and hashed again every time. That is why the radar skips a
@@ -223,11 +108,6 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 		// a clean filter on each.
 		if err := UnsafeReadConfig(ctx, dir); err != nil {
 			return Snap{}, err
-		}
-		// git add -A looks inside the submodules it finds, which runs their own
-		// configuration (see statusWithin).
-		if submoduleConfigUnsafe(dir, nil) {
-			return Snap{}, &UnsafeReadConfigError{Key: "a submodule's config"}
 		}
 	}
 	out, err := runEnvOut(ctx, dir, nil, "rev-parse", "--git-dir", "HEAD")
@@ -250,7 +130,7 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 		out, _, err := runCapture(ctx, commandTimeout, dir, "merge-base", head, base)
 		if err != nil {
 			// Exit status 1 is git saying there is no common history. Anything
-			// else -- a base it cannot find, a timeout -- is no answer, and an
+			// else (a base it cannot find, a timeout) is no answer, and an
 			// answer of "nothing to compare" given for it would be remembered.
 			if exitCode(err) == 1 {
 				// In a shallow clone the history that would be shared may be
@@ -298,6 +178,9 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 			// The checkout's own index is read, and not written, for them.
 			staged = realGitlinks(ctx, dir, env)
 		}
+		if scratchSubmodulesUnsafe(dir, env, staged) {
+			return Snap{}, &UnsafeReadConfigError{Key: "a submodule's config"}
+		}
 		if err := addAll(ctx, dir, env, staged); err != nil {
 			return Snap{}, err
 		}
@@ -322,6 +205,27 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 		return Snap{Empty: true}, nil
 	}
 	return snap, nil
+}
+
+// scratchSubmodulesUnsafe says whether git add -A into the scratch index would
+// run a submodule's configuration: it looks inside the submodules that index
+// holds, and the staged ones added to it.
+//
+// It reads the scratch index, which is a copy of the real one checked whole or
+// one built from HEAD, and not the real one. git ls-files does not check an
+// index's checksum: given one cut short, it either listed what was left, junk
+// included, or refused, depending on the bytes at the cut. So the real index
+// could hide a submodule, or refuse a snapshot that would have been safe.
+func scratchSubmodulesUnsafe(dir string, env []string, staged map[string]bool) bool {
+	if submodulesUnsafe(dir, env, nil, 0) {
+		return true
+	}
+	for path := range staged {
+		if submoduleUnsafe(dir, path, 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // exitCode is the exit status of the git command err came from, or -1 when it
@@ -353,100 +257,6 @@ func midOperation(gitDir string) string {
 	return ""
 }
 
-// seedFromIndex is seedIndex, a variable so that a benchmark can leave the
-// seeding out and measure what it saves.
-var seedFromIndex = seedIndex
-
-// seedIndex copies the checkout's real index to index and reports whether git
-// can read the copy, and whether it holds unmerged entries. It only reads the
-// real file: the lock beside it is never taken, so an agent committing at the
-// same moment is not held up. A copy made while git replaces the file is torn
-// or missing, which the checks catch, and the caller then builds the index from
-// HEAD instead.
-func seedIndex(ctx context.Context, dir string, env []string, index string) (seeded, unmerged bool) {
-	out, _, err := runCapture(ctx, commandTimeout, dir, "rev-parse", "--git-path", "index")
-	if err != nil {
-		return false, false
-	}
-	real := strings.TrimSpace(out)
-	if !filepath.IsAbs(real) {
-		real = filepath.Join(dir, real)
-	}
-	if copyIndexRetrying(real, index) != nil {
-		return false, false
-	}
-	// ls-files reads the whole index, which says it can be read, and lists only
-	// its unmerged entries.
-	var listed bytes.Buffer
-	if _, err := runToEnv(ctx, commandTimeout, dir, env, nil, &listed, "ls-files", "--unmerged", "-z"); err != nil {
-		return false, false
-	}
-	return true, listed.Len() > 0
-}
-
-// copyIndex copies the index file from to, keeping its modification time, and
-// fails when what it read is not a whole index.
-//
-// The time matters: git decides which files it must read again, because they
-// may have changed within the same instant the index was written, by comparing
-// their times with the index file's, and a copy stamped with the time it was
-// made would pass an edit made a moment before as unchanged.
-func copyIndex(from, to string) error {
-	f, err := os.Open(from)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	// Of the handle that was read, so the time is the file's that was copied
-	// and not of one that replaced it since.
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	data := make([]byte, 0, info.Size())
-	buf := bytes.NewBuffer(data)
-	if _, err := buf.ReadFrom(f); err != nil {
-		return err
-	}
-	if !indexIsWhole(buf.Bytes()) {
-		return errors.New("the index was not read whole")
-	}
-	if err := os.WriteFile(to, buf.Bytes(), 0o600); err != nil {
-		return err
-	}
-	return os.Chtimes(to, info.ModTime(), info.ModTime())
-}
-
-// indexIsWhole judges a copy of an index by the checksum git ends the file
-// with, over everything before it, which git ls-files does not check: it read
-// an index cut short and listed what was in it without complaint. The checksum
-// is SHA-1 or, in a repository using SHA-256, that.
-//
-// A checksum of all zeros is what index.skipHash (set by feature.manyFiles)
-// writes. It says nothing, so the copy is judged by its signature alone, and
-// a torn copy of such an index is not caught here; ls-files is then all there is
-// to stand between it and the snapshot, and a copy it cannot read falls back to
-// HEAD. That is unverified against a file cut at an entry boundary.
-func indexIsWhole(data []byte) bool {
-	if len(data) < 12+sha1.Size || string(data[:4]) != "DIRC" {
-		return false
-	}
-	if sum := sha1.Sum(data[:len(data)-sha1.Size]); bytes.Equal(sum[:], data[len(data)-sha1.Size:]) {
-		return true
-	}
-	if len(data) >= 12+sha256.Size {
-		sum := sha256.Sum256(data[:len(data)-sha256.Size])
-		if bytes.Equal(sum[:], data[len(data)-sha256.Size:]) {
-			return true
-		}
-	}
-	// skipHash: the trailer is zeros, in either hash's width.
-	zeros := func(n int) bool {
-		return len(data) >= 12+n && bytes.Equal(data[len(data)-n:], make([]byte, n))
-	}
-	return zeros(sha1.Size) || zeros(sha256.Size)
-}
-
 // runEnvOut runs git with env and returns its trimmed output.
 func runEnvOut(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	var out bytes.Buffer
@@ -460,10 +270,10 @@ func revParse(ctx context.Context, dir string, env []string, rev string) (string
 	return runEnvOut(ctx, dir, env, "rev-parse", "--verify", "--quiet", rev)
 }
 
-// changedPaths lists what the commit to changes against the commit from, and the
-// directories a file was moved out of. A rename is named by both its paths, so
-// that one agent renaming a file and another editing it still meet in the
-// radar's first filter, and a submodule -- a gitlink, mode 160000 -- is a path
+// changedPaths lists what the commit to changes against the commit from, and
+// the directories a file was moved out of. A rename is named by both its
+// paths, so that one agent renaming a file and another editing it still meet
+// in the radar's first filter. A submodule (a gitlink, mode 160000) is a path
 // like another, so that two panes bumping it differently meet and merge-tree
 // decides.
 //
@@ -523,8 +333,8 @@ func changedPaths(ctx context.Context, dir string, env []string, from, to string
 // MergeTree merges two snapshot commits in memory and returns what git said:
 // the merged tree's id and then, when conflict is set, the conflicted paths,
 // NUL separated. A conflict is the answer git gives with exit status 1 and a
-// tree id first on stdout. Exit 1 with anything else -- git exits 1 for a
-// commit it cannot find too -- and every other non-zero status are errors.
+// tree id first on stdout. Exit 1 with anything else is an error (git exits 1
+// for a commit it cannot find too), and so is every other non-zero status.
 //
 // It runs under scratch, so the merged tree goes into the scratch object
 // store, and in dir, any checkout of the repository. No ref, index or working
@@ -564,75 +374,6 @@ func startsWithTreeID(out string) bool {
 	return true
 }
 
-// copyIndexFn is copyIndex, a variable so a test can make it fail once.
-var copyIndexFn = copyIndex
-
-// copyIndexRetrying is copyIndex, asked again once after 50 ms when the index could
-// not be opened for a permission or sharing reason: an agent's git replacing it
-// at that moment, which on Windows refuses a reader for an instant. Anything
-// else, a half-written copy included, is not asked about again, and the caller
-// builds the index from HEAD instead.
-func copyIndexRetrying(from, to string) error {
-	err := copyIndexFn(from, to)
-	if err != nil && transientOpenError(err) {
-		time.Sleep(50 * time.Millisecond)
-		err = copyIndexFn(from, to)
-	}
-	return err
-}
-
-// transientOpenError says whether err is a file being refused to a reader for a
-// moment: a permission error, or on Windows a sharing or lock violation.
-func transientOpenError(err error) bool {
-	if errors.Is(err, fs.ErrPermission) {
-		return true
-	}
-	var errno syscall.Errno
-	return runtime.GOOS == "windows" && errors.As(err, &errno) && (errno == 32 || errno == 33)
-}
-
-// beforeAdd is called between listing the untracked repositories and staging, so
-// that a test can change the tree in that gap.
-var beforeAdd = func() {}
-
-// realGitlinks lists the gitlinks (mode 160000) the checkout's own index holds,
-// reading it and not writing it; any failure is an empty answer, which only means
-// they are not kept.
-func realGitlinks(ctx context.Context, dir string, env []string) map[string]bool {
-	real, err := runEnvOut(ctx, dir, nil, "rev-parse", "--git-path", "index")
-	if err != nil {
-		return nil
-	}
-	if !filepath.IsAbs(real) {
-		real = filepath.Join(dir, real)
-	}
-	var out bytes.Buffer
-	realEnv := append(append([]string{}, env...), "GIT_INDEX_FILE="+real)
-	if _, err := runToEnv(ctx, commandTimeout, dir, realEnv, nil, &out, "ls-files", "-s", "-z"); err != nil {
-		return nil
-	}
-	links := map[string]bool{}
-	for _, rec := range strings.Split(out.String(), "\x00") {
-		if mode, rest, ok := strings.Cut(rec, " "); ok && mode == "160000" {
-			if _, p, ok := strings.Cut(rest, "\t"); ok {
-				links[p] = true
-			}
-		}
-	}
-	return links
-}
-
-// listWork lists what differs from the scratch index in the working tree: the
-// files that are modified (or gone) and those that are untracked, and an
-// untracked nested repository as one entry ending in a slash.
-func listWork(ctx context.Context, dir string, env []string) ([]string, error) {
-	var listed bytes.Buffer
-	if _, err := runToEnv(ctx, commandTimeout, dir, env, nil, &listed, "ls-files", "--modified", "--others", "--exclude-standard", "-z"); err != nil {
-		return nil, err
-	}
-	return strings.Split(listed.String(), "\x00"), nil
-}
-
 // maxSnapshotBytes and maxSnapshotFileBytes bound what a snapshot copies into
 // the scratch object store: the untracked and modified files of a checkout may
 // total 100 MB, and none may be larger than 25 MB. A build's output, a database
@@ -643,208 +384,3 @@ const (
 	maxSnapshotBytes     int64 = 100 << 20
 	maxSnapshotFileBytes int64 = 25 << 20
 )
-
-// ErrTooBig is what Snapshot returns for a checkout whose untracked and modified
-// files are too large to copy every refresh.
-var ErrTooBig = errors.New("the changed files are too large to compare")
-
-// checkSize adds up the sizes of the listed files, with a stat each and nothing
-// read, and fails with ErrTooBig past the limits. A path that cannot be examined
-// (gone since the listing), a folder and a link do not count: git add stores a
-// link as its target's name.
-func checkSize(dir string, listed []string, perFile, all int64) error {
-	var total int64
-	for _, p := range listed {
-		if p == "" || strings.HasSuffix(p, "/") {
-			continue
-		}
-		info, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p)))
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		if info.Size() > perFile {
-			return fmt.Errorf("%w: %s is %d MB", ErrTooBig, p, info.Size()>>20)
-		}
-		if total += info.Size(); total > all {
-			return fmt.Errorf("%w: more than %d MB in all", ErrTooBig, all>>20)
-		}
-	}
-	return nil
-}
-
-// reposIn picks the folders holding a repository of their own that nobody
-// registered out of what listWork says: git lists an untracked nested repository
-// as one entry ending in a slash. Those in keep are the checkout's own, and are
-// not in the list.
-func reposIn(listed []string, keep map[string]bool) []string {
-	var nested []string
-	for _, p := range listed {
-		if strings.HasSuffix(p, "/") && !keep[strings.TrimSuffix(p, "/")] {
-			nested = append(nested, strings.TrimSuffix(p, "/"))
-		}
-	}
-	return nested
-}
-
-// addAll stages everything in the scratch index, and fails on any error git makes.
-//
-// A folder holding a repository of its own that nobody registered cannot be
-// staged: with commits git adds it as a gitlink, which is no change of this
-// checkout's to share, and with none git refuses the whole add and stages nothing,
-// exit 128. Such folders are found first (see reposIn) and left out of what
-// is staged by pathspec, except the ones in keep, which the checkout's own index
-// holds. What is staged is then staged with no allowance for errors: a file git
-// cannot read, or a path it cannot add, makes the snapshot fail, and the radar
-// treats the checkout as not read this time.
-//
-// Nothing here reads what git says, which is in the user's language and changes
-// between versions, and long before the part that matters when the user's
-// configuration has git warn about every file (core.autocrlf does). A repository
-// that appears between the listing and the add is met by what the tree says:
-//
-//   - If git refuses the add, the folders are listed again. If there are more than
-//     the first time the add is made once more with them left out; if not, the
-//     failure stands, with what git said, warnings left out.
-//   - If git adds it as a gitlink, the gitlinks the add made are looked for (see
-//     dropLateRepos) and the ones the checkout does not itself hold are taken out.
-//
-// dir is the checkout's top level.
-func addAll(ctx context.Context, dir string, env []string, keep map[string]bool) error {
-	listed, err := listWork(ctx, dir, env)
-	if err != nil {
-		return err
-	}
-	if err := checkSize(dir, listed, maxSnapshotFileBytes, maxSnapshotBytes); err != nil {
-		return err
-	}
-	nested := reposIn(listed, keep)
-	for attempt := 0; ; attempt++ {
-		beforeAdd()
-		var err error
-		if len(nested) == 0 {
-			_, err = runToEnv(ctx, commandTimeout, dir, env, nil, &bytes.Buffer{}, "add", "-A")
-		} else {
-			// The pathspecs go on stdin, so that any number of folders fit.
-			var specs bytes.Buffer
-			specs.WriteString(".\x00")
-			for _, p := range nested {
-				specs.WriteString(":(exclude,literal)" + p + "\x00")
-			}
-			_, err = runToEnv(ctx, commandTimeout, dir, env, strings.NewReader(specs.String()), &bytes.Buffer{},
-				"add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul")
-		}
-		if err == nil {
-			break
-		}
-		if attempt == 0 && ctx.Err() == nil {
-			if again, lerr := listWork(ctx, dir, env); lerr == nil && grew(reposIn(again, keep), nested) {
-				nested = reposIn(again, keep)
-				continue
-			}
-		}
-		return withoutWarnings(err)
-	}
-	return dropLateRepos(ctx, dir, env, keep)
-}
-
-// withoutWarnings is a failed git command's error with what git said in full, minus
-// its warnings. A command that warned of every file before it failed (core.autocrlf
-// does) had its own reason cut off by the five lines an error keeps.
-func withoutWarnings(err error) error {
-	var ce *commandError
-	if !errors.As(err, &ce) || ce.full == "" {
-		return err
-	}
-	var keep []string
-	for _, l := range strings.Split(ce.full, "\n") {
-		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "warning:") {
-			keep = append(keep, l)
-		}
-	}
-	if len(keep) == 0 {
-		return err
-	}
-	return &commandError{msg: "git add: " + firstLines(withoutHints(strings.Join(keep, "\n")), 5), err: ce.err, full: ce.full}
-}
-
-// grew says whether now has a folder that before does not.
-func grew(now, before []string) bool {
-	had := make(map[string]bool, len(before))
-	for _, p := range before {
-		had[p] = true
-	}
-	for _, p := range now {
-		if !had[p] {
-			return true
-		}
-	}
-	return false
-}
-
-// dropLateRepos takes out of the scratch index the gitlinks that git add made of
-// repositories that appeared after they were listed. They are the gitlinks new
-// against HEAD that the checkout's own index does not hold (which are a repository
-// staged on purpose, and kept) and that are not in keep. With none new, which is
-// nearly always, it is one git process that prints nothing. Its cost grows with the
-// number of new files. Listing the whole index instead was measured, on one machine
-// with 20,000 new files, at about two thirds of this (this is about 1.5 times the cost
-// of ls-files -s), but that needs HEAD's tree to tell the new ones, so it is not used.
-func dropLateRepos(ctx context.Context, dir string, env []string, keep map[string]bool) error {
-	var added bytes.Buffer
-	if _, err := runToEnv(ctx, commandTimeout, dir, env, nil, &added, "diff-index", "--cached", "--raw", "-z", "--no-renames", "--diff-filter=A", "HEAD"); err != nil {
-		return err
-	}
-	var links []string
-	toks := strings.Split(added.String(), "\x00")
-	for i := 0; i+1 < len(toks); i++ {
-		if !strings.HasPrefix(toks[i], ":") {
-			continue
-		}
-		f := strings.Fields(toks[i]) // :oldmode newmode oldsha newsha status
-		if len(f) >= 2 && f[1] == "160000" && !keep[toks[i+1]] {
-			links = append(links, toks[i+1])
-		}
-		i++
-	}
-	if len(links) == 0 {
-		return nil
-	}
-	// Those the checkout holds itself are its own. If its index cannot be read the
-	// answer is not known, and the snapshot is not made.
-	own := map[string]bool{}
-	real, err := runEnvOut(ctx, dir, nil, "rev-parse", "--git-path", "index")
-	if err != nil {
-		return err
-	}
-	if !filepath.IsAbs(real) {
-		real = filepath.Join(dir, real)
-	}
-	args := []string{"ls-files", "-s", "-z", "--"}
-	for _, p := range links {
-		args = append(args, ":(literal)"+p)
-	}
-	var out bytes.Buffer
-	realEnv := append(append([]string{}, env...), "GIT_INDEX_FILE="+real)
-	if _, err := runToEnv(ctx, commandTimeout, dir, realEnv, nil, &out, args...); err != nil {
-		return err
-	}
-	for _, rec := range strings.Split(out.String(), "\x00") {
-		if mode, rest, ok := strings.Cut(rec, " "); ok && mode == "160000" {
-			if _, p, ok := strings.Cut(rest, "\t"); ok {
-				own[p] = true
-			}
-		}
-	}
-	var gone bytes.Buffer
-	for _, p := range links {
-		if !own[p] {
-			gone.WriteString(p + "\x00")
-		}
-	}
-	if gone.Len() == 0 {
-		return nil
-	}
-	_, err = runToEnv(ctx, commandTimeout, dir, env, strings.NewReader(gone.String()), &bytes.Buffer{},
-		"update-index", "--force-remove", "-z", "--stdin")
-	return err
-}

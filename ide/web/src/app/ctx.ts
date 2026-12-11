@@ -3,7 +3,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Controller, State } from "./controller.ts";
 import { latest } from "./latest.ts";
 import { useStore } from "./store.ts";
-import { bindingOf, comboLabel, type Shortcut } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel, onMac, type Shortcut } from "../settings/model.ts";
 
 export const App = createContext<Controller>(null as unknown as Controller);
 export const useApp = (): Controller => useContext(App);
@@ -75,7 +75,7 @@ export const nextEpoch = (epoch: number, was: State["conn"], now: State["conn"])
 /** The keys an action has now, as written on screen. */
 export function useKeys() {
   const { settings } = useAppState();
-  return (id: Shortcut) => comboLabel(bindingOf(id, settings.shortcuts), isMac());
+  return (id: Shortcut) => comboLabel(bindingOf(id, changedOn(settings)), isMac());
 }
 
-export const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+export const isMac = onMac;

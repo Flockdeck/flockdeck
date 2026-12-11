@@ -3,6 +3,9 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/files"
@@ -62,7 +65,14 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 		{History: &tiny},
 		{Shortcuts: &map[string]string{"nothing": "Alt+KeyN"}},
 		{Shortcuts: &map[string]string{"dock": "KeyN"}},
+		{Shortcuts: &map[string]string{"dock": "Mod+Minus"}},
+		{Shortcuts: &map[string]string{"dock": "Mod+Shift+Equal"}},
+		{Shortcuts: &map[string]string{"dock": "Mod+Shift+BracketLeft"}},
 		{Shortcuts: &map[string]string{"dock": "Alt+KeyN", "files": "Alt+KeyN"}},
+		{Todo: &[]string{}},
+		{Todo: &[]string{"TO DO"}},
+		{Todo: &[]string{"TODO|.*"}},
+		{Todo: &[]string{"TODO", "TODO"}},
 	} {
 		if _, err := s.Set(p); err == nil {
 			t.Errorf("accepted %+v", p)
@@ -71,6 +81,20 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 	got, _ := s.Get()
 	if got.Accent != Defaults().Accent || len(got.Shortcuts) != 0 || got.Terminal != Defaults().Terminal || got.History != Defaults().History {
 		t.Errorf("changed: %+v", got)
+	}
+	if !slices.Equal(got.Todo, []string{"TODO", "FIXME", "HACK", "XXX"}) {
+		t.Errorf("TODO words %v", got.Todo)
+	}
+	if got, err := s.Set(proto.SettingsPatch{Todo: &[]string{"TODO", "NOTE"}}); err != nil || !slices.Equal(got.Todo, []string{"TODO", "NOTE"}) {
+		t.Errorf("TODO words not set: %v %v", got.Todo, err)
+	}
+	// Back and Forward default to Alt+- and Alt+=, and to Cmd+[ and Cmd+] on a
+	// Mac; those keys can be given.
+	if got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"back": "Mod+BracketLeft", "forward": "Alt+Shift+Equal"}}); err != nil || got.Shortcuts["back"] != "Mod+BracketLeft" {
+		t.Errorf("minus and equal refused: %+v %v", got.Shortcuts, err)
+	}
+	if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{}}); err != nil {
+		t.Fatal(err)
 	}
 	week := proto.HistorySettings{KeepDays: 7, MaxMB: 64}
 	if got, err := s.Set(proto.SettingsPatch{History: &week}); err != nil || got.History != week {
@@ -115,5 +139,39 @@ func TestAWrongTypeGivesWayToTheDefault(t *testing.T) {
 		if got, err := s.Set(proto.SettingsPatch{Accent: &accent}); err != nil || got.Accent != accent {
 			t.Errorf("%s: set gave %+v, %v", raw, got, err)
 		}
+	}
+}
+
+// Every shortcut the window lists can be changed: the host knows each action.
+func TestTheHostKnowsEveryShortcutTheWindowLists(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "settings", "model.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _, _ := strings.Cut(string(src)[strings.Index(string(src), "export const shortcutList"):], "];")
+	ids := regexp.MustCompile(`\{ id: "(\w+)"`).FindAllStringSubmatch(list, -1)
+	var web []string
+	for _, m := range ids {
+		web = append(web, m[1])
+	}
+	if !slices.Equal(web, actions) {
+		t.Errorf("the window lists %v, the host knows %v", web, actions)
+	}
+}
+
+// Each platform keeps its own changes. Cmd+Option is a Mac combo; elsewhere
+// Ctrl+Alt is AltGr, so it is refused there.
+func TestShortcutsAreChangedPerPlatform(t *testing.T) {
+	s, _ := open(t, t.TempDir())
+	if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"files": "Mod+Alt+Digit1"}}); err == nil {
+		t.Error("Ctrl+Alt was accepted for Windows and Linux")
+	}
+	got, err := s.Set(proto.SettingsPatch{MacShortcuts: &map[string]string{"files": "Mod+Alt+Digit9"}})
+	if err != nil || got.MacShortcuts["files"] != "Mod+Alt+Digit9" || len(got.Shortcuts) != 0 {
+		t.Fatalf("mac change: %+v %+v %v", got.MacShortcuts, got.Shortcuts, err)
+	}
+	got, err = s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"files": "Alt+Digit9"}})
+	if err != nil || got.Shortcuts["files"] != "Alt+Digit9" || got.MacShortcuts["files"] != "Mod+Alt+Digit9" {
+		t.Fatalf("other change: %+v %+v %v", got.Shortcuts, got.MacShortcuts, err)
 	}
 }

@@ -103,6 +103,16 @@ func TestDesktopsAndJoinCodeFromALocalRelay(t *testing.T) {
 	}
 }
 
+// savedCredential is the relay credential saved in dir.
+func savedCredential(dir string) string {
+	var s struct {
+		Credential string `json:"credential"`
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "remote.json"))
+	_ = json.Unmarshal(b, &s)
+	return s.Credential
+}
+
 // This computer leaving forgets its credential, so turning remote access on
 // again registers afresh. A relay that already refuses the credential has
 // forgotten the desktop; one that fails keeps it, to try again.
@@ -118,14 +128,6 @@ func TestUnregisterForgetsTheCredential(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer relay.Close()
-	credential := func(dir string) string {
-		var s struct {
-			Credential string `json:"credential"`
-		}
-		b, _ := os.ReadFile(filepath.Join(dir, "remote.json"))
-		_ = json.Unmarshal(b, &s)
-		return s.Credential
-	}
 	for _, c := range []struct {
 		status int
 		kept   bool
@@ -133,8 +135,8 @@ func TestUnregisterForgetsTheCredential(t *testing.T) {
 		status = c.status
 		r, dir := registered(t, relay.URL)
 		err := r.Unregister(context.Background())
-		if (err != nil) != c.kept || (credential(dir) != "") != c.kept {
-			t.Errorf("relay %d: error %v, credential kept %v", c.status, err, credential(dir) != "")
+		if (err != nil) != c.kept || (savedCredential(dir) != "") != c.kept {
+			t.Errorf("relay %d: error %v, credential kept %v", c.status, err, savedCredential(dir) != "")
 		}
 		if !c.kept && r.Status().Enabled {
 			t.Errorf("relay %d: remote access stayed on", c.status)
@@ -142,5 +144,44 @@ func TestUnregisterForgetsTheCredential(t *testing.T) {
 	}
 	if deleted != 3 {
 		t.Errorf("the relay was asked %d times", deleted)
+	}
+}
+
+// Deleting the account forgets the credential as leaving does, and so does a
+// relay that has already deleted it. A subscription the relay refuses for, or
+// any other failure, keeps everything to try again.
+func TestDeleteAccountForgetsTheCredential(t *testing.T) {
+	status := http.StatusOK
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method+" "+r.URL.Path != "DELETE /api/v1/host/account" {
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		w.WriteHeader(status)
+		switch status {
+		case http.StatusOK:
+			io.WriteString(w, `{"deleted":true,"desktops":3}`)
+		case http.StatusConflict:
+			io.WriteString(w, `{"error":"this account has a subscription"}`)
+		}
+	}))
+	defer relay.Close()
+	for _, c := range []struct {
+		status   int
+		desktops int
+		err      error
+		kept     bool
+	}{
+		{http.StatusOK, 3, nil, false},
+		{http.StatusUnauthorized, 0, nil, false},
+		{http.StatusConflict, 0, account.ErrSubscribed, true},
+		{http.StatusInternalServerError, 0, nil, true},
+	} {
+		status = c.status
+		r, dir := registered(t, relay.URL)
+		n, err := r.DeleteAccount(context.Background())
+		if n != c.desktops || (c.err != nil && !errors.Is(err, c.err)) || (err != nil) != c.kept || (savedCredential(dir) != "") != c.kept {
+			t.Errorf("relay %d: %d desktops, error %v, credential kept %v", c.status, n, err, savedCredential(dir) != "")
+		}
 	}
 }

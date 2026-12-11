@@ -53,6 +53,16 @@ func (f *fixture) reopen(t *testing.T) *Book {
 	return b
 }
 
+// reopenWith opens the Book again with commits kept in file.
+func (f *fixture) reopenWith(t *testing.T, file CommitStore) *Book {
+	t.Helper()
+	b, err := Open(Options{Store: f.store, Source: f.src, Commits: file, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func (f *fixture) save(rel, text string, by proto.HistoryAuthor) {
 	f.src.Put(dir, rel, []byte(text))
 	f.Record(dir, rel, by)

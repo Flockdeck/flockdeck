@@ -3,11 +3,10 @@
 // WebAssembly and Go's loader for it.
 //   FLOCKDECK_RELAY=wss://relay.example npm run build:remote
 import { execFileSync } from "node:child_process";
-import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 const web = fileURLToPath(new URL("..", import.meta.url));
 const out = join(web, "dist-remote");
@@ -33,8 +32,6 @@ execFileSync("go", ["build", "-p", "1", "-trimpath", "-buildvcs=false", "-ldflag
 });
 const goroot = execFileSync("go", ["env", "GOROOT"], { encoding: "utf8" }).trim();
 copyFileSync(join(goroot, "lib", "wasm", "wasm_exec.js"), join(out, "wasm_exec.js"));
-// The static server sends these to a browser that accepts them: the module is
-// about 10 MB raw and 2 MB with Brotli.
-const wasm = readFileSync(join(out, "secure.wasm"));
-writeFileSync(join(out, "secure.wasm.br"), brotliCompressSync(wasm, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }));
-writeFileSync(join(out, "secure.wasm.gz"), gzipSync(wasm, { level: 9 }));
+// The static server sends name.br or name.gz to a browser that accepts it: the
+// channel's module is about 10 MB raw and 2 MB with Brotli.
+execFileSync(process.execPath, [join(web, "scripts", "compress.mjs"), out, "--br"], { stdio: "inherit" });

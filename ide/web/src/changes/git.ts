@@ -1,0 +1,210 @@
+// The checkout's git status, and the git actions run on it.
+import type { Change, StatusResult } from "../../../proto/ts/proto.ts";
+import type { HostError, Transport } from "../net/transport.ts";
+import type { State } from "../app/controller.ts";
+import type { Store } from "../app/store.ts";
+import { saidByDialog } from "../app/errors.ts";
+import { tabId } from "../app/layout.ts";
+import { withDetail } from "../app/text.ts";
+import type { Storage } from "../app/storage.ts";
+import { rememberMessage } from "./messages.ts";
+
+export type GitAction = "fetch" | "pull" | "push";
+
+// Changes that arrive together are read once.
+const statusDelay = 250;
+
+/** The commit being written and git's last words, as they are for a checkout just opened. */
+export const noCommit = () => ({ commitMessage: "", unchecked: new Set<string>(), amending: undefined, statusError: undefined, gitError: undefined, pushRejected: undefined });
+
+/** What the git actions need from the window. */
+export interface GitWindow {
+  readonly store: Store<Pick<State, "conn" | "projectId" | "checkout" | "status" | "statusError" | "commitMessage" | "unchecked" | "amending" | "gitBusy" | "gitError" | "pushRejected" | "dialog">>;
+  readonly transport: Pick<Transport, "call">;
+  /** Where the messages used before are kept. */
+  readonly storage: Storage;
+  readOnly(): boolean;
+  say(text: string): void;
+  /** Closes the tab if it is open, without asking. */
+  closeTab(id: string): void;
+}
+
+export class Git {
+  #w: GitWindow;
+  #statusTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(w: GitWindow) {
+    this.#w = w;
+  }
+
+  dispose(): void {
+    clearTimeout(this.#statusTimer);
+  }
+
+  // A reply is shown only while the same checkout is open.
+  #here(): () => boolean {
+    const { projectId, checkout } = this.#w.store.get();
+    return () => {
+      const now = this.#w.store.get();
+      return now.projectId === projectId && now.checkout === checkout;
+    };
+  }
+
+  refreshStatusSoon(): void {
+    clearTimeout(this.#statusTimer);
+    this.#statusTimer = setTimeout(() => void this.refreshStatus(), statusDelay);
+  }
+
+  async refreshStatus(): Promise<void> {
+    const { store, transport } = this.#w;
+    const { projectId, checkout } = store.get();
+    if (!projectId) return;
+    const here = this.#here();
+    try {
+      const status = await transport.call("vcs.status", { projectId, checkout });
+      if (!here()) return;
+      const before = store.get().status;
+      store.set({ status, statusError: undefined });
+      // Git's message for a merge that has just started, so Commit is ready.
+      // Only once: a message cleared by hand stays cleared.
+      const began = status.merging && !(typeof before === "object" && before.merging);
+      if (began && status.mergeMessage && !store.get().commitMessage.trim()) store.set({ commitMessage: status.mergeMessage });
+      if (typeof before === "object") this.#closeStaleDiffs(checkout, before, status);
+    } catch (e) {
+      const err = e as HostError;
+      if (!here() || saidByDialog(err, store.get().conn)) return;
+      // A folder outside git is an answer, and only the host's words tell it from a missing project.
+      if (err.code === "not_found" && /not a git/i.test(err.message)) store.set({ status: "nogit", statusError: undefined });
+      else store.set({ statusError: withDetail(err) });
+    }
+  }
+
+  // A diff of a change that has been committed or reverted shows nothing true.
+  #closeStaleDiffs(checkout: string, before: StatusResult, now: StatusResult): void {
+    const changed = new Set(now.changes.map((c) => c.path));
+    for (const c of before.changes.filter((x) => !changed.has(x.path))) this.#w.closeTab(tabId({ kind: "diff", path: c.path, checkout }));
+  }
+
+  /** Fetches, pulls or pushes the checkout, and says whether it did. */
+  async run(what: GitAction, confirm?: string): Promise<boolean> {
+    const { store, transport } = this.#w;
+    const { projectId, checkout, gitBusy } = store.get();
+    if (!projectId || gitBusy) return false;
+    const base = { projectId, checkout };
+    const here = this.#here();
+    store.set({ gitBusy: what, gitError: undefined });
+    let done = false;
+    try {
+      await transport.call(`vcs.${what}`, what === "push" && confirm ? { ...base, confirm } : base);
+      done = true;
+      if (what !== "fetch" && here()) store.set({ pushRejected: undefined });
+    } catch (e) {
+      const err = e as HostError;
+      const text = withDetail(err);
+      if (!here()) this.#w.say(err.message);
+      else if (what === "push" && err.code === "conflict" && err.detail) {
+        const risk = err.detail;
+        store.set({
+          dialog: {
+            kind: "confirm",
+            title: "Push anyway?",
+            text: `This repository's settings change what a push sends: ${risk}.`,
+            action: "Push anyway",
+            busy: "Pushing...",
+            danger: true,
+            run: async () => {
+              if (here()) await this.run("push", risk);
+            },
+          },
+        });
+      } else if (what === "push" && err.code === "git") store.set({ pushRejected: text });
+      else store.set({ gitError: text });
+    }
+    store.set({ gitBusy: undefined });
+    await this.refreshStatus();
+    return done;
+  }
+
+  /** Takes a change's staged part out of the index. The file is not touched. */
+  async unstage(c: Change): Promise<void> {
+    const { store, transport } = this.#w;
+    const { projectId, checkout } = store.get();
+    if (!projectId || this.#w.readOnly()) return;
+    const here = this.#here();
+    store.set({ gitError: undefined });
+    try {
+      await transport.call("vcs.unstage", { projectId, checkout, paths: c.from ? [c.from, c.path] : [c.path] });
+    } catch (e) {
+      if (here()) store.set({ gitError: withDetail(e as HostError) });
+    }
+    await this.refreshStatus();
+  }
+
+  /** Commits these changes with the message being written. */
+  /**
+   * Turns amending on: the commit made next replaces the last one. Its message
+   * fills the box when the box is empty.
+   */
+  async startAmend(): Promise<void> {
+    const { store, transport } = this.#w;
+    const { projectId, checkout } = store.get();
+    if (!projectId || this.#w.readOnly()) return;
+    const here = this.#here();
+    try {
+      const last = await transport.call("vcs.lastCommit", { projectId, checkout });
+      if (!here()) return;
+      store.set({ amending: last, gitError: undefined });
+      if (!store.get().commitMessage.trim()) store.set({ commitMessage: last.message });
+    } catch (e) {
+      if (here()) store.set({ gitError: withDetail(e as HostError) });
+    }
+  }
+
+  /** Turns amending off, and takes back the message it filled in if it is unchanged. */
+  stopAmend(): void {
+    const { store } = this.#w;
+    const { amending, commitMessage } = store.get();
+    store.set({ amending: undefined, commitMessage: amending && commitMessage === amending.message ? "" : commitMessage });
+  }
+
+  async commit(checked: Change[]): Promise<void> {
+    const { store, transport, storage } = this.#w;
+    const { projectId, checkout, commitMessage: message, status, gitBusy, amending } = store.get();
+    if (!projectId || typeof status !== "object" || this.#w.readOnly() || gitBusy || !message.trim()) return;
+    // A merge resolved to our side changes nothing and is still committed, and
+    // an amend may change only the message.
+    if (checked.length === 0 && !amending && !(status.merging && status.changes.length === 0)) return;
+    const here = this.#here();
+    store.set({ gitBusy: "commit", gitError: undefined });
+    try {
+      await transport.call("vcs.commit", {
+        projectId,
+        checkout,
+        // A rename is committed with both of its paths.
+        paths: checked.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])),
+        message,
+        // An amend replaces the commit that was shown, and no other.
+        expectedHead: amending ? amending.id : status.head || undefined,
+        amend: amending ? true : undefined,
+      });
+      rememberMessage(storage, projectId, message);
+      if (here()) store.set({ commitMessage: "", unchecked: new Set(), amending: undefined });
+    } catch (e) {
+      const err = e as HostError;
+      const text =
+        err.code === "conflict"
+          ? amending
+            ? "The branch moved since amending began. Turn Amend off and on to amend the commit now last."
+            : "The branch moved since it was shown. Check the changes and commit again."
+          : withDetail(err);
+      if (here()) store.set({ gitError: text });
+    }
+    store.set({ gitBusy: undefined });
+    await this.refreshStatus();
+  }
+
+  /** Pulls, and pushes only if the pull worked. */
+  async pullThenPush(): Promise<void> {
+    if (await this.run("pull")) await this.run("push");
+  }
+}

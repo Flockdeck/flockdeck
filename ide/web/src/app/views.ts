@@ -1,0 +1,15 @@
+// The tab views that are not needed when the app starts. Each loads its code
+// the first time it opens.
+import { lazy } from "./lazy.tsx";
+
+export const DiffTab = lazy(() => import("../changes/DiffTab.tsx").then((m) => m.DiffTab));
+export const GitLogTab = lazy(() => import("../gitlog/GitLog.tsx").then((m) => m.GitLogTab));
+export const CommitTab = lazy(() => import("../gitlog/GitLog.tsx").then((m) => m.CommitTab));
+export const FileHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FileHistory));
+export const FolderHistory = lazy(() => import("../history/HistoryTab.tsx").then((m) => m.FolderHistory));
+export const CompareRefTab = lazy(() => import("../compare/CompareRefTab.tsx").then((m) => m.CompareRefTab));
+export const ConflictTab = lazy(() => import("../conflict/ConflictTab.tsx").then((m) => m.ConflictTab));
+export const RunsTab = lazy(() => import("../runs/RunsTab.tsx").then((m) => m.RunsTab));
+export const ReplaceTab = lazy(() => import("../search/Replace.tsx").then((m) => m.ReplaceTab));
+export const SettingsTab = lazy(() => import("../settings/Settings.tsx").then((m) => m.SettingsTab));
+export const LogTab = lazy(() => import("../settings/Help.tsx").then((m) => m.LogTab));

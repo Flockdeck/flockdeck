@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/proto"
 )
@@ -93,10 +94,10 @@ func TestTheStateDirectoryIsRefused(t *testing.T) {
 	if s := hits.String(); !strings.Contains(s, "ordinary.txt") || strings.Contains(s, "token") || strings.Contains(s, "key") {
 		t.Error(s)
 	}
-	if got, ok := snapshot(root, "config"); !ok || len(got) != 1 {
+	if got, ok := snapshot(root, "config", nil); !ok || len(got) != 1 {
 		t.Error("the watcher sees", got)
 	}
-	if _, ok := snapshot(root, "config/flockdeck-ide"); ok {
+	if _, ok := snapshot(root, "config/flockdeck-ide", nil); ok {
 		t.Error("the watcher looks inside")
 	}
 	if _, err := (&Projects{}).Open(filepath.Join(state, "identity")); err == nil {
@@ -179,5 +180,42 @@ func TestAJunctionDoesNotReachTheStateDirectoryOrChangeGit(t *testing.T) {
 	}
 	if get(t, root, ".git/hooks/keep") != "k" {
 		t.Error("removing the link removed what it led to")
+	}
+}
+
+// A watched folder that is a link, pointed at the state directory between two
+// full looks, reports nothing of what is in it.
+func TestAWatchedLinkPointedAtTheStateDirectoryReportsNothing(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "state")
+	safe := filepath.Join(dir, "safe")
+	for _, d := range []string{state, safe} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	Protect(state)
+	defer Protect(filepath.Join(dir, "nothing"))
+	link := filepath.Join(dir, "l")
+	linkDir(t, safe, link)
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	w.recheck = time.Hour
+	c := proto.CheckoutParams{ProjectID: "p"}
+	w.Watch(c, dir, context.Background())
+	w.Seen(c, "l")
+	w.Poll()
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	linkDir(t, state, link)
+	if err := os.WriteFile(filepath.Join(state, "host.json"), []byte("token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.Poll()
+	for _, p := range got {
+		if strings.HasPrefix(p, "l/") {
+			t.Fatalf("reported %q from the state directory", p)
+		}
 	}
 }

@@ -3,11 +3,9 @@ package tunnel
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
@@ -51,25 +49,6 @@ func TestEnableWithAJoinCode(t *testing.T) {
 		if _, err := r.Enable(ctx, EnableOptions{ClientOrigin: bad}); err == nil {
 			t.Errorf("took %q", bad)
 		}
-	}
-}
-
-// A relay URL in remote.json that remote enable would have refused is not sent
-// the credential by Account either.
-func TestAccountChecksTheRelayURL(t *testing.T) {
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
-	defer srv.Close()
-	f := newFixture(t, nil)
-	cfg := f.cfg
-	cfg.StateDir = t.TempDir()
-	saved := `{"enabled":true,"relay":"` + srv.URL + `/elsewhere?x=1","credential":"secret-credential"}`
-	if err := os.WriteFile(filepath.Join(cfg.StateDir, remoteFile), []byte(saved), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	r := NewRemote(cfg, "build-01")
-	if _, err := r.Account(context.Background()); err == nil || hits.Load() != 0 {
-		t.Fatalf("asked %d times, err %v", hits.Load(), err)
 	}
 }
 

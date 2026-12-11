@@ -1,10 +1,6 @@
-# Untrusted half of the PR-review pipeline for this public repo: runs on the
-# plain `pull_request` trigger (not `pull_request_target`), so it gets a
-# read-only, repo-scoped token and no org secrets even for a PR from a
-# fork — the actual security boundary, per
-# flockdeck-planning/06-contributor-workflow.md (b.1). It only computes a
-# diff and uploads it as an artifact; pr-review-post.yml, triggered
-# separately afterwards, is what reviews and comments.
+# Untrusted half of PR review. The plain pull_request trigger gives a
+# read-only token and no secrets, even for a fork. It only uploads the diff;
+# pr-review-post.yml reviews it.
 name: PR review
 
 on:

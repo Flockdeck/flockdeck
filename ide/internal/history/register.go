@@ -3,7 +3,6 @@ package history
 import (
 	"context"
 	"errors"
-	"path"
 	"path/filepath"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -17,10 +16,11 @@ type resolver = func(proto.CheckoutParams) (string, error)
 // what it could read with files.read; only the owner restores.
 func Register(srv *api.Server, b *Book, resolve resolver) {
 	at := func(c *api.Conn, q proto.CheckoutParams, p string) (dir, rel string, err error) {
-		if rel = path.Clean(p); rel == "." {
+		if rel, err = files.Clean(p); err != nil {
+			return "", "", err
+		}
+		if rel = filepath.ToSlash(rel); rel == "." {
 			rel = ""
-		} else if !filepath.IsLocal(filepath.FromSlash(rel)) {
-			return "", "", api.Errorf(proto.CodeInvalid, "that path is outside the project")
 		}
 		if dir, err = resolve(q); err != nil {
 			return "", "", err

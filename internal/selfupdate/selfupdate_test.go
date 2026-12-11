@@ -43,8 +43,8 @@ func TestMain(m *testing.M) {
 }
 
 // A second update put in place before a restart finds the first one's .old
-// still running — the instance started before either update is running from
-// it — and Windows will neither delete that file nor rename anything over it.
+// still running (the instance started before either update is running from
+// it), and Windows will neither delete that file nor rename anything over it.
 // The update has to go in all the same, not send the user off to an
 // administrator shell.
 func TestApplyWhileTheLastReplacedProgramIsStillRunning(t *testing.T) {
@@ -241,9 +241,9 @@ func TestStageUnpacksTheBinaryAndRecordsIt(t *testing.T) {
 	}
 }
 
-// Two downloads can be under way at once -- `flockdeck update` while the
-// application's own check is downloading -- and each began by clearing the
-// one work directory there was, the other's half-written archive with it.
+// Two downloads can be under way at once (`flockdeck update` while the
+// application's own check is downloading), and each began by clearing the one
+// work directory there was, the other's half-written archive with it.
 func TestTwoStagingsAtOnceBothFinish(t *testing.T) {
 	const body = "the new program"
 	name, archive := buildArchive(t, body)
@@ -643,8 +643,8 @@ func TestStageKeepsTheStagedUpdateWhenANewerOneFails(t *testing.T) {
 }
 
 // A download that cannot be put where the staged update is must not cost that
-// update. The staged one was removed first, so a rename that then failed -- on
-// Windows, a virus scanner holding the new program -- left nothing to apply
+// update. The staged one was removed first, so a rename that then failed (on
+// Windows, a virus scanner holding the new program) left nothing to apply
 // while the top bar went on offering it.
 func TestStageKeepsTheStagedUpdateWhenItsReplacementCannotBePutInPlace(t *testing.T) {
 	name, archive := buildArchive(t, "the new program")

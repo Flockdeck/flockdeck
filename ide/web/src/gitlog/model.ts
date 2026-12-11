@@ -1,5 +1,5 @@
 // The git log: commits as the views show them.
-import type { CommitInfo } from "../../../proto/ts/proto.ts";
+import type { BranchList, CommitInfo } from "../../../proto/ts/proto.ts";
 import type { MenuItem } from "../app/bits.tsx";
 import type { Tab } from "../app/layout.ts";
 import { day } from "../app/time.ts";
@@ -8,8 +8,9 @@ import { baseOf } from "../files/ops.ts";
 /** A commit id as people read it. */
 export const shortId = (id: string) => id.slice(0, 8);
 
-/** A commit's author and date on one line. */
-export const byline = (c: CommitInfo) => `${c.author}, ${whenText(c.date)}`;
+/** A commit's author, the session that made it when that is known, and its
+ * date, on one line. */
+export const byline = (c: CommitInfo) => `${c.author}${c.session ? ` by ${c.session}` : ""}, ${whenText(c.date)}`;
 
 /** A date, with the year when it is not this year's. */
 export function whenText(iso: string, now = new Date()): string {
@@ -20,16 +21,27 @@ export function whenText(iso: string, now = new Date()): string {
 
 type GitLogTab = Extract<Tab, { kind: "gitLog" }>;
 
+/** What a git log lists, above it. */
+export function logHeading(t: GitLogTab): string {
+  const of = t.ref ? `Commits of ${t.ref}` : "Commits";
+  if (t.path) return `${of} that changed ${t.path}`;
+  return t.ref ? of : "Commits of this checkout";
+}
+
+/** The choices of a branch pick: none, named first, then each branch. */
+export const branchOptions = (b: BranchList, first: string) => [{ value: "", label: first }, ...b.branches.map((name) => ({ value: name, label: name }))];
+
 export function gitLogTitle(t: GitLogTab): string {
   if (t.path) return `${baseOf(t.path)} git log`;
   return t.ref ? `${t.ref} git log` : "Git log";
 }
 
-/** A file's two histories, side by side in every menu of a file: the versions
- * Flockdeck kept of it, and its commits. */
+/** A file's histories, side by side in every menu of a file: the versions
+ * Flockdeck kept of it, its commits, and the file as a branch has it. */
 export const fileHistoryItems = (open: (t: Tab) => void, checkout: string, path: string, separated = false): MenuItem[] => [
   { label: "Local history", separated, run: () => open({ kind: "history", checkout, path }) },
   gitLogItem(open, checkout, path),
+  { label: "Compare with branch...", run: () => open({ kind: "compareRef", checkout, path }) },
 ];
 
 /** The "Show git history" item, for a file or a checkout's change. */

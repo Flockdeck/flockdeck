@@ -1,8 +1,10 @@
 // Claude and API keys.
-import { useEffect, useId, useState } from "preact/hooks";
-import type { ClaudeStatus, Key, Project } from "../../../../proto/ts/proto.ts";
+import { useId, useState } from "preact/hooks";
+import type { Key, Project } from "../../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Placeholder, Select, Switch, ErrorText } from "../../controls/index.ts";
+import { useAction } from "../../app/action.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
+import { useLoad } from "../../app/load.ts";
 import { Row } from "../Row.tsx";
 import { nameError, statusText, usedBy } from "./model.ts";
 import { modelOptions, setupURL } from "../../sessions/model.ts";
@@ -14,20 +16,10 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
   const [name, setName] = useState(p.replace?.name ?? "ANTHROPIC_API_KEY");
   const [project, setProject] = useState(p.replace?.projectId ?? projectId ?? "");
   const [value, setValue] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
+  const saving = useAction();
   const id = useId();
-  const save = async () => {
-    setSaving(true);
-    try {
-      const r = await app.transport.call("keys.set", { name, projectId: project, value });
-      p.done(r.keys);
-    } catch (e) {
-      setError((e as Error).message);
-      setSaving(false);
-    }
-  };
-  const why = saving ? "Saving..." : !name || !value ? "Fill in the name and the key" : nameError(name);
+  const save = () => saving.run(async () => p.done((await app.transport.call("keys.set", { name, projectId: project, value })).keys));
+  const why = saving.busy ? "Saving..." : !name || !value ? "Fill in the name and the key" : nameError(name);
   return (
     <Dialog
       title={p.replace ? "Replace API key" : "Add API key"}
@@ -35,7 +27,7 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
       actions={
         <>
           <Button variant="primary" disabledReason={why} onClick={() => void save()}>
-            {saving ? "Saving..." : "Save"}
+            {saving.busy ? "Saving..." : "Save"}
           </Button>
           <Button onClick={() => p.done()}>Cancel</Button>
         </>
@@ -56,44 +48,27 @@ function KeyDialog(p: { replace?: Key | undefined; done: (keys?: Key[]) => void 
         disabled={!!p.replace}
       />
       <span class="muted">Stored on {app.machine}. It is not shown again.</span>
-      {error && (
-        <ErrorText>
-          {error}
-        </ErrorText>
-      )}
+      {saving.error && <ErrorText>{saving.error}</ErrorText>}
     </Dialog>
   );
 }
 
 export function ClaudeSettings() {
   const app = useApp();
-  const { projects = [], projectId, conn } = useAppState();
-  const [status, setStatus] = useState<ClaudeStatus>();
-  const [keys, setKeys] = useState<Key[]>();
+  const { projects = [], projectId } = useAppState();
+  const claude = useLoad(() => app.transport.call("claude.status", {}), [], { skip: app.watchOnly });
+  const keyList = useLoad(() => app.transport.call("keys.list", {}).then((r) => r.keys), [], { skip: app.watchOnly });
+  const [status, keys] = [claude.value, keyList.value];
   const [adding, setAdding] = useState<{ replace?: Key }>();
-  const [error, setError] = useState<string>();
+  const modelChange = useAction();
+  const error = modelChange.error ?? keyList.error ?? claude.error;
   const why = app.whyReadOnly;
   const project = projects.find((x) => x.id === projectId);
-
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly) return;
-    const fail = (e: unknown) => setError((e as Error).message);
-    app.transport.call("keys.list", {}).then((r) => setKeys(r.keys), fail);
-    app.transport.call("claude.status", {}).then(setStatus, fail);
-  }, [conn.status]);
 
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
 
   const replace = (changed: Project) => app.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));
-
-  const setModel = async (model: string) => {
-    try {
-      const changed = await app.transport.call("settings.setModel", { projectId: projectId!, model });
-      replace(changed);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
+  const setModel = (model: string) => modelChange.run(async () => replace(await app.transport.call("settings.setModel", { projectId: projectId!, model })));
 
   // The host's own terminal, where Claude asks for what it needs.
   const run = async (command: string) => {
@@ -113,7 +88,7 @@ export function ClaudeSettings() {
         busy: "Removing...",
         danger: true,
         run: async () => {
-          setKeys((await app.transport.call("keys.remove", { name: k.name, projectId: k.projectId })).keys);
+          keyList.set((await app.transport.call("keys.remove", { name: k.name, projectId: k.projectId })).keys);
         },
       },
     });
@@ -212,7 +187,7 @@ export function ClaudeSettings() {
         <KeyDialog
           replace={adding.replace}
           done={(k) => {
-            if (k) setKeys(k);
+            if (k) keyList.set(k);
             setAdding(undefined);
           }}
         />

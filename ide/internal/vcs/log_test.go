@@ -1,12 +1,15 @@
 package vcs
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -160,4 +163,24 @@ func TestShowListsACommitsFilesAndDiffs(t *testing.T) {
 	}
 	_, err = Show(ctx, work, strings.Repeat("0", 40))
 	code(t, err, proto.CodeNotFound)
+}
+
+// A device that can only watch lists the branches, to pick whose log it
+// reads, and still changes nothing.
+func TestAWatchDeviceListsTheBranches(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "branch", "side")
+	srv := api.New(api.Options{})
+	Register(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, &gitHistory{before: map[string]string{}})
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	var b proto.BranchList
+	if e := c.Call("vcs.branches", proto.ProjectParams{ProjectID: "p"}, &b); e != nil {
+		t.Fatal(e)
+	}
+	if b.Current != "main" || !slices.Equal(b.Branches, []string{"main", "side"}) {
+		t.Errorf("branches %+v", b)
+	}
+	if e := c.Call("vcs.revert", proto.PathsParams{Paths: []string{"a.txt"}}, nil); e == nil || e.Code != proto.CodeForbidden {
+		t.Errorf("a watch device reverted a file: %v", e)
+	}
 }

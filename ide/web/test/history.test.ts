@@ -1,16 +1,18 @@
 // The local history: a file's versions beside the file now, restoring one,
-// a folder's files with deleted ones, the places it opens from, and its
-// limits in the settings.
+// a folder's files with deleted ones, the places it opens from, the phone's
+// file view, and its limits in the settings.
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { tabId } from "../src/app/layout.ts";
-import { tabMenu } from "../src/app/Shell.tsx";
+import { tabMenu } from "../src/app/TabStrip.tsx";
 import { FileHistory, FolderHistory } from "../src/history/HistoryTab.tsx";
 import { General } from "../src/settings/General.tsx";
+import { File as PhoneFile } from "../src/phone/files/File.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Role } from "../../proto/ts/proto.ts";
@@ -104,4 +106,42 @@ test("a file's tab menu opens its history, and the settings hold its limits", { 
   await settled(() => field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event));
   await until(() => host.settings.history.keepDays === 7);
   assert.equal(host.settings.history.maxMB, 256);
+});
+
+test("the phone's file view shows the local history and the git history, and Back walks out, the focus going with it", { timeout: 20000 }, async (t) => {
+  const { host, app } = await rig(t);
+  const change = { id: "2".repeat(40), parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-02T10:00:00Z", subject: "Change 2" };
+  host.commits = [change];
+  host.commitFiles.set(change.id, [{ path: "a.txt", status: "M" }]);
+  const opened: string[] = [];
+  const view = await mount(h(App.Provider, { value: app }, h(PhoneFile, { path: "a.txt", onOpenFile: (path: string) => void opened.push(path) })));
+  t.after(() => view.unmount());
+  const text = () => view.root.textContent ?? "";
+
+  // Each screen replaces the button that opened it, so the focus goes to Back at the top, and Back gives it to the opener again.
+  const focused = () => (document.activeElement as HTMLElement).textContent;
+  await until(() => text().includes("Local history"));
+  button(view.root, "Local history").focus();
+  await settled(() => button(view.root, "Local history").click());
+  await until(() => rows(view.root).length === 2);
+  assert.ok(focused() === "Back to the file", focused()!);
+  assert.equal(button(view.root, "Restore this version").disabled, false);
+  await settled(() => button(view.root, "Back to the file").click());
+  await until(() => text().includes("Git history"));
+  assert.ok(focused() === "Local history", focused()!);
+
+  button(view.root, "Git history").focus();
+  await settled(() => button(view.root, "Git history").click());
+  await until(() => text().includes("Commits that changed a.txt"));
+  await settled(() => button(view.root, "Change 2").click());
+  // The commit opens on the phone's stack, not as a desk tab.
+  await until(() => !!view.root.querySelector("[aria-label='Show diff of a.txt']"));
+  assert.ok(focused() === "Back", focused()!);
+  assert.ok(!app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "commit")), "a desk tab opened");
+  await settled(() => button(view.root, "Back").click());
+  await until(() => text().includes("Commits that changed a.txt"));
+  await settled(() => button(view.root, "Back to the file").click());
+  await until(() => text().includes("Local history"));
+  assert.ok(focused() === "Git history", focused()!);
+  assert.deepEqual(opened, []);
 });

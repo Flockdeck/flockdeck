@@ -1,10 +1,11 @@
 // General settings and shortcuts. Every change saves at once.
 import { useEffect, useState } from "preact/hooks";
 import type { TerminalSettings } from "../../../proto/ts/proto.ts";
-import { Button, Dialog, Select, Switch, ErrorText } from "../controls/index.ts";
+import { Button, Dialog, Input, Select, Switch, ErrorText } from "../controls/index.ts";
+import { todoWords } from "../todo/model.ts";
 import { isMac, useApp, useAppState } from "../app/ctx.ts";
 import { plural } from "../app/text.ts";
-import { accents, bindingOf, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
+import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
   const app = useApp();
@@ -27,10 +28,11 @@ function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
       app.store.set({ recording: false });
     };
   }, []);
-  const why = combo ? refused(id, combo, settings.shortcuts) : undefined;
-  const other = combo && !why ? clash(id, combo, settings.shortcuts) : undefined;
+  const changed = changedOn(settings);
+  const why = combo ? refused(id, combo, changed) : undefined;
+  const other = combo && !why ? clash(id, combo, changed) : undefined;
   const save = () => {
-    void app.saveSettings({ shortcuts: rebind(settings.shortcuts, id, combo!) });
+    void app.saveSettings(shortcutsPatch(rebind(changed, id, combo!)));
     onClose();
   };
   return (
@@ -67,13 +69,37 @@ const cursors = ["block", "bar", "underline"].flatMap((c) => {
   ];
 });
 
-/** A setting with one value for now. */
+/** A setting that has only one value. */
 function Fixed(p: { label: string; value: string }) {
   return (
     <div class="field">
       <span class="field-label">{p.label}</span>
       <span>{p.value}</span>
     </div>
+  );
+}
+
+function TodoSetting() {
+  const app = useApp();
+  const { settings } = useAppState();
+  const saved = settings.todo.join(", ");
+  const [text, setText] = useState(saved);
+  useEffect(() => setText(saved), [saved]);
+  const changed = todoWords(text).join(", ") !== saved;
+  return (
+    <>
+      <h3>TODO</h3>
+      <p class="muted">The TODO view lists comments with these words, matched as whole words in this letter case.</p>
+      <Input label="Words" value={text} disabled={app.readOnly} onInput={setText} />
+      <div class="actions">
+        <Button disabledReason={app.whyReadOnly ?? (!changed ? "Nothing changed" : todoWords(text).length === 0 ? "Type at least one word" : undefined)} onClick={() => void app.saveSettings({ todo: todoWords(text) })}>
+          Save words
+        </Button>
+        <Button variant="link" disabledReason={saved === defaults.todo.join(", ") ? "These are the defaults" : app.whyReadOnly} onClick={() => void app.saveSettings({ todo: defaults.todo })}>
+          Restore defaults
+        </Button>
+      </div>
+    </>
   );
 }
 
@@ -111,12 +137,13 @@ export function General() {
 
       <h3>Keys</h3>
       <Fixed label="Keymap" value="JetBrains style" />
+      <p class="muted">{isMac() ? "These are the keys on a Mac. Windows and Linux keep their own." : "These are the keys on Windows and Linux. A Mac keeps its own."}</p>
       <dl class="settings-keys">
         {shortcutList.map((s) => (
           <div key={s.id}>
             <dt>{s.label}</dt>
             <dd>
-              <kbd>{comboLabel(bindingOf(s.id, settings.shortcuts), isMac())}</kbd>
+              <kbd>{comboLabel(bindingOf(s.id, changedOn(settings)), isMac())}</kbd>
               <Button small disabledReason={app.whyReadOnly} onClick={() => setRecording(s.id)}>
                 Change<span class="sr"> {s.label}</span>
               </Button>
@@ -124,8 +151,8 @@ export function General() {
           </div>
         ))}
       </dl>
-      {Object.keys(settings.shortcuts).length > 0 && !readOnly && (
-        <Button variant="link" onClick={() => void app.saveSettings({ shortcuts: {} })}>
+      {Object.keys(changedOn(settings)).length > 0 && !readOnly && (
+        <Button variant="link" onClick={() => void app.saveSettings(shortcutsPatch({}))}>
           Restore default keys
         </Button>
       )}
@@ -182,6 +209,7 @@ export function General() {
         options={options([64, 256, 1024, 4096], (v) => (Number(v) < 1024 ? `${v} MB` : `${Number(v) / 1024} GB`))}
         onInput={(v) => void app.saveSettings({ history: { ...h, maxMB: Number(v) } })}
       />
+      <TodoSetting />
       {recording && <Record id={recording} onClose={() => setRecording(undefined)} />}
     </div>
   );

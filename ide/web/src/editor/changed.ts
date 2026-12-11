@@ -2,10 +2,7 @@
 // until the next diff is read.
 import { StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
-import { sideBySide } from "../changes/diff.ts";
 
-/** The numbers of the lines on disk that a unified diff added or changed. */
-export const changedLines = (diff: string): number[] => sideBySide(diff).flatMap((r) => (r.right?.changed ? [r.right.line] : []));
 
 export const setChanged = StateEffect.define<readonly number[]>();
 

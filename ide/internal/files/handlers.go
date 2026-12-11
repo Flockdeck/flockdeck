@@ -180,30 +180,7 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		if err != nil {
 			return proto.StreamResult{}, err
 		}
-		// A pattern that is not valid is said at once, not in the stream.
-		if _, err := compile(QueryOf(q)); err != nil {
-			return proto.StreamResult{}, err
-		}
-		if err := MayRead(c, dir, ""); err != nil {
-			return proto.StreamResult{}, err
-		}
-		skip := watchSkips(c, dir)
-		// A search holds the file it is on for as long as its reader is slow.
-		release, err := c.Reserve(proto.MaxFileSize)
-		if err != nil {
-			return proto.StreamResult{}, err
-		}
-		id, err := c.Stream(ctx, func(s *api.Stream) error {
-			err := Search(s.Context(), dir, QueryOf(q), s, skip...)
-			if errors.Is(err, context.Canceled) {
-				return nil
-			}
-			return err
-		}, release)
-		if err != nil {
-			release()
-		}
-		return proto.StreamResult{Stream: id}, err
+		return streamSearch(ctx, c, dir, QueryOf(q))
 	}))
 
 	srv.Handle("files.replacePreview", api.Func(func(ctx context.Context, _ *api.Conn, q proto.ReplacePreviewParams) (proto.ReplacePreview, error) {
@@ -221,10 +198,10 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		return Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
 	}))
 
-	srv.Handle("files.watch", api.Func(func(_ context.Context, _ *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
+	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q)
 		if err == nil {
-			w.Watch(q, dir)
+			w.Watch(q, dir, c.Context())
 		}
 		return proto.Empty{}, err
 	}))
@@ -268,4 +245,33 @@ func Receive(r io.Reader, size int64) ([]byte, error) {
 		return nil, api.Errorf(proto.CodeInvalid, "the upload size does not match")
 	}
 	return data, nil
+}
+
+// streamSearch answers a search of the checkout at dir with a stream of its
+// hits, as files.search does.
+func streamSearch(ctx context.Context, c *api.Conn, dir string, q Query) (proto.StreamResult, error) {
+	// A pattern that is not valid is said at once, not in the stream.
+	if _, err := compile(q); err != nil {
+		return proto.StreamResult{}, err
+	}
+	if err := MayRead(c, dir, ""); err != nil {
+		return proto.StreamResult{}, err
+	}
+	skip := watchSkips(c, dir)
+	// A search holds the file it is on for as long as its reader is slow.
+	release, err := c.Reserve(proto.MaxFileSize)
+	if err != nil {
+		return proto.StreamResult{}, err
+	}
+	id, err := c.Stream(ctx, func(s *api.Stream) error {
+		err := Search(s.Context(), dir, q, s, skip...)
+		if errors.Is(err, context.Canceled) {
+			return nil
+		}
+		return err
+	}, release)
+	if err != nil {
+		release()
+	}
+	return proto.StreamResult{Stream: id}, err
 }

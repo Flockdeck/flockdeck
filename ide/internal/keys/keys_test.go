@@ -2,6 +2,7 @@ package keys
 
 import (
 	"encoding/json"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -71,12 +72,12 @@ func TestSetRefuses(t *testing.T) {
 	}
 }
 
-func TestDamagedFileDoesNotQuoteIt(t *testing.T) {
+// A damaged keys.json is moved aside, kept, and the host starts with no keys.
+func TestADamagedKeysFileIsSetAside(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "keys.json"), []byte(secret), 0o600); err != nil {
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "keys.json"))
+	if _, err := Open(dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(dir); err == nil || strings.Contains(err.Error(), "sk-ant") {
-		t.Fatalf("got %v", err)
-	}
+	movedAside()
 }

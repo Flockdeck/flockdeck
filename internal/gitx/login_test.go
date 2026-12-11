@@ -20,7 +20,7 @@ func TestARemoteWantingALoginSaysHowToGiveIt(t *testing.T) {
 
 	repo := newRepo(t)
 	// No credential helper, so that none on the machine running the test
-	// answers for the server -- or opens a window asking for a login.
+	// answers for the server or opens a window asking for a login.
 	gitRun(t, repo, "config", "credential.helper", "")
 	gitRun(t, repo, "remote", "add", "origin", srv.URL+"/x.git")
 

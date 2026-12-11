@@ -31,9 +31,9 @@ const (
 // two saves of one file cannot both pass the check.
 var writes sync.Mutex
 
-// clean turns a client's path into a local one. The empty path is the checkout
+// Clean turns a client's path into a local one. The empty path is the checkout
 // itself.
-func clean(p string) (string, error) {
+func Clean(p string) (string, error) {
 	if p == "" {
 		return ".", nil
 	}
@@ -55,10 +55,10 @@ func clean(p string) (string, error) {
 	return filepath.FromSlash(c), nil
 }
 
-// cleanChange is clean for a path that is to be changed: not the checkout
+// cleanChange is Clean for a path that is to be changed: not the checkout
 // itself and nothing of git's own. Windows ignores trailing dots and spaces.
 func cleanChange(p string) (string, error) {
-	c, err := clean(p)
+	c, err := Clean(p)
 	if err != nil {
 		return "", err
 	}
@@ -219,7 +219,7 @@ func within(dir string, f func(*os.Root) error) error {
 // Tree lists one directory, folders first. Git's own folder is left out.
 func Tree(dir, p string) (proto.TreeResult, error) {
 	res := proto.TreeResult{Entries: []proto.Entry{}}
-	c, err := clean(p)
+	c, err := Clean(p)
 	if err != nil {
 		return res, err
 	}
@@ -336,7 +336,7 @@ func readRegular(root *os.Root, c string) ([]byte, error) {
 
 // Read returns a file's contents and version.
 func Read(dir, p string) ([]byte, string, error) {
-	c, err := clean(p)
+	c, err := Clean(p)
 	if err != nil {
 		return nil, "", err
 	}
@@ -358,9 +358,41 @@ func Read(dir, p string) ([]byte, string, error) {
 	return b, Version(b), nil
 }
 
+// Folder is the absolute path of the folder p of the checkout at dir, with its
+// links resolved. It refuses a path that leaves the checkout, one inside git's
+// folder or the state directory, and one that is not a folder.
+func Folder(dir, p string) (string, error) {
+	c, err := Clean(p)
+	if err != nil {
+		return "", err
+	}
+	if err := refuse(dir, c); err != nil {
+		return "", err
+	}
+	var out string
+	err = within(dir, func(root *os.Root) error {
+		at, err := reach(root, dir, c)
+		if err != nil {
+			return err
+		}
+		if fi, err := root.Stat(at); err != nil || !fi.IsDir() {
+			return api.Errorf(proto.CodeInvalid, "%s is not a folder of the checkout", c)
+		}
+		out = filepath.Join(dir, at)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if InGit(dir, filepath.ToSlash(c)) {
+		return "", api.Errorf(proto.CodeInvalid, "a command cannot run inside .git")
+	}
+	return out, nil
+}
+
 // Size is the size of the file at p, for reserving room before Read.
 func Size(dir, p string) (int64, error) {
-	c, err := clean(p)
+	c, err := Clean(p)
 	if err != nil {
 		return 0, err
 	}

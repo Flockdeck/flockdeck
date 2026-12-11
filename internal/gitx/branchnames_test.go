@@ -11,9 +11,9 @@ import (
 // with a tag, as a release branch "v1.2" beside the tag "v1.2" does. git
 // shortens a ref to the least that is unambiguous, which for that branch is
 // "heads/v1.2", and that is what the worktree panel offered. Pressing it asked
-// for a worktree on a branch called "heads/v1.2", which does not exist -- so a
-// new branch of that name was made, and the real one was never checked out.
-// The branch checked out was read the same way, so Push on it said it "has no
+// for a worktree on a branch called "heads/v1.2", which does not exist, so a
+// new branch of that name was made and the real one was never checked out. The
+// branch checked out was read the same way, so Push on it said it "has no
 // commits" and sent nothing.
 func TestABranchNamedLikeATagIsListedByItsName(t *testing.T) {
 	repo := newRepo(t)

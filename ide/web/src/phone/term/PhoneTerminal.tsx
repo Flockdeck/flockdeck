@@ -1,11 +1,13 @@
 // The CLI itself, with a row of keys and a field to type in.
 import { useEffect, useRef, useState } from "preact/hooks";
+import "@xterm/xterm/css/xterm.css";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppState, useEpoch } from "../../app/ctx.ts";
 import { Button, Placeholder } from "../../controls/index.ts";
 import { attachToSession, restart } from "../../sessions/actions.ts";
 import { imageTypes } from "../../sessions/model.ts";
-import { terminal, type Held } from "../../term/terminals.ts";
+import type { Held } from "../../term/held.ts";
+import { terminal } from "../../term/terminals.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes } from "./keys.ts";
 import { sayData } from "../../sessions/say.ts";
 import "../cards/cards.css";
@@ -22,7 +24,7 @@ export function PhoneTerminal(p: { session: Session }) {
   const [error, setError] = useState<string>();
   const [text, setText] = useState("");
   const [size, setSize] = useState(() => {
-    const kept = Number(localStorage.getItem(sizeKey));
+    const kept = Number(app.storage.getItem(sizeKey));
     return textSizes.includes(kept) ? kept : textSizes[0]!;
   });
   const id = p.session.termId;
@@ -166,7 +168,7 @@ export function PhoneTerminal(p: { session: Session }) {
           onClick={() => {
             const next = nextSize(size);
             setSize(next);
-            localStorage.setItem(sizeKey, String(next));
+            app.storage.setItem(sizeKey, String(next));
             held.current?.setFontSize(next);
           }}
         >

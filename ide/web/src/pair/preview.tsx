@@ -8,7 +8,7 @@ import type { Controller } from "../app/controller.ts";
 import { Shell } from "../app/Shell.tsx";
 import { ContextMenus } from "../app/contextmenu.tsx";
 import { RemoteContext } from "../devices/Remote.tsx";
-import { Adaptive } from "../phone/app/PhoneShell.tsx";
+import { Adaptive } from "../phone/app/Adaptive.tsx";
 import { PairingView } from "./RemoteRoot.tsx";
 import type { Pairing, PairState } from "./pairing.ts";
 

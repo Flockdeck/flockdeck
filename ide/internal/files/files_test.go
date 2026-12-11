@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -245,9 +246,62 @@ func TestProjectsSurviveARestartAndKeepOtherSettings(t *testing.T) {
 	if err := p.Close(a.ID); err != nil || len(p.List()) != 0 {
 		t.Errorf("close: %v", err)
 	}
-	put(t, state, "config.json", `{`)
-	if _, err := OpenProjects(state); err == nil {
-		t.Error("a damaged config was read as empty")
+}
+
+// A damaged config.json, or one whose project list is damaged, is moved
+// aside and kept, and the host starts with no projects: the next save does
+// not write over it.
+func TestADamagedConfigIsSetAside(t *testing.T) {
+	for name, text := range map[string]string{"not JSON": "{", "a damaged list": `{"projects": 3, "theme": "dark"}`} {
+		state := t.TempDir()
+		path := filepath.Join(state, "config.json")
+		put(t, state, "config.json", text)
+		p, err := OpenProjects(state)
+		if err != nil || len(p.List()) != 0 {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s: still in place", name)
+		}
+		kept, _ := filepath.Glob(path + ".damaged-*")
+		if len(kept) != 1 || get(t, state, filepath.Base(kept[0])) != text {
+			t.Errorf("%s: kept %v", name, kept)
+		}
+	}
+}
+
+// A closed project is kept so that opening its folder again gives it back.
+// Once it falls off the closed list it is forgotten, and whoever kept things
+// under its id is told.
+func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var forgotten []string
+	p.WhenForgotten(func(id string) { forgotten = append(forgotten, id) })
+	var first string
+	for i := range maxClosed + 1 {
+		dir := filepath.Join(t.TempDir(), fmt.Sprint("p", i))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		x, err := p.Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			first = x.ID
+		}
+		if err := p.Close(x.ID); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 && (!p.Known(first) || len(forgotten) != 0) {
+			t.Fatal("a closed project was forgotten at once")
+		}
+	}
+	if len(forgotten) != 1 || forgotten[0] != first || p.Known(first) {
+		t.Errorf("forgotten %v, want %s", forgotten, first)
 	}
 }
 
@@ -404,7 +458,7 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	var got []string
 	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
 	c := proto.CheckoutParams{ProjectID: "p"}
-	w.Watch(c, dir)
+	w.Watch(c, dir, context.Background())
 	w.Seen(c, "seen")
 	w.Poll()
 	if len(got) != 0 {
@@ -421,8 +475,14 @@ func TestWatchReportsOnlyFoldersSeen(t *testing.T) {
 	if want := []string{"a.txt", "seen/b.txt", "seen/new.txt"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
+	if d := w.Dirs(); len(d) != 1 || d[0] != dir {
+		t.Errorf("dirs %v", d)
+	}
 	got = nil
 	w.Forget("p")
+	if d := w.Dirs(); len(d) != 0 {
+		t.Errorf("dirs after closing %v", d)
+	}
 	put(t, dir, "a.txt", "again, longer")
 	w.Poll()
 	if len(got) != 0 {
@@ -438,7 +498,7 @@ func TestWatchDropsACheckoutWhoseFolderIsGone(t *testing.T) {
 	var got []string
 	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
 	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
-	w.Watch(c, tree)
+	w.Watch(c, tree, context.Background())
 	if err := os.RemoveAll(tree); err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +524,7 @@ func TestWatchKeepsACheckoutThatComesBack(t *testing.T) {
 	var got []string
 	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
 	c := proto.CheckoutParams{ProjectID: "p", Checkout: tree}
-	w.Watch(c, tree)
+	w.Watch(c, tree, context.Background())
 	if err := os.RemoveAll(tree); err != nil {
 		t.Fatal(err)
 	}
@@ -480,5 +540,114 @@ func TestWatchKeepsACheckoutThatComesBack(t *testing.T) {
 	w.Poll()
 	if !slices.Equal(got, []string{"c.txt"}) {
 		t.Errorf("a file added after it came back: %q", got)
+	}
+}
+
+// A poll asks whether a folder leads into the state directory only for what
+// is new or of another kind, and asks about everything again once
+// recheckEvery has passed.
+func TestWatchAsksAboutTheStateDirectoryOnlyForWhatIsNew(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"a/x", "b/x", "c/x"} {
+		put(t, dir, f, "x")
+	}
+	var asked []string
+	isProtected = func(p string) bool { asked = append(asked, filepath.Base(p)); return Protected(p) }
+	t.Cleanup(func() { isProtected = Protected })
+	w := NewWatcher(func(proto.FilesChanged) {})
+	w.Watch(proto.CheckoutParams{ProjectID: "p"}, dir, context.Background())
+	w.Poll()
+	asked = nil
+	put(t, dir, "d/x", "x")
+	put(t, dir, "a/y", "y")
+	w.Poll()
+	if !slices.Equal(asked, []string{"d"}) {
+		t.Errorf("asked about %v, want only the new folder", asked)
+	}
+	asked = nil
+	w.recheck = 0
+	w.Poll()
+	slices.Sort(asked)
+	asked = slices.Compact(asked)
+	want := []string{"a", "b", "c", "d", filepath.Base(dir)}
+	slices.Sort(want)
+	if !slices.Equal(asked, want) {
+		t.Errorf("a recheck asked about %v, want %v", asked, want)
+	}
+}
+
+// A checkout no client holds is not polled, and what changed meanwhile is
+// reported once one holds it again.
+func TestWatchPollsOnlyWhileAClientHoldsIt(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a.txt", "a")
+	var got []string
+	w := NewWatcher(func(e proto.FilesChanged) { got = append(got, e.Paths...) })
+	c := proto.CheckoutParams{ProjectID: "p"}
+	first, gone := context.WithCancel(context.Background())
+	w.Watch(c, dir, first)
+	gone()
+	put(t, dir, "a.txt", "changed")
+	until := time.Now().Add(5 * time.Second)
+	for {
+		w.mu.Lock()
+		held := w.trees[c].holders
+		w.mu.Unlock()
+		if held == 0 || time.Now().After(until) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	w.Poll()
+	if len(got) != 0 || len(w.Dirs()) != 1 {
+		t.Fatalf("polled with no client: %v, dirs %v", got, w.Dirs())
+	}
+	w.Watch(c, dir, context.Background())
+	w.Poll()
+	if !slices.Equal(got, []string{"a.txt"}) {
+		t.Errorf("after a client came back: %v", got)
+	}
+}
+
+// Folder resolves a folder of the checkout, and refuses one outside it, git's
+// own, a file, and one that is not there.
+func TestFolderStaysInsideTheCheckout(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "app/main.go", "x")
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{"": dir, "app": filepath.Join(dir, "app")} {
+		if got, err := Folder(dir, p); err != nil || filepath.Clean(got) != filepath.Clean(want) {
+			t.Errorf("%q: %q %v", p, got, err)
+		}
+	}
+	for _, p := range []string{"..", "../x", ".git", "app/main.go", "nope"} {
+		if got, err := Folder(dir, p); err == nil {
+			t.Errorf("%q gave %q", p, got)
+		}
+	}
+}
+
+// A run's folder reached through a link is held to the same rules: a link out
+// of the checkout, a link into git's folder, an absolute path and git's folder
+// in other letter case are refused, and a link to a folder inside is fine.
+func TestFolderFollowsLinksOnlyInside(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	put(t, dir, "app/main.go", "x")
+	if err := os.MkdirAll(filepath.Join(dir, ".git", "hooks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linkDir(t, outside, filepath.Join(dir, "out"))
+	linkDir(t, filepath.Join(dir, ".git"), filepath.Join(dir, "g"))
+	linkDir(t, filepath.Join(dir, "app"), filepath.Join(dir, "in"))
+	for _, p := range []string{"out", "g", "g/hooks", outside, filepath.ToSlash(outside), ".GIT/hooks", "app/../../x"} {
+		if got, err := Folder(dir, p); err == nil {
+			t.Errorf("%q gave %q", p, got)
+		}
+	}
+	if got, err := Folder(dir, "in"); err != nil || !strings.HasSuffix(filepath.ToSlash(got), "/app") {
+		t.Errorf("a link inside: %q %v", got, err)
 	}
 }

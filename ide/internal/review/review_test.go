@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,16 +190,6 @@ func TestMethodsResolveTheCheckoutAndAnnounceChanges(t *testing.T) {
 	}
 }
 
-func TestADamagedFileIsSaidPlainly(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "reviews.json"), []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Open(dir); err == nil || err.Error() != "reviews.json is damaged" {
-		t.Fatalf("Open: %v", err)
-	}
-}
-
 // fakeRemovals says a working tree was removed when the test says so.
 type fakeRemovals struct{ listeners []func(string) }
 
@@ -221,4 +212,14 @@ func TestARemovedWorkingTreesDraftsGoWithIt(t *testing.T) {
 	if len(again.List("/work/a").Comments) != 0 || bodies(again.List("/work/b")) != "on another" {
 		t.Fatalf("after the removal: a %+v, b %q", again.List("/work/a"), bodies(again.List("/work/b")))
 	}
+}
+
+// Damaged drafts are moved aside, kept, and the host starts with none.
+func TestADamagedDraftsFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "reviews.json"))
+	if _, err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	movedAside()
 }

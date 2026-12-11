@@ -109,6 +109,19 @@ type JoinCode struct {
 	ExpiresAt string `json:"expiresAt"` // RFC 3339
 }
 
+// DeleteAccountParams asks remote.deleteAccount to delete the relay account.
+// Confirm is what the person typed, which must be "delete".
+type DeleteAccountParams struct {
+	Confirm string `json:"confirm"`
+}
+
+// AccountDeleted answers remote.deleteAccount with how many desktops went with
+// the account. This computer's credential is gone and remote access is off,
+// and a device that asked through the relay is disconnected after this answer.
+type AccountDeleted struct {
+	Desktops int `json:"desktops"`
+}
+
 // UpdateStatus answers host.updateStatus and the update methods.
 type UpdateStatus struct {
 	Current string `json:"current"`

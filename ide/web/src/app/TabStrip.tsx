@@ -1,0 +1,135 @@
+// The tabs of an editor group, their titles and their context menu.
+import { useEffect, useRef } from "preact/hooks";
+import { Tab as TabControl } from "../controls/index.ts";
+import { useMenu, type MenuItem } from "./bits.tsx";
+import type { Controller } from "./controller.ts";
+import { useApp } from "./ctx.ts";
+import { groupsAllowed, tabId, type Tab } from "./layout.ts";
+import { fileKey, isDirty } from "../files/buffers.ts";
+import { baseOf } from "../files/ops.ts";
+import { sessionMenu } from "../sessions/actions.ts";
+import { reviewTitle } from "../review/model.ts";
+import { fileHistoryItems, gitLogTitle, shortId } from "../gitlog/model.ts";
+import { refLabel } from "../compare/model.ts";
+
+function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
+  const app = useApp();
+  switch (tab.kind) {
+    case "file": {
+      const b = app.buffers.get(fileKey(app.fileRef(tab)));
+      const status = app.state.status;
+      const conflict = typeof status === "object" && status.changes.some((c) => c.path === tab.path && c.conflict);
+      return { title: baseOf(tab.path) + (b && isDirty(b) ? " •" : ""), conflict };
+    }
+    case "diff":
+      return { title: baseOf(tab.path) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
+    case "gitLog":
+      return { title: gitLogTitle(tab) };
+    case "commit":
+      return { title: `Commit ${shortId(tab.commit)}` };
+    case "compare":
+      return { title: baseOf(tab.path) + " compare" };
+    case "compareRef":
+      return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+    case "history":
+      return { title: baseOf(tab.path) + " history" };
+    case "folderHistory":
+      return { title: (tab.path ? baseOf(tab.path) : "Project") + " history" };
+    case "session": {
+      const s = app.state.sessions?.find((x) => x.id === tab.sessionId);
+      return { title: s?.name ?? "Session", waiting: s?.state === "waiting" };
+    }
+    case "sessionInfo":
+      return { title: "Session info" };
+    case "newSession":
+      return { title: "New session" };
+    case "projects":
+      return { title: "Projects" };
+    case "signin":
+      return { title: "Sign in to Claude" };
+    case "signinHelp":
+      return { title: "Help" };
+    case "trees":
+      return { title: "Worktrees" };
+    case "conflict":
+      return { title: baseOf(tab.path) + " conflict", conflict: true };
+    case "team":
+      return { title: "Team" };
+    case "runs":
+      return { title: "Run configurations" };
+    case "review":
+      return { title: reviewTitle(tab.checkout) };
+    case "merge":
+      return { title: "Confirm merge" };
+    case "replace":
+      return { title: "Replace in files" };
+    case "settings":
+      return { title: "Settings" };
+    case "log":
+      return { title: "Host log" };
+  }
+}
+
+/**
+ * A tab's context menu. strip is the tabs drawn beside it, which "Close
+ * others" closes: in a merged group, the tabs of every group merged there.
+ */
+export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuItem[] {
+  const id = tabId(tab);
+  const s = tab.kind === "session" ? app.state.sessions?.find((x) => x.id === tab.sessionId) : undefined;
+  // Split from the group that holds the tab, which in a merged strip is not the one drawn.
+  const holder = app.state.layout.groups.find((g) => g.tabs.some((x) => tabId(x) === id));
+  return [
+    { label: "Close", run: () => app.close(id) },
+    { label: "Close others", run: () => strip.filter((x) => tabId(x) !== id).forEach((x) => app.close(tabId(x))), disabled: strip.length < 2 },
+    {
+      label: "Split right",
+      run: () => app.split(id),
+      disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
+    },
+    ...(tab.kind === "file" ? fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true) : []),
+    ...(s ? sessionMenu(app, s) : []),
+  ];
+}
+
+export function GroupTab(p: { tab: Tab; group: number; index: number; selected: boolean; focused: boolean }) {
+  const app = useApp();
+  const menu = useMenu();
+  const t = useTabTitle(p.tab);
+  const id = tabId(p.tab);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (p.selected) wrap.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [p.selected]);
+  const open = (e: Event) => {
+    const g = app.state.layout.groups[p.group];
+    if (!g) return;
+    menu.open(e, tabMenu(app, p.tab, g.tabs));
+  };
+  return (
+    <div role="none" ref={wrap} class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={open}>
+      <TabControl
+        title={t.title}
+        selected={p.selected}
+        focusedGroup={p.focused}
+        waiting={t.waiting}
+        onSelect={() => app.focus(p.group, p.index)}
+        onClose={() => app.close(id)}
+      />
+      {menu.node}
+    </div>
+  );
+}
+
+/** A tab of the one group a narrow window draws. */
+export function MergedTab({ tab, selected, strip }: { tab: Tab; selected: boolean; strip: readonly Tab[] }) {
+  const app = useApp();
+  const menu = useMenu();
+  const t = useTabTitle(tab);
+  return (
+    <div role="none" class={t.conflict ? "tab-wrap is-conflict" : "tab-wrap"} onContextMenu={(e) => menu.open(e, tabMenu(app, tab, strip))}>
+      <TabControl title={t.title} selected={selected} focusedGroup waiting={t.waiting} onClose={() => app.close(tabId(tab))} />
+      {menu.node}
+    </div>
+  );
+}

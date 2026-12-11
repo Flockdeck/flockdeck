@@ -2,9 +2,10 @@
 // working tree's branch.
 import { Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
-import type { ChecksState, Change, DiffResult, Worktree } from "../../../../proto/ts/proto.ts";
+import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
-import { useApp, useAppState, useLatest } from "../../app/ctx.ts";
+import { useApp, useAppState } from "../../app/ctx.ts";
+import { useLoad } from "../../app/load.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
@@ -43,36 +44,24 @@ export function Review(p: { onOpen: (path: string) => void }) {
 /** A merge card for each working tree with a branch of its own to merge. */
 function Merges() {
   const app = useApp();
-  const { projectId, conn } = useAppState();
-  const [trees, setTrees] = useState<Worktree[]>([]);
-  const [checks, setChecks] = useState<ChecksState>();
-  const askChecks = useLatest();
-  const askTrees = useLatest();
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly) return;
-    const read = () => {
-      const wanted = askChecks();
-      void app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).then(
-        (r) => wanted() && setChecks(r),
-        () => wanted() && setChecks(undefined),
-      );
-    };
-    // A merge, or a worktree made or removed, changes which branches are left to merge.
-    const readTrees = () => {
-      const wanted = askTrees();
-      app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
-        (r) => wanted() && setTrees(r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged)),
-        () => wanted() && setTrees([]),
-      );
-    };
-    read();
-    readTrees();
-    const offs = [
-      app.transport.on("check.changed", (r) => r.projectId === projectId && read()),
-      app.transport.on("vcs.changed", (e) => e.projectId === projectId && readTrees()),
-    ];
-    return () => offs.forEach((off) => off());
-  }, [conn.status]);
+  const { projectId } = useAppState();
+  const skip = app.watchOnly;
+  const checks = useLoad(
+    () => app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).catch(() => undefined),
+    [],
+    { skip, follow: (again) => [app.transport.on("check.changed", (r) => r.projectId === projectId && again())] },
+  ).value;
+  // A merge, or a worktree made or removed, changes which branches are left to merge.
+  const trees =
+    useLoad(
+      () =>
+        app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
+          (r) => r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged),
+          () => [],
+        ),
+      [],
+      { skip, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
+    ).value ?? [];
   const line = checksLine(checks);
   return (
     <>

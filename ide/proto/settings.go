@@ -4,15 +4,28 @@ package proto
 // by every window and paired device.
 type Settings struct {
 	Accent string `json:"accent"`
-	// Shortcuts holds only the changed ones: action name to combo, such as
-	// "Alt+KeyJ" or "Mod+KeyP", where Mod is Ctrl, or Cmd on a Mac.
+	// Shortcuts holds only the changed ones on Windows and Linux: action name
+	// to combo, such as "Alt+KeyJ" or "Mod+KeyP", where Mod is Ctrl.
 	Shortcuts map[string]string `json:"shortcuts"`
-	Terminal  TerminalSettings  `json:"terminal"`
-	Editor    EditorSettings    `json:"editor"`
+	// MacShortcuts holds those changed on a Mac, where Mod is Cmd and
+	// "Mod+Alt+" (Cmd+Option) is allowed too.
+	MacShortcuts map[string]string `json:"macShortcuts"`
+	Terminal     TerminalSettings  `json:"terminal"`
+	Editor       EditorSettings    `json:"editor"`
 	// UpdateCheck looks for a release once a day. Nothing installs by itself.
 	UpdateCheck bool            `json:"updateCheck"`
 	History     HistorySettings `json:"history"`
+	// Todo is the words a comment starts a TODO item with, as files.todos
+	// finds them: whole words, in this letter case.
+	Todo []string `json:"todo"`
 }
+
+// MaxTodoWords and MaxTodoWord bound Settings.Todo: how many words, and the
+// bytes of each.
+const (
+	MaxTodoWords = 20
+	MaxTodoWord  = 40
+)
 
 // HistorySettings bound the local history: versions older than KeepDays go,
 // then the oldest until what is kept fits in MaxMB.
@@ -38,10 +51,13 @@ type EditorSettings struct {
 // SettingsPatch changes the fields it carries and leaves the rest.
 type SettingsPatch struct {
 	Accent *string `json:"accent,omitempty"`
-	// Shortcuts replaces every changed shortcut; an empty map restores all.
-	Shortcuts   *map[string]string `json:"shortcuts,omitempty"`
-	Terminal    *TerminalSettings  `json:"terminal,omitempty"`
-	Editor      *EditorSettings    `json:"editor,omitempty"`
-	UpdateCheck *bool              `json:"updateCheck,omitempty"`
-	History     *HistorySettings   `json:"history,omitempty"`
+	// Shortcuts and MacShortcuts replace every changed shortcut of their
+	// platform; an empty map restores all of them.
+	Shortcuts    *map[string]string `json:"shortcuts,omitempty"`
+	MacShortcuts *map[string]string `json:"macShortcuts,omitempty"`
+	Terminal     *TerminalSettings  `json:"terminal,omitempty"`
+	Editor       *EditorSettings    `json:"editor,omitempty"`
+	UpdateCheck  *bool              `json:"updateCheck,omitempty"`
+	History      *HistorySettings   `json:"history,omitempty"`
+	Todo         *[]string          `json:"todo,omitempty"`
 }

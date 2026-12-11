@@ -1,0 +1,142 @@
+// The Structure tool window: the open file's symbols as a tree. It marks the
+// symbol at the caret, and picking one goes to it.
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { Announce, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
+import { Loading, ToolHeader } from "../app/bits.tsx";
+import { plural } from "../app/text.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
+import { useStore } from "../app/store.ts";
+import { arrowFocus } from "../app/arrows.ts";
+import { fileKey, type FileRef } from "../files/buffers.ts";
+import { treeKey } from "../files/ops.ts";
+import { hasServer } from "../editor/lsp/model.ts";
+import { caretRow, filterRows, holderText, symbolsAt, treeRows, type SymbolRow } from "./model.ts";
+
+// How long typing pauses before the structure is read again.
+const typingPause = 600;
+
+export function StructureTool() {
+  const app = useApp();
+  const { cursor } = useAppState();
+  const tab = app.activeTab();
+  const body = () => {
+    if (tab?.kind !== "file") return <Placeholder>Open a file to see its structure.</Placeholder>;
+    if (!hasServer(tab.path)) return <Placeholder>No language server reads this file.</Placeholder>;
+    if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+    const ref = app.fileRef(tab);
+    return <FileStructure key={fileKey(ref)} file={ref} caret={cursor && { line: cursor.line - 1, character: cursor.col - 1 }} />;
+  };
+  return (
+    <>
+      <ToolHeader title="Structure" />
+      {body()}
+    </>
+  );
+}
+
+function FileStructure(p: { file: FileRef; caret: { line: number; character: number } | undefined }) {
+  const app = useApp();
+  const key = fileKey(p.file);
+  const text = useStore(app.buffers.store).all[key]?.text;
+  // Read again once typing pauses.
+  const [settled, setSettled] = useState(text);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(text), typingPause);
+    return () => clearTimeout(t);
+  }, [text]);
+  const loaded = useLoad(() => app.lsp.structure(p.file), [key, settled]);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [filter, setFilter] = useState("");
+  const body = useRef<HTMLDivElement>(null);
+
+  const symbols = loaded.value?.symbols ?? [];
+  const rows = useMemo(() => (filter.trim() ? filterRows(symbols, filter) : treeRows(symbols, collapsed)), [symbols, filter, collapsed]);
+  const at = p.caret && caretRow(rows, symbolsAt(symbols, p.caret));
+
+  // Follows the caret: its symbol's row is kept in sight.
+  useEffect(() => {
+    body.current?.querySelector(`[data-path="${at}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [at]);
+
+  const go = (r: SymbolRow) => {
+    const s = r.symbol.selection.start;
+    app.open({ kind: "file", path: p.file.path, checkout: p.file.checkout, line: s.line + 1, col: s.character + 1 });
+  };
+  const toggle = (id: string) =>
+    setCollapsed((was) => {
+      const next = new Set(was);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const rowElements = () => [...(body.current?.querySelectorAll<HTMLElement>(".tree-row") ?? [])];
+
+  const keyDown = (e: KeyboardEvent, r: SymbolRow) => {
+    const parent = !filter.trim() && !!r.symbol.children?.length;
+    const move = treeKey(e.key, { dir: parent, expanded: parent && !collapsed.has(r.id) });
+    if (!move || move === "rename" || move === "delete") return;
+    e.preventDefault();
+    const row = e.currentTarget as HTMLElement;
+    const all = rowElements();
+    if (move === "next" || move === "previous") {
+      // Up from the first row goes back to the filter.
+      if (!arrowFocus(move === "next" ? "ArrowDown" : "ArrowUp", all, row) && move === "previous") body.current?.parentElement?.querySelector("input")?.focus();
+    } else if (move === "first") all[0]?.focus();
+    else if (move === "last") all.at(-1)?.focus();
+    else if (move === "expand" || move === "collapse") toggle(r.id);
+    else if (move === "parent") all.find((el) => el.dataset.path === r.id.slice(0, r.id.lastIndexOf("/")))?.focus();
+  };
+
+  const filterKey = (e: KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      (rowElements().find((el) => el.dataset.path === at) ?? rowElements()[0])?.focus();
+    } else if (e.key === "Enter" && rows[0]) {
+      e.preventDefault();
+      go(rows[0]);
+    } else if (e.key === "Escape" && filter) {
+      e.preventDefault();
+      e.stopPropagation();
+      setFilter("");
+    }
+  };
+
+  return (
+    <>
+      <div class="tool-bar">
+        <input
+          class="input"
+          type="search"
+          aria-label="Filter symbols"
+          placeholder="Filter symbols"
+          value={filter}
+          onInput={(e) => setFilter(e.currentTarget.value)}
+          onKeyDown={filterKey}
+        />
+      </div>
+      <Announce text={filter.trim() && loaded.value ? (rows.length ? `${plural(rows.length, "symbol")} match.` : "No symbols match.") : ""} />
+      <div class="tool-body" ref={body}>
+        {loaded.error && <ErrorText>{loaded.error}</ErrorText>}
+        {!loaded.value && !loaded.error && <Loading text="Reading the file's structure..." />}
+        {loaded.value && rows.length === 0 && <Placeholder>{filter.trim() ? "No symbols match." : "The language server reports no symbols in this file."}</Placeholder>}
+        {loaded.value?.truncated && <Placeholder>Not all of this file's symbols are shown.</Placeholder>}
+        {rows.map((r) => {
+          const parent = !filter.trim() && !!r.symbol.children?.length;
+          const open = parent && !collapsed.has(r.id);
+          return (
+            <TreeRow key={r.id} depth={r.depth} path={r.id} selected={r.id === at} expanded={parent ? open : undefined} onKeyDown={(e) => keyDown(e, r)} onClick={() => go(r)}>
+              <span class="twist" aria-hidden="true" onClick={parent ? (e) => (e.stopPropagation(), toggle(r.id)) : undefined}>
+                {parent ? (open ? "▾" : "▸") : ""}
+              </span>
+              <span class="tree-name ellipsis">{r.symbol.name}</span>
+              <span class="muted ellipsis">
+                {" "}
+                {[filter.trim() && holderText(r.holders), r.symbol.detail || r.symbol.kind].filter(Boolean).join(" · ")}
+              </span>
+            </TreeRow>
+          );
+        })}
+      </div>
+    </>
+  );
+}

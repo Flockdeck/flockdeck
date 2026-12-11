@@ -151,7 +151,7 @@ func Shielded(root string) func(rel string) bool { return newShield(root).hides 
 // refuse is errProtected when any of the paths under dir is protected.
 func refuse(dir string, paths ...string) error {
 	for _, p := range paths {
-		if Protected(filepath.Join(dir, p)) {
+		if isProtected(filepath.Join(dir, p)) {
 			return errProtected
 		}
 	}

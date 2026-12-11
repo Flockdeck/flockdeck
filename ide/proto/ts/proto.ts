@@ -36,6 +36,10 @@ export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
 export type AuthorKind = "" | "you" | "session" | "git";
 
+export interface AccountDeleted {
+  desktops: number;
+}
+
 export interface AddCommentParams extends CheckoutParams, LineRange {
   body: string;
 }
@@ -199,11 +203,13 @@ export interface CommitInfo {
   email: string;
   date: string;
   subject: string;
+  session?: string;
 }
 
 export interface CommitParams extends PathsParams {
   message: string;
   expectedHead?: string;
+  amend?: boolean;
 }
 
 export interface CommitResult {
@@ -222,6 +228,10 @@ export interface ConflictList {
 
 export interface CreateParams extends PathParams {
   kind: EntryKind;
+}
+
+export interface DeleteAccountParams {
+  confirm: string;
 }
 
 export interface DeleteCommentsParams extends CheckoutParams {
@@ -322,6 +332,18 @@ export interface Error {
   code: Code;
   message: string;
   detail?: string;
+}
+
+export interface FileAtParams extends PathParams {
+  ref: string;
+}
+
+export interface FileAtResult {
+  commit: string;
+  path: string;
+  missing?: boolean;
+  stream?: number;
+  size: number;
 }
 
 export interface FilesChanged extends CheckoutParams {
@@ -493,6 +515,20 @@ export interface LSPDiagnostic {
   source?: string;
 }
 
+export interface LSPDocumentSymbol {
+  name: string;
+  kind: string;
+  detail?: string;
+  range: LSPRange;
+  selection: LSPRange;
+  children?: LSPDocumentSymbol[];
+}
+
+export interface LSPDocumentSymbols {
+  symbols: LSPDocumentSymbol[];
+  truncated: boolean;
+}
+
 export interface LSPEdits {
   edits: LSPTextEdit[];
 }
@@ -584,15 +620,6 @@ export interface LSPSymbol {
   location: LSPLocation;
 }
 
-export interface LSPSymbols {
-  symbols: LSPSymbol[];
-  truncated: boolean;
-}
-
-export interface LSPSymbolsParams extends CheckoutParams {
-  query: string;
-}
-
 export interface LSPSyncParams extends PathParams {
   text: string;
 }
@@ -604,6 +631,21 @@ export interface LSPSyncResult {
 export interface LSPTextEdit {
   range: LSPRange;
   newText: string;
+}
+
+export interface LSPWorkspaceSymbols {
+  symbols: LSPSymbol[];
+  truncated: boolean;
+}
+
+export interface LSPWorkspaceSymbolsParams extends CheckoutParams {
+  query: string;
+  limit?: number;
+}
+
+export interface LastCommit extends CommitInfo {
+  message: string;
+  pushed: string[];
 }
 
 export interface LineRange {
@@ -931,6 +973,36 @@ export interface RoleList {
   roles: AgentRole[];
 }
 
+export interface RunConfig {
+  id: string;
+  name: string;
+  command: string;
+  folder?: string;
+}
+
+export interface RunList {
+  runs: RunConfig[];
+  unreadable?: string;
+}
+
+export interface RunParams {
+  projectId: string;
+  id: string;
+}
+
+export interface RunSaveParams {
+  projectId: string;
+  run: RunConfig;
+}
+
+export interface RunStartParams extends CheckoutParams {
+  id: string;
+  command: string;
+  cols: number;
+  rows: number;
+  replace?: string;
+}
+
 export interface SearchHit {
   path: string;
   line: number;
@@ -1034,19 +1106,23 @@ export interface SetRoleParams {
 export interface Settings {
   accent: string;
   shortcuts: Record<string, string>;
+  macShortcuts: Record<string, string>;
   terminal: TerminalSettings;
   editor: EditorSettings;
   updateCheck: boolean;
   history: HistorySettings;
+  todo: string[];
 }
 
 export interface SettingsPatch {
   accent?: string;
   shortcuts?: Record<string, string>;
+  macShortcuts?: Record<string, string>;
   terminal?: TerminalSettings;
   editor?: EditorSettings;
   updateCheck?: boolean;
   history?: HistorySettings;
+  todo?: string[];
 }
 
 export interface ShowParams extends CheckoutParams {
@@ -1214,6 +1290,7 @@ export interface Methods {
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
   "files.names": { params: CheckoutParams; result: NamesResult };
+  "files.todos": { params: CheckoutParams; result: StreamResult };
   "files.write": { params: WriteParams; result: StreamResult };
   "files.watch": { params: CheckoutParams; result: Empty };
   "files.create": { params: CreateParams; result: Empty };
@@ -1234,6 +1311,11 @@ export interface Methods {
   "term.input": { params: TermInputParams; result: Empty };
   "term.resize": { params: TermResizeParams; result: Empty };
   "term.close": { params: IDParams; result: Empty };
+  "runs.list": { params: ProjectParams; result: RunList };
+  "runs.save": { params: RunSaveParams; result: RunConfig };
+  "runs.delete": { params: RunParams; result: Empty };
+  "runs.start": { params: RunStartParams; result: Terminal };
+  "runs.told": { params: Empty; result: Empty };
   "sessions.list": { params: Empty; result: SessionList };
   "sessions.start": { params: SessionStartParams; result: Session };
   "sessions.preview": { params: SessionStartParams; result: SessionPreview };
@@ -1251,11 +1333,13 @@ export interface Methods {
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
   "vcs.blame": { params: PathParams; result: BlameResult };
+  "vcs.fileAt": { params: FileAtParams; result: FileAtResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
   "vcs.hunk": { params: HunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
+  "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
   "vcs.push": { params: PushParams; result: GitOutput };
@@ -1284,7 +1368,8 @@ export interface Methods {
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
-  "lsp.symbols": { params: LSPSymbolsParams; result: LSPSymbols };
+  "lsp.symbols": { params: PathParams; result: LSPDocumentSymbols };
+  "lsp.workspaceSymbols": { params: LSPWorkspaceSymbolsParams; result: LSPWorkspaceSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
   "checks.get": { params: CheckoutParams; result: ChecksState };
   "checks.allow": { params: CheckAllowParams; result: Empty };
@@ -1321,6 +1406,7 @@ export interface Methods {
   "remote.desktops": { params: Empty; result: DesktopList };
   "remote.removeDesktop": { params: RemoveDesktopParams; result: RemovedDesktop };
   "remote.joinCode": { params: Empty; result: JoinCode };
+  "remote.deleteAccount": { params: DeleteAccountParams; result: AccountDeleted };
   "settings.get": { params: Empty; result: Settings };
   "settings.set": { params: SettingsPatch; result: Settings };
   "settings.setModel": { params: ModelParams; result: Project };
@@ -1349,6 +1435,7 @@ export interface Events {
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
   "review.changed": CheckoutParams;
+  "runs.changed": ProjectParams;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
@@ -1368,6 +1455,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.read": "watch",
   "files.search": "watch",
   "files.names": "watch",
+  "files.todos": "watch",
   "files.write": "owner",
   "files.watch": "owner",
   "files.create": "owner",
@@ -1388,6 +1476,11 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "term.input": "owner",
   "term.resize": "owner",
   "term.close": "owner",
+  "runs.list": "watch",
+  "runs.save": "owner",
+  "runs.delete": "owner",
+  "runs.start": "owner",
+  "runs.told": "owner",
   "sessions.list": "watch",
   "sessions.start": "owner",
   "sessions.preview": "owner",
@@ -1405,15 +1498,17 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.log": "watch",
   "vcs.show": "watch",
   "vcs.blame": "watch",
+  "vcs.fileAt": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",
   "vcs.unstage": "owner",
   "vcs.hunk": "owner",
   "vcs.commit": "owner",
+  "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
   "vcs.push": "owner",
-  "vcs.branches": "owner",
+  "vcs.branches": "watch",
   "vcs.worktrees.list": "owner",
   "vcs.worktrees.create": "owner",
   "vcs.worktrees.remove": "owner",
@@ -1439,6 +1534,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.format": "owner",
   "lsp.folds": "owner",
   "lsp.symbols": "owner",
+  "lsp.workspaceSymbols": "owner",
   "lsp.restart": "owner",
   "checks.get": "watch",
   "checks.allow": "owner",
@@ -1475,6 +1571,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "remote.desktops": "owner",
   "remote.removeDesktop": "owner",
   "remote.joinCode": "owner",
+  "remote.deleteAccount": "owner",
   "settings.get": "owner",
   "settings.set": "owner",
   "settings.setModel": "owner",

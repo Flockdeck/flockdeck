@@ -23,14 +23,10 @@ jobs:
         with: { persist-credentials: false }
       - name: Check the tag is a version
         run: |
-          if ! printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
-            echo "::error::$TAG is not a version the updater can read; tag v1.2.3, or v1.2.3-rc.1 for a candidate"
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v[1-9][0-9]*\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::$TAG is not a release version; tag v1.2.3, or v1.2.3-rc.1 for a candidate"
             exit 1
           fi
-          # v0.x is the old app's line, and the IDE's updater passes it over.
-          case "$TAG" in
-            v0.*) echo "::error::$TAG is the old app's version line; this workflow releases v1.0.0 and later"; exit 1 ;;
-          esac
       - name: Check the release notes exist
         run: |
           case "$TAG" in *-*) exit 0 ;; esac
@@ -116,8 +112,7 @@ jobs:
             go run github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0 package \
               -f ide/build/linux/nfpm.yaml -p "$kind" -t "dist/flockdeck_${TAG}_linux_${ARCH}.${kind}"
           done
-      # "windows-installer", with a hyphen, as every v release has named it:
-      # the site's download button asks for /latest/flockdeck_windows-installer.exe.
+      # The site's download button asks for flockdeck_windows-installer.exe.
       - name: Build the Windows installer
         if: matrix.goos == 'windows'
         run: |

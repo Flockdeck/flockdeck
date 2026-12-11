@@ -5,9 +5,9 @@ import { copy, Loading } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useStore } from "../app/store.ts";
-import { CodeEditor, type Annotate } from "../editor/CodeEditor.tsx";
-import { Compare } from "../editor/Compare.tsx";
-import { changedLines } from "../editor/changed.ts";
+import type { Annotate } from "../editor/CodeEditor.tsx";
+import { CodeEditor, Compare } from "../editor/views.ts";
+import { changedLines } from "../changes/diff.ts";
 import type { Intelligence } from "../editor/lsp/extension.ts";
 import { hasServer } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
@@ -15,6 +15,7 @@ import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
+import { bookmarkLinesOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 
@@ -244,6 +245,8 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const app = useApp();
   const { key, buffer } = useBuffer(tab);
   const problems = useStore(app.lsp.store).problems[key]?.list;
+  const marks = useStore(app.nav.store).bookmarks;
+  const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbol, setSymbol] = useState("");
   const changed = useChangedLines(tab, buffer?.revision);
   const [annotating, setAnnotating] = useState(false);
@@ -297,6 +300,8 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           text={buffer.text}
           revision={buffer.revision}
           readOnly={app.readOnly}
+          bookmarks={bookmarks}
+          onBookmarks={(lines) => app.nav.moveBookmarks(tab, lines)}
           line={tab.line}
           col={tab.col}
           onJumped={() => app.landed(tab)}

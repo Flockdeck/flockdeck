@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // DiskStore keeps versions in a folder: a log of entries, one JSON line each,
@@ -150,24 +152,10 @@ func (s *DiskStore) Keep(keep []Entry) error {
 	})
 }
 
+// writeAtomic writes data to p, making its directory first.
 func writeAtomic(p string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(p), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	_, err = f.Write(data)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp, p)
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-	}
-	return err
+	return store.WriteAtomic(p, data)
 }

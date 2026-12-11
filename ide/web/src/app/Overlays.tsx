@@ -1,9 +1,10 @@
 // Dialogs, the notification and the disconnected dialog.
 import { Fragment } from "preact";
-import { bindingOf, comboLabel, editorKeyList, shortcutList, type Bindings } from "../settings/model.ts";
+import { bindingOf, changedOn, comboLabel, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { keepToken, tokenIn } from "../net/socket.ts";
 import { Button, Dialog, Input, ErrorText } from "../controls/index.ts";
+import { useAction } from "./action.ts";
 import { copy } from "./bits.tsx";
 import { isMac, useApp, useAppState } from "./ctx.ts";
 import type { DialogSpec } from "./controller.ts";
@@ -16,24 +17,15 @@ import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural } from "./text.ts";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const action = useAction();
+  const { busy, error, setError } = action;
   // One confirmation may replace another in the same place.
-  useEffect(() => {
-    setBusy(false);
-    setError(undefined);
-  }, [d]);
-  const run = async (action: () => Promise<void> = d.run) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await action();
+  useEffect(() => setError(undefined), [d]);
+  const run = (act: () => Promise<void> = d.run) =>
+    action.run(async () => {
+      await act();
       close();
-    } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
-    }
-  };
+    });
   return (
     <Dialog
       title={d.title}
@@ -78,15 +70,14 @@ function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; cl
 
 function Rename({ d, close }: { d: Extract<DialogSpec, { kind: "rename" }>; close: () => void }) {
   const [name, setName] = useState(d.value);
-  const [error, setError] = useState<string>();
+  const action = useAction();
+  const error = action.error;
   const run = async () => {
     if (!name.trim()) return;
-    try {
+    await action.run(async () => {
       await d.run(name.trim());
       close();
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    });
   };
   return (
     <Dialog
@@ -166,11 +157,11 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
 
 const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Shift twice", "Files, sessions and actions"],
-  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed), mac), x.label]),
+  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed, mac), mac), x.label]),
   [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, or start from New session"],
   ["Alt+click", "Add a caret, in the editor"],
   ["Alt+Shift+drag", "Select a column, in the editor"],
-  ...editorKeyList.map((k): [string, string] => [comboLabel(k.keys, mac), `${k.label}, in the editor`]),
+  ...editorKeyList.map((k): [string, string] => [comboLabel(editorKeyOf(k, mac), mac), `${k.label}, in the editor`]),
 ];
 
 export function Dialogs() {
@@ -190,7 +181,7 @@ export function Dialogs() {
         Help and logs
       </Button>
       <dl class="facts">
-        {shortcuts(settings.shortcuts, isMac()).map(([k, v]) => (
+        {shortcuts(changedOn(settings), isMac()).map(([k, v]) => (
           <Fragment key={k + v}>
             <dt>{k}</dt>
             <dd>{v}</dd>

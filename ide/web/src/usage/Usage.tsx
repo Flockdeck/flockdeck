@@ -1,6 +1,7 @@
 // The usage chip and its popover.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Chip, Placeholder, Switch } from "../controls/index.ts";
+import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import { useStats } from "../sessions/stats.ts";
 import { chipText, context, cost, resets, spent, windowName } from "./model.ts";
@@ -11,7 +12,7 @@ function Popover({ close, back }: { close: () => void; back: () => void }) {
   const app = useApp();
   const { usage, sessions = [] } = useAppState();
   const stats = useStats();
-  const [saving, setSaving] = useState(false);
+  const saving = useAction();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Kept here: the ref is cleared before the cleanup runs.
@@ -87,12 +88,9 @@ function Popover({ close, back }: { close: () => void; back: () => void }) {
       <Switch
         label="Read limits from the status line"
         checked={usage?.statusLine ?? false}
-        saving={saving}
+        saving={!!saving.busy}
         disabled={!usage || app.readOnly}
-        onChange={(on) => {
-          setSaving(true);
-          void app.setStatusLine(on).finally(() => setSaving(false));
-        }}
+        onChange={(on) => void saving.attempt(() => app.setStatusLine(on))}
       />
       <span class="muted">
         Limits show for Pro and Max sign-ins. With an API key only cost shows. Applies to sessions started or restarted from now on. Your own

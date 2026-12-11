@@ -1,15 +1,18 @@
 // The shortcuts, as changed in the settings. A focused terminal
 // gets every key except the Alt shortcuts for tools, dock and waiting sessions,
 // and a focused editor keeps its own keys.
-import { bindingOf, comboOf, editorKeyList, shortcutList, type Bindings } from "../settings/model.ts";
+import { bindingOf, comboOf, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 
 export type Action =
-  | { type: "commandBox" }
-  | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" }
+  | { type: "commandBox"; chip: "Everything" | "Symbols" | "Recent files" | "Recent locations" | "Bookmarks" }
+  | { type: "go"; step: 1 | -1 }
+  | { type: "toggleBookmark" }
+  | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" | "structure" }
   | { type: "dock" }
   | { type: "waiting"; step: 1 | -1 }
   | { type: "save" }
   | { type: "replace" }
+  | { type: "rerun" }
   | { type: "help" }
   | { type: "escape" };
 
@@ -28,19 +31,35 @@ export type Focus = "terminal" | "editor" | "other";
 /** What a key press means, or undefined to leave it where it is. */
 export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings = {}): Action | undefined {
   const combo = comboOf(e, mac);
-  if (focus === "editor" && editorKeyList.some((k) => k.keys === combo)) return undefined;
-  const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed) === combo);
+  if (focus === "editor" && editorKeyList.some((k) => editorKeyOf(k, mac) === combo)) return undefined;
+  const hit = combo && shortcutList.find((x) => bindingOf(x.id, changed, mac) === combo);
   if (hit) {
     if (focus === "terminal" && !hit.terminal) return undefined;
     switch (hit.id) {
       case "commandBox":
-        return { type: "commandBox" };
+        return { type: "commandBox", chip: "Everything" };
+      case "goToSymbol":
+        return { type: "commandBox", chip: "Symbols" };
+      case "recentFiles":
+        return { type: "commandBox", chip: "Recent files" };
+      case "recentLocations":
+        return { type: "commandBox", chip: "Recent locations" };
+      case "bookmarks":
+        return { type: "commandBox", chip: "Bookmarks" };
+      case "back":
+        return { type: "go", step: -1 };
+      case "forward":
+        return { type: "go", step: 1 };
+      case "toggleBookmark":
+        return { type: "toggleBookmark" };
       case "save":
         return focus === "editor" ? { type: "save" } : undefined;
       case "dock":
         return { type: "dock" };
       case "replace":
         return { type: "replace" };
+      case "rerun":
+        return { type: "rerun" };
       case "waitingNext":
         return { type: "waiting", step: 1 };
       case "waitingPrev":

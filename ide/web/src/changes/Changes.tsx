@@ -1,27 +1,29 @@
-// The changed files, commit, push, pull and fetch, and the side by side diff.
-// Review opens in a tab of its own.
-import { Fragment } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
-import type { Change, DiffResult, HunkAction } from "../../../proto/ts/proto.ts";
-import { Banner, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
-import { Loading, StatusError, ToolHeader, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
+// The changed files, commit, push, pull and fetch. A file's diff opens in a
+// tab of its own (DiffTab.tsx), as review does.
+import { useEffect } from "preact/hooks";
+import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
+import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
+import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppState } from "../app/ctx.ts";
-import type { Tab } from "../app/layout.ts";
 import { refocus } from "../app/dockfocus.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
-import { canUnstage, hunkActions, revertText, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
-import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../review/Comments.tsx";
-import type { DiffLineAt } from "../review/draftComments.ts";
-
+import { canUnstage, revertManyText } from "./diff.ts";
+import { recentByFirstLine, recentMessages } from "./messages.ts";
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { aheadBehind, plural } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
-import { gitLogItem, shortId } from "../gitlog/model.ts";
+import { gitLogItem } from "../gitlog/model.ts";
+
+/** What an amend replaces, and what pushing it then meets. */
+const amendText = (last: LastCommit) =>
+  last.pushed.length > 0
+    ? `Replaces "${last.subject}", which is already on ${last.pushed.join(", ")}. Push will then be refused there; only a force push from a terminal replaces it.`
+    : `Replaces "${last.subject}".`;
 
 export function ChangesTool() {
   const app = useApp();
-  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, gitBusy: busy, gitError: error } = useAppState();
+  const { status, statusError, projectId, checkout, sessions = [], pushRejected, unchecked: off, commitMessage: message, amending, gitBusy: busy, gitError: error } = useAppState();
   const setMessage = (commitMessage: string) => app.store.set({ commitMessage });
   const setOff = (unchecked: ReadonlySet<string>) => app.store.set({ unchecked });
   const menu = useMenu();
@@ -53,6 +55,7 @@ export function ChangesTool() {
   }
 
   const base = { projectId: app.project.id, checkout };
+  const recent = recentMessages(app.storage, base.projectId);
   const changes = status.changes;
   const checked = changes.filter((c) => !off.has(c.path));
   const why = app.whyReadOnly;
@@ -69,13 +72,14 @@ export function ChangesTool() {
     refocus(".commit textarea");
   };
 
-  const revert = (c: Change) => {
+  const revert = (cs: Change[]) => {
     app.store.set({
       dialog: {
         kind: "confirm",
-        ...revertText(c),
+        ...revertManyText(cs),
         run: async () => {
-          await app.transport.call("vcs.revert", { ...base, paths: c.from ? [c.from, c.path] : [c.path] });
+          // A rename is reverted with both of its paths.
+          await app.transport.call("vcs.revert", { ...base, paths: cs.flatMap((c) => (c.from ? [c.from, c.path] : [c.path])) });
           await app.refreshStatus();
         },
       },
@@ -90,8 +94,10 @@ export function ChangesTool() {
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
     ...(c.index === "?" ? [] : [gitLogItem((t) => app.open(t), checkout, c.path)]),
     ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
-    { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert(c) },
-    { label: "Copy path", separated: true, run: () => void copyOrSay(c.path, (t) => app.say(t)) },
+    { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
+    // The checked files, when this is one of several.
+    ...(checked.length > 1 && !off.has(c.path) ? [{ label: `Revert ${checked.length} checked files...`, disabled: !!why, danger: true, run: () => revert(checked) }] : []),
+    copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
   return (
@@ -191,7 +197,7 @@ export function ChangesTool() {
                 Unstage
               </Button>
             )}
-            <Button small variant="link" disabledReason={why} onClick={() => revert(c)}>
+            <Button small variant="link" disabledReason={why} onClick={() => revert([c])}>
               Revert
             </Button>
           </div>
@@ -213,6 +219,38 @@ export function ChangesTool() {
             }
           }}
         />
+        <div class="commit-options">
+          <Checkbox
+            label="Amend last commit"
+            checked={!!amending}
+            disabled={app.readOnly || status.merging || !status.head}
+            onChange={(on) => void app.amend(on)}
+          />
+          <button
+            type="button"
+            class="btn btn-link btn-small"
+            aria-haspopup="menu"
+            disabled={app.readOnly || recent.length === 0}
+            title={recent.length === 0 ? "No message has been committed here yet" : undefined}
+            onClick={(e) =>
+              menu.open(
+                e,
+                recentByFirstLine(recent).map(([label, m]) => ({
+                  label,
+                  run: () => {
+                    setMessage(m);
+                    // The box, not the button, is where the next key goes.
+                    document.querySelector<HTMLTextAreaElement>(".commit textarea")?.focus();
+                  },
+                })),
+              )
+            }
+          >
+            Recent messages
+          </button>
+        </div>
+        {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
+        <Announce text={amending ? amendText(amending) : ""} />
         {unsaved.length > 0 && <span class="muted">{plural(unsaved.length, "checked file has", "checked files have")} unsaved edits that will not be committed.</span>}
         {error && (
           <pre class="output is-bad" role="alert">
@@ -222,11 +260,13 @@ export function ChangesTool() {
         <div class="actions">
           <Button
             variant="primary"
-            busyLabel={busy === "commit" ? "Committing..." : undefined}
-            disabledReason={why ?? (checked.length === 0 && !(status.merging && changes.length === 0) ? "No file is checked" : !message.trim() ? "Write a commit message" : undefined)}
+            busyLabel={busy === "commit" ? (amending ? "Amending..." : "Committing...") : undefined}
+            disabledReason={
+              why ?? (checked.length === 0 && !amending && !(status.merging && changes.length === 0) ? "No file is checked" : !message.trim() ? "Write a commit message" : undefined)
+            }
             onClick={() => void commit()}
           >
-            {`Commit ${checked.length}`}
+            {amending ? (checked.length > 0 ? `Amend with ${checked.length}` : "Amend") : `Commit ${checked.length}`}
           </Button>
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
           <Button onClick={() => app.open({ kind: "gitLog", checkout })}>Git log</Button>
@@ -253,130 +293,3 @@ export function ChangesTool() {
 }
 
 /** A cell's line as a comment names it. An unchanged line is named once, on the right. */
-const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
-  cell && (sign === "+" || cell.changed) ? { path, side: sign === "+" ? "new" : "old", line: cell.line, text: cell.text } : undefined;
-
-const rowLines = (path: string, rows: Row[]) => rows.flatMap((r) => [cellAt(path, r.left, "-"), cellAt(path, r.right, "+")].filter((x) => x !== undefined));
-
-function Half({ cell, sign, at }: { cell: Cell | undefined; sign: "-" | "+"; at?: DiffLineAt }) {
-  const kind = !cell ? " is-none" : !cell.changed ? "" : sign === "+" ? " is-added" : " is-removed";
-  return (
-    <>
-      {at ? <LineNumber at={at} class={"diff-num" + kind} /> : <span class={"diff-num" + kind}>{cell?.line}</span>}
-      <span class={"diff-sign" + kind}>{cell?.changed ? (sign === "+" ? "+" : "−") : ""}</span>
-      <span class={"diff-text" + kind}>{cell?.text}</span>
-    </>
-  );
-}
-
-const hunkLabel: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert..." };
-
-export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
-  const app = useApp();
-  const { status, projectId, conn } = useAppState();
-  const [diff, setDiff] = useState<DiffResult | { error: string }>();
-  const [picked, setPicked] = useState<DiffSide>();
-  // A commit's diff has no sides. An uncommitted one shows what is not staged,
-  // or what is, as picked.
-  const change = !tab.commit && typeof status === "object" ? status.changes.find((c) => c.path === tab.path) : undefined;
-  const sides = change ? sidesOf(change) : [];
-  const side = picked && sides.includes(picked) ? picked : sides[0];
-  useEffect(() => {
-    if (conn.status !== "connected") return;
-    let current = true;
-    const which = tab.commit ? { commit: tab.commit } : { staged: side === "staged", unstaged: side === "unstaged" };
-    app.transport.call("vcs.diff", { projectId: projectId!, checkout: tab.checkout, path: tab.path, staged: false, ...which }).then(
-      (r) => current && setDiff(r),
-      (e: Error) => current && setDiff({ error: e.message }),
-    );
-    return () => {
-      current = false;
-    };
-    // A commit's diff does not change with the status.
-  }, [tab.path, tab.checkout, tab.commit, tab.commit ? undefined : status, conn.status, side]);
-  const text = diff && "diff" in diff && !diff.binary ? diff.diff : "";
-  const rows = useMemo(() => sideBySide(text), [text]);
-  // Comments are on the change under review, not on a commit.
-  const lines = useMemo(() => (tab.commit ? [] : rowLines(tab.path, rows)), [rows, tab.commit]);
-  const commenting = useCommenting(tab.checkout, lines);
-
-  if (!diff) return <Loading text="Opening..." />;
-  if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
-  if (diff.binary) return <div class="centre">This file is not text</div>;
-  const actions = change && side ? hunkActions(change, side) : [];
-  const runHunk = (action: HunkAction, hunk: number) => {
-    const run = async () => {
-      await app.transport.call("vcs.hunk", { projectId: projectId!, checkout: tab.checkout, path: tab.path, action, hunk, version: diff.version ?? "" });
-      await app.refreshStatus();
-    };
-    if (action !== "revert") return void app.attempt(run);
-    app.store.set({
-      dialog: { kind: "confirm", title: "Revert these lines?", text: "Their changes that are not staged are lost.", action: "Revert", busy: "Reverting...", danger: true, run },
-    });
-  };
-  const where = tab.commit
-    ? `Commit ${shortId(tab.commit)}. Left: before. Right: after.`
-    : side === "staged"
-      ? "Staged. Left: HEAD. Right: staged."
-      : sides.includes("staged")
-        ? "Not staged. Left: staged. Right: on disk."
-        : "Uncommitted change. Left: HEAD. Right: on disk.";
-  const lineAt = (cell: Cell | undefined, sign: "-" | "+") => (tab.commit ? undefined : cellAt(tab.path, cell, sign));
-  let hunks = 0;
-  return (
-    <CommentsProvider value={commenting}>
-      <div class="diff">
-        <div class="crumbs">
-          <span title={tab.path}>{where}</span>
-          <span class="grow" />
-          {sides.length > 1 &&
-            sides.map((s) => (
-              <Button key={s} small variant="link" pressed={s === side} onClick={() => setPicked(s)}>
-                {s === "staged" ? "Staged" : "Not staged"}
-              </Button>
-            ))}
-          {tab.commit && (
-            <Button small variant="link" onClick={() => app.open({ kind: "commit", checkout: tab.checkout, commit: tab.commit! })}>
-              Show commit
-            </Button>
-          )}
-          <Button small variant="link" onClick={() => app.open({ kind: "file", path: tab.path, checkout: tab.checkout })}>
-            Open file
-          </Button>
-        </div>
-        <CommentsBar />
-        {rows.length === 0 && <Placeholder>No differences to show.</Placeholder>}
-        <div class="diff-rows">
-          {rows.map((r, i) => {
-            if (r.hunk !== undefined) {
-              const n = hunks++;
-              return (
-                <div class="diff-hunk" key={i}>
-                  <span class="grow">{r.hunk}</span>
-                  {actions.map((a) => (
-                    <Button key={a} small variant="link" disabledReason={app.whyReadOnly} onClick={() => runHunk(a, n)}>
-                      {hunkLabel[a]}
-                    </Button>
-                  ))}
-                </div>
-              );
-            }
-            const left = lineAt(r.left, "-");
-            const right = lineAt(r.right, "+");
-            return (
-              <Fragment key={i}>
-                <div class="diff-row">
-                  <Half cell={r.left} sign="-" at={left} />
-                  <Half cell={r.right} sign="+" at={right} />
-                </div>
-                {left && <LineComments at={left} />}
-                {right && <LineComments at={right} />}
-              </Fragment>
-            );
-          })}
-        </div>
-        {diff.truncated && <Placeholder>Diff truncated.</Placeholder>}
-      </div>
-    </CommentsProvider>
-  );
-}

@@ -2,10 +2,12 @@ package checks
 
 import (
 	"context"
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,6 +50,35 @@ func repo(t *testing.T, file string) string {
 	return dir
 }
 
+// fakeCheckout is a checkout whose commit the test sets, for the runner's
+// rules. What git counts as a difference is tested against git.
+type fakeCheckout struct {
+	mu     sync.Mutex
+	commit string
+}
+
+func (c *fakeCheckout) Head(context.Context, string) (string, bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.commit, false, nil
+}
+
+func (c *fakeCheckout) set(commit string) {
+	c.mu.Lock()
+	c.commit = commit
+	c.mu.Unlock()
+}
+
+// folder is a checkout holding the checks file, read through a fake.
+func folder(t *testing.T, r *Runner, file string) (string, *fakeCheckout) {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, dir, File, file)
+	c := &fakeCheckout{commit: "one"}
+	r.checkout = c
+	return dir, c
+}
+
 // finished waits until no run of the checkout is going.
 func finished(t *testing.T, r *Runner, dir string) proto.ChecksState {
 	t.Helper()
@@ -76,7 +107,7 @@ func TestNothingRunsUntilTheFileIsAllowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	dir := repo(t, two)
+	dir, checkout := folder(t, r, two)
 	s, err := r.Get(ctx, "p", dir)
 	if err != nil || !s.Present || s.Allowed || len(s.Checks) != 2 {
 		t.Fatalf("%+v %v", s, err)
@@ -110,19 +141,19 @@ func TestNothingRunsUntilTheFileIsAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	again.checkout = checkout
 	if got, _ := again.Get(ctx, "p", dir); !got.Allowed || len(got.Runs) != 2 {
 		t.Fatalf("%+v", got)
 	}
 
 	// A new commit: the old results are not of it.
-	write(t, dir, "a.txt", "a")
-	commit(t, dir, "two")
+	checkout.set("two")
 	if s, _ = r.Get(ctx, "p", dir); !s.Allowed || len(s.Runs) != 0 {
 		t.Fatalf("old results count: %+v", s)
 	}
 	// A changed file asks again.
 	write(t, dir, File, `{"checks":[{"name":"says","command":"echo other"}]}`)
-	commit(t, dir, "three")
+	checkout.set("three")
 	if s, _ = r.Get(ctx, "p", dir); s.Allowed {
 		t.Fatal("a changed file kept its allowance")
 	}
@@ -169,7 +200,8 @@ func TestHiddenCharactersAreRefused(t *testing.T) {
 		`{"checks":[{"name":"a","command":"x"},{"name":"a","command":"y"}]}`,
 		`not json`,
 	} {
-		s, err := r.Get(context.Background(), "p", repo(t, file))
+		dir, _ := folder(t, r, file)
+		s, err := r.Get(context.Background(), "p", dir)
 		if err != nil || s.Problem == "" || len(s.Checks) != 0 {
 			t.Errorf("%q gave %+v %v", file, s, err)
 		}
@@ -292,4 +324,16 @@ func TestSkippedFileWithAQuotedNameCounts(t *testing.T) {
 	if s, _ := r.Get(ctx, "p", dir); !s.Dirty {
 		t.Fatal("a skipped file with a quoted name did not count")
 	}
+}
+
+// A damaged checks state is moved aside, kept, and the host starts with none.
+func TestADamagedChecksFileIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	movedAside := statefiletest.Damage(t, filepath.Join(dir, "checks", "state.json"))
+	r, err := Open(dir, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	movedAside()
 }

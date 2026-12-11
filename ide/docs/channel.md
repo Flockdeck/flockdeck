@@ -64,11 +64,11 @@ A native client carries its own code, so this does not apply on the machine it r
 
 The desktop window and the launcher read the host's address and token from `host.json`. A host that died leaves the file behind, and another program can later listen on that port; opening the page there with the token in the fragment would let that program's page read it. Before opening the page they send `GET /flockdeck/host-proof` to that address, with a random challenge of 32 bytes in hex in the `X-Flockdeck-Challenge` header. The host answers 204 with `X-Flockdeck-Proof`: the hex HMAC-SHA256, keyed with the token, of `flockdeck host proof`, a zero byte and the challenge. The token is never sent. Only a loopback address is asked, redirects are not followed, and the answer is compared in constant time.
 
-A host that does not prove it holds the token is not opened, a 1.0.3 host included, since it has no proof path: the launcher starts a new host, which takes `host.json` over from a program that does not hold the lock, or says to quit the older host and start Flockdeck again when that host holds it.
+A host that does not prove it holds the token is not opened. That includes a 1.0.3 host, which has no proof path. The launcher then starts a new host, which takes over `host.json` when the program at that address does not hold the lock. When the older host holds the lock, the launcher says to quit it and start Flockdeck again.
 
 ### AES-128
 
-Go does not let a program choose TLS 1.3 cipher suites. Two native Go ends with AES hardware negotiate `TLS_AES_128_GCM_SHA256`. That suite is allowed when both ends are native programs. The cost: against a quantum attacker the margin of a native-to-native session rests on AES-128 under Grover's algorithm, which is lower than the rest of the design.
+Go does not let a program choose TLS 1.3 cipher suites. Two native Go ends with AES hardware negotiate `TLS_AES_128_GCM_SHA256`. That suite is allowed when both ends are native programs. Against a quantum attacker, a native-to-native session then rests on AES-128 under Grover's algorithm, a lower margin than the rest of the design.
 
 Browsers accept `TLS_CHACHA20_POLY1305_SHA256` only. Go's AES in WebAssembly is the table-based `aes_generic.go`, whose timing depends on the key.
 
@@ -245,6 +245,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `files.read` | Watch | |
 | `files.search` | Watch | |
 | `files.names` | Watch | |
+| `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
 | `files.watch` | Owner | |
 | `files.create` | Owner | |
@@ -265,6 +266,11 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `term.input` | Owner | |
 | `term.resize` | Owner | |
 | `term.close` | Owner | |
+| `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
+| `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Every change sends `runs.changed` with the project |
+| `runs.delete` | Owner | An id already gone is ignored |
+| `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
+| `runs.told` | Owner | The person has been told that the run configurations could not be read: `runs.list` stops giving `unreadable` |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
@@ -279,18 +285,20 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `requests.answer` | Owner | |
 | `vcs.status` | Watch | |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
-| `vcs.log` | Watch | Paged: `next` is the cursor for the page after |
-| `vcs.show` | Watch | A commit's message and changed files |
+| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so |
+| `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
+| `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed |
 | `vcs.revert` | Owner | |
-| `vcs.commit` | Owner | |
+| `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
+| `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
 | `vcs.fetch` | Owner | |
 | `vcs.pull` | Owner | |
 | `vcs.push` | Owner | |
-| `vcs.branches` | Owner | |
+| `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
 | `vcs.worktrees.list` | Owner | |
 | `vcs.worktrees.create` | Owner | |
 | `vcs.worktrees.remove` | Owner | |
@@ -308,14 +316,15 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |
 | `lsp.hover` | Owner | |
-| `lsp.definition` | Owner | |
-| `lsp.references` | Owner | |
+| `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.codeActions` | Owner | |
 | `lsp.rename` | Owner | |
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
-| `lsp.symbols` | Owner | |
+| `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`). A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds. A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.restart` | Owner | |
 | `checks.get` | Watch | |
 | `checks.allow` | Owner | |
@@ -352,6 +361,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `remote.desktops` | Owner | The computers on the relay account, this one marked `self` |
 | `remote.removeDesktop` | Owner | Takes one desktop off the account and never the ones it added: the host sends the relay `{"cascade":[]}`. Removing this computer deletes its credential and turns remote access off, and a device that asked through the relay is answered first and then disconnected, as with `remote.set` off. Paired devices are kept. A device through the relay may remove only this computer |
 | `remote.joinCode` | Owner | A one-time code another computer uses with `flockdeck remote enable` to join this account. Only at this computer |
+| `remote.deleteAccount` | Owner | Deletes the relay account with every desktop on it, this computer included, when `confirm` is `"delete"` (`invalid` otherwise). A running subscription is refused with `conflict` before anything is disconnected: deleting the account does not cancel it, so it is cancelled from Billing first and the account can be deleted once the period paid for has ended. Once the relay has deleted it, this computer's credential is deleted, remote access turns off and devices are disconnected; a refusal leaves everything as it was. Paired devices are kept. Only at this computer, so a lost or stolen device cannot delete the account. The CLI is `flockdeck remote delete-account` |
 | `settings.get` | Owner | |
 | `settings.set` | Owner | |
 | `settings.setModel` | Owner | |
@@ -453,16 +463,16 @@ A client keeps one pin per host fingerprint. Opening a link never replaces or de
 
 | Screen | Text |
 |---|---|
-| b-link title | "Pair with build-01" and "Name this device" |
-| b-link code | "Safety code. Check it matches the one on build-01." |
+| b-link title | "Pair with build-01", with the field "Name this device" |
+| b-link code | "Check this matches build-01." |
 | b-link buttons | "It matches", "It does not match" |
-| b-link waiting | "Waiting to be verified for build-01. Run flockdeck remote verify there." Followed by "Or approve from an Owner device." |
-| b-link failed | "Pairing failed. The link expired or the machine refused this device. Run flockdeck remote pair on build-01 for a new link." |
-| Mismatch after yes | "build-01 may already trust a device with these codes. On build-01, run flockdeck remote revoke and choose Work laptop." |
+| b-link waiting | "Waiting to be verified on build-01", then "Run flockdeck remote verify there." |
+| b-link failed | "Pairing failed", then "This link no longer works. On the machine, run flockdeck remote pair for a new link." |
+| Mismatch after yes | "Revoke this device on build-01", then "build-01 accepted this device before you said the codes did not match. On build-01, run flockdeck remote revoke and choose Work laptop." |
 | Same name, new identity | "You already have a machine called build-01 with a different identity. This is a different machine, or someone pretending to be yours." |
-| Changed host key | "This is not the machine you paired with. The identity key of build-01 changed. Nothing was sent." |
-| h-pair | "Open this link on your phone or laptop. It works once and expires in 10 minutes." |
-| h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" |
+| Changed host key | "This is not the machine you paired with", then "Nothing was sent." While connected: "The identity key of build-01 changed. Nothing was sent." |
+| h-pair | "Open this on your phone or laptop. It works once and expires in 10 minutes.", the link, then "Then run: flockdeck remote verify" |
+| h-verify | "Does the device show the same code? [y/N]", then "Work laptop verified" and "It can watch. To let it act: flockdeck remote role "Work laptop" owner" |
 
 The link in the mockup (`/pair#8K2M-QH7D`) is a sample and is too short to carry a secret and a SHA-384 fingerprint. The real link is the one in 5.1.
 
@@ -571,7 +581,7 @@ Pair, verify, role change, revoke, every successful connect, every grant call an
 
 ## 8. Relay API
 
-This is the interface the host and client rely on. How the relay is built is outside this document. Paths are new and share nothing with the older remote feature.
+This is the interface the host and client rely on. How the relay is built is outside this document.
 
 ### 8.1 General
 
@@ -638,7 +648,7 @@ The client is static files on its own hosting, with its own credentials and depl
 ```
 Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
   connect-src 'self' wss://<relay host>;
-  worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:;
+  worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; manifest-src 'self';
   frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 Referrer-Policy: no-referrer
 X-Content-Type-Options: nosniff
@@ -648,7 +658,7 @@ Cache-Control: no-cache
 
 The client keeps nothing in a cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
 
-**The service worker.** Push notifications need one, and it is delivered code that outlives a page load. It stays registered after every page of the origin is closed, the browser runs it when a push arrives, and a new version served by the web host replaces it without the user opening the client. A hostile web host could therefore leave code in the browser that keeps running there after the user has stopped using the client, and a worker with a fetch handler could go on answering the origin's requests from its own cache after the host was repaired.
+Push notifications need a service worker, which is delivered code that outlives a page load. It stays registered after every page of the origin is closed, the browser runs it when a push arrives, and a new version served by the web host replaces it without the user opening the client. A hostile web host could therefore leave code in the browser that keeps running there after the user has stopped using the client, and a worker with a fetch handler could go on answering the origin's requests from its own cache after the host was repaired.
 
 The worker delivered here (`sw.js`) is limited to this:
 
@@ -657,7 +667,7 @@ The worker delivered here (`sw.js`) is limited to this:
 - `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
 - It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
 
-These describe the file we ship, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
+These rules describe the shipped `sw.js`, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
 
 Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` allows inline styles because the editor and terminal libraries set them at run time.
 
@@ -670,7 +680,7 @@ Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` al
 
 The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
 
-The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. These `push` methods are the only ones that write which a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. They are the only writing methods a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
 
 The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 
@@ -728,7 +738,7 @@ Relay and hosting: the end-to-end test inspects the bytes the relay saw and find
 
 Passed on one Windows PC over loopback with Go 1.27.0: TLS 1.3 with `SecP384r1MLKEM1024`, mutual ML-DSA-87 certificates and Ed25519 signatures over the exporter and certificate hashes, in Chrome 157, Edge 158, Playwright's Firefox 155 and Playwright's WebKit 26.6. The module is 9.6 MB raw and 1.9 MB with Brotli. A handshake is about 28 KB.
 
-Not tested yet: pairing through the live relay and hosted client, any phone, real Safari or Firefox, a non-extractable Ed25519 key kept in IndexedDB, WebAuthn with a real authenticator, background and resume, long transfers.
+What has not been tested is listed in [releasing.md](releasing.md#test-status).
 
 ## 11. Open question
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeTab, emptyLayout, fitGroups, groupsAllowed, landTab, oneGroup, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
+import { closeTab, emptyLayout, fitGroups, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Tab } from "../src/app/layout.ts";
 import { actionFor, doubleShift, type Key } from "../src/app/shortcuts.ts";
 
 const file = (path: string): Tab => ({ kind: "file", path, checkout: "" });
@@ -52,7 +52,7 @@ test("split right makes at most three groups, and a narrow window draws one", ()
   l = splitRight(l, "file::c");
   assert.equal(l.groups.length, 3);
   assert.equal(splitRight(l, "file::a").groups.length, 3);
-  assert.equal(oneGroup(l).groups[0]!.tabs.length, 4);
+  assert.equal(fitGroups(l, 1).layout.groups[0]!.tabs.length, 4);
 });
 
 test("a stored layout that is not usable is dropped", () => {
@@ -75,9 +75,18 @@ test("a focused terminal keeps every key but the app's Alt keys", () => {
   assert.equal(actionFor(key("F1"), "terminal", false), undefined);
   assert.deepEqual(actionFor(key("Digit0", { altKey: true }), "terminal", false), { type: "dock" });
   assert.deepEqual(actionFor(key("KeyJ", { altKey: true }), "terminal", false), { type: "waiting", step: 1 });
-  assert.deepEqual(actionFor(key("KeyP", { ctrlKey: true }), "other", false), { type: "commandBox" });
-  assert.deepEqual(actionFor(key("KeyP", { metaKey: true }), "other", true), { type: "commandBox" });
+  assert.deepEqual(actionFor(key("KeyP", { ctrlKey: true }), "other", false), { type: "commandBox", chip: "Everything" });
+  assert.deepEqual(actionFor(key("KeyP", { metaKey: true }), "other", true), { type: "commandBox", chip: "Everything" });
+  assert.deepEqual(actionFor(key("Digit7", { altKey: true }), "terminal", false), { type: "tool", tool: "structure" });
   assert.equal(actionFor(key("KeyS", { ctrlKey: true }), "other", false), undefined);
+});
+
+test("Go to symbol opens the search on symbols, also from the editor, and can be rebound", () => {
+  assert.deepEqual(actionFor(key("KeyN", { altKey: true, shiftKey: true }), "editor", false), { type: "commandBox", chip: "Symbols" });
+  assert.equal(actionFor(key("KeyN", { altKey: true, shiftKey: true }), "terminal", false), undefined);
+  const changed = { goToSymbol: "Mod+KeyE" };
+  assert.deepEqual(actionFor(key("KeyE", { ctrlKey: true }), "other", false, changed), { type: "commandBox", chip: "Symbols" });
+  assert.equal(actionFor(key("KeyN", { altKey: true, shiftKey: true }), "other", false, changed), undefined);
 });
 
 test("in a focused editor Alt+J and Shift+Alt+J are the editor's, elsewhere Alt+J is the next waiting session", () => {

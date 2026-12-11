@@ -46,7 +46,7 @@ textarea {
 }
 
 /* A long press on an app control opens Flockdeck's menu, not the browser's
-   callout. Text, fields, the editor and terminals keep theirs, for selecting. */
+   callout. Text keeps the browser's long press, which selects a word. */
 button,
 a,
 [role="tab"],

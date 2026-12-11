@@ -2,6 +2,7 @@
 // Claude's own events say more.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Decision, PendingRequest, Session } from "../../../../proto/ts/proto.ts";
+import { useAction } from "../../app/action.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, ErrorText } from "../../controls/index.ts";
 import "./cards.css";
@@ -80,8 +81,8 @@ function RequestCard(p: { moved: boolean; first: boolean; request: PendingReques
   const r = p.request;
   const c = card(r, p.session.checkout);
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const sending = useAction();
+  const { busy, error } = sending;
   const [confirmedAt, setConfirmedAt] = useState<string>();
   const was = useRef(r.outcome);
   useEffect(() => {
@@ -103,16 +104,8 @@ function RequestCard(p: { moved: boolean; first: boolean; request: PendingReques
     );
   }
 
-  const answer = async (decision: Decision, extra: { reason?: string; choice?: string } = {}) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await app.answer(r.id, { decision, at: now() }, extra);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-  };
+  const answer = (decision: Decision, extra: { reason?: string; choice?: string } = {}) =>
+    sending.run(() => app.answer(r.id, { decision, at: now() }, extra));
   const held = busy ? "Sending..." : undefined;
   const off = conn.status !== "connected" ? "Not connected" : p.moved ? "The cards moved" : undefined;
   const why = reason.trim() ? { reason: reason.trim() } : {};

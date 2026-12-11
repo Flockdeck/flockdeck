@@ -7,23 +7,17 @@ import { h } from "preact";
 import { EditorState, Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { annotation, blameField, blameGutter, blameOf, commitAt, setBlame } from "../src/editor/blame.ts";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { BlameResult, CommitInfo } from "../../proto/ts/proto.ts";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
+import { ruleOf } from "./webfiles.ts";
 
 after(() => window.happyDOM.close());
-
-async function until(ok: () => boolean, ms = 10000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await settled();
-  }
-}
 
 const info = (id: string, subject: string): CommitInfo => ({ id: id.repeat(40), parents: [], author: "Ada", email: "a@x", date: "2026-03-02T10:00:00Z", subject });
 // Lines 1-2 from commit a, line 3 from b, line 4 not committed.
@@ -96,7 +90,7 @@ test("Annotate in the editor's menu shows the gutter, and the menu opens the com
   await settled();
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a.txt", checkout: "" } })));
   t.after(() => view.unmount());
-  await settled();
+  await until(() => !!view.root.querySelector(".cm-editor"));
   const menu = (at: number) => {
     const ed = view.root.querySelector(".cm-editor")!;
     const v = EditorView.findFromDOM(ed as HTMLElement)!;
@@ -112,4 +106,10 @@ test("Annotate in the editor's menu shows the gutter, and the menu opens the com
   await settled(() => menu(saved.indexOf("three")));
   await settled(() => button(view.root.querySelector("[role=menu]")!, `Show commit ${"b".repeat(8)}`).click());
   assert.deepEqual(app.activeTab(), { kind: "commit", checkout: "", commit: "b".repeat(40) });
+});
+
+test("a line not committed is set apart by a colour that still reads, not by fading", () => {
+  const rule = ruleOf("src/styles/shell.css", ".editor .cm-blame-none");
+  assert.match(rule, /color: var\(--com\)/);
+  assert.doesNotMatch(rule, /opacity/);
 });

@@ -6,6 +6,138 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## v1.0.6 (11 December 2026)
+
+- On a Mac, Option with a key types a character, so no shortcut uses Option
+  alone there any more. Files, Sessions, Changes, Worktrees and Team are
+  Cmd+Option+1 to 5, the terminal is Cmd+Option+0, and the next and previous
+  session that needs you are Cmd+Option+] and Cmd+Option+[. These work from a
+  terminal too. Run the last configuration again is Cmd+F10, Go to symbol is
+  Cmd+Option+O, and in the editor the occurrence keys are Ctrl+G,
+  Ctrl+Shift+G and Ctrl+Cmd+G, and Reformat code is Ctrl+Shift+L. Windows
+  and Linux keep their keys.
+- Shortcuts changed on a Mac apply to Macs, and those changed on Windows or
+  Linux apply there, so each keeps a key that works on it. Shortcuts changed
+  before this keep applying to Windows and Linux.
+- Screen readers hear more of the new views: how many symbols the Structure
+  filter leaves, the TODO count when a search ends, the search box's result
+  count, a bookmark put on or taken off, what Compare with branch shows, and
+  what an amend replaces. Run configurations name their Run and Edit buttons.
+  TODO from the search box moves the focus to the TODO view, and picking a
+  recent commit message moves it to the message box.
+- On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
+  Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
+  shortcut that works from a terminal can use Cmd on a Mac.
+- A bookmarked line has a mark beside its number, and the bookmark moves with
+  the line as you edit the file.
+- Navigation: Back (Alt+-) and Forward (Alt+=) return to where the caret was
+  before going to a definition, a search result, a symbol, a TODO item or any
+  other place in a file. Ctrl+E lists the files opened last, Ctrl+Shift+E the
+  places jumped from and to, and Ctrl+F2 bookmarks the caret's line, with
+  Ctrl+Shift+F2 to list the bookmarks. Each list takes a filter. The lists
+  and bookmarks are kept by project in the browser. Every one of these keys
+  can be changed in the settings, which now also take - and = with Alt.
+- "Amend last commit" in Changes replaces the last commit with the files you
+  check and the message in the box, which it fills with the last message. It
+  says when that commit is already on a remote branch, where Push will then
+  refuse the new one.
+- "Recent messages" beside the commit box offers the project's last 20
+  commit messages again.
+- A checked file's menu in Changes has "Revert N checked files...", which
+  reverts them together after one question. Revert questions now say that
+  Local history keeps the files as they were.
+- A TODO view in the dock lists the comments in the checkout that hold TODO,
+  FIXME, HACK or XXX, by file. Click one to open it at its line. The list
+  follows changes on disk while it is shown. The words are in Settings >
+  Appearance, keys, terminal, and a watching device can see the list too.
+- Go to symbol, Structure and Run the last configuration again can have their
+  shortcuts changed in the settings.
+- Run configurations: a project keeps named commands, each run in a new
+  terminal in a folder of the checkout open, from the Run configurations tab
+  or the command box. Alt+F10 runs the last one again and replaces its
+  terminal. A command that changed since it last ran is shown first, not run.
+  The host keeps them in its state directory and never reads them from a
+  repository. A watching device sees their names only.
+- Settings > Remote and account > Delete account, and `flockdeck remote
+  delete-account`, delete the relay account with every computer on it once
+  "delete" is typed. Remote access turns off on each, and paired devices are
+  kept. While a subscription runs, both say to cancel it from Billing first,
+  because deleting the account does not cancel it. The host answers
+  `remote.deleteAccount` for Owners at this computer only, so a device
+  connected through the relay cannot delete the account.
+- Text pasted into a terminal, by keys or from the menu, keeps no control
+  characters but tab and line breaks, so copied text cannot end the paste
+  early and press keys.
+- Local history finds a change made outside Flockdeck, as in a shell,
+  within about 15 seconds anywhere in the project, and the first one to a
+  file keeps the committed version before it. A change made while a
+  session's Bash command runs is credited to that session, or to no one when
+  two sessions' commands were running there.
+- The git log and a commit's view show which session made a commit, as
+  "by" and its name after the author, when the host saw one session's Bash
+  command make it or a helper with its own worktree finish with it. These
+  are kept as long as local history keeps versions.
+- Reformat code formats Python with ruff, which basedpyright cannot do.
+  Install it with `pip install ruff`. It follows the project's
+  `pyproject.toml`, `ruff.toml` or `.ruff.toml`, and is taken from your PATH,
+  never from inside the project. Its lint problems are not shown.
+- A Structure tool window (Alt+7) lists the open file's symbols as a tree
+  from its language server. It marks the symbol at the caret, folds with the
+  arrow keys, filters by name, and Enter or a click goes to the symbol.
+- Go to symbol (Alt+Shift+N) opens the search on the checkout's symbols.
+  Both keys can be changed in Settings.
+- "Compare with branch..." in every file menu, and in the search box for the
+  open file, shows the file as a branch has it beside the working copy, with
+  any unsaved text. A commit's files, and a file's git log, have "Compare with
+  the working copy" to do the same at that commit. A file the branch lacks, a
+  file renamed since, and binary files are each said.
+
+- On a phone, a file opened from Files has Local history and Git history
+  buttons. What they open stacks on top, and Back returns to the file.
+- The git log has a branch picker: this checkout's log, or a local
+  branch's, which opens as its own tab. A watching device can use it.
+- On a touch screen, a long press opens the app's menu in fields, on links
+  and on selections. iPhone and iPad show their own edit menu instead.
+- Screen readers hear more: what Replace in files found and changed, each
+  commit and copy in the git log, and each hunk's and comment's buttons by
+  name. The focus stays in place after acting on a hunk, a comment or a
+  desktop.
+- The app starts faster. Views, the terminal, the editor and each editor
+  language load when first shown, and the host sends the app compressed to
+  a browser that accepts it. The first script is about a sixth of its
+  former size.
+- When one of the host's own files, such as its project list or sessions, is
+  damaged, the host moves it aside with the time in its name and starts
+  without it, instead of not starting. The log names each one, and the Run
+  configurations tab says where its file went.
+- When a pairing link can't be copied or doesn't work, the message says
+  why and what to do.
+
+Security fixes:
+
+- A status line set by a project's own `.claude` settings is no longer run
+  by Flockdeck; only the user's own is. With usage reading on, a cloned
+  repository's status line command could run before the folder was trusted.
+- Listing what a helper changed no longer runs a clean filter that the
+  repository's own git configuration names. It compares commits only while
+  one is set, and a pipe left in the checkout can no longer hold up a
+  helper.
+- A language server's answer of more than 4 MB, or with far more items than
+  any real server sends, is refused before it is read.
+- install.sh follows a redirect only to https, so a download host cannot
+  send it to a plain http address.
+
+An idle host does less:
+
+- Watched folders are polled only while a window or device has them open,
+  and are no longer checked against the host's own folder at every poll.
+- Local history looks for changes made outside Flockdeck less often in a
+  project where nothing changes, down to every 2 minutes, and at once when a
+  change is seen or a session's Bash command runs.
+- Language servers are told of changes on disk less often while nothing
+  changes, down to every 5 minutes. A request still checks the disk first.
+
+
 ## v1.0.5 (10 December 2026)
 
 v1.0.4 was tagged without the security fixes below and never released. This is that release with them.
@@ -81,7 +213,7 @@ Local history:
 - "Show history for this folder" in the file tree's menu lists the files
   under a folder with versions kept, deleted files included, so a deleted
   file can be brought back.
-- Settings > General > Local history sets how long versions are kept (30
+- Settings > Appearance, keys, terminal > Local history sets how long versions are kept (30
   days by default) and how much space they take (256 MB by default).
 
 Desktops on the account:

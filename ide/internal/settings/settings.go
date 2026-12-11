@@ -34,20 +34,30 @@ func New(config Config) *Store { return &Store{config: config} }
 // Defaults is what nothing has been changed from.
 func Defaults() proto.Settings {
 	return proto.Settings{
-		Accent:      "#5b83ff",
-		UpdateCheck: true,
-		Shortcuts:   map[string]string{},
-		Terminal:    proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
-		History:     proto.HistorySettings{KeepDays: 30, MaxMB: 256},
-		Editor:      proto.EditorSettings{FoldGutter: true},
+		Accent:       "#5b83ff",
+		UpdateCheck:  true,
+		Shortcuts:    map[string]string{},
+		MacShortcuts: map[string]string{},
+		Terminal:     proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
+		History:      proto.HistorySettings{KeepDays: 30, MaxMB: 256},
+		Editor:       proto.EditorSettings{FoldGutter: true},
+		Todo:         []string{"TODO", "FIXME", "HACK", "XXX"},
 	}
 }
 
 var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
-var actions = []string{"commandBox", "files", "sessions", "changes", "worktrees", "team", "dock", "waitingNext", "waitingPrev", "save", "replace"}
+var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "dock", "waitingNext", "waitingPrev", "save", "replace", "rerun", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "bookmarks"}
 
-var combo = regexp.MustCompile(`^(Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))$`)
+// combo is a shortcut: Mod or Alt with a letter, digit or function key; Alt
+// with -, =, [ or ]; or Mod with [ or ]. Mod with - or = is the editor's fold
+// and the browser's zoom, and Mod+Shift with [ or ] is the browser's tab switch.
+// macCombo also takes Mod and Alt together, which is Cmd+Option on a Mac;
+// elsewhere it would be Ctrl+Alt, which is AltGr on Windows.
+var (
+	combo    = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+Bracket(Left|Right))$`)
+	macCombo = regexp.MustCompile(`^((Mod\+|Alt\+|Mod\+Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|(Mod\+|Mod\+Alt\+)Bracket(Left|Right))$`)
+)
 
 // A value that is not usable, say from a file edited by hand, gives way to the
 // default rather than to an error.
@@ -56,8 +66,11 @@ func valid(s proto.Settings) proto.Settings {
 	if !slices.Contains(accents, s.Accent) {
 		s.Accent = d.Accent
 	}
-	if checkShortcuts(s.Shortcuts) != nil || s.Shortcuts == nil {
+	if checkShortcuts(s.Shortcuts, false) != nil || s.Shortcuts == nil {
 		s.Shortcuts = d.Shortcuts
+	}
+	if checkShortcuts(s.MacShortcuts, true) != nil || s.MacShortcuts == nil {
+		s.MacShortcuts = d.MacShortcuts
 	}
 	if checkTerminal(s.Terminal) != nil {
 		s.Terminal = d.Terminal
@@ -65,17 +78,24 @@ func valid(s proto.Settings) proto.Settings {
 	if checkHistory(s.History) != nil {
 		s.History = d.History
 	}
+	if checkTodo(s.Todo) != nil {
+		s.Todo = d.Todo
+	}
 	return s
 }
 
-func checkShortcuts(m map[string]string) error {
+func checkShortcuts(m map[string]string, mac bool) error {
+	shape := combo
+	if mac {
+		shape = macCombo
+	}
 	used := map[string]bool{}
 	for action, c := range m {
 		if !slices.Contains(actions, action) {
 			return api.Errorf(proto.CodeInvalid, "unknown shortcut action")
 		}
-		if !combo.MatchString(c) {
-			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key")
+		if !shape.MatchString(c) {
+			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key, Alt with -, =, [ or ], or Mod with [ or ]")
 		}
 		if used[c] {
 			return api.Errorf(proto.CodeInvalid, "two actions have the same shortcut")
@@ -109,6 +129,25 @@ func checkHistory(h proto.HistorySettings) error {
 }
 
 // Get returns every setting.
+var todoWord = regexp.MustCompile(`^\w+$`)
+
+// checkTodo refuses TODO words that would not be one word each, so that they
+// go into a pattern as they are.
+func checkTodo(words []string) error {
+	if len(words) == 0 || len(words) > proto.MaxTodoWords {
+		return api.Errorf(proto.CodeInvalid, "TODO needs 1 to %d words", proto.MaxTodoWords)
+	}
+	for i, w := range words {
+		if len(w) > proto.MaxTodoWord || !todoWord.MatchString(w) {
+			return api.Errorf(proto.CodeInvalid, "a TODO word is up to %d letters, digits or _", proto.MaxTodoWord)
+		}
+		if slices.Contains(words[:i], w) {
+			return api.Errorf(proto.CodeInvalid, "%s is listed twice", w)
+		}
+	}
+	return nil
+}
+
 func (s *Store) Get() (proto.Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -142,12 +181,21 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 		v.Accent = *p.Accent
 	}
 	if p.Shortcuts != nil {
-		if err := checkShortcuts(*p.Shortcuts); err != nil {
+		if err := checkShortcuts(*p.Shortcuts, false); err != nil {
 			return v, err
 		}
 		v.Shortcuts = *p.Shortcuts
 		if v.Shortcuts == nil {
 			v.Shortcuts = map[string]string{}
+		}
+	}
+	if p.MacShortcuts != nil {
+		if err := checkShortcuts(*p.MacShortcuts, true); err != nil {
+			return v, err
+		}
+		v.MacShortcuts = *p.MacShortcuts
+		if v.MacShortcuts == nil {
+			v.MacShortcuts = map[string]string{}
 		}
 	}
 	if p.Terminal != nil {
@@ -167,6 +215,12 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 			return v, err
 		}
 		v.History = *p.History
+	}
+	if p.Todo != nil {
+		if err := checkTodo(*p.Todo); err != nil {
+			return v, err
+		}
+		v.Todo = *p.Todo
 	}
 	return v, s.config.SetValue(key, v)
 }

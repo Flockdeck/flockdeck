@@ -33,19 +33,19 @@ func containTree(int) tree { return tree{} }
 // it would at a window being closed, and then killed.
 //
 // It is the session and not the process group because an interactive shell
-// puts each job in a group of its own: signalling the pane's group reached
-// the shell and left a job that ignores the hangup (nohup, a trap) running.
-// On Linux the session's members are found in /proc. Elsewhere -- macOS --
-// there is no way to list them from the standard library alone, so only the
-// pane's own group is signalled, and such a job does outlive the pane there.
+// puts each job in a group of its own: signalling the pane's group reached the
+// shell and left a job that ignores the hangup (nohup, a trap) running. On
+// Linux the session's members are found in /proc. Elsewhere (macOS) there is
+// no way to list them from the standard library alone, so only the pane's own
+// group is signalled, and such a job does outlive the pane there.
 //
-// A process that has made a session of its own on purpose -- a daemon, an
-// editor's window started from a shell -- has left the session, and is left
+// A process that has made a session of its own on purpose (a daemon, an
+// editor's window started from a shell) has left the session, and is left
 // alone as a terminal closing leaves it.
 //
 // While the pane's process has not been reaped its id cannot be anybody
-// else's. Once it has -- a shell told `exit`, with a job still running -- what
-// it left is found through signalLeftBehind instead.
+// else's. Once it has (a shell told `exit`, with a job still running), what it
+// left is found through signalLeftBehind instead.
 //
 // reaped must be non-nil and closed when the caller's Wait for p returns. That
 // is how End knows whether p's id can be someone else's. With a nil reaped

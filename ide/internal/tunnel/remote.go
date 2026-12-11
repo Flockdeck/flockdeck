@@ -2,22 +2,16 @@ package tunnel
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
-	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/jmwri/flockdeck/ide/internal/secure"
-	"github.com/jmwri/flockdeck/internal/store"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 )
 
 // Where the hosted service is. Both can only be changed in remote.json or by
@@ -76,15 +70,8 @@ type Remote struct {
 // registers with the relay as. Nothing is dialled until Start or Enable.
 func NewRemote(cfg Config, name string) *Remote {
 	r := &Remote{cfg: cfg, name: name, parent: context.Background()}
-	b, err := os.ReadFile(filepath.Join(cfg.StateDir, remoteFile))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		r.loadErr = err
-	default:
-		if err := json.Unmarshal(b, &r.set); err != nil {
-			r.set, r.loadErr = settings{}, err
-		}
+	if _, err := statefile.Load(filepath.Join(cfg.StateDir, remoteFile), &r.set); err != nil {
+		r.set, r.loadErr = settings{}, err
 	}
 	return r
 }
@@ -211,27 +198,6 @@ func (r *Remote) Enable(ctx context.Context, o EnableOptions) (note string, _ er
 	}
 	r.halt()
 	return note, r.run(set)
-}
-
-// credential registers with set.Relay. It is empty, with no error, while the
-// relay waits for an email to be verified; the rest then happens by itself. The
-// caller holds op.
-func (r *Remote) credential(ctx context.Context, set settings, o EnableOptions) (string, error) {
-	// A join code is the account's own permission and needs no email.
-	if o.Join == "" {
-		if r.waiting(set.Relay) {
-			return "", nil
-		}
-		start, ttl, err := startVerification(ctx, set.Relay)
-		if err != nil {
-			return "", err
-		}
-		if start != nil {
-			r.awaitEmail(set, start, ttl, o.Invite)
-			return "", nil
-		}
-	}
-	return register(ctx, set.Relay, r.name, o.Join, o.Invite, "")
 }
 
 // Disable closes every remote connection and removes the routes at the relay.
@@ -390,11 +356,7 @@ func (r *Remote) halt() *Host {
 }
 
 func (r *Remote) save(set settings) error {
-	b, err := json.Marshal(set)
-	if err != nil {
-		return err
-	}
-	if err := store.WriteAtomic(filepath.Join(r.cfg.StateDir, remoteFile), b); err != nil {
+	if err := statefile.Save(filepath.Join(r.cfg.StateDir, remoteFile), set); err != nil {
 		return err
 	}
 	r.mu.Lock()
@@ -403,147 +365,4 @@ func (r *Remote) save(set settings) error {
 	return nil
 }
 
-// register gets a host credential from the relay. A join code puts the machine
-// on the account that made it; an invite is for a relay that makes accounts by
-// invite. A relay that wants one, or a verified email, refuses and says so.
-func register(ctx context.Context, relayURL, name, join, invite, verification string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-	fields := map[string]string{"name": name}
-	if join != "" {
-		fields["join"] = join
-	}
-	if invite != "" {
-		fields["invite"] = invite
-	}
-	if verification != "" {
-		fields["verificationCode"] = verification
-	}
-	resp, err := send(ctx, noRedirect, http.MethodPost, relayURL+"/api/v1/hosts", "", fields)
-	if err != nil {
-		return "", fmt.Errorf("registering with the relay: %w", err)
-	}
-	defer resp.Body.Close()
-	var answer struct {
-		Token string `json:"token"`
-		Error string `json:"error"`
-	}
-	derr := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&answer)
-	if resp.StatusCode != http.StatusCreated {
-		return "", fmt.Errorf("the relay would not register this machine (%d): %s", resp.StatusCode, printable(answer.Error))
-	}
-	if derr != nil || answer.Token == "" {
-		return "", errors.New("the relay registered this computer but sent no credential")
-	}
-	return answer.Token, nil
-}
-
-// waiting is whether a registration to relayURL already waits on an email.
-func (r *Remote) waiting(relayURL string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.pending != nil && r.pending.relay == relayURL
-}
-
-// cancelWait ends a registration waiting on an email. The caller holds op.
-func (r *Remote) cancelWait() {
-	r.mu.Lock()
-	w := r.pending
-	r.pending, r.verifyErr = nil, nil
-	r.mu.Unlock()
-	if w != nil {
-		w.cancel()
-	}
-}
-
-// awaitEmail starts waiting for the email of a registration the relay has started,
-// and registers once it is verified. Until then nothing is saved: a host that
-// restarts, or is told to disable, starts over. The caller holds op.
-func (r *Remote) awaitEmail(set settings, s *started, ttl time.Duration, invite string) {
-	r.cancelWait()
-	r.mu.Lock()
-	parent := r.parent
-	r.mu.Unlock()
-	ctx, cancel := context.WithTimeout(parent, ttl)
-	w := &pending{Verify: Verify{URL: s.VerifyURL, MatchCode: formatMatchCode(s.MatchCode), Expires: time.Now().Add(ttl)}, relay: set.Relay, cancel: cancel}
-	// r.set keeps the relay its credential is for until the new one is
-	// saved: a Disable meanwhile saves r.set, and the account calls send
-	// its credential to its relay.
-	r.mu.Lock()
-	r.pending = w
-	r.mu.Unlock()
-	go func() {
-		defer cancel()
-		err := awaitVerified(ctx, set.Relay, s.Code)
-		if errors.Is(err, context.DeadlineExceeded) {
-			err = errExpired
-		}
-		r.op.Lock()
-		defer r.op.Unlock()
-		r.mu.Lock()
-		current := r.pending == w
-		r.mu.Unlock()
-		if !current || errors.Is(err, context.Canceled) {
-			return
-		}
-		if err == nil {
-			rctx, rcancel := context.WithTimeout(parent, requestTimeout)
-			defer rcancel()
-			var cred string
-			if cred, err = register(rctx, set.Relay, r.name, "", invite, s.Code); err == nil {
-				set.Credential, set.Enabled = cred, true
-				if err = r.save(set); err == nil {
-					r.mu.Lock()
-					r.pending = nil
-					r.mu.Unlock()
-					r.halt()
-					if err = r.run(set); err != nil {
-						r.mu.Lock()
-						r.verifyErr = err
-						r.mu.Unlock()
-					}
-					return
-				}
-			}
-		}
-		r.mu.Lock()
-		r.pending, r.verifyErr = nil, err
-		r.mu.Unlock()
-	}()
-}
-
-// Account says whose account this machine is on, for a person to read: the
-// relay's masked email address, or that there is none.
-func (r *Remote) Account(ctx context.Context) (string, error) {
-	r.mu.Lock()
-	set := r.set
-	r.mu.Unlock()
-	if !set.Enabled || set.Credential == "" {
-		return "", ErrDisabled
-	}
-	ctx, cancel := context.WithTimeout(ctx, accountTimeout)
-	defer cancel()
-	var answer struct {
-		Email string `json:"email"`
-	}
-	if err := r.relay(ctx, http.MethodGet, "host/account", nil, &answer); err != nil {
-		return "", err
-	}
-	if answer.Email == "" {
-		return "no email address", nil
-	}
-	return printable(answer.Email), nil
-}
-
 const accountTimeout = 5 * time.Second
-
-// printable makes the relay's text safe for a terminal.
-func printable(s string) string {
-	out := []rune(strings.Map(func(r rune) rune {
-		if unicode.IsPrint(r) {
-			return r
-		}
-		return -1
-	}, s))
-	return string(out[:min(len(out), 300)])
-}

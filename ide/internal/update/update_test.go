@@ -171,7 +171,7 @@ func TestPlainTagsFromV1AreReleases(t *testing.T) {
 			t.Errorf("Newer(%q, %q) = %v, want %v", c.tag, c.current, got, c.newer)
 		}
 	}
-	u, exe, _, restarts := setup(t, true)
+	u, _, _, _ := setup(t, true)
 	u.o.Current = "ide-v0.1.3"
 	if u.Released() {
 		t.Error("ide-v0.1.3 is a release")
@@ -179,16 +179,6 @@ func TestPlainTagsFromV1AreReleases(t *testing.T) {
 	u.o.Current = "v1.0.0"
 	if !u.Released() {
 		t.Error("v1.0.0 is a release")
-	}
-	if err := u.Install(context.Background(), "", false); err != nil {
-		t.Fatal(err)
-	}
-	wait(t, func() bool { return restarts.Load() == 1 })
-	if err := u.Apply(); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(exe); string(b) != "new program" {
-		t.Errorf("program %q", b)
 	}
 }
 
@@ -237,6 +227,7 @@ func TestInstallWaitsForIdleThenRestartsAndApplies(t *testing.T) {
 	}
 }
 
+// Apply replaces the host's program and the window beside it.
 func TestApplyReplacesTheWindowBesideTheHost(t *testing.T) {
 	u, exe, _, restarts := setup(t, true)
 	app := filepath.Join(filepath.Dir(exe), window())
@@ -252,6 +243,9 @@ func TestApplyReplacesTheWindowBesideTheHost(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(app); string(b) != "new window" {
 		t.Errorf("window %q", b)
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "new program" {
+		t.Errorf("program %q", b)
 	}
 }
 

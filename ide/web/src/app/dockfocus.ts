@@ -14,21 +14,48 @@ export function restoreTarget<T extends Target>(before: T | null | undefined, fa
 }
 
 /**
+ * Moves the focus to the results dock's chosen tab once it is drawn, for an
+ * action that shows the dock from somewhere the focus would otherwise go back
+ * to, as the search box does when it closes. Two frames: the search box puts
+ * the focus back in the first.
+ */
+export function focusResultsSoon(): void {
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.dock [role="tablist"] [role="tab"][aria-selected="true"]')?.focus()),
+  );
+}
+
+/**
  * After the control in use has gone from the page or been disabled, which drops
  * the focus on the body, gives it to the first of these that can take it. Waits
- * a frame, so that the page has been redrawn.
+ * a frame, so that the page has been redrawn. A function is asked then, for an
+ * element the redraw made.
  */
-export function refocus(...candidates: (HTMLElement | string | null | undefined)[]): void {
+export function refocus(...candidates: (HTMLElement | string | (() => HTMLElement | null | undefined) | null | undefined)[]): void {
   requestAnimationFrame(() => {
     // A button just disabled can still be the active element in this frame.
     const at = document.activeElement;
     if (at && at !== document.body && !at.matches(":disabled")) return;
     for (const c of candidates) {
-      const el = typeof c === "string" ? document.querySelector<HTMLElement>(c) : c;
+      const el = typeof c === "string" ? document.querySelector<HTMLElement>(c) : typeof c === "function" ? c() : c;
       if (!el?.isConnected || el === document.body || el.matches(":disabled")) continue;
       return el.focus();
     }
   });
+}
+
+/**
+ * Once el has gone from the page, as when the reply to an action redraws the
+ * view without it, gives the focus it dropped to the first of candidates that
+ * can take it. Gives up after five seconds if el stays.
+ */
+export function refocusWhenGone(el: Element, ...candidates: Parameters<typeof refocus>): void {
+  const stop = performance.now() + 5000;
+  const look = () => {
+    if (!el.isConnected) return refocus(...candidates);
+    if (performance.now() < stop) requestAnimationFrame(look);
+  };
+  look();
 }
 
 let before: HTMLElement | null = null;

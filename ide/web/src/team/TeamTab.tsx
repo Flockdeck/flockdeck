@@ -1,14 +1,16 @@
 // The team of a project: who started whom, what a
 // finished helper answered, the roles, and starting a team.
-import { useEffect, useState } from "preact/hooks";
-import type { AgentRole, Result, Session } from "../../../proto/ts/proto.ts";
+import { useState } from "preact/hooks";
+import type { Session } from "../../../proto/ts/proto.ts";
 import { Button, Placeholder, TextArea, ErrorText } from "../controls/index.ts";
-import { useApp, useAppState, useLatest } from "../app/ctx.ts";
+import { useAction } from "../app/action.ts";
+import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { StateDot, ToolHeader } from "../app/bits.tsx";
 import { dot, termSize } from "../sessions/model.ts";
 import { Roles } from "./roles/Roles.tsx";
 import { nodeLine, tree, type Node } from "./model.ts";
-import { useTeam } from "./state.ts";
+import { useRoles, useTeam } from "./state.ts";
 import "./team.css";
 import { arrowFocus } from "../app/arrows.ts";
 import { plural } from "../app/text.ts";
@@ -18,19 +20,14 @@ const managerRole = "manager";
 
 function Results({ node }: { node: Node }) {
   const app = useApp();
-  const [results, setResults] = useState<Result[]>();
   const team = useTeam();
-  const ask = useLatest();
-  useEffect(() => {
-    // Only an Owner may read what a helper returned.
-    if (app.watchOnly) return setResults(undefined);
-    const wanted = ask();
-    app.transport.call("team.results", { id: node.id }).then(
-      (r) => wanted() && setResults(r.results),
-      () => wanted() && setResults([]),
-    );
-  }, [node.id, team, app.watchOnly]);
-  if (!results?.length) return null;
+  // Only an Owner may read what a helper returned.
+  const results = useLoad(
+    () => app.transport.call("team.results", { id: node.id }).then((r) => r.results, () => []),
+    [node.id, team],
+    { skip: app.watchOnly },
+  ).value;
+  if (app.watchOnly || !results?.length) return null;
   return (
     <>
       <b>Returned to {node.name}</b>
@@ -49,16 +46,9 @@ function Results({ node }: { node: Node }) {
 /** The roles of a project and the nodes of its team. */
 function useNodes() {
   const app = useApp();
-  const { sessions = [], projectId, conn } = useAppState();
+  const { sessions = [], projectId } = useAppState();
   const team = useTeam();
-  const [roles, setRoles] = useState<AgentRole[]>([]);
-  useEffect(() => {
-    if (conn.status !== "connected" || app.watchOnly) return;
-    app.transport.call("team.roles.list", {}).then(
-      (r) => setRoles(r.roles),
-      () => setRoles([]),
-    );
-  }, [conn.status, team]);
+  const roles = useRoles([team], app.watchOnly);
   const nodes = projectId ? tree(sessions, team?.helpers ?? [], projectId) : [];
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
   return { team, roles, nodes, roleName, projectId, sessions };
@@ -122,8 +112,7 @@ export function TeamTab() {
   const { team, roles, nodes, roleName, projectId, sessions } = useNodes();
   const [picked, setPicked] = useState<string>();
   const [task, setTask] = useState("");
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string>();
+  const starting = useAction();
   const why = app.whyReadOnly;
 
   const manager = roles.find((r) => r.maySpawn && r.name === managerRole) ?? roles.find((r) => r.maySpawn);
@@ -131,18 +120,12 @@ export function TeamTab() {
   // Results are under the session that started the helper.
   const withResults = chosen ?? nodes[0];
 
-  const start = async () => {
-    setStarting(true);
-    setError(undefined);
-    try {
+  const start = () =>
+    void starting.run(async () => {
       const s = await app.transport.call("sessions.start", { projectId: projectId!, roleId: manager!.id, prompt: task, ...termSize });
       setTask("");
       app.openSession(s.id);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setStarting(false);
-  };
+    });
 
   const arrows = (e: KeyboardEvent) => {
     const items = (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".team-node");
@@ -192,17 +175,13 @@ export function TeamTab() {
             <div class="actions">
               <Button
                 variant="primary"
-                disabledReason={why ?? (starting ? "Starting..." : !manager ? "No role can start helpers" : !task.trim() ? "Describe the work" : undefined)}
-                onClick={() => void start()}
+                disabledReason={why ?? (starting.busy ? "Starting..." : !manager ? "No role can start helpers" : !task.trim() ? "Describe the work" : undefined)}
+                onClick={start}
               >
-                {starting ? "Starting..." : "Start manager session"}
+                {starting.busy ? "Starting..." : "Start manager session"}
               </Button>
             </div>
-            {error && (
-              <ErrorText>
-                {error}
-              </ErrorText>
-            )}
+            {starting.error && <ErrorText>{starting.error}</ErrorText>}
           </div>
         )}
       </div>

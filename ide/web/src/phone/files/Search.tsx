@@ -3,7 +3,8 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import type { SearchHit } from "../../../../proto/ts/proto.ts";
-import { useApp, useAppState, useLatest } from "../../app/ctx.ts";
+import { useApp, useAppState } from "../../app/ctx.ts";
+import { useLoad } from "../../app/load.ts";
 import { Placeholder } from "../../controls/index.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
 import { useStore } from "../../app/store.ts";
@@ -21,21 +22,17 @@ export function Search(p: {
   file?: ComponentChildren;
 }) {
   const app = useApp();
-  const { projectId, treeTick, conn } = useAppState();
+  const { projectId, treeTick } = useAppState();
   const buffers = useStore(app.buffers.store).all;
-  const [names, setNames] = useState<string[]>();
   const [found, setFound] = useState<{ query: string; hits: SearchHit[]; state: SearchState }>();
   const query = p.query.trim();
 
-  const askNames = useLatest();
-  useEffect(() => {
-    if (!projectId || conn.status !== "connected") return;
-    const wanted = askNames();
-    app.transport.call("files.names", { projectId, checkout: "" }).then(
-      (r) => wanted() && setNames(r.paths),
-      () => wanted() && setNames([]),
-    );
-  }, [projectId, treeTick, conn.status]);
+  // A failed read shows no names, and the text search still works.
+  const names = useLoad(
+    () => app.transport.call("files.names", { projectId: projectId!, checkout: "" }).then((r) => r.paths, () => []),
+    [projectId, treeTick],
+    { skip: !projectId },
+  ).value;
 
   useEffect(() => {
     if (!projectId || !query) return setFound(undefined);

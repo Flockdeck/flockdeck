@@ -39,6 +39,7 @@ type releases struct {
 	onSite   map[string]bool // versions the site has; GitHub has every one
 	down     bool            // the site drops every connection
 	stalled  bool            // the site takes every connection and never answers
+	offTLS   bool            // the site redirects every archive to /plain/, over http
 	tampered bool            // the site serves an archive its checksums do not describe
 	forged   string          // a place that serves a tampered archive, and checksums to match it
 	latest   string          // what dl.flockdeck.ai's latest.json names; "" answers with nothing
@@ -66,8 +67,8 @@ func testRelease() release {
 }
 
 // testReleaseWithProgram is testRelease for a release whose archives carry
-// program instead of installArchive's plain text -- what the tests that run
-// the installed binary's own `update` give it, since those have to be able to
+// program instead of installArchive's plain text. The tests that run the
+// installed binary's own `update` use it, since they have to be able to
 // execute what the script installs, not merely read its bytes.
 func testReleaseWithProgram(program []byte) release {
 	const version = "v9.9.9"
@@ -94,8 +95,8 @@ func newReleases(t *testing.T) *releases {
 func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
 	r.asked = append(r.asked, req.URL.Path)
-	onSite, down, stalled, tampered, forged, latest, ghLatest, program :=
-		r.onSite, r.down, r.stalled, r.tampered, r.forged, r.latest, r.ghLatest, r.program
+	onSite, down, stalled, offTLS, tampered, forged, latest, ghLatest, program :=
+		r.onSite, r.down, r.stalled, r.offTLS, r.tampered, r.forged, r.latest, r.ghLatest, r.program
 	r.mu.Unlock()
 	archiveOf := func(name string) []byte { return installArchive(name, program) }
 
@@ -104,6 +105,9 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 		rest = strings.TrimPrefix(rest, defaultRepo[len("https://github.com/"):]+"/releases/download/")
 	}
 	switch {
+	case place == "dl" && offTLS && rest != "latest.json":
+		http.Redirect(w, req, r.srv.URL+"/plain/"+rest, http.StatusFound)
+		return
 	case place == "dl" && down:
 		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 			conn.Close()
@@ -122,12 +126,12 @@ func (r *releases) serve(w http.ResponseWriter, req *http.Request) {
 		return
 	// latest.json, the one file dl.flockdeck.ai carries outside a version's
 	// own directory, and its counterpart on GitHub's API: what the scripts
-	// read to decide whether to move the pinned release they just installed
-	// on to something newer. Neither is signed, matching the real ones
+	// read to decide whether to move the pinned release they just installed on
+	// to something newer. Neither is signed, matching the real ones
 	// (internal/selfupdate/site.go), since nothing here is trusted beyond
-	// deciding whether to ask -- the installed binary's own `update` checks
-	// the release signature. Answering with nothing, the default, is what
-	// every test that does not care about this gets.
+	// deciding whether to ask: the installed binary's own `update` checks the
+	// release signature. Answering with nothing, the default, is what every
+	// test that does not care about this gets.
 	case place == "dl" && rest == "latest.json":
 		if latest == "" {
 			http.NotFound(w, req)
@@ -276,7 +280,7 @@ func installCases() []installCase {
 		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "9.9.7"},
 			from: "gh", version: "v9.9.7", says: "downloading it from GitHub instead"},
 		{name: "a release of the old app", env: map[string]string{"FLOCKDECK_VERSION": "0.9.4"},
-			says: "v0.9.4 is the old app, which this script does not install", never: []string{"dl", "gh"}},
+			says: "this script installs v1.0.0 or later, not v0.9.4", never: []string{"dl", "gh"}},
 		{name: "another release chosen by hand", env: map[string]string{"FLOCKDECK_VERSION": "v9.9.8"},
 			from: "dl", version: "v9.9.8", says: "checking v9.9.8 against its checksums.txt", never: []string{"gh"}},
 		{name: "a mirror", env: map[string]string{"FLOCKDECK_DOWNLOAD": "%s/mirror/"},
@@ -518,6 +522,41 @@ func toolsDir(t *testing.T, home string, extra ...string) string {
 		}
 	}
 	return tools
+}
+
+// A redirect is followed only to https: one that would move the download to
+// plain http is refused like a site that is down, and GitHub asked instead.
+// The test server is http, so any redirect from it is off TLS.
+func TestInstallShFollowsNoRedirectOffTLS(t *testing.T) {
+	sh := installShRunner(t)
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("no curl")
+	}
+	dir, _ := generate(t)
+	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReleases(t)
+	r.offTLS = true
+	home := t.TempDir()
+	path := filepath.Join(home, "install.sh")
+	if err := os.WriteFile(path, []byte(pointAt(t, string(shipped), r, shAddresses)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, "bin")
+	cmd := exec.Command(sh, path)
+	cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+bin, "PATH="+toolsDir(t, home, "curl"))
+	out, err := cmd.CombinedOutput()
+	if got, _ := os.ReadFile(installedExe(bin)); err != nil || string(got) != "flockdeck v9.9.9" {
+		t.Fatalf("the script exited %v and installed %q\n%s", err, got, out)
+	}
+	if plain := r.askedOf("plain"); len(plain) > 0 {
+		t.Errorf("curl followed the redirect to http: %v\n%s", plain, out)
+	}
+	if served := r.servedFrom(); !slices.Equal(served, []string{"gh"}) {
+		t.Errorf("the archive was served from %v; want gh alone\n%s", served, out)
+	}
 }
 
 // A site that is down, or that takes the connection and then sends nothing,
@@ -888,10 +927,10 @@ func TestInstallScriptsCarryTheReleaseTheyWereGeneratedFor(t *testing.T) {
 }
 
 // sitegen takes a release's checksums only once the checksums.txt.sig beside
-// them is one of its trusted keys' signature of them -- the primary's, or the
-// standby's once the build trusts that too. They are what every install from
-// the site trusts in place of what it downloads, and checking the signature
-// was a step left to whoever ran sitegen.
+// them is a signature of them by one of its trusted keys: the primary's, or
+// the standby's once the build trusts that too. They are what every install
+// from the site trusts in place of what it downloads, and checking the
+// signature was a step left to whoever ran sitegen.
 func TestSitegenChecksTheChecksumsSignature(t *testing.T) {
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -970,7 +1009,7 @@ func TestSitegenWantsTheReleaseAndItsChecksums(t *testing.T) {
 	}
 }
 
-// --- moving the pinned install on to whatever is newest --------------------
+// Moving the pinned install on to whatever is newest.
 
 // updateStubSource stands in for the release the scripts install, in the
 // tests that exercise their own step of moving it on to something newer:
@@ -1087,13 +1126,13 @@ func (c updateCase) check(t *testing.T, marker string, out []byte) {
 	}
 }
 
-// install.sh, once the pinned release above is installed and checked, asks
-// it to move itself on to whatever dl.flockdeck.ai's latest.json (or
-// GitHub's own idea of the latest release, once that cannot be read) names
-// as newer -- unless FLOCKDECK_VERSION or FLOCKDECK_DOWNLOAD said to stay
-// put. `flockdeck update` checks the release signature itself, so nothing
-// more is checked here. A failure there is not a failure to install: the
-// script still exits 0, with the pinned release in place.
+// install.sh, once the pinned release above is installed and checked, asks it
+// to move itself on to whatever dl.flockdeck.ai's latest.json (or GitHub's own
+// idea of the latest release, once that cannot be read) names as newer, unless
+// FLOCKDECK_VERSION or FLOCKDECK_DOWNLOAD said to stay put. `flockdeck update`
+// checks the release signature itself, so nothing more is checked here. A
+// failure there is not a failure to install: the script still exits 0, with
+// the pinned release in place.
 func TestInstallShMovesToTheLatestRelease(t *testing.T) {
 	sh := installShRunner(t)
 	stub := buildUpdateStub(t)

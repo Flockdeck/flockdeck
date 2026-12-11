@@ -7,12 +7,8 @@ package usage
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
 	"maps"
 	"math"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -22,9 +18,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/spend"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // maxForgotten bounds the ended sessions remembered, which only matter for the
@@ -72,18 +68,11 @@ func Open(dir string, broadcast func(string, any)) (*Book, error) {
 	}
 	b := &Book{path: filepath.Join(dir, "usage.json"), broadcast: broadcast, now: time.Now,
 		spend: spend.NewBook(), context: map[string]int{}, model: map[string]string{}}
-	data, err := os.ReadFile(b.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return b, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	var saved struct {
 		StatusLine bool `json:"statusLine"`
 	}
-	if err := json.Unmarshal(data, &saved); err != nil {
-		return nil, fmt.Errorf("usage.json is damaged: %w", err)
+	if _, _, err := statefile.Recover(b.path, &saved); err != nil {
+		return nil, err
 	}
 	b.enabled = saved.StatusLine
 	return b, nil
@@ -100,11 +89,7 @@ func (b *Book) Enabled() bool {
 func (b *Book) SetStatusLine(on bool) (proto.Usage, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	data, err := json.Marshal(map[string]bool{"statusLine": on})
-	if err == nil {
-		err = store.WriteAtomic(b.path, data)
-	}
-	if err != nil {
+	if err := statefile.Save(b.path, map[string]bool{"statusLine": on}); err != nil {
 		return proto.Usage{}, err
 	}
 	b.enabled = on

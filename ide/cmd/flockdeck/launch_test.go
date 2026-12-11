@@ -73,21 +73,12 @@ func TestLaunchWithoutAWindowStartsOneHostAndOpensTheBrowser(t *testing.T) {
 	f.l.startHost = func(string) error {
 		return state.WriteHost(f.dir, state.HostInfo{Addr: addr, Token: "tok"})
 	}
-	starts := 0
-	start := f.l.startHost
-	f.l.startHost = func(s string) error { starts++; return start(s) }
-	for range 2 {
-		if code := f.l.launch(context.Background(), io.Discard); code != 0 {
-			t.Fatal("exit", code)
-		}
+	// Whether a host is started is desk.Open's, tested there.
+	if code := f.l.launch(context.Background(), io.Discard); code != 0 {
+		t.Fatal("exit", code)
 	}
-	// The second run attached to the host the first one started.
-	if starts != 1 {
-		t.Errorf("host started %d times", starts)
-	}
-	want := srv.URL + "/#token=tok"
-	if len(f.browsed) != 2 || f.browsed[0] != want || f.browsed[1] != want {
-		t.Errorf("opened %v, want %s twice", f.browsed, want)
+	if want := srv.URL + "/#token=tok"; len(f.browsed) != 1 || f.browsed[0] != want {
+		t.Errorf("opened %v, want %s", f.browsed, want)
 	}
 }
 

@@ -80,7 +80,7 @@ test("focus goes back to the control that had it, or else to the editor", () => 
   assert.equal(restoreTarget(null, null), undefined);
 });
 
-test("lost focus goes to the first candidate that can take it, and focus in use stays put", () => {
+test("lost focus goes to the first candidate that can take it, asked after the redraw, and focus in use stays put", () => {
   const g = globalThis as any;
   const taken: string[] = [];
   const el = (name: string, disabled = false) => ({ isConnected: true, matches: () => disabled, focus: () => taken.push(name) }) as unknown as HTMLElement;
@@ -93,7 +93,9 @@ test("lost focus goes to the first candidate that can take it, and focus in use 
     refocus(".next");
     g.document.activeElement = el("just-greyed", true);
     refocus(el("textarea"));
-    assert.deepEqual(taken, ["found", "textarea"]);
+    g.document.activeElement = g.document.body;
+    refocus(() => undefined, () => el("drawn"));
+    assert.deepEqual(taken, ["found", "textarea", "drawn"]);
   } finally {
     delete g.document;
     delete g.requestAnimationFrame;

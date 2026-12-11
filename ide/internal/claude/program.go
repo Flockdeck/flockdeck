@@ -1,0 +1,178 @@
+package claude
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/sysproc"
+)
+
+// minVersion is the oldest Claude Code whose hooks give the status. It is also
+// the first that starts a hook as a program and arguments, with no shell.
+var minVersion = [3]int{2, 1, 269}
+
+// optionsVersion is the Claude Code --effort and a fork (--resume with
+// --fork-session and --session-id) were checked with. An older one may not
+// have them, so they are refused before it is run.
+var optionsVersion = [3]int{2, 1, 341}
+
+type versionCache struct {
+	sync.Mutex
+	exe     string
+	stamp   string // the size and modification time of exe when it was read
+	version string
+	// read runs `exe --version`; tests replace it.
+	read func(ctx context.Context, exe string) (string, error)
+}
+
+// stampOf changes when the program at exe is replaced, as `claude update`
+// does in place.
+func stampOf(exe string) string {
+	fi, err := os.Stat(exe)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d %d", fi.Size(), fi.ModTime().UnixNano())
+}
+
+func readVersion(ctx context.Context, exe string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "--version")
+	cmd.Env = append(os.Environ(), sysproc.NoCwdSearch)
+	sysproc.NoWindow(cmd)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+// program finds claude and refuses one too old to report its state.
+func (m *Manager) program(ctx context.Context) (string, error) {
+	name := m.o.Program
+	if name == "" {
+		name = "claude"
+	}
+	exe, err := exec.LookPath(name)
+	if err != nil {
+		return "", api.Errorf(proto.CodeClaude, "Claude Code was not found on PATH")
+	}
+	m.version.Lock()
+	defer m.version.Unlock()
+	stamp := stampOf(exe)
+	if m.version.exe == exe && m.version.stamp == stamp && atLeast(m.version.version, minVersion) {
+		return exe, nil
+	}
+	read := m.version.read
+	if read == nil {
+		read = readVersion
+	}
+	version, err := read(ctx, exe)
+	if version == "" {
+		m.o.Log.Printf("claude: --version: %v", err)
+		return "", api.Errorf(proto.CodeClaude, "could not read Claude Code's version")
+	}
+	if !atLeast(version, minVersion) {
+		return "", api.Errorf(proto.CodeClaude, "Claude Code %s is too old; %d.%d.%d or later is needed",
+			shorten(version), minVersion[0], minVersion[1], minVersion[2])
+	}
+	m.version.exe, m.version.stamp, m.version.version = exe, stamp, version
+	return exe, nil
+}
+
+// atLeast reads a version as `claude --version` prints it.
+func atLeast(version string, min [3]int) bool {
+	field, _, _ := strings.Cut(version, " ")
+	parts := strings.SplitN(field, ".", 3)
+	if len(parts) != 3 {
+		return false
+	}
+	var got [3]int
+	for i, part := range parts {
+		if end := strings.IndexFunc(part, func(r rune) bool { return r < '0' || r > '9' }); end >= 0 {
+			part = part[:end]
+		}
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return false
+		}
+		got[i] = n
+	}
+	return slices.Compare(got[:], min[:]) >= 0
+}
+
+// markers say the host itself was started inside a Claude Code session, which
+// a new one must not believe about itself, nor be handed that session's
+// messaging socket and token. Settings the user may have set for sign-in or
+// configuration (ANTHROPIC_*, CLAUDE_CONFIG_DIR and the like) are kept.
+var markers = []string{
+	"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
+	"CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_SESSION_ACCESS_TOKEN",
+	"CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID",
+	"CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED",
+	"CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS", "CLAUDE_CODE_EXECPATH",
+	"CLAUDE_EFFORT", "AI_AGENT", envToken, envLaunch,
+}
+
+// environment is base without the markers, and on a Unix without the outer
+// terminal's own variables, then extra.
+func environment(base []string, goos string, extra ...string) []string {
+	strip := markers
+	if goos != "windows" {
+		strip = append(slices.Clip(strip), "TERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION", "TMUX", "TMUX_PANE", "STY")
+		extra = append(extra, "TERM=xterm-256color", "COLORTERM=truecolor")
+	}
+	var env []string
+	for _, kv := range base {
+		if !slices.Contains(strip, envName(kv, goos)) {
+			env = append(env, kv)
+		}
+	}
+	return append(env, extra...)
+}
+
+// override sets variables in env, taking out what they replace.
+func override(env []string, goos string, set []string) []string {
+	env = slices.DeleteFunc(env, func(kv string) bool {
+		return slices.ContainsFunc(set, func(s string) bool { return envName(s, goos) == envName(kv, goos) })
+	})
+	return append(env, set...)
+}
+
+// envName is the name of a NAME=value entry, upper-cased on Windows, where
+// names are not case-sensitive.
+func envName(kv, goos string) string {
+	name, _, _ := strings.Cut(kv, "=")
+	if goos == "windows" {
+		name = strings.ToUpper(name)
+	}
+	return name
+}
+
+// optionsSupported refuses an option the Claude Code found is too old for.
+// It reads the version program found last.
+func (m *Manager) optionsSupported(l launch) error {
+	if l.effort == "" && !l.fork {
+		return nil
+	}
+	m.version.Lock()
+	ok := atLeast(m.version.version, optionsVersion)
+	m.version.Unlock()
+	if ok {
+		return nil
+	}
+	what := "An effort level"
+	if l.fork {
+		what = "Forking a conversation"
+	}
+	return api.Errorf(proto.CodeClaude, "%s needs Claude Code %d.%d.%d or later. Update it with `claude update`.",
+		what, optionsVersion[0], optionsVersion[1], optionsVersion[2])
+}

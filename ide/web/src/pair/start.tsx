@@ -27,6 +27,6 @@ export async function startRemote(relay: string, root: HTMLElement): Promise<voi
       root,
     );
   } catch {
-    root.textContent = "This page did not load completely. Reload it. It needs a current browser.";
+    root.textContent = "This page did not load. Reload it, or update your browser.";
   }
 }

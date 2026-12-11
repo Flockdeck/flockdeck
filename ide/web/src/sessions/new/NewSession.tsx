@@ -1,6 +1,7 @@
 // The form that starts a session.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { AgentRole, SessionStartParams } from "../../../../proto/ts/proto.ts";
+import type { SessionStartParams } from "../../../../proto/ts/proto.ts";
+import { useRoles } from "../../team/state.ts";
 import { Banner, Button, Input, Placeholder, Segmented, Select, TextArea, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { HostError } from "../../net/transport.ts";
@@ -17,7 +18,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [roleId, setRole] = useState("");
-  const [roles, setRoles] = useState<AgentRole[]>([]);
+  const roles = useRoles([], app.readOnly);
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -47,18 +48,6 @@ export function NewSession(p: { checkout?: string | undefined }) {
       current = false;
     };
   }, [projectId, conn.status]);
-
-  useEffect(() => {
-    if (app.readOnly) return;
-    let current = true;
-    app.transport.call("team.roles.list", {}).then(
-      (r) => current && setRoles(r.roles),
-      () => current && setRoles([]),
-    );
-    return () => {
-      current = false;
-    };
-  }, [conn.status]);
 
   const params = (): SessionStartParams => ({
     projectId: projectId!,

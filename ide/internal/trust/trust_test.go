@@ -94,6 +94,26 @@ func (f *fixture) open(o Options) {
 	f.t.Cleanup(s.Close)
 }
 
+// clock is a test clock that moves only when told.
+type clock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func newClock() *clock { return &clock{at: time.Now()} }
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	c.mu.Unlock()
+}
+
 func pipe(t *testing.T) (net.Conn, net.Conn) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -337,10 +357,11 @@ func TestWrongReusedAndExpiredSecret(t *testing.T) {
 		t.Error("a used link is open")
 	}
 
-	f = setup(t, func(o *Options) { o.LinkTTL = 300 * time.Millisecond })
+	clock := newClock()
+	f = setup(t, func(o *Options) { o.Now = clock.Now })
 	l = f.link()
 	p := f.dialPair()
-	time.Sleep(400 * time.Millisecond)
+	clock.Advance(11 * time.Minute)
 	_ = p.c.Write(context.Background(), []byte(request(secretOf(l), "late")))
 	if got := p.reply(); got != "" {
 		t.Fatalf("an expired link answered %q", got)
@@ -358,7 +379,8 @@ func TestNewLinkRemovesPendingAndTimeoutAcrossRestart(t *testing.T) {
 		t.Error("its connection stayed")
 	}
 
-	o := Options{Dir: t.TempDir(), Machine: "build-01", Relay: f.relay, LinkTTL: 500 * time.Millisecond}
+	clock := newClock()
+	o := Options{Dir: t.TempDir(), Machine: "build-01", Relay: f.relay, Now: clock.Now}
 	f.open(o)
 	f.paired("second")
 	f.s.mu.Lock()
@@ -373,13 +395,16 @@ func TestNewLinkRemovesPendingAndTimeoutAcrossRestart(t *testing.T) {
 		t.Fatal("expiresAt did not survive", list)
 	}
 	f.s.Close()
-	time.Sleep(600 * time.Millisecond)
+	clock.Advance(11 * time.Minute)
 	f.open(o)
 	if list, _ := f.s.List(); len(list) != 0 {
 		t.Fatal("expired across a restart, still listed", list)
 	}
 
-	// And without one.
+	// And without a restart, on the timer.
+	o.Now, o.LinkTTL = nil, 500*time.Millisecond
+	f.s.Close()
+	f.open(o)
 	f.s.SetRelay(f.relay)
 	q, _ := f.paired("third")
 	if !gone(q.c) {

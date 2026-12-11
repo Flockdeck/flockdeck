@@ -87,11 +87,7 @@ func (s *Stream) serve() {
 		if err == nil {
 			s.c.sendFrame(proto.Frame{Type: proto.FrameClose, Stream: s.id})
 		} else {
-			var coded *proto.Error
-			if !errors.As(err, &coded) {
-				coded = s.c.internal("stream", err)
-			}
-			raw, _ := json.Marshal(coded)
+			raw, _ := json.Marshal(s.c.coded("stream", err))
 			s.c.sendFrame(proto.Frame{Type: proto.FrameReset, Stream: s.id, Payload: raw})
 		}
 	}

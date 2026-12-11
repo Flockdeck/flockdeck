@@ -142,7 +142,7 @@ func TestSaveAndReadOverTheSocket(t *testing.T) {
 	if want := []historyCall{{"a.txt", proto.HistoryAuthor{}}, {"a.txt", you}, {"a.txt", proto.HistoryAuthor{}}}; !slices.Equal(h.records, want) {
 		t.Errorf("history kept %+v", h.records)
 	}
-	watcher.Watch(path.CheckoutParams, root)
+	watcher.Watch(path.CheckoutParams, root, context.Background())
 	if err := os.WriteFile(filepath.Join(root, "b.txt"), []byte("b"), 0o644); err != nil {
 		t.Fatal(err)
 	}

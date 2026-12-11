@@ -1,8 +1,8 @@
 // Package store persists the window layout between runs.
 //
-// Only the shape of the workspace is saved — tabs, splits, working
-// directories, pane ids, which agent and model each pane runs, and the size
-// each pane's terminal was last drawn at.
+// Only the shape of the workspace is saved: tabs, splits, working directories,
+// pane ids, which agent and model each pane runs, and the size each pane's
+// terminal was last drawn at.
 // Conversation history lives in the agent's own transcript store and is
 // reattached by id, which is why pane ids are generated as UUIDs.
 package store
@@ -40,7 +40,7 @@ type Pane struct {
 	Name string `json:"name,omitempty"`
 	// Agent is the id of the agent an agent pane runs, and Model the model it
 	// was asked for. Both are absent for a shell pane, and an absent Agent on
-	// an agent pane means whatever the catalog's default is — which is what a
+	// an agent pane means whatever the catalog's default is. That is what a
 	// layout written before panes could choose meant, and what a fresh pane
 	// opened with one keystroke still means.
 	Agent string `json:"agent,omitempty"`
@@ -75,8 +75,8 @@ type Pane struct {
 	// against the tab's project: shown under the wrong name, stopped when the
 	// wrong project was closed, and told it was working somewhere it was not.
 	//
-	// Absent — which is every layout written before this — means the tab's own
-	// project, which is what those layouts meant.
+	// Absent means the tab's own project, which is what every layout written
+	// before this meant.
 	Root string `json:"root,omitempty"`
 	// Conversation is the agent's own id for the conversation the pane is in,
 	// written only when that is no longer the pane's id: Claude Code carries on
@@ -164,8 +164,8 @@ func makePrivate(dir string) {
 }
 
 // WriteAtomic is writeAtomic for the packages that keep a file of their own in
-// the state directory. It carries the same promise — the old file or the new
-// one, never a mixture — and the same 0600, which is what any file sitting
+// the state directory. It carries the same promise (the old file or the new
+// one, never a mixture) and the same 0600, which is what any file sitting
 // beside the local server's token wants too.
 func WriteAtomic(path string, data []byte) error { return writeAtomic(path, data) }
 
@@ -209,9 +209,9 @@ func writeAtomic(path string, data []byte) error {
 	// ForgetRecent already declines to rewrite a list it did not change.
 	//
 	// The length is looked at before the contents. Reading a file that has
-	// changed since the last look is not free on Windows — it is the moment
-	// the virus scanner reads it too, and here that costs several times what
-	// the whole write does — while reading one that has not is served from the
+	// changed since the last look is not free on Windows: it is the moment the
+	// virus scanner reads it too, and here that costs several times what the
+	// whole write does. Reading one that has not changed is served from the
 	// cache. A layout that has changed has nearly always changed length, so
 	// the stat sends those straight to the write and the read is paid almost
 	// only where it is about to save one.
@@ -260,10 +260,10 @@ func writeAtomic(path string, data []byte) error {
 //
 // Windows is left out rather than left to fail. FlushFileBuffers wants a
 // handle opened for writing and a directory cannot be opened that way here, so
-// the call is refused every time — and it was still paid for on every write:
-// an open, a refusal and a close, a fifth of a millisecond each. The file
-// system journals the rename regardless, which is why there was nothing to
-// ask for in the first place.
+// the call is refused every time. It was still paid for on every write: an
+// open, a refusal and a close, a fifth of a millisecond each. The file system
+// journals the rename regardless, which is why there was nothing to ask for in
+// the first place.
 func syncDir(dir string) {
 	if runtime.GOOS == "windows" {
 		return
@@ -307,8 +307,8 @@ func backOff(delay time.Duration) time.Duration {
 
 // renameWithRetry replaces dst with src, waiting out anything holding dst.
 //
-// On Windows replacing a file fails outright while anything else has it open —
-// any handle at all, whatever sharing it asked for — and these files are
+// On Windows replacing a file fails outright while anything else has it open
+// (any handle at all, whatever sharing it asked for), and these files are
 // opened constantly: by the other instance saving or restoring at the same
 // moment, and by the virus scanner and search indexer that follow every write
 // in the user's AppData directory. On other platforms the first attempt always
@@ -327,11 +327,11 @@ func renameWithRetry(src, dst string) error {
 			return nil
 		}
 		// Only a file somebody else has open is worth waiting out. Anything
-		// else — a missing source, a directory where the file goes, a disk
-		// that is read-only — will be just as true a second from now, and
-		// waiting it out cost a second a save: at shutdown, where every open
-		// project is saved in turn, enough of them to run out the deadline
-		// before the last layout was written.
+		// else (a missing source, a directory where the file goes, a disk that
+		// is read-only) will be just as true a second from now, and waiting it
+		// out cost a second a save: at shutdown, where every open project is
+		// saved in turn, enough of them to run out the deadline before the
+		// last layout was written.
 		if !renameHeld(err) || time.Now().After(deadline) {
 			return err
 		}
@@ -341,8 +341,8 @@ func renameWithRetry(src, dst string) error {
 
 // RenameWithRetry is renameWithRetry for files other packages keep in the
 // state directory. The key store is replaced the same way these files are and
-// opened just as often -- by every pane that starts, by the picker asking
-// whether an agent has a key, and by the virus scanner after each save -- so
-// on Windows a save of it failed "Access is denied" whenever one of those had
-// it open.
+// opened just as often: by every pane that starts, by the picker asking
+// whether an agent has a key, and by the virus scanner after each save. So on
+// Windows a save of it failed "Access is denied" whenever one of those had it
+// open.
 func RenameWithRetry(src, dst string) error { return renameWithRetry(src, dst) }

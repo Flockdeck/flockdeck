@@ -51,46 +51,39 @@ func claudeHome() string {
 	return filepath.Join(home, ".claude")
 }
 
-// userStatusLine finds the status line the user has set, where Claude Code
-// would: the project's local settings, then the project's, then the user's.
-// The first file to set one decides.
-func userStatusLine(dir, home string) map[string]any {
-	var files []string
-	if dir != "" {
-		files = append(files, filepath.Join(dir, ".claude", "settings.local.json"), filepath.Join(dir, ".claude", "settings.json"))
+// userStatusLine is the status line the user has set in their own settings,
+// home's settings.json, or nil.
+//
+// A checkout's .claude settings are never read for it. Claude Code runs a
+// checkout's status line only once the folder is trusted, and the session's
+// settings are given on the command line, which it does not hold back, so a
+// command copied from the checkout would run before anyone had said it could.
+func userStatusLine(home string) map[string]any {
+	if home == "" {
+		return nil
 	}
-	if home != "" {
-		files = append(files, filepath.Join(home, "settings.json"))
+	data, err := os.ReadFile(filepath.Join(home, "settings.json"))
+	if err != nil {
+		return nil
 	}
-	for _, f := range files {
-		data, err := os.ReadFile(f)
-		if err != nil {
-			continue
-		}
-		var settings map[string]json.RawMessage
-		if json.Unmarshal(bytes.TrimPrefix(data, []byte("\ufeff")), &settings) != nil {
-			continue
-		}
-		raw, ok := settings["statusLine"]
-		if !ok {
-			continue
-		}
-		var line map[string]any
-		if json.Unmarshal(raw, &line) != nil || line["type"] != "command" {
-			return nil
-		}
-		if c, _ := line["command"].(string); strings.TrimSpace(c) == "" {
-			return nil
-		}
-		return line
+	var settings map[string]json.RawMessage
+	if json.Unmarshal(bytes.TrimPrefix(data, []byte("\ufeff")), &settings) != nil {
+		return nil
 	}
-	return nil
+	var line map[string]any
+	if json.Unmarshal(settings["statusLine"], &line) != nil || line["type"] != "command" {
+		return nil
+	}
+	if c, _ := line["command"].(string); strings.TrimSpace(c) == "" {
+		return nil
+	}
+	return line
 }
 
 // statusLineSetting is the statusLine of a session's settings file. The rest of
 // the user's own (padding and the like) is carried over.
-func (m *Manager) statusLineSetting(id, dir string) map[string]any {
-	user := userStatusLine(dir, claudeHome())
+func (m *Manager) statusLineSetting(id string) map[string]any {
+	user := userStatusLine(claudeHome())
 	args := []string{"statusline", "--endpoint", strings.TrimSuffix(m.o.Endpoint, HookPath) + StatusLinePath, "--session", id}
 	if then, _ := user["command"].(string); then != "" {
 		// Encoded, so one shell's command line is never quoted for another.

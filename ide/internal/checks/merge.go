@@ -91,7 +91,7 @@ func (r *Runner) Merge(ctx context.Context, projectID, from, into, commit, intoC
 // RegisterMerge adds the merge methods. They are the Owner's, and a merge is
 // written to the audit log with who confirmed it. What the merge changes in
 // the project's checkout is git's in h, the local history.
-func RegisterMerge(srv *api.Server, r *Runner, resolve func(proto.CheckoutParams) (string, error), record func(ctx context.Context, action, target string), h vcs.History) {
+func RegisterMerge(srv *api.Server, r *Runner, resolve func(proto.CheckoutParams) (string, error), record func(ctx context.Context, action, target string), h vcs.GitRuns) {
 	dirs := func(p proto.CheckoutParams) (from, into string, err error) {
 		if from, err = resolve(p); err != nil {
 			return "", "", err

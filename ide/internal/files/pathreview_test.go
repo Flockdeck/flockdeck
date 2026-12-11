@@ -24,13 +24,13 @@ func TestCleanRefusesWhatTheReviewTried(t *testing.T) {
 		bad = append(bad, windows...)
 	}
 	for _, p := range bad {
-		if c, err := clean(p); err == nil {
-			t.Errorf("clean(%q) = %q, want a refusal", p, c)
+		if c, err := Clean(p); err == nil {
+			t.Errorf("Clean(%q) = %q, want a refusal", p, c)
 		}
 	}
 	for _, p := range []string{"a.txt", "sub/a.txt", "a/./b", "", ".", ".gitignore", "a/.github/x"} {
-		if _, err := clean(p); err != nil {
-			t.Errorf("clean(%q): %v", p, err)
+		if _, err := Clean(p); err != nil {
+			t.Errorf("Clean(%q): %v", p, err)
 		}
 	}
 }

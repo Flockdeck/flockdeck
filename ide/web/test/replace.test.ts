@@ -4,14 +4,15 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
 import type { ReplacePreview } from "../../proto/ts/proto.ts";
-import { Controller, memoryStorage } from "../src/app/controller.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { picksOf } from "../src/search/picks.ts";
 import { ReplaceTab } from "../src/search/Replace.tsx";
-import { button, mount, settled, window } from "./dom.ts";
+import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -27,14 +28,6 @@ test("the matches picked are all but those taken out, in files with no unsaved e
   };
   assert.deepEqual(picksOf(preview, new Set(["a.ts#1", "b.ts#0"]), new Set(["c.ts"])), [{ path: "a.ts", version: "1", matches: [0, 2] }]);
 });
-
-async function until(ok: () => boolean, ms = 10000): Promise<void> {
-  const end = Date.now() + ms;
-  while (!ok()) {
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await settled();
-  }
-}
 
 function type(root: HTMLElement, label: string, text: string) {
   const id = [...root.querySelectorAll("label")].find((l) => l.textContent === label)!.getAttribute("for")!;
@@ -59,6 +52,10 @@ test("Replace in files replaces the picked matches, and leaves a file changed si
   await settled(() => button(view.root, "Preview").click());
   await until(() => view.root.textContent!.includes("4 matches in 3 files"));
   assert.match(view.root.textContent!, /Unsaved edits in the editor/);
+  // A screen reader hears what the preview found, and each match is named with its file.
+  const status = () => view.root.querySelector("[role=status]")!.textContent;
+  assert.ok(status() === "4 matches in 3 files.", status()!);
+  assert.ok(view.root.querySelector(".replace-match label")!.textContent === "Line 1 of a.ts");
 
   // The first match in a.ts is taken out.
   const first = view.root.querySelector(".replace-file .replace-match input") as HTMLInputElement;
@@ -74,6 +71,7 @@ test("Replace in files replaces the picked matches, and leaves a file changed si
   assert.match(said, /Replaced 1 match in 1 file\./);
   assert.match(said, /b\.ts: it changed since the preview/);
   assert.match(said, /unsaved edits in the editor:c\.ts/);
+  assert.ok(status() === "Replaced 1 match in 1 file. 2 files left as they were.", status()!);
 });
 
 test("a preview is not replaced once the search has changed since", { timeout: 20000 }, async (t) => {

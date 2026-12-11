@@ -3,15 +3,33 @@
 import { useState } from "preact/hooks";
 import type { ReplacePreview, ReplacePreviewParams, ReplaceResult } from "../../../proto/ts/proto.ts";
 import { MaxReplaceMatches } from "../../../proto/ts/proto.ts";
+import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { plural } from "../app/text.ts";
-import { Button, Checkbox, ErrorText, Input, Placeholder } from "../controls/index.ts";
+import { Announce, Button, Checkbox, ErrorText, Input, Placeholder } from "../controls/index.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import "./replace.css";
 
 type Asked = Omit<ReplacePreviewParams, "projectId" | "checkout">;
+type Outcome = ReplaceResult & { unsaved: string[] };
+
+const foundText = (p: ReplacePreview) =>
+  `${plural(p.files.reduce((n, f) => n + f.matches.length, 0), "match", "matches")} in ${plural(p.files.length, "file")}`;
+
+const replacedText = (r: Outcome) =>
+  r.replaced.length > 0 ? `Replaced ${plural(r.replaced.reduce((n, f) => n + f.count, 0), "match", "matches")} in ${plural(r.replaced.length, "file")}.` : "Nothing was replaced.";
+
+/** What a screen reader hears once a preview or a replace is done: what the page now shows first. */
+function saidText(shown: { asked: Asked; preview: ReplacePreview } | undefined, result: Outcome | undefined): string {
+  if (result) {
+    const left = result.refused.length + result.unsaved.length;
+    return left > 0 ? `${replacedText(result)} ${plural(left, "file")} left as they were.` : replacedText(result);
+  }
+  if (!shown) return "";
+  return shown.preview.files.length > 0 ? `${foundText(shown.preview)}.` : `No matches for "${shown.asked.query}".`;
+}
 
 export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) {
   const app = useApp();
@@ -23,9 +41,9 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const [regex, setRegex] = useState(tab.regex ?? false);
   const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
-  const [result, setResult] = useState<ReplaceResult & { unsaved: string[] }>();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState<"preview" | "replace">();
+  const [result, setResult] = useState<Outcome>();
+  const action = useAction<"preview" | "replace">();
+  const { busy, error } = action;
 
   const at = { projectId: projectId!, checkout };
   const asked: Asked = { query, replacement, caseSensitive, wholeWord, regex };
@@ -39,30 +57,20 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
 
   const preview = async () => {
     if (!query || busy) return;
-    setBusy("preview");
-    setError(undefined);
     setResult(undefined);
-    try {
+    await action.run(async () => {
       setShown({ asked, preview: await app.transport.call("files.replacePreview", { ...at, ...asked }) });
       setUnpicked(new Set());
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(undefined);
+    }, "preview");
   };
 
   const replace = async () => {
     if (!shown || busy) return;
-    setBusy("replace");
-    setError(undefined);
-    try {
+    await action.run(async () => {
       const done = await app.transport.call("files.replace", { ...at, ...shown.asked, files: picks });
       setResult({ ...done, unsaved: [...unsaved] });
       setShown(undefined);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(undefined);
+    }, "replace");
   };
 
   const toggle = (keys: string[], on: boolean) => {
@@ -94,15 +102,14 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
           </Button>
         </div>
       </form>
+      <Announce text={busy ? "" : saidText(shown, result)} />
       {error && <ErrorText>{error}</ErrorText>}
-      {result && <Outcome result={result} />}
+      {result && <Done result={result} />}
       {shown && shown.preview.files.length === 0 && <Placeholder>No matches for "{shown.asked.query}".</Placeholder>}
       {shown && shown.preview.files.length > 0 && (
         <>
           <div class="actions replace-head">
-            <b class="grow">
-              {plural(shown.preview.files.reduce((n, f) => n + f.matches.length, 0), "match", "matches")} in {plural(shown.preview.files.length, "file")}
-            </b>
+            <b class="grow">{foundText(shown.preview)}</b>
             <Button
               variant="primary"
               disabledReason={why ?? (stale ? "The search changed. Preview again" : count === 0 ? "No match is picked" : undefined)}
@@ -122,7 +129,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
                 {held && <span class="muted">Unsaved edits in the editor. Save or close it, then preview again.</span>}
                 {f.matches.map((m, i) => (
                   <div class="replace-match" key={i}>
-                    <Checkbox label={`Line ${m.line}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
+                    <Checkbox label={`Line ${m.line} of ${f.path}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
                     <span class="replace-line muted">{m.line}</span>
                     <code class="replace-text">
                       {m.before}
@@ -141,13 +148,11 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   );
 }
 
-function Outcome({ result: r }: { result: ReplaceResult & { unsaved: string[] } }) {
-  const matches = r.replaced.reduce((n, f) => n + f.count, 0);
+/** What a replace did. A screen reader hears it from the page's Announce. */
+function Done({ result: r }: { result: Outcome }) {
   return (
-    <div class="replace-outcome" role="status">
-      <b>
-        {r.replaced.length > 0 ? `Replaced ${plural(matches, "match", "matches")} in ${plural(r.replaced.length, "file")}.` : "Nothing was replaced."}
-      </b>
+    <div class="replace-outcome">
+      <b>{replacedText(r)}</b>
       {r.refused.length > 0 && (
         <>
           <span>Left as they were:</span>

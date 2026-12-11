@@ -1,13 +1,15 @@
 // The device list: read, rename, verify, change roles, revoke and pair. The
 // dialogs are shared with the phone companion's More tab.
-import { useEffect, useState } from "preact/hooks";
-import type { Device, DeviceList, DeviceNotice } from "../../../proto/ts/proto.ts";
+import { useState } from "preact/hooks";
+import type { Device } from "../../../proto/ts/proto.ts";
+import { useAction } from "../app/action.ts";
 import { useApp, useAppState } from "../app/ctx.ts";
+import { useLoad } from "../app/load.ts";
 import { Banner, Button, Dialog, Input, Placeholder, ErrorText } from "../controls/index.ts";
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, deviceName, dismiss, noticeText, readDevices, unseen, who } from "./model.ts";
+import { cascade, deviceName, dismiss, noticeText, unseen, who } from "./model.ts";
 
 export type Asked =
   | { kind: "revoke"; device: Device }
@@ -21,17 +23,11 @@ export const when = (at: string | undefined) => (at ? new Date(at).toLocaleStrin
 export function useDevices() {
   const app = useApp();
   const { conn } = useAppState();
-  const [list, setList] = useState<DeviceList>();
-  const [error, setError] = useState<string>();
+  const { value: list, error, again: load } = useLoad(() => app.transport.call("devices.list", {}), [], {
+    follow: (again) => [app.transport.on("device.changed", again)],
+  });
   const [after, setAfter] = useState<{ warning: string; others: Device[] }>();
   const owner = conn.status === "connected" && conn.hello.role === "owner";
-  const load = () => readDevices(app.transport, setList, setError);
-  useEffect(() => {
-    // Asked while away it only fails; the list is read again on reconnect.
-    if (conn.status !== "connected") return;
-    void load();
-    return app.transport.on("device.changed", () => void load());
-  }, [conn.status]);
   const revoked = (r: { removed: Device[]; others?: Device[]; warning: string; notSaved?: boolean }) => {
     const gone = new Set(r.removed.map((d) => d.id));
     const warning = r.notSaved ? `${r.warning} The list could not be saved: these devices return if the machine restarts.` : r.warning;
@@ -67,27 +63,17 @@ export function AfterRevoke({ devs, onRevoke }: { devs: Devs; onRevoke: (d: Devi
 /** The one dialog asked for. The keys give each its own mount, so each takes and returns focus. */
 export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs; onAsk: (a: Asked | undefined) => void }) {
   const app = useApp();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const { busy, error } = action;
   const cancel = () => onAsk(undefined);
 
-  const run = async (act: () => Promise<void>) => {
-    setBusy(true);
-    setError(undefined);
-    try {
+  const run = (act: () => Promise<void>) =>
+    action.run(async () => {
       await act();
       cancel();
       await devs.load();
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-  };
-  const failed = error && (
-    <ErrorText>
-      {error}
-    </ErrorText>
-  );
+    });
+  const failed = error && <ErrorText>{error}</ErrorText>;
 
   if (asked.kind === "link" || asked.kind === "owner" || asked.kind === "verify") {
     return <Grant key={asked.kind} ask={asked} onClose={() => (cancel(), void devs.load())} />;
@@ -114,7 +100,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
           </>
         }
       >
-        <div>It is disconnected now.{also.length > 0 && " These devices it added are revoked too:"}</div>
+        <div>It disconnects at once.{also.length > 0 && " These devices it added are revoked too:"}</div>
         {also.map((x) => (
           <b key={x.id}>{deviceName(x)}</b>
         ))}
@@ -305,18 +291,14 @@ function DeviceTable({ devs, onAsk }: { devs: Devs; onAsk: (a: Asked) => void })
 /** The notices of ide/docs/channel.md section 6.5, and the way to the list. */
 export function DevicesButton() {
   const app = useApp();
-  const { conn } = useAppState();
   const [open, setOpen] = useState(false);
-  const [notices, setNotices] = useState<{ all: DeviceNotice[]; devices: Device[] }>({ all: [], devices: [] });
-  useEffect(() => {
-    const load = () =>
-      void app.transport.call("devices.list", {}).then(
-        (r) => setNotices({ all: unseen(r.notices ?? [], localStorage), devices: r.devices ?? [] }),
-        () => {}, // a host without remote has no list
-      );
-    load();
-    return app.transport.on("device.changed", load);
-  }, [conn.status]);
+  // A host without remote has no list, so a failed read shows nothing.
+  const read = useLoad(
+    () => app.transport.call("devices.list", {}).then((r) => ({ all: unseen(r.notices ?? [], app.storage), devices: r.devices ?? [] })),
+    [],
+    { follow: (again) => [app.transport.on("device.changed", again)] },
+  );
+  const notices = read.value ?? { all: [], devices: [] };
   const first = notices.all[0];
   return (
     <>
@@ -326,8 +308,8 @@ export function DevicesButton() {
           <Button
             variant="link"
             onClick={() => {
-              dismiss(first.id, localStorage);
-              setNotices({ ...notices, all: notices.all.slice(1) });
+              dismiss(first.id, app.storage);
+              read.set({ ...notices, all: notices.all.slice(1) });
             }}
           >
             Dismiss

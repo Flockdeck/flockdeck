@@ -219,8 +219,8 @@ func releasedFiles(out, version, base string, sums []byte) ([]selfupdate.Manifes
 		}
 		listed[f[1]] = f[0]
 	}
-	for _, p := range platforms {
-		if name := fmt.Sprintf("%s_%s_%s_%s%s", binary, version, p.OS, p.Arch, archiveExt(p.OS)); listed[name] == "" {
+	for _, p := range selfupdate.Platforms {
+		if name := selfupdate.ArchiveName(version, p.OS, p.Arch); listed[name] == "" {
 			return nil, fmt.Errorf("checksums.txt in %s does not list %s; build the release again", out, name)
 		}
 	}

@@ -1,11 +1,6 @@
 package spawn
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,8 +9,8 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
-	"github.com/jmwri/flockdeck/internal/store"
 )
 
 // Roles is roles.json, or the built-in roles before the user changes any.
@@ -36,16 +31,12 @@ func defaultRoles() []proto.AgentRole {
 // OpenRoles reads the roles in dir.
 func OpenRoles(dir string) (*Roles, error) {
 	r := &Roles{path: filepath.Join(dir, "roles.json")}
-	data, err := os.ReadFile(r.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		r.list = defaultRoles()
-		return r, nil
-	}
+	found, _, err := statefile.Recover(r.path, &r.list)
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(data, &r.list); err != nil {
-		return nil, fmt.Errorf("roles.json is damaged: %w", err)
+	if !found {
+		r.list = defaultRoles()
 	}
 	return r, nil
 }
@@ -141,11 +132,7 @@ func (r *Roles) Delete(id string) error {
 
 // save writes list and keeps it only if that worked. The caller holds r.mu.
 func (r *Roles) save(list []proto.AgentRole) error {
-	data, err := json.MarshalIndent(list, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := store.WriteAtomic(r.path, data); err != nil {
+	if err := statefile.Save(r.path, list); err != nil {
 		return err
 	}
 	r.list = list

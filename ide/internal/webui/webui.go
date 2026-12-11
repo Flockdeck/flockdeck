@@ -4,11 +4,13 @@
 package webui
 
 import (
+	"bytes"
 	"embed"
 	"io"
 	"io/fs"
 	"net/http"
 	"strings"
+	"time"
 )
 
 //go:embed all:dist
@@ -45,8 +47,10 @@ func handler(dist fs.FS) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if r.URL.Path == "/" {
-			if _, err := fs.Stat(dist, "index.html"); err != nil {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "" {
+			name = "index.html"
+			if _, err := fs.Stat(dist, name); err != nil {
 				h.Set("Content-Type", "text/html; charset=utf-8")
 				_, _ = io.WriteString(w, notBuilt)
 				return
@@ -54,7 +58,6 @@ func handler(dist fs.FS) http.Handler {
 		} else {
 			// No directory listings, and nothing that only keeps the
 			// directory in git.
-			name := strings.TrimPrefix(r.URL.Path, "/")
 			fi, err := fs.Stat(dist, name)
 			if err != nil || fi.IsDir() || strings.HasPrefix(fi.Name(), ".") {
 				http.NotFound(w, r)
@@ -67,6 +70,34 @@ func handler(dist fs.FS) http.Handler {
 		if strings.HasSuffix(r.URL.Path, ".webmanifest") {
 			h.Set("Content-Type", "application/manifest+json") // not every system knows it
 		}
-		files.ServeHTTP(w, r)
+		// The build writes name.gz beside each file that compresses well.
+		packed, err := fs.ReadFile(dist, name+".gz")
+		if err != nil {
+			files.ServeHTTP(w, r)
+			return
+		}
+		h.Set("Vary", "Accept-Encoding")
+		if !acceptsGzip(r.Header.Get("Accept-Encoding")) {
+			files.ServeHTTP(w, r)
+			return
+		}
+		h.Set("Content-Encoding", "gzip")
+		// The type is taken from name, and the length from the packed bytes.
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(packed))
 	})
+}
+
+// acceptsGzip reports whether an Accept-Encoding header takes gzip, by name
+// or as *. A weight of zero refuses it.
+func acceptsGzip(header string) bool {
+	for _, part := range strings.Split(header, ",") {
+		coding, params, _ := strings.Cut(part, ";")
+		coding = strings.ToLower(strings.TrimSpace(coding))
+		if coding != "gzip" && coding != "x-gzip" && coding != "*" {
+			continue
+		}
+		q, ok := strings.CutPrefix(strings.ReplaceAll(params, " ", ""), "q=")
+		return !ok || strings.Trim(q, "0.") != ""
+	}
+	return false
 }

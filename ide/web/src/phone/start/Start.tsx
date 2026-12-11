@@ -1,6 +1,8 @@
 // Starting a session, or resuming one, on the phone.
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { AgentRole, EarlierConversation } from "../../../../proto/ts/proto.ts";
+import type { EarlierConversation } from "../../../../proto/ts/proto.ts";
+import { useRoles } from "../../team/state.ts";
+import { useAction } from "../../app/action.ts";
 import { useApp, useAppState } from "../../app/ctx.ts";
 import { Button, Input, Placeholder, Segmented, Select, Switch, TextArea, ErrorText } from "../../controls/index.ts";
 import { upload } from "../../sessions/actions.ts";
@@ -53,12 +55,11 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [role, setRole] = useState("");
-  const [roles, setRoles] = useState<AgentRole[]>([]);
+  const roles = useRoles();
   const [worktree, setWorktree] = useState(true);
   const [typed, setTyped] = useState<string>();
   const [branches, setBranches] = useState<string[]>([]);
-  const [starting, setStarting] = useState(false);
-  const [error, setError] = useState<string>();
+  const starting = useAction(withDetail);
   const camera = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
 
@@ -69,13 +70,6 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       () => setBranches([]),
     );
   }, [projectId, git]);
-
-  useEffect(() => {
-    app.transport.call("team.roles.list", {}).then(
-      (r) => setRoles(r.roles),
-      () => setRoles([]),
-    );
-  }, []);
 
   const newBranch = git && worktree;
   const branch = typed ?? suggestBranch(prompt);
@@ -97,11 +91,9 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
     }
   };
 
-  const start = async () => {
-    if (blocked || starting) return;
-    setStarting(true);
-    setError(undefined);
-    try {
+  const start = () => {
+    if (blocked || starting.busy) return;
+    void starting.run(async () => {
       const s = await app.transport.call("sessions.start", {
         projectId: projectId!,
         checkout: "",
@@ -119,10 +111,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       app.keepSession(s);
       await app.loadSessions();
       p.onStarted(s.id);
-    } catch (e) {
-      setError(withDetail(e));
-      setStarting(false);
-    }
+    });
   };
 
   const picker = (ref: typeof camera, capture: boolean) => (
@@ -175,14 +164,14 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       </details>
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
-      <Button variant="primary" busyLabel={starting ? "Starting..." : undefined} disabledReason={blocked} onClick={() => void start()}>
+      <Button variant="primary" busyLabel={starting.busy ? "Starting..." : undefined} disabledReason={blocked} onClick={start}>
         Start
       </Button>
       {/* A tooltip is not seen on a touch screen. */}
       {blocked && <p class="muted">{blocked}</p>}
-      {error && (
+      {starting.error && (
         <pre class="output is-bad" role="alert">
-          {error}
+          {starting.error}
         </pre>
       )}
     </>
@@ -193,30 +182,26 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
   const { projectId, conn } = useAppState();
   const [list, setList] = useState<EarlierConversation[]>();
-  const [busy, setBusy] = useState<string>();
-  const [error, setError] = useState<string>();
+  // Busy with the conversation being resumed.
+  const resuming = useAction<string>(withDetail);
+  const { busy, error } = resuming;
 
   useEffect(() => {
     if (!projectId || conn.status !== "connected") return;
     app.transport.call("sessions.listEarlier", { projectId }).then(
       (r) => setList(r.conversations),
-      (e: unknown) => setError(withDetail(e)),
+      // The page has one place for a failure; resuming again clears it.
+      (e: unknown) => resuming.setError(withDetail(e)),
     );
   }, [projectId, conn.status]);
 
-  const resume = async (conversationId: string, fork = false) => {
-    setBusy(conversationId);
-    setError(undefined);
-    try {
+  const resume = (conversationId: string, fork = false) =>
+    void resuming.run(async () => {
       const s = await app.transport.call("sessions.resume", { projectId: projectId!, conversationId, fork: fork || undefined, ...termSize });
       app.keepSession(s);
       await app.loadSessions();
       p.onStarted(s.id);
-    } catch (e) {
-      setError(withDetail(e));
-      setBusy(undefined);
-    }
-  };
+    }, conversationId);
 
   if (!projectId) return null;
   return (
@@ -237,14 +222,14 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
             <Button
               busyLabel={busy === c.conversationId ? "Resuming..." : undefined}
               disabledReason={app.readOnly || (busy && busy !== c.conversationId) ? "Not available now" : undefined}
-              onClick={() => void resume(c.conversationId)}
+              onClick={() => resume(c.conversationId)}
             >
               Resume
             </Button>
             <Button
               variant="link"
               disabledReason={app.readOnly || busy ? "Not available now" : undefined}
-              onClick={() => void resume(c.conversationId, true)}
+              onClick={() => resume(c.conversationId, true)}
             >
               Fork
             </Button>

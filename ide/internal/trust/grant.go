@@ -58,7 +58,7 @@ type GrantOptions struct {
 
 func (s *Store) forgetChallengesLocked(device string) {
 	for k, c := range s.nonces {
-		if c.device == device || !time.Now().Before(c.expires) {
+		if c.device == device || !s.now().Before(c.expires) {
 			delete(s.nonces, k)
 		}
 	}
@@ -75,7 +75,7 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 	if !s.isOwnerLocked(by) {
 		return none, ErrNotAllowed
 	}
-	c := &challenge{conn: conn, device: by, method: method, role: role, nonce: random(32), expires: time.Now().Add(challengeTTL)}
+	c := &challenge{conn: conn, device: by, method: method, role: role, nonce: random(32), expires: s.now().Add(challengeTTL)}
 	switch method {
 	case methodStartPairing:
 		if targetID != "" || role != "" {
@@ -101,7 +101,7 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 	}
 	held := 0
 	for k, x := range s.nonces {
-		if !time.Now().Before(x.expires) {
+		if !s.now().Before(x.expires) {
 			delete(s.nonces, k)
 		} else if x.device == by {
 			held++
@@ -149,7 +149,7 @@ func (s *Store) checkProof(o GrantOptions, conn *api.Conn, by, method string, ta
 	switch {
 	case c == nil || c.device != by || c.conn != conn:
 		return "nonce"
-	case !time.Now().Before(c.expires):
+	case !s.now().Before(c.expires):
 		return "expired"
 	case c.method != method || c.role != role || !bytes.Equal(c.target, target):
 		return "other_request"

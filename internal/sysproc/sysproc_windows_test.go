@@ -9,7 +9,7 @@ import (
 )
 
 // The flag is the whole fix, and a caller that had already asked for something
-// of its own -- a process group, a hidden start -- must not lose it to this.
+// of its own (a process group, a hidden start) must not lose it to this.
 func TestNoWindow(t *testing.T) {
 	const newProcessGroup = 0x00000200 // CREATE_NEW_PROCESS_GROUP
 	cases := []struct {
