@@ -116,15 +116,26 @@ export function foundAt(found: readonly Found[], line: number): string[] | undef
 
 /**
  * The configuration that runs the Go program in dir, a folder of the
- * checkout: go run . in that folder, or go run ./dir from the top.
+ * checkout, with no arguments: go run with a relative folder, such as . in
+ * that folder, ./dir from the top or ./tool from its parent.
  */
 export function mainConfig(runs: readonly RunConfig[], dir: string): RunConfig | undefined {
   return runs.find((r) => {
     const target = /^go run (\S+)$/.exec(r.command.trim())?.[1];
     if (target !== "." && !target?.startsWith("./")) return false;
-    const under = target.slice(2).replace(/\/$/, "");
-    return under ? !r.folder && under === dir : (r.folder ?? "") === dir;
+    return folderOf(`${r.folder ?? ""}/${target}`) === folderOf(dir);
   });
+}
+
+/** A path of the checkout as one spelling: no ., no empty parts, .. taken back; undefined above the top. */
+function folderOf(path: string): string | undefined {
+  const parts: string[] = [];
+  for (const p of path.split("/")) {
+    if (p === "" || p === ".") continue;
+    if (p !== "..") parts.push(p);
+    else if (parts.pop() === undefined) return undefined;
+  }
+  return parts.join("/");
 }
 
 /** A new configuration for the Go program in dir. */

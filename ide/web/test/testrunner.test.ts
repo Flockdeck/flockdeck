@@ -291,8 +291,15 @@ test("which lines of a Go program and a JavaScript test file can run", () => {
     { id: "slash", name: "slash", command: "go run ./cmd/c/" },
     { id: "root", name: "root", command: "go run ." },
     { id: "other", name: "other", command: "go run ./cmd/a extra" },
+    { id: "parent", name: "parent", command: "go run ./e", folder: "cmd" },
+    { id: "trailing", name: "trailing", command: "go run .", folder: "cmd/f/" },
+    { id: "up", name: "up", command: "go run ./../g", folder: "cmd/x" },
   ];
-  assert.deepEqual(["cmd/a", "cmd/b", "cmd/c", "", "cmd/d"].map((d) => mainConfig(runs, d)?.id), ["top", "in", "slash", "root", undefined]);
+  assert.deepEqual(
+    ["cmd/a", "cmd/b", "cmd/c", "", "cmd/d", "cmd/e", "cmd/f", "cmd/g"].map((d) => mainConfig(runs, d)?.id),
+    ["top", "in", "slash", "root", undefined, "parent", "trailing", "up"],
+    "a configuration that runs the folder's program from anywhere is the folder's",
+  );
   assert.deepEqual(newMainConfig("cmd/d"), { id: "", name: "go run cmd/d", command: "go run .", folder: "cmd/d" });
   const js = [
     { id: "go", name: "go", command: "go test ./..." },
