@@ -1,5 +1,5 @@
-// The Branches popup, cherry-pick from the git log, the stash, and the card for
-// an operation under way.
+// The Branches popup, cherry-pick, revert and reset from the git log, the
+// stash, and the card for an operation under way.
 import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -128,6 +128,34 @@ test("a branch is made from a commit in the git log, and a cherry-pick that stop
   assert.equal(sent(host, "vcs.abort").length, 1);
 });
 
+test("a commit is reverted from the git log, and the branch is reset to an older one after a question", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  const older = "b".repeat(40);
+  host.commits = [host.commits[0]!, { id: older, parents: [], author: "Ada", email: "ada@example.com", date: "2026-02-01T10:00:00Z", subject: "Older" }];
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await settled();
+  const offered = async (row: number) => {
+    await settled(() => log.root.querySelectorAll(".change")[row]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    return [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  };
+  // HEAD itself is not offered: a reset to it would change nothing.
+  assert.ok(!(await offered(0)).some((b) => b.textContent === "Reset branch to here..."));
+  await settled(() => (document.activeElement as HTMLElement | null)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  const reset = (await offered(1)).find((b) => b.textContent === "Reset branch to here...")!;
+  await settled(() => reset.click());
+  assert.ok(dialog(view.root).textContent!.includes("Your files are not changed"));
+  await settled(() => button(dialog(view.root), "Reset and keep staged").click());
+  assert.deepEqual(sent(host, "vcs.reset").map((p) => [p.commit, p.mode, p.expectedHead]), [[older, "soft", id]]);
+
+  host.stopOn = ["a.txt"];
+  const revert = (await offered(1)).find((b) => b.textContent === "Revert commit")!;
+  await settled(() => revert.click());
+  assert.deepEqual(sent(host, "vcs.revertCommit").map((p) => p.commit), [older]);
+  await until(() => view.root.textContent!.includes("Revert in progress"));
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
+});
+
 test("a rebase under way is continued from its card, and the commit box waits for it", { timeout: 20000 }, async (t) => {
   const { host, app, view } = await setup(t);
   host.operation = "rebase";
@@ -166,7 +194,7 @@ test("a Watch device is offered no branch, stash or cherry-pick actions", { time
   await settled();
   await settled(() => log.root.querySelector(".change")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const labels = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
-  assert.ok(labels.length > 0 && !labels.some((l) => /Cherry-pick|New branch/.test(l!)), String(labels));
+  assert.ok(labels.length > 0 && !labels.some((l) => /Cherry-pick|New branch|Revert|Reset/.test(l!)), String(labels));
 });
 
 test("a branch name that would reorder itself is shown with the character spelled out, and sent as it is", { timeout: 20000 }, async (t) => {

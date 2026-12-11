@@ -119,3 +119,30 @@ export function branchActions(w: BranchWindow, base: Base, refs: RefList, b: Pic
 export function cherryPick(w: BranchWindow, base: Base, commit: string): Promise<void> {
   return operate(w, base.checkout, () => w.transport.call("vcs.cherryPick", { ...base, commit }), `Cherry-picked ${shortId(commit)}.`);
 }
+
+/** Adds a commit that undoes commit. */
+export function revertCommit(w: BranchWindow, base: Base, commit: string): Promise<void> {
+  return operate(w, base.checkout, () => w.transport.call("vcs.revertCommit", { ...base, commit }), `Reverted ${shortId(commit)}.`);
+}
+
+/**
+ * Asks, then moves the branch back to commit, if it is still at head. The
+ * files are not changed: the undone commits' changes are left unstaged, or
+ * staged with the other choice.
+ */
+export function resetTo(w: BranchWindow, base: Base, commit: string, head: string): void {
+  const reset = (mode: "soft" | "mixed") => () =>
+    operate(w, base.checkout, () => w.transport.call("vcs.reset", { ...base, commit, mode, expectedHead: head }), `Reset the branch to ${shortId(commit)}.`);
+  w.store.set({
+    dialog: {
+      kind: "confirm",
+      title: `Reset the branch to ${shortId(commit)}?`,
+      text: "The commits after it leave the branch. Your files are not changed: the changes those commits made are left in them, unstaged, or staged if you keep them staged.",
+      action: "Reset",
+      busy: "Resetting...",
+      danger: true,
+      run: reset("mixed"),
+      other: { action: "Reset and keep staged", run: reset("soft") },
+    },
+  });
+}
