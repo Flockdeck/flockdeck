@@ -227,8 +227,9 @@ function Changes(p: { onOpen: (path: string) => void }) {
             >
               Commit
             </Button>
-            <Button busyLabel={busy("push", "Pushing...")} disabledReason={other("push")} onClick={() => void app.git("push")}>
-              Push
+            {/* The desktop's Push dialog: what goes, and only force with lease after an amend or rebase. */}
+            <Button busyLabel={busy("push", "Pushing...")} disabledReason={other("push")} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
+              Push...
             </Button>
             <Button busyLabel={busy("pull", "Pulling...")} disabledReason={other("pull")} onClick={() => void app.git("pull")}>
               Pull
