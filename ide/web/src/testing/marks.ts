@@ -42,43 +42,58 @@ export const goTests: Finder = (lines) => {
   return out;
 };
 
-/** Each func of a Go file, func main named when the package is main. */
+/**
+ * Each func of a Go file, func main named when the package is main. A file
+ * built only by name, such as a generator with //go:build ignore, is not the
+ * folder's program, so go run . would not run it.
+ */
 export const goMain: Finder = (lines) => {
   const out: Found[] = [];
   let main = false;
+  let ignored = false;
   let n = 0;
   for (const text of lines) {
     n++;
-    if (/^package main\b/.test(text)) main = true;
+    if (/^\/\/(go:build|\s*\+build)\b.*\bignore\b/.test(text)) ignored = true;
+    if (/^package main\b/.test(text)) main = !ignored;
     if (text.startsWith("func ")) out.push({ line: n, name: main && /^func main\(\)/.test(text) ? ["main"] : undefined });
   }
   return out;
 };
 
 // describe, suite, test and it, maybe with .only, .skip, .todo or
-// .concurrent, called with a quoted name first.
-const call = /^(\s*)(describe|suite|test|it)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(["'`])(.*?)\3\s*[,)]/;
+// .concurrent, called with a quoted name first and nothing added to it.
+const call = /^(\s*)(describe|suite|test|it)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)\s*[,)]/;
+// Any other call of them, such as describe.each(...)("x"), it("a" + b) or
+// describe(Thing): a suite or a test whose name cannot be read.
+const unnamed = /^(\s*)(describe|suite|test|it)(?:\.\w+)*\s*\(/;
 
 /**
  * Each test and suite of a node --test or vitest file, a test named by its
- * suites' names and its own. A suite holds the calls indented further than it
- * until one is not. A name the file builds, such as a template with ${} or a
- * string with an escape, cannot be read, and neither can the tests under it.
+ * suites' names and its own. A suite holds what comes after it until its
+ * brackets close, however the file is indented. A name the file builds, such
+ * as a template with ${} or a string with an escape, cannot be read, and
+ * neither can the tests under it.
  */
 export const jsTests: Finder = (lines) => {
   const out: Found[] = [];
-  const suites: { indent: number; name: string | undefined }[] = [];
+  // Each suite with how deep the brackets were where it was called.
+  const suites: { depth: number; name: string | undefined }[] = [];
+  const code = new Brackets();
   let n = 0;
   for (const text of lines) {
     n++;
-    const m = call.exec(text);
+    const depth = code.depth;
+    const inCode = code.inCode;
+    code.scan(text);
+    while (suites.length && suites.at(-1)!.depth >= depth) suites.pop();
+    const m = inCode ? (call.exec(text) ?? unnamed.exec(text)) : null;
     if (!m) continue;
-    const [, space, kind, quote, raw] = m;
-    const indent = space!.length;
-    while (suites.length && suites.at(-1)!.indent >= indent) suites.pop();
-    const name = /\\/.test(raw!) || (quote === "`" && raw!.includes("${")) || !raw ? undefined : raw;
+    const [, , kind, double, single, template] = m;
+    const raw = double ?? single ?? template;
+    const name = !raw || /\\/.test(raw) || (template !== undefined && raw.includes("${")) ? undefined : raw;
     if (kind === "describe" || kind === "suite") {
-      suites.push({ indent, name });
+      suites.push({ depth, name });
       out.push({ line: n });
       continue;
     }
@@ -87,6 +102,63 @@ export const jsTests: Finder = (lines) => {
   }
   return out;
 };
+
+/**
+ * How deep the brackets of a JavaScript or TypeScript file are, line by line,
+ * with what is inside strings, templates, comments and regular expressions
+ * not counted. Near enough for test files: a / is read as a regular
+ * expression after an operator or an opening bracket.
+ */
+class Brackets {
+  depth = 0;
+  // In a block comment, or in a template's text; each ${ in a template opens
+  // code that the } at this depth closes.
+  #comment = false;
+  #templates: number[] = [];
+  #inTemplate = false;
+
+  /** Whether the next line starts in code. */
+  get inCode() {
+    return !this.#comment && !this.#inTemplate;
+  }
+
+  scan(line: string): void {
+    let last = ""; // the last character of code that is not a space
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i]!;
+      if (this.#comment) {
+        if (c === "*" && line[i + 1] === "/") (this.#comment = false), i++;
+        continue;
+      }
+      if (this.#inTemplate) {
+        if (c === "\\") i++;
+        else if (c === "`") this.#inTemplate = false;
+        else if (c === "$" && line[i + 1] === "{") this.#templates.push(++this.depth), (this.#inTemplate = false), i++;
+        continue;
+      }
+      if (c === "/" && line[i + 1] === "/") return;
+      if (c === "/" && line[i + 1] === "*") {
+        this.#comment = true;
+        i++;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        for (i++; i < line.length && line[i] !== c; i++) if (line[i] === "\\") i++;
+      } else if (c === "/" && (last === "" || "(,=:[!&|?{};+-*%<>~^".includes(last))) {
+        for (i++, last = ""; i < line.length && line[i] !== "/"; i++) {
+          if (line[i] === "\\") i++;
+          else if (line[i] === "[") while (++i < line.length && line[i] !== "]") if (line[i] === "\\") i++;
+        }
+      } else if (c === "`") this.#inTemplate = true;
+      else if (c === "(" || c === "[" || c === "{") this.depth++;
+      else if (c === ")" || c === "]" || c === "}") {
+        if (c === "}" && this.#templates.at(-1) === this.depth) this.#templates.pop(), (this.#inTemplate = true);
+        this.depth = Math.max(0, this.depth - 1);
+      }
+      if (c !== " " && c !== "\t") last = c === "/" ? ")" : c;
+    }
+  }
+}
 
 // A def or class, with its indent and name.
 const pyBlock = /^(\s*)(?:async\s+)?(def|class)\s+(\w+)/;
@@ -139,15 +211,26 @@ export function foundAt(found: readonly Found[], line: number): string[] | undef
 
 /**
  * The configuration that runs the Go program in dir, a folder of the
- * checkout: go run . in that folder, or go run ./dir from the top.
+ * checkout, with no arguments: go run with a relative folder, such as . in
+ * that folder, ./dir from the top or ./tool from its parent.
  */
 export function mainConfig(runs: readonly RunConfig[], dir: string): RunConfig | undefined {
   return runs.find((r) => {
     const target = /^go run (\S+)$/.exec(r.command.trim())?.[1];
     if (target !== "." && !target?.startsWith("./")) return false;
-    const under = target.slice(2).replace(/\/$/, "");
-    return under ? !r.folder && under === dir : (r.folder ?? "") === dir;
+    return folderOf(`${r.folder ?? ""}/${target}`) === folderOf(dir);
   });
+}
+
+/** A path of the checkout as one spelling: no ., no empty parts, .. taken back; undefined above the top. */
+function folderOf(path: string): string | undefined {
+  const parts: string[] = [];
+  for (const p of path.split("/")) {
+    if (p === "" || p === ".") continue;
+    if (p !== "..") parts.push(p);
+    else if (parts.pop() === undefined) return undefined;
+  }
+  return parts.join("/");
 }
 
 /** A new configuration for the Go program in dir. */
@@ -199,10 +282,12 @@ export function runActions(w: RunWindow, path: string): RunActions | undefined {
     };
   }
   if (find === goMain) {
-    // The folder's configuration, made first if it has none.
+    // The folder's configuration, made first if it has none, once however
+    // quickly the mark is used again.
+    let making: Promise<void> | undefined;
     const run = (_: string[], how: "run" | "debug") =>
       void w.attempt(async () => {
-        if (!mainConfig(w.configs(), dir)) await w.runs.save(newMainConfig(dir));
+        if (!mainConfig(w.configs(), dir)) await (making ??= w.runs.save(newMainConfig(dir)).finally(() => (making = undefined)));
         const c = mainConfig(w.configs(), dir);
         if (c) await (how === "run" ? w.runs.start(c) : w.debug.start(c));
       });

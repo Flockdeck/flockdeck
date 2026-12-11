@@ -68,13 +68,14 @@ export class Runs {
   }
 
   /**
-   * Runs the configuration as shown, in a shell of the dock. The shell its
-   * last run opened is closed first, as a rerun replaces it.
+   * Runs the configuration as shown, in a shell of the dock, in the window's
+   * checkout or the one given. The shell its last run opened is closed first,
+   * as a rerun replaces it.
    */
-  async start(run: RunConfig): Promise<void> {
+  async start(run: RunConfig, checkout = this.#w.store.get().checkout): Promise<void> {
     if (this.#w.readOnly()) return;
     const { store, transport } = this.#w;
-    const { projectId = "", checkout, lastRun, dockTerms } = store.get();
+    const { projectId = "", lastRun, dockTerms } = store.get();
     const earlier = lastRun?.projectId === projectId && lastRun.id === run.id && dockTerms.some((t) => t.id === lastRun.termId) ? lastRun.termId : undefined;
     await this.#w.attempt(async () => {
       try {

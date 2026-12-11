@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -189,11 +190,16 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 	return out, err
 }
 
+// Keep records a version of a file and gives its id, or "" when it is not
+// kept. History.Keeping makes one.
+type Keep func(rel string, data []byte, by proto.HistoryAuthor) string
+
 // Replace replaces the matches picked from a preview of r, file by file. A
 // file is left as it was, and listed with the reason, when it changed since
 // the preview read it or cannot be written. A cancelled ctx stops it before
-// the next file.
-func Replace(ctx context.Context, dir string, r Replacement, picks []proto.ReplacePick) (proto.ReplaceResult, error) {
+// the next file. keep, if not nil, is given each file as it was read and as
+// it was written, and the versions it names are the result's Before and After.
+func Replace(ctx context.Context, dir string, r Replacement, picks []proto.ReplacePick, keep Keep) (proto.ReplaceResult, error) {
 	res := proto.ReplaceResult{Replaced: []proto.ReplacedFile{}, Refused: []proto.RefusedFile{}}
 	x, err := newReplacer(r)
 	if err != nil {
@@ -203,27 +209,33 @@ func Replace(ctx context.Context, dir string, r Replacement, picks []proto.Repla
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
-		n, err := replaceIn(dir, x, pick)
+		n, before, after, err := replaceIn(dir, x, pick, keep)
 		if err != nil {
 			res.Refused = append(res.Refused, proto.RefusedFile{Path: pick.Path, Reason: reason(err)})
 			continue
 		}
-		res.Replaced = append(res.Replaced, proto.ReplacedFile{Path: pick.Path, Count: n})
+		f := proto.ReplacedFile{Path: pick.Path, Count: n}
+		if before != "" && after != "" && before != after {
+			f.Before, f.After = before, after
+		}
+		res.Replaced = append(res.Replaced, f)
 	}
 	return res, nil
 }
 
-func replaceIn(dir string, x *replacer, pick proto.ReplacePick) (int, error) {
+// replaceIn replaces in one file, and gives the versions keep named for it
+// before and after.
+func replaceIn(dir string, x *replacer, pick proto.ReplacePick, keep Keep) (n int, before, after string, _ error) {
 	data, version, err := Read(dir, pick.Path)
 	if err != nil {
-		return 0, fsError(err)
+		return 0, "", "", fsError(err)
 	}
 	if version != pick.Version {
-		return 0, api.Errorf(proto.CodeConflict, "it changed since the preview")
+		return 0, "", "", api.Errorf(proto.CodeConflict, "it changed since the preview")
 	}
 	picked := slices.Compact(slices.Sorted(slices.Values(pick.Matches)))
 	if len(picked) == 0 {
-		return 0, api.Errorf(proto.CodeInvalid, "no match was picked")
+		return 0, "", "", api.Errorf(proto.CodeInvalid, "no match was picked")
 	}
 	var out bytes.Buffer
 	var failed error
@@ -254,17 +266,25 @@ func replaceIn(dir string, x *replacer, pick proto.ReplacePick) (int, error) {
 		out.Write(end)
 	})
 	if failed != nil {
-		return 0, failed
+		return 0, "", "", failed
 	}
 	if picked[0] < 0 || picked[len(picked)-1] >= at {
-		return 0, api.Errorf(proto.CodeInvalid, "a picked match is not in the file")
+		return 0, "", "", api.Errorf(proto.CodeInvalid, "a picked match is not in the file")
+	}
+	rel := path.Clean(pick.Path)
+	if keep != nil {
+		before = keep(rel, data, proto.HistoryAuthor{})
 	}
 	// Write reads the file again under its lock, so a change made since the
-	// read above is refused too.
+	// read above is refused too: data is what was replaced, and out what
+	// replaced it, whatever writes the file before or after.
 	if err := Write(dir, pick.Path, version, out.Bytes()); err != nil {
-		return 0, fsError(err)
+		return 0, "", "", fsError(err)
 	}
-	return len(picked), nil
+	if keep != nil {
+		after = keep(rel, out.Bytes(), proto.HistoryAuthor{Kind: proto.AuthorYou})
+	}
+	return len(picked), before, after, nil
 }
 
 // reason is an error as the user is told it, beside the file's name.

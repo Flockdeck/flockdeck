@@ -80,7 +80,7 @@ func Register(srv *api.Server, b *Book, resolve resolver) {
 		if err != nil {
 			return proto.Empty{}, err
 		}
-		return proto.Empty{}, refusal(b.Restore(dir, rel, q.ID))
+		return proto.Empty{}, refusal(b.Restore(dir, rel, q.ID, q.While))
 	}))
 }
 
@@ -89,6 +89,8 @@ func refusal(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return api.Errorf(proto.CodeNotFound, "%s", err.Error())
+	case errors.Is(err, ErrChanged):
+		return api.Errorf(proto.CodeConflict, "%s", err.Error())
 	case errors.Is(err, ErrNotKept):
 		return api.Errorf(proto.CodeTooLarge, "%s", err.Error())
 	}

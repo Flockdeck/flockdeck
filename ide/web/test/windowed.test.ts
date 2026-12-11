@@ -8,7 +8,9 @@ import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { drawnRows, indexOf, rowsInView } from "../src/app/windowed.tsx";
+import { Windowed, drawnRows, indexOf, rowHeightOf, rowsInView, type WindowControl } from "../src/app/windowed.tsx";
+import { useRef, useState } from "preact/hooks";
+import { act } from "preact/test-utils";
 import { FileTree } from "../src/files/Tree.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -186,6 +188,20 @@ test("type-ahead in Changes finds a file that is not drawn", { timeout: 120000 }
   await until(() => document.activeElement === button("src/zeta.ts"));
 });
 
+test("a row focused while the list is short stays focused when it grows long and is scrolled away from", { timeout: 120000 }, async (t) => {
+  const paths = Array.from({ length: 290 }, (_, i) => `src/m${String(i).padStart(4, "0")}.ts`);
+  const { x, set, button, box } = await changesWith(t, paths);
+  const focused = button("src/m0005.ts")!;
+  focused.focus();
+  set([...paths, ...Array.from({ length: 20 }, (_, i) => `src/z${String(i).padStart(2, "0")}.ts`)]);
+  await x.app.refreshStatus();
+  await settled();
+  await scroll(box, 280 * rowHeight);
+  assert.ok(button("src/z19.ts"), "the rows in view are drawn");
+  assert.ok(focused.isConnected, "the focused row is still drawn");
+  assert.equal(document.activeElement, focused, "and still has the focus");
+});
+
 test("the focused row of a long list stays focused when rows are added above it", { timeout: 120000 }, async (t) => {
   const paths = Array.from({ length: 1000 }, (_, i) => `src/m${String(i).padStart(4, "0")}.ts`);
   const { x, set, button, box } = await changesWith(t, paths);
@@ -199,4 +215,98 @@ test("the focused row of a long list stays focused when rows are added above it"
   assert.ok(button("src/a00.ts"), "the new rows are drawn");
   assert.ok(focused.isConnected, "the focused row is still drawn");
   assert.equal(document.activeElement, focused, "and still has the focus");
+});
+
+// A list of names in a scroller, with its window's control and a way to
+// change the names from outside.
+function Names(p: { names: string[]; control: { current: WindowControl | undefined }; set: { current?: (n: string[]) => void } }) {
+  const [names, setNames] = useState(p.names);
+  p.set.current = setNames;
+  const box = useRef<HTMLDivElement>(null);
+  return h(
+    "div",
+    { class: "tool-body", ref: box },
+    h(Windowed, { count: names.length, scroller: box, control: p.control, keyOf: (i: number) => names[i]!, row: (i: number) => h("button", null, names[i]) }),
+  );
+}
+
+test("a revealed row is the one asked for, though rows are added before it is drawn", { timeout: 20000 }, async (t) => {
+  t.after(layout());
+  const names = Array.from({ length: 1000 }, (_, i) => `n${i}`);
+  const control: { current: WindowControl | undefined } = { current: undefined };
+  const set: { current?: (n: string[]) => void } = {};
+  const view = await mount(h(Names, { names, control, set }));
+  t.after(() => view.unmount());
+  await settled();
+  let got: string | undefined;
+  await act(() => {
+    control.current!.reveal(900, (row) => (got = row.textContent ?? undefined));
+    set.current!(["new 1", "new 2", "new 3", ...names]);
+  });
+  await settled();
+  assert.equal(got, "n900");
+});
+
+test("a row's height is the most common of those drawn, not the first row's", () => {
+  assert.equal(rowHeightOf([60, 28, 28, 28]), 28, "an error row first");
+  assert.equal(rowHeightOf([28, 60]), 28, "the smaller of two as common");
+  assert.equal(rowHeightOf([0, 28.2, 27.9]), 28);
+  assert.equal(rowHeightOf([]), undefined);
+});
+
+// Overrides one of the prototype's properties until the test ends.
+function override<K extends keyof HTMLElement>(t: { after(f: () => unknown): void }, name: K, value: PropertyDescriptor) {
+  const proto = window.HTMLElement.prototype as unknown as HTMLElement;
+  const was = Object.getOwnPropertyDescriptor(proto, name);
+  Object.defineProperty(proto, name, { configurable: true, ...value });
+  t.after(() => (was ? Object.defineProperty(proto, name, was) : delete (proto as Partial<HTMLElement>)[name]));
+}
+
+test("a first row taller than the rest does not size the list", { timeout: 20000 }, async (t) => {
+  t.after(layout());
+  const rect = (window.HTMLElement.prototype as unknown as HTMLElement).getBoundingClientRect;
+  override(t, "getBoundingClientRect", {
+    value(this: HTMLElement) {
+      const r = rect.call(this);
+      return this.dataset.row === "0" ? { ...r, height: 90 } : r;
+    },
+  });
+  const names = Array.from({ length: 1000 }, (_, i) => `n${i}`);
+  const view = await mount(h(Names, { names, control: { current: undefined }, set: {} }));
+  t.after(() => view.unmount());
+  await settled();
+  const box = view.root.querySelector<HTMLElement>(".tool-body")!;
+  const drawn = [...box.querySelectorAll<HTMLElement>("[data-row]")].map((r) => Number(r.dataset.row));
+  const end = box.lastElementChild as HTMLElement;
+  assert.equal(end.style.height, `${(1000 - Math.max(...drawn) - 1) * rowHeight}px`);
+});
+
+test("a list redraws when its scroller is resized with nothing else drawn again", { timeout: 20000 }, async (t) => {
+  t.after(layout());
+  let tall = viewHeight;
+  override(t, "clientHeight", {
+    get(this: HTMLElement) {
+      return this.classList.contains("tool-body") ? tall : 0;
+    },
+  });
+  const observers: (() => void)[] = [];
+  const real = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class {
+    constructor(readonly f: () => void) {}
+    observe() {
+      observers.push(this.f);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  t.after(() => (globalThis.ResizeObserver = real));
+  const names = Array.from({ length: 1000 }, (_, i) => `n${i}`);
+  const view = await mount(h(Names, { names, control: { current: undefined }, set: {} }));
+  t.after(() => view.unmount());
+  await settled();
+  const drawn = (name: string) => [...view.root.querySelectorAll("button")].some((b) => b.textContent === name);
+  assert.ok(!drawn("n120"), "far down is not drawn at first");
+  tall = 4000;
+  await settled(() => observers.forEach((f) => f()));
+  assert.ok(drawn("n120"), "the rows the taller scroller shows are drawn");
 });

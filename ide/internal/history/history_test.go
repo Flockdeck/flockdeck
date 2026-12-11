@@ -191,7 +191,7 @@ func TestARestoreKeepsTheFileFirstSoItCanBeUndone(t *testing.T) {
 	f.save("a.go", "first", you)
 	first := f.File(dir, "a.go")[0].ID
 	f.src.Put(dir, "a.go", []byte("changed outside")) // not seen yet
-	if err := f.Restore(dir, "a.go", first); err != nil {
+	if err := f.Restore(dir, "a.go", first, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(f.src.Get(dir, "a.go")); got != "first" {
@@ -202,20 +202,20 @@ func TestARestoreKeepsTheFileFirstSoItCanBeUndone(t *testing.T) {
 		t.Fatalf("versions %+v", got)
 	}
 	// Undo: restore what was there before.
-	if err := f.Restore(dir, "a.go", got[1].ID); err != nil || string(f.src.Get(dir, "a.go")) != "changed outside" {
+	if err := f.Restore(dir, "a.go", got[1].ID, ""); err != nil || string(f.src.Get(dir, "a.go")) != "changed outside" {
 		t.Fatalf("undo gave %q, %v", f.src.Get(dir, "a.go"), err)
 	}
 	// A deleted file comes back.
 	f.src.Put(dir, "a.go", nil)
-	if err := f.Restore(dir, "a.go", first); err != nil || string(f.src.Get(dir, "a.go")) != "first" {
+	if err := f.Restore(dir, "a.go", first, ""); err != nil || string(f.src.Get(dir, "a.go")) != "first" {
 		t.Fatalf("deleted file: %q, %v", f.src.Get(dir, "a.go"), err)
 	}
 	// A file that cannot be kept first is not replaced.
 	f.src.Put(dir, "a.go", []byte{0, 1, 2})
-	if err := f.Restore(dir, "a.go", first); err != ErrNotKept || f.src.Get(dir, "a.go")[0] != 0 {
+	if err := f.Restore(dir, "a.go", first, ""); err != ErrNotKept || f.src.Get(dir, "a.go")[0] != 0 {
 		t.Errorf("binary file: %v", err)
 	}
-	if err := f.Restore(dir, "a.go", "999"); err != ErrNotFound {
+	if err := f.Restore(dir, "a.go", "999", ""); err != ErrNotFound {
 		t.Errorf("unknown version: %v", err)
 	}
 }
@@ -233,7 +233,7 @@ func TestARestoreThatCannotKeepTheFileLeavesItAlone(t *testing.T) {
 	first := f.File(dir, "a.go")[0].ID
 	f.src.Put(dir, "a.go", []byte("changed outside")) // not seen yet
 	b := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
-	if err := b.Restore(dir, "a.go", first); err == nil {
+	if err := b.Restore(dir, "a.go", first, ""); err == nil {
 		t.Error("the restore went ahead without keeping the file")
 	}
 	if got := string(f.src.Get(dir, "a.go")); got != "changed outside" {
@@ -491,6 +491,56 @@ func TestAnEntryAfterAWriteCutShortIsKept(t *testing.T) {
 	}
 }
 
+// An undo restores only while the file is as it left it: a write history never
+// saw, such as one from a terminal, is not overwritten.
+func TestARestoreWhileAVersionLeavesALaterWriteAlone(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "before", you)
+	f.save("a.go", "replaced", you)
+	got := f.File(dir, "a.go")
+	before, replaced := got[1].ID, got[0].ID
+	f.src.Put(dir, "a.go", []byte("edited in a terminal")) // not seen
+	if err := f.Restore(dir, "a.go", before, replaced); err != ErrChanged {
+		t.Fatalf("restore over an unseen write: %v", err)
+	}
+	if got := string(f.src.Get(dir, "a.go")); got != "edited in a terminal" {
+		t.Fatalf("file holds %q", got)
+	}
+	f.src.Put(dir, "a.go", nil)
+	if err := f.Restore(dir, "a.go", before, replaced); err != ErrChanged {
+		t.Errorf("restore over a deleted file: %v", err)
+	}
+	f.src.Put(dir, "a.go", []byte("replaced"))
+	if err := f.Restore(dir, "a.go", before, replaced); err != nil || string(f.src.Get(dir, "a.go")) != "before" {
+		t.Fatalf("restore while unchanged: %q, %v", f.src.Get(dir, "a.go"), err)
+	}
+	if err := f.Restore(dir, "a.go", before, "999"); err != ErrNotFound {
+		t.Errorf("an unknown while version: %v", err)
+	}
+}
+
+// Keeping records the bytes it is given and names their version: the same
+// bytes again are the version already kept, and a file history does not keep
+// has none.
+func TestKeepingNamesTheVersionOfTheBytesGiven(t *testing.T) {
+	f := newFixture(t)
+	keep := f.Keeping(dir, []string{"a.go", "bin.dat"})
+	before := keep("a.go", []byte("before"), nobody)
+	if again := keep("a.go", []byte("before"), you); again != before || before == "" {
+		t.Errorf("the same bytes were kept as %q, then %q", before, again)
+	}
+	after := keep("a.go", []byte("after"), you)
+	if _, data, err := f.Content(dir, "a.go", after); err != nil || string(data) != "after" || after == before {
+		t.Errorf("version %q holds %q, %v", after, data, err)
+	}
+	if id := keep("b.go", []byte("not asked for"), you); id != "" {
+		t.Errorf("a file not named was kept as %q", id)
+	}
+	if id := keep("bin.dat", []byte{0, 1, 2}, you); id != "" {
+		t.Errorf("a binary file was kept as %q", id)
+	}
+}
+
 // slowRead is a store whose log takes until read is closed to read, or fails
 // to read when broken is set.
 type slowRead struct {
@@ -554,5 +604,28 @@ func TestAHistoryThatCannotBeReadKeepsNothing(t *testing.T) {
 	f.Book = f.reopen(t)
 	if got := texts(t, f, "a.go"); !slices.Equal(got, []string{"first"}) {
 		t.Errorf("the store holds %q, want it as it was", got)
+	}
+}
+
+// A replace's Keep waits for the history to be read too, so the versions it
+// names are not numbered over ones already kept.
+func TestKeepWaitsForTheHistoryToBeRead(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	slow := slowRead{DiskStore: f.store, read: make(chan struct{})}
+	b := Open(Options{Store: slow, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	keep := b.Keeping(dir, []string{"a.go"})
+	kept := make(chan string, 1)
+	go func() { kept <- keep("a.go", []byte("replaced"), you) }()
+	select {
+	case id := <-kept:
+		t.Fatalf("version %q was kept before the history was read", id)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(slow.read)
+	id := <-kept
+	got := b.File(dir, "a.go")
+	if len(got) != 2 || got[0].ID != id || got[1].ID == id {
+		t.Errorf("kept %q, versions %+v", id, got)
 	}
 }

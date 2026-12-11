@@ -325,6 +325,6 @@ func TestARestartingRelayIsTriedAgainSoon(t *testing.T) {
 		}
 	}
 	if got := waits(websocket.StatusInternalError, "unavailable"); got[5] <= 2*time.Second {
-		t.Errorf("after another failure the waits were %v, want them doubling", got)
+		t.Errorf("after another failure the waits were %v, want them growing", got)
 	}
 }

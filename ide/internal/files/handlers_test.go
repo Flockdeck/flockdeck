@@ -28,8 +28,12 @@ type historyCall struct {
 type fakeHistory struct {
 	mu      sync.Mutex
 	records []historyCall
-	changed []string
-	read    chan struct{}
+	// kept holds each version Keeping recorded, version n at n-1.
+	kept []string
+	// meanwhile, if set, runs after each version Keeping records.
+	meanwhile func(rel string)
+	changed   []string
+	read      chan struct{}
 }
 
 func (h *fakeHistory) Record(_, rel string, by proto.HistoryAuthor) {
@@ -47,20 +51,21 @@ func (h *fakeHistory) RecordAll(dir string, rels []string, by proto.HistoryAutho
 	}
 }
 
-// Latest numbers a file's versions by how many records it has had.
-func (h *fakeHistory) Latest(_, rel string) string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	n := 0
-	for _, r := range h.records {
-		if r.rel == rel {
-			n++
+// Keeping records what it is given, numbering the versions as it goes. A
+// write made meanwhile, which meanwhile does, takes a number too.
+func (h *fakeHistory) Keeping(string, []string) func(string, []byte, proto.HistoryAuthor) string {
+	return func(rel string, data []byte, by proto.HistoryAuthor) string {
+		h.mu.Lock()
+		h.records = append(h.records, historyCall{rel, by})
+		h.kept = append(h.kept, string(data))
+		id := strconv.Itoa(len(h.kept))
+		then := h.meanwhile
+		h.mu.Unlock()
+		if then != nil {
+			then(rel)
 		}
+		return id
 	}
-	if n == 0 {
-		return ""
-	}
-	return strconv.Itoa(n)
 }
 
 func (h *fakeHistory) Changed(_ string, rels []string) {

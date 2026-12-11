@@ -16,8 +16,29 @@ const firstRows = 60;
 
 /** What a list can ask of its window. */
 export interface WindowControl {
-  /** Scrolls row index into view, then calls then once it is drawn. */
-  reveal(index: number, then?: () => void): void;
+  /**
+   * Scrolls row index into view, then calls then with it once it is drawn.
+   * The row is the one at index when reveal was called, found by its key, so
+   * rows added or removed before the draw do not give then another one.
+   */
+  reveal(index: number, then?: (row: HTMLElement) => void): void;
+}
+
+// How many drawn rows are measured for the height of all of them.
+const sampled = 30;
+
+/**
+ * The height of a row, from the heights of some drawn ones: the most common,
+ * the smaller when two are as common. A row that is not like the others, such
+ * as an error under a folder or a name being typed with its error shown, is
+ * not taken for all of them.
+ */
+export function rowHeightOf(heights: readonly number[]): number | undefined {
+  const counts = new Map<number, number>();
+  for (const h of heights) if (h > 0) counts.set(Math.round(h * 2) / 2, (counts.get(Math.round(h * 2) / 2) ?? 0) + 1);
+  let best: number | undefined;
+  for (const [h, n] of counts) if (best === undefined || n > counts.get(best)! || (n === counts.get(best) && h < best)) best = h;
+  return best;
 }
 
 interface Range {
@@ -76,7 +97,15 @@ export function Windowed(p: {
   const keyOf = useRef(p.keyOf);
   keyOf.current = p.keyOf;
   const height = useRef(guessHeight);
-  const afterDraw = useRef<{ index: number; then: () => void }>(undefined);
+  const afterDraw = useRef<{ key: string; then: (row: HTMLElement) => void }>(undefined);
+  // The drawn row whose key is key, if it is drawn.
+  const drawnRow = (key: string) => {
+    for (let el = start.current?.nextElementSibling; el; el = el.nextElementSibling) {
+      const row = (el as HTMLElement).dataset.row;
+      if (row !== undefined && keyOf.current(Number(row)) === key) return el as HTMLElement;
+    }
+    return undefined;
+  };
 
   // Where the list starts in the scroller's content, and what of it is in view.
   const measure = () => {
@@ -97,53 +126,65 @@ export function Windowed(p: {
     if (!long) return;
     const box = p.scroller.current;
     if (!box) return;
-    const onFocus = (e: FocusEvent) => {
-      const row = (e.target as HTMLElement).closest?.<HTMLElement>("[data-row]");
+    const keepRowOf = (el: Element | null) => {
+      const row = el?.closest?.<HTMLElement>("[data-row]");
       if (row && start.current?.parentElement?.contains(row)) setKeep(keyOf.current(Number(row.dataset.row)));
     };
+    const onFocus = (e: FocusEvent) => keepRowOf(e.target as Element);
+    // A row focused while the list was short is kept too, once it grows long.
+    keepRowOf(document.activeElement);
     box.addEventListener("scroll", update, { passive: true });
     box.addEventListener("focusin", onFocus);
     addEventListener("resize", update);
+    // A panel resized with nothing else drawn again, such as by dragging
+    // the edge of a tool window, shows more or fewer rows.
+    const resized = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
+    resized?.observe(box);
     return () => {
       box.removeEventListener("scroll", update);
       box.removeEventListener("focusin", onFocus);
       removeEventListener("resize", update);
+      resized?.disconnect();
     };
   }, [long, p.scroller.current]);
 
-  // A row drawn now gives the height of all of them; the window follows it.
+  // The rows drawn now give the height of all of them; the window follows it.
   // Measured for a short list too, so that one growing long draws the right
   // rows at once rather than a first screenful.
   useLayoutEffect(() => {
-    let first = start.current?.nextElementSibling;
-    while (first && !(first as HTMLElement).dataset.row) first = first.nextElementSibling;
-    const h = first?.getBoundingClientRect().height ?? 0;
-    if (h > 0 && Math.abs(h - height.current) > 0.5) height.current = h;
+    const heights: number[] = [];
+    for (let el = start.current?.nextElementSibling; el && heights.length < sampled; el = el.nextElementSibling) {
+      if ((el as HTMLElement).dataset.row !== undefined) heights.push(el.getBoundingClientRect().height);
+    }
+    const h = rowHeightOf(heights);
+    if (h !== undefined && Math.abs(h - height.current) > 0.5) height.current = h;
     update();
     const want = afterDraw.current;
-    if (want && start.current?.parentElement?.querySelector(`[data-row="${want.index}"]`)) {
+    const row = want && drawnRow(want.key);
+    if (want && row) {
       afterDraw.current = undefined;
-      want.then();
+      want.then(row);
     }
   });
 
   if (p.control) {
     p.control.current = {
       reveal(index, then) {
+        const key = p.keyOf(index);
+        const drawn = drawnRow(key);
+        if (then && !drawn) afterDraw.current = { key, then };
         if (!long) {
-          then?.();
+          if (then && drawn) then(drawn);
           return;
         }
-        const drawn = !!start.current?.parentElement?.querySelector(`[data-row="${index}"]`);
-        if (then && !drawn) afterDraw.current = { index, then };
         const m = measure();
         if (m && m.box.clientHeight > 0) {
           const top = m.offset + index * height.current;
           if (top < m.box.scrollTop || top + height.current > m.box.scrollTop + m.box.clientHeight) m.box.scrollTop = top - m.box.clientHeight / 2;
         }
-        setKeep(p.keyOf(index));
+        setKeep(key);
         update();
-        if (then && drawn) then();
+        if (then && drawn) then(drawn);
       },
     };
   }

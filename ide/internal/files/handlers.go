@@ -19,8 +19,8 @@ type History interface {
 	Record(dir, rel string, by proto.HistoryAuthor)
 	RecordAll(dir string, rels []string, by proto.HistoryAuthor)
 	Changed(dir string, rels []string)
-	// Latest is the id of a file's newest version, or "" when none is kept.
-	Latest(dir, rel string) string
+	// Keeping returns a Keep for rels, which records the bytes it is given.
+	Keeping(dir string, rels []string) func(rel string, data []byte, by proto.HistoryAuthor) string
 }
 
 type noHistory struct{}
@@ -28,7 +28,9 @@ type noHistory struct{}
 func (noHistory) Record(string, string, proto.HistoryAuthor)      {}
 func (noHistory) RecordAll(string, []string, proto.HistoryAuthor) {}
 func (noHistory) Changed(string, []string)                        {}
-func (noHistory) Latest(string, string) string                    { return "" }
+func (noHistory) Keeping(string, []string) func(string, []byte, proto.HistoryAuthor) string {
+	return nil
+}
 
 // maxKept bounds how many files of a folder local history keeps before it is
 // moved or deleted, or after it is copied.
@@ -214,33 +216,16 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		if err != nil {
 			return proto.ReplaceResult{}, err
 		}
-		// Local history keeps each file before and after, as a save does.
+		// Local history keeps each file before and after, as a save does, and
+		// the result names both, so that the window can undo the replace
+		// while the file is still as the replace left it.
 		var picked []string
 		for _, f := range q.Files {
 			if _, err := cleanChange(f.Path); err == nil {
 				picked = append(picked, path.Clean(f.Path))
 			}
 		}
-		h.RecordAll(dir, picked, proto.HistoryAuthor{})
-		before := make(map[string]string, len(picked))
-		for _, rel := range picked {
-			before[rel] = h.Latest(dir, rel)
-		}
-		res, err := Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
-		var replaced []string
-		for _, f := range res.Replaced {
-			replaced = append(replaced, path.Clean(f.Path))
-		}
-		h.RecordAll(dir, replaced, proto.HistoryAuthor{Kind: proto.AuthorYou})
-		// The versions either side, so that the window can undo the replace
-		// while the file is still as the replace left it.
-		for i, f := range res.Replaced {
-			rel := path.Clean(f.Path)
-			if b, a := before[rel], h.Latest(dir, rel); b != "" && a != "" && a != b {
-				res.Replaced[i].Before, res.Replaced[i].After = b, a
-			}
-		}
-		return res, err
+		return Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files, h.Keeping(dir, picked))
 	}))
 
 	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {

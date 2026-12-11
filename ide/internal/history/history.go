@@ -144,6 +144,8 @@ type Book struct {
 var ErrNotFound = errors.New("that version is no longer kept")
 
 // ErrNotKept is the answer when the file as it is now cannot be kept first.
+var ErrChanged = errors.New("the file changed since that version")
+
 var ErrNotKept = errors.New("the file as it is now is too large or not text, so it cannot be kept before it is replaced")
 
 // failed logs err, from doing what, when there is one: history goes on
@@ -254,7 +256,29 @@ func (b *Book) record(dir string, rels []string, by proto.HistoryAuthor, ignored
 		if err != nil || !Text(data) {
 			continue
 		}
-		b.failed("recording a version", b.add(dir, rel, by, data, false))
+		_, err = b.add(dir, rel, by, data, false)
+		b.failed("recording a version", err)
+	}
+}
+
+// Keeping returns keep, which records data as a version of rel, one of rels,
+// and gives its id, or "" for a file history does not keep. A writer that has
+// the bytes it read and wrote names those versions exactly, which reading the
+// file again after the write would not if something else wrote it meanwhile.
+// Git is asked once which of rels it ignores.
+func (b *Book) Keeping(dir string, rels []string) func(rel string, data []byte, by proto.HistoryAuthor) string {
+	rels = kept(rels)
+	ignored := map[string]bool{}
+	if len(rels) > 0 {
+		ignored = b.o.Source.Ignored(dir, rels)
+	}
+	return func(rel string, data []byte, by proto.HistoryAuthor) string {
+		if !slices.Contains(rels, rel) || ignored[rel] || !Text(data) {
+			return ""
+		}
+		id, err := b.add(dir, rel, by, data, false)
+		b.failed("recording a version", err)
+		return id
 	}
 }
 
@@ -292,7 +316,8 @@ func (b *Book) Changed(dir string, rels []string) {
 		base := b.o.Source.Committed(dir, fresh)
 		for _, rel := range fresh {
 			if data, ok := base[rel]; ok && Text(data) {
-				b.failed("recording a committed version", b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false))
+				_, err := b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false)
+				b.failed("recording a committed version", err)
 			}
 		}
 	}
@@ -349,9 +374,9 @@ func (b *Book) paths(dir string) []string {
 	return out
 }
 
-// add keeps a version of a file, and says why when it could not. A version the
-// same as the newest is kept already.
-func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restored bool) error {
+// add keeps a version of a file and gives its id, or says why it could not.
+// A version the same as the newest is kept already, under that one's id.
+func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restored bool) (string, error) {
 	hash := b.o.Source.Version(data)
 	now := b.o.Now()
 	b.lock()
@@ -364,21 +389,21 @@ func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restore
 				b.entries[i] = last
 			}
 		}
-		return nil
+		return last.ID, nil
 	}
 	if b.off != nil {
-		return errOff
+		return "", errOff
 	}
 	e := Entry{ID: strconv.Itoa(b.next), Dir: dir, Path: rel, At: now, By: by, Hash: hash, Size: int64(len(data)), Restored: restored}
 	if err := b.o.Store.Add(e, data); err != nil {
-		return err
+		return "", err
 	}
 	b.next++
 	b.entries = append(b.entries, e)
 	if b.added++; b.added >= pruneEvery {
 		b.failed("pruning", b.prune())
 	}
-	return nil
+	return e.ID, nil
 }
 
 // latest is the newest version of a file, and its index, or -1.
@@ -389,17 +414,6 @@ func (b *Book) latest(dir, rel string) (Entry, int) {
 		}
 	}
 	return Entry{}, -1
-}
-
-// Latest is the id of a file's newest version, or "" when none is kept.
-func (b *Book) Latest(dir, rel string) string {
-	b.lock()
-	defer b.mu.Unlock()
-	e, i := b.latest(dir, rel)
-	if i < 0 {
-		return ""
-	}
-	return e.ID
 }
 
 // File returns a file's versions, newest first.
@@ -475,21 +489,36 @@ func (b *Book) find(dir, rel, id string) (Entry, error) {
 
 // Restore puts a version back. The file as it is now is kept first, so the
 // restore can itself be undone; a file that cannot be kept is not replaced.
-func (b *Book) Restore(dir, rel, id string) error {
+// With while set, the file must still hold that version, or ErrChanged: a
+// write that history never saw, such as one from a terminal, is not lost.
+func (b *Book) Restore(dir, rel, id, while string) error {
 	_, data, err := b.Content(dir, rel, id)
 	if err != nil {
 		return err
 	}
+	var want Entry
+	if while != "" {
+		if want, err = b.find(dir, rel, while); err != nil {
+			return err
+		}
+	}
 	expected := ""
-	if b.o.Source.Exists(dir, rel) {
+	if !b.o.Source.Exists(dir, rel) {
+		if while != "" {
+			return ErrChanged
+		}
+	} else {
 		now, err := b.o.Source.Read(dir, rel)
 		if err != nil {
 			return err
 		}
+		if while != "" && b.o.Source.Version(now) != want.Hash {
+			return ErrChanged
+		}
 		if !Text(now) {
 			return ErrNotKept
 		}
-		if err := b.add(dir, rel, proto.HistoryAuthor{}, now, false); err != nil {
+		if _, err := b.add(dir, rel, proto.HistoryAuthor{}, now, false); err != nil {
 			return err
 		}
 		expected = b.o.Source.Version(now)
@@ -498,7 +527,8 @@ func (b *Book) Restore(dir, rel, id string) error {
 		return err
 	}
 	// The file is back; a version not recorded is only a gap in the list.
-	b.failed("recording the restored version", b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorYou}, data, true))
+	_, err = b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorYou}, data, true)
+	b.failed("recording the restored version", err)
 	return nil
 }
 

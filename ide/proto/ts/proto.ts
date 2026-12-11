@@ -706,6 +706,7 @@ export interface HistoryList {
 export interface HistoryParams extends CheckoutParams {
   path: string;
   id: string;
+  while?: string;
 }
 
 export interface HistorySettings {

@@ -217,7 +217,15 @@ func TestBackoffAfterARestart(t *testing.T) {
 	if d := b.Delay(); d < step/2 || d > step {
 		t.Errorf("after the quick tries the delay is %v, want the step they left off at, %v, spread", d, step)
 	}
-	b.Ended(time.Second) // it came back, so the next restart is a new outage
+	// A relay that takes the connection and soon closes it as going away
+	// again is not given quick tries again.
+	b.Ended(time.Second)
+	b.Restarting()
+	if grown := b.next; b.Delay() < grown/2 {
+		t.Errorf("a relay closing soon after a restart was given quick tries again")
+	}
+	// One that stayed up is: the next restart is a new outage.
+	b.Ended(time.Minute)
 	b.Restarting()
 	if d := b.Delay(); d > restartStep*3/2 {
 		t.Errorf("a second restart waited %v", d)

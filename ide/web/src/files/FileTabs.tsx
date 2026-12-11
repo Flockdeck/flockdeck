@@ -120,18 +120,18 @@ function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
 
 const sameCrumbs = (a: Crumb[], b: Crumb[]) => a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.line === b[i]!.line && c.col === b[i]!.col);
 
-/** What the editor of one file asks the language server, and what happens then. */
-/** What a file's run marks need from the window. */
-const runWindow = (app: Controller): RunWindow => ({
-  tests: app.tests,
-  debug: app.debug,
-  runs: app.runs,
+/** What a file's run marks need from the window: each runs in the file's checkout, which may not be the window's. */
+const runWindow = (app: Controller, checkout: string): RunWindow => ({
+  tests: { start: (run, only, coverage) => app.tests.start(run, only, coverage, checkout), startOne: (dir, test) => app.tests.startOne(dir, test, checkout) },
+  debug: { start: (run) => app.debug.start(run, checkout), startTest: (dir, test) => app.debug.startTest(dir, test, checkout) },
+  runs: { start: (run) => app.runs.start(run, checkout), save: (run) => app.runs.save(run) },
   configs: () => app.state.runs,
   attempt: (action) => app.attempt(action),
   say: (text) => app.say(text),
   showRuns: () => app.open({ kind: "runs" }),
 });
 
+/** What the editor of one file asks the language server, and what happens then. */
 function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
   return {
     async hover(at) {
@@ -408,7 +408,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
           templates={templates}
-          tests={!app.watchOnly && !app.readOnly ? runActions(runWindow(app), tab.path) : undefined}
+          tests={!app.watchOnly && !app.readOnly ? runActions(runWindow(app, tab.checkout), tab.path) : undefined}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}
