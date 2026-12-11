@@ -8,87 +8,35 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
-Features:
+Projects with several repositories:
 
-- The TODO view lists the items of the whole project, the current file
-  or the changed files.
-- Completion shows the chosen item's documentation beside the list, when
-  the language server sends it with the items.
-- Copy reference, in the editor's menu and in Search, copies the file's
-  path and the caret's line (src/app.ts:12), or the lines selected
-  (src/app.ts:3-5). Copy path is in the editor's and a file tab's menus
-  and in Search.
-- Select in Files (Alt+F1, Cmd+Option+F1 on a Mac), in the editor's and a
-  file tab's menus and in Search, shows the file in Files with its
-  folders opened and its row selected.
-- Unsplit, in a tab's menu and in Search, puts the tabs of its group into
-  the group beside it, and Unsplit all makes one group of them all.
-- Tabs can be pinned, from their menu or Search. A pinned tab comes first
-  in its group, has no close button, and stays when the others close. A
-  tab's menu, and Search, also have Close all, Close tabs to the right and
-  Close unmodified tabs. Closing several tabs asks once about those with
-  unsaved changes.
-- The session header's "Press Esc" is now "Interrupt". Its tooltip says
-  it sends Esc to Claude, which stops its turn.
-- A file path in a terminal, such as src/app.ts:12:5, opens in the
-  editor at that line and column with Ctrl+click (Cmd+click on a Mac),
-  when it is a file of the project. A session's terminal looks in the
-  session's checkout first, which in a folder of several repositories is
-  its repository.
-- The Notifications dialog, from the status bar, lists the last 30
-  notices this window showed, with their times. One about a session opens
-  that session.
-- F6 and Shift+F6 move the focus between the toolbar, the stripes, the
-  panes, the editor, floating panes and the status bar, back to where it
-  was in each. They work from a terminal too. In the editor, Shift+F6
-  stays Rename.
-- Esc in a pane outside the editor puts the focus back in the editor, as
-  in JetBrains IDEs. A field or an open menu keeps its own Esc.
-- In the installed app, Ctrl+G (Cmd+L on a Mac) is Go to line. In a
-  browser, type a colon and the line number in Search.
-- A window with a mouse keeps the desk layout however narrow it is, such
-  as a 1280 by 720 screen at 200% zoom. Touch screens under 700 px wide
-  still get the phone layout.
-- Web addresses in a terminal open in a new browser tab with Ctrl+click
-  (Cmd+click on a Mac), and so do links a program writes as links.
-- Go to line: the line and column in the status bar, and "Go to line" in
-  Search, open Search with a colon typed, ready for the line number. The
-  status bar shows the caret's line and column in a 1280 px window too.
-- Settings has a search, which narrows its sections to those with a
-  matching setting and names the settings that match.
-- Two open files with the same name show their folders in their tabs, and
-  a file tab shows its path on hover.
-- Panes move. Files, Sessions, Changes, Review, Structure, Team, the
-  terminal, Problems, Tests, Debug, Settings, Worktrees and Run
-  configurations can each sit at the left, right or bottom, in the
-  editor as a tab, or float. Drag a pane by its head, with the place it
-  would land highlighted, or use Move to in its Options menu, or the
-  "Move ... to ..." commands in Search. Two panes share a side or the
-  bottom, split with a line that resizes them. A moved pane keeps its
-  state, such as a terminal's output, since it is not drawn again. Each
-  device keeps its layout, and Reset layout, in Options, Search and
-  Settings, puts the panes back.
-- A pane's stripe button follows the pane: panes at the right have their
-  buttons in a stripe at the right edge of the window, and the bottom's
-  panes have theirs at the foot of the stripe on their side.
-- Search and Replace in files are panes too. Search as a pane stays open
-  after a result is picked and keeps its query; Ctrl+P and Shift twice
-  still open it as a popup. Replace in files opens in its pane wherever
-  that is. Settings, Worktrees, Run configurations and Replace in files
-  have a pane head, with Options, when they are outside the editor.
-- In a project folder of several repositories, Changes shows every
-  repository in a group of its own, the repository of the file open first,
-  each as soon as it is read; a change reads only its own repository again,
-  and a closed group is read when opened. Commit makes one commit in each
-  repository with checked files, with the same message ("Commit to 2
-  repositories"), and Pull and Push act on each repository with something
-  to pull or push. The Repository list picks one repository instead. The
-  phone's Review groups them the same way.
-- A session working in a project folder of several repositories can start
-  helpers in worktrees. The spawn tool's repo names the repository; without
-  it, the helper's worktree is of the repository holding the file the
-  session changed last. The question before a helper starts names the
-  repository.
+- A project folder can hold several git repositories, such as a folder of
+  related clones. Flockdeck finds each one up to three folders down, and
+  git features work on the repository of the file open, or the one picked
+  in Changes: status, commit, push and pull, branches, stashes, the git
+  log, blame, Compare, Review and the merge card. A project that is one
+  repository works as before.
+- Changes shows every repository in a group of its own, the repository of
+  the file open first, each as soon as it is read; a change reads only
+  its own repository again, and a closed group is read when opened.
+  Commit makes one commit in each repository with checked files, with the
+  same message ("Commit to 2 repositories"), and Pull and Push act on each
+  repository with something to pull or push. The Repository list picks
+  one repository instead, and the Review pane follows it.
+- New worktree and New session ask which repository a worktree is of.
+  The Worktrees page and the conflict forecast cover every repository,
+  search and local history follow each repository's ignore rules,
+  language servers get each repository as a workspace folder, and Run
+  configurations offer each repository's package.json scripts.
+- A session in such a folder can start helpers in worktrees. The spawn
+  tool's repo names the repository; without it, the helper's worktree is
+  of the repository holding the file the session changed last. The
+  question before a helper starts names the repository.
+- The phone's Changes, Review and Start do the same, and its Review
+  groups the repositories as Changes does.
+
+Sessions and starting:
+
 - The sessions running when the host stops start again the next time it
   starts, whatever stopped it: Quit Flockdeck in Settings, Ctrl+C,
   SIGTERM or SIGHUP, signing out, shutting down the computer, an update or
@@ -101,92 +49,58 @@ Features:
   on Windows, a LaunchAgent on macOS and an XDG autostart entry on Linux.
   On Linux with the systemd user unit enabled, the unit alone starts it;
   `flockdeck serve` exits 3 when a host is already running, and the unit
-  counts that as a clean stop rather than starting again.
-  "Start Flockdeck when you sign in" in Settings, General turns it off,
-  and so does `flockdeck autostart off`; `flockdeck autostart on|status`
-  turn it on and say which it is. Only the computer itself can turn it
-  on. `flockdeck start` starts the host in the background when none is
+  counts that as a clean stop rather than starting again. "Start
+  Flockdeck when you sign in" in Settings, General turns it off, and so
+  does `flockdeck autostart off`; `flockdeck autostart on|status` turn it
+  on and say which it is. Only the computer itself can turn it on. The
+  Windows uninstaller removes it.
+- `flockdeck start` starts the host in the background when none is
   running, and `flockdeck-app --background` does the same with no window.
 - "Stop every session and quit" in Settings, Updates is now "Quit
   Flockdeck", and its dialog says the sessions running now start again
-  the next time Flockdeck starts. The settings page "Appearance, keys,
-  terminal" is now General.
-- Pair a phone or browser by email: the device asks the relay for a link
-  sent to the account's verified address, and pairs as Watch with each
-  connected desktop that allows it, listed as added by email with a
-  notice. "Allow pairing by email", in Settings, Devices, or
-  `flockdeck remote email-pairing on|off`, is on by default; a paired
-  device can turn it off, and only the computer turns it on. Comparing the
-  safety codes confirms such a device, as for a link.
-- A project folder can hold several git repositories, such as a folder of
-  related clones. Flockdeck finds each one up to three folders down, and
-  git features work on the repository of the file open, or the one picked
-  in Changes: status, commit, push and pull, branches, stashes, the git
-  log, blame, Compare, Review and the merge card. New worktree and New
-  session ask which repository a worktree is of, the Worktrees page and
-  the conflict forecast cover every repository, search and local history
-  follow each repository's ignore rules, language servers get each
-  repository as a workspace folder, and Run configurations offer each
-  repository's package.json scripts. The phone's Changes, Review and Start
-  do the same. A project that is one repository works as before.
-- Replace in files has Undo replace. It puts each file back as local
-  history kept it just before the replace, and leaves alone a file written
-  since, saying so, whatever wrote it: a session, a terminal, a formatter
-  or git.
-- The Projects tab lists the ten projects closed most recently, with
-  Reopen, and the notice after Close has Undo. Reopening a folder brings
-  back its sessions.
-- Find in files has a key, Ctrl+Shift+F (Cmd+Shift+F on a Mac), as in
-  JetBrains IDEs. It opens Search on Text in files, already searching for
-  the selected text when that is on one line.
-- Join lines in the editor: Ctrl+Shift+J takes the next line onto the
-  caret's, or makes a selection's lines one. A comment's slashes on the
-  joined line go, and no space is left after an opening bracket or before
-  a closing one.
-- Toggle case in the editor: Ctrl+Shift+U (Cmd+Shift+U on a Mac) puts the
-  word at the caret, or the selection, in upper case, or back in lower case.
-- Comment keys in the editor, as in JetBrains IDEs: Ctrl+/ (Cmd+/)
-  comments or uncomments the lines, and Ctrl+Shift+/ (Cmd+Option+/ on a
-  Mac) puts a block comment round the selection or takes it away.
-- Find in folder..., on a folder in the file tree, opens Find in files
-  reading only that folder's files: the file mask starts as the folder,
-  and the project's kept mask is left as it was until the field is
-  changed.
-- More run marks in the editor's gutter. func main in a Go program runs
-  or debugs the folder's go run configuration, which the first click
-  makes if there is none, however an existing one writes its folder. Each
-  test in a node --test or vitest file runs that test alone, named with
-  its suites as the runner names it, with the project's node --test or
-  vitest configuration, before any run has listed it; Ctrl+Shift+F10
-  (Ctrl+Shift+R on a Mac) runs the one the caret is in.
-- Paste from history: Ctrl+Shift+V (Cmd+Shift+V on a Mac) in the editor
-  lists the last 20 texts copied or cut in the editor, newest first, and
-  pastes the one chosen. They are kept in the window's memory only, and
-  are gone when it closes.
-- The editor's menu has Comment or uncomment, Join lines and Toggle case,
-  with their keys. In a browser tab, where the browser keeps Ctrl+Shift+J
-  for its console, the menu is the way to Join lines.
-- The test runner runs pytest: a pytest or python -m pytest
-  configuration has Test beside Run, and its tests list by file, class
-  and test, with each failure's output. Rerun and Rerun failed run tests
-  by their node ids, and a test_ function or Test class in a test_*.py
-  or *_test.py file has a run mark that runs it alone.
-- Refactor This: Ctrl+Alt+Shift+T (Ctrl+T on a Mac) lists the language
-  server's refactorings of the selection, or at the caret, such as
-  extract or inline, without its quick fixes.
-- Settings has a key: Cmd+, on a Mac and Ctrl+, on Windows and Linux,
-  where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
-  Ctrl or Cmd with a comma.
-- Surround with: Alt+Shift+T (Cmd+Option+T on a Mac) lists templates
-  that take the selection, or the caret's line: if, for and a block in
-  Go; if, for, try and a block in TypeScript and JavaScript; if, for,
-  try and with in Python; and brackets and quotes in any file. Their
-  fields fill in with Tab, as a live template's do.
+  the next time Flockdeck starts. Restart says the same. The settings
+  page "Appearance, keys, terminal" is now General.
+- A new session in a new worktree starts with its branch named
+  `session-1`, or the next number no branch has, so Start session works
+  at once. The name can be changed. The phone's Start does the same, in
+  place of a name made from the first message.
+
+Panes:
+
+- Panes move. Files, Sessions, Changes, Review, Structure, Team, the
+  terminal, Problems, Tests, Debug, Search, Replace in files, Settings,
+  Worktrees and Run configurations can each sit at the left, right or
+  bottom, in the editor as a tab, or float. Drag a pane by its head, with
+  the place it would land highlighted, or use Move to in its Options
+  menu, or the "Move ... to ..." commands in Search. Two panes share a
+  side or the bottom, split with a line that resizes them. A moved pane
+  keeps its state, such as a terminal's output, since it is not drawn
+  again. Each device keeps its layout, and Reset layout, in Options,
+  Search and Settings, puts the panes back.
+- A pane's stripe button follows the pane: panes at the right have their
+  buttons in a stripe at the right edge of the window, and the bottom's
+  panes have theirs at the foot of the stripe on their side.
+- Search as a pane stays open after a result is picked and keeps its
+  query; Ctrl+P and Shift twice still open it as a popup. Replace in
+  files opens in its pane wherever that is. Settings, Worktrees, Run
+  configurations and Replace in files have a pane head, with Options,
+  when they are outside the editor.
+- A dialog or Search opened while a pane floats shows above it, and a
+  floating pane showing a dialog rises above the other floating panes.
+- A window with a mouse keeps the desk layout however narrow it is, such
+  as a 1280 by 720 screen at 200% zoom. Touch screens under 700 px wide
+  still get the phone layout.
+
+First run and pairing:
+
 - Choose folder..., beside the folder path where a project is opened,
   picks the folder instead of typing it. The desktop app opens the
   system's folder dialog; a browser, a remote window and the phone list
   the computer's folders from the home folder. Only an owner device can
   list them, and Flockdeck's own state folder is never listed.
+- The first screen takes `~` for the home folder in a typed path, and
+  lists the projects closed most recently with Reopen. Sign in to Claude
+  shows there until the computer's Claude Code says it is signed in.
 - Settings shows a new pairing link with its QR code, for the other
   device's camera, as `flockdeck remote pair` does in a terminal. The
   code comes first, large, with Copy link after it and a countdown of its
@@ -195,54 +109,154 @@ Features:
 - While remote access is on, Settings > Remote and account shows the
   remote page's address as a QR code, "Scan to open on your phone", and
   `flockdeck remote enable` and `flockdeck remote status` print it with
-  its code in a terminal. A join code for another desktop comes with a QR
-  code of the code, for a phone to carry it there.
+  its code in a terminal.
+- Pair a phone or browser by email: the device asks the relay for a link
+  sent to the account's verified address, and pairs as Watch with each
+  connected desktop that allows it, listed as added by email with a
+  notice. "Allow pairing by email", in Settings, Devices, or
+  `flockdeck remote email-pairing on|off`, is on by default; a paired
+  device can turn it off, and only the computer turns it on. Such a
+  device becomes an Owner only at the computer, after its safety code is
+  compared there.
 - `flockdeck remote join-code` makes a one-time code that puts another
   desktop on this relay account, as Settings does. It prints the code,
   when it expires, the command to run on the other desktop, and the code
-  as a QR code. Like a pairing link, it is not shown in an IDE terminal.
-- On the phone, the Sessions tab says how many sessions are waiting for
-  an answer, from whichever tab is open.
-- The phone's Open the full IDE has a way back: Phone layout, in the
-  status bar.
-- The remote page with no machine paired says to scan the code shown in
-  Flockdeck on the desktop, under Settings > Remote and account > Pair a
-  device.
+  as a QR code, which Settings shows too. Like a pairing link, it is not
+  shown in an IDE terminal.
 - The remote page opened without a link says under its title what it is
   for, and calls what it pairs with a desktop throughout: Open and Forget
   name each desktop, and with one paired it says how to add another from
-  the same Settings page. The Home Screen advice shows on a phone only.
-- A new session in a new worktree starts with its branch named
-  `session-1`, or the next number no branch has, so Start session works
-  at once. The name can be changed. The phone's Start does the same, in
-  place of a name made from the first message.
-- The first screen takes `~` for the home folder in a typed path, and
-  lists the projects closed most recently with Reopen. Sign in to Claude
-  shows there until the computer's Claude Code says it is signed in.
-- A phone page whose access token no longer works, after the host
-  started again, asks for the new address the host printed, as the
-  desk's window does. It offered only Reload, which kept the old token.
+  the same Settings page. With no machine paired, it says to scan the
+  code shown under Settings > Remote and account > Pair a device. The
+  Home Screen advice shows on a phone only. Settings and `flockdeck
+  remote` call each machine on the account a desktop too.
+- With Claude Code missing, a session says to install it and restart
+  Flockdeck. `flockdeck serve` with a host already running says to run
+  flockdeck with no command to open it, and a port in use says to pick
+  another with --addr or leave it out. The usage text says `flockdeck
+  remote` lists the remote commands.
+- A page with no valid access token, or a refused one, says to open the
+  address Flockdeck printed or run flockdeck with no command. A phone
+  page whose token no longer works after the host started again asks for
+  the new address, as the desk's window does.
 
-Fixes:
+Terminal, navigation and Settings:
 
+- Ctrl+click (Cmd+click on a Mac) in a terminal opens a web address in a
+  new browser tab, and so does a link a program writes as a link. A file
+  path, such as src/app.ts:12:5, opens in the editor at that line and
+  column when it is a file of the project; a session's terminal looks in
+  the session's checkout first, which in a folder of several
+  repositories is its repository. An address or path the terminal
+  wrapped over rows opens whole.
+- Go to line: Ctrl+G (Cmd+L on a Mac) in the installed app, the line and
+  column in the status bar, and "Go to line" in Search open Search with a
+  colon typed, ready for the line number. The status bar shows the
+  caret's line and column in a 1280 px window too.
+- Settings has a search, which narrows its sections to those with a
+  matching setting and names the settings that match.
+- F6 and Shift+F6 move the focus between the toolbar, the stripes, the
+  panes, the editor, floating panes and the status bar, back to where it
+  was in each. They work from a terminal too. In the editor, Shift+F6
+  stays Rename.
+- Esc in a pane outside the editor puts the focus back in the editor, as
+  in JetBrains IDEs. A field or an open menu keeps its own Esc.
+- The Notifications dialog, from the status bar, lists the last 30
+  notices this window showed, with their times. One about a session opens
+  that session.
+- The session header's "Press Esc" is now "Interrupt". Its tooltip says
+  it sends Esc to Claude, which stops its turn.
+- Two open files with the same name show their folders in their tabs, and
+  a file tab shows its path on hover.
 - An action in Search that opens Search again, such as Find in files,
-  now shows its own filter and query in place of what was typed.
-- A screen reader hears a session's state as it changes, such as when it
-  starts waiting, and the project and branch pickers in the toolbar say
-  what they are and that they open a menu.
-- A session that ended with no terminal offers Resume once, not twice.
-- On the phone, a notice is as wide as the screen and sits just above the
-  tab bar, within the thumb's reach. At 320 px it was cut off.
-- On an iPhone, the screen keyboard no longer hides the field being typed
-  in. While the keyboard is up, the tab bar and the terminal's tools make
-  room for what is typed.
-- A phone turned on its side keeps the phone layout and the open screen.
-  A touch screen whose short side is under 600 px is a phone either way
-  up; a desktop browser of any size still gets the desktop window.
-- The phone's Review reads each file's diff once as it opens, not twice,
-  and two changed files with the same name show their folders, dimmed.
-- The phone terminal's Rename and End session share the row of its other
-  tools, which leaves the terminal a line more.
+  shows its own filter and query in place of what was typed.
+
+Editor:
+
+- Tabs can be pinned, from their menu or Search. A pinned tab comes first
+  in its group, has no close button, and stays when the others close. A
+  tab's menu, and Search, also have Close all, Close tabs to the right and
+  Close unmodified tabs. Closing several tabs asks once about those with
+  unsaved changes.
+- Unsplit, in a tab's menu and in Search, puts the tabs of its group into
+  the group beside it, and Unsplit all makes one group of them all.
+- Select in Files (Alt+F1, Cmd+Option+F1 on a Mac), in the editor's and a
+  file tab's menus and in Search, shows the file in Files with its
+  folders opened and its row selected.
+- Copy reference, in the editor's menu and in Search, copies the file's
+  path and the caret's line (src/app.ts:12), or the lines selected
+  (src/app.ts:3-5). Copy path is in the editor's and a file tab's menus
+  and in Search.
+- Completion shows the chosen item's documentation beside the list, when
+  the language server sends it with the items.
+- The TODO view lists the items of the whole project, the current file
+  or the changed files.
+- Refactor This: Ctrl+Alt+Shift+T (Ctrl+T on a Mac) lists the language
+  server's refactorings of the selection, or at the caret, such as
+  extract or inline, without its quick fixes.
+- Surround with: Alt+Shift+T (Cmd+Option+T on a Mac) lists templates
+  that take the selection, or the caret's line: if, for and a block in
+  Go; if, for, try and a block in TypeScript and JavaScript; if, for,
+  try and with in Python; and brackets and quotes in any file. Their
+  fields fill in with Tab, as a live template's do.
+- Comment keys, as in JetBrains IDEs: Ctrl+/ (Cmd+/) comments or
+  uncomments the lines, and Ctrl+Shift+/ (Cmd+Option+/ on a Mac) puts a
+  block comment round the selection or takes it away.
+- Join lines: Ctrl+Shift+J takes the next line onto the caret's, or makes
+  a selection's lines one. A comment's slashes on the joined line go, and
+  no space is left after an opening bracket or before a closing one.
+- Toggle case: Ctrl+Shift+U (Cmd+Shift+U on a Mac) puts the word at the
+  caret, or the selection, in upper case, or back in lower case.
+- The editor's menu has Comment or uncomment, Join lines and Toggle case,
+  with their keys. In a browser tab, where the browser keeps Ctrl+Shift+J
+  for its console, the menu is the way to Join lines.
+- Paste from history: Ctrl+Shift+V (Cmd+Shift+V on a Mac) lists the last
+  20 texts copied or cut in the editor, newest first, and pastes the one
+  chosen. They are kept in the window's memory only, and are gone when it
+  closes.
+- Find in files has a key, Ctrl+Shift+F (Cmd+Shift+F on a Mac), as in
+  JetBrains IDEs. It opens Search on Text in files, already searching for
+  the selected text when that is on one line.
+- Find in folder..., on a folder in the file tree, opens Find in files
+  reading only that folder's files: the file mask starts as the folder,
+  and the project's kept mask is left as it was until the field is
+  changed.
+- Replace in files has Undo replace. It puts each file back as local
+  history kept it just before the replace, and leaves alone a file written
+  since, saying so, whatever wrote it: a session, a terminal, a formatter
+  or git.
+- The file mask of Find and Replace in files reads `[0-9]` and `[!0-9]`
+  as one character of a class, or not of it, instead of as the text
+  itself. A backwards range such as `[9-0]` is refused, naming the glob.
+- Settings has a key: Cmd+, on a Mac and Ctrl+, on Windows and Linux,
+  where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
+  Ctrl or Cmd with a comma.
+
+Running and testing:
+
+- The test runner runs pytest: a pytest or python -m pytest
+  configuration has Test beside Run, and its tests list by file, class
+  and test, with each failure's output. Rerun and Rerun failed run tests
+  by their node ids, and a test_ function or Test class in a test_*.py
+  or *_test.py file has a run mark that runs it alone.
+- More run marks in the editor's gutter. func main in a Go program runs
+  or debugs the folder's go run configuration, which the first click
+  makes if there is none, however an existing one writes its folder. Each
+  test in a node --test or vitest file runs that test alone, named with
+  its suites as the runner names it, with the project's node --test or
+  vitest configuration, before any run has listed it; Ctrl+Shift+F10
+  (Ctrl+Shift+R on a Mac) runs the one the caret is in.
+
+Projects:
+
+- The Projects tab lists the ten projects closed most recently, with
+  Reopen, and the notice after Close has Undo. Reopening a folder brings
+  back its sessions.
+- A project whose folder was moved or deleted says so in the file tree,
+  and to put it back or close the project.
+
+Phone and Watch devices:
+
 - A Watch device no longer sees actions it cannot take, such as Fetch,
   Commit, Revert, Rename and New session, in buttons or menus. Checkboxes
   and switches, which also show a setting, stay and are disabled. Wherever
@@ -252,54 +266,48 @@ Fixes:
   session when there are none, "No changes in" the branch, and Commit
   with the number of files. Commit with no file listed, as for a merge
   resolved to your side, says Commit, not Commit 0.
+- On the phone, the Sessions tab says how many sessions are waiting for
+  an answer, from whichever tab is open.
+- The phone's Open the full IDE has a way back: Phone layout, in the
+  status bar.
+- A phone turned on its side keeps the phone layout and the open screen.
+  A touch screen whose short side is under 600 px is a phone either way
+  up; a desktop browser of any size still gets the desktop window.
+- On an iPhone, the screen keyboard no longer hides the field being typed
+  in. While the keyboard is up, the tab bar and the terminal's tools make
+  room for what is typed.
+- On the phone, a notice is as wide as the screen and sits just above the
+  tab bar, within the thumb's reach. At 320 px it was cut off.
+- The phone's Review reads each file's diff once as it opens, not twice,
+  and two changed files with the same name show their folders, dimmed.
+- The phone terminal's Rename and End session share the row of its other
+  tools, which leaves the terminal a line more.
 - The phone's status line says "this computer" for a page opened on the
   host's own computer. It said "local network".
-- Start a team no longer shows "No role can start helpers" for a moment
-  while the roles are read.
-- The command box lists the files of a large checkout faster, and so do
-  search, status and the other lists that leave out Flockdeck's own
-  folder: 20,000 files took 2.6 s on Windows and now take 0.33 s.
-- Opening a folder or a file no longer waits for the host's check of the
-  folders open on a client, which took 112 ms a second with 400 open and
-  now takes 87 ms, beside it.
-- The phone's Start, Search, Review, More and file views load when first
-  shown, so a phone fetches 62 KB compressed before its first screen
-  instead of 86 KB.
-- With Structure open, typing no longer redraws it for each key: it is
-  drawn again when typing pauses, or when the caret reaches another
-  symbol.
-- The file tree and Changes draw only the rows in sight, so a folder of
-  10,000 files opens in about a tenth of a second instead of nearly two,
-  and the same for 10,000 changed files. Screen readers still hear each
-  row's place in its folder or list, and the arrow keys, Home and End
-  reach every row. Typing the start of a file's name in either list
-  moves to that file, even when it is out of sight.
-- The desktop app in a release no longer has the webview's developer
-  tools or the webview's own right-click menu, and ignores the address of
-  a development server.
-- A JavaScript test file picked to run again is refused when its path,
-  once tidied, starts with "-", so it cannot reach node or vitest as an
-  option.
-- The file mask of Find and Replace in files reads `[0-9]` and `[!0-9]`
-  as one character of a class, or not of it, instead of as the text
-  itself. A backwards range such as `[9-0]` is refused, naming the glob.
+- A phone or browser paired with a desktop whose Flockdeck Remote trial
+  or subscription has ended says so, and to subscribe in Flockdeck on the
+  desktop under Settings > Remote and account. It said the machine could
+  not be reached. It keeps trying by itself and connects once the account
+  has a trial or subscription again.
+- Clearer words: the phone's Resume and Fork say "Not connected", or to
+  wait for the other resume, instead of "Not available now"; a detached
+  HEAD with no changes says "No changes"; Stash gives Commit's reason
+  while an operation is in progress; and the relay-refused banner says
+  "On that desktop".
+
+Faster over the relay:
+
 - The phone and the remote client show their first screen sooner. The
   window read its projects, sessions, settings and the open project one
   after another, 13 round trips; it now sends them together, so on a
   link with 150 ms round trips the project's changes show 0.5 s after
   opening instead of 2.2 s. A reconnect reads everything again the same
   way.
-- After a relay restart, the phone, the remote client and the host come
-  back sooner and not all at once. Each waited exactly one second before
-  its first retry, then doubled the wait; the first retry now comes
-  after half a second to a second, and the wait grows by half each time,
-  so after a 3 second outage a device is back 0.8 s after the relay on
-  average instead of 2.3 s.
-- A reconnect, and git status read again after a change, cost little
-  over the relay. The host no longer sends a large answer the window
-  already has: with 10,000 changed files, a reconnect took 680 KB and
-  now takes 1.6 KB, and a status read that finds nothing new takes 125
-  bytes instead of 679 KB.
+- The host no longer sends a large answer the window already has, and
+  sends only what changed since the status it sent that device on the
+  same connection. With 10,000 changed files, a reconnect took 680 KB and
+  now takes 1.6 KB, one more change takes 238 bytes instead of 680 KB,
+  and a status read that finds nothing new takes 125 bytes.
 - A reconnect no longer downloads every open file again. A file that
   has not changed comes back as unchanged, so with 20 files of 50 KB
   open a reconnect takes 8 KB instead of 1 MB.
@@ -308,77 +316,85 @@ Fixes:
   link with 150 ms round trips; it now reads eight at a time and takes
   0.3 s. On the desk, the merge card is read with the checks instead of
   after them.
-- The host answers sooner after a start with a long local history. It
-  read and pruned the whole history before it answered anyone: 50,000
-  saved versions held the window back 0.2 s. It now reads them after it
-  can answer, and a file saved meanwhile waits for them.
-- The host answers sooner when saved sessions' checkouts hold old image
-  uploads. It deleted those before it answered, asking git about each
-  checkout first, so with 30 such checkouts a start took 5 s; it now
-  takes 25 ms and deletes them afterwards.
+- The phone's merge cards read the counts they show, 367 bytes instead of
+  560 KB in the test, rather than the branch's whole diff on every
+  change.
+- The remote client starts downloading the channel's 1.8 MB module as
+  the page opens, which saves two round trips, 0.3 s on a link with
+  150 ms round trips, and asks for its channel code while its script
+  loads. The phone's Start, Search, Review, More and file views load
+  when first shown, so a phone fetches 62 KB compressed before its first
+  screen instead of 86 KB.
+- After a relay restart, the phone, the remote client and the host come
+  back sooner and not all at once. A device's first retry comes after
+  half a second to a second, and the wait grows by half each time, so
+  after a 3 second outage a device is back 0.8 s after the relay on
+  average instead of 2.3 s. The host tries again every 0.5 to 1.5 s for
+  about a minute; a relay that keeps dropping it soon after it connects
+  gets the longer waits again.
+
+Faster on the computer:
+
+- The file tree and Changes draw only the rows in sight, so a folder of
+  10,000 files opens in about a tenth of a second instead of nearly two,
+  and the same for 10,000 changed files. Screen readers still hear each
+  row's place in its folder or list, and the arrow keys, Home and End
+  reach every row. Typing the start of a file's name in either list
+  moves to that file, even when it is out of sight.
+- The command box lists the files of a large checkout faster, and so do
+  search, status and the other lists that leave out Flockdeck's own
+  folder: 20,000 files took 2.6 s on Windows and now take 0.33 s.
+- Opening a folder or a file no longer waits for the host's check of the
+  folders open on a client, which took 112 ms a second with 400 open and
+  now takes 87 ms, beside it.
+- The host answers sooner after a start with a long local history: it
+  reads and prunes the history after it can answer, where 50,000 saved
+  versions held the window back 0.2 s. It also deletes old image uploads
+  afterwards, so a start with 30 such checkouts takes 25 ms, not 5 s.
 - The window opens about 80 ms sooner when it starts the host. It looked
   for the new host every 100 ms and now looks every 10 ms.
-- A phone or browser paired with a desktop whose Flockdeck Remote trial
-  or subscription has ended says so, and to subscribe in Flockdeck on the
-  desktop under Settings > Remote and account. It said the machine could
-  not be reached and to check that it was on. It offers no Retry, which
-  could not help: it keeps trying by itself and connects once the account
-  has a trial or subscription again.
-- When the relay restarts, the host tries again every 0.5 to 1.5 s for
-  about a minute, instead of backing off towards a minute between tries,
-  so it is back within seconds of the relay. A relay that keeps dropping
-  the host soon after it connects gets the longer waits again.
-- The remote client asks for its channel code while its script loads,
-  which saves one round trip before the machine list shows.
-- The Remote account calls each machine a desktop throughout Settings and
-  `flockdeck remote`, where it said computer in some places.
+- With Structure open, typing no longer redraws it for each key: it is
+  drawn again when typing pauses, or when the caret reaches another
+  symbol.
 - The host does less for a session's output and for its check of
   branches every 2 seconds. A chunk of output cost a quarter of the time,
   and on Windows a check of 500 branches took 0.76 ms instead of 27 ms.
+
+Accessibility:
+
+- A screen reader hears a session's state as it changes, such as when it
+  starts waiting, and the project and branch pickers in the toolbar say
+  what they are and that they open a menu.
+- The editor's menus (Surround with, Paste from history, Refactor This,
+  quick fixes) are named for what they list, and every menu takes Home
+  and End.
+- A disabled button stays in the Tab order with its reason read as its
+  description.
+- The file tree's note on a folder listed only in part, or that could not
+  be read, is a tree item; it says Search finds the other entries. A
+  conflict's buttons say "for conflict N", as the page counts them.
+- Close and Reopen in Projects leave the focus on the nearest control,
+  not at the top of the page, and each row's Rename and Close name the
+  project.
+
+Fixes:
+
 - Replace in files wrote to the checkout the preview was made in only
   while the window stayed there. Moving to another project or worktree
   with the preview open sent its replace, and its undo, to the new one.
 - A run mark in a file opened from another worktree ran its test,
-  program or debug session in that worktree. It ran in the window's. A
-  renamed file's run marks follow its new name without waiting for an
-  edit.
-- Screen readers: the editor's menus (Surround with, Paste from history,
-  Refactor This, quick fixes) are named for what they list, and every
-  menu takes Home and End. A disabled button stays in the Tab order with
-  its reason read as its description. The file tree's note on a folder
-  listed only in part, or that could not be read, is a tree item; it now
-  says Search finds the other entries. A conflict's buttons say "for
-  conflict N", as the page counts them.
-- Close and Reopen in Projects leave the focus on the nearest control,
-  not at the top of the page, and each row's Rename and Close name the
-  project.
-- With Claude Code missing, a session says to install it and restart
-  Flockdeck. `flockdeck serve` with a host already running says to run
-  flockdeck with no command to open it, and a port in use says to pick
-  another with --addr or leave it out. The usage text says `flockdeck
-  remote` lists the remote commands.
-- Restart says open sessions start again once Flockdeck is back. A page
-  with no valid access token, or a refused one, says to open the address
-  Flockdeck printed or run flockdeck with no command. A project whose
-  folder was moved or deleted says so in the file tree, and to put it
-  back or close the project.
-- Clearer words: the phone's Resume and Fork say "Not connected", or to
-  wait for the other resume, instead of "Not available now"; a detached
-  HEAD with no changes says "No changes"; Stash gives Commit's reason
-  while an operation is in progress; and the relay-refused banner says
-  "On that desktop".
-- The remote client shows sooner on a phone's first visit. The page now
-  starts downloading the channel's 1.8 MB module as it opens, instead of
-  two scripts later, which saves two round trips, 0.3 s on a link with
-  150 ms round trips.
-- A large git status read again after a change costs little over the
-  relay. The host sends only what changed since the status it sent that
-  device on the same connection: with 10,000 changed files, one more
-  change took 680 KB and now takes 238 bytes.
-- The phone's Review costs little while agents work. Each merge card
-  read the branch's whole diff and the work not committed yet on every
-  change, though it shows only counts; it now reads the counts alone,
-  367 bytes instead of 560 KB in the test.
+  program or debug session in the window's worktree; it now runs in the
+  file's. A renamed file's run marks follow its new name without waiting
+  for an edit.
+- A session that ended with no terminal offers Resume once, not twice.
+- Start a team no longer shows "No role can start helpers" for a moment
+  while the roles are read.
+- The desktop app in a release no longer has the webview's developer
+  tools or the webview's own right-click menu, and ignores the address of
+  a development server.
+- A JavaScript test file picked to run again is refused when its path,
+  once tidied, starts with "-", so it cannot reach node or vitest as an
+  option.
 
 ## v1.0.11 (11 December 2026)
 
