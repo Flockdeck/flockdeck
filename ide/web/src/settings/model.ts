@@ -24,7 +24,7 @@ export const accents = [
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
   | "dock" | "problems" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun" | "runToCursor" | "evaluate"
-  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "bookmarks";
+  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "mnemonicBookmark" | "bookmarks";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -73,6 +73,8 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   { id: "recentFiles", label: "Recent files", keys: "Mod+KeyE", terminal: false },
   { id: "recentLocations", label: "Recent locations", keys: "Mod+Shift+KeyE", terminal: false },
   { id: "toggleBookmark", label: "Bookmark the line", keys: "Mod+F2", terminal: false },
+  // Ctrl+F11, the JetBrains key, is the browser's full screen with Ctrl.
+  { id: "mnemonicBookmark", label: "Bookmark the line with a mnemonic", keys: "Alt+Shift+F2", mac: "Mod+Alt+F2", terminal: false },
   { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
 ];
 

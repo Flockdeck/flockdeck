@@ -88,4 +88,10 @@ test("a file's editor marks its bookmarks, and an edit moves them and saves wher
   await settled(() => cm.dispatch({ changes: { from: 0, insert: "zero\n" } }));
   assert.deepEqual(app.nav.store.get().bookmarks.map((b) => b.line), [3]);
   assert.match(storage.getItem("flockdeck.bookmarks." + app.state.projectId) ?? "", /"line":3/);
+
+  await settled(() => app.nav.setMnemonic({ checkout: "", path: "a.ts", line: 3, col: 1 }, "5"));
+  await until(() => view.root.querySelector(".cm-bookmark")?.textContent === "5");
+  await settled(() => cm.dispatch({ changes: { from: 0, insert: "minus\n" } }));
+  assert.deepEqual(app.nav.store.get().bookmarks, [{ checkout: "", path: "a.ts", line: 4, col: 1, mnemonic: "5" }], "it keeps its mnemonic as it moves");
+  assert.equal(view.root.querySelector(".cm-bookmark")?.textContent, "5");
 });

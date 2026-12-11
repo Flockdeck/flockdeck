@@ -65,6 +65,7 @@ function useShortcuts() {
       else if (action.type === "evaluate") app.debug.askEvaluate(window.getSelection()?.toString() ?? "");
       else if (action.type === "go") app.nav.go(action.step);
       else if (action.type === "toggleBookmark") app.nav.toggleBookmark();
+      else if (action.type === "mnemonicBookmark") app.askBookmarkMnemonic();
       else if (action.type === "replace") {
         if (!app.readOnly) app.open({ kind: "replace" });
       }

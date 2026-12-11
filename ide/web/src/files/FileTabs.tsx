@@ -16,7 +16,7 @@ import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
-import { bookmarkLinesOf } from "../nav/places.ts";
+import { bookmarksOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn, testActions } from "../testing/tests.ts";
@@ -321,7 +321,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const marks = useStore(app.nav.store).bookmarks;
   const debugging = useStore(app.debug.store);
   const { mine: templates } = useStore(app.templates.store);
-  const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
+  const bookmarks = useMemo(() => bookmarksOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
   const coverage = useSelect(app.tests.store, (s) => (app.watchOnly ? undefined : spansIn(s, tab.checkout, tab.path)));

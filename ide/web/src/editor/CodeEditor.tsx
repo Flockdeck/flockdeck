@@ -5,7 +5,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp } from "@codemirror/commands";
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
@@ -18,7 +18,7 @@ import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
 import { coverageGutter, setCoverage } from "./coverage.ts";
 import type { CoverSpan } from "../../../proto/ts/proto.ts";
-import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
+import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarkNames, setBookmarks } from "./bookmarks.ts";
 import { liveTemplates } from "../templates/expand.ts";
 import type { LiveTemplate } from "../../../proto/ts/proto.ts";
 import { debugTestAtCaret, runTestAtCaret, testMarks } from "./testmarks.ts";
@@ -103,8 +103,8 @@ interface CodeEditorProps {
   onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
-  /** The bookmarked lines, counted from 1. */
-  bookmarks?: readonly number[] | undefined;
+  /** The bookmarked lines, counted from 1, each with its mnemonic if it has one. */
+  bookmarks?: readonly { line: number; mnemonic?: string | undefined }[] | undefined;
   /** Called with the bookmarked lines when edits here move them. */
   onBookmarks?: (lines: number[]) => void;
   /** The lines with a breakpoint, counted from 1; none given, no breakpoint gutter. */
@@ -320,9 +320,13 @@ export function CodeEditor(props: CodeEditorProps) {
 
   useEffect(() => {
     const v = view.current!;
-    const lines = props.bookmarks ?? [];
-    if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: setBookmarks.of(lines) });
-  }, [props.id, (props.bookmarks ?? []).join()]);
+    const marks = props.bookmarks ?? [];
+    const lines = marks.map((m) => m.line);
+    const names = new Map(marks.flatMap((m) => (m.mnemonic ? [[m.line, m.mnemonic] as const] : [])));
+    const effects: StateEffect<unknown>[] = [setBookmarkNames.of(names)];
+    if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) effects.push(setBookmarks.of(lines));
+    v.dispatch({ effects });
+  }, [props.id, (props.bookmarks ?? []).map((m) => `${m.line}${m.mnemonic ?? ""}`).join()]);
 
   useEffect(() => {
     const v = view.current!;

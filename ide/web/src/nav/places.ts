@@ -9,6 +9,8 @@ export interface Place {
   path: string;
   line: number;
   col: number;
+  /** A bookmark's mnemonic: a digit or capital letter, at most one bookmark's. */
+  mnemonic?: string;
 }
 
 /** A file of a checkout. */
@@ -66,12 +68,45 @@ export function toggled(marks: readonly Place[], p: Place): Place[] {
   return marks.some((m) => sameLine(m, p)) ? marks.filter((m) => !sameLine(m, p)) : [...marks, { ...p, col: 1 }].slice(-maxBookmarks);
 }
 
-/** The bookmarked lines of a file. */
-export const bookmarkLinesOf = (marks: readonly Place[], file: FilePlace): number[] => marks.filter((m) => sameFile(m, file)).map((m) => m.line);
+/** Whether a character can be a bookmark's mnemonic. */
+export const isMnemonic = (c: string) => /^[0-9A-Z]$/.test(c);
 
-/** The bookmarks with those of a file put on lines, which edits have moved them to. */
+/** The bookmark a search of one character names by its mnemonic, in either case. */
+export const markNamed = (marks: readonly Place[], query: string): Place | undefined =>
+  query.length === 1 ? marks.find((m) => m.mnemonic === query.toUpperCase()) : undefined;
+
+/**
+ * The bookmarks with the one on p's line given the mnemonic, which no other
+ * keeps; a line without a bookmark gets one. With none, the line's bookmark
+ * keeps no mnemonic.
+ */
+export function withMnemonic(marks: readonly Place[], p: Place, mnemonic: string | undefined): Place[] {
+  const plain = (m: Place): Place => ({ checkout: m.checkout, path: m.path, line: m.line, col: m.col });
+  const others = marks.filter((m) => !sameLine(m, p)).map((m) => (mnemonic && m.mnemonic === mnemonic ? plain(m) : m));
+  const mark: Place = { ...plain(p), col: 1, ...(mnemonic && { mnemonic }) };
+  const i = marks.findIndex((m) => sameLine(m, p));
+  if (i < 0) return [...others, mark].slice(-maxBookmarks);
+  return [...others.slice(0, i), mark, ...others.slice(i)];
+}
+
+/** The bookmarked lines of a file, with their mnemonics. */
+export const bookmarksOf = (marks: readonly Place[], file: FilePlace): { line: number; mnemonic?: string | undefined }[] =>
+  marks.filter((m) => sameFile(m, file)).map((m) => ({ line: m.line, mnemonic: m.mnemonic }));
+
+/**
+ * The bookmarks with those of a file put on lines, which edits have moved them
+ * to. Edits keep the marks in order, so with as many lines as marks each keeps
+ * its mnemonic; when some went with their lines, a mnemonic stays only on a
+ * line that did not move.
+ */
 export function movedTo(marks: readonly Place[], file: FilePlace, lines: readonly number[]): Place[] {
-  return [...marks.filter((m) => !sameFile(m, file)), ...lines.map((line) => ({ checkout: file.checkout, path: file.path, line, col: 1 }))];
+  const was = marks.filter((m) => sameFile(m, file)).sort((a, b) => a.line - b.line);
+  const mnemonicAt = (line: number, i: number) => (was.length === lines.length ? was[i]!.mnemonic : was.find((m) => m.line === line)?.mnemonic);
+  const moved = [...lines].sort((a, b) => a - b).map((line, i): Place => {
+    const mnemonic = mnemonicAt(line, i);
+    return { checkout: file.checkout, path: file.path, line, col: 1, ...(mnemonic && { mnemonic }) };
+  });
+  return [...marks.filter((m) => !sameFile(m, file)), ...moved];
 }
 
 /** The longest path, and the furthest line or column, a stored place may have. */
@@ -94,7 +129,10 @@ export function parsePlaces(text: string | null, lines: boolean, max: number): F
     if (out.length === max) break;
     if (typeof p?.checkout !== "string" || typeof p?.path !== "string" || !p.path || p.path.length > maxPath || p.checkout.length > maxPath) continue;
     if (!lines) out.push({ checkout: p.checkout, path: p.path });
-    else if (count(p.line) && count(p.col)) out.push({ checkout: p.checkout, path: p.path, line: p.line, col: p.col } as Place);
+    else if (count(p.line) && count(p.col)) {
+      const mnemonic = typeof p.mnemonic === "string" && isMnemonic(p.mnemonic) && !out.some((m) => (m as Place).mnemonic === p.mnemonic) ? { mnemonic: p.mnemonic } : {};
+      out.push({ checkout: p.checkout, path: p.path, line: p.line, col: p.col, ...mnemonic } as Place);
+    }
   }
   return out;
 }

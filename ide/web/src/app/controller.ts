@@ -311,6 +311,22 @@ export class Controller {
     return this.buffers.save(key);
   }
 
+  /** Asks for a mnemonic, a digit or letter, for a bookmark on the caret's line. */
+  askBookmarkMnemonic(): void {
+    const here = this.nav.mnemonicHere();
+    if (!here) return this.say("Put the caret on a line of a file to bookmark it.");
+    this.store.set({
+      dialog: {
+        kind: "rename",
+        title: `Bookmark line ${here.place.line} with a mnemonic`,
+        value: here.mnemonic ?? "",
+        label: "Digit or letter",
+        action: "Bookmark",
+        run: async (m) => this.nav.setMnemonic(here.place, m),
+      },
+    });
+  }
+
   /** Puts a project the host changed in the list in place of its old self. */
   replaceProject(changed: Project): void {
     this.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));

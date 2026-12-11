@@ -61,6 +61,10 @@ Security fixes:
 - Rename file... on an editor tab's menu renames the file in its folder,
   with the language servers' edits for it shown first, as the file tree
   does. The tab follows the file.
+- Bookmarks take a mnemonic, a digit or letter, with Bookmark the line with
+  a mnemonic (Alt+Shift+F2, Cmd+Option+F2 on a Mac). The gutter shows it
+  in place of the dot, it moves with its line, and typing it in Bookmarks
+  puts that bookmark first, for Enter to go to.
 
 ## v1.0.8 (11 December 2026)
 

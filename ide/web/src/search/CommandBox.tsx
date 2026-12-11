@@ -16,7 +16,7 @@ import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
 import { useStore } from "../app/store.ts";
 import { fileKey } from "../files/buffers.ts";
-import { sameFile, type FilePlace, type Place } from "../nav/places.ts";
+import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
 import { baseOf } from "../files/ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 
@@ -46,6 +46,7 @@ function actions(app: Controller): Row[] {
   add(label("recentFiles"), () => app.store.set({ command: { chip: "Recent files" } }), keys("recentFiles"));
   add(label("recentLocations"), () => app.store.set({ command: { chip: "Recent locations" } }), keys("recentLocations"));
   add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
+  add(label("mnemonicBookmark"), () => app.askBookmarkMnemonic(), keys("mnemonicBookmark"));
   add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
   if (app.nav.store.get().bookmarks.length) add("Remove all bookmarks", () => app.nav.clearBookmarks());
   add("TODO", () => (app.showDock("todo"), focusResultsSoon()));
@@ -259,8 +260,16 @@ export function CommandBox() {
     }
     const places = which === "Bookmarks" ? nav.bookmarks : nav.locations;
     const rows = (l: Place[]) =>
-      l.map((p): Row => ({ kind: "Line", label: `${baseOf(p.path)}:${p.line}`, detail: lineText(p) || dirOf(p.path), run: () => app.open({ kind: "file", ...p }) }));
-    return sections<Row>(query, [{ items: places, text: (p: Place) => `${p.path}:${p.line} ${lineText(p)}`, rows, limit: 50 }]);
+      l.map((p): Row => ({
+        kind: "Line",
+        label: `${p.mnemonic ? `${p.mnemonic}  ` : ""}${baseOf(p.path)}:${p.line}`,
+        detail: lineText(p) || dirOf(p.path),
+        run: () => app.open({ kind: "file", checkout: p.checkout, path: p.path, line: p.line, col: p.col }),
+      }));
+    // A bookmark's mnemonic typed alone puts it first, for Enter to go to.
+    const named = which === "Bookmarks" ? markNamed(places, query) : undefined;
+    const rest = sections<Row>(query, [{ items: places.filter((p) => p !== named), text: (p: Place) => `${p.path}:${p.line} ${lineText(p)}`, rows, limit: 50 }]);
+    return named ? [...rows([named]), ...rest] : rest;
   }
   const list = rows();
   const selected = Math.min(at, Math.max(0, list.length - 1));
