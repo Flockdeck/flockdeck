@@ -394,7 +394,7 @@ func installShRunner(t *testing.T) string {
 	if err != nil {
 		t.Skip("no sh to run it with")
 	}
-	for _, tools := range [][]string{{"curl", "wget"}, {"sha256sum", "shasum"}, {"tar"}} {
+	for _, tools := range [][]string{{"curl"}, {"sha256sum", "shasum"}, {"tar"}} {
 		found := false
 		for _, tool := range tools {
 			if _, err := exec.LookPath(tool); err == nil {
@@ -473,10 +473,11 @@ func TestInstallShTakesADirectoryWithASlashOnTheEnd(t *testing.T) {
 	}
 }
 
-// With neither curl nor wget, the first fetch's complaint was thrown away with
-// the rest of what an unreachable site says: the script said the site could
-// not be reached and that it was going to GitHub instead, before saying what
-// was missing.
+// Without curl, the first fetch's complaint was thrown away with the rest of
+// what an unreachable site says: the script said the site could not be
+// reached and that it was going to GitHub instead, before saying what was
+// missing. wget, when there is one, is not used in curl's place: it cannot
+// refuse a redirect off https.
 func TestInstallShSaysWhenItHasNothingToDownloadWith(t *testing.T) {
 	sh := installShRunner(t)
 	dir, _ := generate(t)
@@ -491,15 +492,15 @@ func TestInstallShSaysWhenItHasNothingToDownloadWith(t *testing.T) {
 	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tools := toolsDir(t, home)
+	tools := toolsDir(t, home, "wget")
 	cmd := exec.Command(sh, path)
 	cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+filepath.Join(home, "bin"), "PATH="+tools)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("the script succeeded with nothing to download with:\n%s", out)
 	}
-	if !strings.Contains(string(out), "needs curl or wget") || strings.Contains(string(out), "could not reach") {
-		t.Errorf("with neither curl nor wget the script said:\n%s", out)
+	if !strings.Contains(string(out), "needs curl, which is not installed") || strings.Contains(string(out), "could not reach") {
+		t.Errorf("without curl the script said:\n%s", out)
 	}
 	for _, p := range []string{"dl", "gh"} {
 		if asked := r.askedOf(p); len(asked) > 0 {
@@ -529,10 +530,9 @@ func toolsDir(t *testing.T, home string, extra ...string) string {
 }
 
 // A site that is down, or that takes the connection and then sends nothing,
-// is given up on in seconds, and GitHub asked instead. GNU wget retries 20
-// times by default, waiting longer after each, so a site that was down took
-// over two minutes to give up on; curl's --connect-timeout covers only the
-// connection, so a site that stalled after it held the script for good.
+// is given up on in seconds, and GitHub asked instead. curl's
+// --connect-timeout covers only the connection, so a site that stalled after
+// it held the script for good.
 func TestInstallShGivesUpOnTheSiteInSeconds(t *testing.T) {
 	sh := installShRunner(t)
 	dir, _ := generate(t)
@@ -544,7 +544,7 @@ func TestInstallShGivesUpOnTheSiteInSeconds(t *testing.T) {
 		name, tool string
 		setup      func(r *releases)
 	}{
-		{"wget with the site down", "wget", func(r *releases) { r.down = true }},
+		{"curl with the site down", "curl", func(r *releases) { r.down = true }},
 		{"curl with the site stalled", "curl", func(r *releases) { r.stalled = true }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
