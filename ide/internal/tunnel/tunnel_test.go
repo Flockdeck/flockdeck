@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -273,5 +275,56 @@ func TestUnreadableIdentityIsNotReplaced(t *testing.T) {
 	cfg.StateDir = t.TempDir()
 	if _, err := New(cfg); err == nil {
 		t.Fatal("started with no keys")
+	}
+}
+
+// A relay that says it is restarting, by closing the control connection as
+// going away or by answering 503 "restarting", is tried every second or two
+// while it comes back; any other failure backs off, doubling.
+func TestARestartingRelayIsTriedAgainSoon(t *testing.T) {
+	waits := func(close websocket.StatusCode, code string) []time.Duration {
+		f := newFixture(t, nil)
+		var mu sync.Mutex
+		var got []time.Duration
+		f.host.wait = func(ctx context.Context, d time.Duration) bool {
+			mu.Lock()
+			got = append(got, d)
+			mu.Unlock()
+			return ctx.Err() == nil
+		}
+		f.start()
+		f.relay.mu.Lock()
+		f.relay.refuse, f.relay.refuseCode = http.StatusServiceUnavailable, code
+		ws := f.relay.control
+		f.relay.mu.Unlock()
+		go ws.Close(close, "")
+		eventually(t, "six tries", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			return len(got) >= 6
+		})
+		f.relay.mu.Lock()
+		f.relay.refuse = 0
+		f.relay.mu.Unlock()
+		eventually(t, "the reconnection", func() bool { connected, _ := f.host.Status(); return connected })
+		mu.Lock()
+		defer mu.Unlock()
+		return got[:6]
+	}
+	for _, c := range []struct {
+		close websocket.StatusCode
+		code  string
+	}{
+		{websocket.StatusGoingAway, ""},
+		{websocket.StatusInternalError, "restarting"},
+	} {
+		for _, d := range waits(c.close, c.code) {
+			if d < time.Second || d > 2*time.Second {
+				t.Errorf("closed with %d, then 503 %q: a wait of %v", c.close, c.code, d)
+			}
+		}
+	}
+	if got := waits(websocket.StatusInternalError, "unavailable"); got[5] <= 2*time.Second {
+		t.Errorf("after another failure the waits were %v, want them doubling", got)
 	}
 }

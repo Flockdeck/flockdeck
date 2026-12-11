@@ -42,7 +42,8 @@ type relay struct {
 	seen       bytes.Buffer
 	rejected   []string
 	largest    int
-	refuse     int // status for control dials, 0 to accept
+	refuse     int    // status for control dials, 0 to accept
+	refuseCode string // the error code a refused dial gives, if any
 	registered int
 	noRegister string // why registering is refused, "" to accept
 	asked      string // the last registration's body
@@ -178,10 +179,14 @@ func newRelay(t *testing.T) *relay {
 
 func (r *relay) handleControl(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
-	status := r.refuse
+	status, code := r.refuse, r.refuseCode
 	r.mu.Unlock()
 	if status != 0 {
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
+		if code != "" {
+			_ = json.NewEncoder(w).Encode(map[string]map[string]string{"error": {"code": code, "message": "refused"}})
+		}
 		return
 	}
 	ws, err := websocket.Accept(w, req, nil)

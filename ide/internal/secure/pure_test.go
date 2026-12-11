@@ -174,6 +174,35 @@ func TestBackoff(t *testing.T) {
 	within(2 * time.Second)
 }
 
+// A restarting relay is tried every second or two for about a minute, once
+// per outage; then the delay doubles from where it was.
+func TestBackoffAfterARestart(t *testing.T) {
+	var b Backoff
+	b.Delay()
+	b.Delay() // the step is now 4s
+	b.Restarting()
+	var quick time.Duration
+	for range restartTries {
+		d := b.Delay()
+		if d < time.Second || d > 2*time.Second {
+			t.Fatalf("a quick try after %v, want 1s to 2s", d)
+		}
+		quick += d
+		b.Restarting() // each refusal says it again
+	}
+	if quick < 40*time.Second || quick > 80*time.Second {
+		t.Errorf("the quick tries took %v, want about a minute", quick)
+	}
+	if d := b.Delay(); d < 2*time.Second || d > 4*time.Second {
+		t.Errorf("after the quick tries the delay is %v, want the doubling step of 4s", d)
+	}
+	b.Ended(time.Second) // it came back, so the next restart is a new outage
+	b.Restarting()
+	if d := b.Delay(); d > 2*time.Second {
+		t.Errorf("a second restart waited %v", d)
+	}
+}
+
 // The numbers come from ide/docs/channel.md, 4.3 and 4.6.
 func TestTimingDefaults(t *testing.T) {
 	got := Timing{}.withDefaults()

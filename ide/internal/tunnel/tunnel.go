@@ -39,6 +39,10 @@ const (
 // credential. It is not retried.
 var ErrCredential = errors.New("the relay no longer accepts this machine's credential")
 
+// errRestarting is a connection the relay ended, or refused, because it is
+// restarting: it is tried again soon, without the usual backoff.
+var errRestarting = errors.New("the relay is restarting")
+
 // Route is one device's permission to reach this host through the relay
 // (section 8.4). Hash is base64url, without padding, of the SHA-384 of the
 // route token's 32 bytes.
@@ -207,6 +211,9 @@ func (h *Host) Run(ctx context.Context) error {
 		}
 		h.cfg.Log.Printf("tunnel: the relay connection ended: %v", err)
 		backoff.Ended(up)
+		if errors.Is(err, errRestarting) {
+			backoff.Restarting()
+		}
 		if !h.pause(ctx, max(backoff.Delay(), retryAfter), retryAfter) {
 			return nil
 		}
@@ -288,8 +295,11 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 	for {
 		typ, data, err := ws.Read(cctx)
 		if err != nil {
-			if websocket.CloseStatus(err) == closeCredential {
+			switch websocket.CloseStatus(err) {
+			case closeCredential:
 				err = ErrCredential
+			case websocket.StatusGoingAway:
+				err = errRestarting
 			}
 			return time.Since(started), 0, err
 		}
@@ -338,8 +348,11 @@ func (h *Host) dialControl(ctx context.Context) (_ *websocket.Conn, retryAfter t
 		}
 		return nil, 0, errors.New("the relay could not be reached")
 	}
-	if resp.StatusCode == http.StatusUnauthorized {
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
 		return nil, 0, ErrCredential
+	case resp.StatusCode == http.StatusServiceUnavailable && relayCode(resp) == "restarting":
+		return nil, 0, errRestarting
 	}
 	return nil, retryAfterOf(resp), fmt.Errorf("the relay answered %s", resp.Status)
 }
