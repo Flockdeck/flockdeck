@@ -5,10 +5,10 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { useLoad } from "../../app/load.ts";
 import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
+import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
@@ -53,11 +53,7 @@ function Merges() {
   const [diffOf, setDiffOf] = useState<string>();
   // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
-  const checks = useLoad(
-    () => app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).catch(() => undefined),
-    [],
-    { follow: (again) => [app.transport.on("check.changed", (r) => r.projectId === projectId && again())] },
-  ).value;
+  const checks = useChecks("").value;
   // The window's worktrees, read again as a merge, or a worktree made or
   // removed, changes which branches are left to merge. The desk's actions
   // and dialogs, the same code.
