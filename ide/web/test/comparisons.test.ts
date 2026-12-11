@@ -227,3 +227,25 @@ test("lines that are only uncommitted are said to have no history", { timeout: 2
   await until(() => shown().includes("not committed"));
   assert.equal(shown(), "Lines 1-2 of a.go are not committed yet, so there is no history to show.");
 });
+
+test("a CRLF file opened in a comparison stays clean, and typing keeps its endings", { timeout: 20000 }, async (t) => {
+  const { app, view } = await setup(t, { "a.txt": "one\r\ntwo\r\n", "b.txt": "two\r\n" });
+  await settled(() => app.open({ kind: "compareFiles", checkout: "", path: "a.txt", with: "b.txt" }));
+  await until(() => sides(view.root).length === 2);
+  const key = fileKey(app.fileRef({ path: "a.txt", checkout: "" }));
+  const b = () => app.buffers.get(key)!;
+  assert.equal(b().text, b().saved, "opening it changed nothing");
+  await settled(() => EditorView.findFromDOM(sides(view.root)[0]!)!.dispatch({ changes: { from: 0, insert: "Z" } }));
+  assert.equal(b().text, "Zone\r\ntwo\r\n");
+});
+
+test("a comparison asks which to keep when its file changes on disk under unsaved text", { timeout: 20000 }, async (t) => {
+  const { host, app, view, shown } = await setup(t, { "a.txt": "one\n", "b.txt": "two\n" });
+  await settled(() => app.open({ kind: "compareFiles", checkout: "", path: "a.txt", with: "b.txt" }));
+  await until(() => sides(view.root).length === 2);
+  const key = fileKey(app.fileRef({ path: "a.txt", checkout: "" }));
+  await settled(() => EditorView.findFromDOM(sides(view.root)[0]!)!.dispatch({ changes: { from: 0, insert: "mine " } }));
+  host.touch(app.state.projectId!, "a.txt", "theirs\n");
+  await settled(() => app.buffers.changedOnDisk(key));
+  assert.match(shown(), /The file changed while you had unsaved edits\./);
+});

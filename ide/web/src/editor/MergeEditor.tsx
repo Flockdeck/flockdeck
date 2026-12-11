@@ -11,6 +11,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { look } from "./CodeEditor.tsx";
 import { editorKeys } from "./keys.ts";
 import { highlight, readOnlyText } from "./readonly.ts";
+import { syncText } from "./buffertext.ts";
 import { syntaxOf } from "./syntax.ts";
 import { isMac } from "../app/ctx.ts";
 import { alignedLine, panes, type Pane, type Panes } from "../conflict/model.ts";
@@ -200,7 +201,8 @@ export function MergeEditor(props: MergeEditorProps) {
     const take = props.readOnly ? undefined : (block: number, side: Take) => latest.current.onTake(block, side);
     for (const pane of ["left", "mid", "right"] as const) {
       const view = v[pane];
-      if (view.state.doc.toString() !== texts[pane]) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: texts[pane] } });
+      // The panes keep the result's line ending; text with another is shown in it.
+      if (!syncText(view, texts[pane])) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: view.state.toText(texts[pane]) } });
       view.dispatch({ effects: marks.current[pane].reconfigure(blockMarks(p, pane, view.state.doc, props.current, take)) });
     }
     v.mid.dispatch({ effects: writable.current.reconfigure(EditorState.readOnly.of(props.readOnly)) });

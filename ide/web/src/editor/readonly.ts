@@ -3,6 +3,7 @@
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { bufferText } from "./buffertext.ts";
 import { look } from "./CodeEditor.tsx";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
@@ -16,12 +17,12 @@ const shown = (path: string, name: string, wrap: boolean): Extension[] => [
 
 export const readOnlyText = (path: string, name: string, wrap = false): Extension[] => [...shown(path, name, wrap), EditorState.readOnly.of(true)];
 
-/** The same view of a file's text, to be changed, with undo; onChange is told each change. */
-export const editableText = (path: string, name: string, onChange: (text: string) => void, wrap = false): Extension[] => [
+/** The same view of a buffer's text, to be changed, with undo; onChange is told each change. */
+export const editableText = (path: string, name: string, text: string, onChange: (text: string) => void, wrap = false): Extension[] => [
   ...shown(path, name, wrap),
+  bufferText(text, onChange),
   history(),
   keymap.of([...defaultKeymap, ...historyKeymap]),
-  EditorView.updateListener.of((u) => u.docChanged && onChange(u.state.doc.toString())),
 ];
 
 /** Loads path's language into each view; the returned function stops it. */

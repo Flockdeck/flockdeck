@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState, type Extension } from "@codemirror/state";
-import { newEndings } from "../src/editor/CodeEditor.tsx";
+import { newEndings } from "../src/editor/buffertext.ts";
 import { eolOf } from "../src/app/text.ts";
 import { loadSyntax, syntax, syntaxOf } from "../src/editor/syntax.ts";
 

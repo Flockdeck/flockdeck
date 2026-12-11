@@ -10,7 +10,7 @@ import { useOpen } from "../app/open.ts";
 import { useStore } from "../app/store.ts";
 import { Compare } from "../editor/views.ts";
 import { fileKey, isDirty, type Buffer } from "../files/buffers.ts";
-import { useBuffer } from "../files/FileTabs.tsx";
+import { Changed, useBuffer } from "../files/FileTabs.tsx";
 import { clipboardOf, compareTwo, readWorking, type Side } from "./model.ts";
 
 /** What a held file shows as one side, or undefined while it is read. */
@@ -66,6 +66,8 @@ export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFil
           </Button>
         )}
       </div>
+      {/* The file changed on disk while it had unsaved text here: which to keep is asked, as in its own tab. */}
+      {buffer?.disk && <Changed tabKey={key} buffer={buffer} tab={tab} />}
       {buffer?.saveError && <Banner tone="error" title="Not saved">{buffer.saveError}</Banner>}
       {c.kind === "note" ? (
         <Placeholder>{c.note}</Placeholder>
