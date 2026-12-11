@@ -62,6 +62,11 @@ Fixes:
   after half a second to a second, and the wait grows by half each time,
   so after a 3 second outage a device is back 0.8 s after the relay on
   average instead of 2.3 s.
+- A reconnect, and git status read again after a change, cost little
+  over the relay. The host no longer sends a large answer the window
+  already has: with 10,000 changed files, a reconnect took 680 KB and
+  now takes 1.6 KB, and a status read that finds nothing new takes 125
+  bytes instead of 679 KB.
 
 ## v1.0.11 (11 December 2026)
 

@@ -234,6 +234,8 @@ Every method of `ide/proto` and the role it needs. An Owner connection may call 
 
 Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
 
+A result of 1 KiB or more that opens no stream carries `digest`, the first 16 bytes of the SHA-256 of its JSON in unpadded base64url. A request may carry `have`, the digest of the answer the device holds from the same method with the same params. When the new answer has that digest, the response is `{id, digest, same: true}` and leaves the result out. A reconnect reads everything again, as events are not replayed, and a git status or folder read again after a change elsewhere is often the same; neither is then sent whole. The digest only names bytes the device already has from this host over the channel, so it adds nothing an attacker on the relay could use.
+
 A `vcs` method that writes the working tree, or makes a commit or a tag, first reads the repository's own git configuration. It is refused with `git`, naming the setting, when that configuration names a clean, smudge or process filter, an `include`, an LFS setting, a merge driver or a signing program. The notes below call this the write check.
 
 | Method | Role | Notes |

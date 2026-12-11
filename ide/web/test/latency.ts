@@ -16,6 +16,8 @@ export interface SlowLink {
   sent: Sent[];
   /** When the link was dialled, in performance.now() ms. */
   start: number;
+  /** Bytes that have come from the host. */
+  received: number;
   /**
    * Requests sent since from, leaving out those of methods in except: how
    * many, and in how many waves a round trip apart.
@@ -29,6 +31,7 @@ export function slowLink(connect: Connect, oneWay: number): SlowLink {
   const link: SlowLink = {
     sent,
     start: 0,
+    received: 0,
     connect: (handlers) => {
       link.start = performance.now();
       // A socket opens after a round trip.
@@ -36,7 +39,10 @@ export function slowLink(connect: Connect, oneWay: number): SlowLink {
       const held: (() => void)[] = [];
       const socket = connect({
         open: () => setTimeout(() => ((open = true), handlers.open(), held.splice(0).forEach((f) => f())), 2 * oneWay),
-        message: (bytes) => later(() => handlers.message(bytes)),
+        message: (bytes) => {
+          link.received += bytes.length;
+          later(() => handlers.message(bytes));
+        },
         close: (unauthorized) => later(() => handlers.close(unauthorized)),
         replace: () => later(() => handlers.replace?.()),
       });

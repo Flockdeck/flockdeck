@@ -28,6 +28,7 @@ export const MaxIgnoredPaths = 5;
 export const MaxConflictRegions = 50;
 export const MaxReviewFiles = 1000;
 export const TermReplaySize = 524288;
+export const DigestFrom = 1024;
 
 export const WSPath = "/ws";
 export const Subprotocol = "flockdeck.v1";
@@ -1378,6 +1379,7 @@ export interface Request {
   id: number;
   method: string;
   params?: unknown;
+  have?: string;
 }
 
 export interface RequestAnswerParams {
@@ -1411,6 +1413,8 @@ export interface Response {
   id: number;
   result?: unknown;
   error?: Error;
+  digest?: string;
+  same?: boolean;
 }
 
 export interface RestartParams {

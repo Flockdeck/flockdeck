@@ -16,11 +16,12 @@ after(() => window.happyDOM.close());
 const oneWay = 75;
 
 /** A window on a host with a project and a session, over a link of oneWay ms each way. */
-async function slowWindow(t: { after(f: () => unknown): void }, opts: { stored: boolean; px?: number }) {
+async function slowWindow(t: { after(f: () => unknown): void }, opts: { stored: boolean; px?: number; changes?: number }) {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/o", { "a.ts": "x\n" });
   host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
-  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
+  const changed = Array.from({ length: opts.changes ?? 1 }, (_, i) => (i === 0 ? "a.ts" : `src/f${i}.ts`));
+  host.changes.set(p.id, changed.map((path) => ({ path, index: " ", worktree: "M", conflict: false })));
   const link = slowLink(host.connect, oneWay);
   const storage = memoryStorage();
   if (opts.stored) storage.setItem("flockdeck.project", p.id);
@@ -63,4 +64,33 @@ test("a window that reconnects reads everything again in one round trip after he
   for (const m of ["projects.list", "sessions.list", "vcs.status", "files.read"]) {
     assert.ok(link.sent.some((s) => s.at >= from && s.method === m), `${m} is read again`);
   }
+});
+
+test("a reconnect is told a large answer is the same rather than sent it again", { timeout: 20000 }, async (t) => {
+  const { host, link, app } = await slowWindow(t, { stored: true, changes: 10000 });
+  await until(() => ready(app), 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  const first = link.received;
+  const from = link.received;
+  host.disconnect();
+  await until(() => app.state.conn.status !== "connected", 5000);
+  await until(() => app.state.conn.status === "connected", 5000);
+  await new Promise((r) => setTimeout(r, 6 * oneWay));
+  const again = link.received - from;
+  // Before, the reconnect read 10,000 changes again: as much as the first load.
+  assert.ok(host.same >= 1, "git status was the same");
+  assert.ok(again < first / 20, `${again} bytes on reconnecting, ${first} on opening`);
+  assert.equal(typeof app.state.status === "object" && app.state.status.changes.length, 10000, "the window still has every change");
+});
+
+test("git status read again after a change that leaves it as it was comes back as the same", { timeout: 20000 }, async (t) => {
+  const { host, p, link, app } = await slowWindow(t, { stored: true, changes: 10000 });
+  await until(() => ready(app), 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  const reads = () => link.sent.filter((s) => s.method === "vcs.status").length;
+  const before = { reads: reads(), bytes: link.received };
+  host.touch(p.id, "a.ts", "y\n");
+  await until(() => reads() > before.reads, 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  assert.ok(link.received - before.bytes < 2000, `${link.received - before.bytes} bytes for a status read again`);
 });
