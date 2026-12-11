@@ -334,6 +334,7 @@ export interface EditCommentParams extends CheckoutParams {
 export interface EditorSettings {
   foldGutter: boolean;
   inlayHints: boolean;
+  stickyLines: boolean;
 }
 
 export interface Empty {

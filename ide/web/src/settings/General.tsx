@@ -165,6 +165,12 @@ export function General() {
         onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
       />
       <Switch
+        label="Sticky lines: the first lines of the blocks you scroll into stay at the top"
+        checked={settings.editor.stickyLines}
+        disabled={readOnly}
+        onChange={(stickyLines) => void app.saveSettings({ editor: { ...settings.editor, stickyLines } })}
+      />
+      <Switch
         label="Inlay hints: types and parameter names from the language server"
         checked={settings.editor.inlayHints}
         disabled={readOnly}

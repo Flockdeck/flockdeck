@@ -15,6 +15,7 @@ import { addsCaret, carets, selectsColumn } from "../src/editor/carets.ts";
 import { editorCommands } from "../src/editor/CodeEditor.tsx";
 import { editorKeys } from "../src/editor/keys.ts";
 import { growing } from "../src/editor/grow.ts";
+import { headersAt } from "../src/editor/sticky.ts";
 import { settled, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -202,4 +203,13 @@ test("extend selection takes the word, what the brackets hold, then the brackets
   assert.equal(text(), "alpha");
   view.dispatch({ selection: { anchor: 10 } });
   assert.ok(!press(view, "ArrowLeft", { altKey: true, shiftKey: true }).defaultPrevented, "moving the caret forgets the steps");
+});
+
+test("the sticky lines are the first lines of the blocks still open at the top, innermost kept", () => {
+  const doc = ["class A {", "  m() {", "    if (x) {", "      a();", "    }", "    b();", "  }", "}"].join("\n");
+  const state = EditorState.create({ doc, extensions: [javascript()] });
+  assert.deepEqual(headersAt(state, 4), [1, 2, 3]);
+  assert.deepEqual(headersAt(state, 6), [1, 2], "the if block has closed");
+  assert.deepEqual(headersAt(state, 4, 2), [2, 3]);
+  assert.deepEqual(headersAt(state, 1), []);
 });

@@ -25,6 +25,7 @@ import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
 import { extendSelection, growing, shrinkSelection } from "./grow.ts";
 import { duplicate } from "./lines.ts";
+import { stickyLines } from "./sticky.ts";
 import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
 
@@ -126,6 +127,8 @@ const annotations = new Compartment();
 const locked = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 const gutter = new Compartment();
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
+const sticky = new Compartment();
+const stickyOn = (on: boolean) => (on ? stickyLines : []);
 
 /** The line ending a text is written with, which the editor keeps. */
 export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
@@ -133,7 +136,7 @@ export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 /** Whether text from outside needs a new editor state: one line separator is set per state. */
 export const newEndings = (state: EditorState, text: string) => state.facet(EditorState.lineSeparator) !== eolOf(text);
 
-function create(box: Box, markers: boolean): EditorState {
+function create(box: Box, markers: boolean, stuck: boolean): EditorState {
   const p = box.current;
   return EditorState.create({
     doc: p.text,
@@ -145,6 +148,7 @@ function create(box: Box, markers: boolean): EditorState {
       codeFolding(),
       // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
+      sticky.of(stickyOn(stuck)),
       annotations.of([]),
       changedField,
       blameField,
@@ -187,7 +191,7 @@ function create(box: Box, markers: boolean): EditorState {
 export function CodeEditor(props: CodeEditorProps) {
   const app = useApp();
   const { buffers } = app;
-  const { foldGutter: markers, inlayHints } = useAppPick("settings").settings.editor;
+  const { foldGutter: markers, inlayHints, stickyLines: stuck } = useAppPick("settings").settings.editor;
   const menu = useMenu();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
@@ -201,7 +205,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const box = usable ? old.box : latest.current;
     box.current = props;
     latest.current = box;
-    const v = new EditorView({ state: usable ? old.state : create(box, markers), parent: host.current! });
+    const v = new EditorView({ state: usable ? old.state : create(box, markers, stuck), parent: host.current! });
     view.current = v;
     v.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });
     let live = true;
@@ -219,7 +223,7 @@ export function CodeEditor(props: CodeEditorProps) {
     if (v.state.sliceDoc() === props.text) return;
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
-    if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers));
+    if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers, stuck));
     v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) }, annotations: fromOutside.of(true) });
   }, [props.revision]);
 
@@ -244,6 +248,10 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     view.current!.dispatch({ effects: gutter.reconfigure(foldMarkers(markers)) });
   }, [props.id, markers]);
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: sticky.reconfigure(stickyOn(stuck)) });
+  }, [props.id, stuck]);
 
   // Turned on or off, the hints are asked for again: off, none come.
   useEffect(() => {

@@ -11,7 +11,7 @@ export const defaults: Settings = {
   updateCheck: true,
   terminal: { fontSize: 12.5, scrollback: 10000, cursor: "block", cursorBlink: true, screenReader: false },
   history: { keepDays: 30, maxMB: 256 },
-  editor: { foldGutter: true, inlayHints: false },
+  editor: { foldGutter: true, inlayHints: false, stickyLines: true },
   todo: ["TODO", "FIXME", "HACK", "XXX"],
 };
 

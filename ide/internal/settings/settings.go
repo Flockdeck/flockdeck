@@ -40,7 +40,7 @@ func Defaults() proto.Settings {
 		MacShortcuts: map[string]string{},
 		Terminal:     proto.TerminalSettings{FontSize: 12.5, Scrollback: 10000, Cursor: "block", CursorBlink: true},
 		History:      proto.HistorySettings{KeepDays: 30, MaxMB: 256},
-		Editor:       proto.EditorSettings{FoldGutter: true},
+		Editor:       proto.EditorSettings{FoldGutter: true, StickyLines: true},
 		Todo:         []string{"TODO", "FIXME", "HACK", "XXX"},
 	}
 }

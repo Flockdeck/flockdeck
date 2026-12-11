@@ -29,11 +29,13 @@ async function open(t: { after(f: () => unknown): void }, files: Record<string, 
   return { app, host, view };
 }
 
-test("the fold markers beside the line numbers follow the setting", { timeout: 20000 }, async (t) => {
+test("the fold markers and the sticky lines follow their settings", { timeout: 20000 }, async (t) => {
   const { app, view } = await open(t, { "a.ts": "function a() {\n  one;\n}\n" }, "a.ts");
   assert.ok(view.root.querySelector(".cm-foldGutter"), "no fold markers by default");
-  await settled(() => app.saveSettings({ editor: { foldGutter: false, inlayHints: false } }));
+  assert.ok(view.root.querySelector(".cm-sticky"), "no sticky lines by default");
+  await settled(() => app.saveSettings({ editor: { foldGutter: false, inlayHints: false, stickyLines: false } }));
   assert.equal(view.root.querySelector(".cm-foldGutter"), null, "the fold markers stayed after they were turned off");
+  assert.equal(view.root.querySelector(".cm-sticky"), null, "the sticky lines stayed after they were turned off");
 });
 
 test("Reformat code makes the server's edits in the buffer and leaves it unsaved", { timeout: 20000 }, async (t) => {
@@ -126,10 +128,10 @@ test("inlay hints are off by default, and show once turned on", { timeout: 20000
   await settled();
   assert.deepEqual(hints(), []);
   assert.equal(host.hintsAsked, 0, "nothing is asked of the server while they are off");
-  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: true } }));
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: true, stickyLines: true } }));
   await until(() => hints().length === 1);
   assert.deepEqual(hints(), [": number"]);
-  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: false } }));
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: false, stickyLines: true } }));
   await until(() => hints().length === 0);
 });
 
