@@ -3,6 +3,7 @@ package vcs
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,5 +113,37 @@ func TestUndoingAHunkIsKeptInHistoryAndRefusedToWatchers(t *testing.T) {
 	}
 	if read(t, side, "n.txt") != twenty(nil) {
 		t.Fatal("the hunk was not undone")
+	}
+}
+
+// A file the branch renamed and edited is shown as the rename, and a hunk of
+// it is undone in the file at its new name: the name stays as the agent made
+// it. The hunk the preview shows is the one the host checks.
+func TestAHunkOfARenamedFileIsUndoneAtItsNewName(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "n.txt", twenty(nil))
+	into := commitAll(t, main, "twenty")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	git(t, side, "mv", "n.txt", "moved.txt")
+	write(t, side, "moved.txt", twenty(map[int]string{15: "fifteen by the agent"}))
+	head := commitAll(t, side, "agent")
+
+	s, err := MergePreview(ctx, side, main)
+	if err != nil || !strings.Contains(s.Diff, "rename to moved.txt") {
+		t.Fatalf("the preview does not show the rename: %v\n%s", err, s.Diff)
+	}
+	shown, ok := hunkPatch(s.Diff, 0)
+	if !ok {
+		t.Fatalf("no hunk in\n%s", s.Diff)
+	}
+	if err := UndoHunk(ctx, side, proto.UndoHunkParams{Path: "moved.txt", Into: into, Commit: head, Hunk: 0, Lines: hunkBody(shown)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, side, "moved.txt"); got != twenty(nil) {
+		t.Fatalf("moved.txt is\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(side, "n.txt")); !os.IsNotExist(err) {
+		t.Fatal("the undo moved the file back to its old name")
 	}
 }

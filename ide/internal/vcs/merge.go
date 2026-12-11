@@ -87,7 +87,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Added, s.Removed = s.Added+a, s.Removed+r
 		}
 	}
-	if s.Diff, s.DiffCut, err = mergeDiff(ctx, from, span, maxMergeDiff); err != nil {
+	if s.Diff, s.DiffCut, err = branchDiff(ctx, from, span, maxMergeDiff); err != nil {
 		return s, err
 	}
 	if s.Blocked == "" && merging(ctx, into) {
@@ -119,9 +119,17 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	return s, nil
 }
 
-// mergeDiff is the patch for span, or cut when it is over limit bytes.
-func mergeDiff(ctx context.Context, dir, span string, limit int) (diff string, cut bool, err error) {
-	diff, err = gitx.ReadOnlyCapped(ctx, dir, limit, "diff", "--no-color", "--no-ext-diff", "--no-textconv", span, "--")
+// branchDiffArgs are the options of every diff of a branch that review
+// shows or acts on: the merge preview's and the one UndoHunk checks a hunk
+// against, so that the hunk shown is the hunk checked. Renames are found as
+// the repository's config says, for both alike.
+var branchDiffArgs = []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv"}
+
+// branchDiff is the patch of span, of the paths given or of all, or cut when
+// it is over limit bytes.
+func branchDiff(ctx context.Context, dir, span string, limit int, paths ...string) (diff string, cut bool, err error) {
+	args := append(append(append([]string{}, branchDiffArgs...), span, "--"), topLiterals(paths)...)
+	diff, err = gitx.ReadOnlyCapped(ctx, dir, limit, args...)
 	switch {
 	case errors.Is(err, gitx.ErrTooLarge):
 		return "", true, nil
@@ -129,6 +137,16 @@ func mergeDiff(ctx context.Context, dir, span string, limit int) (diff string, c
 		return "", false, gitFailed(err)
 	}
 	return diff, false, nil
+}
+
+// topLiterals are paths from the top of the repository, as git writes them in
+// a diff, given as pathspecs that read them so from any folder.
+func topLiterals(paths []string) []string {
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		out = append(out, ":(top,literal)"+p)
+	}
+	return out
 }
 
 // predicted are the files git would leave conflicted if theirs were merged into

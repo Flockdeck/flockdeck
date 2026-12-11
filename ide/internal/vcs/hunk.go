@@ -251,16 +251,27 @@ func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
 	if _, ok := find(st.Changes, p.Path); ok {
 		return coded(proto.CodeConflict, p.Path+" has changes that are not committed; commit or revert them first")
 	}
-	text, err := gitx.ReadOnlyCapped(ctx, dir, proto.MaxPatch, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
-		p.Into+"..."+p.Commit, "--", literal(p.Path))
-	if errors.Is(err, gitx.ErrTooLarge) {
-		return coded(proto.CodeTooLarge, "the diff of "+p.Path+" is too large to take apart")
-	}
+	span := p.Into + "..." + p.Commit
+	// A renamed file's diff pairs it with its old name, as the preview shows
+	// it, so both are asked for.
+	paths, err := withOldName(ctx, dir, span, p.Path)
 	if err != nil {
-		return gitFailed(err)
+		return err
+	}
+	text, cut, err := branchDiff(ctx, dir, span, proto.MaxPatch, paths...)
+	if err != nil {
+		return err
+	}
+	if cut {
+		return coded(proto.CodeTooLarge, "the diff of "+p.Path+" is too large to take apart")
 	}
 	patch, ok := hunkPatch(text, p.Hunk)
 	if !ok || hunkBody(patch) != p.Lines {
+		return again
+	}
+	// Reversed, a rename's patch would move the file back too: only the
+	// lines are undone, in the file at its new name.
+	if patch, ok = atNewName(patch); !ok {
 		return again
 	}
 	if err := gitx.WriteIndex(dir, patch, "apply", "--reverse", "--check", "--whitespace=nowarn"); err != nil {
@@ -281,4 +292,46 @@ func hunkBody(patch string) string {
 		}
 	}
 	return strings.Join(keep, "\n")
+}
+
+// withOldName is path, and the name it had before span if span renamed or
+// copied it there, found as branchDiff finds renames.
+func withOldName(ctx context.Context, dir, span, path string) ([]string, error) {
+	args := append(append([]string{}, branchDiffArgs...), "--name-status", "-z", span, "--")
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, args...)
+	if err != nil && !errors.Is(err, gitx.ErrTooLarge) {
+		return nil, gitFailed(err)
+	}
+	for _, f := range parseNameStatus(out) {
+		if f.Path == path && f.From != "" {
+			return []string{f.From, path}, nil
+		}
+	}
+	return []string{path}, nil
+}
+
+// atNewName is a one-file patch with a rename's or copy's heading made a
+// change to the file at its new name: git's own "+++" name for both sides,
+// with the rename, copy, similarity and index lines left out. Any other
+// patch is as it was. It is false when the heading has no "+++" line.
+func atNewName(patch string) (string, bool) {
+	head, rest, ok := strings.Cut(patch, "\n@@")
+	if !ok {
+		return "", false
+	}
+	if !strings.Contains(head, "\nrename from ") && !strings.Contains(head, "\ncopy from ") {
+		return patch, true
+	}
+	var plus string
+	for l := range strings.SplitSeq(head, "\n") {
+		if strings.HasPrefix(l, "+++ ") {
+			plus = l
+		}
+	}
+	name := strings.TrimPrefix(plus, "+++ ")
+	if plus == "" || !strings.Contains(name, "b/") {
+		return "", false
+	}
+	old := strings.Replace(name, "b/", "a/", 1)
+	return "diff --git " + old + " " + name + "\n--- " + old + "\n" + plus + "\n@@" + rest, true
 }
