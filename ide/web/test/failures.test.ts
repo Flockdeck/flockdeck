@@ -104,7 +104,6 @@ test("a confirmation that opens the next dialog does not close it", async () => 
 test("a forgotten file drops its editors", async () => {
   const x = await window();
   x.app.buffers.editors.set("k", 1);
-  x.app.buffers.editors.set("k\nconflict", 2);
   x.app.buffers.editors.set("other", 3);
   x.app.buffers.forget("k");
   assert.deepEqual([...x.app.buffers.editors.keys()], ["other"]);

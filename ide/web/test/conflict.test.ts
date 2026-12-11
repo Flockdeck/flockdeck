@@ -2,7 +2,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
-import { hasMarkers, hunks, keep } from "../src/conflict/model.ts";
+import { alignedLine, hasMarkers, hunks, keep, panes } from "../src/conflict/model.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -62,7 +62,7 @@ async function conflictTab(t: { after(f: () => unknown): void }, file: string) {
     await view.unmount();
     app.dispose();
   });
-  await until(() => !!view.root.querySelector(".conflict-sides"));
+  await until(() => view.root.querySelectorAll(".merge-pane .cm-content").length === 3);
   return { host, app, view };
 }
 
@@ -78,10 +78,88 @@ test("a block shows yours, the original and theirs, and each can be kept", { tim
 
 test("taking one side whole asks first, then resolves with it", { timeout: 20000 }, async (t) => {
   const { host, view } = await conflictTab(t, "<<<<<<< HEAD\nmine\n=======\nyours\n>>>>>>> other\n");
-  assert.equal(view.root.querySelectorAll(".conflict-side").length, 2, "no original column without one");
+  assert.equal(view.root.querySelectorAll(".conflict-side").length, 0, "no columns without an original: the panes show both sides");
   await settled(() => button(view.root, "Take theirs whole...").click());
   assert.equal(host.calls.some((c) => c.method === "vcs.resolve"), false);
   await settled(() => button(view.root.querySelector("[role=dialog]")!, "Take theirs").click());
   await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
   assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
+});
+
+test("the merge editor's panes are the result with each block as yours and as theirs, lined up by block", () => {
+  const result = "a\n<<<<<<< HEAD\nm1\nm2\n||||||| base\no\n=======\nt1\n>>>>>>> other\nb\n<<<<<<< HEAD\n=======\ny\n>>>>>>> other\nc\n";
+  const p = panes(result);
+  assert.equal(p.left, "a\nm1\nm2\nb\nc\n");
+  assert.equal(p.right, "a\nt1\nb\ny\nc\n");
+  assert.deepEqual(
+    p.segments.map((s) => [s.block, s.left, s.mid, s.right]),
+    [
+      [undefined, { start: 1, count: 1 }, { start: 1, count: 1 }, { start: 1, count: 1 }],
+      [0, { start: 2, count: 2 }, { start: 2, count: 8 }, { start: 2, count: 1 }],
+      [undefined, { start: 4, count: 1 }, { start: 10, count: 1 }, { start: 3, count: 1 }],
+      [1, { start: 5, count: 0 }, { start: 11, count: 4 }, { start: 4, count: 1 }],
+      [undefined, { start: 5, count: 1 }, { start: 15, count: 1 }, { start: 5, count: 1 }],
+    ],
+  );
+  // b sits beside b; a line inside a longer block sits beside the other's last.
+  assert.equal(alignedLine(p, "mid", 10, "left"), 4);
+  assert.equal(alignedLine(p, "mid", 10, "right"), 3);
+  assert.equal(alignedLine(p, "mid", 7, "right"), 2);
+  assert.equal(alignedLine(p, "left", 3, "mid"), 3);
+  // A side with no lines in a block sits at where the block would be.
+  assert.equal(alignedLine(p, "mid", 12, "left"), 5);
+  assert.equal(alignedLine(p, "right", 5, "mid"), 15);
+  const plain = panes("no conflict\n");
+  assert.deepEqual([plain.left, plain.right, plain.segments.length], ["no conflict\n", "no conflict\n", 1]);
+});
+
+const two = "a\n<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\nb\n<<<<<<< HEAD\nm2\n=======\nt2\n>>>>>>> other\nc\n";
+const panesText = (root: HTMLElement) => [...root.querySelectorAll(".merge-pane .cm-content")].map((c) => [...c.querySelectorAll(".cm-line")].map((l) => l.textContent).join("|"));
+const bufferText = (app: Controller) => app.buffers.get(Object.keys(app.buffers.store.get().all)[0]!)!.text;
+
+test("the merge editor shows yours, the result and theirs, and the gutter takes a side into the result", { timeout: 20000 }, async (t) => {
+  const { app, view } = await conflictTab(t, two);
+  assert.deepEqual(
+    [...view.root.querySelectorAll(".merge-title")].map((x) => x.textContent),
+    ["Yours, HEAD", "Result, editable", "Theirs, other"],
+  );
+  const [left, , right] = panesText(view.root);
+  assert.equal(left, "a|mine|b|m2|c|");
+  assert.equal(right, "a|theirs|b|t2|c|");
+  const take = (label: string) => view.root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  assert.ok(take("Take yours for conflict 2") && take("Keep both for conflict 1"));
+  await settled(() => take("Take theirs for conflict 1").click());
+  assert.equal(bufferText(app), "a\ntheirs\nb\n<<<<<<< HEAD\nm2\n=======\nt2\n>>>>>>> other\nc\n");
+  await until(() => panesText(view.root)[0] === "a|theirs|b|m2|c|");
+  assert.match(view.root.textContent!, /Conflict 1 of 1\./);
+  assert.equal(button(view.root, "Apply").getAttribute("aria-disabled") ?? String(button(view.root, "Apply").disabled), "true");
+  await settled(() => take("Keep both for conflict 1").click());
+  assert.equal(bufferText(app), "a\ntheirs\nb\nm2\nt2\nc\n");
+});
+
+test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply resolves once no marker is left", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await conflictTab(t, two);
+  const mid = view.root.querySelectorAll<HTMLElement>(".merge-pane .cm-content")[1]!;
+  const press = (shift: boolean) => {
+    const e = new KeyboardEvent("keydown", { key: "F7", code: "F7", ctrlKey: true, shiftKey: shift, bubbles: true, cancelable: true });
+    // As a browser reports it: happy-dom has AltGraph for every key.
+    Object.defineProperty(e, "getModifierState", { value: () => false });
+    return settled(() => mid.dispatchEvent(e));
+  };
+  assert.match(view.root.textContent!, /Conflict 1 of 2\./);
+  await press(false);
+  assert.match(view.root.textContent!, /Conflict 2 of 2\./);
+  await press(false);
+  assert.match(view.root.textContent!, /Conflict 1 of 2\./, "after the last comes the first");
+  await press(true);
+  assert.match(view.root.textContent!, /Conflict 2 of 2\./);
+  assert.ok(view.root.querySelectorAll(".merge-block.is-current").length > 0);
+
+  for (const label of ["Take yours for conflict 1", "Take yours for conflict 1"]) {
+    await settled(() => view.root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+  }
+  assert.equal(bufferText(app), "a\nmine\nb\nm2\nc\n");
+  await settled(() => button(view.root, "Apply").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, undefined);
 });

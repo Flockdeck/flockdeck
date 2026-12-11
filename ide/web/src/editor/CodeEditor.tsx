@@ -20,7 +20,6 @@ import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./book
 import { breakpoints as breakpointMarks, setStopped, setUnplaced, stoppedField, unplacedField } from "./breakpoints.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
-import { editorBuffer } from "../files/buffers.ts";
 import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets.ts";
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
@@ -239,7 +238,7 @@ export function CodeEditor(props: CodeEditorProps) {
     return () => {
       live = false;
       // Not for a file that was closed, which is why the editor is going.
-      if (buffers.get(editorBuffer(props.id))) buffers.editors.set(props.id, { state: v.state, box });
+      if (buffers.get(props.id)) buffers.editors.set(props.id, { state: v.state, box });
       v.destroy();
     };
   }, [props.id]);

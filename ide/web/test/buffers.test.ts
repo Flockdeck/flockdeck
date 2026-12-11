@@ -11,7 +11,7 @@ import { Changed } from "../src/files/FileTabs.tsx";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
-import { Buffers, conflictEditor, editorBuffer, fileKey, isDirty } from "../src/files/buffers.ts";
+import { Buffers, fileKey, isDirty } from "../src/files/buffers.ts";
 import { fakeDesk } from "./fakedesk.ts";
 
 async function setup() {
@@ -94,13 +94,6 @@ test("a deleted file with unsaved text keeps the text", async () => {
   assert.ok(await x.buffers.keepMine(x.key));
   assert.equal(x.disk(), "mine\n");
   x.t.close();
-});
-
-test("an editor is matched to its file's buffer, so its undo is kept across tabs", () => {
-  // The key has the project, checkout and path in it, each after a newline.
-  const key = fileKey({ projectId: "p1", checkout: "C:\\work\\wt", path: "src/a.ts" });
-  assert.equal(editorBuffer(key), key);
-  assert.equal(editorBuffer(key + conflictEditor), key);
 });
 
 test("a file that could not be edited is read again when it changes", async () => {

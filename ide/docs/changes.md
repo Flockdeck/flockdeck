@@ -23,9 +23,14 @@ Security fixes:
   A hunk with lines picked stages, unstages or reverts only those lines.
 - A file's git log has "Show the file at this commit", which opens the file
   read only as that commit had it.
-- The conflict tab shows each block as yours, as it was before both
-  changes, and as theirs, each with Keep. "Take yours whole..." and "Take
-  theirs whole..." resolve the file with one side after a question.
+- The conflict tab is a merge editor: yours, the result and theirs side by
+  side, kept beside each other by block as they scroll. The gutter beside
+  each block takes yours, both or theirs into the result, which can also be
+  edited. Ctrl+F7 and Ctrl+Shift+F7 (Cmd on a Mac) go to the next and
+  previous block. When git wrote what both sides started from, the block
+  also shows yours, the original and theirs in columns, each with Keep.
+  "Take yours whole..." and "Take theirs whole..." resolve the file with one
+  side after a question, and Apply resolves it once no marker is left.
 - A debugger for Go. A run configuration whose command is `go run` or
   `go test` has Debug beside Run, which runs it under Delve (`dlv`) in a
   terminal of the dock. A click left of a line number, or Ctrl+F8, sets a
