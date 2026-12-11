@@ -4,6 +4,10 @@ import { useState } from "preact/hooks";
 import { Banner, Button } from "../controls/index.ts";
 import { Checkbox } from "../controls/Toggle.tsx";
 
+/** The "Same name, new identity" text of ide/docs/channel.md section 5.6. */
+export const sameNameText = (machine: string) =>
+  `You already have a machine called ${machine} with a different identity. This is a different machine, or someone pretending to be yours.`;
+
 export function CodeStep(p: {
   machine: string;
   /** The safety code as shown, and what follows the buttons. */
@@ -23,7 +27,7 @@ export function CodeStep(p: {
       {p.sameName && (
         <Banner
           tone="warning"
-          title={`You already have a machine called ${p.machine} with a different identity. This is a different machine, or someone pretending to be yours.`}
+          title={sameNameText(p.machine)}
         />
       )}
       {p.sameName && (

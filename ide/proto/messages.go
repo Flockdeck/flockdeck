@@ -1084,6 +1084,9 @@ type SetRoleParams struct {
 	ID    string      `json:"id"`
 	Role  Role        `json:"role"`
 	Grant *GrantProof `json:"grant,omitempty"`
+	// Fingerprint is the device's, as listed with the safety code the person
+	// compared. Making a device paired by email an Owner needs it.
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // DeviceKeys are a device's public keys, base64url, from which a client works

@@ -51,7 +51,7 @@ func apiError(err error) error {
 	switch {
 	case errors.Is(err, ErrNoDevice):
 		return api.Errorf(proto.CodeNotFound, "%v", err)
-	case errors.Is(err, ErrNotAllowed), errors.Is(err, ErrLocalOnly):
+	case errors.Is(err, ErrNotAllowed), errors.Is(err, ErrLocalOnly), errors.Is(err, ErrOwnerAtComputer), errors.Is(err, ErrCodeUnchecked):
 		return api.Errorf(proto.CodeForbidden, "%v", err)
 	case errors.Is(err, ErrUnreadable):
 		return api.Errorf(proto.CodeUnavailable, "%v", err)

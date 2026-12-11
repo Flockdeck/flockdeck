@@ -654,3 +654,39 @@ test("the pairing spec quotes what a pairing by email says", () => {
   const spec = readFileSync(new URL("../../../../docs/channel.md", import.meta.url), "utf8");
   assert.ok(spec.includes(`"${emailPairedText}"`));
 });
+
+test("a desktop paired by email with the name of another machine here is flagged", async () => {
+  const { remote, db } = emailRig();
+  await db.put("machines", "other", { id: "other", name: "build-01" });
+  await askForLink(remote, "sam@example.com");
+  const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
+  const done = (state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state;
+  assert.equal(done.step, "done");
+  assert.equal((done as { sameName: boolean }).sameName, true);
+});
+
+test("leaving a pairing by email stops it: no request reaches a desktop and nothing is kept", async () => {
+  const { remote, db, ch } = emailRig();
+  await askForLink(remote, "sam@example.com");
+  let tunnelAsked!: () => void;
+  const asked = new Promise<void>((r) => (tunnelAsked = r));
+  let giveTunnel!: (t: Tunnel) => void;
+  remote.tunnels = () => (tunnelAsked(), new Promise<Tunnel>((r) => (giveTunnel = r)));
+  const pairing = openEmailLink(remote, "fdm_code", "phone");
+  await asked;
+  pairing.stop();
+  giveTunnel(tunnel);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(ch.sent.length, 0);
+  assert.equal(await db.get("machines", hostId(print)), undefined);
+
+  // Stopped while the relay has not answered, it waits on nothing.
+  const slow = emailRig();
+  await askForLink(slow.remote, "sam@example.com");
+  slow.remote.ask = () => new Promise(() => {});
+  const waiting = openEmailLink(slow.remote, "fdm_code", "phone");
+  waiting.stop();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(waiting.state.step, "opening");
+  assert.equal(slow.opened.length, 0);
+});

@@ -525,6 +525,7 @@ export interface Device {
   connected?: boolean;
   safetyCode: string[];
   fingerprint: string;
+  needsCode?: boolean;
 }
 
 export interface DeviceKeys {
@@ -1659,6 +1660,7 @@ export interface SetRoleParams {
   id: string;
   role: Role;
   grant?: GrantProof;
+  fingerprint?: string;
 }
 
 export interface Settings {

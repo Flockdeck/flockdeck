@@ -29,8 +29,10 @@ func (s *Store) cancelFromLocked(linkBy func(string) bool) (closing []Channel, c
 }
 
 // SetRole changes a verified device's role and closes its connections, so the
-// next one carries the new role (section 6.3).
-func (s *Store) SetRole(id string, role proto.Role, by string) error {
+// next one carries the new role (section 6.3). A device paired by email whose
+// code nobody has compared is made an Owner only by the shell, with
+// fingerprint the one listed with the code compared (section 5.7).
+func (s *Store) SetRole(id string, role proto.Role, by, fingerprint string) error {
 	if role != proto.RoleOwner && role != proto.RoleWatch {
 		return ErrNotAllowed
 	}
@@ -43,15 +45,23 @@ func (s *Store) SetRole(id string, role proto.Role, by string) error {
 		err = ErrNotAllowed
 	case d == nil || !d.verified():
 		err = ErrNoDevice
+	case role != proto.RoleOwner || d.codeChecked():
+	case by != Shell:
+		err = ErrOwnerAtComputer
+	case fingerprint != s.infoLocked(d).Fingerprint:
+		err = ErrCodeUnchecked
 	}
 	if err != nil || d.Role == role {
 		s.mu.Unlock()
 		return err
 	}
-	old, raisedAt, notices := d.Role, d.RoleRaisedAt, slices.Clone(s.data.Notices)
+	old, raisedAt, checkedAt, notices := d.Role, d.RoleRaisedAt, d.CodeCheckedAt, slices.Clone(s.data.Notices)
 	d.Role = role
 	if role == proto.RoleOwner {
 		d.RoleRaisedAt = s.now().UTC()
+		if !d.codeChecked() {
+			d.CodeCheckedAt = d.RoleRaisedAt
+		}
 		s.noticeLocked(NoticeRole, d, by)
 	}
 	s.dropLocked(id)
@@ -65,7 +75,7 @@ func (s *Store) SetRole(id string, role proto.Role, by string) error {
 		// A raise that would not last is not made. A lowering stays. The
 		// notices go back as they were: the raise's own may have pushed out
 		// the oldest.
-		d.Role, d.RoleRaisedAt = old, raisedAt
+		d.Role, d.RoleRaisedAt, d.CodeCheckedAt = old, raisedAt, checkedAt
 		s.data.Notices = notices
 	}
 	name := d.Name

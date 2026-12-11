@@ -39,6 +39,9 @@ func TestRemoteCommandsRefuseClaudeAndPipes(t *testing.T) {
 	if code, out := command(t, "", "pair"); code == 0 || !strings.Contains(out, "IDE terminal") {
 		t.Error("pair in an IDE terminal:", out)
 	}
+	if code, out := command(t, "", "email-pairing", "on"); code == 0 || !strings.Contains(out, "outside the IDE") {
+		t.Error("email-pairing on in an IDE terminal:", out)
+	}
 	t.Setenv(term.Marker, "")
 	for _, marker := range claudeMarkers {
 		t.Setenv(marker, "1")

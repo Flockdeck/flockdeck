@@ -17,7 +17,7 @@ import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
 import { HomeScreenHint, homeScreenText } from "../phone/pair/hint.tsx";
-import { CodeStep } from "./CodeStep.tsx";
+import { CodeStep, sameNameText } from "./CodeStep.tsx";
 import { parseEmailFragment, parseFragment, parseLink, type PairLink } from "./link.ts";
 import { askForLink, emailRelayText, linkSentText, openEmailLink, type EmailPairing, type EmailState } from "./emailpair.ts";
 import { enrolPasskey } from "./passkey.ts";
@@ -270,6 +270,7 @@ export function EmailPairingView(p: { pairing: EmailPairing; onLeave: () => void
             {d.state.step === "pairing" && <p class="muted">Pairing...</p>}
             {d.state.step === "failed" && <p>{desktopFailedText}</p>}
             {d.state.step === "known" && <p class="muted">Already paired with this device.</p>}
+            {d.state.step === "done" && d.state.sameName && <Banner tone="warning" title={sameNameText(d.name)} />}
             {d.state.step === "done" && <SafetyCode code={d.state.code} />}
             {id && (
               <Button variant="primary" onClick={() => void p.onOpen(id)}>
