@@ -82,6 +82,9 @@ Fixes:
 - The desktop app in a release no longer has the webview's developer
   tools or the webview's own right-click menu, and ignores the address of
   a development server.
+- A JavaScript test file picked to run again is refused when its path,
+  once tidied, starts with "-", so it cannot reach node or vitest as an
+  option.
 
 ## v1.0.11 (11 December 2026)
 

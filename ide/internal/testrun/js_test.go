@@ -207,6 +207,7 @@ func TestATestNamedByTheEditorRunsBeforeAnyRunListedIt(t *testing.T) {
 		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "a.test.js", Test: "x", Name: []string{"x", ""}}}},
 		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "a.test.js", Test: "x", Name: make([]string, proto.MaxTestNameParts+1)}}},
 		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "../x.test.js", Test: "x", Name: []string{"x"}}}},
+		{ID: "n", Command: "node --test", Only: []proto.TestPick{{Package: "x/../-r=evil", Test: "x", Name: []string{"x"}}}},
 	}
 	for _, p := range refused {
 		if _, err := f.r.Start(ctx, p); err == nil {
@@ -215,5 +216,39 @@ func TestATestNamedByTheEditorRunsBeforeAnyRunListedIt(t *testing.T) {
 	}
 	if len(f.goTest.asked) != 2 {
 		t.Errorf("ran %q", f.goTest.asked[2:])
+	}
+}
+
+// A name is matched as written: each part is escaped in the pattern, which
+// is one argument, so a name like a regex runs only its own test and one
+// like an option stays inside the pattern.
+func TestANamedTestsPatternMatchesOnlyItsName(t *testing.T) {
+	f := newFixture(t, &fakeGo{})
+	f.goTest.stream = recorded(t, "node-junit.txt", f.dir)
+	script := filepath.Join(f.dir, "node_modules", "vitest", "vitest.mjs")
+	os.MkdirAll(filepath.Dir(script), 0o700)
+	os.WriteFile(script, nil, 0o600)
+	f.r.d.Runs = fakeRuns{"n": {ID: "n", Name: "node tests", Command: "node --test"}, "v": {ID: "v", Name: "unit", Command: "npx vitest"}}
+	ctx := context.Background()
+	pick := proto.TestPick{Package: "a.test.js", Test: "-r=evil > a.*", Name: []string{"-r=evil", "a.*"}}
+	for _, id := range []string{"n", "v"} {
+		cmd := map[string]string{"n": "node --test", "v": "npx vitest"}[id]
+		if _, err := f.r.Start(ctx, proto.TestStartParams{ID: id, Command: cmd, Only: []proto.TestPick{pick}}); err != nil {
+			t.Fatal(err)
+		}
+		f.until(t, proto.TestDone)
+	}
+	if want := []string{"--test", `--test-name-pattern=^(?:a\.\*)$`, "--test-reporter=junit", "--test-reporter-destination=stdout", "a.test.js"}; !reflect.DeepEqual(f.goTest.asked[0], want) {
+		t.Errorf("node ran %q", f.goTest.asked[0])
+	}
+	if want := []string{script, "run", "--reporter=json", `--testNamePattern=^(?:-r=evil a\.\*)$`, "a.test.js"}; !reflect.DeepEqual(f.goTest.asked[1], want) {
+		t.Errorf("vitest ran %q", f.goTest.asked[1])
+	}
+	for _, args := range f.goTest.asked {
+		for _, a := range args {
+			if a == "-r=evil" {
+				t.Errorf("the name became an argument: %q", args)
+			}
+		}
 	}
 }
