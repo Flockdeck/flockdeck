@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -32,11 +33,25 @@ const (
 // cannot land between them and have the save bring the file back.
 var writes sync.Mutex
 
+// NotUTF8 says whether a path from the window may stand for a name that is
+// not UTF-8. Names are sent as JSON text, where such bytes become U+FFFD, so
+// a path holding U+FFFD may name a different file from the one shown: when
+// both exist, an action would reach the wrong one. Such a path is refused.
+func NotUTF8(p string) bool {
+	return !utf8.ValidString(p) || strings.ContainsRune(p, utf8.RuneError)
+}
+
+// NotUTF8Message is what a refusal for NotUTF8 says.
+const NotUTF8Message = "this name has characters that are not UTF-8, so Flockdeck cannot tell it from another; rename it in a terminal"
+
 // Clean turns a client's path into a local one. The empty path is the checkout
 // itself.
 func Clean(p string) (string, error) {
 	if p == "" {
 		return ".", nil
+	}
+	if NotUTF8(p) {
+		return "", api.Errorf(proto.CodeInvalid, NotUTF8Message)
 	}
 	c := path.Clean(p)
 	if strings.Contains(p, `\`) || strings.ContainsRune(p, 0) || path.IsAbs(p) || !filepath.IsLocal(filepath.FromSlash(c)) {
