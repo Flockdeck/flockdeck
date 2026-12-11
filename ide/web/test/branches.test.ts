@@ -191,7 +191,9 @@ test("commits are reordered, reworded and dropped in the rebase dialog, and push
 
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Move Three earlier"]')!.click());
   assert.deepEqual(subjects(), ["One", "Three", "Two"]);
+  host.bodies.set(c1, "One\n\nWith a body");
   await choose("What to do with One", "reword");
+  await until(() => field<HTMLTextAreaElement>("New message for One").value === "One\n\nWith a body");
   const message = field<HTMLTextAreaElement>("New message for One");
   message.value = "One, again";
   await settled(() => message.dispatchEvent(new Event("input", { bubbles: true })));

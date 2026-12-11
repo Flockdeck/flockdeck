@@ -1,6 +1,6 @@
 // The interactive rebase dialog: the commits after the one picked in the git
 // log, oldest first, to reorder and to pick, reword, squash, fix up or drop.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { CommitInfo, RebaseAction } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Select, TextArea } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
@@ -9,7 +9,7 @@ import { visible } from "../app/text.ts";
 import { HostError } from "../net/transport.ts";
 import { operate } from "./ops.ts";
 import { shortId } from "./model.ts";
-import { actionLabels, moved, planOf, planProblem, stepsOf } from "./rebaseplan.ts";
+import { actionLabels, moved, planOf, planProblem, stepsOf, type PlannedStep } from "./rebaseplan.ts";
 
 export interface RebaseSpec {
   checkout: string;
@@ -30,7 +30,19 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
   const order = [...spec.commits].reverse().map((c) => c.id);
   const run = useAction();
   const problem = planProblem(plan, order);
-  const set = (i: number, change: Partial<(typeof plan)[number]>) => setPlan(plan.map((s, j) => (j === i ? { ...s, ...change } : s)));
+  const set = (id: string, change: Partial<PlannedStep>) => setPlan((now) => now.map((s) => (s.commit.id === id ? { ...s, ...change } : s)));
+  // A reword starts from the whole message, body included, which the log
+  // does not list; until it is read, the subject stands in.
+  const read = useRef(new Set<string>());
+  const choose = (s: PlannedStep, action: RebaseAction) => {
+    set(s.commit.id, { action });
+    if (action !== "reword" || read.current.has(s.commit.id)) return;
+    read.current.add(s.commit.id);
+    void app.transport
+      .call("vcs.show", { projectId: projectId!, checkout: spec.checkout, commit: s.commit.id })
+      .then((d) => setPlan((now) => now.map((x) => (x.commit.id === s.commit.id && x.message === s.commit.subject ? { ...x, message: d.body } : x))))
+      .catch(() => undefined);
+  };
 
   const start = (rewrite: boolean): Promise<void> =>
     operate(
@@ -91,8 +103,8 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
                   Down
                 </Button>
               </div>
-              <Select label={`What to do with ${name}`} value={s.action} options={actions} onInput={(v) => set(i, { action: v as RebaseAction })} />
-              {s.action === "reword" && <TextArea label={`New message for ${name}`} rows={3} value={s.message} onInput={(message) => set(i, { message })} />}
+              <Select label={`What to do with ${name}`} value={s.action} options={actions} onInput={(v) => choose(s, v as RebaseAction)} />
+              {s.action === "reword" && <TextArea label={`New message for ${name}`} rows={3} value={s.message} onInput={(message) => set(s.commit.id, { message })} />}
             </li>
           );
         })}

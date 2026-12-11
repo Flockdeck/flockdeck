@@ -110,6 +110,8 @@ export class FakeHost {
   operation: "cherry-pick" | "revert" | "rebase" | undefined;
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
+  /** Whole commit messages by id, for vcs.show; the subject otherwise. */
+  bodies = new Map<string, string>();
   pushPlan: PushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
   /** Commits on the upstream already, refused by vcs.rebase until it is told to rewrite them. */
   pushedCommits = 0;
@@ -901,7 +903,7 @@ export class FakeHost {
       case "vcs.show": {
         const c = this.commits.find((x) => x.id.startsWith(p.commit));
         if (!c) throw new HostError("not_found", "no commit called " + p.commit);
-        return { ...c, body: c.subject, files: this.commitFiles.get(c.id) ?? [] };
+        return { ...c, body: this.bodies.get(c.id) ?? c.subject, files: this.commitFiles.get(c.id) ?? [] };
       }
       case "vcs.hunk":
         return {};
