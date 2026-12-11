@@ -1,6 +1,6 @@
 // The changed files, commit, push, pull and fetch. A file's diff opens in a
 // tab of its own (DiffTab.tsx), as review does.
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useAction } from "../app/action.ts";
 import type { Change, LastCommit, Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
@@ -8,7 +8,8 @@ import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } fr
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
-import { Windowed } from "../app/windowed.tsx";
+import { Windowed, type WindowControl } from "../app/windowed.tsx";
+import { TypeAhead, type AllRows } from "../app/roving.ts";
 import { refocus } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
@@ -65,6 +66,10 @@ export function ChangesTool() {
   // message or a status read that leaves a row as it was does not draw it again.
   const on = useRef(noHandlers);
   const list = useRef<HTMLDivElement>(null);
+  const rowWindow = useRef<WindowControl>(undefined);
+  // Typing a name moves to the file, drawn or not.
+  const [typing] = useState(() => new TypeAhead());
+  useEffect(() => () => typing.stop(), []);
 
   useEffect(() => {
     void app.refreshStatus();
@@ -173,6 +178,12 @@ export function ChangesTool() {
     unstage: (c) => void app.unstage(c),
     revert: (c) => revert([c]),
   };
+  const everyChange: AllRows = {
+    count: changes.length,
+    name: (i) => visible(baseOf(changes[i]!.path)),
+    indexOf: (el) => Number(el.closest<HTMLElement>("[data-row]")?.dataset.row ?? -1),
+    go: (i) => rowWindow.current?.reveal(i, () => list.current?.querySelector<HTMLElement>(`[data-row="${i}"] .change-path`)?.focus()),
+  };
 
   return (
     <>
@@ -211,10 +222,11 @@ export function ChangesTool() {
         {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
         {changes.length > 0 && (
-          <div role="list" aria-label="Changed files">
+          <div role="list" aria-label="Changed files" onKeyDown={(e) => typing.key(e, e.currentTarget, ".change", everyChange)}>
             <Windowed
               count={changes.length}
               scroller={list}
+              control={rowWindow}
               keyOf={(i) => changes[i]!.path}
               row={(i) => {
                 const c = changes[i]!;

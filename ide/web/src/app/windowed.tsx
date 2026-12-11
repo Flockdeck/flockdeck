@@ -36,6 +36,13 @@ export function drawnRows(count: number, range: Range, keep: number | undefined)
   return rows;
 }
 
+/** The index of the row keyed key, looking first where it was last; -1 if it has gone. */
+export function indexOf(count: number, keyOf: (index: number) => string, key: string, was: number): number {
+  if (was >= 0 && was < count && keyOf(was) === key) return was;
+  for (let i = 0; i < count; i++) if (keyOf(i) === key) return i;
+  return -1;
+}
+
 /** Which rows a scroller of view px, scrolled down top px past the list's start, shows. */
 export function rowsInView(count: number, top: number, view: number, rowHeight: number): Range {
   return {
@@ -62,7 +69,12 @@ export function Windowed(p: {
   // How far down the list the scroller is, and how much it shows: the rows
   // follow from it and the count, so a list that grows keeps its window.
   const [view, setView] = useState<{ top: number; height: number }>();
-  const [keep, setKeep] = useState<number>();
+  // The row with the focus, by its key, so that rows added above it do not
+  // move the focus to another row.
+  const [keep, setKeep] = useState<string>();
+  const keptAt = useRef(-1);
+  const keyOf = useRef(p.keyOf);
+  keyOf.current = p.keyOf;
   const height = useRef(guessHeight);
   const afterDraw = useRef<{ index: number; then: () => void }>(undefined);
 
@@ -87,7 +99,7 @@ export function Windowed(p: {
     if (!box) return;
     const onFocus = (e: FocusEvent) => {
       const row = (e.target as HTMLElement).closest?.<HTMLElement>("[data-row]");
-      if (row && start.current?.parentElement?.contains(row)) setKeep(Number(row.dataset.row));
+      if (row && start.current?.parentElement?.contains(row)) setKeep(keyOf.current(Number(row.dataset.row)));
     };
     box.addEventListener("scroll", update, { passive: true });
     box.addEventListener("focusin", onFocus);
@@ -122,14 +134,16 @@ export function Windowed(p: {
           then?.();
           return;
         }
-        if (then) afterDraw.current = { index, then };
+        const drawn = !!start.current?.parentElement?.querySelector(`[data-row="${index}"]`);
+        if (then && !drawn) afterDraw.current = { index, then };
         const m = measure();
         if (m && m.box.clientHeight > 0) {
           const top = m.offset + index * height.current;
           if (top < m.box.scrollTop || top + height.current > m.box.scrollTop + m.box.clientHeight) m.box.scrollTop = top - m.box.clientHeight / 2;
         }
-        setKeep(index);
+        setKeep(p.keyOf(index));
         update();
+        if (then && drawn) then();
       },
     };
   }
@@ -139,7 +153,7 @@ export function Windowed(p: {
   const range = !view ? { from: 0, to: firstRows } : view.height > 0 ? rowsInView(p.count, view.top, view.height, height.current) : { from: 0, to: p.count };
   // Short or long, each row is in the same wrapper, so a list growing past
   // windowFrom keeps the rows it has.
-  const rows = long ? drawnRows(p.count, range, keep) : Array.from({ length: p.count }, (_, i) => i);
+  const rows = long ? drawnRows(p.count, range, keep === undefined ? undefined : (keptAt.current = indexOf(p.count, p.keyOf, keep, keptAt.current))) : Array.from({ length: p.count }, (_, i) => i);
   const parts: ComponentChildren[] = [];
   let next = 0;
   for (const i of rows) {

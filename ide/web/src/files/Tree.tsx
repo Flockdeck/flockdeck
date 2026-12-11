@@ -23,7 +23,7 @@ import { baseOf, copyName, dirOf, droppable, folderPath, join, nameError, rename
 import { moveEntry, unsavedUnder } from "./move.ts";
 import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
-import { useRoving } from "../app/roving.ts";
+import { useRoving, type AllRows } from "../app/roving.ts";
 import { Windowed, type WindowControl } from "../app/windowed.tsx";
 import { lineKey, treeLines, type Edit, type TreeLine } from "./treerows.ts";
 import { plural, visible } from "../app/text.ts";
@@ -101,7 +101,9 @@ export function FileTree() {
 
   const shown = useRef<string | undefined>(undefined);
   const tree = useRef<HTMLDivElement>(null);
-  useRoving(tree, ".tree-row");
+  // Type-ahead searches every file listed, drawn or not.
+  const everyRow = useRef<AllRows>(undefined);
+  useRoving(tree, ".tree-row", everyRow);
   const load = (dir: string): Promise<void> => {
     if (!projectId) return Promise.resolve();
     return app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
@@ -314,6 +316,18 @@ export function FileTree() {
     const index = lines.findIndex((l) => l.kind === "entry" && l.path === path);
     if (index < 0) return find();
     rowWindow.current?.reveal(index, find);
+  };
+  everyRow.current = {
+    count: lines.length,
+    name: (i) => {
+      const l = lines[i]!;
+      return l.kind === "entry" ? l.entry.name : "";
+    },
+    indexOf: (el) => lines.findIndex((l) => l.kind === "entry" && l.path === el.dataset.path),
+    go: (i) => {
+      const l = lines[i]!;
+      if (l.kind === "entry") focusPath(l.path);
+    },
   };
 
   const keyDown = (e: KeyboardEvent, path: string, entry: Entry | undefined) => {

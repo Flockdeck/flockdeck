@@ -106,7 +106,8 @@ Fixes:
   10,000 files opens in about a tenth of a second instead of nearly two,
   and the same for 10,000 changed files. Screen readers still hear each
   row's place in its folder or list, and the arrow keys, Home and End
-  reach every row.
+  reach every row. Typing the start of a file's name in either list
+  moves to that file, even when it is out of sight.
 
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a

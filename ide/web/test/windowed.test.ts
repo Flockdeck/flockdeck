@@ -8,7 +8,7 @@ import { h } from "preact";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
-import { drawnRows, rowsInView } from "../src/app/windowed.tsx";
+import { drawnRows, indexOf, rowsInView } from "../src/app/windowed.tsx";
 import { FileTree } from "../src/files/Tree.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { createClient } from "../src/net/client.ts";
@@ -63,6 +63,10 @@ test("a window draws the rows in view and some past each edge, and the focused r
   assert.deepEqual(drawnRows(10000, { from: 70, to: 72 }, 5), [5, 70, 71]);
   assert.deepEqual(drawnRows(10000, { from: 70, to: 72 }, 9000), [70, 71, 9000]);
   assert.deepEqual(drawnRows(100, { from: 0, to: 200 }, 150), [...Array(100).keys()], "rows past the count are not drawn");
+  const keys = ["a", "b", "c"];
+  assert.equal(indexOf(3, (i) => keys[i]!, "c", 2), 2, "the kept row is looked for where it was");
+  assert.equal(indexOf(3, (i) => keys[i]!, "c", 0), 2, "and found when it has moved");
+  assert.equal(indexOf(3, (i) => keys[i]!, "d", 0), -1, "or not, when it has gone");
 });
 
 test("a folder of 10,000 files draws a screenful, follows the scroll, says each row's place, and the keys reach both ends", { timeout: 120000 }, async (t) => {
@@ -133,4 +137,66 @@ test("Changes with 10,000 changed files draws a screenful, each row with its pla
   assert.equal(items[0]!.getAttribute("aria-setsize"), "10000");
   await scroll(view!.root.querySelector<HTMLElement>(".changes-list")!, 9990 * rowHeight);
   assert.ok(view!.root.querySelector('[aria-label="Show diff of src/f9999.ts"]'), "the end is drawn when scrolled to");
+});
+
+test("type-ahead in the file tree finds a file that is not drawn", { timeout: 120000 }, async (t) => {
+  t.after(layout());
+  const files: Record<string, string> = { "big/zeta.ts": "x\n" };
+  for (let f = 0; f < 1000; f++) files[`big/f${String(f).padStart(4, "0")}.ts`] = "x\n";
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", files);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id, checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('[data-path="big"]'));
+  await settled(() => view.root.querySelector<HTMLElement>('[data-path="big"]')!.click());
+  await until(() => !!view.root.querySelector('[data-path="big/f0000.ts"]'), 60000);
+  assert.equal(view.root.querySelector('[data-path="big/zeta.ts"]'), null, "the last file starts out of sight");
+  const first = view.root.querySelector<HTMLElement>('[data-path="big/f0000.ts"]')!;
+  first.focus();
+  await settled(() => key(first, "z"));
+  await until(() => document.activeElement?.getAttribute("data-path") === "big/zeta.ts");
+});
+
+/** Changes showing paths, focused on the first row. */
+async function changesWith(t: { after(f: () => unknown): void }, paths: string[]) {
+  t.after(layout());
+  const x = await fakeDesk();
+  t.after(x.done);
+  const set = (paths: string[]) => x.host.changes.set(x.p.id, paths.map((path) => ({ path, index: ".", worktree: "M", conflict: false })));
+  set(paths);
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await settled();
+  const button = (path: string) => view.root.querySelector<HTMLElement>(`[aria-label="Show diff of ${path}"]`);
+  return { x, view, set, button, box: view.root.querySelector<HTMLElement>(".changes-list")! };
+}
+
+test("type-ahead in Changes finds a file that is not drawn", { timeout: 120000 }, async (t) => {
+  const paths = Array.from({ length: 1000 }, (_, i) => `src/f${String(i).padStart(4, "0")}.ts`);
+  const { button } = await changesWith(t, [...paths, "src/zeta.ts"]);
+  assert.equal(button("src/zeta.ts"), null, "the last file starts out of sight");
+  const first = button("src/f0000.ts")!;
+  first.focus();
+  await settled(() => key(first, "z"));
+  await until(() => document.activeElement === button("src/zeta.ts"));
+});
+
+test("the focused row of a long list stays focused when rows are added above it", { timeout: 120000 }, async (t) => {
+  const paths = Array.from({ length: 1000 }, (_, i) => `src/m${String(i).padStart(4, "0")}.ts`);
+  const { x, set, button, box } = await changesWith(t, paths);
+  await scroll(box, 500 * rowHeight);
+  const focused = button("src/m0500.ts")!;
+  focused.focus();
+  await scroll(box, 0);
+  set([...Array.from({ length: 50 }, (_, i) => `src/a${String(i).padStart(2, "0")}.ts`), ...paths]);
+  await x.app.refreshStatus();
+  await settled();
+  assert.ok(button("src/a00.ts"), "the new rows are drawn");
+  assert.ok(focused.isConnected, "the focused row is still drawn");
+  assert.equal(document.activeElement, focused, "and still has the focus");
 });
