@@ -17,7 +17,7 @@ import { baseOf } from "../files/ops.ts";
 import { gitLogItem } from "../gitlog/model.ts";
 import { operate, operationText, underWay } from "../gitlog/ops.ts";
 import { committedWhole } from "./git.ts";
-import { setPullMode } from "./pullmode.ts";
+import { PullModeNote } from "./PullModeNote.tsx";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 
@@ -66,7 +66,6 @@ export function ChangesTool() {
   const recent = recentMessages(app.storage, base.projectId);
   const changes = status.changes;
   const checked = changes.filter((c) => !off.has(c.path));
-  const pullMode = app.project.pullMode;
   const why = app.whyReadOnly;
 
   const unsaved = checked.filter((c) => {
@@ -291,14 +290,7 @@ export function ChangesTool() {
           <Button disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
             Pull
           </Button>
-          {pullMode && (
-            <span class="muted">
-              Pull {pullMode === "merge" ? "merges" : "rebases"} here.{" "}
-              <Button small variant="link" disabledReason={why} onClick={() => void app.attempt(() => setPullMode(app, app.project!.id, undefined))}>
-                Ask again
-              </Button>
-            </span>
-          )}
+          <PullModeNote />
           <Button disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
             Push...
           </Button>

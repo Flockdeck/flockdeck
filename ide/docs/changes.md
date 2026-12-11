@@ -101,6 +101,11 @@ Fixes:
 - Extend selection steps through the pieces of code the file's language
   server names, where it names any, and through the syntax tree's
   otherwise.
+- The file tree's menu has Move to..., which moves a file or folder into a
+  folder typed as a path, for a touch screen where rows are not dragged.
+- The phone's Review shows how Pull goes in the project once chosen, with
+  Ask again, and has Branches..., the desk's dialog, where tags are pushed
+  and deleted.
 
 ## v1.0.8 (11 December 2026)
 
