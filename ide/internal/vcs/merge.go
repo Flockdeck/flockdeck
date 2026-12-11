@@ -41,10 +41,21 @@ func at(ctx context.Context, dir string) (branch, commit string, err error) {
 	return branch, commit, nil
 }
 
-// MergePreview describes what merging from's branch into into's would take.
-// Blocked is set when git alone says it cannot be done.
+// MergePreview describes what merging from's branch into into's would take,
+// with the branch's diff and the work not committed yet. Blocked is set when
+// git alone says it cannot be done.
 func MergePreview(ctx context.Context, from, into string) (proto.MergeState, error) {
-	var s proto.MergeState
+	return mergePreview(ctx, from, into, true)
+}
+
+// MergeSummary is MergePreview without the diffs: their lists are empty, and
+// git is not asked for them.
+func MergeSummary(ctx context.Context, from, into string) (proto.MergeState, error) {
+	return mergePreview(ctx, from, into, false)
+}
+
+func mergePreview(ctx context.Context, from, into string, diffs bool) (proto.MergeState, error) {
+	s := proto.MergeState{DiffFiles: []proto.ReviewFile{}, UncommittedFiles: []proto.ReviewFile{}}
 	var err error
 	if s.Branch, s.Commit, err = at(ctx, from); err != nil {
 		return s, err
@@ -87,18 +98,10 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Added, s.Removed = s.Added+a, s.Removed+r
 		}
 	}
-	// reads no working tree: span is a range of commits.
-	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branchDiffArgs, span); err != nil {
-		return s, err
-	}
-	// The agent's work not committed yet, read from the working tree, which
-	// runs what the checkout's config names for its files.
-	// Refused, only that part is left out: the branch can still be merged.
-	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
-		s.UncommittedHidden = "Work not committed yet is not shown: " + err.Error() + "."
-		s.UncommittedFiles = []proto.ReviewFile{}
-	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, worktreeDiffArgs, s.Commit); err != nil {
-		return s, err
+	if diffs {
+		if err := readDiffs(ctx, from, span, &s); err != nil {
+			return s, err
+		}
 	}
 	if s.Blocked == "" && merging(ctx, into) {
 		// Its conflicts and staged files would otherwise read as uncommitted
@@ -297,12 +300,32 @@ func mergeMessage(ctx context.Context, dir string) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
+// readDiffs puts the branch's diff over span, and the work not committed yet,
+// in s.
+func readDiffs(ctx context.Context, from, span string, s *proto.MergeState) error {
+	var err error
+	// reads no working tree: span is a range of commits.
+	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branchDiffArgs, span); err != nil {
+		return err
+	}
+	// The agent's work not committed yet, read from the working tree, which
+	// runs what the checkout's config names for its files.
+	// Refused, only that part is left out: the branch can still be merged.
+	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
+		s.UncommittedHidden = "Work not committed yet is not shown: " + err.Error() + "."
+		s.UncommittedFiles = []proto.ReviewFile{}
+	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, worktreeDiffArgs, s.Commit); err != nil {
+		return err
+	}
+	return nil
+}
+
 // Merge merges commit into into's branch, if both are still where the caller
 // saw them. A conflict leaves the merge in progress in into, to be resolved
 // there, and is reported as a conflict.
 func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.MergeResult, error) {
 	var res proto.MergeResult
-	s, err := MergePreview(ctx, from, into)
+	s, err := MergeSummary(ctx, from, into)
 	if err != nil {
 		return res, err
 	}

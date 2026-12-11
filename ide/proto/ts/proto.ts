@@ -1079,6 +1079,10 @@ export interface MergeParams extends CheckoutParams {
   intoCommit: string;
 }
 
+export interface MergePreviewParams extends CheckoutParams {
+  summary?: boolean;
+}
+
 export interface MergeResult {
   commit?: string;
   conflicts?: ConflictFile[];
@@ -2060,7 +2064,7 @@ export interface Methods {
   "vcs.worktrees.remove": { params: WorktreeRemoveParams; result: Empty };
   "vcs.worktrees.ignored": { params: WorktreeRemoveParams; result: IgnoredFiles };
   "vcs.worktrees.prune": { params: ProjectParams; result: PruneResult };
-  "vcs.mergePreview": { params: CheckoutParams; result: MergeState };
+  "vcs.mergePreview": { params: MergePreviewParams; result: MergeState };
   "vcs.merge": { params: MergeParams; result: MergeResult };
   "vcs.conflicts": { params: CheckoutParams; result: ConflictList };
   "vcs.resolve": { params: ResolveParams; result: Empty };

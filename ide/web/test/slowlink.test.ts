@@ -12,6 +12,7 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ReviewTool } from "../src/review/Review.tsx";
 import { Review as PhoneReview } from "../src/phone/review/Review.tsx";
+import { MergeCard } from "../src/review/merge/MergeCard.tsx";
 import { mount, until, window } from "./dom.ts";
 import { slowLink } from "./latency.ts";
 
@@ -147,6 +148,21 @@ test("Review reads the merge preview with the checks, not after them", { timeout
   await new Promise((r) => setTimeout(r, 4 * oneWay));
   // Before: the checks, then the preview and the checks again, in two round trips.
   assert.deepEqual(link.since(from), { calls: 2, waves: 1 });
+});
+
+test("the phone's merge cards read the preview without its diffs", { timeout: 20000 }, async (t) => {
+  const { host, link, app } = await slowWindow(t, { stored: true, px: 390 });
+  host.merge = { ...host.merge, diff: "diff --git a/a.ts b/a.ts\n" + "+line\n".repeat(40_000), uncommitted: "diff --git a/b.ts b/b.ts\n" + "+line\n".repeat(40_000) };
+  await until(() => ready(app), 5000);
+  const from = performance.now();
+  const before = link.received;
+  const view = await mount(h(App.Provider, { value: app }, h(MergeCard, { checkout: "/o" })));
+  t.after(() => view.unmount());
+  await until(() => link.sent.some((s) => s.at >= from && s.method === "vcs.mergePreview"), 5000);
+  await new Promise((r) => setTimeout(r, 4 * oneWay));
+  // Before, the card read both diffs for its counts: 560,545 bytes here.
+  const bytes = link.received - before;
+  assert.ok(bytes < 10_000, `${bytes} bytes for a merge card`);
 });
 
 test("the phone's Review reads its diffs several at a time", { timeout: 20000 }, async (t) => {

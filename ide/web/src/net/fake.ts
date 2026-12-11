@@ -1161,6 +1161,7 @@ export class FakeHost {
         this.ahead = 0;
         return { output: "" };
       case "vcs.mergePreview":
+        if (p.summary) return { ...this.merge, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
         // A test that gives only the diff text has its files listed from it, as the host lists them.
         return {
           ...this.merge,

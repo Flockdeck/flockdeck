@@ -1346,6 +1346,13 @@ const (
 	MaxSummaryFiles   = 200
 )
 
+// MergePreviewParams asks for a merge preview. Summary leaves the diffs out:
+// their lists come back empty, which is all a card of counts needs.
+type MergePreviewParams struct {
+	CheckoutParams
+	Summary bool `json:"summary,omitempty"`
+}
+
 // MergeState answers vcs.mergePreview: what merging a checkout's branch into
 // the project's own checkout would take, and why it may not yet be done.
 type MergeState struct {
