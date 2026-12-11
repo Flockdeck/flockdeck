@@ -297,7 +297,7 @@ function Install-Flockdeck {
     # Starting it again while an older copy runs joins that copy instead.
     Write-Host 'flockdeck: if Flockdeck is already running, quit it before starting this version'
 
-    # A copy found first on PATH -- a go install, say -- is the one that
+    # A copy found first on PATH (a go install, say) is the one that
     # `flockdeck` runs, and adding this directory to the end of PATH will not
     # change that.
     #

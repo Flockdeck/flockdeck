@@ -29,11 +29,12 @@
   <p class="lede">Flockdeck is an IDE for Claude Code: your files, an editor, your
      sessions and their changes in one window. A new session starts in its own
      git worktree and branch unless you choose otherwise, so parallel sessions
-     don't undo each other's edits.</p>
+     don't undo each other's edits. When two sessions' branches will conflict,
+     Flockdeck says so before you merge either.</p>
   <p class="lede second">Run it on your desk, or on hardware you already
      own (a spare machine, a home server, a cheap VPS), and use your own Flockdeck from your phone
      through an optional hosted relay (free for 30 days, then £5 a month).
-     Pair with a QR code. The app is free and source-available.</p>
+     The app is free and source-available.</p>
   <p class="cta">
     <a class="button" href="#install">Install Flockdeck</a>
     <a class="button ghost" href="{{ .Repo }}">Source on GitHub</a>
@@ -130,7 +131,10 @@
      over who's on which branch. In Flockdeck a new session gets
      <strong>its own git worktree and branch</strong> by default: name the
      branch and start. You can still run one in the project folder itself.
-     When a branch is ready, you review it and merge it in the same window.</p>
+     When git predicts that a session's work will conflict with another's, or
+     with the project's branch, the session says so and names the files.
+     Worktrees gives the order the branches can land in, and when a branch is
+     ready you review it and merge it in the same window.</p>
   <p>Sessions also finish at different times and stop for
      permission prompts, so Flockdeck shows which one needs you right now,
      and you don't have to flick between terminals to find out.</p>
@@ -142,9 +146,10 @@
     <div class="card lead">
       <span class="g">git worktrees</span>
       <h3>Worktrees built in</h3>
-      <p>Start a session in a new worktree, and create, review, merge and remove
-         worktrees without leaving the app. Your sessions work in parallel
-         without touching each other's files.</p>
+      <p>Start a session in a new worktree, and create, rebase, merge and remove
+         worktrees without leaving the app. Each one shows how far its branch is
+         behind the project's and whether it merges cleanly now. Your sessions
+         work in parallel without touching each other's files.</p>
     </div>
     <div class="card">
       <span class="g">files · editor · terminal</span>
@@ -156,7 +161,7 @@
       <span class="g">language servers</span>
       <h3>Code intelligence</h3>
       <p>Errors, hover, go to definition, find usages, quick fixes and symbol
-         search for Go, TypeScript and JavaScript, from the
+         search for Go, TypeScript, JavaScript and Python, from the
          <a href="https://docs.flockdeck.ai/ide/language-servers.html">language servers</a>
          you install.</p>
     </div>
@@ -171,13 +176,23 @@
       <span class="g">review · commit · push</span>
       <h3>Review and ship</h3>
       <p>See each changed file side by side with the last commit, tick the ones
-         you want, commit, and fetch, pull or push, without leaving the app.</p>
+         you want, commit, and fetch, pull or push. Branches, stash, rebase, the
+         git log, blame and local history are in the same window.</p>
     </div>
     <div class="card">
       <span class="g">review · merge</span>
       <h3>Merge a branch after reading it</h3>
-      <p>See a branch's commits and files, run the project's own checks once you
-         have allowed them, and confirm the exact commit before it is merged.</p>
+      <p>Read a branch's diff with the agent's uncommitted work beside it, mark
+         files as viewed, comment on lines for its session, and undo a hunk of
+         its work. Before the merge you see each conflicting region, how the
+         project's checks went, and the exact commit that will be merged.</p>
+    </div>
+    <div class="card">
+      <span class="g">run · test · debug</span>
+      <h3>Tests and a debugger</h3>
+      <p>Run configurations for each project, a test runner for
+         <code>go test</code>, <code>node --test</code> and vitest with
+         coverage, and a debugger for Go through Delve.</p>
     </div>
     <div class="card">
       <span class="g">roles · helpers</span>
@@ -196,17 +211,18 @@
     <div class="card">
       <span class="g">detach · resume</span>
       <h3>Pick up where you left off</h3>
-      <p>Close the window and your sessions keep running. After a restart you
-         can resume a conversation, including earlier Claude Code ones for the
-         project.</p>
+      <p>Close the window and your sessions keep running. After an update or a
+         restart, the sessions and helpers that were running start again in
+         their conversations, and you can resume earlier Claude Code
+         conversations for the project.</p>
     </div>
     <div class="card">
       <span class="g">self-hosted · remote</span>
       <h3>Runs on hardware you control</h3>
       <p>Free to run headless on a spare machine, a home server or a VPS with
          <code>flockdeck serve</code>, which needs no screen there. Use it
-         from your phone or laptop through the optional relay: pair with a QR
-         code. Flockdeck Remote is free for 30 days, then £5 a month.</p>
+         from your phone or laptop through the optional relay.
+         Flockdeck Remote is free for 30 days, then £5 a month.</p>
     </div>
   </div>
 </section>
@@ -248,8 +264,9 @@
     <div class="card">
       <span class="g">link · QR code</span>
       <h3>Pair, then compare a code</h3>
-      <p>Scan a QR code or open a one-time link made on your computer. The new
-         device shows a 40-digit safety code, and it gets in only once you have
+      <p>Open a one-time link made on your computer, or scan the QR code that
+         <code>flockdeck remote pair</code> draws in a terminal. The new device
+         shows a 40-digit safety code, and it gets in only once you have
          checked that your computer shows the same one.</p>
     </div>
     <div class="card">
@@ -262,8 +279,9 @@
     <div class="card">
       <span class="g">phone layout</span>
       <h3>Made for a small screen</h3>
-      <p>See what is waiting on you and answer it in its terminal, plus your
-         sessions, changes to review, files and starting a new session.</p>
+      <p>See what is waiting on you and answer it in its terminal. Review,
+         commit and push changes, resolve merge conflicts, manage worktrees,
+         search and open files, and start a session.</p>
     </div>
     <div class="card">
       <span class="g">encryption</span>
@@ -276,9 +294,8 @@
     <div class="card">
       <span class="g">no desk needed</span>
       <h3>Or run it on a server instead</h3>
-      <p>Flockdeck doesn't need a desk at all: run
-         <code>flockdeck serve</code> on a spare machine, a home server or a VPS
-         and pair it the same way. Your sessions run on hardware you control.
+      <p>Run <code>flockdeck serve</code> on a spare machine, a home server or
+         a VPS and pair it the same way. Your sessions run on hardware you control.
          The app is free; reaching it through the shared relay is £5 a month
          after a 30-day trial.</p>
     </div>
@@ -300,8 +317,8 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
        settled. Nobody can run a relay today, individuals are not offered one,
        and the relay is not open source, so nothing here may suggest
        otherwise. The shared relay's own price is settled now (see the FAQ:
-       £5 a month after its 30-day trial) — it is Enterprise's price and date
-       that remain unsettled, so nothing here may promise what those will be.
+       £5 a month after its 30-day trial). Enterprise's price and date are not,
+       so nothing here may promise what those will be.
        The app's Settings link to #enterprise, which is where somebody using
        it will meet the plan. -->
   <div class="card soon" id="enterprise">
@@ -309,7 +326,7 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
     <h3>Enterprise</h3>
     <p>For companies whose rules don't allow a third party's server between
        their developers and their machines: a licensed, supported relay you run
-       on your own infrastructure, with single sign-on. Coming soon, not yet
+       on your own infrastructure, with single sign-on. It is not yet
        generally available. The docs describe how the self-hosted relay works:
        <a href="https://docs.flockdeck.ai/self-hosting/overview.html">self-hosting the relay</a>.</p>
   </div>
@@ -468,12 +485,12 @@ make app        <span class="c"># the desktop window</span></code></pre>
     </details>
     <details>
       <summary>Can I use it from my phone?</summary>
-      <p>Yes. Turn on Flockdeck Remote, pair your phone with a QR code and
-         compare the safety codes. The phone lists what is waiting on you, and
-         a device you have made an owner can answer it in the session's
-         terminal. You can also review changes, open files and start a
-         session, and turn on notifications, which carry no content: they say
-         only that something needs you. Terminal, file and git traffic is
+      <p>Yes. Turn on Flockdeck Remote, pair your phone and compare the
+         safety codes. The phone lists what is waiting on you, and a device you
+         have made an owner can answer it in the session's terminal, review and
+         commit changes, resolve conflicts, manage worktrees, open files and
+         start a session. You can turn on notifications, which carry no
+         content: they say only that something needs you. Terminal, file and git traffic is
          encrypted end to end, so the relay passes it on without being able to
          read it.</p>
     </details>

@@ -47,7 +47,7 @@ var pages = []struct {
 		Social:      "Run several Claude Code sessions in one repo, a git worktree for each, and use them from your phone."},
 	{Path: "trust.html", Template: "doc.html.tmpl", Source: "trust.md",
 		Title:       "Trust & privacy | Flockdeck",
-		Description: "What Flockdeck collects, what the relay sees, how the browser client is delivered, and how that compares with other coding tools.",
+		Description: "What Flockdeck collects, what the relay sees, and how the browser client is delivered.",
 		Social:      "Nothing to opt out of: what Flockdeck collects, what it doesn't, and how that compares."},
 	{Path: "privacy.html", Template: "doc.html.tmpl", Source: "privacy.md",
 		Title:       "Privacy policy | Flockdeck",

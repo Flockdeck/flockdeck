@@ -1,16 +1,14 @@
 # Trust & privacy
 
-*Last updated: 10 December 2026*
+*Last updated: 11 December 2026*
 
-What Flockdeck collects, what it doesn't, and how that compares with other
-coding tools. The [privacy policy](privacy.html) is the full, legal version.
+What Flockdeck collects and what it doesn't. The [privacy
+policy](privacy.html) is the full, legal version.
 
 ## Nothing to opt out of
 
-There is no "privacy mode" to turn on, because there is nothing to turn off:
-
-- Flockdeck has no analytics, telemetry or crash reporting, on the free tier
-  or any other. You need no account unless you use Flockdeck Remote.
+- Flockdeck has no analytics, telemetry or crash reporting, with or without
+  a subscription. You need no account unless you use Flockdeck Remote.
 - Usage figures come from what Claude Code reports on your own machine. They
   reach only your own paired devices, and only if you turn on Flockdeck
   Remote.
@@ -23,23 +21,16 @@ There is no "privacy mode" to turn on, because there is nothing to turn off:
 - Downloads keep short-lived access logs. The programs, the installer scripts
   and the update check are served from dl.flockdeck.ai, which keeps standard
   access logs (IP address, path, time, response code and user agent) for 30
-  days, stored privately and used only for security, abuse and fixing
-  problems: not for analytics, marketing or profiling, and not shared except
+  days. They are stored privately, used only for security, abuse and fixing
+  problems, never for analytics, marketing or profiling, and not shared except
   as the law requires. None of your code or terminal content is part of a
   download. See the [privacy policy](privacy.html#downloads-and-update-checks).
 - Nobody's data is sold, and nothing is used to train a model, anyone else's
   or Flockdeck's own.
 
-## Where that differs from what's on the market
-
-Since April 2026, GitHub Copilot's Free, Pro and Pro+ plans train on your
-prompts and code by default, and you have to opt out. Only Business and
-Enterprise plans are exempt automatically.
-
-Flockdeck collects nothing, on any tier, so there is no default to opt out
-of. Its source is available for you to read and check. Claude Code, which
-does the work inside it, sends what it reads to Anthropic under the terms of
-your own plan or API key, as it does in a terminal.
+Flockdeck's source is available for you to read and check. Claude Code,
+which does the work inside it, sends what it reads to Anthropic under the
+terms of your own plan or API key, as it does in a terminal.
 
 ## What the relay sees
 
@@ -60,9 +51,9 @@ origin and the relay, and it loads nothing from anyone else. Every release
 publishes the client's build hashes on
 [GitHub](https://github.com/Flockdeck/flockdeck/releases).
 
-If your organisation's rules don't allow a third party's server in the path
-at all, Flockdeck Enterprise, coming soon, will let you run the relay on your
-own infrastructure: see [Enterprise](./#enterprise).
+If your organisation's rules don't allow a third party's server in the path,
+see [Enterprise](./#enterprise): a relay you run on your own infrastructure,
+not yet generally available.
 
 ## The billing service
 
