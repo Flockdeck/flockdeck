@@ -360,15 +360,30 @@ func RepoOf(root, checkout string) (string, bool) {
 	if err != nil || filepath.Base(common) != ".git" {
 		return "", false
 	}
-	top := root
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		top = real
-	}
-	rel, err := filepath.Rel(top, filepath.Dir(common))
-	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+	top, err := os.Stat(root)
+	if err != nil {
 		return "", false
 	}
-	return filepath.ToSlash(rel), true
+	// Folders are compared as files rather than by path: git names the
+	// repository by the folder a link or junction leads to, and the project
+	// may have been opened through one.
+	var parts []string
+	for dir := filepath.Dir(common); ; {
+		if fi, err := os.Stat(dir); err == nil && os.SameFile(fi, top) {
+			break
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return "", false
+		}
+		parts = append(parts, filepath.Base(dir))
+		dir = up
+	}
+	if len(parts) == 0 {
+		return "", false
+	}
+	slices.Reverse(parts)
+	return strings.Join(parts, "/"), true
 }
 
 var errNotARepo = api.Errorf(proto.CodeNotFound, "that is not a repository of the project")

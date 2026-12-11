@@ -129,3 +129,26 @@ func TestSearchLeavesOutWhatEachRepositoryIgnores(t *testing.T) {
 		}
 	}
 }
+
+// A project folder opened through a link (a junction on Windows) still
+// knows a worktree of one of its repositories by path alone, though git
+// names that repository by the folder the link leads to.
+func TestAWorktreeIsFoundInAProjectOpenedThroughALink(t *testing.T) {
+	real := gittest.MultiRepo(t)
+	link := filepath.Join(t.TempDir(), "linked")
+	linkDir(t, real, link)
+	tree := filepath.Join(real, "api-topic")
+	git(t, filepath.Join(real, "api"), "worktree", "add", "-q", "-b", "topic", tree)
+	p, err := OpenProjects(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := p.Open(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Checkout(proto.CheckoutParams{ProjectID: x.ID, Checkout: tree})
+	if err != nil || !sameDir(got, tree) {
+		t.Fatalf("Checkout(%q) in a project opened at %q = %q, %v", tree, x.Root, got, err)
+	}
+}
