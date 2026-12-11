@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -23,6 +24,9 @@ import (
 
 // gitlink is the mode of a submodule in the index.
 const gitlink = "160000"
+
+// fullID is a whole object id, SHA-1 or SHA-256, as update-index takes one.
+var fullID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // stages is the index stages of each unmerged path under spec: 2 is ours and 3
 // theirs. A stage of a submodule is given as gitlink+":"+stage.
@@ -63,7 +67,7 @@ func takeSubmodule(ctx context.Context, dir, path, stage string) error {
 	for entry := range strings.SplitSeq(out, "\x00") {
 		meta, p, ok := strings.Cut(entry, "\t")
 		f := strings.Fields(meta)
-		if !ok || p != path || len(f) != 3 || f[0] != gitlink || f[2] != stage || !commitID.MatchString(f[1]) {
+		if !ok || p != path || len(f) != 3 || f[0] != gitlink || f[2] != stage || !fullID.MatchString(f[1]) {
 			continue
 		}
 		return gitFailed(gitx.WriteIndex(dir, "", "update-index", "--cacheinfo", gitlink+","+f[1]+","+path))
