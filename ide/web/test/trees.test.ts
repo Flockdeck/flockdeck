@@ -167,6 +167,7 @@ test("a worktree says how far behind the project's branch it is, and is stale fa
   assert.equal(behindText({ path: "/w", branch: "t", behind: 1 }, "main"), "1 commit behind main");
   assert.equal(behindText({ path: "/w", branch: "t", behind: StaleBehind }, "main"), `${StaleBehind} commits behind main, stale`);
   assert.equal(behindText({ path: "/w", branch: "t" }, "main"), "");
+  assert.equal(behindText({ path: "/w", branch: "t", behind: 2 }, ""), "2 commits behind the project folder's commit");
   assert.equal(behindText({ path: "/w", branch: "main", main: true, behind: 3 }, "main"), "");
 });
 
@@ -257,7 +258,8 @@ test("the merge order says which branch merges cleanly now and which would need 
     orderText({ path: "/w/alpha", clean: true, breaks: [{ path: "/w/beta", files: ["shared.txt"] }, { path: "/w/gamma", files: ["a", "b"] }] }, name, "main"),
     "merges cleanly now; then beta (shared.txt), gamma (2 files) need a rebase",
   );
-  // A file's name can hold any character.
+  // A project folder on no branch is compared at its commit; a file's name can hold any character.
+  assert.equal(orderText({ path: "/w/late", clean: false }, name, ""), "conflicts with the project folder's commit: rebase it first");
   assert.equal(
     orderText({ path: "/w/alpha", clean: true, breaks: [{ path: "/w/beta", files: ["a\u202eb.txt"] }] }, name, "main"),
     "merges cleanly now; then beta (a\\u{202e}b.txt) needs a rebase",

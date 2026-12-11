@@ -96,6 +96,9 @@ Fixes:
   made visible in the Overlap and Merge columns and in a shared folder's
   warning, as elsewhere. They were shown as they are, so a name could
   read as another.
+- With the project folder on no branch, Worktrees says a worktree is
+  behind, or conflicts with, "the project folder's commit". It read
+  "3 commits behind " and "conflicts with : rebase it first".
 
 ## v1.0.10 (11 December 2026)
 
