@@ -702,6 +702,21 @@ type HunkParams struct {
 	Lines   []DiffLine `json:"lines,omitempty"`
 }
 
+// UndoHunkParams takes one hunk of a branch's committed work back out of the
+// file in its checkout, as an uncommitted change. The hunk is the Hunk-th of
+// Path's diff between Into and Commit (git diff Into...Commit), Path named as
+// that diff names it, from the top of the repository; its body,
+// its lines each with its " ", "-" or "+", is Lines: the host refuses if the
+// checkout's HEAD is not Commit, or the hunk is not that any more.
+type UndoHunkParams struct {
+	CheckoutParams
+	Path   string `json:"path"`
+	Into   string `json:"into"`
+	Commit string `json:"commit"`
+	Hunk   int    `json:"hunk"`
+	Lines  string `json:"lines"`
+}
+
 // DiffLine is one line of a diff: an added line by its number in the file as
 // changed, a removed one by its number in the file before.
 type DiffLine struct {
@@ -729,12 +744,17 @@ type LineRange struct {
 	Lines   []string `json:"lines"`
 }
 
-// ReviewComment is a draft comment on lines of a checkout's diff. The host
-// keeps it until it is sent to a session or deleted.
+// ReviewComment is a comment on lines of a checkout's diff, kept by the host
+// until it is deleted. A draft has no SentAt; a sent one names the session it
+// went to and when (RFC 3339), and Resolved once the user says it was dealt
+// with.
 type ReviewComment struct {
 	ID string `json:"id"`
 	LineRange
-	Body string `json:"body"`
+	Body     string `json:"body"`
+	SentTo   string `json:"sentTo,omitempty"`
+	SentAt   string `json:"sentAt,omitempty"`
+	Resolved bool   `json:"resolved,omitempty"`
 }
 
 // ReviewCommentList is a checkout's draft comments, oldest first.
@@ -756,7 +776,23 @@ type EditCommentParams struct {
 	Body string `json:"body"`
 }
 
-// DeleteCommentsParams deletes draft comments. An id already gone is ignored.
+// MarkSentParams marks drafts as sent to the session named To, now. An id
+// gone, or a comment already sent, is left as it is.
+type MarkSentParams struct {
+	CheckoutParams
+	IDs []string `json:"ids"`
+	To  string   `json:"to"`
+}
+
+// ResolveCommentsParams marks sent comments resolved, or open again. A draft
+// or an id gone is left as it is.
+type ResolveCommentsParams struct {
+	CheckoutParams
+	IDs      []string `json:"ids"`
+	Resolved bool     `json:"resolved"`
+}
+
+// DeleteCommentsParams deletes comments, drafts or sent. An id already gone is ignored.
 type DeleteCommentsParams struct {
 	CheckoutParams
 	IDs []string `json:"ids"`

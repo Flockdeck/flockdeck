@@ -168,3 +168,23 @@
   white-space: pre-wrap;
   background: var(--bg);
 }
+
+.diff-file-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-viewed {
+  padding: 4px 8px;
+}
+.branch-hunk-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 8px;
+}
+.diff-comment.is-sent {
+  border-left-color: var(--mu);
+}
+.diff-comment.is-resolved .diff-comment-body {
+  color: var(--mu);
+}

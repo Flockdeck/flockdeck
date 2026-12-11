@@ -111,6 +111,7 @@ var Methods = []Method{
 	owner("vcs.revert", PathsParams{}, Empty{}),
 	owner("vcs.unstage", PathsParams{}, Empty{}),
 	owner("vcs.hunk", HunkParams{}, Empty{}),
+	owner("vcs.undoHunk", UndoHunkParams{}, Empty{}),
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
 	owner("vcs.lastCommit", CheckoutParams{}, LastCommit{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
@@ -155,6 +156,8 @@ var Methods = []Method{
 	owner("review.addComment", AddCommentParams{}, ReviewCommentList{}),
 	owner("review.editComment", EditCommentParams{}, ReviewCommentList{}),
 	owner("review.deleteComments", DeleteCommentsParams{}, ReviewCommentList{}),
+	owner("review.markSent", MarkSentParams{}, ReviewCommentList{}),
+	owner("review.resolveComments", ResolveCommentsParams{}, ReviewCommentList{}),
 
 	watch("lsp.status", CheckoutParams{}, LSPStatusResult{}),
 	owner("lsp.sync", LSPSyncParams{}, LSPSyncResult{}),

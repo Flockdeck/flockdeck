@@ -489,7 +489,7 @@ test("revoking takes what the device added or verified", () => {
   const all = [d("a", "shell"), d("b", "a"), d("c", "shell", "b"), d("e", "shell")];
   assert.deepEqual(cascade(all, "a").map((x) => x.id), ["b", "c"]);
   const kept = new Map<string, string>();
-  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
   const notices = [{ id: "n1" }, { id: "n2" }] as unknown as Parameters<typeof unseen>[0];
   dismiss("n1", storage);
   assert.deepEqual(unseen(notices, storage).map((n) => n.id), ["n2"]);

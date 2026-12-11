@@ -31,15 +31,17 @@ export function regionsTitle(m: MergeState): string {
 
 export const reviewTitle = (checkout: string) => (checkout ? `${checkout.replaceAll("\\", "/").split("/").filter(Boolean).pop()} diff` : "Branch diff");
 
-interface DiffLine {
+export interface DiffLine {
   /** The line's number in the new file, or in the old one for a removed line. */
   line: number;
   sign: " " | "+" | "-";
   text: string;
 }
 
-interface DiffFile {
+export interface DiffFile {
   path: string;
+  /** The blobs before and after, "<old id>..<new id>", or "" when git wrote none. */
+  blobs: string;
   /** Hunks in order; a null between two of them. */
   lines: (DiffLine | null)[];
 }
@@ -83,10 +85,12 @@ export function branchFiles(diff: string): DiffFile[] {
   for (const p of diffPieces(diff)) {
     if (p.kind === "file") {
       if (!p.line.startsWith("diff --git ")) continue;
-      file = { path: newPath(p.line), lines: [] };
+      file = { path: newPath(p.line), blobs: "", lines: [] };
       files.push(file);
+    } else if (p.kind === "index") {
+      if (file) file.blobs = p.blobs;
     } else if (p.kind === "hunk") {
-      if (!file) files.push((file = { path: "", lines: [] }));
+      if (!file) files.push((file = { path: "", blobs: "", lines: [] }));
       if (file.lines.length > 0) file.lines.push(null);
     } else {
       file!.lines.push({ line: p.kind === "-" ? p.old : p.now, sign: p.kind, text: p.text });

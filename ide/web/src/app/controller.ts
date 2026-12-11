@@ -30,6 +30,7 @@ import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
+import { forgetViewed } from "../review/viewed.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
 
@@ -831,7 +832,8 @@ export class Controller {
   }
 
   /** A worktree's folder was removed: nothing stays open on it. */
-  checkoutRemoved(path: string): void {
+  checkoutRemoved(path: string, projectId = this.state.projectId ?? ""): void {
+    forgetViewed(this.storage, projectId, path);
     let layout = this.state.layout;
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
       if (!("checkout" in t) || t.checkout !== path) continue;

@@ -40,6 +40,16 @@ Features:
 - Before a merge, the merge card lists where it would conflict: each
   region's file and line, with what each branch has there, not only the
   file names.
+- Each file of a branch's diff can be marked viewed, which folds it away
+  and counts it in "N of M files viewed". The mark stays on this device
+  and goes once the agent changes the file again.
+- A hunk of an agent's committed work can be undone from its branch's
+  diff, on the desk or the phone: it is taken back out of the file in the
+  agent's worktree, as an uncommitted change the agent sees, after a
+  confirmation. The phone's merge cards show the branch's diff.
+- Review comments sent to a session are kept on their lines, saying which
+  session they went to and when, and can be marked resolved or reopened.
+  Only drafts are sent; a sent comment is no longer edited.
 
 Fixes:
 

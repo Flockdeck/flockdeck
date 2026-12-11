@@ -326,6 +326,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |
+| `vcs.undoHunk` | Owner | Takes hunk `hunk` of `path`'s diff `into...commit`, both full commit ids, with `path` named from the top of the repository as that diff names it, back out of the file in the checkout, as an uncommitted change; the file's version before is kept in local history. Refused with `conflict` when HEAD is not `commit`, the hunk's body is not `lines`, the file has uncommitted changes, or the hunk does not come out cleanly (`git apply --reverse --check`) |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
@@ -370,6 +371,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
 | `review.editComment` | Owner | |
 | `review.deleteComments` | Owner | An id already gone is ignored: two devices can send the same drafts |
+| `review.markSent` | Owner | Keeps the drafts `ids` (at most 200) as sent to session `to` (one line of plain text), with the host's time in `sentAt`. A comment already sent keeps its first `sentTo` and `sentAt`; a sent comment can no longer be edited |
+| `review.resolveComments` | Owner | Sets `resolved` on sent comments `ids` (at most 200); drafts are left as they are. A checkout full of comments drops its oldest resolved one to make room for a new draft |
 | `lsp.status` | Watch | |
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |

@@ -10,6 +10,7 @@ import { useStore } from "../../app/store.ts";
 import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
+import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
@@ -50,6 +51,7 @@ function Merges() {
   const app = useApp();
   const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn");
   const [error, setError] = useState<string>();
+  const [diffOf, setDiffOf] = useState<string>();
   const branches = useBranches(app, projectId);
   // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
@@ -78,7 +80,18 @@ function Merges() {
         </div>
       )}
       {merging.map((w) => (
-        <MergeCard key={w.path} checkout={w.path} />
+        <Fragment key={w.path}>
+          <MergeCard checkout={w.path} />
+          {!skip && (
+            <div class="phone-actions">
+              <Button aria-expanded={diffOf === w.path} onClick={() => setDiffOf(diffOf === w.path ? undefined : w.path)}>
+                {diffOf === w.path ? "Hide the diff" : "Show the diff"}
+              </Button>
+            </div>
+          )}
+          {/* The desk's branch diff: viewed marks, comments and undo alike. */}
+          {diffOf === w.path && <BranchDiff checkout={w.path} />}
+        </Fragment>
       ))}
       {act && <h2 class="phone-heading">Worktrees</h2>}
       {act &&

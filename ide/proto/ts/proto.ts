@@ -1038,6 +1038,11 @@ export interface LogTail {
   lines: string[];
 }
 
+export interface MarkSentParams extends CheckoutParams {
+  ids: string[];
+  to: string;
+}
+
 export interface MergeHurt {
   path: string;
   files: string[];
@@ -1366,6 +1371,11 @@ export interface ResetParams extends CheckoutParams {
   expectedHead: string;
 }
 
+export interface ResolveCommentsParams extends CheckoutParams {
+  ids: string[];
+  resolved: boolean;
+}
+
 export interface ResolveParams extends CheckoutParams {
   path: string;
   take?: string;
@@ -1399,6 +1409,9 @@ export interface ResultList {
 export interface ReviewComment extends LineRange {
   id: string;
   body: string;
+  sentTo?: string;
+  sentAt?: string;
+  resolved?: boolean;
 }
 
 export interface ReviewCommentList {
@@ -1796,6 +1809,14 @@ export interface TreeResult {
   truncated: boolean;
 }
 
+export interface UndoHunkParams extends CheckoutParams {
+  path: string;
+  into: string;
+  commit: string;
+  hunk: number;
+  lines: string;
+}
+
 export interface UpdateStatus {
   current: string;
   versions: string[];
@@ -1966,6 +1987,7 @@ export interface Methods {
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
   "vcs.hunk": { params: HunkParams; result: Empty };
+  "vcs.undoHunk": { params: UndoHunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
@@ -2009,6 +2031,8 @@ export interface Methods {
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
   "review.deleteComments": { params: DeleteCommentsParams; result: ReviewCommentList };
+  "review.markSent": { params: MarkSentParams; result: ReviewCommentList };
+  "review.resolveComments": { params: ResolveCommentsParams; result: ReviewCommentList };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -2203,6 +2227,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.revert": "owner",
   "vcs.unstage": "owner",
   "vcs.hunk": "owner",
+  "vcs.undoHunk": "owner",
   "vcs.commit": "owner",
   "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",
@@ -2246,6 +2271,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "review.addComment": "owner",
   "review.editComment": "owner",
   "review.deleteComments": "owner",
+  "review.markSent": "owner",
+  "review.resolveComments": "owner",
   "lsp.status": "watch",
   "lsp.sync": "owner",
   "lsp.close": "owner",

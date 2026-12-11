@@ -75,10 +75,10 @@ func TestRenamingMarkersStaysInTheCheckout(t *testing.T) {
 
 func TestOnlyALargeMergeDiffIsCut(t *testing.T) {
 	_, side := branched(t)
-	if text, cut, err := mergeDiff(ctx, side, "HEAD~1...HEAD", 8); err != nil || !cut || text != "" {
+	if text, cut, err := branchDiff(ctx, side, "HEAD~1...HEAD", 8); err != nil || !cut || text != "" {
 		t.Fatalf("%q %v %v", text, cut, err)
 	}
-	_, cut, err := mergeDiff(ctx, side, "no-such-commit...HEAD", maxMergeDiff)
+	_, cut, err := branchDiff(ctx, side, "no-such-commit...HEAD", maxMergeDiff)
 	if err == nil || cut || errors.Is(err, gitx.ErrTooLarge) {
 		t.Fatalf("a failed diff: cut %v, %v", cut, err)
 	}

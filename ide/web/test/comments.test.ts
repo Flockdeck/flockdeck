@@ -42,6 +42,14 @@ test("a comment shows after its last line while its lines are as they were, and 
   assert.deepEqual(outdated.map((c) => c.id), ["2", "4"]);
 });
 
+test("a sent comment says to whom it went and when, with the day when not today", async () => {
+  const { sentText } = await import("../src/review/draftComments.ts");
+  const c = { id: "c", path: "a", side: "new" as const, line: 1, endLine: 1, lines: ["a"], body: "b", sentTo: "Moves", sentAt: "2026-12-11T14:05:00Z" };
+  const now = new Date("2026-12-11T15:00:00Z");
+  assert.match(sentText(c, now), /^Sent to Moves at \d\d:\d\d$/);
+  assert.match(sentText({ ...c, resolved: true }, new Date("2026-12-14T15:00:00Z")), /^Sent to Moves at .+, \d\d:\d\d, resolved$/);
+});
+
 test("the prompt names each file and line, quotes them, and says which have changed", () => {
   const text = reviewPrompt(
     [
@@ -107,13 +115,22 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   assert.ok(view.root.querySelector(".diff-comment-body")?.textContent === "Keep the case of these.");
 
   await settled(() => button(view.root, "Send to Moves").click());
-  await until(() => host.comments.length === 0);
+  await until(() => host.comments[0]?.sentTo === "Moves");
   const input = host.terminals.get(s.termId!)!.input;
   assert.equal(
     input,
     "\x1b[200~I reviewed the diff of this worktree and left a comment. Please address it.\r\ra.ts:1-3\r> one\r> TWO\r> three\rKeep the case of these.\x1b[201~\r",
   );
-  await until(() => !view.root.querySelector(".comments-bar"));
+  // Sent, it stays on its lines, says to whom, and is resolved rather than edited.
+  await until(() => /Sent to Moves at /.test(view.root.querySelector(".diff-comment")?.textContent ?? ""));
+  assert.match(view.root.querySelector(".comments-bar")!.textContent!, /1 sent comment, 1 open/);
+  assert.doesNotMatch(view.root.querySelector(".comments-bar")!.textContent!, /draft/);
+  assert.equal([...view.root.querySelectorAll(".diff-comment button")].some((b) => b.textContent === "Edit"), false);
+  await settled(() => button(view.root.querySelector(".diff-comment")!, "Resolve").click());
+  await until(() => host.comments[0]!.resolved === true && /, resolved/.test(view.root.querySelector(".diff-comment")!.textContent!));
+  assert.match(view.root.querySelector(".comments-bar")!.textContent!, /1 sent comment, 0 open/);
+  await settled(() => button(view.root.querySelector(".diff-comment")!, "Reopen").click());
+  await until(() => host.comments[0]!.resolved === false);
 });
 
 test("a comment whose lines changed is listed as outdated, and a watch device sees no way to comment", { timeout: 20000 }, async (t) => {

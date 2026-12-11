@@ -1,7 +1,19 @@
-// Draft comments on a diff: where each one shows, and the prompt that sends
-// them all to a session.
+// Comments on a diff: where each one shows, the prompt that sends the drafts
+// to a session, and what a sent one says of its sending.
 import type { DiffSide, LineRange, ReviewComment, Session } from "../../../proto/ts/proto.ts";
 import { sameCheckout } from "./model.ts";
+import { clock, day } from "../app/time.ts";
+import { visible } from "../app/text.ts";
+
+/** Whether a comment is still a draft: not sent to a session yet. */
+export const isDraft = (c: ReviewComment) => !c.sentAt;
+
+/** "Sent to Moves at 14:05", with the day when it was not today. */
+export function sentText(c: ReviewComment, now = new Date()): string {
+  const at = new Date(c.sentAt!);
+  const when = at.toDateString() === now.toDateString() ? clock(at) : `${day(at)}, ${clock(at)}`;
+  return `Sent to ${visible(c.sentTo ?? "")} at ${when}${c.resolved ? ", resolved" : ""}`;
+}
 
 /** A line a diff view shows, as a comment names it. */
 export interface DiffLineAt {
