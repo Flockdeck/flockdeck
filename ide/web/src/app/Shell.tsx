@@ -64,6 +64,7 @@ function useShortcuts() {
       else if (action.type === "problems") app.toggleDockView("problems");
       else if (action.type === "waiting") app.nextWaiting(action.step);
       else if (action.type === "help") app.store.set({ dialog: { kind: "help" } });
+      else if (action.type === "settings") app.openSettings();
       else if (action.type === "rerun") void app.runs.rerun();
       else if (action.type === "runToCursor") void app.debug.runToCursor();
       else if (action.type === "evaluate") app.debug.askEvaluate(window.getSelection()?.toString() ?? "");

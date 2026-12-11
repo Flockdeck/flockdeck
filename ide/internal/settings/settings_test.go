@@ -93,6 +93,15 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 	if got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"back": "Mod+BracketLeft", "forward": "Alt+Shift+Equal"}}); err != nil || got.Shortcuts["back"] != "Mod+BracketLeft" {
 		t.Errorf("minus and equal refused: %+v %v", got.Shortcuts, err)
 	}
+	// Settings defaults to Ctrl+, and Cmd+,; a comma goes with Mod alone.
+	if got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"settings": "Mod+Comma"}, MacShortcuts: &map[string]string{"settings": "Mod+Comma"}}); err != nil || got.MacShortcuts["settings"] != "Mod+Comma" {
+		t.Errorf("a comma refused: %+v %v", got.MacShortcuts, err)
+	}
+	for _, c := range []string{"Alt+Comma", "Mod+Shift+Comma", "Comma"} {
+		if _, err := s.Set(proto.SettingsPatch{MacShortcuts: &map[string]string{"settings": c}}); err == nil {
+			t.Errorf("%s was taken", c)
+		}
+	}
 	if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{}}); err != nil {
 		t.Fatal(err)
 	}

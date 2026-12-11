@@ -53,6 +53,9 @@ Features:
 - Refactor This: Ctrl+Alt+Shift+T (Ctrl+T on a Mac) lists the language
   server's refactorings of the selection, or at the caret, such as
   extract or inline, without its quick fixes.
+- Settings has a key: Cmd+, on a Mac and Ctrl+, on Windows and Linux,
+  where JetBrains' Ctrl+Alt+S would be AltGr+S. A shortcut can now be
+  Ctrl or Cmd with a comma.
 
 Fixes:
 

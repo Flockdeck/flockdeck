@@ -45,6 +45,16 @@ test("Ctrl+Shift+H opens Replace in files, but not from a terminal, where the ke
   assert.equal(actionFor(press, "other", false, { replace: "Mod+Shift+KeyE" }), undefined);
 });
 
+test("Ctrl+, and Cmd+, open the settings, and a comma goes with Ctrl or Cmd alone", () => {
+  assert.deepEqual(actionFor(key("Comma", { ctrlKey: true }), "editor", false), { type: "settings" });
+  assert.deepEqual(actionFor(key("Comma", { metaKey: true }), "other", true), { type: "settings" });
+  assert.equal(actionFor(key("Comma", { ctrlKey: true }), "terminal", false), undefined);
+  assert.equal(comboLabel("Mod+Comma", true), "Cmd+,");
+  assert.equal(refused("settings", "Mod+Comma"), undefined);
+  assert.equal(refused("settings", "Alt+Comma", undefined, true), "A comma goes with Cmd alone.");
+  assert.equal(refused("settings", "Mod+Shift+Comma", undefined, false), "A comma goes with Ctrl alone.");
+});
+
 test("a clash swaps, and a default is not stored", () => {
   assert.equal(clash("dock", "Alt+Digit2", {})?.id, "sessions");
   const next = rebind({}, "dock", "Alt+Digit2");

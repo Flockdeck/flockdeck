@@ -66,6 +66,7 @@ function actions(app: Controller): Row[] {
   add(label("dock"), () => void app.toggleDock(), keys("dock"));
   add(label("waitingNext"), () => app.nextWaiting(1), keys("waitingNext"));
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
+  add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   const id = app.activeTabId();
   if (id) add("Split right", () => app.setLayout(splitRight(app.state.layout, id)));
