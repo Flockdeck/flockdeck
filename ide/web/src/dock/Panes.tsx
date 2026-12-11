@@ -2,6 +2,7 @@
 // the work area, the floating windows, and the targets shown while a pane is
 // dragged. Each pane is drawn once (PaneLayer) and its element moved to the
 // place that shows it (PaneSlot), so a move keeps its state.
+import { Fragment } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Splitter } from "../app/bits.tsx";
@@ -95,16 +96,19 @@ function usePanesInSight(): PaneId[] {
 export function PaneLayer() {
   const app = useApp();
   const inSight = usePanesInSight();
+  // Keyed by pane, so that a change in their order, as a move makes, draws none again.
   return (
     <>
-      {inSight.map((p) =>
-        createPortal(
-          <PaneContext.Provider key={p} value={p}>
-            <PaneView pane={p} />
-          </PaneContext.Provider>,
-          hosts(app).of(p),
-        ),
-      )}
+      {inSight.map((p) => (
+        <Fragment key={p}>
+          {createPortal(
+            <PaneContext.Provider value={p}>
+              <PaneView pane={p} />
+            </PaneContext.Provider>,
+            hosts(app).of(p),
+          )}
+        </Fragment>
+      ))}
     </>
   );
 }
