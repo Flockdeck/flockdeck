@@ -86,7 +86,7 @@ func TestOverlapOfSharedFilesAndConflictingLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := Overlaps(ctx, work, trees)
+	got, _ := Forecast(ctx, work, trees)
 	if len(got) != 1 {
 		t.Fatalf("overlaps: %+v", got)
 	}
@@ -393,3 +393,57 @@ func TestABranchRemovedWithItsTreeIsAudited(t *testing.T) {
 
 // removeErr is the error of a RemoveWorktree call.
 func removeErr(_ string, _ proto.BranchDeleted, err error) error { return err }
+
+// The merge order says which branch merges into the project's cleanly now,
+// and which branches that merge cleanly now would conflict once it lands.
+func TestTheMergeOrderSaysWhatEachLandingBreaks(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	write(t, work, "shared.txt", "one\ntwo\nthree\n")
+	write(t, work, "late.txt", "base\n")
+	commitAll(t, work, "base")
+	paths := map[string]string{}
+	for _, name := range []string{"alpha", "beta", "calm", "late"} {
+		p, err := NewWorktree(ctx, work, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths[name] = p
+	}
+	write(t, paths["alpha"], "shared.txt", "ALPHA\ntwo\nthree\n")
+	commitAll(t, paths["alpha"], "alpha")
+	write(t, paths["beta"], "shared.txt", "BETA\ntwo\nthree\n")
+	commitAll(t, paths["beta"], "beta")
+	write(t, paths["calm"], "own.txt", "calm\n")
+	commitAll(t, paths["calm"], "calm")
+	write(t, paths["late"], "late.txt", "late\n")
+	commitAll(t, paths["late"], "late")
+	write(t, work, "late.txt", "main moved on\n")
+	commitAll(t, work, "main")
+
+	trees, err := Worktrees(ctx, work, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, order := Forecast(ctx, work, trees)
+	got := map[string]proto.MergeOrder{}
+	for _, o := range order {
+		got[o.Path] = o
+	}
+	if len(got) != 4 {
+		t.Fatalf("order: %+v", order)
+	}
+	alpha := got[paths["alpha"]]
+	if !alpha.Clean || len(alpha.Breaks) != 1 || alpha.Breaks[0].Path != paths["beta"] || !slices.Equal(alpha.Breaks[0].Files, []string{"shared.txt"}) {
+		t.Fatalf("alpha: %+v", alpha)
+	}
+	if beta := got[paths["beta"]]; !beta.Clean || len(beta.Breaks) != 1 || beta.Breaks[0].Path != paths["alpha"] {
+		t.Fatalf("beta: %+v", beta)
+	}
+	if calm := got[paths["calm"]]; !calm.Clean || len(calm.Breaks) != 0 {
+		t.Fatalf("calm: %+v", calm)
+	}
+	if late := got[paths["late"]]; late.Clean || len(late.Breaks) != 0 {
+		t.Fatalf("late: %+v", late)
+	}
+}

@@ -1029,6 +1029,17 @@ export interface LogTail {
   lines: string[];
 }
 
+export interface MergeHurt {
+  path: string;
+  files: string[];
+}
+
+export interface MergeOrder {
+  path: string;
+  clean: boolean;
+  breaks?: MergeHurt[];
+}
+
 export interface MergeParams extends CheckoutParams {
   commit: string;
   intoCommit: string;
@@ -1840,6 +1851,7 @@ export interface WorktreeDiffParams extends CheckoutParams {
 export interface WorktreeList {
   worktrees: Worktree[];
   overlaps: Overlap[];
+  order: MergeOrder[];
 }
 
 export interface WorktreeRemoveParams {

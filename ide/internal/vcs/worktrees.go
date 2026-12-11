@@ -94,26 +94,28 @@ func apart(ctx context.Context, root, base, head string) (behind, ahead int, ok 
 	return behind, ahead, true
 }
 
-// Overlaps compares the working trees that differ from the project folder's
+// Forecast compares the working trees that differ from the project folder's
 // commit: which files two of them both change, and which of those git could not
-// merge. A tree that cannot be read is left out.
-func Overlaps(ctx context.Context, root string, trees []proto.Worktree) []proto.Overlap {
+// merge, and the merge order of the unmerged branches (see mergeOrder). A tree
+// that cannot be read is left out.
+func Forecast(ctx context.Context, root string, trees []proto.Worktree) ([]proto.Overlap, []proto.MergeOrder) {
 	out := []proto.Overlap{}
+	order := []proto.MergeOrder{}
 	if len(trees) < 2 {
-		return out
+		return out, order
 	}
 	common, err := gitx.CommonDir(root)
 	if err != nil {
-		return out
+		return out, order
 	}
 	scratch, err := gitx.NewScratch(common)
 	if err != nil {
-		return out
+		return out, order
 	}
 	defer scratch.Close()
 	base, err := gitx.ReadOnly(ctx, root, "rev-parse", "HEAD")
 	if err != nil {
-		return out
+		return out, order
 	}
 	type snap struct {
 		path string
@@ -147,21 +149,30 @@ func Overlaps(ctx context.Context, root string, trees []proto.Worktree) []proto.
 			out = append(out, o)
 		}
 	}
-	return mainConflicts(ctx, root, scratch, trees, out)
+	out, heads := mainConflicts(ctx, root, scratch, trees, out)
+	return out, mergeOrder(ctx, root, scratch, heads, out)
+}
+
+// branchHead is an unmerged branch compared with the project folder's commit,
+// for the merge order.
+type branchHead struct {
+	path, head, base string
+	clean            bool
 }
 
 // mainConflicts adds, for each branch not yet merged, the files it cannot be
 // merged into the project folder's commit over. The comparison above sees only
-// what differs from that commit.
-func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, trees []proto.Worktree, out []proto.Overlap) []proto.Overlap {
+// what differs from that commit. It gives the branches it compared.
+func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, trees []proto.Worktree, out []proto.Overlap) ([]proto.Overlap, []branchHead) {
+	var heads []branchHead
 	at := slices.IndexFunc(trees, func(t proto.Worktree) bool { return t.Main })
 	if at < 0 {
-		return out
+		return out, heads
 	}
 	main := trees[at].Path
 	base, err := gitx.ReadOnly(ctx, main, "rev-parse", "HEAD")
 	if err != nil {
-		return out
+		return out, heads
 	}
 	compared := 0
 	for _, t := range trees {
@@ -174,7 +185,11 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 		}
 		compared++
 		files, clean, err := radar.Predict(ctx, root, scratch, strings.TrimSpace(base), strings.TrimSpace(head))
-		if err != nil || clean || len(files) == 0 {
+		if err != nil {
+			continue
+		}
+		heads = append(heads, branchHead{path: t.Path, head: strings.TrimSpace(head), base: strings.TrimSpace(base), clean: clean})
+		if clean || len(files) == 0 {
 			continue
 		}
 		i := slices.IndexFunc(out, func(o proto.Overlap) bool {
@@ -193,7 +208,37 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 			}
 		}
 	}
-	return out
+	return out, heads
+}
+
+// mergeOrder says, for each branch compared, whether it merges into the
+// project folder's commit cleanly now, and which of the others that merge
+// cleanly now would conflict once it has landed. That is asked by merging it
+// into the project's commit in the scratch store and predicting the other
+// against the result, and only for two branches whose work overlaps: two
+// that touch no file in common cannot conflict. So the pairs are at most
+// those of the trees compared above.
+func mergeOrder(ctx context.Context, root string, scratch *gitx.Scratch, heads []branchHead, overlaps []proto.Overlap) []proto.MergeOrder {
+	order := make([]proto.MergeOrder, 0, len(heads))
+	touch := func(a, b string) bool {
+		return slices.ContainsFunc(overlaps, func(o proto.Overlap) bool { return o.A == a && o.B == b || o.A == b && o.B == a })
+	}
+	for _, a := range heads {
+		o := proto.MergeOrder{Path: a.path, Clean: a.clean}
+		if a.clean {
+			landed, ok, err := gitx.MergedCommit(ctx, root, scratch, a.base, a.head)
+			for _, b := range heads {
+				if err != nil || !ok || b.path == a.path || !b.clean || !touch(a.path, b.path) {
+					continue
+				}
+				if files, clean, err := radar.Predict(ctx, root, scratch, landed, b.head); err == nil && !clean && len(files) > 0 {
+					o.Breaks = append(o.Breaks, proto.MergeHurt{Path: b.path, Files: files})
+				}
+			}
+		}
+		order = append(order, o)
+	}
+	return order
 }
 
 // RemoveWorktree deletes the folder of a working tree that is clean, merged and
@@ -346,7 +391,8 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 			return none, err
 		}
 		refs.Track(p.ProjectID, dir)
-		return proto.WorktreeList{Worktrees: trees, Overlaps: Overlaps(ctx, dir, trees)}, nil
+		overlaps, order := Forecast(ctx, dir, trees)
+		return proto.WorktreeList{Worktrees: trees, Overlaps: overlaps, Order: order}, nil
 	}))
 	srv.Handle("vcs.worktrees.create", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeCreateParams) (proto.Worktree, error) {
 		var none proto.Worktree
