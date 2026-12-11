@@ -32,6 +32,7 @@ import { foldEnclosing } from "./folding.ts";
 import { extendSelection, growing, shrinkSelection } from "./grow.ts";
 import { duplicate, selectedLines } from "./lines.ts";
 import { bufferText, syncText } from "./buffertext.ts";
+import { shortId } from "../gitlog/model.ts";
 import { stickyLines } from "./sticky.ts";
 import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
@@ -413,7 +414,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const c = pointed ? undefined : v.coordsAtPos(pos);
     const p = latest.current.current;
     const blamed = p.annotate && commitAt(v.state.field(blameField), v.state.doc.lineAt(pos).number);
-    const file = [...(p.fileItems?.(selectedLines(v.state)) ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
+    const file = [...(p.fileItems?.(selectedLines(v.state)) ?? []), ...(blamed ? [{ label: `Show commit ${shortId(blamed.id)}`, run: () => p.annotate?.open(blamed) }] : [])];
     menu.open(e, editorItems(v, pos, p.intelligence, (t) => app.say(t), file), c ? { x: c.left, y: c.bottom } : undefined);
   };
   return (

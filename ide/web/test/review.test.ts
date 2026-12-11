@@ -28,7 +28,7 @@ test("checks are counted by what became of them", () => {
 test("a merge says how its checks went, and when they ran on another commit than the head", () => {
   const s = { present: true, allowed: true, commit: "abc1234ffff", dirty: false, checks: [{ name: "a", command: "x" }, { name: "b", command: "y" }, { name: "c", command: "z" }], runs: [run({ commit: "abc1234ffff" }), run({ name: "b", exit: 1, commit: "abc1234ffff" })] };
   assert.equal(mergeChecksText(s, "abc1234ffff"), "1 passed, 1 failed, 1 not run");
-  assert.equal(mergeChecksText(s, "def5678ffff"), "1 passed, 1 failed, 1 not run; checks ran on abc1234, not the head");
+  assert.equal(mergeChecksText(s, "def5678ffff"), "1 passed, 1 failed, 1 not run; checks ran on abc1234f, not the head");
   assert.equal(mergeChecksText({ ...s, checks: [] }, "def5678ffff"), "No checks for this project");
 });
 

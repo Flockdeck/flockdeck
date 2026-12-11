@@ -1,6 +1,7 @@
 import type { BranchSummary, CheckoutParams, CheckRun, ChecksState, FileStat, MergeState, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
 import { plural, visible } from "../app/text.ts";
+import { shortId } from "../gitlog/model.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -117,7 +118,7 @@ export function checkCounts(s: ChecksState): string {
 export function mergeChecksText(s: ChecksState, head: string): string {
   const counts = checkCounts(s);
   if (s.checks.length === 0 || s.runs.length === 0 || s.commit === head) return counts;
-  return `${counts}; checks ran on ${s.commit.slice(0, 7)}, not the head`;
+  return `${counts}; checks ran on ${shortId(s.commit)}, not the head`;
 }
 
 /** What a session's branch holds that the project folder's does not, in a line. */
@@ -138,9 +139,9 @@ export function mergeFacts(
   checks: ChecksState | undefined,
 ): [string, string][] {
   return [
-    ["Commit", `${m.commit.slice(0, 7)} ${visible(m.subject)}`],
+    ["Commit", `${shortId(m.commit)} ${visible(m.subject)}`],
     ["Checks", checks ? mergeChecksText(checks, m.commit) : "Not read"],
-    ["Into", `${visible(m.into)} at ${m.intoCommit.slice(0, 7)}`],
+    ["Into", `${visible(m.into)} at ${shortId(m.intoCommit)}`],
     ["Confirming from", from],
   ];
 }

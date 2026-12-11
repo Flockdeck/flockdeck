@@ -14,6 +14,7 @@ import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
+import { shortId } from "../gitlog/model.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -107,7 +108,7 @@ function Checks({ checkout }: { checkout: string }) {
           >
             Run checks
           </Button>
-          <span class="muted">on {checks.commit.slice(0, 7)}</span>
+          <span class="muted">on {shortId(checks.commit)}</span>
         </div>
       )}
       {checks.dirty && <span class="muted">There are uncommitted changes.</span>}
