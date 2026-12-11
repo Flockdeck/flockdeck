@@ -6,7 +6,7 @@ import { MaxReplaceMatches } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { Announce, Button, Checkbox, ErrorText, Input, Placeholder } from "../controls/index.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
@@ -125,15 +125,16 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
           </div>
           {shown.preview.truncated && <p class="muted">Only the first {MaxReplaceMatches} matches are listed. Replace them, then preview again.</p>}
           {shown.preview.files.map((f) => {
+            // not shown: an id
             const keys = f.matches.map((_, i) => `${f.path}#${i}`);
             const held = unsaved.has(f.path);
             return (
               <section class="replace-file" key={f.path}>
-                <Checkbox label={f.path} checked={!held && keys.some((k) => !unpicked.has(k))} disabled={held} onChange={(on) => toggle(keys, on)} />
+                <Checkbox label={visible(f.path)} checked={!held && keys.some((k) => !unpicked.has(k))} disabled={held} onChange={(on) => toggle(keys, on)} />
                 {held && <span class="muted">Unsaved edits in the editor. Save or close it, then preview again.</span>}
                 {f.matches.map((m, i) => (
                   <div class="replace-match" key={i}>
-                    <Checkbox label={`Line ${m.line} of ${f.path}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
+                    <Checkbox label={`Line ${m.line} of ${visible(f.path)}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
                     <MatchText m={m} />
                   </div>
                 ))}
@@ -157,7 +158,7 @@ function Done({ result: r }: { result: Outcome }) {
           <ul>
             {r.refused.map((f) => (
               <li key={f.path}>
-                {f.path}: {f.reason}
+                {visible(f.path)}: {f.reason}
               </li>
             ))}
           </ul>

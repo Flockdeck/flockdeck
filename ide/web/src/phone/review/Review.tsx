@@ -179,10 +179,10 @@ function Changes(p: { onOpen: (path: string) => void }) {
         return (
           <div key={c.path}>
             <div class="phone-change">
-              {!app.watchOnly && <Checkbox label={c.path} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
+              {!app.watchOnly && <Checkbox label={visible(c.path)} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
               <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
                 <span class="phone-change-name">
-                  <b>{baseOf(c.path)}</b>
+                  <b>{visible(baseOf(c.path))}</b>
                   <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : fileLines && counts(fileLines))}</span>
                 </span>
               </button>

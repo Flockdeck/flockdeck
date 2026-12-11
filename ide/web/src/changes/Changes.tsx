@@ -28,8 +28,8 @@ import type { Controller } from "../app/controller.ts";
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
   last.pushed.length > 0
-    ? `Replaces "${last.subject}", which is already on ${last.pushed.join(", ")}. A plain push is then refused there; Push... offers to replace it with force with lease.`
-    : `Replaces "${last.subject}".`;
+    ? `Replaces "${visible(last.subject)}", which is already on ${last.pushed.join(", ")}. A plain push is then refused there; Push... offers to replace it with force with lease.`
+    : `Replaces "${visible(last.subject)}".`;
 
 export function ChangesTool() {
   const app = useApp();
@@ -168,7 +168,7 @@ export function ChangesTool() {
         {changes.map((c) => (
           <div class="change" key={c.path} onContextMenu={(e) => menu.open(e, items(c))}>
             <Checkbox
-              label={c.path}
+              label={visible(c.path)}
               hideLabel
               checked={!off.has(c.path)}
               disabled={app.readOnly}
@@ -183,11 +183,11 @@ export function ChangesTool() {
               <button
                 type="button"
                 class="change-path"
-                title={c.path}
-                aria-label={`Show diff of ${c.path}`}
+                title={visible(c.path)}
+                aria-label={`Show diff of ${visible(c.path)}`}
                 onClick={() => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout })}
               >
-                {baseOf(c.path)}
+                {visible(baseOf(c.path))}
               </button>
               <span class={c.conflict ? "list-line is-bad" : "list-line"}>
                 {c.conflict

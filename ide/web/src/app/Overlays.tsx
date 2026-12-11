@@ -15,7 +15,7 @@ import { isDirty } from "../files/buffers.ts";
 import { inDesktopWindow, lostText } from "../devices/model.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { NotificationsDialog } from "../notify/Notifications.tsx";
-import { plural } from "./text.ts";
+import { plural, visible } from "./text.ts";
 import { BranchesDialog, NewFromTemplateDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog } from "./views.ts";
 import { EditsPreview } from "../editor/lsp/Preview.tsx";
 
@@ -109,7 +109,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
   const all = useStore(app.buffers.store).all;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const names = d.keys.map((k) => baseOf(all[k]?.ref.path ?? "")).join(", ");
+  const names = d.keys.map((k) => visible(baseOf(all[k]?.ref.path ?? ""))).join(", ");
   const done = () => {
     close();
     d.then();
@@ -119,7 +119,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
     for (const key of d.keys) {
       if (!(await app.save(key))) {
         const b = app.buffers.get(key);
-        setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose which version to keep.` : (b?.saveError ?? "Not saved"));
+        setError(b?.disk ? `${visible(b.ref.path)} changed on disk. Open it and choose which version to keep.` : (b?.saveError ?? "Not saved"));
         setBusy(false);
         return;
       }

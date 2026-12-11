@@ -13,7 +13,7 @@ import type { DiffLineAt } from "../review/draftComments.ts";
 import { Half, type Pick } from "./DiffRows.tsx";
 
 import { shortId } from "../gitlog/model.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -142,7 +142,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
     <CommentsProvider value={commenting}>
       <div class="diff" ref={box}>
         <div class="crumbs">
-          <span title={tab.path}>{where}</span>
+          <span title={visible(tab.path)}>{where}</span>
           <span class="grow" />
           {sides.length > 1 &&
             sides.map((s) => (

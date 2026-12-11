@@ -55,6 +55,7 @@ const maxGroups = 3;
 
 export const emptyLayout = (): Layout => ({ groups: [{ tabs: [], active: 0 }], focused: 0, ratios: [1] });
 
+// not shown: a tab's id
 export function tabId(t: Tab): string {
   switch (t.kind) {
     case "diff":

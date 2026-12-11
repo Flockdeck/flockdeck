@@ -12,6 +12,7 @@ import { reviewTitle } from "../review/model.ts";
 import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
 import { askRenameFile } from "../files/move.ts";
+import { visible } from "./text.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
@@ -20,10 +21,10 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
       const status = app.state.status;
       const conflict = typeof status === "object" && status.changes.some((c) => c.path === tab.path && c.conflict);
-      return { title: baseOf(tab.path) + (b && isDirty(b) ? " •" : ""), conflict };
+      return { title: visible(baseOf(tab.path)) + (b && isDirty(b) ? " •" : ""), conflict };
     }
     case "diff":
-      return { title: baseOf(tab.path) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
+      return { title: visible(baseOf(tab.path)) + (tab.commit ? ` ${shortId(tab.commit)}` : " diff") };
     case "gitLog":
       return { title: gitLogTitle(tab) };
     case "commit":
@@ -31,25 +32,25 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "stashes":
       return { title: "Stashes" };
     case "compare":
-      return { title: baseOf(tab.path) + " compare" };
+      return { title: visible(baseOf(tab.path)) + " compare" };
     case "compareRef":
-      return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+      return { title: `${visible(baseOf(tab.path))} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "fileAt":
-      return { title: `${baseOf(tab.path)} at ${shortId(tab.ref)}` };
+      return { title: `${visible(baseOf(tab.path))} at ${shortId(tab.ref)}` };
     case "compareTree":
       return { title: `Working tree vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "compareFiles": {
       const b = app.buffers.get(fileKey(app.fileRef(tab)));
-      return { title: `${baseOf(tab.path)}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? baseOf(tab.with) : "clipboard"}` };
+      return { title: `${visible(baseOf(tab.path))}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? visible(baseOf(tab.with)) : "clipboard"}` };
     }
     case "compareFolders":
-      return { title: `${baseOf(tab.path) || "Project"} vs ${baseOf(tab.with) || "project"}` };
+      return { title: `${visible(baseOf(tab.path)) || "Project"} vs ${visible(baseOf(tab.with)) || "project"}` };
     case "lineHistory":
-      return { title: `${baseOf(tab.path)} ${linesLabel(tab.start, tab.end)} history` };
+      return { title: `${visible(baseOf(tab.path))} ${linesLabel(tab.start, tab.end)} history` };
     case "history":
-      return { title: baseOf(tab.path) + " history" };
+      return { title: visible(baseOf(tab.path)) + " history" };
     case "folderHistory":
-      return { title: (tab.path ? baseOf(tab.path) : "Project") + " history" };
+      return { title: (tab.path ? visible(baseOf(tab.path)) : "Project") + " history" };
     case "session": {
       const s = app.state.sessions?.find((x) => x.id === tab.sessionId);
       return { title: s?.name ?? "Session", waiting: s?.state === "waiting" };
@@ -67,7 +68,7 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     case "trees":
       return { title: "Worktrees" };
     case "conflict":
-      return { title: baseOf(tab.path) + " conflict", conflict: true };
+      return { title: visible(baseOf(tab.path)) + " conflict", conflict: true };
     case "team":
       return { title: "Team" };
     case "runs":

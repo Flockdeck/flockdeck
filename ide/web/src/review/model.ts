@@ -1,6 +1,6 @@
 import type { CheckoutParams, CheckRun, ChecksState, MergeState, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -19,7 +19,7 @@ export function conflictWarning(m: MergeState): string | undefined {
   const files = m.conflicts ?? [];
   if (files.length === 0) return undefined;
   const more = files.length > 3 ? ` and ${files.length - 3} more` : "";
-  return `Will conflict with ${m.into} in ${files.slice(0, 3).join(", ")}${more}`;
+  return `Will conflict with ${visible(m.into)} in ${files.slice(0, 3).map(visible).join(", ")}${more}`;
 }
 
 /** The heading of the regions a merge would conflict in. */
@@ -123,9 +123,9 @@ export function mergeFacts(
   checks: ChecksState | undefined,
 ): [string, string][] {
   return [
-    ["Commit", `${m.commit.slice(0, 7)} ${m.subject}`],
+    ["Commit", `${m.commit.slice(0, 7)} ${visible(m.subject)}`],
     ["Checks", checks ? mergeChecksText(checks, m.commit) : "Not read"],
-    ["Into", `${m.into} at ${m.intoCommit.slice(0, 7)}`],
+    ["Into", `${visible(m.into)} at ${m.intoCommit.slice(0, 7)}`],
     ["Confirming from", from],
   ];
 }

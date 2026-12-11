@@ -5,6 +5,7 @@ export function byFile<T extends { path: string; line: number; checkout?: string
   const files = new Map<string, { checkout: string; path: string; items: T[] }>();
   for (const i of items) {
     const checkout = i.checkout ?? "";
+    // not shown: an id
     const k = `${checkout}\n${i.path}`;
     const f = files.get(k) ?? files.set(k, { checkout, path: i.path, items: [] }).get(k)!;
     f.items.push(i);

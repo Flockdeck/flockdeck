@@ -1,5 +1,6 @@
 // A unified diff as two columns.
 import type { Change, DiffLine, HunkAction } from "../../../proto/ts/proto.ts";
+import { visible } from "../app/text.ts";
 
 export interface Cell {
   line: number;
@@ -133,20 +134,20 @@ const onlyUnstaged = (c: Change) => c.index === "R" || c.worktree === "R" || c.i
 /** What reverting this change does, as the question asked before it. */
 export function revertText(c: Change): RevertQuestion {
   if (untracked(c)) {
-    return { title: `Delete ${c.path}?`, text: `It is not in git. ${revertKept}`, action: "Delete", busy: "Deleting...", danger: true };
+    return { title: `Delete ${visible(c.path)}?`, text: `It is not in git. ${revertKept}`, action: "Delete", busy: "Deleting...", danger: true };
   }
   const renamed = c.index === "R" || c.worktree === "R";
   if (onlyUnstaged(c)) {
     const old = renamed && c.from ? ` ${c.from} is restored.` : "";
     return {
-      title: `Unstage ${c.path}?`,
+      title: `Unstage ${visible(c.path)}?`,
       text: `It is not in the last commit. This removes it from the index. The file stays on disk.${old}`,
       action: "Unstage",
       busy: "Unstaging...",
       danger: false,
     };
   }
-  return { title: `Revert ${c.path}?`, text: `Its uncommitted changes are thrown away. ${revertKept}`, action: "Revert", busy: "Reverting...", danger: true };
+  return { title: `Revert ${visible(c.path)}?`, text: `Its uncommitted changes are thrown away. ${revertKept}`, action: "Revert", busy: "Reverting...", danger: true };
 }
 
 /** What reverting several changes at once does, as the question asked before it. */

@@ -12,6 +12,7 @@ import { Compare } from "../editor/views.ts";
 import { fileKey, isDirty, type Buffer } from "../files/buffers.ts";
 import { Changed, useBuffer } from "../files/FileTabs.tsx";
 import { clipboardOf, compareTwo, readWorking, type Side } from "./model.ts";
+import { visible } from "../app/text.ts";
 
 /** What a held file shows as one side, or undefined while it is read. */
 function sideOf(b: Buffer | undefined): Side | undefined {
@@ -51,7 +52,7 @@ export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFil
     <div class="file-tab">
       <div class="crumbs">
         <span>
-          Left: {tab.path}
+          Left: {visible(tab.path)}
           {dirty ? ", with unsaved changes" : ""}. Right: {rightName}, read only.{c.kind === "texts" && c.notes.length > 0 ? ` ${c.notes.join(" ")}` : ""}
         </span>
         <span class="grow" />

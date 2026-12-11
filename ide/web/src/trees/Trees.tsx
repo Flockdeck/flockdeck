@@ -107,7 +107,7 @@ export function Trees() {
             const mine = list.overlaps.filter((o) => o.a === w.path || o.b === w.path);
             return (
               <tr key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
-                <td title={w.path}>{checkoutName({ checkout: w.path })}</td>
+                <td title={visible(w.path)}>{checkoutName({ checkout: w.path })}</td>
                 <td>{visible(w.branch)}</td>
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
                 <td>

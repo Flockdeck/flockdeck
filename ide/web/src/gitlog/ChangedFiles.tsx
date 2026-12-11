@@ -3,6 +3,7 @@
 import type { ComponentChildren } from "preact";
 import type { CommitFile } from "../../../proto/ts/proto.ts";
 import { Placeholder } from "../controls/index.ts";
+import { visible } from "../app/text.ts";
 
 const statusWord: Record<string, string> = { A: "added", M: "changed", D: "deleted", R: "renamed", C: "copied", T: "type changed" };
 
@@ -17,8 +18,8 @@ export function ChangedFiles(p: { files: CommitFile[]; truncated?: boolean; none
       {p.files.map((f) => (
         <div class="change" key={f.path}>
           <div class="grow change-names">
-            <button type="button" class="change-path" title={f.path} aria-label={`Show diff of ${f.path}`} onClick={() => p.show(f)}>
-              {f.path}
+            <button type="button" class="change-path" title={visible(f.path)} aria-label={`Show diff of ${visible(f.path)}`} onClick={() => p.show(f)}>
+              {visible(f.path)}
             </button>
             <span class="list-line">{changeWord(f)}</span>
           </div>

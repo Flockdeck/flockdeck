@@ -14,6 +14,7 @@ import type { DiffLineAt } from "./draftComments.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
+import { visible } from "../app/text.ts";
 
 export function ReviewTool() {
   const app = useApp();
@@ -152,14 +153,14 @@ export function BranchDiff({ checkout }: { checkout: string }) {
         <CommentsBar />
         <div class="diff-rows">
           {selfMerge(merge) ? (
-            <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>
+            <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
           ) : (
-            files.length === 0 && !merge.diffCut && <Placeholder>No differences from {merge.into}</Placeholder>
+            files.length === 0 && !merge.diffCut && <Placeholder>No differences from {visible(merge.into)}</Placeholder>
           )}
           {!selfMerge(merge) &&
             files.map((f) => (
               <section key={f.path}>
-                {f.path && <div class="diff-hunk">{f.path}</div>}
+                {f.path && <div class="diff-hunk">{visible(f.path)}</div>}
                 {f.lines.map((l, i) => {
                   if (!l) return <div class="branch-gap" key={i} />;
                   const at: DiffLineAt = { path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text };
@@ -191,11 +192,11 @@ export function MergeTab({ checkout }: { checkout: string }) {
   const { value: checks } = useChecks(checkout);
   if (app.watchOnly) return <Placeholder>Only an owner device can merge</Placeholder>;
   if (!merge) return error ? <div class="page field-error">{error}</div> : <Loading text="Opening..." />;
-  if (selfMerge(merge)) return <Placeholder>This is {merge.into}. There is nothing to merge.</Placeholder>;
+  if (selfMerge(merge)) return <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>;
   return (
     <div class="page">
       <h2 class="page-title">
-        Merge {merge.branch || "HEAD"} into {merge.into || "HEAD"}
+        Merge {visible(merge.branch) || "HEAD"} into {visible(merge.into) || "HEAD"}
       </h2>
       <dl class="merge-facts">
         <dt>Commits</dt>

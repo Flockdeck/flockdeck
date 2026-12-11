@@ -204,7 +204,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
           none="This commit changed no files here."
           show={(f) => open({ kind: "diff", path: f.path, checkout: tab.checkout, commit: detail.id })}
           actions={(f) => (
-            <Button small variant="link" label={`Compare ${f.path} at ${shortId(detail.id)} with the working copy`} onClick={() => open({ kind: "compareRef", path: f.path, checkout: tab.checkout, ref: detail.id })}>
+            <Button small variant="link" label={`Compare ${visible(f.path)} at ${shortId(detail.id)} with the working copy`} onClick={() => open({ kind: "compareRef", path: f.path, checkout: tab.checkout, ref: detail.id })}>
               Compare with working copy
             </Button>
           )}

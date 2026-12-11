@@ -116,6 +116,12 @@ Fixes:
 - A comparison of a file or the working tree with a branch is read again
   when a commit moves that branch, in any of the project's checkouts. It
   kept showing the branch as it was when the tab opened.
+- File and folder names, branch, remote and worktree names, commit
+  subjects and authors show control and direction characters spelled
+  out everywhere in the window: tab titles, dialogs, the file lists of
+  changes, commits, search, replace, bookmarks and TODO, the merge and
+  conflict views, blame and the command box. In some of these places a
+  name could read as another.
 
 ## v1.0.10 (11 December 2026)
 

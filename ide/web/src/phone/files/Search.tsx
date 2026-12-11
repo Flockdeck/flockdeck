@@ -10,6 +10,7 @@ import { fileKey, isDirty } from "../../files/buffers.ts";
 import { useStore } from "../../app/store.ts";
 import { rank, textSearch, type SearchState } from "../../search/search.ts";
 import { ProjectPick } from "./ProjectPick.tsx";
+import { visible } from "../../app/text.ts";
 
 // A search waits this long after the last key. Longer than at the desk: a phone types slower.
 const typingPause = 300;
@@ -83,7 +84,7 @@ export function Search(p: {
               {current?.hits.map((h) => (
                 <button key={`${h.path}:${h.line}`} type="button" class="phone-result" onClick={() => p.onOpen(h.path, h.line)}>
                   <span class="muted">
-                    {h.path}:{h.line}
+                    {visible(h.path)}:{h.line}
                   </span>
                   <code>{h.text.trim().slice(0, 200)}</code>
                 </button>

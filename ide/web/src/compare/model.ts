@@ -49,7 +49,7 @@ export type Comparison = { kind: "texts"; left: string; right: string; notes: st
 
 /** How the file at a ref and the working copy compare. path is the file's name now. */
 export function compare(path: string, ref: string, at: AtRef, working: Side): Comparison {
-  const name = baseOf(path);
+  const name = visible(baseOf(path));
   const where = refLabel(ref);
   const left = at.side;
   if (left.kind === "missing" && working.kind === "missing") return { kind: "note", note: `Neither ${where} nor the working copy has ${name}.` };
@@ -60,7 +60,7 @@ export function compare(path: string, ref: string, at: AtRef, working: Side): Co
   const notes: string[] = [];
   if (left.kind === "missing") notes.push(`${where} has no ${name}.`);
   if (working.kind === "missing") notes.push(`The working copy has no ${name}.`);
-  if (left.kind === "text" && at.path !== path) notes.push(`On ${where} it is ${at.path}.`);
+  if (left.kind === "text" && at.path !== path) notes.push(`On ${where} it is ${visible(at.path)}.`);
   const a = left.kind === "text" ? left.text : "";
   const b = working.kind === "text" ? working.text : "";
   if (a === b) notes.push("No differences.");
@@ -140,6 +140,7 @@ export const folderStateText: Record<FolderState, string> = {
 
 /** What opening a file of a folder comparison shows: both files, or the one there is. */
 export function folderEntryTab(tab: { checkout: string; path: string; with: string }, e: FolderEntry): Tab {
+  // not shown: a path to open
   const join = (dir: string) => (dir ? `${dir}/${e.path}` : e.path);
   const [left, right] = [join(tab.path), join(tab.with)];
   if (e.state === "added") return { kind: "file", path: right, checkout: tab.checkout };

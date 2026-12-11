@@ -8,7 +8,7 @@ import { useLoad } from "../app/load.ts";
 import type { Tab } from "../app/layout.ts";
 import { Compare } from "../editor/views.ts";
 import { baseOf } from "../files/ops.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import type { HistoryEntry, HistoryFile } from "../../../proto/ts/proto.ts";
 import { authorLabel, entryLabel, readNow, readVersion, whenLabel } from "./model.ts";
 
@@ -29,18 +29,18 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
   if (list.error) return <Banner tone="error" title="Cannot show the history">{list.error}</Banner>;
   if (!entries) return <Loading text="Loading history..." />;
   if (!entries.length || !shown) {
-    return <Placeholder>No versions of {baseOf(tab.path)} are kept yet. One is kept each time the file is opened, saved or changed.</Placeholder>;
+    return <Placeholder>No versions of {visible(baseOf(tab.path))} are kept yet. One is kept each time the file is opened, saved or changed.</Placeholder>;
   }
   const restore = (e: HistoryEntry) =>
     void app.attempt(async () => {
       await app.transport.call("history.restore", { ...ref, id: e.id });
-      app.say(`${baseOf(tab.path)} is back to the version of ${whenLabel(e.at)}. What it held before is kept in its history.`);
+      app.say(`${visible(baseOf(tab.path))} is back to the version of ${whenLabel(e.at)}. What it held before is kept in its history.`);
       setChosen(undefined);
       list.again();
     });
   return (
     <div class="history">
-      <ul class="history-list" aria-label={`Versions of ${baseOf(tab.path)}`}>
+      <ul class="history-list" aria-label={`Versions of ${visible(baseOf(tab.path))}`}>
         {entries.map((e) => (
           <li key={e.id}>
             <button type="button" class={"row list-row" + (e === shown ? " is-selected" : "")} aria-pressed={e === shown} onClick={() => setChosen(e.id)}>
@@ -84,7 +84,7 @@ export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistor
     <li key={f.latest.path}>
       <button type="button" class="row list-row" onClick={() => app.open({ kind: "history", path: f.latest.path, checkout: tab.checkout })}>
         <span class="list-title">
-          {f.latest.path}
+          {visible(f.latest.path)}
           {f.exists ? "" : " (deleted)"}
         </span>
         <span class="list-line">

@@ -12,6 +12,7 @@ export const unsavedIn = (p: ReplacePreview, dirty: (path: string) => boolean): 
 
 /** What to ask the host to replace: the picked matches of each file, leaving out files with unsaved edits and files with none picked. */
 export function picksOf(p: ReplacePreview, unpicked: Unpicked, unsaved: ReadonlySet<string>): ReplacePick[] {
+  // not shown: an id
   return p.files
     .filter((f) => !unsaved.has(f.path))
     .map((f) => ({ path: f.path, version: f.version, matches: f.matches.flatMap((_, i) => (unpicked.has(`${f.path}#${i}`) ? [] : [i])) }))

@@ -6,6 +6,7 @@ import type { LineChange } from "../../search/picks.ts";
 import { fileKey, isDirty, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
 import { indentOf } from "../indent.ts";
+import { visible } from "../../app/text.ts";
 
 interface FileProblems {
   ref: FileRef;
@@ -429,10 +430,10 @@ export class Lsp {
     for (const t of targets) {
       await this.#buffers.open(t.ref);
       const b = this.#buffers.get(fileKey(t.ref));
-      if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
+      if (b?.status !== "ready" || b.disk) throw new Error(`${visible(t.ref.path)} cannot be edited now`);
       const was = this.#asked.get(action)?.get(t.ref.path);
-      if (was === null) throw new Error(`the language server had not caught up with ${t.ref.path}. Ask again`);
-      if (was !== undefined && b.text !== was) throw new Error(`${t.ref.path} changed since this was offered. Ask again`);
+      if (was === null) throw new Error(`the language server had not caught up with ${visible(t.ref.path)}. Ask again`);
+      if (was !== undefined && b.text !== was) throw new Error(`${visible(t.ref.path)} changed since this was offered. Ask again`);
     }
     return targets;
   }

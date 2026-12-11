@@ -2,7 +2,7 @@
 // each place it changes, shown as Replace in files shows its matches.
 import { Button, Dialog, ErrorText } from "../../controls/index.ts";
 import { useAction } from "../../app/action.ts";
-import { plural } from "../../app/text.ts";
+import { plural, visible } from "../../app/text.ts";
 import type { EditPreview } from "./model.ts";
 import { MatchText } from "../../search/MatchText.tsx";
 import "./preview.css";
@@ -54,7 +54,7 @@ export function EditsPreview({ d, close }: { d: EditsDialog; close: () => void }
         left -= shown.length;
         return (
           <section class="replace-file" key={f.path}>
-            <b>{f.path}</b>
+            <b>{visible(f.path)}</b>
             {f.unsaved && <span class="muted">Has unsaved edits: the change is made in the editor and left unsaved with them.</span>}
             {shown.map((m, i) => (
               <div class="replace-match edit-match" key={i}>

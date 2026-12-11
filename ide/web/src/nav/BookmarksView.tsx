@@ -10,6 +10,7 @@ import { useStore } from "../app/store.ts";
 import { bindingOf, changedOn, comboLabel } from "../settings/model.ts";
 import { heldLine } from "../files/buffers.ts";
 import { byFile } from "../files/byfile.ts";
+import { visible } from "../app/text.ts";
 
 export function BookmarksView() {
   const app = useApp();
@@ -26,7 +27,7 @@ export function BookmarksView() {
     <div ref={box}>
       {byFile(bookmarks).map((f) => (
         <div key={`${f.checkout}:${f.path}`} role="group" aria-label={f.path}>
-          <b>{f.path}</b>
+          <b>{visible(f.path)}</b>
           {f.items.map((m) => (
             <div key={m.line} class="bookmark-row">
               <button
@@ -48,7 +49,7 @@ export function BookmarksView() {
                 <span>{heldLine(texts, { projectId, checkout: m.checkout, path: m.path }, m.line)}</span>
               </button>
               {/* For the mouse: Delete on the row does it from the keyboard. */}
-              <button type="button" class="link btn-small" tabIndex={-1} aria-label={`Remove the bookmark on line ${m.line} of ${m.path}`} aria-keyshortcuts="Delete" onClick={() => app.nav.removeBookmark(m)}>
+              <button type="button" class="link btn-small" tabIndex={-1} aria-label={`Remove the bookmark on line ${m.line} of ${visible(m.path)}`} aria-keyshortcuts="Delete" onClick={() => app.nav.removeBookmark(m)}>
                 Remove
               </button>
             </div>

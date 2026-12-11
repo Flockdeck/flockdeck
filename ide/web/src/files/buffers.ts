@@ -4,6 +4,7 @@
 import { createStore, type Store } from "../app/store.ts";
 import { HostError, readAll, writeAll, type Transport } from "../net/transport.ts";
 import { utf8 } from "../net/frames.ts";
+import { visible } from "../app/text.ts";
 
 export interface FileRef {
   projectId: string;
@@ -36,6 +37,7 @@ export interface Buffer {
   revision: number;
 }
 
+// not shown: an id
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
 
 /** A line of a file the window holds, trimmed, to show beside its place; "" for a file it does not hold. */
@@ -120,7 +122,7 @@ export class Buffers {
       const revision = (was?.revision ?? 0) + (was?.status === "loading" ? 0 : 1);
       if (r.kind === "text") this.#patch(key, { status: "ready", text: r.text, saved: r.text, version: r.version, revision });
       else if (r.kind === "binary") this.#patch(key, { status: "binary" });
-      else this.#patch(key, { status: "error", error: `${ref.path} no longer exists` });
+      else this.#patch(key, { status: "error", error: `${visible(ref.path)} no longer exists` });
     } catch (e) {
       const err = e as HostError;
       this.#patch(key, err.code === "too_large" ? { status: "tooLarge" } : { status: "error", error: err.message });
@@ -261,6 +263,7 @@ export class Buffers {
 
   /** The unsaved text of every changed file, for the clipboard. */
   unsavedText(): string {
+    // not shown: the clipboard has the files' text as it is
     return this.dirty().map((b) => `==> ${b.ref.path} <==\n${b.text}`).join("\n\n");
   }
 }

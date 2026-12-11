@@ -2,7 +2,7 @@
 // side by side, with the block's original above when git wrote it.
 import { useMemo, useState } from "preact/hooks";
 import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -69,7 +69,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: side === "ours" ? `Take your ${baseOf(tab.path)} whole?` : `Take their ${baseOf(tab.path)} whole?`,
+        title: side === "ours" ? `Take your ${visible(baseOf(tab.path))} whole?` : `Take their ${visible(baseOf(tab.path))} whole?`,
         text: `The file becomes ${side === "ours" ? "yours" : "theirs"} as it was before, and the conflict is resolved. ${side === "ours" ? "Their" : "Your"} changes to it are dropped, including those git merged without a conflict, and so are edits made here.`,
         action: side === "ours" ? "Take yours" : "Take theirs",
         busy: "Resolving...",
@@ -82,7 +82,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: `Delete ${tab.path}?`,
+        title: `Delete ${visible(tab.path)}?`,
         text: "Deletes the file, with changes from both sides, and resolves the conflict.",
         action: "Delete the file",
         busy: "Deleting...",
@@ -103,7 +103,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   // Reading and resolving conflicts are the Owner's.
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   if (!file) return failed || <Loading text="Opening..." />;
-  if (file === "none") return <Placeholder>{tab.path} has no merge conflict.</Placeholder>;
+  if (file === "none") return <Placeholder>{visible(tab.path)} has no merge conflict.</Placeholder>;
 
   const n = Math.min(at, Math.max(0, found.length - 1));
   const hunk = found[n];
@@ -116,7 +116,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       <div class="file-tab">
         {failed}
         <div class="centre">
-          <b>{tab.path}</b>
+          <b>{visible(tab.path)}</b>
           <span>
             {file.submodule
               ? "Both sides moved this submodule, to different commits. Keep one side's commit."
@@ -166,7 +166,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     <div class="file-tab merge-editor">
       <Banner tone="error" title="Merge conflict">
         <span>
-          {baseOf(tab.path)} changed on both sides.{hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
+          {visible(baseOf(tab.path))} changed on both sides.{hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
         </span>
         {found.length > 1 && (
           <>

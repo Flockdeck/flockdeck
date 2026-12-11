@@ -11,7 +11,7 @@ export const shortId = (id: string) => id.slice(0, 8);
 
 /** A commit's author, the session that made it when that is known, and its
  * date, on one line. */
-export const byline = (c: CommitInfo) => `${c.author}${c.session ? ` by ${c.session}` : ""}, ${whenText(c.date)}`;
+export const byline = (c: CommitInfo) => `${visible(c.author)}${c.session ? ` by ${c.session}` : ""}, ${whenText(c.date)}`;
 
 /** A date, with the year when it is not this year's. */
 export function whenText(iso: string, now = new Date()): string {
@@ -25,7 +25,7 @@ type GitLogTab = Extract<Tab, { kind: "gitLog" }>;
 /** What a git log lists, above it. */
 export function logHeading(t: GitLogTab): string {
   const of = t.ref ? `Commits of ${t.ref}` : "Commits";
-  if (t.path) return `${of} that changed ${t.path}`;
+  if (t.path) return `${of} that changed ${visible(t.path)}`;
   return t.ref ? of : "Commits of this checkout";
 }
 
@@ -33,7 +33,7 @@ export function logHeading(t: GitLogTab): string {
 export const branchOptions = (b: BranchList, first: string) => [{ value: "", label: first }, ...b.branches.map((name) => ({ value: name, label: visible(name) }))];
 
 export function gitLogTitle(t: GitLogTab): string {
-  if (t.path) return `${baseOf(t.path)} git log`;
+  if (t.path) return `${visible(baseOf(t.path))} git log`;
   return t.ref ? `${t.ref} git log` : "Git log";
 }
 
@@ -60,7 +60,7 @@ export const lineHistoryItem = (open: (t: Tab) => void, checkout: string, path: 
 
 /** What a line history says of the lines it followed. */
 export function lineHistoryNote(asked: { path: string; start: number; end: number }, res: Pick<LineLogResult, "start" | "end" | "uncommitted" | "renamedFrom" | "commits">): string {
-  const what = `${linesLabel(asked.start, asked.end)} of ${baseOf(asked.path)}`;
+  const what = `${linesLabel(asked.start, asked.end)} of ${visible(baseOf(asked.path))}`;
   const notes = [`The commits that changed ${what}, newest first: ${plural(res.commits.length, "commit")}.`];
   if (res.renamedFrom) notes.push(`The last commit has the file as ${visible(res.renamedFrom)}; the rename is not committed.`);
   if (res.start && (res.start !== asked.start || res.end !== asked.end)) notes.push(`The last commit has them as ${linesLabel(res.start, res.end ?? res.start)}.`);

@@ -23,7 +23,7 @@ import { checkoutName } from "../sessions/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
-import { plural } from "./text.ts";
+import { plural, visible } from "./text.ts";
 import { useStore } from "./store.ts";
 
 // The smallest the dock can be dragged to, in px, and the largest share of the window's height.
@@ -128,7 +128,7 @@ function Toolbar() {
       {!project && <Chip>No project</Chip>}
       {git && (
         <span onClickCapture={(e) => menu.open(e, branchMenu())}>
-          <Chip>{git.checkout.branch} ▾</Chip>
+          <Chip>{visible(git.checkout.branch)} ▾</Chip>
         </span>
       )}
       <span class="grow" />
