@@ -8,6 +8,23 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- A remote window that cannot reach its machine, or that the machine
+  refused, can choose another machine, and forget one that refused it,
+  on the phone and on the desktop. Before, the phone offered only Retry.
+- A phone that wakes, comes back to the page or changes network connects
+  again at once, instead of waiting up to a minute.
+- When the page and the machine run different versions, the window says
+  to reload the page or update Flockdeck on the machine, and offers Reload.
+- A tap on a notification that opens the remote page goes straight to
+  the machine when only one is paired. With more, the list says one of
+  them needs you.
+- The phone's field for Claude keeps the lines of pasted text, and leaves
+  case and spelling as typed. A prompt is no longer typed twice by a
+  second tap, or by sending again after its Enter was lost.
+- On an iPhone or iPad, the push settings say to open Flockdeck from the
+  Home Screen, where Safari allows push.
+- A watching device is told how to become an owner, and sees the checks
+  on the phone's review tab.
 - Rename (Shift+F6) shows every file and line it changes before it changes
   anything, then saves the files, so local history keeps the version before
   each. A file with unsaved edits keeps the rename unsaved with them.
