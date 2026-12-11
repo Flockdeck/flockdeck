@@ -113,9 +113,9 @@ test("Undo replace puts back each file still as the replace left it, and says wh
   await until(() => view.root.textContent!.includes("2 matches in 2 files"));
   await settled(() => button(view.root, "Replace 2").click());
   await until(() => view.root.textContent!.includes("Undo replace"));
-  // Something writes b.ts after the replace: undo leaves it alone.
+  // Something writes b.ts after the replace, from a terminal say, so local
+  // history never sees it: undo still leaves it alone.
   host.touch(p.id, "b.ts", "new, then edited\n");
-  host.keep(p.id, "b.ts", "new, then edited\n");
 
   const undo = button(view.root, "Undo replace");
   undo.focus();

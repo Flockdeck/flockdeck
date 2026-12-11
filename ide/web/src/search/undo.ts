@@ -1,7 +1,7 @@
 // Undoing a replace in files: each file goes back to the local history
 // version kept just before it, while it is still as the replace left it.
 import type { RefusedFile, ReplacedFile } from "../../../proto/ts/proto.ts";
-import type { Transport } from "../net/transport.ts";
+import { HostError, type Transport } from "../net/transport.ts";
 import { plural } from "../app/text.ts";
 
 /** What an undo did: the files put back, and those left as they are, with why. */
@@ -21,14 +21,15 @@ export async function undoReplace(t: Pick<Transport, "call">, at: { projectId: s
       out.left.push({ path: f.path, reason: "local history did not keep it" });
       continue;
     }
-    const { entries } = await t.call("history.list", { ...at, path: f.path });
-    // Its newest version is no longer the replace's: something wrote it since.
-    if (entries[0]?.id !== f.after) {
-      out.left.push({ path: f.path, reason: "it changed since the replace" });
-      continue;
+    try {
+      // The host restores only while the file still holds the replace's
+      // version, so a write since, even one history never saw, is kept.
+      await t.call("history.restore", { ...at, path: f.path, id: f.before, while: f.after });
+      out.restored.push(f.path);
+    } catch (e) {
+      if (!(e instanceof HostError) || (e.code !== "conflict" && e.code !== "not_found")) throw e;
+      out.left.push({ path: f.path, reason: e.code === "conflict" ? "it changed since the replace" : "local history did not keep it" });
     }
-    await t.call("history.restore", { ...at, path: f.path, id: f.before });
-    out.restored.push(f.path);
   }
   return out;
 }

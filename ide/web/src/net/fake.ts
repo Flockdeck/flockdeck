@@ -901,6 +901,11 @@ export class FakeHost {
         if (!v) throw new HostError("not_found", "that version is no longer kept");
         if (method === "history.read") return { stream: this.#download(link, v.text, after), version: v.entry.id, size: v.entry.size };
         const now = this.#project(p.projectId).get(p.path);
+        if (p.while) {
+          const w = this.history.get(p.projectId)?.find((x) => x.entry.id === p.while && x.entry.path === p.path);
+          if (!w) throw new HostError("not_found", "that version is no longer kept");
+          if (now?.text !== w.text) throw new HostError("conflict", "the file changed since that version");
+        }
         if (now) this.keep(p.projectId, p.path, now.text);
         this.keep(p.projectId, p.path, v.text, { kind: "you" }, new Date(), true);
         after.push(() => this.touch(p.projectId, p.path, v.text));

@@ -137,6 +137,8 @@ type Book struct {
 var ErrNotFound = errors.New("that version is no longer kept")
 
 // ErrNotKept is the answer when the file as it is now cannot be kept first.
+var ErrChanged = errors.New("the file changed since that version")
+
 var ErrNotKept = errors.New("the file as it is now is too large or not text, so it cannot be kept before it is replaced")
 
 // failed logs err, from doing what, when there is one: history goes on
@@ -440,16 +442,31 @@ func (b *Book) find(dir, rel, id string) (Entry, error) {
 
 // Restore puts a version back. The file as it is now is kept first, so the
 // restore can itself be undone; a file that cannot be kept is not replaced.
-func (b *Book) Restore(dir, rel, id string) error {
+// With while set, the file must still hold that version, or ErrChanged: a
+// write that history never saw, such as one from a terminal, is not lost.
+func (b *Book) Restore(dir, rel, id, while string) error {
 	_, data, err := b.Content(dir, rel, id)
 	if err != nil {
 		return err
 	}
+	var want Entry
+	if while != "" {
+		if want, err = b.find(dir, rel, while); err != nil {
+			return err
+		}
+	}
 	expected := ""
-	if b.o.Source.Exists(dir, rel) {
+	if !b.o.Source.Exists(dir, rel) {
+		if while != "" {
+			return ErrChanged
+		}
+	} else {
 		now, err := b.o.Source.Read(dir, rel)
 		if err != nil {
 			return err
+		}
+		if while != "" && b.o.Source.Version(now) != want.Hash {
+			return ErrChanged
 		}
 		if !Text(now) {
 			return ErrNotKept
