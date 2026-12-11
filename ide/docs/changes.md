@@ -146,6 +146,22 @@ Fixes:
 - Deleting a branch says the commit it was at, and how to make it again
   there: "Deleted idea at abc1234. git branch idea abc1234 restores it."
   The audit log keeps it too.
+- A line the tests did not run has a dashed coverage bar, so it is told
+  from a covered line by more than its colour, and the Tests view's status
+  says the run's coverage once it ends, for a screen reader.
+- The Bookmarks view is one Tab stop: Up and Down move through the
+  bookmarks, Enter goes to one and Delete removes it. A screen reader hears
+  "line" before each line number.
+- The list of files in a folder comparison is one Tab stop named "Files
+  that differ", and Up and Down move through it. Each file is read with
+  its state, such as "a.txt Changed".
+- A screen reader hears each step of a bisect, and the first bad commit
+  when it is found. The focus then moves to Show commit rather than being
+  lost with the Good, Bad and Skip buttons.
+- After Move to... or a drag moves a file or folder, the focus goes to its
+  row in the file tree, not the page.
+- Filtering the git log tells a screen reader how many commits match, or
+  that none does.
 
 ## v1.0.9 (11 December 2026)
 

@@ -125,6 +125,8 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       <div class="crumbs">{logHeading(tab)}</div>
       <LogBranchPick tab={tab} />
       {filters}
+      {/* What a filter found is said, as the list changes out of sight of a screen reader. */}
+      {filtered && <Announce text={page.commits.length === 0 ? "No commit matches." : `${plural(page.commits.length, "matching commit")}${page.next ? " so far" : ""}.`} />}
       {page.commits.length === 0 && <Placeholder>{filtered ? "No commit matches." : "No commits yet."}</Placeholder>}
       <div class="diff-rows" role="list" ref={rows}>
         {page.commits.map((c) => (

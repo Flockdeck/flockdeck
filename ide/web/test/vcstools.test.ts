@@ -86,6 +86,7 @@ test("the git log is filtered by author, message and path, and a filtered log of
   await type("Filter by path", "lib");
   const last = sent(host, "vcs.log").at(-1)!;
   assert.deepEqual([last.author, last.text, last.path], ["grace", "two", "lib"]);
+  await until(() => [...log.root.querySelectorAll("[role=status]")].some((s) => /^\d+ matching commits?\.$/.test(s.textContent!)));
   await settled(() => log.root.querySelectorAll(".change")[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const items = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   assert.ok(!items.includes("Reset branch to here..."), "the first commit of a filtered log need not be HEAD");
@@ -206,11 +207,16 @@ test("a bisect is marked by hand until it names the first bad commit, offers no 
   assert.deepEqual(sent(host, "vcs.bisectStart"), [{ projectId, checkout: "", good: "a".repeat(40) }]);
   await until(() => /Testing dddddddd\. 4 commits left to look at\./.test(view.root.textContent!));
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => /Continue|^Commit/.test(b.textContent!)) || button(view.root, "Commit 0").disabled, "nothing continues a bisect");
+  assert.match(view.root.querySelector(".card [role=status]")!.textContent!, /4 commits left/);
   await settled(() => button(view.root, "Bad").click());
-  await settled(() => button(view.root, "Good").click());
+  const good = button(view.root, "Good");
+  good.focus();
+  await settled(() => good.click());
   assert.deepEqual(sent(host, "vcs.bisectMark").map((p) => p.mark), ["bad", "good"]);
   await until(() => /The first bad commit is dddddddd\./.test(view.root.textContent!));
   assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Good"), "a found bisect is not marked further");
+  // The focus was on Good, which has gone: it moves to the commit found.
+  await until(() => document.activeElement?.textContent === "Show commit dddddddd");
   await settled(() => button(view.root, "End bisect").click());
   assert.equal(sent(host, "vcs.abort").length, 1);
 });

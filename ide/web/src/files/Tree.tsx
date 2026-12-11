@@ -73,7 +73,8 @@ export function FileTree() {
   const app = useApp();
   // Only what the tree shows: a caret move or a keystroke elsewhere does not
   // draw thousands of rows again.
-  const { projectId, checkout, treeTick, status, projects = [] } = useSelect(app.store, (s) => ({
+  const { projectId, checkout, treeTick, status, projects = [], dialog } = useSelect(app.store, (s) => ({
+    dialog: s.dialog,
     projectId: s.projectId,
     checkout: s.checkout,
     treeTick: s.treeTick,
@@ -152,7 +153,20 @@ export function FileTree() {
     return (await app.transport.call("files.tree", { projectId: project!.id, checkout, path: dir })).entries.map((x) => x.name);
   };
 
+  // A moved row is a new element, so the focus the dialog gives back to the
+  // old one is lost. It goes to the moved row once that is shown and no
+  // dialog is open.
+  const refocus = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const want = refocus.current;
+    if (want === undefined || dialog) return;
+    const row = [...(tree.current?.querySelectorAll<HTMLElement>(".tree-row") ?? [])].find((r) => r.dataset.path === want);
+    if (!row) return;
+    refocus.current = undefined;
+    if (document.activeElement === document.body) row.focus();
+  });
   const moved = (from: string, to: string) => () => {
+    refocus.current = to;
     setOpen((o) => renamedIn(o, from, to));
     load(dirOf(from));
     if (dirOf(to) !== dirOf(from)) load(dirOf(to));

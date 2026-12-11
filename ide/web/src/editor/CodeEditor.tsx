@@ -61,7 +61,8 @@ const theme = EditorView.theme(
     ".cm-cover-covered": { backgroundColor: "var(--ok)" },
     // Half each, as yellow is kept for waiting and decisions.
     ".cm-cover-partial": { background: "linear-gradient(var(--ok) 50%, var(--bad) 50%)" },
-    ".cm-cover-missed": { backgroundColor: "var(--bad)" },
+    // Dashed, so that it is told from covered by its shape as well as its colour.
+    ".cm-cover-missed": { background: "repeating-linear-gradient(var(--bad) 0 3px, transparent 3px 6px)" },
     ".cm-breakpoints .cm-gutterElement": { cursor: "pointer", padding: "0 2px" },
     ".cm-breakpoint": { color: "var(--bad)", fontSize: "0.8em" },
     // A breakpoint the debugger did not take, such as on a line with no code.

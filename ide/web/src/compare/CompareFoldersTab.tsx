@@ -1,18 +1,22 @@
 // How one folder of a checkout differs from another, file by file. A file
-// opens beside its namesake, or alone when only one folder has it.
+// opens beside its namesake, or alone when only one folder has it. The list
+// is one Tab stop: Up and Down move through the files, Enter opens one.
+import { useCallback, useRef } from "preact/hooks";
+import type { FolderEntry } from "../../../proto/ts/proto.ts";
 import { Banner, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
+import { useRoving } from "../app/roving.ts";
+import { listKeyDown } from "../app/arrows.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { byFolder, folderEntryTab, folderStateText } from "./model.ts";
 
 export function CompareFoldersTab({ tab }: { tab: Extract<Tab, { kind: "compareFolders" }> }) {
   const app = useApp();
-  const open = useOpen();
   const { treeTick, projectId } = useAppPick("treeTick", "projectId");
   const diff = useLoad(
     () => app.transport.call("files.compareFolders", { projectId: projectId!, checkout: tab.checkout, path: tab.path, to: tab.with }),
@@ -30,23 +34,33 @@ export function CompareFoldersTab({ tab }: { tab: Extract<Tab, { kind: "compareF
         {truncated ? ` Only the first ${entries.length} are listed.` : ""}
       </p>
       {entries.length === 0 && <Placeholder>The folders hold the same files.</Placeholder>}
-      <ul class="diff-rows compare-folder-list">
-        {byFolder(entries).map((g) => (
-          <li key={g.dir}>
-            <span class="muted">{visible(g.dir || "/")}</span>
-            <ul>
-              {g.entries.map((e) => (
-                <li key={e.path} class={`compare-${e.state}`}>
-                  <a href="#" onClick={(ev) => (ev.preventDefault(), open(folderEntryTab(tab, e)))}>
-                    {visible(baseOf(e.path))}
-                  </a>{" "}
-                  <span class="muted">{folderStateText[e.state]}</span>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
+      <FolderList tab={tab} entries={entries} />
     </div>
+  );
+}
+
+/** The files that differ, by folder. It mounts with the comparison, so the roving hook finds its list. */
+function FolderList({ tab, entries }: { tab: Extract<Tab, { kind: "compareFolders" }>; entries: FolderEntry[] }) {
+  const open = useOpen();
+  const box = useRef<HTMLUListElement>(null);
+  useRoving(box, ".compare-entry");
+  const keyDown = useCallback((e: KeyboardEvent) => listKeyDown(e, box.current, ".compare-entry"), []);
+  return (
+    <ul class="diff-rows compare-folder-list" aria-label="Files that differ" ref={box}>
+      {byFolder(entries).map((g) => (
+        <li key={g.dir}>
+          <span class="muted">{visible(g.dir || "/")}</span>
+          <ul aria-label={visible(g.dir || "/")}>
+            {g.entries.map((e) => (
+              <li key={e.path} class={`compare-${e.state}`}>
+                <button type="button" class="compare-entry" data-key={e.path} onClick={() => open(folderEntryTab(tab, e))} onKeyDown={keyDown}>
+                  <span class="list-title">{visible(baseOf(e.path))}</span> <span class="muted">{folderStateText[e.state]}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
   );
 }

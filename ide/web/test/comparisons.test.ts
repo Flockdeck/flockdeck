@@ -153,11 +153,16 @@ test("two folders compare file by file, and a changed file opens beside its name
   await until(() => shown().includes("differ"));
   assert.match(shown(), /new against old: 3 files differ\./);
   assert.deepEqual(host.calls.filter((c) => c.method === "files.compareFolders").map((c) => [c.params.path, c.params.to]), [["old", "new"]]);
-  const links = [...view.root.querySelectorAll<HTMLAnchorElement>("main a")];
+  const links = [...view.root.querySelectorAll<HTMLButtonElement>(".compare-entry")];
   assert.deepEqual(
-    links.map((a) => `${a.textContent} ${a.nextElementSibling?.textContent}`),
+    links.map((a) => a.textContent),
     ["a.txt Changed", "gone.txt Removed", "n.txt Added"],
   );
+  // One Tab stop for the list; Down moves to the next file.
+  assert.deepEqual(links.map((a) => a.tabIndex), [0, -1, -1]);
+  links[0]!.focus();
+  links[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  assert.equal(document.activeElement, links[1]);
   await settled(() => links[0]!.click());
   assert.deepEqual(app.activeTab(), { kind: "compareFiles", checkout: "", path: "old/a.txt", with: "new/a.txt" });
 });

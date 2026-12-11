@@ -259,6 +259,18 @@ export function whyNoCoverage(run: Pick<RunConfig, "command">): string | undefin
 /** A share of statements, as the Tests view shows it: "75.0%". */
 export const percentText = (covered: number, total: number): string => (total ? `${((covered / total) * 100).toFixed(1)}%` : "No statements");
 
+/** The statements of all a coverage run's files together. */
+export const coverageTotal = (files: readonly FileCoverage[]): { covered: number; total: number } =>
+  files.reduce((t, f) => ({ covered: t.covered + f.covered, total: t.total + f.total }), { covered: 0, total: 0 });
+
+/** What the Tests view's status says of the coverage of the run it shows, once it has ended. */
+export function coverageSaid(summary: TestSummary | undefined, coverage: { run: string; data: Coverage } | undefined): string {
+  if (!summary || !coverage || summary.state === "running" || coverage.run !== summary.run) return "";
+  if (coverage.data.unread) return "No coverage.";
+  const { covered, total } = coverageTotal(coverage.data.files);
+  return `Coverage ${percentText(covered, total)} of statements.`;
+}
+
 /** A package of a run's coverage: its files and their statements together. */
 export interface PackageCoverage {
   pkg: string;
