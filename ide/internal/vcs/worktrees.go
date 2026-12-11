@@ -200,41 +200,44 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 // unused, as it is now and not as a client last saw it. Its branch stays,
 // unless deleteBranch is set: then the tree must be on a branch, asked before
 // the folder goes, and the branch is deleted only as merged (git branch -d).
-func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBranch bool) error {
+// It gives the branch deleted, and where it was, if one was.
+func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBranch bool) (string, proto.BranchDeleted, error) {
+	var gone proto.BranchDeleted
 	trees, err := Worktrees(ctx, root, used)
 	if err != nil {
-		return err
+		return "", gone, err
 	}
 	for _, t := range trees {
 		if t.Path != filepath.Clean(path) {
 			continue
 		}
 		if t.Kept != "" {
-			return coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
+			return "", gone, coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
 		}
 		branch := ""
 		if deleteBranch {
 			branch = gitx.CurrentBranch(t.Path)
 			if branch == "" || localBranch(ctx, root, branch) != nil {
-				return coded(proto.CodeInvalid, "this working tree is not on a branch, so there is none to delete")
+				return "", gone, coded(proto.CodeInvalid, "this working tree is not on a branch, so there is none to delete")
 			}
 		}
 		if err := gitx.Remove(root, t.Path, false); err != nil {
-			return gitFailed(err)
+			return "", gone, gitFailed(err)
 		}
 		if branch == "" {
-			return nil
+			return "", gone, nil
 		}
-		if _, err := DeleteBranch(ctx, root, branch, false); err != nil {
+		gone, err := DeleteBranch(ctx, root, branch, false)
+		if err != nil {
 			why := err.Error()
 			if pe, ok := errors.AsType[*proto.Error](err); ok {
 				why = pe.Message
 			}
-			return coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+why)
+			return "", gone, coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+why)
 		}
-		return nil
+		return branch, gone, nil
 	}
-	return coded(proto.CodeNotFound, "that is not a working tree of the project")
+	return "", gone, coded(proto.CodeNotFound, "that is not a working tree of the project")
 }
 
 // maxIgnoredWalk is proto.MaxIgnoredWalk, a variable so a test can lower it.
@@ -315,10 +318,15 @@ func (r *Removals) removed(dir string) {
 }
 
 // RegisterWorktrees serves the vcs.worktrees methods. used says whether a
-// session is running in a folder, and removals hears of each tree removed.
+// session is running in a folder, removals hears of each tree removed, and
+// record writes a branch deleted with its tree to the audit log, as
+// vcs.branchDelete does; it may be nil.
 // The returned watcher reports, once its Run is called, branches moved
 // outside the IDE in a project whose list was read.
-func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *Removals) *RefWatcher {
+func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *Removals, record Audit) *RefWatcher {
+	if record == nil {
+		record = func(context.Context, string, string) {}
+	}
 	root := func(projectID string) (string, error) { return resolve(proto.CheckoutParams{ProjectID: projectID}) }
 	changed := func(projectID string) { srv.Broadcast("vcs.changed", proto.CheckoutParams{ProjectID: projectID}) }
 	refs := NewRefWatcher(changed)
@@ -362,7 +370,11 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 			return proto.Empty{}, err
 		}
 		defer changed(p.ProjectID)
-		if err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch); err != nil {
+		branch, gone, err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch)
+		if branch != "" {
+			record(ctx, "delete branch", branch+" at "+gone.Commit+" in "+dir)
+		}
+		if err != nil {
 			return proto.Empty{}, err
 		}
 		removals.removed(filepath.Clean(p.Path))

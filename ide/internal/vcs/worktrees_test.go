@@ -3,9 +3,9 @@ package vcs
 import (
 	"context"
 	"os"
-	"strings"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -37,19 +37,19 @@ func TestWorktreesAreRemovedOnlyCleanAndMerged(t *testing.T) {
 	}
 
 	write(t, path, "new.txt", "x\n")
-	if err := RemoveWorktree(ctx, work, tree.Path, nil, false); err == nil {
+	if _, _, err := RemoveWorktree(ctx, work, tree.Path, nil, false); err == nil {
 		t.Fatal("a dirty tree was removed")
 	}
 	git(t, path, "add", "new.txt")
 	git(t, path, "commit", "-m", "work")
-	if err := RemoveWorktree(ctx, work, tree.Path, nil, false); err == nil {
+	if _, _, err := RemoveWorktree(ctx, work, tree.Path, nil, false); err == nil {
 		t.Fatal("an unmerged tree was removed")
 	}
-	code(t, RemoveWorktree(ctx, work, work, nil, false), proto.CodeConflict)
-	code(t, RemoveWorktree(ctx, work, t.TempDir(), nil, false), proto.CodeNotFound)
+	code(t, removeErr(RemoveWorktree(ctx, work, work, nil, false)), proto.CodeConflict)
+	code(t, removeErr(RemoveWorktree(ctx, work, t.TempDir(), nil, false)), proto.CodeNotFound)
 
 	git(t, work, "merge", "topic")
-	if err := RemoveWorktree(ctx, work, tree.Path, nil, false); err != nil {
+	if _, _, err := RemoveWorktree(ctx, work, tree.Path, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -220,7 +220,7 @@ func TestRemovalsHearOfARemovedTree(t *testing.T) {
 	removals := &Removals{}
 	removals.OnRemoved(func(dir string) { heard = append(heard, dir) })
 	srv := api.New(api.Options{})
-	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, removals)
+	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, removals, nil)
 	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
 	remove := func() *proto.Error {
 		return c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: path}, nil)
@@ -347,7 +347,7 @@ func TestATreeIsRemovedWithItsBranch(t *testing.T) {
 	write(t, path, "mine.txt", "x\n")
 	commitAll(t, path, "topic work")
 	git(t, work, "merge", "-q", "--ff-only", "topic")
-	if err := RemoveWorktree(ctx, work, path, nil, true); err != nil {
+	if _, _, err := RemoveWorktree(ctx, work, path, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -362,8 +362,34 @@ func TestATreeIsRemovedWithItsBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 	git(t, detached, "checkout", "-q", "--detach")
-	code(t, RemoveWorktree(ctx, work, detached, nil, true), proto.CodeInvalid)
+	code(t, removeErr(RemoveWorktree(ctx, work, detached, nil, true)), proto.CodeInvalid)
 	if _, err := os.Stat(detached); err != nil {
 		t.Fatal("the folder went though its branch could not")
 	}
 }
+
+// A branch deleted with its worktree is in the audit log, as one deleted
+// from Branches is.
+func TestABranchRemovedWithItsTreeIsAudited(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tip := git(t, path, "rev-parse", "HEAD")
+	var audit []string
+	srv := api.New(api.Options{})
+	RegisterWorktrees(srv, func(proto.CheckoutParams) (string, error) { return work, nil }, nil, &Removals{},
+		func(_ context.Context, action, target string) { audit = append(audit, action+": "+target) })
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	if e := c.Call("vcs.worktrees.remove", proto.WorktreeRemoveParams{ProjectID: "p", Path: path, DeleteBranch: true}, nil); e != nil {
+		t.Fatal(e)
+	}
+	if want := "delete branch: topic at " + tip + " in " + work; len(audit) != 1 || audit[0] != want {
+		t.Fatalf("audit %q, want %q", audit, want)
+	}
+}
+
+// removeErr is the error of a RemoveWorktree call.
+func removeErr(_ string, _ proto.BranchDeleted, err error) error { return err }
