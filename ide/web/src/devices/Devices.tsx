@@ -1,6 +1,6 @@
 // The device list: read, rename, verify, change roles, revoke and pair. The
 // dialogs are shared with the phone companion's More tab.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { Device } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -62,6 +62,26 @@ export function AfterRevoke({ devs, onRevoke }: { devs: Devs; onRevoke: (d: Devi
   );
 }
 
+/**
+ * While the pairing link is shown, a device that opens it appears in the list
+ * waiting to be verified (the host says device.changed), and the dialog moves
+ * on to checking its safety code.
+ */
+function useVerifyWhenPaired(asked: Asked, devs: Devs, onAsk: (a: Asked) => void): void {
+  const before = useRef<Set<string> | undefined>(undefined);
+  const linking = asked.kind === "link";
+  useEffect(() => {
+    if (!linking || !devs.list) return;
+    const waiting = devs.devices.filter((d) => d.pending);
+    if (!before.current) {
+      before.current = new Set(waiting.map((d) => d.id));
+      return;
+    }
+    const paired = waiting.find((d) => !before.current!.has(d.id));
+    if (paired) onAsk({ kind: "verify", device: paired });
+  }, [linking, devs.list]);
+}
+
 /** The one dialog asked for. The keys give each its own mount, so each takes and returns focus. */
 export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs; onAsk: (a: Asked | undefined) => void }) {
   const app = useApp();
@@ -76,6 +96,7 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
       await devs.load();
     });
   const failed = error && <ErrorText>{error}</ErrorText>;
+  useVerifyWhenPaired(asked, devs, onAsk);
 
   if (asked.kind === "link" || asked.kind === "owner" || asked.kind === "verify") {
     return <Grant key={asked.kind} ask={asked} onClose={() => (cancel(), void devs.load())} />;

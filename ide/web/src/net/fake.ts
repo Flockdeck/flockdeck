@@ -119,6 +119,16 @@ export class FakeHost {
   merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
+  /** How long a pairing link lasts, in ms. */
+  pairingFor = 10 * 60_000;
+
+  /** A device that opened the pairing link and waits to be verified, as the host tells the windows. */
+  pairDevice(name: string): Device {
+    const d: Device = { id: "d" + (this.devices.length + 1), name, role: "watch", pending: true, addedBy: "shell", addedAt: new Date().toISOString(), safetyCode: ["12345", "67890"], fingerprint: "f" + name };
+    this.devices.push(d);
+    this.emit("device.changed", { ...d, safetyCode: [] });
+    return d;
+  }
   push: PushStatus = { key: "", self: "", devices: [] };
   audit: AuditEntry[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
@@ -886,6 +896,8 @@ export class FakeHost {
         return {};
       case "devices.audit":
         return { entries: this.audit.filter((e) => !p.action || e.action === p.action) };
+      case "devices.startPairing":
+        return { url: "https://app.example/pair#1.r.s.f", expiresAt: new Date(Date.now() + this.pairingFor).toISOString(), qr: ["1"] };
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [] };
       case "push.status":

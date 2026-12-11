@@ -69,9 +69,23 @@
 }
 .qr-code {
   display: block;
-  width: 200px;
+  width: 160px;
   max-width: 100%;
   margin: 0 auto;
+}
+/* The pairing link's code is the first thing in its dialog. */
+.qr-code-large {
+  width: 260px;
+}
+.pair-link {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+}
+.pair-link .devices-link {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
 }
 .devices-link {
   overflow-wrap: anywhere;
