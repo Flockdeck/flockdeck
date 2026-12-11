@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,5 +92,52 @@ func TestAServerReachedThroughALinkIntoTheCheckoutIsRefused(t *testing.T) {
 	t.Setenv("PATH", link)
 	if p, ok := find(&language{name: "probe", command: "probe-server"}, checkout); ok {
 		t.Fatal("would start", p, "from the checkout")
+	}
+}
+
+// A language server's edit is applied by the client without asking again, so
+// one that writes into .git (a hook, say), makes, moves or deletes a file, or
+// reaches outside the checkout is refused whole, even beside edits that are
+// fine.
+func TestAnEditIntoGitOrOfFilesIsRefusedWhole(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"main.go", ".git/hooks/pre-commit"} {
+		full := filepath.Join(dir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	uri := func(p string) string { return toURI(filepath.Join(dir, filepath.FromSlash(p))) }
+	edit := `[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":1}},"newText":"y"}]`
+	fine := `"` + uri("main.go") + `":` + edit
+	doc := func(kind, p string) string {
+		return `{"kind":"` + kind + `","textDocument":{"uri":"` + uri(p) + `"},"edits":` + edit + `}`
+	}
+	outside := toURI(filepath.Join(t.TempDir(), "other.go"))
+	for name, raw := range map[string]string{
+		"changes into .git":  `{"changes":{` + fine + `,"` + uri(".git/hooks/pre-commit") + `":` + edit + `}}`,
+		"changes outside":    `{"changes":{` + fine + `,"` + outside + `":` + edit + `}}`,
+		"document into .git": `{"documentChanges":[` + doc("", "main.go") + `,` + doc("", ".git/hooks/pre-commit") + `]}`,
+		"create":             `{"documentChanges":[` + doc("", "main.go") + `,` + doc("create", "new.go") + `]}`,
+		"rename":             `{"documentChanges":[` + doc("rename", "main.go") + `]}`,
+		"delete":             `{"documentChanges":[` + doc("delete", "main.go") + `]}`,
+	} {
+		var e workspaceEdit
+		if err := json.Unmarshal([]byte(raw), &e); err != nil {
+			t.Fatal(name, err)
+		}
+		if got, ok := fileEdits(dir, &e); ok || got != nil {
+			t.Errorf("%s: %+v, %v", name, got, ok)
+		}
+	}
+	var e workspaceEdit
+	if err := json.Unmarshal([]byte(`{"changes":{`+fine+`}}`), &e); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := fileEdits(dir, &e); !ok || len(got) != 1 || got[0].Path != "main.go" {
+		t.Errorf("an edit of main.go: %+v, %v", got, ok)
 	}
 }
