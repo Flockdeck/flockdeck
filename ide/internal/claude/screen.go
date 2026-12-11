@@ -154,6 +154,20 @@ func carryOver(carry, p []byte) []byte {
 	return carry
 }
 
+// screenText is the text of a terminal's output, chunk by chunk, with the end
+// of the chunk before.
+type screenText struct {
+	carry []byte
+	both  []byte // carry then the chunk, its storage reused
+}
+
+// next is the text of carry and p, without escapes.
+func (s *screenText) next(p []byte) string {
+	s.both = append(append(s.both[:0], s.carry...), p...)
+	s.carry = carryOver(s.carry, p)
+	return stripEscapes(s.both)
+}
+
 // watchScreen reads a launch's output for a question before it starts, the
 // interrupted notice and the spinner until its terminal's output ends. It holds no lock while it waits.
 func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
@@ -169,7 +183,7 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		<-t.Done()
 		cancel()
 	}()
-	var carry []byte
+	var screen screenText
 	var was proto.SessionState   // the state at the last chunk
 	seen := false                // the interrupted notice, while working
 	var spinning, last time.Time // the spinner, while waiting for a permission
@@ -201,18 +215,20 @@ func (m *Manager) watchScreen(s *session, launchID string, t Terminal) {
 		// A new turn: what the last one wrote, its notice among it, is not
 		// searched again.
 		if state == proto.StateWorking && was != proto.StateWorking {
-			carry = carry[:0]
+			screen.carry = screen.carry[:0]
 		}
 		was = state
-		text := stripEscapes(append(carry, p...))
-		carry = carryOver(carry, p)
+		text := screen.next(p)
 		at := time.Now()
 		if state != proto.StateWorking {
 			seen = false
 		} else if strings.Contains(text, interruptedWord) {
 			seen = true
 		}
-		if showsStartupPrompt(text) {
+		// Only a launch still starting can be held by a startup question;
+		// searching every chunk of a working session for one cost most of
+		// the text work.
+		if state == proto.StateStarting && showsStartupPrompt(text) {
 			m.heldAtStartup(s, launchID)
 		}
 		switch {
@@ -302,6 +318,7 @@ func (m *Manager) Asking(id string, asking bool) {
 // sequences and control characters.
 func stripEscapes(p []byte) string {
 	var b strings.Builder
+	b.Grow(len(p))
 	for i := 0; i < len(p); i++ {
 		c := p[i]
 		if c != 0x1b {
