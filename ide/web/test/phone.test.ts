@@ -556,3 +556,10 @@ test("each Viewed box and Undo button of a branch diff says which file and lines
   const undos = [...view.root.querySelectorAll(".branch-hunk-bar button")].map((b) => b.getAttribute("aria-label"));
   assert.deepEqual(undos, ["Undo this change to n.txt, lines 14 to 16...", "Undo this change to m.txt, line 1..."]);
 });
+
+test("at 320px a branch diff wraps long names and lines, and its Viewed and Undo are a finger's size", () => {
+  assert.match(ruleOf("src/review/review.css", ".diff-file-head > .grow"), /overflow-wrap: anywhere/);
+  assert.match(ruleOf("src/review/review.css", ".branch-line .diff-text"), /overflow-wrap: anywhere/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone .branch-hunk-bar button"), /min-height: var\(--target-phone\)/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone .diff-file-head .check"), /min-height: var\(--target-phone\)/);
+});

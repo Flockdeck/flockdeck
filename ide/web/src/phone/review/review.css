@@ -89,3 +89,9 @@
 .phone-new-tree > * {
   min-height: var(--target-phone);
 }
+
+/* The branch diff under a merge card: its Viewed boxes and Undo buttons. */
+.phone .branch-hunk-bar button,
+.phone .diff-file-head .check {
+  min-height: var(--target-phone);
+}
