@@ -6,6 +6,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
+import { EditorView } from "@codemirror/view";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
@@ -51,7 +52,21 @@ test("typing in a large file with Structure and TODO open redraws only what chan
   await until(() => !!app.buffers.get(fileKey(ref)));
 
   const caret = await measure("50 caret moves", 50, (i) => app.store.set({ cursor: { line: (i + 1) * 10 + 1, col: 2 } }));
-  const typing = await measure("50 keystrokes", 50, (i) => app.buffers.edit(fileKey(ref), `x${i}\n` + app.buffers.get(fileKey(ref))!.text));
+  // Typed into the editor, as a keystroke is: text set on the buffer from
+  // elsewhere is another view's edit, which the editor takes in and which
+  // moves its caret. The caret goes first to a line no symbol covers, as the
+  // symbols here cover only their first four characters.
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  const type = () => {
+    const head = editor.state.selection.main.head;
+    editor.dispatch({ changes: { from: head, insert: "x" }, selection: { anchor: head + 1 }, userEvent: "input.type" });
+  };
+  await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(2).from } }));
+  // One key first, so the caret's mark has moved before the count starts.
+  await settled(type);
+  await until(() => app.buffers.get(fileKey(ref))!.text.includes("\nxline 1\n"));
+  await settled();
+  const typing = await measure("50 keystrokes", 50, type);
   // A caret move redraws the two rows whose mark moves, not the whole structure; a keystroke none.
   // Each move lands on another symbol, so its mark moves: two rows, the one
   // left and the one reached; the first move leaves none.
