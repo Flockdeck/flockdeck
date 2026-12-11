@@ -454,6 +454,62 @@ func TestVerifyNoAndOtherCallers(t *testing.T) {
 	}
 }
 
+// blockSave puts a folder where the device list is saved, which a file cannot
+// replace, so every save fails until it is taken away.
+func (f *fixture) blockSave(t *testing.T) (unblock func()) {
+	t.Helper()
+	path := filepath.Join(f.dir, listFile)
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, saved, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A verify that cannot be saved leaves the notices as they were, the oldest
+// included when the list is full, and the device still waiting. Refusing it
+// then, which cannot be saved either, says so.
+func TestAVerifyThatCannotBeSavedSaysSoAndChangesNoNotices(t *testing.T) {
+	f := setup(t)
+	_, d := f.paired("new")
+	f.s.mu.Lock()
+	for len(f.s.data.Notices) < maxNotices {
+		f.s.data.Notices = append(f.s.data.Notices, Notice{ID: fmt.Sprint("filler", len(f.s.data.Notices)), Kind: NoticeVerified})
+	}
+	before := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	unblock := f.blockSave(t)
+	defer unblock()
+
+	ctx := context.Background()
+	if _, err := f.s.Verify(ctx, d.Fingerprint, true, Shell); err == nil {
+		t.Fatal("a verify that was not saved succeeded")
+	}
+	f.s.mu.Lock()
+	after := slices.Clone(f.s.data.Notices)
+	f.s.mu.Unlock()
+	if !slices.Equal(after, before) {
+		t.Errorf("the notices changed: %d before, %d after, first %q then %q", len(before), len(after), before[0].ID, after[0].ID)
+	}
+
+	if _, err := f.s.Verify(ctx, d.Fingerprint, false, Shell); err == nil {
+		t.Error("a refusal that was not saved succeeded")
+	}
+}
+
 // added puts a verified device straight into the list.
 func (f *fixture) added(id string, role proto.Role, addedBy, verifiedBy string) {
 	f.s.mu.Lock()
