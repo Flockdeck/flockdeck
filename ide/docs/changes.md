@@ -124,6 +124,8 @@ Security fixes:
   helper.
 - A language server's answer of more than 4 MB, or with far more items than
   any real server sends, is refused before it is read.
+- install.sh follows a redirect only to https, so a download host cannot
+  send it to a plain http address.
 
 An idle host does less:
 
