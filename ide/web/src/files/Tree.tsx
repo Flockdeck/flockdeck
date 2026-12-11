@@ -165,7 +165,7 @@ export function FileTree() {
         kind: "rename",
         title: `Move ${baseOf(from)}`,
         value: dirOf(from) || "/",
-        label: "To the folder, from the top of the project (/ is the top)",
+        label: "Folder, as a path from the top of the project (/ is the top)",
         action: "Move",
         run: async (text) => {
           const to = folderPath(text);
@@ -188,7 +188,7 @@ export function FileTree() {
   };
   const copy = (path: string) => {
     setCopied({ root, path });
-    app.say(`Copied ${path}. Paste puts a copy in the folder chosen.`);
+    app.say(`Copied ${path}. Paste it into a folder from the folder's menu.`);
   };
   const pasted = copied?.root === root ? copied.path : undefined;
   const paste = (dir: string) => {

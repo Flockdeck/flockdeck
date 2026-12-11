@@ -225,6 +225,6 @@ test("a project that formats on save reformats a changed file before it is writt
   x.app.buffers.edit(key, "let a = 4;   \n");
   assert.ok(await x.app.save(key));
   assert.equal(disk(), "let a = 4;   \n");
-  assert.match(x.app.state.toast!.text, /Not formatted: the language server does not have the file's current text/);
+  assert.match(x.app.state.toast!.text, /Not formatted: the language server has not caught up with the file/);
   x.done();
 });

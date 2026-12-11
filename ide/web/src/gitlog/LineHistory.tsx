@@ -52,7 +52,7 @@ export function LineHistoryTab({ tab }: { tab: Extract<Tab, { kind: "lineHistory
         {lineHistoryNote(tab, log.value)}
         {truncated ? " Only the newest are listed." : ""}
       </p>
-      {commits.length === 0 && <Placeholder>No commit has these lines. The file may not be committed yet.</Placeholder>}
+      {commits.length === 0 && <Placeholder>No commit has these lines yet.</Placeholder>}
       {commits.map((c) => (
         <Change key={c.id} c={c} checkout={tab.checkout} />
       ))}

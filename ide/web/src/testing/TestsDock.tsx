@@ -141,13 +141,13 @@ const TestRow = memo(function TestRow(p: { id: number; state: string; name: stri
 function CoverageList() {
   const app = useApp();
   const { coverage } = useStore(app.tests.store);
-  if (!coverage) return <Placeholder>No coverage run has ended.</Placeholder>;
+  if (!coverage) return <Placeholder>No run with coverage has finished yet.</Placeholder>;
   const { data, checkout } = coverage;
   if (data.unread) return <Placeholder>No coverage: {visible(data.unread)}</Placeholder>;
   if (!data.files.length) return <Placeholder>The tests covered no files of the checkout.</Placeholder>;
   return (
     <div class="debug-vars tests-output">
-      {data.cut && <p class="muted">The report had more than is listed.</p>}
+      {data.cut && <p class="muted">Only part of the report is listed.</p>}
       <table class="table tests-coverage">
         <thead>
           <tr>

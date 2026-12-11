@@ -135,7 +135,7 @@ export const folderStateText: Record<FolderState, string> = {
   added: "Added",
   removed: "Removed",
   changed: "Changed",
-  unchecked: "Same size, not read",
+  unchecked: "Same size, not compared",
 };
 
 /** What opening a file of a folder comparison shows: both files, or the one there is. */

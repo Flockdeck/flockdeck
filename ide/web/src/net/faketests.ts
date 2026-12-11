@@ -68,7 +68,7 @@ export class FakeTests {
         const r = this.#runs.get(p.projectId);
         if (!r || r.tree.summary.run !== p.run) throw new HostError("not_found", "that test run is gone");
         if (!r.tree.coverage) throw new HostError("not_found", "that run did not measure coverage");
-        if (r.tree.summary.state === "running") throw new HostError("unavailable", "the run's coverage is read when it ends");
+        if (r.tree.summary.state === "running") throw new HostError("unavailable", "the coverage is ready once the run ends");
         return this.coverage;
       }
       case "tests.output": {

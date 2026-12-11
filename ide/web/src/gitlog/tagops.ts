@@ -27,7 +27,7 @@ export function deleteTag(w: BranchWindow, base: Base, name: string): void {
             dialog: {
               kind: "confirm",
               title: `Delete ${visible(name)} on the remote too?`,
-              text: "Anyone who fetched the tag keeps it, and anything that points at it, such as a release or a build, loses it. This cannot be undone from here.",
+              text: "Anyone who fetched the tag keeps it, and anything that points at it, such as a release or a build, loses it. This cannot be undone.",
               action: "Delete on the remote",
               busy: "Deleting...",
               danger: true,

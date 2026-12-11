@@ -160,7 +160,7 @@ function ScriptOffers() {
       {list.length > 0 && (
         <>
           <h3>From package.json</h3>
-          <p class="muted">Scripts of this checkout's package.json. Adding one makes it a run configuration, kept by Flockdeck as shown here.</p>
+          <p class="muted">Scripts in this checkout's package.json. Add one to make it a run configuration.</p>
           <table class="table">
             <thead>
               <tr>

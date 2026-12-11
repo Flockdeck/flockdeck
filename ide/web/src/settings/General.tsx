@@ -179,7 +179,7 @@ export function General() {
       />
       {project && (
         <Switch
-          label={`Reformat files in ${project.name} as they are saved, through the language server`}
+          label={`Reformat files in ${project.name} with the language server when they are saved`}
           checked={!!project.formatOnSave}
           disabled={readOnly}
           onChange={(on) => void app.attempt(async () => app.replaceProject(await app.transport.call("projects.setFormatOnSave", { projectId: project.id, on })))}

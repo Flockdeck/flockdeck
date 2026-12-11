@@ -226,7 +226,7 @@ export class Lsp {
    */
   async #synced(key: string): Promise<string> {
     const text = this.#buffers.get(key)?.text;
-    if (text === undefined || !(await this.flush(key))) throw new Error("the language server does not have the file's current text");
+    if (text === undefined || !(await this.flush(key))) throw new Error("the language server has not caught up with the file");
     return text;
   }
 
@@ -422,7 +422,7 @@ export class Lsp {
       const b = this.#buffers.get(fileKey(t.ref));
       if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
       const was = this.#asked.get(action)?.get(t.ref.path);
-      if (was === null) throw new Error(`the language server did not have ${t.ref.path} as it is open here. Ask again`);
+      if (was === null) throw new Error(`the language server had not caught up with ${t.ref.path}. Ask again`);
       if (was !== undefined && b.text !== was) throw new Error(`${t.ref.path} changed since this was offered. Ask again`);
     }
     return targets;

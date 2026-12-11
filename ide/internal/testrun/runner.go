@@ -385,7 +385,7 @@ func (r *Runner) Coverage(p proto.TestRunParams) (proto.Coverage, error) {
 	case x.cover == nil:
 		return proto.Coverage{}, api.Errorf(proto.CodeNotFound, "that run did not measure coverage")
 	case x.coverage == nil:
-		return proto.Coverage{}, api.Errorf(proto.CodeUnavailable, "the run's coverage is read when it ends")
+		return proto.Coverage{}, api.Errorf(proto.CodeUnavailable, "the coverage is ready once the run ends")
 	}
 	return *x.coverage, nil
 }
