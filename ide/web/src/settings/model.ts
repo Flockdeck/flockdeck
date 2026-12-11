@@ -23,7 +23,7 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
-  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun"
+  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun" | "runToCursor" | "evaluate"
   | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "bookmarks";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
@@ -60,6 +60,11 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: st
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
   { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", mac: "Mod+F10", terminal: true },
+  // The JetBrains keys. Alt+F8 resizes the window on some Linux desktops,
+  // where it can be moved in Settings. A Mac default is never Option alone,
+  // and Cmd+F8 sets a breakpoint, so evaluate is Cmd+Option+F8 there.
+  { id: "runToCursor", label: "Run to cursor", keys: "Alt+F9", mac: "Mod+F9", terminal: false },
+  { id: "evaluate", label: "Evaluate expression", keys: "Alt+F8", mac: "Mod+Alt+F8", terminal: false },
   // Cmd+[ and Cmd+] are Back and Forward in JetBrains IDEs, and in the
   // browser's menu, which a page that handles them first keeps them from.
   { id: "back", label: "Back", keys: "Alt+Minus", mac: "Mod+BracketLeft", terminal: false },

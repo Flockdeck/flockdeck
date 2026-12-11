@@ -34,6 +34,14 @@ Security fixes:
   the frame's variables, read as you open them, and watches. Pause stops
   a running program. A breakpoint Delve cannot place, such as on a line
   with no code, shows hollow. Owner devices only.
+- In the debugger: a right-click on a breakpoint's dot gives it a
+  condition, a hit count, or a log message, which makes it a logpoint that
+  writes to the debug terminal instead of stopping. A condition Delve
+  cannot read shows hollow, with the reason as the dot's tooltip. Run to
+  cursor (Alt+F9, Cmd+F9 on a Mac) runs to the caret's line. Evaluate
+  (Alt+F8, Cmd+Option+F8 on a Mac) reads an expression in the frame shown.
+  A stopped program's goroutines can be chosen from a list, to see their
+  frames and step them.
 
 ## v1.0.7 (11 December 2026)
 

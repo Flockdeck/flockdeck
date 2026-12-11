@@ -198,6 +198,8 @@ On a phone, debugging is not offered in this version.
    and local variables expanded on demand. Tests use a fake adapter, as the
    language server tests use `fakels`.
 2. Watches, pause, and moved or unplaced breakpoints.
-3. Choosing a thread.
+3. Conditions, hit counts, logpoints, run to cursor, Evaluate, and
+   choosing a thread. Run to cursor is a breakpoint added until the next
+   stop, since Delve has no request of its own for it. Pause stops every
+   goroutine, so the thread chosen is the one shown and stepped.
 4. Node, once its adapter is tried on a socket path on each system.
-5. Conditional breakpoints and logpoints.
