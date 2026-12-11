@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -303,7 +304,8 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 		return &proto.Error{Code: proto.CodeClaude, Message: "Claude could not be started", Detail: err.Error()}
 	}
 	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
-	s.Mode = "" // what the new launch is in is not known until it says
+	s.Mode = l.mode // until the launch says otherwise
+	s.begun = make(chan struct{})
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
 	s.cards, s.resume = cards, false
@@ -433,7 +435,9 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	defer func() { s.busy = false }()
-	l := launch{id: s.ID, model: s.Model, mode: s.PermissionMode, effort: s.Effort}
+	// In the mode it was last in, which the user may have changed since the
+	// start: dropped from bypassPermissions, say.
+	l := launch{id: s.ID, model: s.Model, mode: cmp.Or(s.Mode, s.PermissionMode), effort: s.Effort}
 	switch {
 	case transcriptPath(s.Checkout, s.ConversationID) != "":
 		l.resume = s.ConversationID

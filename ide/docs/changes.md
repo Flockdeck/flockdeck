@@ -65,8 +65,10 @@ Fixes:
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no
-  process until each was resumed by hand. A session whose process had
-  ended on its own stays stopped.
+  process until each was resumed by hand. They start one at a time, each
+  in the permission mode it was last in. A session whose process had
+  ended on its own stays stopped, and so does one whose project is closed
+  or whose folder is gone.
 - Helpers and sessions no longer wait at Claude Code's "is this a folder
   you trust?" question when they start. Attached images are kept in the
   session's own checkout, under `.flockdeck/attachments`, which a
