@@ -1,6 +1,9 @@
 // Small pieces of wording that several views share.
 import type { Checkout } from "../../../proto/ts/proto.ts";
 
+/** The line ending a text is written with: CRLF if it has any, else LF. The editors split and join lines with it. */
+export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
+
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 export const aheadBehind = ({ ahead, behind }: Pick<Checkout, "ahead" | "behind">) =>

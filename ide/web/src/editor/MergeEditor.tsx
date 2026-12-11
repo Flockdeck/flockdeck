@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, drawSelection, gutter, keymap, lineNumbers, type Command } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { eolOf, look } from "./CodeEditor.tsx";
+import { look } from "./CodeEditor.tsx";
 import { editorKeys } from "./keys.ts";
 import { highlight, readOnlyText } from "./readonly.ts";
 import { syntaxOf } from "./syntax.ts";
@@ -157,14 +157,14 @@ export function MergeEditor(props: MergeEditorProps) {
     const mac = isMac();
     const keys = editorKeys({ nextConflict: step(1), previousConflict: step(-1) }, mac);
     const first = latest.current;
+    // Every pane splits lines as the model does, on the result's own line
+    // ending, which typing in the result keeps.
     const make = (pane: Pane, doc: string, extensions: Extension[]) =>
-      new EditorView({ doc, extensions: [keys, marks.current[pane].of([]), currents.current[pane].of([]), ...extensions], parent: host.current!.querySelector(`[data-pane=${pane}]`)! });
+      new EditorView({ doc, extensions: [keys, EditorState.lineSeparator.of(laid.current.eol), marks.current[pane].of([]), currents.current[pane].of([]), ...extensions], parent: host.current!.querySelector(`[data-pane=${pane}]`)! });
     shown.current = { left: laid.current.left, mid: first.text, right: laid.current.right };
     const v: Record<Pane, EditorView> = {
       left: make("left", laid.current.left, readOnlyText(first.path, `Yours, ${first.names[0]}`)),
       mid: make("mid", first.text, [
-        // Keep the file's line endings, as the code editor does.
-        EditorState.lineSeparator.of(eolOf(first.text)),
         lineNumbers(),
         drawSelection(),
         history(),
