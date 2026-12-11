@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math/rand/v2"
 	"os"
 	"regexp"
 	"runtime"
@@ -210,7 +211,7 @@ func TestStartErrors(t *testing.T) {
 }
 
 func TestReplayIsBounded(t *testing.T) {
-	o := &output{replay: ring{buf: make([]byte, proto.TermReplaySize)}, readers: map[*Reader]struct{}{}}
+	o := &output{replay: newRing(proto.TermReplaySize), readers: map[*Reader]struct{}{}}
 	var all []byte
 	for i := range 100 {
 		chunk := bytes.Repeat([]byte{byte(i)}, 7001)
@@ -229,8 +230,28 @@ func TestReplayIsBounded(t *testing.T) {
 	}
 }
 
+// The replay buffer takes room as output comes, and holds the last
+// TermReplaySize bytes however it was written.
+func TestReplayGrowsWithWhatIsWritten(t *testing.T) {
+	r := newRing(proto.TermReplaySize)
+	var all []byte
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for i := 0; len(all) < 3*proto.TermReplaySize; i++ {
+		p := bytes.Repeat([]byte{byte(i)}, rnd.IntN(40<<10))
+		all = append(all, p...)
+		r.write(p)
+		want := all[max(0, len(all)-proto.TermReplaySize):]
+		if got := r.bytes(); !bytes.Equal(got, want) || r.len() != len(want) {
+			t.Fatalf("after %d bytes: holds %d, len %d, want the last %d", len(all), len(got), r.len(), len(want))
+		}
+		if len(all) < proto.TermReplaySize/2 && cap(r.buf) > max(2*len(all), ringStart) {
+			t.Fatalf("after %d bytes the buffer takes %d", len(all), cap(r.buf))
+		}
+	}
+}
+
 func TestSlowReaderIsDroppedNotStalled(t *testing.T) {
-	o := &output{replay: ring{buf: make([]byte, 16)}, readers: map[*Reader]struct{}{}}
+	o := &output{replay: newRing(16), readers: map[*Reader]struct{}{}}
 	slow, _, _ := o.attach(nil)
 	for range maxBacklog/1024 + 2 {
 		o.publish(make([]byte, 1024))
@@ -259,7 +280,7 @@ func TestTerminalsAreMarkedAndListed(t *testing.T) {
 // oldest bytes, so that it does not open in the middle of an escape sequence,
 // and the length given with it is what the reader is sent.
 func TestReplayStartsAtALine(t *testing.T) {
-	o := &output{replay: ring{buf: make([]byte, 32)}, readers: map[*Reader]struct{}{}}
+	o := &output{replay: newRing(32), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("[0;32mhalf\nline two\nline three!!"))
 	r, n, err := o.attach(nil)
 	if err != nil {
@@ -270,13 +291,13 @@ func TestReplayStartsAtALine(t *testing.T) {
 		t.Fatalf("%q, length %d", got, n)
 	}
 	// Not wrapped: all of it.
-	o = &output{replay: ring{buf: make([]byte, 64)}, readers: map[*Reader]struct{}{}}
+	o = &output{replay: newRing(64), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("abc\ndef"))
 	if _, n, _ := o.attach(nil); n != 7 {
 		t.Fatal(n)
 	}
 	// No line break near the start: all of it.
-	o = &output{replay: ring{buf: make([]byte, 8)}, readers: map[*Reader]struct{}{}}
+	o = &output{replay: newRing(8), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("0123456789"))
 	if _, n, _ := o.attach(nil); n != 8 {
 		t.Fatal(n)
@@ -309,7 +330,7 @@ func (b *budget) now() int64 {
 // dropped.
 func TestReaderBudgetGrowsWithTheBacklog(t *testing.T) {
 	b := &budget{max: 1 << 20}
-	o := &output{replay: ring{buf: make([]byte, 64)}, readers: map[*Reader]struct{}{}}
+	o := &output{replay: newRing(64), readers: map[*Reader]struct{}{}}
 	o.publish([]byte("earlier"))
 	r, _, err := o.attach(b.reserve)
 	if err != nil {

@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bufio"
-	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,28 +32,12 @@ func TestStartupCost(t *testing.T) {
 	for _, c := range cases {
 		t.Run(fmt.Sprintf("%dp-%ds-%dh-%v", c.projects, c.sessions, c.history, c.uploads), func(t *testing.T) {
 			c.seed(t)
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			r, w := io.Pipe()
-			done := make(chan int, 1)
 			start := time.Now()
-			go func() { done <- run(ctx, []string{"serve"}, nil, w, io.Discard) }()
-			line, err := bufio.NewReader(r).ReadString('\n')
-			if err != nil {
-				t.Fatal(err)
-			}
-			go func() { _, _ = io.Copy(io.Discard, r) }()
-			page, err := url.Parse(strings.TrimSpace(strings.TrimPrefix(line, "Flockdeck is at ")))
-			if err != nil {
-				t.Fatal(err)
-			}
-			c2 := dialIdle(t, ctx, page.Host, strings.TrimPrefix(page.Fragment, proto.TokenFragment+"="))
+			c2 := serveHere(t).dial(t)
 			hello := time.Since(start)
 			var list proto.SessionList
-			c2.call("sessions.list", proto.Empty{}, &list)
+			c2.call(t, "sessions.list", proto.Empty{}, &list)
 			t.Logf("hello after %v, %d sessions listed after %v", hello.Round(time.Millisecond), len(list.Sessions), time.Since(start).Round(time.Millisecond))
-			cancel()
-			<-done
 		})
 	}
 }
@@ -70,10 +50,7 @@ type startupState struct {
 
 // seed fills a new state directory, which serve then uses.
 func (c startupState) seed(t *testing.T) {
-	fresh := t.TempDir()
-	for _, v := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
-		t.Setenv(v, fresh)
-	}
+	freshState(t)
 	dir, err := state.Dir()
 	if err != nil {
 		t.Fatal(err)

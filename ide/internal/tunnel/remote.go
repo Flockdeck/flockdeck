@@ -306,6 +306,14 @@ func (r *Remote) SetRoutes(ctx context.Context, routes []Route) error {
 	return nil
 }
 
+// EmailPairingChanged is Host.EmailPairingChanged. While disabled it does
+// nothing: the setting goes on every connect.
+func (r *Remote) EmailPairingChanged() {
+	if h := r.running(); h != nil {
+		h.EmailPairingChanged()
+	}
+}
+
 // connected is the running host while its control connection is up.
 func (r *Remote) connected() *Host {
 	h := r.running()

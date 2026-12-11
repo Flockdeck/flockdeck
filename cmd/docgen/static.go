@@ -1,0 +1,118 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"github.com/jmwri/flockdeck/internal/brand"
+	"github.com/jmwri/flockdeck/internal/siteout"
+)
+
+// static is every file of the docs site but its pages, by the name each is
+// written under, and the fingerprinted name of each asset a page links, by its
+// plain name.
+//
+// The stylesheet and the fonts are served under fingerprinted names
+// (siteout.Fingerprint), which the docs' nginx keeps for a year; everything
+// asked for by a fixed name, the icons and the font licences, keeps it.
+type static struct {
+	text, binary map[string][]byte
+	names        map[string]string
+}
+
+// staticFiles gathers the stylesheet, the icons and the fonts. The fonts are
+// named first, because the stylesheet names them and its own fingerprint has
+// to cover the names it gives.
+func staticFiles() (static, error) {
+	st := static{text: map[string][]byte{}, binary: map[string][]byte{}, names: map[string]string{}}
+	branded, err := brand.Assets()
+	if err != nil {
+		return st, err
+	}
+	for _, a := range branded {
+		switch {
+		case a.Text:
+			st.text[a.Name] = a.Body
+		case path.Ext(a.Name) == ".woff2":
+			hashed := siteout.Fingerprint(a.Name, a.Body)
+			st.names[a.Name] = hashed
+			st.binary[hashed] = a.Body
+		default:
+			st.binary[a.Name] = a.Body
+		}
+	}
+
+	css, err := assets.ReadFile("assets/docs.css")
+	if err != nil {
+		return st, err
+	}
+	if css, err = brand.WithTokens(siteout.LF(css)); err != nil {
+		return st, fmt.Errorf("docs.css: %w", err)
+	}
+	for plain, hashed := range st.names {
+		css = bytes.ReplaceAll(css, []byte(`"/`+plain+`"`), []byte(`"/`+hashed+`"`))
+	}
+	st.names["docs.css"] = siteout.Fingerprint("docs.css", css)
+	st.text[st.names["docs.css"]] = css
+	return st, nil
+}
+
+// asset is the address a page links the asset name by, for the layout's
+// "asset" function. Asking for one with no fingerprinted name fails the
+// build, rather than linking a file that is not there.
+func (st static) asset(name string) (string, error) {
+	if hashed, ok := st.names[name]; ok {
+		return "/" + hashed, nil
+	}
+	return "", fmt.Errorf("%s has no fingerprinted name: it is not one of the docs' assets", name)
+}
+
+// removeStaleAssets deletes the copies of each fingerprinted asset that this
+// run did not write: the plain name it had before it was fingerprinted, and
+// a fingerprinted name whose content has since changed. Nothing else is
+// touched.
+//
+// The copies the last generation linked are not kept for a deploy in
+// progress, as the site's sitegen keeps them. The docs repository's CI
+// regenerates the committed tree and compares, so what a run writes and
+// removes has to depend only on what it generates, not on what it finds.
+func (st static) removeStaleAssets(out string) error {
+	for plain, hashed := range st.names {
+		dir, file := path.Split(plain)
+		ext := path.Ext(file)
+		stem := strings.TrimSuffix(file, ext)
+		entries, err := os.ReadDir(filepath.Join(out, filepath.FromSlash(dir)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("read %s: %w", dir, err)
+		}
+		for _, e := range entries {
+			name := dir + e.Name()
+			if e.IsDir() || name == hashed {
+				continue
+			}
+			if name != plain && !fingerprintOf(e.Name(), stem, ext) {
+				continue
+			}
+			if err := os.Remove(filepath.Join(out, filepath.FromSlash(name))); err != nil {
+				return fmt.Errorf("remove the stale %s: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// fingerprintOf says file is stem.ext with a fingerprint, as
+// siteout.Fingerprint names it: docs.3f9c2a1b7e.css for docs and .css.
+func fingerprintOf(file, stem, ext string) bool {
+	return len(file) == len(stem)+len(".0123456789")+len(ext) &&
+		strings.HasPrefix(file, stem+".") && siteout.HashedName.MatchString(file) && strings.HasSuffix(file, ext)
+}

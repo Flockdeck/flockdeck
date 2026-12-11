@@ -72,7 +72,8 @@ test("one commit in a worktree reads each thing once", { timeout: 30000 }, async
     "vcs.worktrees.list": 1,
     "vcs.branches": 1,
     "checks.get": 1,
-    "vcs.mergePreview": 1,
+    // The card's summary, and the diff's full preview.
+    "vcs.mergePreview": 2,
     "vcs.branchSummary": 1,
     "vcs.fileAt": 1,
     "vcs.worktreeDiff": 1,
@@ -97,7 +98,8 @@ test("eight sessions committing at once read each thing once", { timeout: 30000 
     "vcs.worktrees.list": 1,
     "vcs.branches": 1,
     "checks.get": 2,
-    "vcs.mergePreview": 2,
+    // Two cards' summaries, and the open diff's full preview.
+    "vcs.mergePreview": 3,
     "vcs.branchSummary": 1,
     "vcs.fileAt": 1,
     "files.read": 1,

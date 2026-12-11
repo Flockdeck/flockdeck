@@ -10,6 +10,7 @@ import { useLoad } from "../app/load.ts";
 import { visible } from "../app/text.ts";
 import { loadScriptOffers, type ScriptOffer } from "./scripts.ts";
 import { OwnerButton } from "../app/owner.tsx";
+import { severalRepos } from "../repos/repos.ts";
 
 const blank: RunConfig = { id: "", name: "", command: "" };
 
@@ -146,12 +147,14 @@ export function RunsTab() {
  */
 function ScriptOffers() {
   const app = useApp();
-  const { runs, projectId, checkout } = useAppPick("runs", "projectId", "checkout");
-  const offers = useLoad(() => loadScriptOffers(app.transport, { projectId: projectId!, checkout }, runs), [projectId, checkout, runs], { skip: !projectId });
+  const { runs, projectId, checkout, repos } = useAppPick("runs", "projectId", "checkout", "repos");
+  // A folder of repositories offers the scripts of each one's package.json.
+  const folders = !checkout && severalRepos(repos) ? repos.map((r) => r.path) : [""];
+  const offers = useLoad(() => loadScriptOffers(app.transport, { projectId: projectId!, checkout }, runs, folders), [projectId, checkout, runs, folders.join("\n")], { skip: !projectId });
   const [said, setSaid] = useState("");
   const add = (o: ScriptOffer) =>
     void app.attempt(async () => {
-      await app.runs.save({ id: "", name: o.name, command: o.command });
+      await app.runs.save({ id: "", name: o.name, command: o.command, ...(o.folder ? { folder: o.folder } : {}) });
       setSaid(`Added ${o.name}.`);
     });
   const list = offers.value ?? [];
@@ -174,8 +177,8 @@ function ScriptOffers() {
             </thead>
             <tbody>
               {list.map((o) => (
-                <tr key={o.script}>
-                  <td>{visible(o.script)}</td>
+                <tr key={o.folder + "\n" + o.script}>
+                  <td>{visible(o.name)}</td>
                   <td>
                     <code>{visible(o.body)}</code>
                     {o.around.map((a) => (
@@ -188,7 +191,7 @@ function ScriptOffers() {
                     <code>{visible(o.command)}</code>
                   </td>
                   <td class="table-actions">
-                    <OwnerButton small label={`Add ${visible(o.script)}`} onClick={() => add(o)}>
+                    <OwnerButton small label={`Add ${visible(o.name)}`} onClick={() => add(o)}>
                       Add
                     </OwnerButton>
                   </td>

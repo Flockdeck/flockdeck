@@ -20,6 +20,7 @@ const (
 	ReasonBinding   Reason = "binding"
 	ReasonNoPairing Reason = "no_pairing"
 	ReasonDevices   Reason = "device_list" // the list would not admit it
+	ReasonStated    Reason = "stated_key"  // not the key the relay stated for a pairing by email
 )
 
 // Refusal is a connection that was not accepted. Claimed is the ML-DSA key the

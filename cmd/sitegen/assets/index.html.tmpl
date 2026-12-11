@@ -29,11 +29,12 @@
   <p class="lede">Flockdeck is an IDE for Claude Code: your files, an editor, your
      sessions and their changes in one window. A new session starts in its own
      git worktree and branch unless you choose otherwise, so parallel sessions
-     don't undo each other's edits.</p>
+     don't undo each other's edits. When two sessions' branches will conflict,
+     Flockdeck says so before you merge either.</p>
   <p class="lede second">Run it on your desk, or on hardware you already
      own (a spare machine, a home server, a cheap VPS), and use your own Flockdeck from your phone
      through an optional hosted relay (free for 30 days, then £5 a month).
-     Pair with a QR code. The app is free and source-available.</p>
+     The app is free and source-available.</p>
   <p class="cta">
     <a class="button" href="#install">Install Flockdeck</a>
     <a class="button ghost" href="{{ .Repo }}">Source on GitHub</a>
@@ -130,7 +131,10 @@
      over who's on which branch. In Flockdeck a new session gets
      <strong>its own git worktree and branch</strong> by default: name the
      branch and start. You can still run one in the project folder itself.
-     When a branch is ready, you review it and merge it in the same window.</p>
+     When git predicts that a session's work will conflict with another's, or
+     with the project's branch, the session says so and names the files.
+     Worktrees gives the order the branches can land in, and when a branch is
+     ready you review it and merge it in the same window.</p>
   <p>Sessions also finish at different times and stop for
      permission prompts, so Flockdeck shows which one needs you right now,
      and you don't have to flick between terminals to find out.</p>
@@ -142,9 +146,10 @@
     <div class="card lead">
       <span class="g">git worktrees</span>
       <h3>Worktrees built in</h3>
-      <p>Start a session in a new worktree, and create, review, merge and remove
-         worktrees without leaving the app. Your sessions work in parallel
-         without touching each other's files.</p>
+      <p>Start a session in a new worktree, and create, rebase, merge and remove
+         worktrees without leaving the app. Each one shows how far its branch is
+         behind the project's and whether it merges cleanly now. Your sessions
+         work in parallel without touching each other's files.</p>
     </div>
     <div class="card">
       <span class="g">files · editor · terminal</span>
@@ -156,7 +161,7 @@
       <span class="g">language servers</span>
       <h3>Code intelligence</h3>
       <p>Errors, hover, go to definition, find usages, quick fixes and symbol
-         search for Go, TypeScript and JavaScript, from the
+         search for Go, TypeScript, JavaScript and Python, from the
          <a href="https://docs.flockdeck.ai/ide/language-servers.html">language servers</a>
          you install.</p>
     </div>
@@ -171,13 +176,23 @@
       <span class="g">review · commit · push</span>
       <h3>Review and ship</h3>
       <p>See each changed file side by side with the last commit, tick the ones
-         you want, commit, and fetch, pull or push, without leaving the app.</p>
+         you want, commit, and fetch, pull or push. Branches, stash, rebase, the
+         git log, blame and local history are in the same window.</p>
     </div>
     <div class="card">
       <span class="g">review · merge</span>
       <h3>Merge a branch after reading it</h3>
-      <p>See a branch's commits and files, run the project's own checks once you
-         have allowed them, and confirm the exact commit before it is merged.</p>
+      <p>Read a branch's diff with the agent's uncommitted work beside it, mark
+         files as viewed, comment on lines for its session, and undo a hunk of
+         its work. Before the merge you see each conflicting region, how the
+         project's checks went, and the exact commit that will be merged.</p>
+    </div>
+    <div class="card">
+      <span class="g">run · test · debug</span>
+      <h3>Tests and a debugger</h3>
+      <p>Run configurations for each project, a test runner for
+         <code>go test</code>, <code>node --test</code> and vitest with
+         coverage, and a debugger for Go through Delve.</p>
     </div>
     <div class="card">
       <span class="g">roles · helpers</span>
@@ -196,17 +211,18 @@
     <div class="card">
       <span class="g">detach · resume</span>
       <h3>Pick up where you left off</h3>
-      <p>Close the window and your sessions keep running. After a restart you
-         can resume a conversation, including earlier Claude Code ones for the
-         project.</p>
+      <p>Close the window and your sessions keep running. After an update or a
+         restart, the sessions and helpers that were running start again in
+         their conversations, and you can resume earlier Claude Code
+         conversations for the project.</p>
     </div>
     <div class="card">
       <span class="g">self-hosted · remote</span>
       <h3>Runs on hardware you control</h3>
       <p>Free to run headless on a spare machine, a home server or a VPS with
          <code>flockdeck serve</code>, which needs no screen there. Use it
-         from your phone or laptop through the optional relay: pair with a QR
-         code. Flockdeck Remote is free for 30 days, then £5 a month.</p>
+         from your phone or laptop through the optional relay.
+         Flockdeck Remote is free for 30 days, then £5 a month.</p>
     </div>
   </div>
 </section>
@@ -248,8 +264,9 @@
     <div class="card">
       <span class="g">link · QR code</span>
       <h3>Pair, then compare a code</h3>
-      <p>Scan a QR code or open a one-time link made on your computer. The new
-         device shows a 40-digit safety code, and it gets in only once you have
+      <p>Open a one-time link made on your computer, or scan the QR code that
+         <code>flockdeck remote pair</code> draws in a terminal. The new device
+         shows a 40-digit safety code, and it gets in only once you have
          checked that your computer shows the same one.</p>
     </div>
     <div class="card">
@@ -262,9 +279,9 @@
     <div class="card">
       <span class="g">phone layout</span>
       <h3>Made for a small screen</h3>
-      <p>What is waiting on you, with the command and Allow and Deny, plus your
-         sessions, changes to review, files, a terminal and starting a new
-         session.</p>
+      <p>See what is waiting on you and answer it in its terminal. Review,
+         commit and push changes, resolve merge conflicts, manage worktrees,
+         search and open files, and start a session.</p>
     </div>
     <div class="card">
       <span class="g">encryption</span>
@@ -277,16 +294,17 @@
     <div class="card">
       <span class="g">no desk needed</span>
       <h3>Or run it on a server instead</h3>
-      <p>Flockdeck doesn't need a desk at all: run
-         <code>flockdeck serve</code> on a spare machine, a home server or a VPS
-         and pair it the same way. Your sessions run on hardware you control.
+      <p>Run <code>flockdeck serve</code> on a spare machine, a home server or
+         a VPS and pair it the same way. Your sessions run on hardware you control.
          The app is free; reaching it through the shared relay is £5 a month
          after a 30-day trial.</p>
     </div>
   </div>
   <p>Turn it on in <em>Settings, Remote and account</em>, or from a terminal on
      the computer, then pair and verify your phone. The first time, the relay
-     asks you to confirm an email address.</p>
+     asks you to confirm an email address, and your 30-day trial starts. It
+     needs no payment details. To subscribe, press Billing in the same place;
+     Paddle takes the payment.</p>
   <pre><code>flockdeck remote enable
 flockdeck remote pair     <span class="c"># shows a QR code to scan</span>
 flockdeck remote verify   <span class="c"># compare the safety codes</span></code></pre>
@@ -299,8 +317,8 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
        settled. Nobody can run a relay today, individuals are not offered one,
        and the relay is not open source, so nothing here may suggest
        otherwise. The shared relay's own price is settled now (see the FAQ:
-       £5 a month after its 30-day trial) — it is Enterprise's price and date
-       that remain unsettled, so nothing here may promise what those will be.
+       £5 a month after its 30-day trial). Enterprise's price and date are not,
+       so nothing here may promise what those will be.
        The app's Settings link to #enterprise, which is where somebody using
        it will meet the plan. -->
   <div class="card soon" id="enterprise">
@@ -308,28 +326,28 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
     <h3>Enterprise</h3>
     <p>For companies whose rules don't allow a third party's server between
        their developers and their machines: a licensed, supported relay you run
-       on your own infrastructure, with single sign-on. Coming soon, not yet
+       on your own infrastructure, with single sign-on. It is not yet
        generally available. The docs describe how the self-hosted relay works:
        <a href="https://docs.flockdeck.ai/self-hosting/overview.html">self-hosting the relay</a>.</p>
   </div>
 </section>
 <section class="band" id="install">
-  <h2>Up and running in one line.</h2>
-  <p>For Windows, macOS and Linux, on Intel and AMD (amd64) or ARM (arm64)
+  {{- with .Release}}
+  <h2>Up and running in one line.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
+  <p id="ide">For Windows, macOS and Linux, on Intel and AMD (amd64) or ARM (arm64)
      machines. You also need git and Claude Code 2.1.269 or later, signed
-     in. The current release's files are also listed
-     <a href="#ide">below</a>, each with its SHA-256.</p>
+     in. The current release is <code>{{ .Version }}</code>{{if .Prerelease}},
+     a pre-release{{end}}.</p>
+  {{- end}}
   <!-- Both commands are in the markup. With scripting on, the tabs show the one
        for the visitor's own system; with it off, both are simply listed.
 
-       Under each install command are its system's archives, as plain links to the
-       names scripts/publish-downloads.sh gives the latest release's files, for
-       somebody who would rather not pipe a script into a shell. The script
-       stays first: it checks the download, puts it on the PATH, and leaves no
-       download mark for Gatekeeper or SmartScreen to stop. Beside the
-       archives are the release's other formats, under the same version-less
-       names: the Windows installer (one file for x64 and Arm) and Linux's
-       .deb and .rpm. -->
+       Under each install command are its system's files, for somebody who
+       would rather not pipe a script into a shell: release.go's ideSystems,
+       linked by the names scripts/publish-downloads.sh gives the latest
+       release's files under /latest/ (a pre-release's under its own version).
+       The script stays first: it checks the download, puts it on the PATH,
+       and leaves no download mark for Gatekeeper or SmartScreen to stop. -->
   <div class="os-tabs" role="tablist" aria-label="Your operating system" hidden>
     <button type="button" role="tab" id="os-tab-unix" aria-controls="os-unix" data-os="unix">macOS &amp; Linux</button>
     <button type="button" role="tab" id="os-tab-windows" aria-controls="os-windows" data-os="windows">Windows</button>
@@ -339,14 +357,9 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
     <pre><code>curl -fsSL {{ .URL }}/install.sh | sh</code></pre>
     <p>Or download it:</p>
     <ul class="downloads" aria-label="Downloads for macOS and Linux">
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_darwin_arm64.tar.gz"><span aria-hidden="true">↓</span> macOS (Apple silicon)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_darwin_amd64.tar.gz"><span aria-hidden="true">↓</span> macOS (Intel)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_linux_amd64.tar.gz"><span aria-hidden="true">↓</span> Linux (x64)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_linux_arm64.tar.gz"><span aria-hidden="true">↓</span> Linux (Arm)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_linux_amd64.deb"><span aria-hidden="true">↓</span> Linux .deb (x64)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_linux_arm64.deb"><span aria-hidden="true">↓</span> Linux .deb (Arm)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_linux_amd64.rpm"><span aria-hidden="true">↓</span> Linux .rpm (x64)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_linux_arm64.rpm"><span aria-hidden="true">↓</span> Linux .rpm (Arm)</a></li>
+      {{- range .Release.Downloads "unix"}}
+      <li><a class="button ghost dl" href="{{ .URL }}"><span aria-hidden="true">↓</span> {{ .Label }}</a></li>
+      {{- end}}
     </ul>
   </div>
   <div class="os" id="os-windows" data-os="windows">
@@ -354,20 +367,20 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
     <pre><code>irm {{ .URL }}/install.ps1 | iex</code></pre>
     <p>Or download it:</p>
     <ul class="downloads" aria-label="Downloads for Windows">
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_windows-installer.exe"><span aria-hidden="true">↓</span> Windows installer (x64 and Arm)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_windows_amd64.zip"><span aria-hidden="true">↓</span> Windows (x64)</a></li>
-      <li><a class="button ghost dl" href="{{ .Downloads }}/latest/flockdeck_windows_arm64.zip"><span aria-hidden="true">↓</span> Windows (Arm)</a></li>
+      {{- range .Release.Downloads "windows"}}
+      <li><a class="button ghost dl" href="{{ .URL }}"><span aria-hidden="true">↓</span> {{ .Label }}</a></li>
+      {{- end}}
     </ul>
   </div>
   <p class="aside">Each archive holds two programs: <code>flockdeck</code>,
      which runs Flockdeck and serves its page, and <code>flockdeck-app</code>,
-     a desktop window onto it. Unpack them and run <code>flockdeck</code>. Its
-     checksum is in that release's <code>checksums.txt</code>, and every release
-     is also on <a href="{{ .Repo }}/releases">GitHub</a>. The first time you
-     open a copy downloaded in a browser, macOS or Windows stops it. On macOS, allow it under
-     System Settings → Privacy &amp; Security → Open Anyway. On Windows, choose More info → Run anyway on the SmartScreen
-     prompt. The install scripts above leave no download mark, so neither
-     stops a copy they install.</p>
+     a desktop window onto it. Unpack them and run <code>flockdeck</code>. The
+     first time you open a copy downloaded in a browser, macOS or Windows
+     stops it. On macOS, open System Settings, then Privacy &amp; Security,
+     click Open Anyway beside the message about it, and open it again; do the
+     same for <code>flockdeck-app</code>. On Windows, choose More info, then
+     Run anyway on the SmartScreen prompt. The install scripts above leave no
+     download mark, so neither stops a copy they install.</p>
   <p class="aside">Windows also has a graphical installer, one file for x64 and
      Arm. It installs for you only, in
      <code>%LOCALAPPDATA%\Programs\Flockdeck IDE</code>, with no administrator
@@ -376,12 +389,20 @@ flockdeck remote verify   <span class="c"># compare the safety codes</span></cod
      <code>flockdeck-ide</code>: both programs, a systemd user unit and an
      app-menu entry. The window needs the GTK 4 and WebKitGTK 6.0 libraries,
      which the packages recommend; the host does not. For example,
-     <code>sudo apt install ./flockdeck_&lt;version&gt;_linux_amd64.deb</code>
-     or <code>sudo dnf install ./flockdeck_&lt;version&gt;_linux_amd64.rpm</code>
-     (Arm machines take the <code>arm64</code> files). To check the installer
-     or a package before you run it, compare it with that release's
-     <code>checksums.txt</code>, which the <code>checksums.txt.sig</code>
-     beside it signs.</p>
+     <code>sudo apt install ./flockdeck_linux_amd64.deb</code>
+     or <code>sudo dnf install ./flockdeck_linux_amd64.rpm</code>
+     (Arm machines take the <code>arm64</code> files).</p>
+  {{- with .Release}}
+  <p>To check a download before you run it, compare it with that release's
+     <a href="{{ .Base }}/checksums.txt">checksums.txt</a>, which the
+     <a href="{{ .Base }}/checksums.txt.sig">checksums.txt.sig</a> beside it signs
+     with the release key, or with its SHA-256 here.</p>
+  <details class="ide-sums">
+    <summary>SHA-256 of each file in {{ .Version }}</summary>
+    <pre><code>{{range .Systems}}{{range .Files}}{{ .Sum }}  {{ .Served }}
+{{end}}{{end}}</code></pre>
+  </details>
+  {{- end}}
   <p>The install script checks its download against a checksum written into
      the script. It installs both programs to <code>~/.local/bin</code> on
      macOS and Linux, and to
@@ -401,49 +422,12 @@ make app        <span class="c"># the desktop window</span></code></pre>
   <p>Start it with <code>flockdeck</code>, which opens the window or your
      browser. Claude Code uses the sign-in it already has.</p>
   <p class="aside">Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
-     before you start. <kbd>F1</kbd> in the app lists the keyboard shortcuts.</p>
-</section>
-{{with .Release}}
-<!-- The IDE's downloads: the release named by sitegen's -release. The
-     buttons name that release's files by their full, versioned names on
-     GitHub. -->
-<section class="band" id="ide">
-  <h2>Download the Flockdeck IDE.{{if .Candidate}} <span class="release-label">Release candidate</span>{{else if .Prerelease}} <span class="release-label">Pre-release</span>{{end}}</h2>
-  <p>This release is <code>{{ .Version }}</code>{{if .Prerelease}},
-     a pre-release{{end}}. It needs git and Claude Code 2.1.269 or later.</p>
-  <p>Read <a href="https://docs.flockdeck.ai/ide/first-run.html">First run</a>
      before you start, and
      <a href="https://docs.flockdeck.ai/ide/headless.html">Running on a machine with no screen</a>
-     to run it on a server and use it from a browser or your phone.</p>
-  {{range .Systems}}
-  <h3>{{ .Name }}</h3>
-  <ul class="downloads" aria-label="IDE downloads for {{ .Name }}">
-    {{- range .Files}}
-    <li><a class="button ghost ide-download" href="{{ $.Release.Base }}/{{ .Name }}"><span aria-hidden="true">↓</span> {{ .Label }}</a></li>
-    {{- end}}
-  </ul>
-  {{- if eq .ID "windows"}}
-  <p class="aside">If SmartScreen stops a copy downloaded in a browser,
-     choose More info, then Run anyway.</p>
-  {{- else if eq .ID "macos"}}
-  <p class="aside">Gatekeeper stops it the first time. Control-click it in
-     Finder, choose Open, then Open again. If macOS offers no Open button,
-     allow it under System Settings → Privacy &amp; Security → Open Anyway.</p>
-  {{- end}}
-  {{end}}
-  <p>Check a download against the release's
-     <a href="{{ .Base }}/checksums.txt">checksums.txt</a>, which
-     <a href="{{ .Base }}/checksums.txt.sig">checksums.txt.sig</a> signs with
-     the release key.</p>
-  <details class="ide-sums">
-    <summary>SHA-256 of each file</summary>
-    <pre><code>{{range .Systems}}{{range .Files}}{{ .Sum }}  {{ .Name }}
-{{end}}{{end}}</code></pre>
-  </details>
-  <p class="aside">Every release is on
-     <a href="{{ $.Repo }}/releases">GitHub</a>.</p>
+     to run it on a server and use it from a browser or your phone.
+     <kbd>F1</kbd> in the app lists the keyboard shortcuts. Every release is on
+     <a href="{{ .Repo }}/releases">GitHub</a>.</p>
 </section>
-{{end}}
 
 
 <section class="band" id="faq">
@@ -462,7 +446,10 @@ make app        <span class="c"># the desktop window</span></code></pre>
     </details>
     <details>
       <summary>Is there a paid version?</summary>
-      <p>The shared relay is £5 a month after its free trial. Companies
+      <p>The shared relay is £5 a month after a 30-day free trial, which
+         needs no payment details. To subscribe, press Billing in Settings,
+         Remote and account. The <a href="refunds.html">refund policy</a>
+         says how to cancel. Companies
          that can't have Flockdeck's relay in the loop at all have
          <a href="#enterprise">Flockdeck Enterprise</a>, coming soon and not
          yet generally available: a licensed, supported relay they run on their
@@ -471,8 +458,7 @@ make app        <span class="c"># the desktop window</span></code></pre>
     </details>
     <details>
       <summary>Which agents does it work with?</summary>
-      <p>Claude Code only, version 2.1.269 or later, with git. Answering a
-         permission request from a phone needs 2.1.336 or later. Flockdeck
+      <p>Claude Code only, version 2.1.269 or later, with git. Flockdeck
          doesn't install Claude Code.</p>
     </details>
     <details>
@@ -499,13 +485,12 @@ make app        <span class="c"># the desktop window</span></code></pre>
     </details>
     <details>
       <summary>Can I use it from my phone?</summary>
-      <p>Yes. Turn on Flockdeck Remote, pair your phone with a QR code and
-         compare the safety codes. The phone lists what is waiting on you. A
-         permission request shows the command, with Allow and Deny, for devices
-         you have made owners; answer within 10 minutes, or answer in the
-         session's terminal. You can also review changes, open files and start
-         a session, and turn on notifications, which carry no content: they say
-         only that something needs you. Terminal, file and git traffic is
+      <p>Yes. Turn on Flockdeck Remote, pair your phone and compare the
+         safety codes. The phone lists what is waiting on you, and a device you
+         have made an owner can answer it in the session's terminal, review and
+         commit changes, resolve conflicts, manage worktrees, open files and
+         start a session. You can turn on notifications, which carry no
+         content: they say only that something needs you. Terminal, file and git traffic is
          encrypted end to end, so the relay passes it on without being able to
          read it.</p>
     </details>
@@ -515,8 +500,9 @@ make app        <span class="c"># the desktop window</span></code></pre>
          release, and GitHub if that fails. It tells you, and installs nothing
          until you say so, in Settings or with <code>flockdeck update</code>.
          It accepts a release only when the release key has signed it. A
-         restart stops running sessions, whose conversations can be resumed, so
-         you can have it wait until none is working. The install scripts above
+         restart ends any turn in progress, then starts the running sessions
+         again, each resuming its conversation, so you can have it wait until
+         none is working. The install scripts above
          update once, right after installing. A copy from a
          <code>.deb</code> or <code>.rpm</code> is updated by installing the
          newer package. To stop the daily check, turn it off in Settings or set

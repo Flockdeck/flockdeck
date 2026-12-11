@@ -4,15 +4,17 @@ import { createClient, type Connect, type SocketHandlers } from "../src/net/clie
 import { FakeHost } from "../src/net/fake.ts";
 import type { ConnectionState, Transport } from "../src/net/transport.ts";
 import { remoteConnect, type Remote, type Trouble } from "../src/net/remote/connect.ts";
-import { RelayError, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
+import { RelayError, relayAsk, relayTunnels, type Tunnel } from "../src/net/remote/relay.ts";
 import type { Bytes, Channel, Keys, Secure } from "../src/net/remote/secure.ts";
 import { cleanName, fromBase64url, toBase64url } from "../src/net/remote/text.ts";
 import { createVault, hostId, type KeyValue, type Machine } from "../src/net/remote/vault.ts";
-import { parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
+import { parseEmailFragment, parseFragment, parseLink, takeFragment } from "../src/pair/link.ts";
+import { askForLink, emailLinkGone, openEmailLink, type EmailPairing, type EmailState } from "../src/pair/emailpair.ts";
+import { emailPairedText } from "../src/pair/RemoteRoot.tsx";
 import { enrolPasskey } from "../src/pair/passkey.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "../src/pair/pairing.ts";
 import { readFileSync } from "node:fs";
-import { cascade, dismiss, inDesktopWindow, lostText, unseen } from "../src/devices/model.ts";
+import { cascade, dismiss, inDesktopWindow, lostText, noticeText, unseen, who } from "../src/devices/model.ts";
 
 function memoryKeyValue(): KeyValue & { data: Map<string, unknown> } {
   const data = new Map<string, unknown>();
@@ -75,7 +77,11 @@ function fakeChannel() {
 
 const tunnel: Tunnel = { send() {}, close() {}, listen() {} };
 
-function fakeRemote(dial: () => Promise<Channel>, dialPair: () => Promise<Channel>) {
+function fakeRemote(
+  dial: () => Promise<Channel>,
+  dialPair: () => Promise<Channel>,
+  ask: (first: object) => Promise<Record<string, unknown>> = async () => ({}),
+) {
   const db = memoryKeyValue();
   const opened: [string, object][] = [];
   let seeds = 0;
@@ -90,6 +96,7 @@ function fakeRemote(dial: () => Promise<Channel>, dialPair: () => Promise<Channe
     backoff: () => ({ delay: () => 5, ended() {} }),
     dial: () => dialing(dial()),
     dialPair: () => dialing(dialPair()),
+    dialEmailPair: () => dialing(dialPair()),
   };
   const remote: Remote = {
     secure,
@@ -98,6 +105,7 @@ function fakeRemote(dial: () => Promise<Channel>, dialPair: () => Promise<Channe
       opened.push([path, first]);
       return tunnel;
     },
+    ask,
   };
   return { remote, db, opened };
 }
@@ -507,9 +515,10 @@ test("an open window that is refused, or held back by a relay limit, says so and
   assert.match(lostText("pc", "version", 1), /^This page and pc run different versions of Flockdeck\. Reload the page\./);
 });
 
-test("after Quit the window says the host was stopped and how to start it", () => {
+test("after Quit the window says the host was stopped, how to start it, and that its sessions come back", () => {
   const text = lostText("pc", undefined, 3, true);
-  assert.match(text, /quit on pc.*sessions were stopped/);
+  assert.match(text, /quit on pc/);
+  assert.match(text, /sessions start again with it/);
   assert.match(text, /run flockdeck serve on pc/);
   assert.match(text, /attempt 3/);
   assert.doesNotMatch(text, /still running/);
@@ -526,4 +535,122 @@ test("after Quit the desktop window says to open it again, not to run serve", ()
 test("the pairing spec quotes what a failed pairing says", () => {
   const spec = readFileSync(new URL("../../../../docs/channel.md", import.meta.url), "utf8");
   assert.ok(spec.includes(`"${linkFailed}"`));
+});
+
+test("an emailed link is read from its own page, which the address then leaves", () => {
+  const code = "fdm_" + toBase64url(fill(16, 5));
+  let now = "";
+  const history = { replaceState: (_: unknown, __: string, url: string) => void (now = url) };
+  assert.equal(takeFragment({ hash: "#" + code, pathname: "/pair/email", search: "" }, history), "#" + code);
+  assert.equal(now, "/");
+  assert.equal(parseEmailFragment("#" + code), code);
+  // Only on its page, and only a code of the relay's shape.
+  assert.equal(takeFragment({ hash: "#" + code, pathname: "/", search: "" }, history), undefined);
+  assert.equal(parseEmailFragment("#fdm_short"), undefined);
+  assert.equal(parseEmailFragment(linkText), undefined);
+});
+
+/** A relay whose email-pair socket mails links and lists two desktops. */
+function emailRig(desktops = [{ id: "h1", name: "build-01" }]) {
+  const asked: Record<string, any>[] = [];
+  const ch = fakeChannel();
+  const rig = fakeRemote(
+    async () => ch.channel,
+    async () => ch.channel,
+    async (first) => {
+      asked.push(first);
+      if ("request" in first) return { type: "sent", expiresAt: "2999-01-01T00:00:00Z" };
+      return { type: "desktops", session: "s1", desktops, expiresAt: "2999-01-01T00:00:00Z" };
+    },
+  );
+  ch.channel.onWrite = (b) => {
+    if (!dec(b).pair) return;
+    ch.say({ pending: { routeId: "r1", routeToken: "tok-secret", machine: "build-01" } });
+    ch.say({ verified: { role: "watch" } });
+  };
+  return { ...rig, ch, asked };
+}
+
+const settled = (p: EmailPairing) =>
+  new Promise<EmailState>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`never settled, at ${JSON.stringify(p.state)}`)), 2000);
+    const check = (s: EmailState) => {
+      if (s.step === "opening" || (s.step === "desktops" && s.desktops.some((d) => d.state.step === "pairing"))) return;
+      clearTimeout(timer);
+      resolve(s);
+    };
+    p.watch(check);
+    check(p.state);
+  });
+
+test("a link asked for by email pairs this device with each desktop it names, as the device that asked", async () => {
+  const { remote, db, opened, ch, asked } = emailRig();
+  await askForLink(remote, " sam@example.com ");
+  const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
+  const [request, open] = asked;
+  assert.equal(request!.request.email, "sam@example.com");
+  // The link opens with the secret kept when it was asked for.
+  assert.equal(open!.open.bind, request!.request.bind);
+  assert.equal(open!.open.link, "fdm_code");
+  assert.deepEqual(opened, [["email-pair/connect", { session: "s1", host: "h1", fingerprint: toBase64url(fill(48, 9)) }]]);
+  // No secret goes to the desktop.
+  assert.deepEqual(dec(ch.sent[0]!), { pair: { name: "phone" } });
+  assert.equal(state.step, "desktops");
+  const done = (state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state;
+  assert.equal(done.step, "done");
+  assert.equal((done as { code: string[] }).code.length, 8);
+  const pin = (await db.get("machines", hostId(print))) as Machine;
+  assert.equal(pin.routeId, "r1");
+  assert.deepEqual(pin.host, { mldsa: hostKeys.mldsa, ed25519: hostKeys.ed25519 });
+  assert.ok(!JSON.stringify([...db.data.values()]).includes("tok-secret"));
+});
+
+test("a desktop this device has a pin for is not asked to add it again", async () => {
+  const { remote, db, ch } = emailRig();
+  await db.put("machines", hostId(print), { id: hostId(print), name: "kept" });
+  await askForLink(remote, "sam@example.com");
+  const state = await settled(openEmailLink(remote, "fdm_code", "phone"));
+  assert.equal(ch.sent.length, 0);
+  assert.equal((state as Extract<EmailState, { step: "desktops" }>).desktops[0]!.state.step, "known");
+  assert.equal(((await db.get("machines", hostId(print))) as Machine).name, "kept");
+});
+
+test("a link that opens nothing, or one this browser did not ask for, says to ask again", async () => {
+  const { remote } = emailRig();
+  // Nothing was asked for here, so there is no secret to open it with.
+  assert.deepEqual(await settled(openEmailLink(remote, "fdm_code", "phone")), { step: "failed", reason: emailLinkGone });
+  const refused = fakeRemote(
+    async () => Promise.reject(codeError("x")),
+    async () => Promise.reject(codeError("x")),
+    async () => Promise.reject(new RelayError(4004)),
+  ).remote;
+  await refused.vault.keepBind(fill(32, 1));
+  assert.deepEqual(await settled(openEmailLink(refused, "fdm_code", "phone")), { step: "failed", reason: emailLinkGone });
+});
+
+test("the relay's email-pair socket answers once, and a close without an answer is its code", async () => {
+  const sent: unknown[] = [];
+  const ws: any = { send: (v: unknown) => sent.push(v), close: () => ws.onclose({ code: 1000 }) };
+  let url = "";
+  const ask = relayAsk("wss://relay.example/", (u) => ((url = u), ws));
+  const asking = ask({ request: { email: "a@b.c" } });
+  ws.onopen();
+  assert.equal(url, "wss://relay.example/api/ide/v1/email-pair");
+  assert.equal(sent[0], '{"request":{"email":"a@b.c"}}');
+  ws.onmessage({ data: '{"type":"sent"}' });
+  assert.deepEqual(await asking, { type: "sent" });
+
+  const refused = ask({});
+  ws.onclose({ code: 4008 });
+  await assert.rejects(refused, (e: RelayError) => e.code === 4008);
+});
+
+test("a device paired by email is listed as added by email", () => {
+  assert.equal(who("email", []), "email");
+  assert.equal(noticeText({ id: "n1", kind: "email", device: "phone", by: "email", at: "" } as any, []), "phone paired by email, as Watch.");
+});
+
+test("the pairing spec quotes what a pairing by email says", () => {
+  const spec = readFileSync(new URL("../../../../docs/channel.md", import.meta.url), "utf8");
+  assert.ok(spec.includes(`"${emailPairedText}"`));
 });

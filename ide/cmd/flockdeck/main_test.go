@@ -11,10 +11,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/autostart"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
-func TestMain(m *testing.M) { os.Exit(testiso.Main(m)) }
+func TestMain(m *testing.M) {
+	// No test changes what starts at sign-in on the computer it runs on: the
+	// entry goes in the test's own config folder, as on Linux.
+	loginItems = func() (autostart.LoginItems, error) {
+		dir, err := os.UserConfigDir()
+		return autostart.DesktopEntry(dir), err
+	}
+	os.Exit(testiso.Main(m))
+}
 
 func TestServeServesOnLoopbackUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

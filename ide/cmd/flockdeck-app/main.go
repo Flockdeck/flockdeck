@@ -9,6 +9,7 @@ import (
 	"html"
 	"log"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -26,19 +27,24 @@ var icon []byte
 // version is set by the linker.
 var version = "dev"
 
+// background is the argument that starts the host and shows no window, which
+// is how the host starts at sign-in on Windows.
+const background = "--background"
+
 func main() {
-	url, page := "", ""
 	dir, err := state.Dir()
+	url, page := "", ""
 	if err == nil {
-		var self string
-		if self, err = os.Executable(); err == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			url, err = desk.Open(ctx, dir, func() error { return desk.Serve(desk.HostProgram(self)) })
-			cancel()
-			if err == nil {
-				url = desk.AppURL(url)
-			}
+		url, err = openHost(dir, 20*time.Second)
+	}
+	if slices.Contains(os.Args[1:], background) {
+		if err != nil {
+			log.Fatal(err)
 		}
+		return
+	}
+	if err == nil {
+		url = desk.AppURL(url)
 	}
 	if err != nil {
 		page = "<!doctype html><title>Flockdeck</title><body style=\"font:14px sans-serif;padding:24px\"><p>" +
@@ -71,12 +77,9 @@ func main() {
 			for range time.Tick(2 * time.Second) {
 				next, ok := desk.URL(dir)
 				if keep.Restart(time.Now(), ok) {
-					if self, err := os.Executable(); err == nil {
-						ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-						next, err = desk.Open(ctx, dir, func() error { return desk.Serve(desk.HostProgram(self)) })
-						ok = err == nil
-						cancel()
-					}
+					var err error
+					next, err = openHost(dir, 10*time.Second)
+					ok = err == nil
 				}
 				if ok && desk.AppURL(next) != url {
 					url = desk.AppURL(next)
@@ -88,4 +91,16 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// openHost is the running host's page, starting the host first when there is
+// none and waiting for it for at most wait.
+func openHost(dir string, wait time.Duration) (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	return desk.Open(ctx, dir, func() error { return desk.Serve(desk.HostProgram(self)) })
 }

@@ -37,21 +37,12 @@ const (
 // listFiles returns the files under dir, relative with forward slashes. In a
 // git checkout it leaves out what git ignores; elsewhere it leaves out only
 // .git and node_modules.
+//
+// A folder that holds repositories rather than being one lists each of them
+// as git does, and the files outside them as above.
 func listFiles(ctx context.Context, dir string, limit int) (paths []string, truncated bool, err error) {
 	if gitx.IsRepo(dir) {
-		out, err := gitx.ReadOnlyCapped(ctx, dir, maxLsFiles, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-		if err != nil {
-			return nil, false, api.Errorf(proto.CodeGit, "git could not list the files")
-		}
-		truncated = len(out) >= maxLsFiles
-		all := strings.Split(out, "\x00")
-		all = all[:len(all)-1] // after the last NUL: nothing, or a cut name
-		slices.Sort(all)
-		all = slices.Compact(all) // a conflicted file is listed per stage
-		if len(all) > limit {
-			all, truncated = all[:limit], true
-		}
-		return all, truncated, nil
+		return lsFiles(ctx, dir, limit)
 	}
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if cerr := ctx.Err(); cerr != nil {
@@ -65,6 +56,24 @@ func listFiles(ctx context.Context, dir string, limit int) (paths []string, trun
 		}
 		if d.IsDir() {
 			if p != dir && (isGitName(d.Name()) || d.Name() == "node_modules") {
+				return fs.SkipDir
+			}
+			if fi, err := os.Lstat(filepath.Join(p, ".git")); err == nil && fi.IsDir() && p != dir {
+				rel, err := filepath.Rel(dir, p)
+				if err != nil {
+					return err
+				}
+				inside, cut, err := lsFiles(ctx, p, limit-len(paths))
+				if err != nil {
+					return nil // a repository git cannot list is left out
+				}
+				for _, f := range inside {
+					paths = append(paths, filepath.ToSlash(rel)+"/"+f)
+				}
+				if cut {
+					truncated = true
+					return fs.SkipAll
+				}
 				return fs.SkipDir
 			}
 			return nil
@@ -81,6 +90,24 @@ func listFiles(ctx context.Context, dir string, limit int) (paths []string, trun
 		return nil
 	})
 	return paths, truncated, err
+}
+
+// lsFiles lists the files git has or would add in the repository at dir,
+// sorted, at most limit of them.
+func lsFiles(ctx context.Context, dir string, limit int) ([]string, bool, error) {
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLsFiles, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, false, api.Errorf(proto.CodeGit, "git could not list the files")
+	}
+	truncated := len(out) >= maxLsFiles
+	all := strings.Split(out, "\x00")
+	all = all[:len(all)-1] // after the last NUL: nothing, or a cut name
+	slices.Sort(all)
+	all = slices.Compact(all) // a conflicted file is listed per stage
+	if len(all) > limit {
+		all, truncated = all[:limit], true
+	}
+	return all, truncated, nil
 }
 
 // Names lists the files of a checkout for the command box, without those a skip

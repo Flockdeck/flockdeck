@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -374,6 +376,17 @@ func TestARepositoryGitCannotReadKeepsNothing(t *testing.T) {
 	// A folder that is no repository ignores nothing.
 	if got := (Checkouts{}).Ignored(t.TempDir(), []string{"main.go"}); len(got) != 0 {
 		t.Errorf("ignored outside a repository: %v", got)
+	}
+}
+
+// In a folder of repositories each repository says what it ignores, and a
+// file outside them all is kept.
+func TestEachRepositoryOfAFolderSaysWhatItIgnores(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	got := Checkouts{}.Ignored(root, []string{"api/out/build.log", "api/README.md", "libs/shared/out/build.log", "notes.md", "out/x"})
+	want := map[string]bool{"api/out/build.log": true, "libs/shared/out/build.log": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("Ignored = %v, want %v", got, want)
 	}
 }
 

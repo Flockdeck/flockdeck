@@ -48,13 +48,15 @@ func tunnelRoutes(in []trust.Route) []tunnel.Route {
 func newRemote(ctx context.Context, dir string, store *trust.Store, srv *api.Server, logger *log.Logger) (trust.Remote, func()) {
 	r := tunnel.NewRemote(tunnel.Config{
 		StateDir: dir, API: srv,
-		Devices:   store,
-		Pairing:   store.Pairing,
-		Pair:      func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
-		Routes:    func() []tunnel.Route { return tunnelRoutes(store.Routes()) },
-		Context:   store.Context,
-		OnRefused: store.Refused,
-		Log:       logger,
+		Devices:      store,
+		Pairing:      store.Pairing,
+		Pair:         func(ctx context.Context, c *secure.Conn) { store.ServePairing(ctx, c) },
+		EmailPairing: store.EmailPairing,
+		EmailPair:    func(ctx context.Context, c *secure.Conn) { store.ServeEmailPairing(ctx, c) },
+		Routes:       func() []tunnel.Route { return tunnelRoutes(store.Routes()) },
+		Context:      store.Context,
+		OnRefused:    store.Refused,
+		Log:          logger,
 	}, machineName())
 	t := theTunnel{r}
 	store.SetRelay(t)

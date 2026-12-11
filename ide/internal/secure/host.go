@@ -38,6 +38,9 @@ const (
 	bindTimeout = 10 * time.Second
 	maxWaiting  = 8
 	maxPairing  = 2
+	// statedWindow is how long a pairing by email has, from the tunnel's
+	// open, to finish: the device sends its pairing message at once.
+	statedWindow = 2 * time.Minute
 )
 
 // Host accepts tunnels. Identity and Devices are required. One Host serves
@@ -91,7 +94,21 @@ func (f closer) Close() error { return f() }
 // and its role. For a pairing connection it returns the connection with no
 // role; its Peer holds the device's keys. An unverified device is told so,
 // closed and reported as ErrPending. Any other error is a *Refusal.
-func (h *Host) Accept(ctx context.Context, raw net.Conn) (_ *Conn, _ proto.Role, err error) {
+func (h *Host) Accept(ctx context.Context, raw net.Conn) (*Conn, proto.Role, error) {
+	return h.accept(ctx, raw, nil)
+}
+
+// AcceptStated runs the host's side of a tunnel for a device pairing by
+// email, whose identity fingerprint the relay stated. It takes only
+// flockdeck-pair/1, and only from a device whose keys have that fingerprint,
+// whether or not a link is open; a device with other keys is refused with
+// ReasonStated. What the device may then do is the caller's to decide.
+func (h *Host) AcceptStated(ctx context.Context, raw net.Conn, stated Fingerprint) (*Conn, error) {
+	c, _, err := h.accept(ctx, raw, &stated)
+	return c, err
+}
+
+func (h *Host) accept(ctx context.Context, raw net.Conn, stated *Fingerprint) (_ *Conn, _ proto.Role, err error) {
 	h.init()
 	release, ok := take(h.waiting)
 	if !ok {
@@ -134,7 +151,9 @@ func (h *Host) Accept(ctx context.Context, raw net.Conn) (_ *Conn, _ proto.Role,
 	}
 
 	alpns := []string{ALPN}
-	if _, open := h.pairingOpen(); open {
+	if stated != nil {
+		alpns = []string{ALPNPair}
+	} else if _, open := h.pairingOpen(); open {
 		alpns = append(alpns, ALPNPair)
 	}
 	var listed []byte // the Ed25519 key of the entry that was found
@@ -167,7 +186,9 @@ func (h *Host) Accept(ctx context.Context, raw net.Conn) (_ *Conn, _ proto.Role,
 	var pairSlot func()
 	if s.alpn == ALPNPair {
 		var open bool
-		if expires, open = h.pairingOpen(); !open {
+		if stated != nil {
+			expires = time.Now().Add(statedWindow)
+		} else if expires, open = h.pairingOpen(); !open {
 			return nil, "", refuse(ReasonNoPairing, nil)
 		}
 		if pairSlot, ok = take(h.pairing); !ok {
@@ -184,6 +205,9 @@ func (h *Host) Accept(ctx context.Context, raw net.Conn) (_ *Conn, _ proto.Role,
 		return nil, "", failed(ReasonBinding, err)
 	}
 	peer := PublicKeys{MLDSA: claimed, Ed25519: ed}
+	if stated != nil && peer.Fingerprint() != *stated {
+		return nil, "", refuse(ReasonStated, nil)
+	}
 
 	var adm Admission
 	if s.alpn == ALPN {

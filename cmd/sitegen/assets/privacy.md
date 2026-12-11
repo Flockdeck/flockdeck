@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 10 December 2026*
+*Last updated: 11 December 2026*
 
 Flockdeck is made by Jim Wright, an individual based in the United Kingdom.
 This policy explains what personal data is involved when you use Flockdeck,
@@ -225,13 +225,15 @@ If the email cannot be sent, the join still goes ahead.
 - **Pairing links and join codes** expire after ten minutes.
 
 To remove a computer from your account, use Remove beside it in Flockdeck's
-Settings, under Remote and account, Desktops, or run `flockdeck remote remove`
+Settings, under Remote and account, Desktops on the account, or run `flockdeck remote remove`
 on any computer on the account, naming the computer, or with no name to remove
 the one you run it on. Removing the last computer starts the 90 days after
-which an unused, unpaid account is deleted. To have the account and everything
-the relay holds about you deleted at once, email **privacy@flockdeck.ai** from
-the confirmed address, or say which computer is on the account. Deleting the
-account erases it, its computers and the confirmed email address. It does not
+which an unused, unpaid account is deleted. To delete the account and
+everything the relay holds about you at once, use Delete account in the same
+Settings page, or run `flockdeck remote delete-account`, on a computer on the
+account. You can also email **privacy@flockdeck.ai** from the confirmed
+address, or say which computer is on the account. Deleting the account erases
+it, its computers and the confirmed email address. It does not
 cancel a subscription, so cancel that first in Paddle's customer portal
 (Billing, in the same Settings page). Turning Flockdeck Remote off
 (`flockdeck remote disable`) keeps the computer enrolled and the account as it

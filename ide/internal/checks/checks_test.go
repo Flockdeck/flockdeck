@@ -2,7 +2,6 @@ package checks
 
 import (
 	"context"
-	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
@@ -232,7 +233,7 @@ func gated(t *testing.T, checks string, wait func(r *Runner, side string)) (*Run
 		t.Fatal(err)
 	}
 	wait(r, side)
-	s, err := r.preview(ctx, "p", side, main)
+	s, err := r.preview(ctx, "p", side, main, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +279,7 @@ func TestTheMergeGate(t *testing.T) {
 	git(t, main, "worktree", "add", "-q", "-b", "side", side)
 	write(t, side, "a.txt", "a")
 	commit(t, side, "two")
-	s, err := r.preview(ctx, "p", side, main)
+	s, err := r.preview(ctx, "p", side, main, true)
 	if err != nil || s.Blocked == "" {
 		t.Fatalf("%+v %v", s, err)
 	}
@@ -293,18 +294,18 @@ func TestTheMergeGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	finished(t, r, side)
-	if s, _ = r.preview(ctx, "p", side, main); s.Blocked != "" || s.Passed != 1 {
+	if s, _ = r.preview(ctx, "p", side, main, true); s.Blocked != "" || s.Passed != 1 {
 		t.Fatalf("%+v", s)
 	}
 	// A branch that drops the file does not get through.
 	git(t, side, "rm", "-q", File)
 	git(t, side, "commit", "-q", "-m", "drop")
-	if s, _ = r.preview(ctx, "p", side, main); !strings.Contains(s.Blocked, "removes") {
+	if s, _ = r.preview(ctx, "p", side, main, true); !strings.Contains(s.Blocked, "removes") {
 		t.Fatalf("%+v", s)
 	}
 	// Back to the checked commit: it merges.
 	git(t, side, "reset", "-q", "--hard", "HEAD~1")
-	s, _ = r.preview(ctx, "p", side, main)
+	s, _ = r.preview(ctx, "p", side, main, true)
 	cmd := exec.Command("git", "config", "user.name", "t")
 	cmd.Dir = main
 	_ = cmd.Run()
@@ -313,8 +314,11 @@ func TestTheMergeGate(t *testing.T) {
 	// merged into, and told again once the merge is in.
 	srv := api.New(api.Options{})
 	h := &mergeHistory{}
+	// As the host's: the project folder by no path or its own, the worktree by its.
 	RegisterMerge(srv, r, func(p proto.CheckoutParams) (string, error) {
-		if p.Checkout != "" {
+		x, err := os.Stat(p.Checkout)
+		y, _ := os.Stat(main)
+		if p.Checkout != "" && (err != nil || !os.SameFile(x, y)) {
 			return side, nil
 		}
 		return main, nil

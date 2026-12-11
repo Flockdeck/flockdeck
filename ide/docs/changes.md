@@ -10,6 +10,37 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The sessions running when the host stops start again the next time it
+  starts, whatever stopped it: Quit Flockdeck in Settings, Ctrl+C,
+  SIGTERM or SIGHUP, signing out, shutting down the computer, an update or
+  a crash. Only a session you ended, or whose Claude exited by itself,
+  stays stopped. On Windows the host hears of a sign-out or shutdown
+  before Claude is closed.
+- Flockdeck starts in the background when you sign in, with no window, so
+  the sessions come back after a restart of the computer. The first start
+  turns this on for your user, with no administrator rights: the Run key
+  on Windows, a LaunchAgent on macOS and an XDG autostart entry on Linux.
+  "Start Flockdeck when you sign in" in Settings, General turns it off,
+  and so does `flockdeck autostart off`; `flockdeck autostart on|status`
+  turn it on and say which it is. Only the computer itself can turn it
+  on. `flockdeck start` starts the host in the background when none is
+  running, and `flockdeck-app --background` does the same with no window.
+- "Stop every session and quit" in Settings, Updates is now "Quit
+  Flockdeck", and its dialog says the sessions running now start again
+  the next time Flockdeck starts. The settings page "Appearance, keys,
+  terminal" is now General.
+
+- A project folder can hold several git repositories, such as a folder of
+  related clones. Flockdeck finds each one up to three folders down, and
+  git features work on the repository of the file open, or the one picked
+  in Changes: status, commit, push and pull, branches, stashes, the git
+  log, blame, Compare, Review and the merge card. New worktree and New
+  session ask which repository a worktree is of, the Worktrees page and
+  the conflict forecast cover every repository, search and local history
+  follow each repository's ignore rules, language servers get each
+  repository as a workspace folder, and Run configurations offer each
+  repository's package.json scripts. The phone's Changes, Review and Start
+  do the same. A project that is one repository works as before.
 - Replace in files has Undo replace. It puts each file back as local
   history kept it just before the replace, and leaves alone a file written
   since, saying so, whatever wrote it: a session, a terminal, a formatter
@@ -242,6 +273,14 @@ Fixes:
   starts downloading the channel's 1.8 MB module as it opens, instead of
   two scripts later, which saves two round trips, 0.3 s on a link with
   150 ms round trips.
+- A large git status read again after a change costs little over the
+  relay. The host sends only what changed since the status it sent that
+  device on the same connection: with 10,000 changed files, one more
+  change took 680 KB and now takes 238 bytes.
+- The phone's Review costs little while agents work. Each merge card
+  read the branch's whole diff and the work not committed yet on every
+  change, though it shows only counts; it now reads the counts alone,
+  367 bytes instead of 560 KB in the test.
 
 ## v1.0.11 (11 December 2026)
 
@@ -340,8 +379,7 @@ Fixes:
   process until each was resumed by hand. They start one at a time, each
   in the permission mode it was last in. A session whose process had
   ended on its own stays stopped, and so does one whose project is closed
-  or whose folder is gone. Stop every session and quit, or a signal such
-  as Ctrl+C, stops them for good: the next start brings none back.
+  or whose folder is gone.
 - Helpers and sessions no longer wait at Claude Code's "is this a folder
   you trust?" question when they start. Attached images are kept in the
   session's own checkout, under `.flockdeck/attachments`, which a

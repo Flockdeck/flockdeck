@@ -152,7 +152,7 @@ func start(id string, spec Spec) (*Term, error) {
 		id: id, title: title, cols: cols, rows: rows,
 		project: spec.Project,
 		pty:     p, cmd: cmd, tree: proctree.Contain(cmd.Process.Pid),
-		out:    output{replay: ring{buf: make([]byte, proto.TermReplaySize)}, readers: map[*Reader]struct{}{}},
+		out:    output{replay: newRing(proto.TermReplaySize), readers: map[*Reader]struct{}{}},
 		reaped: make(chan struct{}),
 		pumped: make(chan struct{}),
 		done:   make(chan struct{}),

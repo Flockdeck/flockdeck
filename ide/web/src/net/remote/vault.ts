@@ -57,6 +57,10 @@ export interface Vault {
   dropPending(id: string): Promise<void>;
   /** "Forget this machine", which is the only thing that removes a pin. */
   forget(id: string): Promise<void>;
+  /** Keeps the binding secret of a pairing by email, for the tab the emailed link opens. */
+  keepBind(bind: Bytes): Promise<void>;
+  /** The binding secret kept last, if any. */
+  bind(): Promise<Bytes | undefined>;
 }
 
 export const hostId = (fingerprint: Uint8Array): string => toBase64url(fingerprint);
@@ -109,6 +113,11 @@ export function createVault(db: KeyValue, subtle: SubtleCrypto = crypto.subtle):
     async forget(id) {
       await db.delete("machines", id);
       await db.delete("pending", id);
+    },
+    keepBind: async (bind) => db.put("keys", "email-pair", await seal(bind)),
+    async bind() {
+      const sealed = (await db.get("keys", "email-pair")) as Sealed | undefined;
+      return sealed && new Uint8Array(await subtle.decrypt({ name: "AES-GCM", iv: sealed.iv }, await aes(), sealed.data));
     },
   };
 }

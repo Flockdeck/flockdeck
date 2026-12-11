@@ -358,7 +358,7 @@ main() {
 		fi
 	fi
 
-	# A copy found first on PATH -- a go install, say -- is the one that
+	# A copy found first on PATH (a go install, say) is the one that
 	# runs, so it is not the one to be told to start.
 	# What PATH names is compared without the slashes on its end, as
 	# $dir is: /opt/bin/ on it is where /opt/bin is, and the shell finds

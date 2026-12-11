@@ -46,10 +46,15 @@ export function treeActions(app: Controller, c: TreeContext) {
   const isBranch = (w: Worktree) => !w.main && !w.prunable;
   /** A worktree by its branch, as the overlap and merge order name it. */
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
-  // The project folder's branch, which a worktree's branch is rebased onto.
-  const projectBranch = list.worktrees.find((w) => w.main)?.branch ?? "";
-  const onto = branches.includes(projectBranch) ? projectBranch : "";
-  const rebases = (w: Worktree) => isBranch(w) && !w.merged && !!w.behind && !!onto;
+  // The branch of the repository's own checkout, which a worktree's branch is rebased onto.
+  const projectBranch = (w: Worktree) => list.worktrees.find((x) => x.main && (x.repo ?? "") === (w.repo ?? ""))?.branch ?? "";
+  // In a folder of repositories, the branches read are none of theirs; a checkout's branch is one.
+  const onto = (w: Worktree) => (w.repo || branches.includes(projectBranch(w)) ? projectBranch(w) : "");
+  const rebases = (w: Worktree) => isBranch(w) && !w.merged && !!w.behind && !!onto(w);
+  /** The checkout that names a tree: none for the project folder's own. */
+  const checkoutOf = (w: Worktree) => (w.main && !w.repo ? "" : w.path);
+  /** What a request about a tree says of its repository. */
+  const repoOf = (w: Worktree) => (w.repo ? { repo: w.repo } : {});
   const rebaseBlocked = (w: Worktree) => why ?? (w.dirty ? "Commit or stash its changes first" : undefined);
   const removeBlocked = (w: Worktree) => why ?? (w.kept ? `Kept: ${w.kept}` : undefined);
 
@@ -58,7 +63,7 @@ export function treeActions(app: Controller, c: TreeContext) {
     const unsaved = app.buffers.dirty().filter((b) => b.ref.projectId === projectId && b.ref.checkout === w.path);
     if (unsaved.length > 0) return c.fail(`Save or close ${unsaved.map((b) => visible(baseOf(b.ref.path))).join(", ")} in ${checkoutName({ checkout: w.path })} first.`);
     // Removing deletes its ignored files too, which git cannot bring back.
-    const ignored = await app.transport.call("vcs.worktrees.ignored", { projectId, path: w.path }).then(
+    const ignored = await app.transport.call("vcs.worktrees.ignored", { projectId, ...repoOf(w), path: w.path }).then(
       (i) => ignoredText(i),
       () => "Its ignored files, which git does not keep, could not be counted.",
     );
@@ -66,13 +71,13 @@ export function treeActions(app: Controller, c: TreeContext) {
     const withBranch = branches.includes(w.branch);
     const removeIt = (deleteBranch: boolean) => async () => {
       try {
-        await app.transport.call("vcs.worktrees.remove", { projectId, path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
+        await app.transport.call("vcs.worktrees.remove", { projectId, ...repoOf(w), path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
         // The row goes without a word otherwise, as a screen reader hears it.
         app.say(`Removed ${checkoutName({ checkout: w.path })}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
       } finally {
         // The folder may be gone though the branch was kept: its tabs close
         // whenever the tree is no longer listed.
-        const now = await app.transport.call("vcs.worktrees.list", { projectId }).catch(() => undefined);
+        const now = await app.transport.call("vcs.worktrees.list", { projectId, ...repoOf(w) }).catch(() => undefined);
         if (now && !now.worktrees.some((x) => x.path === w.path)) app.checkoutRemoved(w.path, projectId);
         await again();
       }
@@ -97,11 +102,12 @@ export function treeActions(app: Controller, c: TreeContext) {
   // takes a second confirmation.
   const rebase = (w: Worktree) => {
     const name = checkoutName({ checkout: w.path });
+    const to = onto(w);
     confirmWhileRunning(app, {
       projectId,
       checkout: w.path,
-      title: `Rebase ${name} onto ${visible(onto)}?`,
-      text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(onto)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops for you to resolve them.`,
+      title: `Rebase ${name} onto ${visible(to)}?`,
+      text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(to)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops for you to resolve them.`,
       action: "Rebase",
       busy: "Rebasing...",
       whileRunning: (who) => ({
@@ -110,9 +116,9 @@ export function treeActions(app: Controller, c: TreeContext) {
         action: "Rebase anyway",
       }),
       run: async () => {
-        const r = await app.transport.call("vcs.integrate", { projectId, checkout: w.path, branch: onto, rebase: true });
+        const r = await app.transport.call("vcs.integrate", { projectId, checkout: w.path, branch: to, rebase: true });
         await again();
-        app.say(r.conflicts?.length ? `The rebase of ${name} stopped on conflicts: resolve them in its Changes.` : `Rebased ${name} onto ${visible(onto)}.`);
+        app.say(r.conflicts?.length ? `The rebase of ${name} stopped on conflicts: resolve them in its Changes.` : `Rebased ${name} onto ${visible(to)}.`);
       },
     });
   };
@@ -128,12 +134,14 @@ export function treeActions(app: Controller, c: TreeContext) {
         action: "Prune",
         busy: "Pruning...",
         run: async () => {
-          await app.transport.call("vcs.worktrees.prune", { projectId });
+          // Each repository with a stale entry keeps its own record.
+          const repos = [...new Set(stale.map((w) => w.repo ?? ""))];
+          await Promise.all(repos.map((repo) => app.transport.call("vcs.worktrees.prune", { projectId, ...(repo ? { repo } : {}) })));
           await again();
           app.say(`Pruned ${stale.length} stale ${stale.length === 1 ? "entry" : "entries"}.`);
         },
       },
     });
 
-  return { projectId, list, branches, stale, prune, nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
+  return { projectId, list, branches, stale, prune, nameOf, here, isBranch, projectBranch, onto, checkoutOf, rebases, rebaseBlocked, removeBlocked, rebase, remove };
 }

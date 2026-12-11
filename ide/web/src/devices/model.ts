@@ -17,6 +17,7 @@ export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name,
 
 export function who(id: string, devices: readonly Device[]): string {
   if (id === "shell") return "the shell";
+  if (id === "email") return "email";
   const d = devices.find((x) => x.id === id);
   return d ? deviceName(d) : "a removed device";
 }
@@ -40,13 +41,22 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
  * Whether this page is in the desktop window, which marks the address it
  * opens (desk.AppURL in the host).
  */
+/** What the email pairing setting says, on (true) or off. channel.md 5.7. */
+export const emailPairingText = (on: boolean, machine: string): string =>
+  on
+    ? `A device can pair with ${machine} by a link emailed to the account's address. It joins as Watch. To confirm one, compare the safety code it shows with the one listed here.`
+    : `Devices pair with ${machine} by the link from Pair a device or flockdeck remote pair.`;
+
+/** Why a device cannot turn email pairing on. */
+export const emailPairingAtComputer = "Turn this on at the computer";
+
 export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
   return new URLSearchParams(search).get("window") === "app";
 }
 
 /**
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
- * set when this window quit the host, which stopped every session with it.
+ * set when this window quit the host, whose sessions start again with the next host.
  */
 /** Either side may be the older one: a page reload fixes the page, an update the machine. */
 export const versionText = (machine: string) =>
@@ -81,8 +91,8 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
   const why = quit
     ? inWindow
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
-        "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
-      : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
+        "Flockdeck was quit. To use it again, close this window and open Flockdeck. Its sessions start again with it."
+      : `Flockdeck was quit on ${machine}. To use it again, run flockdeck serve on ${machine} and open the address it prints. Its sessions start again with it.`
     : trouble === "refused"
       ? refusedText(machine)
       : trouble === "limit"
@@ -110,6 +120,7 @@ export function noticeText(n: DeviceNotice, devices: readonly Device[]): string 
   const by = who(n.by, devices);
   if (n.kind === "pending") return `${name} paired and is waiting to be verified.`;
   if (n.kind === "verified") return `${name} was verified by ${by}.`;
+  if (n.kind === "email") return `${name} paired by email, as Watch.`;
   return `${name} was given a higher role by ${by}.`;
 }
 

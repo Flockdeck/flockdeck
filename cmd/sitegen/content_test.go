@@ -286,7 +286,7 @@ func TestThePrivacyPolicyDescribesTheRelayAsItIs(t *testing.T) {
 	for _, want := range []string{
 		"The relay sets no cookies.",
 		"<code>flockdeck remote remove</code>",
-		"Remote and account, Desktops",
+		"Remote and account, Desktops on the account",
 		"join code",
 	} {
 		if !strings.Contains(policy, want) {

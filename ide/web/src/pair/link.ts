@@ -34,8 +34,19 @@ export function takeFragment(
   location: { hash: string; pathname: string; search: string },
   history: { replaceState(data: unknown, unused: string, url: string): void },
 ): string | undefined {
-  if (!location.hash.startsWith("#1.")) return undefined;
+  const emailed = location.pathname === emailLinkPath && location.hash.startsWith("#fdm_");
+  if (!location.hash.startsWith("#1.") && !emailed) return undefined;
   const fragment = location.hash;
-  history.replaceState(null, "", location.pathname + location.search);
+  // An emailed link's page is the client's own; the code is all it carries.
+  history.replaceState(null, "", (emailed ? "/" : location.pathname) + location.search);
   return fragment;
+}
+
+/** The page an emailed pairing link opens (channel.md 5.7). */
+export const emailLinkPath = "/pair/email";
+
+/** The code of an emailed link's fragment, or undefined for anything else. */
+export function parseEmailFragment(fragment: string): string | undefined {
+  const code = fragment.replace(/^#/, "");
+  return /^fdm_[A-Za-z0-9_-]{22}$/.test(code) ? code : undefined;
 }
