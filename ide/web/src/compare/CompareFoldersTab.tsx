@@ -14,13 +14,15 @@ import { listKeyDown } from "../app/arrows.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { byFolder, folderEntryTab, folderStateText } from "./model.ts";
+import { onFilesChanged } from "./follow.ts";
 
 export function CompareFoldersTab({ tab }: { tab: Extract<Tab, { kind: "compareFolders" }> }) {
   const app = useApp();
-  const { treeTick, projectId } = useAppPick("treeTick", "projectId");
+  const { projectId } = useAppPick("projectId");
   const diff = useLoad(
     () => app.transport.call("files.compareFolders", { projectId: projectId!, checkout: tab.checkout, path: tab.path, to: tab.with }),
-    [tab.path, tab.with, tab.checkout, treeTick],
+    [tab.path, tab.with, tab.checkout],
+    { follow: (again) => [onFilesChanged(app.transport, projectId, tab.checkout, again, [tab.path, tab.with])] },
   );
   const [left, right] = [tab.path || "the project", tab.with || "the project"];
   if (diff.error) return <Banner tone="error" title="Cannot compare the folders">{diff.error}</Banner>;

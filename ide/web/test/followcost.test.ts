@@ -13,6 +13,7 @@ import { FakeHost } from "../src/net/fake.ts";
 import { MergeCard } from "../src/review/merge/MergeCard.tsx";
 import { BranchDiff, MergeTab, ReviewTool } from "../src/review/Review.tsx";
 import { Trees } from "../src/trees/Trees.tsx";
+import { BranchSummaryView } from "../src/review/BranchSummary.tsx";
 import { mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -40,6 +41,7 @@ async function busyWindow(t: { after(f: () => unknown): void }) {
       h(MergeTab, { checkout: a! }),
       h(BranchDiff, { checkout: a! }),
       h(MergeCard, { checkout: b! }),
+      h(BranchSummaryView, { projectId: p.id, checkout: a!, links: [] }),
       h(CompareRefTab, { tab: { kind: "compareRef", checkout: "", path: "a.ts", ref: "s0" } }),
       h(CompareTreeTab, { tab: { kind: "compareTree", checkout: "", ref: "s0" } }),
       h(Dialogs, {}),
@@ -65,12 +67,13 @@ test("one commit in a worktree reads each thing once", { timeout: 30000 }, async
   host.emit("vcs.changed", { projectId: p.id, checkout: trees[0]! });
   await wait(600);
   await settled();
-  // It was 11: the merge preview and the checks were read by each of three views.
+  // It was 11, without the summary: the merge preview and the checks were read by each of three views.
   assert.deepEqual(since(host, mark), {
     "vcs.worktrees.list": 1,
     "vcs.branches": 1,
     "checks.get": 1,
     "vcs.mergePreview": 1,
+    "vcs.branchSummary": 1,
     "vcs.fileAt": 1,
     "vcs.worktreeDiff": 1,
     "vcs.status": 1,
@@ -84,18 +87,21 @@ test("eight sessions committing at once read each thing once", { timeout: 30000 
     host.emit("vcs.changed", { projectId: p.id, checkout });
     host.emit("files.changed", { projectId: p.id, checkout, paths: ["a.ts"] });
   }
+  // And one in the project folder, whose a.ts and tree the comparisons show.
+  host.emit("files.changed", { projectId: p.id, checkout: "", paths: ["a.ts"] });
   await wait(600);
   await settled();
-  // It was 37: each event read the branches, the compared file and the tree's diff again.
-  // A view reads once for the burst and once more after it; two worktrees' reviews show.
+  // It was 37, without the summary: each event read the branches, the compared file and the
+  // tree's diff again. Now a view reads once for the burst; two worktrees' reviews show.
   assert.deepEqual(since(host, mark), {
-    "vcs.worktrees.list": 2,
+    "vcs.worktrees.list": 1,
     "vcs.branches": 1,
     "checks.get": 2,
     "vcs.mergePreview": 2,
+    "vcs.branchSummary": 1,
     "vcs.fileAt": 1,
     "files.read": 1,
-    "vcs.worktreeDiff": 2,
+    "vcs.worktreeDiff": 1,
     "vcs.status": 1,
   });
 });

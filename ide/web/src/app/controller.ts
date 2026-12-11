@@ -244,7 +244,7 @@ export class Controller {
       transport.on("vcs.changed", (e) => {
         if (e.projectId !== this.state.projectId) return;
         this.#git.refreshStatusSoon();
-        void this.forecast.load(e.projectId);
+        this.forecast.changed(e.projectId);
       }),
       transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
