@@ -441,3 +441,23 @@
   max-width: 60%;
   text-overflow: ellipsis;
 }
+
+/* A repository's group in Changes, when the project folder holds several. */
+.repo-group + .repo-group {
+  margin-top: var(--s-8);
+}
+.repo-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  min-height: var(--target, 26px);
+}
+.repo-group-head .list-line {
+  flex: 1;
+  min-width: 0;
+}
+.repo-group-name {
+  padding: 0;
+  background: none;
+  border: 0;
+}

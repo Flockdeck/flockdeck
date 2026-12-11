@@ -1269,9 +1269,11 @@ type SpawnRequest struct {
 	ProjectID string `json:"projectId"`
 	Task      string `json:"task"`
 	Worktree  string `json:"worktree,omitempty"` // new branch
-	Model     string `json:"model,omitempty"`
-	Role      string `json:"role"`
-	Mode      string `json:"mode,omitempty"` // permission mode; empty is the user's setting
+	// Repo is the repository the worktree is of, in a project folder of several.
+	Repo  string `json:"repo,omitempty"`
+	Model string `json:"model,omitempty"`
+	Role  string `json:"role"`
+	Mode  string `json:"mode,omitempty"` // permission mode; empty is the user's setting
 }
 
 // TeamState answers team.tree and travels with team.changed.

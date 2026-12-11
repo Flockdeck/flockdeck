@@ -68,26 +68,26 @@ test("a project that is one repository reads git at its folder and offers no rep
   assert.equal(view.root.querySelector("select[aria-label=Repository]"), null);
 });
 
-test("Changes shows the repository picked, and a commit goes to it", { timeout: 20000 }, async (t) => {
+test("Changes shows one repository picked from its list, and a commit goes to it", { timeout: 20000 }, async (t) => {
   const x = await folderOfRepos();
   t.after(x.done);
   const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
   t.after(() => view.unmount());
   await until(() => !!view.root.querySelector("select[aria-label=Repository]"));
   const picker = view.root.querySelector<HTMLSelectElement>("select[aria-label=Repository]")!;
-  assert.deepEqual([...picker.options].map((o) => o.textContent), ["api · main", "libs/shared · topic", "web · main"]);
-  // The first is picked until another is.
-  assert.equal(statusCalls(x).at(-1), "/o/api");
-  assert.match(view.root.textContent ?? "", /main\.go/);
+  assert.deepEqual([...picker.options].map((o) => o.textContent), ["All repositories", "api · main", "libs/shared · topic", "web · main"]);
+  assert.equal(picker.value, "", "every repository is shown at first");
   assert.doesNotMatch(view.root.textContent ?? "", /This folder is not a git repository/);
 
   await settled(() => {
     picker.value = "web";
     picker.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
   });
-  await until(() => /app\.ts/.test(view.root.textContent ?? ""));
+  await until(() => /app\.ts/.test(view.root.textContent ?? "") && !/main\.go/.test(view.root.textContent ?? ""));
   assert.equal(x.app.gitCheckout(), "/o/web");
-  assert.doesNotMatch(view.root.textContent ?? "", /main\.go/);
+  // The file opened does not move a repository picked by hand.
+  x.app.open({ kind: "file", checkout: "", path: "api/main.go" });
+  assert.equal(x.app.state.repo, "web");
 
   x.app.store.set({ commitMessage: "Build the app" });
   await settled();
@@ -219,17 +219,23 @@ test("a session started in a new worktree is started in the repository chosen", 
   assert.equal(branches.repo, "libs/shared", "the new branch is checked against that repository's");
 });
 
-test("the phone's Review lists the picked repository's changes and offers the others", { timeout: 20000 }, async (t) => {
+test("the phone's Review groups every repository's changes and commits to each", { timeout: 20000 }, async (t) => {
   const x = await folderOfRepos();
   t.after(x.done);
   const view = await mount(h(App.Provider, { value: x.app }, h(Review, { onOpen: () => {} })));
   t.after(() => view.unmount());
-  await until(() => /main\.go/.test(view.root.textContent ?? ""));
+  await until(() => /main\.go/.test(view.root.textContent ?? "") && /app\.ts/.test(view.root.textContent ?? ""));
   assert.ok(view.root.querySelector("select[aria-label=Repository]"));
-  // The diffs are read once the status Review asks for is in.
-  await until(() => x.host.calls.some((c) => c.method === "vcs.diff"));
-  const diffs = x.host.calls.filter((c) => c.method === "vcs.diff").map((c) => (c.params as { checkout: string }).checkout);
-  assert.ok(diffs.length > 0 && diffs.every((c) => c === "/o/api"));
+  assert.deepEqual([...view.root.querySelectorAll("section.repo-group")].map((g) => g.getAttribute("aria-label")).sort(), ["api", "libs/shared", "web"]);
+  // A diff is read when it is opened, not for every change.
+  assert.equal(x.host.calls.filter((c) => c.method === "vcs.diff").length, 0);
+  x.app.store.set({ commitMessage: "Everything" });
+  await settled();
+  await settled(() => button(view.root, "Commit to 2 repositories").click());
+  await until(() => x.host.calls.filter((c) => c.method === "vcs.commit").length === 2);
+  // Picking one repository shows it as before.
+  x.app.setChangesRepo("api");
+  await until(() => /No changes in main/.test(view.root.textContent ?? "") && !view.root.querySelector("section.repo-group"));
 });
 
 test("each repository's package.json scripts are offered to run in its folder", async () => {
@@ -249,4 +255,95 @@ test("each repository's package.json scripts are offered to run in its folder", 
   } finally {
     x.done();
   }
+});
+
+const statusOrder = (x: Awaited<ReturnType<typeof fakeDesk>>, from: number) =>
+  x.host.calls.slice(from).filter((c) => c.method === "vcs.status").map((c) => (c.params as { checkout: string }).checkout);
+
+test("every repository's changes are grouped, git's own repository read first, and a commit makes one in each", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.app.setRepo("web");
+  const from = x.host.calls.length;
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.querySelectorAll("section.repo-group").length === 3 && /main\.go/.test(view.root.textContent ?? ""));
+  assert.equal(statusOrder(x, from)[0], "/o/web", "the repository git works on is read first");
+  const groups = [...view.root.querySelectorAll("section.repo-group")].map((g) => g.getAttribute("aria-label"));
+  assert.equal(groups[0], "web");
+  assert.match(view.root.textContent ?? "", /libs\/shared.*topic, up to date/s);
+  assert.match(view.root.textContent ?? "", /No changes/);
+
+  // Unchecking a file leaves it out of its repository's commit.
+  const box = [...view.root.querySelectorAll("label.check")].find((l) => l.textContent === "index.html")!.querySelector("input")!;
+  await settled(() => box.click());
+  x.app.store.set({ commitMessage: "One message" });
+  await settled();
+  await settled(() => button(view.root, "Commit to 2 repositories").click());
+  await until(() => x.app.state.commitMessage === "");
+  const commits = x.host.calls.filter((c) => c.method === "vcs.commit").map((c) => c.params as { checkout: string; paths: string[]; message: string });
+  assert.deepEqual(commits.map((c) => [c.checkout, c.paths, c.message]), [
+    ["/o/web", ["app.ts"], "One message"],
+    ["/o/api", ["main.go"], "One message"],
+  ]);
+  assert.deepEqual(x.host.repoChanges.get("/o/web"), [change("index.html")]);
+
+  // Push goes to each repository with commits to push, and no other.
+  x.host.repoAhead.delete("/o/api");
+  x.app.repoReads.changed("api");
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Push 1 repository") && !/Reading/.test(view.root.textContent ?? ""));
+  await settled(() => button(view.root, "Push 1 repository").click());
+  await until(() => x.host.calls.some((c) => c.method === "vcs.push"));
+  assert.deepEqual(x.host.calls.filter((c) => c.method === "vcs.push").map((c) => (c.params as { checkout: string }).checkout), ["/o/web"]);
+});
+
+test("a change in one repository reads only it again, and a closed group is read once opened", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status).length === 3);
+  let from = x.host.calls.length;
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "", paths: ["web/app.ts", "notes.md"] });
+  await until(() => statusOrder(x, from).length > 0);
+  await settled();
+  assert.deepEqual(statusOrder(x, from), ["/o/web"]);
+  from = x.host.calls.length;
+  x.host.emit("vcs.changed", { projectId: x.p.id, repo: "api", checkout: "/o/api" });
+  await until(() => statusOrder(x, from).length > 0);
+  assert.deepEqual(statusOrder(x, from), ["/o/api"]);
+
+  x.app.toggleRepo("libs/shared");
+  from = x.host.calls.length;
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "", paths: ["libs/shared/x.ts"] });
+  await settled();
+  assert.deepEqual(statusOrder(x, from), [], "a closed group waits");
+  await settled(() => x.app.toggleRepo("libs/shared"));
+  await until(() => statusOrder(x, from).length > 0);
+  assert.deepEqual(statusOrder(x, from), ["/o/libs/shared"]);
+});
+
+test("with ten repositories at 470 ms a status, the first group shows after one read and a change reads one again", { timeout: 60000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.repos = Array.from({ length: 10 }, (_, i) => ({ path: `repo${i}`, branch: "main" }));
+  for (let i = 0; i < 10; i++) x.host.repoChanges.set(`/o/repo${i}`, [change(`f${i}.ts`)]);
+  await x.app.loadRepos(x.p.id);
+  x.host.took.set("vcs.status", 470);
+  const start = performance.now();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => /f\d\.ts/.test(view.root.textContent ?? ""), 20000);
+  const first = performance.now() - start;
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status).length === 10, 20000);
+  const all = performance.now() - start;
+  const from = x.host.calls.length;
+  const again = performance.now();
+  x.host.emit("files.changed", { projectId: x.p.id, checkout: "", paths: ["repo7/f7.ts"] });
+  await until(() => !x.app.state.repoStatus["repo7"]!.reading && statusOrder(x, from).length === 1 && !x.app.state.repoStatus["repo7"]!.stale, 20000);
+  const refresh = performance.now() - again;
+  console.log(`PERF ten repositories at 470 ms a status: first group ${Math.round(first)} ms, all ten ${Math.round(all)} ms, a change in one read again in ${Math.round(refresh)} ms with ${statusOrder(x, from).length} status read`);
+  assert.ok(first < 1500, `first group after ${first} ms`);
+  assert.ok(all < 10 * 470, `all ten after ${all} ms`);
+  assert.equal(statusOrder(x, from).length, 1);
 });
