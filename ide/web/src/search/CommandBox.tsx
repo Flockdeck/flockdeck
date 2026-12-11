@@ -48,7 +48,7 @@ function actions(app: Controller): Row[] {
   add(label("toggleBookmark"), () => app.nav.toggleBookmark(), keys("toggleBookmark"));
   add(label("bookmarks"), () => app.store.set({ command: { chip: "Bookmarks" } }), keys("bookmarks"));
   if (app.nav.store.get().bookmarks.length) add("Remove all bookmarks", () => app.nav.clearBookmarks());
-  add("TODO", () => (app.showResults("todo"), focusResultsSoon()));
+  add("TODO", () => (app.showDock("todo"), focusResultsSoon()));
   add("Run configurations", () => app.open({ kind: "runs" }));
   if (!app.readOnly) {
     add(label("rerun"), () => void app.runs.rerun(), keys("rerun"));

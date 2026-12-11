@@ -4,31 +4,16 @@
 // from the tests, so control and bidirectional characters in them are shown,
 // not obeyed.
 import type { ComponentChildren } from "preact";
-import type { TestNode, TestTree } from "../../../proto/ts/proto.ts";
+import type { TestTree } from "../../../proto/ts/proto.ts";
 import { useApp } from "../app/ctx.ts";
+import { DockHead } from "../app/DockHead.tsx";
 import { useStore } from "../app/store.ts";
 import { visible } from "../app/text.ts";
 import { Button, Placeholder } from "../controls/index.ts";
-import { countsText, elapsedText, nodeName, pickOf, places } from "./tests.ts";
+import { countsText, elapsedText, listed, nodeName, pickOf, places } from "./tests.ts";
 
 const marks: Record<string, string> = { pass: "✓", fail: "✗", skip: "–", running: "…", stopped: "■" };
 const said: Record<string, string> = { pass: "passed", fail: "failed", skip: "skipped", running: "running", stopped: "stopped" };
-
-/** The nodes to list, depth first, each with its depth; with passed hidden, a passed node is left out with what is under it. */
-export function listed(nodes: readonly TestNode[], passedShown: boolean): { node: TestNode; depth: number }[] {
-  const under = new Map<number, TestNode[]>();
-  for (const n of nodes) under.set(n.parent ?? 0, [...(under.get(n.parent ?? 0) ?? []), n]);
-  const out: { node: TestNode; depth: number }[] = [];
-  const walk = (parent: number, depth: number) => {
-    for (const n of under.get(parent) ?? []) {
-      if (!passedShown && n.state === "pass") continue;
-      out.push({ node: n, depth });
-      walk(n.id, depth + 1);
-    }
-  };
-  walk(0, 0);
-  return out;
-}
 
 export function TestsDock(p: { children?: ComponentChildren }) {
   const app = useApp();
@@ -40,8 +25,7 @@ export function TestsDock(p: { children?: ComponentChildren }) {
   return (
     <section class="dock" aria-label="Tests">
       {p.children}
-      <div class="dock-head">
-        <h2>{summary?.title ? `Tests: ${visible(summary.title)}` : "Tests"}</h2>
+      <DockHead title={summary?.title ? `Tests: ${visible(summary.title)}` : "Tests"} hide="Hide tests">
         <div class="debug-steps" role="toolbar" aria-label="Tests">
           <Button small label={node ? `Run ${nodeName(node)} again` : "Run again"} disabledReason={ran ? undefined : "No tests have run"} onClick={() => void app.tests.rerun(node && [pickOf(node)])}>
             {node ? "Rerun this" : "Rerun"}
@@ -59,11 +43,7 @@ export function TestsDock(p: { children?: ComponentChildren }) {
         <span class="debug-state muted" role="status">
           {countsText(summary)}
         </span>
-        <span class="grow" />
-        <button type="button" class="icon-btn" aria-label="Hide tests" onClick={() => app.setSizes({ dockOpen: false })}>
-          ×
-        </button>
-      </div>
+      </DockHead>
       {ran ? (
         <div class="debug-body">
           <TestList tree={ran} />

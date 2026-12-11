@@ -27,7 +27,7 @@ test("the view lists the checkout's items, opens one at its line, and follows ch
   t.after(done);
   host.files.get(p.id)!.set("main.go", { text: "package main\n\n// TODO: name this\nvar s = \"TODO in a string\"\n", version: 1 });
   host.files.get(p.id)!.set("run.py", { text: "# FIXME slow\n", version: 1 });
-  app.showResults("todo");
+  app.showDock("todo");
   const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
   t.after(() => view.unmount());
   await until(() => view.root.textContent!.includes("2 items in 2 files"));
@@ -53,7 +53,7 @@ test("TODO from the search box puts the focus on the view's tab, after the searc
   const before = document.createElement("button");
   document.body.append(before);
   t.after(() => before.remove());
-  app.showResults("todo");
+  app.showDock("todo");
   focusResultsSoon();
   // The search box gives the focus back to what opened it in the next frame.
   requestAnimationFrame(() => before.focus());

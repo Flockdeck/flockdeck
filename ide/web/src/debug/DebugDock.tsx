@@ -12,6 +12,7 @@ import { useStore } from "../app/store.ts";
 import { visible } from "../app/text.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { maxWatches, type Step } from "./debug.ts";
+import { DockHead } from "../app/DockHead.tsx";
 
 /** A page of an array or slice's elements. */
 const page = 100;
@@ -50,8 +51,7 @@ export function DebugDock(p: { children?: ComponentChildren }) {
   return (
     <section class="dock" aria-label="Debug">
       {p.children}
-      <div class="dock-head">
-        <h2>{name ? `Debug: ${name}` : "Debug"}</h2>
+      <DockHead title={name ? `Debug: ${name}` : "Debug"} hide="Hide debug" terminal>
         <div class="debug-steps" role="toolbar" aria-label="Step">
           {steps.map((s) => (
             <Button key={s.how} small label={`${s.text} (${s.key})`} disabledReason={notStopped} onClick={() => void app.debug.step(s.how)}>
@@ -71,14 +71,7 @@ export function DebugDock(p: { children?: ComponentChildren }) {
         <span class="debug-state muted" role="status">
           {stateText(status)}
         </span>
-        <Button small variant="link" onClick={() => app.store.set({ dockView: "terminal" })}>
-          Terminal
-        </Button>
-        <span class="grow" />
-        <button type="button" class="icon-btn" aria-label="Hide debug" onClick={() => app.setSizes({ dockOpen: false })}>
-          ×
-        </button>
-      </div>
+      </DockHead>
       {stopped ? (
         <div class="debug-body">
           <div class="debug-frames">

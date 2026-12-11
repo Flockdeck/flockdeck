@@ -1,6 +1,6 @@
 // The dock's Find usages, Problems and TODO views, and the status bar's language items.
 import type { ComponentChildren } from "preact";
-import { Button, Placeholder, Tab } from "../../controls/index.ts";
+import { Placeholder, Tab } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useStore } from "../../app/store.ts";
 import { errorCounts, languageName } from "./model.ts";
@@ -8,6 +8,7 @@ import { fileKey } from "../../files/buffers.ts";
 import { plural } from "../../app/text.ts";
 import { TodoView } from "../../todo/TodoView.tsx";
 import { HierarchyView } from "./Hierarchy.tsx";
+import { DockHead } from "../../app/DockHead.tsx";
 
 function Row(p: { path: string; checkout: string; line: number; col: number; text: string; external?: boolean }) {
   const app = useApp();
@@ -49,8 +50,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
   return (
     <section class="dock" aria-label="Results">
       {p.children}
-      <div class="dock-head">
-        <h2>{dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : "Problems"}</h2>
+      <DockHead title={dockView === "usages" ? (named ? named[1] : "Find usages") : dockView === "hierarchy" ? "Hierarchy" : dockView === "todo" ? "TODO" : "Problems"} hide="Hide results" terminal>
         <div class="tabs" role="tablist">
           {usages && (
             <Tab title={usages.query || (named ? named[1] : "Usages")} selected={dockView === "usages"} focusedGroup onSelect={() => app.store.set({ dockView: "usages" })} />
@@ -59,14 +59,7 @@ export function ResultsDock(p: { children?: ComponentChildren }) {
           <Tab title={`Problems ${count}`} selected={dockView === "problems"} focusedGroup onSelect={() => app.store.set({ dockView: "problems" })} />
           <Tab title="TODO" selected={dockView === "todo"} focusedGroup onSelect={() => app.store.set({ dockView: "todo" })} />
         </div>
-        <Button small variant="link" onClick={() => app.store.set({ dockView: "terminal" })}>
-          Terminal
-        </Button>
-        <span class="grow" />
-        <button type="button" class="icon-btn" aria-label="Hide results" onClick={() => app.setSizes({ dockOpen: false })}>
-          ×
-        </button>
-      </div>
+      </DockHead>
       <div class="lsp-results">
         {dockView === "usages" && usages && (
           <>
@@ -104,7 +97,7 @@ export function LanguageStatus() {
         </button>
       ))}
       {counts.map((c) => (
-        <button key={c.language} type="button" class="status-item" onClick={() => app.showResults("problems")}>
+        <button key={c.language} type="button" class="status-item" onClick={() => app.showDock("problems")}>
           {languageName(c.language)}: {plural(c.errors, "error")}
         </button>
       ))}
