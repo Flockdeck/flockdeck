@@ -14,13 +14,25 @@ type resolver = func(proto.CheckoutParams) (string, error)
 
 // Main is the main working tree of the repository that from, the folder p
 // names, belongs to: the checkout its branches merge into. In a project that
-// is one repository, that is the project folder.
+// is one repository, that is the project folder, even when the folder is
+// inside its repository's checkout rather than its top.
 func Main(resolve resolver, p proto.CheckoutParams, from string) (string, error) {
-	common, err := gitx.CommonDir(from)
-	if err != nil || filepath.Base(common) != ".git" {
-		return resolve(proto.CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo})
+	repo, err := resolve(proto.CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo})
+	common, cerr := gitx.CommonDir(from)
+	if err != nil || cerr != nil || filepath.Base(common) != ".git" || within(filepath.Dir(common), repo) {
+		return repo, err
 	}
 	return resolve(proto.CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo, Checkout: filepath.Dir(common)})
+}
+
+// within says whether dir is top or a folder inside it. top has its links
+// resolved, as gitx.CommonDir gives it.
+func within(top, dir string) bool {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	rel, err := filepath.Rel(top, dir)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // GitRuns keeps files as they are before git changes them, and takes what

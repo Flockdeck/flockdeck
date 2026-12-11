@@ -128,3 +128,29 @@ func TestRefWatcherWatchesEveryRepositoryOfAFolder(t *testing.T) {
 		t.Fatalf("after the new repository: %+v", got)
 	}
 }
+
+// A project folder may be a folder inside its repository's checkout. A
+// branch of that repository merges into the project folder, as it did before
+// a folder could hold several repositories, and not into the checkout's top,
+// which clients do not know as the project's.
+func TestABranchMergesIntoAProjectFolderInsideItsRepository(t *testing.T) {
+	work, _ := repos(t)
+	project := filepath.Join(work, "sub")
+	write(t, project, "s.txt", "s\n")
+	git(t, work, "add", "-A")
+	git(t, work, "commit", "-q", "-m", "sub")
+	tree, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolve := func(p proto.CheckoutParams) (string, error) {
+		if p.Checkout == "" {
+			return project, nil
+		}
+		return p.Checkout, nil
+	}
+	into, err := Main(resolve, proto.CheckoutParams{ProjectID: "p", Checkout: tree}, tree)
+	if err != nil || into != project {
+		t.Fatalf("a branch merges into %q, %v; want the project folder %q", into, err, project)
+	}
+}
