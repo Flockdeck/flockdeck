@@ -88,6 +88,15 @@ func staticFiles(rel release) (files, binary map[string][]byte, names map[string
 	}
 	names["site.css"] = fingerprint("site.css", css)
 	files["site.css"] = css
+	// The home page's scripts are a file, not inline, so the site's content
+	// policy allows script from its own host alone, with no hashes.
+	js, err := assets.ReadFile("assets/site.js")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	js = siteout.LF(js)
+	names["site.js"] = fingerprint("site.js", js)
+	files["site.js"] = js
 	return files, binary, names, nil
 }
 

@@ -100,30 +100,20 @@ on_path() {
 	return $on
 }
 
-# fetch downloads a URL to a file with whichever of curl and wget is present.
-# A place that cannot be reached gives up in seconds rather than hanging, so
-# that the next one is tried.
+# fetch downloads a URL to a file with curl. A place that cannot be reached
+# gives up in seconds rather than hanging, so that the next one is tried.
 #
-# Each is bounded both ways. curl's --connect-timeout covers only the
+# It is bounded both ways. curl's --connect-timeout covers only the
 # connection, so a server that accepts it and then sends nothing held the
 # script for good; --max-time ends a download after five minutes, far longer
-# than an archive takes on any line worth installing over. GNU wget retries
-# 20 times by default, waiting longer after each: a site that was down took
-# over two minutes to give up on, and one that stalled over five, before
-# GitHub was tried. -t 2 is one retry, and -T 15 gives up on a connection that
-# stops sending for 15 seconds. BusyBox's wget takes both too.
+# than an archive takes on any line worth installing over.
 #
 # curl follows a redirect only to https, so a redirect cannot move a download
 # off TLS. The first address is the script's own https one, or the mirror
-# FLOCKDECK_DOWNLOAD names.
+# FLOCKDECK_DOWNLOAD names. wget is not used: neither GNU's nor BusyBox's can
+# refuse a redirect to http, and the line that runs this script is curl's.
 fetch() {
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --proto-redir =https --retry 2 --connect-timeout 15 --max-time 300 -o "$2" "$1"
-	elif command -v wget >/dev/null 2>&1; then
-		wget -q -t 2 -T 15 -O "$2" "$1"
-	else
-		die "downloading the release needs curl or wget"
-	fi
+	curl -fsSL --proto-redir =https --retry 2 --connect-timeout 15 --max-time 300 -o "$2" "$1"
 }
 
 sha256() {
@@ -222,8 +212,8 @@ main() {
 	# is thrown away with the rest of what an unreachable site says, and the
 	# reader was told the site could not be reached, and that GitHub was being
 	# tried instead, before hearing what was actually missing.
-	if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
-		die "downloading the release needs curl or wget, and neither is installed; install one and run this again"
+	if ! command -v curl >/dev/null 2>&1; then
+		die "downloading the release needs curl, which is not installed; install it and run this again"
 	fi
 	# Run from a service or under env -i there may be no HOME, and set -u
 	# would stop on it with nothing to say what to do instead.

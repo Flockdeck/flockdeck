@@ -78,6 +78,47 @@ function Install-Flockdeck {
         return $false
     }
 
+    # Get-Download fetches $uri into $outFile when one is given, and returns
+    # its text otherwise. It follows redirects itself, and only to https:
+    # Windows PowerShell's Invoke-WebRequest follows one from https to plain
+    # http, and with -MaximumRedirection 0 it throws without the address. The
+    # first address may be http or a file, for a mirror FLOCKDECK_DOWNLOAD
+    # names. A connection that sends nothing for 30 seconds is given up on.
+    function Get-Download($uri, $outFile) {
+        $at = [Uri]$uri
+        for ($hops = 0; ; $hops++) {
+            $req = [Net.WebRequest]::Create($at)
+            if ($req -isnot [Net.HttpWebRequest]) {
+                if ($outFile) { Invoke-WebRequest -UseBasicParsing $at -OutFile $outFile; return }
+                return (Invoke-WebRequest -UseBasicParsing $at).Content
+            }
+            $req.AllowAutoRedirect = $false
+            $req.UserAgent = 'flockdeck-install'
+            $req.Timeout = 30000
+            $req.ReadWriteTimeout = 30000
+            $res = $req.GetResponse()
+            try {
+                $code = [int]$res.StatusCode
+                if ($code -ge 300 -and $code -lt 400) {
+                    $next = [Uri]::new($at, [string]$res.Headers['Location'])
+                    if ($next.Scheme -ne 'https') { throw "$at redirects to $next, which is not https" }
+                    if ($hops -ge 5) { throw "$uri redirects more than 5 times" }
+                    $at = $next
+                    continue
+                }
+                $body = $res.GetResponseStream()
+                if ($outFile) {
+                    $file = [IO.File]::Create($outFile)
+                    try { $body.CopyTo($file) } finally { $file.Dispose() }
+                    return
+                }
+                return (New-Object IO.StreamReader($body)).ReadToEnd()
+            } finally {
+                $res.Close()
+            }
+        }
+    }
+
     # The release this script was published with, and the SHA-256 of each of
     # its archives: cmd/sitegen writes both in from that release's
     # checksums.txt when it generates the site. The archive is checked against
@@ -139,7 +180,7 @@ function Install-Flockdeck {
         # copy of the other. A release from before dl.flockdeck.ai is only on
         # GitHub, as is everything while the site cannot be reached. A version
         # that was never released is the usual failure here, and
-        # Invoke-WebRequest's own error does not say which file it wanted.
+        # the download's own error does not say which file it wanted.
         $names = @($archive)
         if (-not $pinned) {
             Write-Host "flockdeck: checking $version against its checksums.txt"
@@ -150,7 +191,7 @@ function Install-Flockdeck {
             try {
                 foreach ($name in $names) {
                     $failure = "could not download $base/$version/$name"
-                    Invoke-WebRequest -UseBasicParsing "$base/$version/$name" -OutFile (Join-Path $tmp $name)
+                    Get-Download "$base/$version/$name" (Join-Path $tmp $name)
                 }
                 $failure = $null
                 break
@@ -233,12 +274,12 @@ function Install-Flockdeck {
     if (-not $env:FLOCKDECK_VERSION -and -not $env:FLOCKDECK_DOWNLOAD -and $env:FLOCKDECK_UPDATE -ne 'off') {
         $latestVersion = $null
         try {
-            $body = (Invoke-WebRequest -UseBasicParsing "$dl/latest.json").Content
+            $body = Get-Download "$dl/latest.json"
             if ($body -match '"version"\s*:\s*"([^"]+)"') { $latestVersion = $Matches[1] }
         } catch { }
         if (-not $latestVersion) {
             try {
-                $body = (Invoke-WebRequest -UseBasicParsing "$githubApi/repos/$repo/releases/latest").Content
+                $body = Get-Download "$githubApi/repos/$repo/releases/latest"
                 if ($body -match '"tag_name"\s*:\s*"([^"]+)"') { $latestVersion = $Matches[1] }
             } catch { }
         }

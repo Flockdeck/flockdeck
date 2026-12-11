@@ -210,6 +210,39 @@ func TestPageReferencesResolve(t *testing.T) {
 	}
 }
 
+// The site's content policy (its nginx.conf) allows script from the site's own
+// host alone, with no hashes, so no page may run an inline script: one would
+// be refused and the page would lose it. JSON-LD is data, not script. Every
+// script a page loads is a file the site serves.
+func TestNoPageRunsAnInlineScript(t *testing.T) {
+	dir, pages := generate(t)
+	tag := regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script\s*>`)
+	src := regexp.MustCompile(`\ssrc="([^"]+)"`)
+	loaded := 0
+	for name, page := range pages {
+		for _, m := range tag.FindAllStringSubmatch(page, -1) {
+			if strings.Contains(m[1], `type="application/ld+json"`) {
+				continue
+			}
+			s := src.FindStringSubmatch(m[1])
+			if s == nil || strings.TrimSpace(m[2]) != "" {
+				t.Errorf("%s runs an inline script: %.80q", name, m[0])
+				continue
+			}
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(s[1]))); err != nil {
+				t.Errorf("%s loads %s, which the site does not contain", name, s[1])
+			}
+			loaded++
+		}
+	}
+	if loaded == 0 {
+		t.Error("no page loads site.js")
+	}
+	if got := servedAs(t, dir, "site.js"); !strings.Contains(pages["index.html"], `src="`+got+`"`) {
+		t.Errorf("index.html does not load %s", got)
+	}
+}
+
 // The privacy policy says the site loads nothing from anyone else, and a
 // font service, a script from a CDN or a stylesheet from another host would
 // each tell that host of every visit. A link to another site is fine: nothing

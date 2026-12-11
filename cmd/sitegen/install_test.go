@@ -277,6 +277,10 @@ func installCases() []installCase {
 		{name: "from the site", from: "dl", version: "v9.9.9", never: []string{"gh"}},
 		{name: "the site out of reach", setup: func(r *releases) { r.down = true },
 			from: "gh", version: "v9.9.9", says: "downloading it from GitHub instead"},
+		// The test site is http, so any redirect from it leaves https: it is
+		// refused like a site that is down, and never followed.
+		{name: "the site redirecting off https", setup: func(r *releases) { r.offTLS = true },
+			from: "gh", version: "v9.9.9", says: "downloading it from GitHub instead", never: []string{"plain"}},
 		{name: "a release older than the site", env: map[string]string{"FLOCKDECK_VERSION": "9.9.7"},
 			from: "gh", version: "v9.9.7", says: "downloading it from GitHub instead"},
 		{name: "a release of the old app", env: map[string]string{"FLOCKDECK_VERSION": "0.9.4"},
@@ -390,7 +394,7 @@ func installShRunner(t *testing.T) string {
 	if err != nil {
 		t.Skip("no sh to run it with")
 	}
-	for _, tools := range [][]string{{"curl", "wget"}, {"sha256sum", "shasum"}, {"tar"}} {
+	for _, tools := range [][]string{{"curl"}, {"sha256sum", "shasum"}, {"tar"}} {
 		found := false
 		for _, tool := range tools {
 			if _, err := exec.LookPath(tool); err == nil {
@@ -469,10 +473,11 @@ func TestInstallShTakesADirectoryWithASlashOnTheEnd(t *testing.T) {
 	}
 }
 
-// With neither curl nor wget, the first fetch's complaint was thrown away with
-// the rest of what an unreachable site says: the script said the site could
-// not be reached and that it was going to GitHub instead, before saying what
-// was missing.
+// Without curl, the first fetch's complaint was thrown away with the rest of
+// what an unreachable site says: the script said the site could not be
+// reached and that it was going to GitHub instead, before saying what was
+// missing. wget, when there is one, is not used in curl's place: it cannot
+// refuse a redirect off https.
 func TestInstallShSaysWhenItHasNothingToDownloadWith(t *testing.T) {
 	sh := installShRunner(t)
 	dir, _ := generate(t)
@@ -487,15 +492,15 @@ func TestInstallShSaysWhenItHasNothingToDownloadWith(t *testing.T) {
 	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tools := toolsDir(t, home)
+	tools := toolsDir(t, home, "wget")
 	cmd := exec.Command(sh, path)
 	cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+filepath.Join(home, "bin"), "PATH="+tools)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("the script succeeded with nothing to download with:\n%s", out)
 	}
-	if !strings.Contains(string(out), "needs curl or wget") || strings.Contains(string(out), "could not reach") {
-		t.Errorf("with neither curl nor wget the script said:\n%s", out)
+	if !strings.Contains(string(out), "needs curl, which is not installed") || strings.Contains(string(out), "could not reach") {
+		t.Errorf("without curl the script said:\n%s", out)
 	}
 	for _, p := range []string{"dl", "gh"} {
 		if asked := r.askedOf(p); len(asked) > 0 {
@@ -524,46 +529,10 @@ func toolsDir(t *testing.T, home string, extra ...string) string {
 	return tools
 }
 
-// A redirect is followed only to https: one that would move the download to
-// plain http is refused like a site that is down, and GitHub asked instead.
-// The test server is http, so any redirect from it is off TLS.
-func TestInstallShFollowsNoRedirectOffTLS(t *testing.T) {
-	sh := installShRunner(t)
-	if _, err := exec.LookPath("curl"); err != nil {
-		t.Skip("no curl")
-	}
-	dir, _ := generate(t)
-	shipped, err := os.ReadFile(filepath.Join(dir, "install.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := newReleases(t)
-	r.offTLS = true
-	home := t.TempDir()
-	path := filepath.Join(home, "install.sh")
-	if err := os.WriteFile(path, []byte(pointAt(t, string(shipped), r, shAddresses)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	bin := filepath.Join(home, "bin")
-	cmd := exec.Command(sh, path)
-	cmd.Env = append(installEnv(r, nil), "HOME="+home, "FLOCKDECK_INSTALL_DIR="+bin, "PATH="+toolsDir(t, home, "curl"))
-	out, err := cmd.CombinedOutput()
-	if got, _ := os.ReadFile(installedExe(bin)); err != nil || string(got) != "flockdeck v9.9.9" {
-		t.Fatalf("the script exited %v and installed %q\n%s", err, got, out)
-	}
-	if plain := r.askedOf("plain"); len(plain) > 0 {
-		t.Errorf("curl followed the redirect to http: %v\n%s", plain, out)
-	}
-	if served := r.servedFrom(); !slices.Equal(served, []string{"gh"}) {
-		t.Errorf("the archive was served from %v; want gh alone\n%s", served, out)
-	}
-}
-
 // A site that is down, or that takes the connection and then sends nothing,
-// is given up on in seconds, and GitHub asked instead. GNU wget retries 20
-// times by default, waiting longer after each, so a site that was down took
-// over two minutes to give up on; curl's --connect-timeout covers only the
-// connection, so a site that stalled after it held the script for good.
+// is given up on in seconds, and GitHub asked instead. curl's
+// --connect-timeout covers only the connection, so a site that stalled after
+// it held the script for good.
 func TestInstallShGivesUpOnTheSiteInSeconds(t *testing.T) {
 	sh := installShRunner(t)
 	dir, _ := generate(t)
@@ -575,7 +544,7 @@ func TestInstallShGivesUpOnTheSiteInSeconds(t *testing.T) {
 		name, tool string
 		setup      func(r *releases)
 	}{
-		{"wget with the site down", "wget", func(r *releases) { r.down = true }},
+		{"curl with the site down", "curl", func(r *releases) { r.down = true }},
 		{"curl with the site stalled", "curl", func(r *releases) { r.stalled = true }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
