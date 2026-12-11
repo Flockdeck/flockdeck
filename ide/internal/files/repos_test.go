@@ -129,3 +129,54 @@ func TestSearchLeavesOutWhatEachRepositoryIgnores(t *testing.T) {
 		}
 	}
 }
+
+// A worktree of one of the repositories, made beside it in the folder as New
+// worktree makes one, is listed as git lists it. Its .git is a file, so it
+// was walked as a plain folder: its build output and the .git file itself
+// were listed and searched.
+func TestSearchLeavesOutWhatAWorktreeInTheFolderIgnores(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	topic := filepath.Join(root, "api-topic")
+	git(t, filepath.Join(root, "api"), "worktree", "add", "-q", "-b", "topic", topic)
+	if err := os.MkdirAll(filepath.Join(topic, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(topic, "out", "build.log"), []byte("built\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Names(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(res.Paths, "api-topic/README.md") {
+		t.Errorf("the worktree's README.md is not listed: %v", res.Paths)
+	}
+	for _, p := range []string{"api-topic/out/build.log", "api-topic/.git"} {
+		if slices.Contains(res.Paths, p) {
+			t.Errorf("%s is listed", p)
+		}
+	}
+}
+
+// A repository of the folder that git cannot list is left out, as listFiles
+// says, rather than walked as a plain folder with nothing ignored.
+func TestSearchLeavesOutARepositoryGitCannotList(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	broken := filepath.Join(root, "broken")
+	if err := os.MkdirAll(filepath.Join(broken, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, "secret.log"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Names(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(res.Paths, "broken/secret.log") {
+		t.Errorf("a file of a repository git cannot list is listed: %v", res.Paths)
+	}
+	if !slices.Contains(res.Paths, "api/README.md") {
+		t.Errorf("the other repositories are not listed: %v", res.Paths)
+	}
+}

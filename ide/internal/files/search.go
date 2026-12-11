@@ -39,7 +39,8 @@ const (
 // .git and node_modules.
 //
 // A folder that holds repositories rather than being one lists each of them
-// as git does, and the files outside them as above.
+// as git does, and the files outside them as above. A worktree made beside a
+// repository, whose .git is a file, is listed as git lists it too.
 func listFiles(ctx context.Context, dir string, limit int) (paths []string, truncated bool, err error) {
 	if gitx.IsRepo(dir) {
 		return lsFiles(ctx, dir, limit)
@@ -58,14 +59,14 @@ func listFiles(ctx context.Context, dir string, limit int) (paths []string, trun
 			if p != dir && (isGitName(d.Name()) || d.Name() == "node_modules") {
 				return fs.SkipDir
 			}
-			if fi, err := os.Lstat(filepath.Join(p, ".git")); err == nil && fi.IsDir() && p != dir {
+			if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil && p != dir {
 				rel, err := filepath.Rel(dir, p)
 				if err != nil {
 					return err
 				}
 				inside, cut, err := lsFiles(ctx, p, limit-len(paths))
 				if err != nil {
-					return nil // a repository git cannot list is left out
+					return fs.SkipDir // a repository git cannot list is left out
 				}
 				for _, f := range inside {
 					paths = append(paths, filepath.ToSlash(rel)+"/"+f)
