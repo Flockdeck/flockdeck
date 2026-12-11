@@ -56,7 +56,7 @@ const usage = `usage: flockdeck [<command>]
   serve [--addr 127.0.0.1:0]   serve the IDE on this computer
   hook                         receive a Claude Code hook event
   mcp                          give a Claude session the tools to start helpers
-  remote <enable|disable|status|pair|verify|role|revoke|list|notices>
+  remote <command>             remote access; flockdeck remote lists the commands
   update [-check] [-version <tag>]
   version
 `
@@ -139,7 +139,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		fmt.Fprintln(stderr, "flockdeck:", err)
 		if info, err := state.ReadHost(dir); err == nil {
 			// Without the token: this output may be a log others can read.
-			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. Use the address it printed when it started.\n", info.Addr)
+			fmt.Fprintf(stderr, "flockdeck: it is listening at http://%s/. To open it, run flockdeck with no command.\n", info.Addr)
 		}
 		return 1, nil
 	}
@@ -162,6 +162,11 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	defer end()
 	ln, err := listenLoopback(*addr)
 	if err != nil {
+		if taken(err, *addr) {
+			fmt.Fprintln(stderr, "flockdeck:", err)
+			fmt.Fprintln(stderr, "flockdeck: pick another port with --addr, or leave --addr out to use a free one.")
+			return 1, nil
+		}
 		return fail(err)
 	}
 	defer ln.Close()
@@ -442,6 +447,14 @@ func machineName() string {
 		return "this computer"
 	}
 	return name
+}
+
+// taken reports whether err is a failure to listen on the port addr names,
+// rather than on 0 for any free one, or an address refused before trying.
+func taken(err error, addr string) bool {
+	var op *net.OpError
+	_, port, split := net.SplitHostPort(addr)
+	return errors.As(err, &op) && op.Op == "listen" && split == nil && port != "0" && port != ""
 }
 
 // listenLoopback refuses any address that another machine could reach. The
