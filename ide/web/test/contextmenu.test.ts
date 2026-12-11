@@ -249,6 +249,8 @@ test("a finger held still opens the menu where the browser sends none, as Safari
   await wait();
   await settled();
   assert.deepEqual(labels(view.root), ["Cut", "Copy", "Paste", "Select all"]);
+  // Held two seconds, well past the menu opening, before it is lifted.
+  await new Promise((r) => setTimeout(r, 2000));
   finger(field, "pointerup");
   const b = view.root.querySelector<HTMLButtonElement>("#b")!;
   b.click();

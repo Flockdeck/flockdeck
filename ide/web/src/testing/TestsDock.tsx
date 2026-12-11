@@ -13,6 +13,7 @@ import { useStore } from "../app/store.ts";
 import { useRoving } from "../app/roving.ts";
 import { listKeyDown } from "../app/arrows.ts";
 import { visible } from "../app/text.ts";
+import { baseOf } from "../files/ops.ts";
 import { Button, Placeholder } from "../controls/index.ts";
 import { byPackage, countsText, coverageNode, elapsedText, listed, nodeName, percentText, pickOf, places } from "./tests.ts";
 
@@ -141,13 +142,13 @@ const TestRow = memo(function TestRow(p: { id: number; state: string; name: stri
 function CoverageList() {
   const app = useApp();
   const { coverage } = useStore(app.tests.store);
-  if (!coverage) return <Placeholder>No coverage run has ended.</Placeholder>;
+  if (!coverage) return <Placeholder>No run with coverage has finished yet.</Placeholder>;
   const { data, checkout } = coverage;
   if (data.unread) return <Placeholder>No coverage: {visible(data.unread)}</Placeholder>;
   if (!data.files.length) return <Placeholder>The tests covered no files of the checkout.</Placeholder>;
   return (
     <div class="debug-vars tests-output">
-      {data.cut && <p class="muted">The report had more than is listed.</p>}
+      {data.cut && <p class="muted">Only part of the report is listed.</p>}
       <table class="table tests-coverage">
         <thead>
           <tr>
@@ -165,7 +166,7 @@ function CoverageList() {
               <tr key={`f ${f.path}`}>
                 <td class="tests-coverage-file">
                   <a href="#" onClick={(e) => (e.preventDefault(), app.open({ kind: "file", path: f.path, checkout }))}>
-                    {visible(f.path.slice(f.path.lastIndexOf("/") + 1))}
+                    {visible(baseOf(f.path))}
                   </a>
                 </td>
                 <td>

@@ -8,13 +8,11 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
-import { visible } from "../app/text.ts";
+import { capital, visible } from "../app/text.ts";
 import { PlainRows } from "../changes/DiffRows.tsx";
 import { sideBySide } from "../changes/diff.ts";
 import { baseOf } from "../files/ops.ts";
 import { byline, lineHistoryNote, linesLabel, shortId } from "./model.ts";
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Change({ c, checkout }: { c: LineChange; checkout: string }) {
   const open = useOpen();
@@ -52,7 +50,7 @@ export function LineHistoryTab({ tab }: { tab: Extract<Tab, { kind: "lineHistory
         {lineHistoryNote(tab, log.value)}
         {truncated ? " Only the newest are listed." : ""}
       </p>
-      {commits.length === 0 && <Placeholder>No commit has these lines. The file may not be committed yet.</Placeholder>}
+      {commits.length === 0 && <Placeholder>No commit has these lines yet.</Placeholder>}
       {commits.map((c) => (
         <Change key={c.id} c={c} checkout={tab.checkout} />
       ))}

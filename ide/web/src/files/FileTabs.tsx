@@ -22,7 +22,7 @@ import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn, testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
-import { plural } from "../app/text.ts";
+import { plural, sentence } from "../app/text.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -65,7 +65,7 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
     <Banner tone="error" title={gone ? "Deleted on disk" : "Changed on disk"}>
       <span>
         {p.comparing ? "Left: on disk. Right: your unsaved text." : gone ? "The file was deleted while you had unsaved edits." : "The file changed while you had unsaved edits."}
-        {why ? ` ${why[0]!.toUpperCase()}${why.slice(1).replace(/\.?$/, ".")} Copy your text if you want to keep it.` : ""}
+        {why ? ` ${sentence(why)} Copy your text if you want to keep it.` : ""}
       </span>
       {!gone && !why && !p.comparing && (
         <Button small onClick={p.onCompare ?? (() => app.open({ kind: "compare", path: p.tab.path, checkout: p.tab.checkout }))}>

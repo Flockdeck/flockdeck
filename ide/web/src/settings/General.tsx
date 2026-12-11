@@ -4,7 +4,7 @@ import type { TerminalSettings } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, Input, Select, Switch, ErrorText } from "../controls/index.ts";
 import { todoWords } from "../todo/model.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
-import { plural } from "../app/text.ts";
+import { capital, plural } from "../app/text.ts";
 import { accents, defaults, bindingOf, changedOn, shortcutsPatch, clash, comboLabel, comboOf, rebind, refused, shortcutList, type Shortcut } from "./model.ts";
 
 function Record({ id, onClose }: { id: Shortcut; onClose: () => void }) {
@@ -62,7 +62,7 @@ const options = (values: (string | number)[], label: (v: string | number) => str
   values.map((v) => ({ value: String(v), label: label(v) }));
 
 const cursors = ["block", "bar", "underline"].flatMap((c) => {
-  const name = c[0]!.toUpperCase() + c.slice(1);
+  const name = capital(c);
   return [
     { value: `${c}:true`, label: `${name}, blinking` },
     { value: `${c}:false`, label: `${name}, steady` },
@@ -179,7 +179,7 @@ export function General() {
       />
       {project && (
         <Switch
-          label={`Reformat files in ${project.name} as they are saved, through the language server`}
+          label={`Reformat files in ${project.name} with the language server when they are saved`}
           checked={!!project.formatOnSave}
           disabled={readOnly}
           onChange={(on) => void app.attempt(async () => app.replaceProject(await app.transport.call("projects.setFormatOnSave", { projectId: project.id, on })))}

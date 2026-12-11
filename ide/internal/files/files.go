@@ -517,7 +517,7 @@ func Create(dir, p string, kind proto.EntryKind, content []byte) error {
 		return err
 	}
 	if len(content) > proto.MaxNewFileContent || kind != proto.KindFile && len(content) > 0 {
-		return api.Errorf(proto.CodeInvalid, "a new file starts with at most %d KB, and a folder with nothing", proto.MaxNewFileContent>>10)
+		return api.Errorf(proto.CodeInvalid, "a new file can start with at most %d KB of text, and a new folder starts empty", proto.MaxNewFileContent>>10)
 	}
 	switch kind {
 	case proto.KindDir:

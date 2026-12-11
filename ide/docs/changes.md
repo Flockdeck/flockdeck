@@ -11,115 +11,116 @@ Flockdeck/flockdeck.
 Security fixes:
 
 - A pull that only fast-forwards no longer runs a checkout filter that
-  the repository's own git configuration names. It is refused as a merge
+  the repository's own git configuration names. It is refused, as a merge
   or rebase pull is.
+
+- Compare two files side by side: Select for compare in the file tree's
+  menu, then Compare with it on another file. The left file can be
+  changed and saved there, as in its own tab; the right one is read only.
+  Compare with clipboard, in the file tree and the editor, puts a file
+  beside the text on the clipboard. Two folders compare the same way, as a
+  list of the files added, removed and changed, by folder, where a changed
+  file opens beside its namesake.
+- Show history for the selected lines, in the editor's menu, lists each
+  commit that changed them, newest first, with what it did to those lines.
+  Uncommitted changes above them are allowed for, and lines not committed
+  yet are said to have no history.
+- Tags: the git log shows them beside their commits and makes a
+  lightweight or annotated tag from a commit's menu. Branches lists them,
+  to push or delete, and deleting one on the remote asks twice.
+- Pull asks whether to merge or rebase when the branch has both moved on
+  and fallen behind, with Fetch only beside. The answer is kept for the
+  project on the host, so every device pulls the same way, and Changes
+  says which it is, with Ask again. A pull that stops for conflicts shows
+  the operation card.
+- Moving or renaming a file or folder asks the running language servers
+  for the edits the move needs, such as imports, and shows them first, as
+  a rename does. The edits are saved, so local history keeps each file
+  before them, then the move is made. If an edit would change files
+  outside the checkout, it asks before moving without the edits. Moves
+  come from the file tree, by dragging a row onto a folder or with Move
+  to..., which takes the folder as a path, and from Rename file... on an
+  editor tab's menu, where the tab follows the file.
+- The file tree has Copy, Paste and Duplicate (Ctrl+C, Ctrl+V and Ctrl+D,
+  Cmd on a Mac). A copy takes a free name such as "a copy.txt", leaves
+  git's own folders out, and is refused for a link. Local history keeps
+  every file of a folder that is moved, copied or deleted, so each can be
+  put back.
+- New file from a template, in the file tree's menu: a Go file with its
+  package named for the folder, a Go test file, a TypeScript module, or
+  one of your live templates.
+- Run configurations lists the checkout's package.json scripts, each
+  added as a configuration with one click. A plain node --test or vitest
+  script is added as its own command, so it runs in the test runner; any
+  other runs through the package manager its lock file names.
+- The test runner runs node --test and vitest configurations too, in the
+  same tree as go test: each test file, its suites and tests, with their
+  results, times and failures. Rerun this and Rerun failed run only the
+  files and tests picked.
+- Coverage, beside Test for go test and vitest configurations, runs the
+  tests with coverage. The editor then marks each line the tests ran,
+  partly ran or missed, and the Tests view lists each package's and file's
+  share of statements covered. vitest uses the coverage provider installed
+  in the project. "Show coverage in the editor" in the Tests view hides
+  the marks.
+- Optimize imports, Ctrl+Alt+O (Ctrl+Shift+O on a Mac) or in the editor's
+  menu, sorts the file's imports and drops unused ones, as its language
+  server does. The file is left unsaved, as after a quick fix.
+- Format on save, a setting kept for each project on the host, reformats
+  a changed file with its language server before it is saved. A file the
+  server cannot format is saved as it is, and the reason is shown.
+- Extend selection steps through the pieces of code the file's language
+  server names, or through the syntax tree where it names none.
+- Bookmarks take a mnemonic, a digit or letter, with Bookmark the line
+  with a mnemonic (Alt+Shift+F2, Cmd+Option+F2 on a Mac). The gutter shows
+  it in place of the dot, it moves with its line, and typing it in
+  Bookmarks puts that bookmark first, for Enter to go to. A Bookmarks view
+  in the dock, beside TODO, lists them by file and line, with each line's
+  text. A row goes to its line, and Remove takes the bookmark off.
+- On the phone, Review has Push..., the same Push dialog as on the
+  computer, with force push with lease after an amend or rebase, and
+  Branches..., for switching branches and for pushing or deleting tags.
+  It also shows how Pull goes in the project, with Ask again.
+- On a touch screen, such as a tablet, everything you tap in the full IDE
+  is 44 px, as on the phone, and the bars that hold them grow to fit. A
+  finger held still for a moment opens the app's menus on an iPhone or
+  iPad too.
 
 Fixes:
 
-- Typing in the merge editor's result no longer changes every line
-  ending of a file written with CRLF, or a lone CR, to LF when it is
-  saved.
-- The merge editor lines up yours, the result and theirs in a file
-  with both CRLF and LF line endings.
+- Pasting more than about 1 MB into a terminal no longer drops the
+  connection to the host. The terminal says the paste is too large to send
+  at once.
+- A terminal no longer shows some of its output twice when the connection
+  is replaced while output is arriving.
+- When two windows resize one terminal at the same moment, every window
+  ends with the terminal's real size. One could keep the other size, with
+  its text fitted to the wrong number of columns.
+- The notice that a session is waiting goes when the session ends, from
+  this window or another. It stayed, and opened a session that was gone.
+- On the phone, what you type while a prompt is being sent stays in the
+  field. Only the prompt that was sent is taken out.
+- Typing in the merge editor's result no longer changes every line ending
+  of a CRLF or CR file to LF when it is saved, and the merge editor lines
+  up yours, the result and theirs in a file with mixed line endings.
 - A file whose read ends short of the size the host gave is not opened
   for editing, so it cannot be saved over the whole file. Local history
   versions and downloads are checked the same way.
 - Replace in files keeps each file it changes in local history, before
   and after, as a save does, so a replace can be undone file by file.
-- Merging a session's branch is held back when the project folder has a
-  file the branch adds, untracked there. git would refuse most such files,
-  but it replaces an ignored one, such as a .env, with nothing said.
+- Merging a session's branch is held back when the project folder has an
+  untracked file the branch adds. git refuses most such files, but it
+  replaces an ignored one, such as a .env, without a word.
 - Local history, when it is over its size, drops the old versions of a
   file saved again and again before the two newest versions of any other
-  file, so a generated file no longer pushes out the version before a
-  recent change, or a deleted file's last version.
+  file. A generated file no longer pushes out the version before a recent
+  change, or a deleted file's last version.
 - Removing a worktree says how many ignored files it deletes with the
-  folder, such as a .env or a local database, how much they hold, and
-  the first few of their names. git does not keep them, so they cannot be
-  brought back.
+  folder, such as a .env or a local database, how much they hold, and the
+  first few of their names. git does not keep them.
 - Deleting a branch says the commit it was at, and how to make it again
   there: "Deleted idea at abc1234. git branch idea abc1234 restores it."
-  The audit log keeps it too, so a forced delete of unmerged work can be
-  undone while git still has the commits.
-
-- Tags: the git log shows them beside their commits and makes a
-  lightweight or annotated tag from a commit's menu, and Branches lists
-  them, to push or delete. Deleting a tag on the remote asks twice.
-- Pull asks whether to merge or rebase when the branch has moved on as
-  well as fallen behind, with Fetch only beside, and keeps the answer for
-  the project on the host, so every device pulls the same way. A pull that
-  stops for conflicts shows the operation card.
-- Moving or renaming a file or folder in the file tree asks the running
-  language servers for the edits the move needs, such as imports, and
-  shows them first as a rename does. The edits are saved, so local history
-  keeps each file before them, then the move is made. With no server
-  offering edits it is a plain move; with edits that would change files
-  outside the checkout, it asks before moving without them.
-- The file tree has Copy, Paste and Duplicate (Ctrl+C, Ctrl+V and Ctrl+D,
-  Cmd on a Mac), and a row dragged onto a folder moves there. A copy takes
-  a free name such as "a copy.txt", leaves git's own folders out, and is
-  refused for a link. Local history keeps every file of a folder that is
-  moved, copied or deleted, so each can be put back.
-- New file from a template, in the file tree's menu: a Go file with its
-  package named for the folder, a Go test file, a TypeScript module, or one
-  of your live templates.
-- Compare two files side by side: Select for compare in the file tree's
-  menu, then Compare with it on another file. The file on the left can be
-  changed and saved there, as in its own tab; the right side is read only. Compare with clipboard, in
-  the tree and the editor, puts a file beside the text on the clipboard.
-- Compare two folders the same way: a list of the files added, removed and
-  changed, by folder, where a changed file opens beside its namesake.
-- Show history for the selected lines, in the editor's menu, lists each
-  commit that changed them, newest first, with what it did to those lines.
-  Uncommitted changes above them are allowed for, and lines that are not
-  committed yet are said to have no history.
-- The phone's Review has Push..., which opens the same Push dialog as the
-  computer, with the force push with lease after an amend or rebase.
-- Run configurations lists the checkout's package.json scripts, each added
-  as a configuration with one click and never run from the file itself. A
-  plain node --test or vitest script is added as its own command, so it
-  runs in the test runner; any other runs through the package manager its
-  lock file names.
-- The test runner runs node --test and vitest configurations too, into the
-  same tree as go test: each test file, its suites and tests, with their
-  results, times and failures. Rerun this and Rerun failed run only the
-  files and tests picked.
-- Run configurations has Coverage beside Test for go test and vitest
-  configurations. It runs the tests with coverage, then the editor marks
-  each line the tests ran, partly ran or missed, and the Tests view lists
-  each package's and file's share of statements covered. vitest uses the
-  coverage provider installed in the project. "Show coverage in the
-  editor" in the Tests view hides the marks.
-- Optimize imports, Ctrl+Alt+O (Ctrl+Shift+O on a Mac) or in the
-  editor's menu, sorts the file's imports and drops unused ones, as its
-  language server does. It is left unsaved, like a quick fix.
-- Format on save, a setting kept for each project on the host: saving a
-  changed file reformats it through its language server first. A file
-  its server cannot format is saved as it is, and the reason is said.
-- Rename file... on an editor tab's menu renames the file in its folder,
-  with the language servers' edits for it shown first, as the file tree
-  does. The tab follows the file.
-- Bookmarks take a mnemonic, a digit or letter, with Bookmark the line with
-  a mnemonic (Alt+Shift+F2, Cmd+Option+F2 on a Mac). The gutter shows it
-  in place of the dot, it moves with its line, and typing it in Bookmarks
-  puts that bookmark first, for Enter to go to.
-- A Bookmarks view in the dock, beside TODO, lists the project's bookmarks
-  by file and line, with their mnemonics and the text of each line in an
-  open file. A row goes to its line, and Remove takes the bookmark off.
-- Extend selection steps through the pieces of code the file's language
-  server names, where it names any, and through the syntax tree's
-  otherwise.
-- The file tree's menu has Move to..., which moves a file or folder into a
-  folder typed as a path, for a touch screen where rows are not dragged.
-- The phone's Review shows how Pull goes in the project once chosen, with
-  Ask again, and has Branches..., the desk's dialog, where tags are pushed
-  and deleted.
-- On a touch screen, such as a tablet, everything you tap in the full IDE
-  is 44 px, as on the phone, and the tab bars, tool window bar, headers
-  and status bar grow to fit.
-- A finger held still for a moment opens the menu in Safari on an iPhone
-  or iPad, which sends no menu event for a long press, so the file tree's,
-  the editor's and the git log's menus can be reached there.
+  The audit log keeps it too.
 
 ## v1.0.8 (11 December 2026)
 

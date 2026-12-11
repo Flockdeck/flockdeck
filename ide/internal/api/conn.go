@@ -41,6 +41,8 @@ type Conn struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	greeted atomic.Bool
+	// dropping is set once drop has started closing the socket.
+	dropping atomic.Bool
 
 	mu         sync.Mutex
 	control    [][]byte // encoded frames, sent before any data
@@ -205,9 +207,14 @@ func (c *Conn) write() {
 	}
 }
 
+// drop ends the connection without waiting for its socket to close: a
+// broadcast can be made under its caller's lock, and closing can wait on a
+// slow peer.
 func (c *Conn) drop() {
 	c.cancel()
-	_ = c.t.Close()
+	if c.dropping.CompareAndSwap(false, true) {
+		go func() { _ = c.t.Close() }()
+	}
 }
 
 func (c *Conn) queue(msg []byte, control bool, n int) {

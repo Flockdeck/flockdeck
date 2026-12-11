@@ -399,6 +399,8 @@ export class Controller {
   #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
     for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
+    // A notice about it would open a session that is no longer there.
+    this.store.set((st) => (st.toast?.sessionId === id ? { toast: undefined } : {}));
   }
 
   #session(s: Session): void {

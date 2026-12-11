@@ -1,7 +1,7 @@
 // The protocol client: requests, events, byte streams with flow control, and
 // reconnection. It is given the socket, so it does not care what carries it.
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow,
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxControl, MaxData, Minor, StreamWindow,
   type Events, type HelloResult, type Methods,
 } from "../../../proto/ts/proto.ts";
 import { cleanName } from "./remote/text.ts";
@@ -219,8 +219,11 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   const request = (link: Link, method: string, params: unknown): Promise<never> =>
     new Promise((resolve, reject) => {
       const id = nextId++;
+      const payload = utf8(JSON.stringify({ id, method, params }));
+      // The host reads no larger frame, and closes the connection on one.
+      if (payload.length > MaxControl) return reject(new HostError("too_large", "That is too large to send to the host at once"));
       link.pending.set(id, { resolve, reject });
-      link.socket.send(encodeFrame(FrameControl, 0, utf8(JSON.stringify({ id, method, params }))));
+      link.socket.send(encodeFrame(FrameControl, 0, payload));
     });
 
   const control = (link: Link, payload: Uint8Array) => {

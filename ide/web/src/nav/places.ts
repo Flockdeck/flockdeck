@@ -89,19 +89,6 @@ export function withMnemonic(marks: readonly Place[], p: Place, mnemonic: string
   return [...others.slice(0, i), mark, ...others.slice(i)];
 }
 
-/** The bookmarks by file, the files and each file's lines in order. */
-export function byFile(marks: readonly Place[]): (FilePlace & { marks: Place[] })[] {
-  const files = new Map<string, FilePlace & { marks: Place[] }>();
-  for (const m of marks) {
-    const k = `${m.checkout}\n${m.path}`;
-    const f = files.get(k) ?? files.set(k, { checkout: m.checkout, path: m.path, marks: [] }).get(k)!;
-    f.marks.push(m);
-  }
-  const list = [...files.values()].sort((a, b) => a.checkout.localeCompare(b.checkout) || a.path.localeCompare(b.path));
-  for (const f of list) f.marks.sort((a, b) => a.line - b.line);
-  return list;
-}
-
 /** The bookmarked lines of a file, with their mnemonics. */
 export const bookmarksOf = (marks: readonly Place[], file: FilePlace): { line: number; mnemonic?: string | undefined }[] =>
   marks.filter((m) => sameFile(m, file)).map((m) => ({ line: m.line, mnemonic: m.mnemonic }));

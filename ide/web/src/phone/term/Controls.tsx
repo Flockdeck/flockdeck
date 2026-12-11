@@ -119,11 +119,14 @@ export function Controls(p: {
     if (!text || !online || sending) return;
     p.onError(undefined);
     setSending(true);
+    const said = text;
+    // What was typed while it went stays.
+    const gone = () => setText((now) => (now.startsWith(said) ? now.slice(said.length) : now));
     try {
-      await typePrompt(input, text, t.term.modes.bracketedPasteMode);
-      setText("");
+      await typePrompt(input, said, t.term.modes.bracketedPasteMode);
+      gone();
     } catch (e) {
-      if (e instanceof TypedNotSent) setText("");
+      if (e instanceof TypedNotSent) gone();
       p.onError((e as Error).message);
     } finally {
       setSending(false);

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -459,5 +460,69 @@ func TestAStreamOfAFailedRequestIsReleased(t *testing.T) {
 	case <-ran:
 		t.Error("the stream of a failed request ran")
 	default:
+	}
+}
+
+// stuck is a client that reads nothing and whose Close waits, as a slow
+// peer's close handshake does.
+type stuck struct {
+	in       chan []byte
+	closing  chan struct{}
+	released chan struct{}
+}
+
+func (s *stuck) Read(ctx context.Context) ([]byte, error) {
+	select {
+	case b := <-s.in:
+		return b, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (s *stuck) Write(ctx context.Context, _ []byte) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (s *stuck) Close() error {
+	select {
+	case <-s.closing:
+	default:
+		close(s.closing)
+	}
+	<-s.released
+	return nil
+}
+
+// A broadcast may be made under a caller's lock, so dropping a client that
+// fell behind must not wait for its connection to close.
+func TestABroadcastDoesNotWaitForAStuckClientToClose(t *testing.T) {
+	s := New(Options{})
+	p := &stuck{in: make(chan []byte), closing: make(chan struct{}), released: make(chan struct{})}
+	defer close(p.released)
+	go func() { _ = s.ServeConn(context.Background(), p, proto.RoleOwner) }()
+	hello, _ := json.Marshal(proto.Request{ID: 1, Method: "hello", Params: json.RawMessage(fmt.Sprintf(`{"major":%d}`, proto.Major))})
+	msg, _ := proto.Frame{Type: proto.FrameControl, Payload: hello}.Encode()
+	p.in <- msg
+	big := strings.Repeat("x", 512<<10)
+	done := make(chan struct{})
+	// Until the client is dropped: the first broadcasts may come before
+	// its hello has been read.
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-p.closing:
+				return
+			default:
+				s.Broadcast("host.notice", big)
+			}
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a broadcast waited for a stuck client's connection to close, or it was never dropped")
 	}
 }

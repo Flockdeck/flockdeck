@@ -33,7 +33,10 @@ export const withDetail = (e: unknown) => {
 export const versionName = (tag: string) => tag.replace(/^(ide-)?v(?=\d)/, "");
 
 /** The host's reason, which starts in lower case with no full stop, made a sentence. */
-export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replace(/\.?$/, ".");
+export const sentence = (text: string) => capital(text).replace(/\.?$/, ".");
+
+/** The text with its first letter a capital. */
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Control and bidirectional characters, shown so that text cannot hide or reorder itself. */
 export const visible = (s: string): string =>

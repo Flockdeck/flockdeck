@@ -9,6 +9,7 @@ import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
 import { termSize } from "../sessions/model.ts";
 import { visible } from "../app/text.ts";
+import { baseOf } from "../files/ops.ts";
 import type { Look } from "../editor/linemarks.ts";
 
 export interface DebugView {
@@ -339,7 +340,7 @@ export function stateText(s: DebugState | undefined): string {
       return "Running";
     case "stopped": {
       // Where it stopped is said too, for a screen reader that hears this and not the editor.
-      const at = s.path && s.line ? `, ${visible(s.path.slice(s.path.lastIndexOf("/") + 1))} line ${s.line}` : "";
+      const at = s.path && s.line ? `, ${visible(baseOf(s.path))} line ${s.line}` : "";
       return (s.reason === "breakpoint" ? "Stopped at a breakpoint" : s.reason === "step" ? "Stopped after a step" : s.reason === "pause" ? "Paused" : `Stopped: ${s.reason ?? "paused"}`) + at;
     }
     default:

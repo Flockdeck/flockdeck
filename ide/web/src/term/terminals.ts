@@ -174,14 +174,19 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
         s.onData(
           (chunk) =>
             new Promise<void>((done) => {
-              if (clean) {
-                clean = false;
-                term.reset();
-              }
               const length = chunk.length;
-              term.write(chunk, () => {
-                gate.written(length);
-                done();
+              const write = () =>
+                term.write(chunk, () => {
+                  gate.written(length);
+                  done();
+                });
+              if (!clean) return write();
+              clean = false;
+              // xterm may still hold output of the old stream, which the
+              // replay repeats: the screen is cleared once that is written.
+              term.write("", () => {
+                term.reset();
+                write();
               });
             }),
         );
