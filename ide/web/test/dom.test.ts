@@ -216,7 +216,7 @@ test("the phone starts a session with the model, mode and effort chosen under Op
     choose("Effort", "high");
   });
   assert.match(options.querySelector("summary")!.textContent!, /opus, auto, high effort/);
-  await settled(() => button(view.root, "Start").click());
+  await settled(() => button(view.root, "Start session").click());
   await until(() => started !== "");
   const call = host.calls.find((c) => c.method === "sessions.start");
   assert.deepEqual([call?.params.model, call?.params.permissionMode, call?.params.effort], ["opus", "auto", "high"]);

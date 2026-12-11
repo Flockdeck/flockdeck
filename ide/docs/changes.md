@@ -83,6 +83,12 @@ Fixes:
   and switches, which also show a setting, stay and are disabled. Wherever
   it is told what it cannot do, it reads "Only an owner device can do
   this".
+- The phone uses the desk's words for the same things: Start session, New
+  session when there are none, "No changes in" the branch, and Commit
+  with the number of files. Commit with no file listed, as for a merge
+  resolved to your side, says Commit, not Commit 0.
+- The phone's status line says "this computer" for a page opened on the
+  host's own computer. It said "local network".
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

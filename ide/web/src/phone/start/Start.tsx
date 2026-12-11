@@ -176,7 +176,7 @@ function NewForm(p: { onStarted: (sessionId: string) => void }) {
       {git && <Switch label="New worktree" checked={worktree} onChange={setWorktree} />}
       {newBranch && <Input label="Branch" value={branch} onInput={setTyped} error={branch ? bad : undefined} />}
       <Button variant="primary" busyLabel={starting.busy ? "Starting..." : undefined} disabledReason={blocked} onClick={start}>
-        Start
+        Start session
       </Button>
       {/* A tooltip is not seen on a touch screen. */}
       {blocked && <p class="muted">{blocked}</p>}
@@ -222,8 +222,8 @@ function Earlier(p: { onStarted: (sessionId: string) => void }) {
           {error}
         </pre>
       )}
-      {!list && !error && <Placeholder>Loading...</Placeholder>}
-      {list?.length === 0 && <Placeholder>No earlier conversations</Placeholder>}
+      {!list && !error && <Placeholder>Loading sessions...</Placeholder>}
+      {list?.length === 0 && <Placeholder>No earlier conversations.</Placeholder>}
       {list?.map((c) => (
         <div class="phone-earlier" key={c.conversationId}>
           <span>

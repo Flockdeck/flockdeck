@@ -23,7 +23,7 @@ import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting 
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
 import { OperationCard } from "../../changes/OperationCard.tsx";
-import { commitBlocked } from "../../changes/git.ts";
+import { commitBlocked, commitLabel, noChangesText } from "../../changes/git.ts";
 import { underWay } from "../../gitlog/ops.ts";
 import { noProjectText } from "../start/rules.ts";
 import { Opener, useOpen } from "../../app/open.ts";
@@ -203,7 +203,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
       <CommentsBar />
       {/* The way out of a merge that stopped, and on with a rebase, as on the desk. */}
       {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} />}
-      {s.changes.length === 0 && !committing && <Placeholder>Nothing to commit.</Placeholder>}
+      {s.changes.length === 0 && !committing && <Placeholder>{noChangesText(visible(branch))}</Placeholder>}
       {s.changes.map((c) => {
         const diff = diffs[c.path];
         const fileLines = lines[c.path];
@@ -281,7 +281,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
               disabledReason={other("commit") ?? commitBlocked(s, { checked: checked.length, amending: !!amending, message: commitMessage })}
               onClick={() => void app.commit(checked)}
             >
-              Commit
+              {commitLabel(checked.length, !!amending)}
             </Button>
             {/* The desktop's Push dialog: what goes, and only force with lease after an amend or rebase. */}
             <Button busyLabel={busy("push", "Pushing...")} disabledReason={other("push")} onClick={() => app.store.set({ dialog: { kind: "push" } })}>

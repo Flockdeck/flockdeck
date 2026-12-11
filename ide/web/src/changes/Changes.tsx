@@ -16,7 +16,7 @@ import { baseOf } from "../files/ops.ts";
 import { gitLogItem } from "../gitlog/model.ts";
 import { underWay } from "../gitlog/ops.ts";
 import { OperationCard } from "./OperationCard.tsx";
-import { commitBlocked } from "./git.ts";
+import { commitBlocked, commitLabel, noChangesText } from "./git.ts";
 import { PullModeNote } from "./PullModeNote.tsx";
 import { undoLastCommit } from "../gitlog/branchops.ts";
 import { ignore } from "../files/ignore.ts";
@@ -163,7 +163,7 @@ export function ChangesTool() {
           </Card>
         )}
         {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
-        {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
+        {changes.length === 0 && <Placeholder>{noChangesText(branch)}</Placeholder>}
         {changes.map((c) => (
           <div class="change" key={c.path} onContextMenu={(e) => menu.open(e, items(c))}>
             <Checkbox
@@ -282,7 +282,7 @@ export function ChangesTool() {
             disabledReason={commitBlocked(status, { checked: checked.length, amending: !!amending, message })}
             onClick={() => void commit()}
           >
-            {amending ? (checked.length > 0 ? `Amend with ${checked.length}` : "Amend") : `Commit ${checked.length}`}
+            {commitLabel(checked.length, !!amending)}
           </OwnerButton>
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
           <Button onClick={() => app.open({ kind: "gitLog", checkout })}>Git log</Button>

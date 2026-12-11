@@ -560,3 +560,18 @@ test("the merge card counts each check's outcome beside why the merge is blocked
   await until(() => /Checks: 1 passed, 1 failed/.test(view.root.textContent!));
   assert.match(view.root.textContent!, /Blocked: lint failed\./);
 });
+
+test("the phone's status line says this computer when the page is not remote, and encrypted when it is", async (t) => {
+  const { Frame } = await import("../src/phone/app/PhoneShell.tsx");
+  const { createNav } = await import("../src/phone/app/nav.ts");
+  const { RemoteContext } = await import("../src/devices/Remote.tsx");
+  const status = async (remote: boolean) => {
+    const frame = h(Frame, { nav: createNav(), title: "desk", children: null });
+    const remoteInfo = { machineId: "m", leave: () => {}, forget: () => {}, trouble: undefined };
+    const view = await mount(remote ? h(RemoteContext.Provider, { value: remoteInfo }, frame) : frame);
+    t.after(() => view.unmount());
+    return view.root.querySelector(".phone-status")!.textContent;
+  };
+  assert.equal(await status(false), "this computer");
+  assert.equal(await status(true), "encrypted");
+});
