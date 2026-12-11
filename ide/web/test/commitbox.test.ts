@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
-import { keptMessages, recentMessages, rememberMessage } from "../src/changes/messages.ts";
+import { keptMessages, maxKeptMessage, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, window } from "./dom.ts";
@@ -104,4 +104,17 @@ test("Recent messages puts a message used before back in the box", { timeout: 20
   assert.ok(item, "the menu names a message by its first line");
   await settled(() => item.click());
   assert.equal(x.app.state.commitMessage, "Fix the parser\n\nIt dropped tabs.");
+});
+
+test("stored messages give at most the kept number, of a sane length, and damaged storage gives none", () => {
+  const storage = memoryStorage();
+  storage.setItem("flockdeck.commitMessages.p", JSON.stringify(["x".repeat(maxKeptMessage + 1), "", 3, ...Array.from({ length: 1000 }, (_, i) => `m${i}`)]));
+  const got = recentMessages(storage, "p");
+  assert.equal(got.length, keptMessages);
+  assert.equal(got[0], "m0");
+  rememberMessage(storage, "p", "y".repeat(maxKeptMessage + 1));
+  assert.equal(recentMessages(storage, "p")[0], "m0");
+  storage.setItem("flockdeck.commitMessages.p", "{");
+  assert.deepEqual(recentMessages(storage, "p"), []);
+  assert.deepEqual(recentMessages(storage, "q"), []);
 });
