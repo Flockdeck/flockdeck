@@ -27,7 +27,8 @@ Fixes:
   treated as finishing a merge, and refused while another file was staged.
 - A submodule that both sides of a merge moved to different commits can
   be resolved in the window, by keeping your commit or theirs. Its
-  conflict tab said only that the file could not be opened.
+  conflict tab said only that the file could not be opened. Keeping
+  theirs stages their commit; it used to stage yours.
 
 ## v1.0.10 (11 December 2026)
 

@@ -49,6 +49,28 @@ func stages(ctx context.Context, dir string, spec ...string) (map[string][]strin
 	return found, nil
 }
 
+// takeSubmodule stages one side's commit of a conflicted submodule. A
+// checkout of the side would leave the submodule's folder where it was, and
+// git add would then stage the commit checked out there, which after a merge
+// is ours; with submodule.recurse set, the checkout would also run git inside
+// the submodule, under its own config. So the side's commit is written to the
+// index, and nothing is checked out or run in the submodule.
+func takeSubmodule(ctx context.Context, dir, path, stage string) error {
+	out, err := gitx.ReadOnly(ctx, dir, "ls-files", "-u", "-z", "--", literal(path))
+	if err != nil {
+		return gitFailed(err)
+	}
+	for entry := range strings.SplitSeq(out, "\x00") {
+		meta, p, ok := strings.Cut(entry, "\t")
+		f := strings.Fields(meta)
+		if !ok || p != path || len(f) != 3 || f[0] != gitlink || f[2] != stage || !commitID.MatchString(f[1]) {
+			continue
+		}
+		return gitFailed(gitx.WriteIndex(dir, "", "update-index", "--cacheinfo", gitlink+","+f[1]+","+path))
+	}
+	return coded(proto.CodeConflict, path+" has no merge conflict any more")
+}
+
 // hasStage says whether stage is among s, a submodule's too.
 func hasStage(s []string, stage string) bool {
 	return slices.Contains(s, stage) || slices.Contains(s, gitlink+":"+stage)
@@ -147,8 +169,12 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 			return coded(proto.CodeConflict, path+" still has conflict markers")
 		}
 	case "ours", "theirs":
-		if !hasStage(sides, map[string]string{"ours": "2", "theirs": "3"}[take]) {
+		stage := map[string]string{"ours": "2", "theirs": "3"}[take]
+		if !hasStage(sides, stage) {
 			return coded(proto.CodeConflict, "that side deleted "+path)
+		}
+		if slices.Contains(sides, gitlink+":"+stage) {
+			return takeSubmodule(ctx, dir, path, stage)
 		}
 		if err := writesFiles(ctx, dir); err != nil {
 			return err
