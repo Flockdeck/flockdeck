@@ -5,7 +5,7 @@ import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import type { Session } from "../../proto/ts/proto.ts";
-import { accountRows, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
+import { accountRows, bindingOf, busyCounts, joinCode, clash, comboLabel, comboOf, billingElsewhere, openBilling, quitText, rebind, refused, shortcutList, restartText, restartTitle, updateFailedText, versionLine, desktopState } from "../src/settings/model.ts";
 
 const key = (code: string, mods: Partial<Key> = {}): Key => ({ code, key: code, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods });
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -177,4 +177,15 @@ test("a swap that would give a terminal shortcut keys without Alt is refused", (
   assert.deepEqual(rebind({}, "files", "Alt+Digit2"), { files: "Alt+Digit2", sessions: "Alt+Digit1" });
   // Search taking an unused Alt combo is fine.
   assert.equal(refused("commandBox", "Alt+KeyX", {}), undefined);
+});
+
+test("a stored shortcut the browser or a terminal keeps is passed over for the default", () => {
+  assert.equal(bindingOf("dock", { dock: "Mod+Minus" }), shortcutList.find((s) => s.id === "dock")!.keys);
+  assert.equal(bindingOf("dock", { dock: "Mod+KeyV" }), shortcutList.find((s) => s.id === "dock")!.keys);
+  assert.equal(bindingOf("back", { back: "Alt+Shift+Minus" }), "Alt+Shift+Minus");
+  // A terminal action may have Cmd on a Mac, but needs Alt elsewhere.
+  assert.equal(bindingOf("structure", { structure: "Mod+Shift+Digit7" }, true), "Mod+Shift+Digit7");
+  assert.equal(bindingOf("structure", { structure: "Mod+Shift+Digit7" }, false), "Alt+Digit7");
+  const minus: Key = { key: "-", code: "Minus", altKey: false, ctrlKey: true, metaKey: false, shiftKey: false };
+  assert.equal(actionFor(minus, "other", false, { dock: "Mod+Minus" }), undefined);
 });

@@ -70,7 +70,15 @@ export function defaultOf(id: Shortcut, mac = onMac()): string {
   return (mac && s.mac) || s.keys;
 }
 
-export const bindingOf = (id: Shortcut, changed: Bindings, mac = onMac()): string => changed[id] ?? defaultOf(id, mac);
+/**
+ * The combo of an action. A changed one the browser, terminals or Save keep
+ * on this platform, as settings written elsewhere may hold, is passed over
+ * for the default.
+ */
+export function bindingOf(id: Shortcut, changed: Bindings, mac = onMac()): string {
+  const combo = changed[id];
+  return combo && !refused(id, combo, undefined, mac) ? combo : defaultOf(id, mac);
+}
 
 interface Pressed {
   code: string;
