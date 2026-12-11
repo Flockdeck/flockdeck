@@ -17,6 +17,8 @@ const shown = [
   new RegExp(String.raw`\$\{\s*${field}\s*\}`, "g"),
   new RegExp(String.raw`(?<![=\w$])\{\s*${field}\s*\}`, "g"),
   new RegExp(String.raw`\b(?:label|title|aria-label|placeholder|text|alt|detail)[=:]\s*\{?\s*${field}\s*\}?(?=[\s,}/>])`, "g"),
+  // Fields joined into a list, which is text.
+  new RegExp(String.raw`\.map\(\(?[\w$]+\)?\s*=>\s*${field}\s*\)\.join\(`, "g"),
   // A name taken from a path: it is for showing, unless
   // marked as not shown.
   /(?<!visible\()\bbaseOf\(/g,
@@ -58,6 +60,8 @@ export function rawFields(text: string): string[] {
 
 test("the check finds a field shown as it is, and passes one through visible() or used as an id", () => {
   assert.deepEqual(rawFields("<b>{f.path}</b>"), ["1: {f.path}"]);
+  assert.deepEqual(rawFields('`gone: ${stale.map((w) => w.path).join(", ")}`'), ["1: .map((w) => w.path).join("]);
+  assert.deepEqual(rawFields('`gone: ${stale.map((w) => visible(w.path)).join(", ")}`'), []);
   assert.deepEqual(rawFields('<b>{m.into || "HEAD"}</b>'), ['1: {m.into || "HEAD"}']);
   assert.deepEqual(rawFields("title: `Delete ${tab.path}?`"), ["1: ${tab.path}"]);
   assert.deepEqual(rawFields("<Checkbox label={c.path} />"), ["1: label={c.path}"]);

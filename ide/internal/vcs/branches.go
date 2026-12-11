@@ -150,7 +150,9 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 	if !hasRef(ctx, dir, "refs/remotes/"+name) {
 		return coded(proto.CodeNotFound, "there is no remote branch "+name)
 	}
-	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--track", "--end-of-options", name))
+	// Named in full: git refuses a bare name a tag also has, and the local
+	// branch's name is still taken from the remote one's.
+	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--track", "--end-of-options", "refs/remotes/"+name))
 }
 
 // CreateBranch makes local branch name at the commit from names, or at HEAD

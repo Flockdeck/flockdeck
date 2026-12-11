@@ -7,14 +7,16 @@ import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
-import { focusResultsSoon, refocus } from "../app/dockfocus.ts";
+import { focusResultsSoon } from "../app/dockfocus.ts";
+import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
-import { maskExample, useMask } from "./mask.ts";
+import { useMask } from "./mask.ts";
+import { MaskField } from "./MaskField.tsx";
 import { useStore } from "../app/store.ts";
 import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
@@ -343,14 +345,7 @@ export function CommandBox() {
                 <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
                 <span>Regex</span>
               </label>
-              <input
-                class="input command-mask"
-                aria-label="File mask"
-                title="Files to search, such as *.go. ! leaves files out."
-                placeholder={`File mask: ${maskExample}`}
-                value={mask}
-                onInput={(e) => setMask(e.currentTarget.value)}
-              />
+              <MaskField class="input command-mask" mask={mask} onMask={setMask} />
               {!app.readOnly && (
                 <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>
                   Replace...

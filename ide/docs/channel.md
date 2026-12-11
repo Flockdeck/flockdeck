@@ -248,7 +248,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
 | `files.read` | Watch | |
-| `files.search` | Watch | |
+| `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
 | `files.names` | Watch | |
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
@@ -265,7 +265,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `history.folder` | Watch | The files under a folder with versions kept, deleted ones included |
 | `history.read` | Watch | One version, as a stream like `files.read`'s |
 | `history.restore` | Owner | Keeps the file as it is, then writes the version back |
-| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
+| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file. It takes the same `mask` as `files.search` |
 | `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason. Local history keeps each file picked before, and each file changed after |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
@@ -341,7 +341,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.worktrees.remove` | Owner | Deletes the folder of a clean, merged, unused working tree. With `deleteBranch` its branch goes too, as merged; a tree not on a branch is refused before its folder is removed |
 | `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
-| `vcs.mergePreview` | Owner | What merging the checkout's branch into the project folder's would take, and whether it is blocked. `conflicts` are the files git cannot merge, and `regions` where in them, from the markers git writes: the line in the project branch's file and what each branch has there, at most `MaxConflictRegions` |
+| `vcs.mergePreview` | Owner | What merging the checkout's branch into the project folder's would take, and whether it is blocked. `conflicts` are the files git cannot merge, and `regions` where in them, from the markers git writes: the line in the project branch's file and what each branch has there, at most `MaxConflictRegions`. `diffFiles` lists every file of the branch's diff with its counts, at most `MaxReviewFiles`; `diff` holds the hunks of the first that fit in 256 KB and the rest are `cut`. `uncommitted` and `uncommittedFiles` are the same for the checkout's tracked files against HEAD, left out, with `uncommittedHidden` saying why, when the checkout's config would run a program on a read of its files; the rest of the preview, and the merge, go ahead. Flockdeck's state folder is left out of both |
 | `vcs.merge` | Owner | |
 | `vcs.conflicts` | Owner | The paths with an unresolved merge, which sides have them, and `submodule` for a submodule both sides moved, which is resolved by taking a side |
 | `vcs.resolve` | Owner | |

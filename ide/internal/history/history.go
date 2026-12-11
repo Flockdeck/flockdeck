@@ -9,6 +9,7 @@ package history
 import (
 	"bytes"
 	"errors"
+	"log"
 	"path"
 	"slices"
 	"strconv"
@@ -109,6 +110,8 @@ type Options struct {
 	Limits func() Limits
 	// Commits keeps which session made which commit. It may be nil.
 	Commits CommitStore
+	// Log is told what history could not keep. Nil discards.
+	Log *log.Logger
 }
 
 // Book is the local history of every checkout.
@@ -135,6 +138,14 @@ var ErrNotFound = errors.New("that version is no longer kept")
 
 // ErrNotKept is the answer when the file as it is now cannot be kept first.
 var ErrNotKept = errors.New("the file as it is now is too large or not text, so it cannot be kept before it is replaced")
+
+// failed logs err, from doing what, when there is one: history goes on
+// without what it could not keep.
+func (b *Book) failed(what string, err error) {
+	if err != nil && b.o.Log != nil {
+		b.o.Log.Printf("history: %s: %v", what, err)
+	}
+}
 
 // Open reads what the store holds and prunes it.
 func Open(o Options) (*Book, error) {
@@ -211,7 +222,7 @@ func (b *Book) record(dir string, rels []string, by proto.HistoryAuthor, ignored
 		if err != nil || !Text(data) {
 			continue
 		}
-		_ = b.add(dir, rel, by, data, false)
+		b.failed("recording a version", b.add(dir, rel, by, data, false))
 	}
 }
 
@@ -249,7 +260,7 @@ func (b *Book) Changed(dir string, rels []string) {
 		base := b.o.Source.Committed(dir, fresh)
 		for _, rel := range fresh {
 			if data, ok := base[rel]; ok && Text(data) {
-				_ = b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false)
+				b.failed("recording a committed version", b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorGit}, data, false))
 			}
 		}
 	}
@@ -330,7 +341,7 @@ func (b *Book) add(dir, rel string, by proto.HistoryAuthor, data []byte, restore
 	b.next++
 	b.entries = append(b.entries, e)
 	if b.added++; b.added >= pruneEvery {
-		_ = b.prune()
+		b.failed("pruning", b.prune())
 	}
 	return nil
 }
@@ -441,7 +452,7 @@ func (b *Book) Restore(dir, rel, id string) error {
 		return err
 	}
 	// The file is back; a version not recorded is only a gap in the list.
-	_ = b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorYou}, data, true)
+	b.failed("recording the restored version", b.add(dir, rel, proto.HistoryAuthor{Kind: proto.AuthorYou}, data, true))
 	return nil
 }
 

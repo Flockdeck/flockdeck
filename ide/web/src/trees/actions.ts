@@ -3,20 +3,29 @@
 // desk and the phone.
 import type { Session, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
-import { useLoad } from "../app/load.ts";
+import { useBranchList } from "../gitlog/useBranchList.ts";
+import { useStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { checkoutName } from "../sessions/model.ts";
 import { ignoredText } from "./model.ts";
 import { confirmWhileRunning, runningIn } from "./running.ts";
 
-/** The project's branches, read again after a git change. */
-export const useBranches = (app: Controller, projectId: string | undefined): string[] =>
-  useLoad(
-    () => app.transport.call("vcs.branches", { projectId: projectId! }).then((r) => r.branches, () => []),
-    [projectId],
-    { skip: !projectId || app.watchOnly, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
-  ).value ?? [];
+/** The project's branch names, for the worktree actions, which are an owner's: none until read. */
+export const useBranches = (app: Controller, projectId: string | undefined): string[] => useBranchList(app, projectId, app.watchOnly).value?.branches ?? [];
+
+/**
+ * The project's worktrees from the window's forecast, with what can be done to
+ * them; no actions until the list is read. The desk's page and the phone's
+ * share it.
+ */
+export function useTrees(app: Controller, projectId: string | undefined, sessions: Session[], fail: (message: string) => void) {
+  const forecast = useStore(app.forecast.store);
+  const branches = useBranches(app, projectId);
+  const list = forecast.projectId === projectId ? forecast.list : undefined;
+  const act = list && projectId ? treeActions(app, { projectId, list, branches, sessions, fail }) : undefined;
+  return { error: forecast.error, list, act };
+}
 
 export interface TreeContext {
   projectId: string;
@@ -58,6 +67,8 @@ export function treeActions(app: Controller, c: TreeContext) {
     const removeIt = (deleteBranch: boolean) => async () => {
       try {
         await app.transport.call("vcs.worktrees.remove", { projectId, path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
+        // The row goes without a word otherwise, as a screen reader hears it.
+        app.say(`Removed ${checkoutName({ checkout: w.path })}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
       } finally {
         // The folder may be gone though the branch was kept: its tabs close
         // whenever the tree is no longer listed.
@@ -113,15 +124,16 @@ export function treeActions(app: Controller, c: TreeContext) {
       dialog: {
         kind: "confirm",
         title: `Prune ${stale.length} stale ${stale.length === 1 ? "entry" : "entries"}?`,
-        text: `Drops git's record of these missing folders: ${stale.map((w) => w.path).join(", ")}`,
+        text: `Drops git's record of these missing folders: ${stale.map((w) => visible(w.path)).join(", ")}`,
         action: "Prune",
         busy: "Pruning...",
         run: async () => {
           await app.transport.call("vcs.worktrees.prune", { projectId });
           await again();
+          app.say(`Pruned ${stale.length} stale ${stale.length === 1 ? "entry" : "entries"}.`);
         },
       },
     });
 
-  return { stale, prune, nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
+  return { projectId, list, branches, stale, prune, nameOf, here, isBranch, projectBranch, onto, rebases, rebaseBlocked, removeBlocked, rebase, remove };
 }

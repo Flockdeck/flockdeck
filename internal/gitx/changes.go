@@ -119,7 +119,7 @@ func Diff(dir, path string) (string, error) {
 		}
 	}
 	if err != nil {
-		against = staged
+		against = cachedDiff // reads no working tree: --cached
 		stagedOut, stagedErr := gitDiff(dir, against, "--", pathspec(path))
 		if stagedErr != nil {
 			return "", err
@@ -239,8 +239,8 @@ var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--igno
 // GIT_OPTIONAL_LOCKS=0 or not; diff-index never writes it, and leaves out a
 // file whose stat data is stale but whose content is the same.
 var (
-	sinceHead = []string{"diff-index", "--patch", "HEAD"}
-	staged    = []string{"diff", "--cached"} // reads no working tree: --cached
+	sinceHead  = []string{"diff-index", "--patch", "HEAD"}
+	cachedDiff = []string{"diff", "--cached"} // reads no working tree: --cached
 )
 
 // gitDiff runs the diff against names, one of those, with those flags ahead

@@ -4,15 +4,15 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { refocus } from "../../app/dockfocus.ts";
+import { refocus } from "../../controls/opener.ts";
 import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
 import { useChecks, useMerge } from "../use.ts";
 import { useOnScreen } from "../../app/onscreen.ts";
 import { ConflictRegions } from "./Regions.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
+import { shortId } from "../../gitlog/model.ts";
 
-const short = (commit: string) => commit.slice(0, 7);
 
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
@@ -72,7 +72,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
               app.setCheckout("");
               app.open({ kind: "conflict", path: conflict.path, checkout: "" });
             }
-          } else setDone(`Merged as ${short(result.commit!)}.`);
+          } else setDone(`Merged as ${shortId(result.commit!)}.`);
         },
       },
     });

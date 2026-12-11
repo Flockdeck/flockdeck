@@ -6,7 +6,7 @@ import type { Change, LastCommit } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Card, Checkbox, Placeholder } from "../controls/index.ts";
 import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { refocus } from "../app/dockfocus.ts";
+import { refocus } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
 import { recentByFirstLine, recentMessages } from "./messages.ts";

@@ -70,7 +70,11 @@ test("the forecast is read one at a time, and changes to files ask at most once 
   now = 1000;
   f.soon();
   f.soon();
-  await new Promise((r) => setTimeout(r, 0));
+  // Together with git's events, a burst of them reads once.
+  f.changed("p");
+  f.changed("p");
+  await until(() => calls === 3);
+  await new Promise((r) => setTimeout(r, 20));
   assert.equal(calls, 3);
   release();
   f.dispose();

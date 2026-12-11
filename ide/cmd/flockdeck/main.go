@@ -184,7 +184,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	prefs := settings.Register(host, projects)
-	local, err := openHistory(dir, prefs)
+	local, err := openHistory(dir, prefs, logger)
 	if err != nil {
 		return fail(err)
 	}
@@ -446,13 +446,13 @@ func listenLoopback(addr string) (net.Listener, error) {
 
 // openHistory opens the local history kept in the state folder, bounded by
 // the limits in the settings as they are at each prune.
-func openHistory(dir string, prefs *settings.Store) (*history.Book, error) {
+func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*history.Book, error) {
 	store, err := history.OpenDisk(filepath.Join(dir, "history"))
 	if err != nil {
 		return nil, err
 	}
 	return history.Open(history.Options{
-		Store: store, Source: history.Checkouts{}, Now: time.Now,
+		Store: store, Source: history.Checkouts{}, Now: time.Now, Log: logger,
 		Commits: history.CommitsFile(filepath.Join(dir, "history", "commits.json")),
 		Limits: func() history.Limits {
 			s, err := prefs.Get()

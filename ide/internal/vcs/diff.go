@@ -21,9 +21,14 @@ const (
 	maxDiffRead = 16 << 20
 )
 
-// diffFlags are the options of every diff the checkout's views read.
-var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv",
-	"--ignore-submodules=dirty", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--relative"}
+// diffFlags are the options of every diff the host reads: no colour, and no
+// program the repository's config names. Renames are found whatever
+// diff.renames says.
+var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--find-renames"}
+
+// viewFlags are diffFlags for the checkout's own views: paths from the
+// checkout's folder, and a submodule's own uncommitted work left out.
+var viewFlags = slices.Concat(diffFlags, []string{"--ignore-submodules=dirty", "--src-prefix=a/", "--dst-prefix=b/", "--relative"})
 
 // The git commands a diff is read with. git diff rewrites the index when it
 // reads the working tree and finds a file's stat data stale, taking
@@ -37,9 +42,9 @@ const (
 	diffWorktree = "diff-index" // a commit to the working tree
 )
 
-// patchArgs are a patch read with command, one of those, and diffFlags.
+// patchArgs are a patch read with command, one of those, and viewFlags.
 func patchArgs(command string, args ...string) []string {
-	return slices.Concat([]string{"--no-optional-locks", command, "--patch"}, diffFlags, args)
+	return slices.Concat([]string{"--no-optional-locks", command, "--patch"}, viewFlags, args)
 }
 
 // emptyTree is what a diff is against before the first commit: the id of a
@@ -118,7 +123,7 @@ func diffText(ctx context.Context, dir, path string, side Side) (string, error) 
 	var args []string
 	switch side {
 	case Staged:
-		args = patchArgs(diffCommits, "--cached")
+		args = patchArgs(diffCommits, "--cached") // reads no working tree: --cached
 	case Unstaged:
 		args = patchArgs(diffFiles)
 	default:

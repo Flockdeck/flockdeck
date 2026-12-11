@@ -133,8 +133,11 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   await settled(() => button(view.root.querySelector(".diff-comment")!, "Resolve").click());
   await until(() => host.comments[0]!.resolved === true && /, resolved/.test(view.root.querySelector(".diff-comment")!.textContent!));
   assert.match(view.root.querySelector(".comments-bar")!.textContent!, /1 sent comment, 0 open/);
+  // The button's new name is not read out as it changes, so the window says it.
+  assert.match((app.state.toast as { text: string }).text, /^Resolved the comment on a\.ts:1-3\.$/);
   await settled(() => button(view.root.querySelector(".diff-comment")!, "Reopen").click());
   await until(() => host.comments[0]!.resolved === false);
+  await until(() => /^Reopened the comment/.test((app.state.toast as { text: string }).text));
 });
 
 test("a comment whose lines changed is listed as outdated, and a watch device sees no way to comment", { timeout: 20000 }, async (t) => {

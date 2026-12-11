@@ -275,7 +275,9 @@ func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.Oper
 	case branch:
 		return none, coded(proto.CodeInvalid, "that is the branch checked out")
 	}
-	args := []string{"merge", "--no-edit", "--end-of-options", branch}
+	// Named in full: a tag of the same name would come before the branch.
+	ref := "refs/heads/" + branch
+	args := []string{"merge", "--no-edit", "--end-of-options", ref}
 	if rebase {
 		// rebase.autoStash would stash uncommitted work and put it back after,
 		// under an agent that may be editing it, so it is refused instead.
@@ -286,7 +288,7 @@ func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.Oper
 		if strings.TrimSpace(changed) != "" {
 			return none, coded(proto.CodeConflict, "commit or stash the changes in this checkout before rebasing it")
 		}
-		args = withRebase([]string{"rebase", "--no-autostash", "--end-of-options", branch})
+		args = withRebase([]string{"rebase", "--no-autostash", "--end-of-options", ref})
 	}
 	return mayConflict(ctx, dir, args...)
 }

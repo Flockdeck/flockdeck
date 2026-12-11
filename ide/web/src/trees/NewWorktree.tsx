@@ -1,28 +1,29 @@
 // Making a worktree on a new branch, and pruning the entries of worktrees
 // whose folders are gone: the same form on the desk and the phone.
 import { useState } from "preact/hooks";
-import type { WorktreeList } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
 import { Button, ErrorText } from "../controls/index.ts";
 import { branchError } from "../sessions/model.ts";
 import { takenBranches } from "./model.ts";
+import { visible } from "../app/text.ts";
 import type { TreeActions } from "./actions.ts";
 
-export function NewWorktree(p: { projectId: string; list: WorktreeList; branches: string[]; act: TreeActions; class?: string }) {
+export function NewWorktree(p: { act: TreeActions; class?: string }) {
   const app = useApp();
   const [branch, setBranch] = useState("");
   const action = useAction();
   const why = app.whyReadOnly;
   const stale = p.act.stale;
   // A worktree is made on a new branch, so its name is checked against them all.
-  const problem = branch ? branchError(branch, takenBranches(p.list.worktrees, p.branches)) : undefined;
+  const problem = branch ? branchError(branch, takenBranches(p.act.list.worktrees, p.act.branches)) : undefined;
   const create = async () => {
     await action.run(async () => {
-      await app.transport.call("vcs.worktrees.create", { projectId: p.projectId, branch });
+      await app.transport.call("vcs.worktrees.create", { projectId: p.act.projectId, branch });
       setBranch("");
+      app.say(`Made a worktree on the new branch ${visible(branch)}.`);
     });
-    await app.forecast.load(p.projectId);
+    await app.forecast.load(p.act.projectId);
   };
   return (
     <>

@@ -7,13 +7,16 @@ import { Button, Checkbox, Placeholder, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { MergeCard } from "./merge/MergeCard.tsx";
-import { branchFiles, mergeChecksText, runOf, selfMerge, status } from "./model.ts";
+import { branchFiles, fileStatText, mergeChecksText, pairFiles, runOf, selfMerge, status, type DiffFile } from "./model.ts";
+import { MaxReviewFiles, type ReviewFile } from "../../../proto/ts/proto.ts";
+import type { Hunk } from "./undo.ts";
 import { useChecks, useMerge } from "./use.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
 import { askUndoHunk, hunksOf, where } from "./undo.ts";
 import { visible } from "../app/text.ts";
+import { shortId } from "../gitlog/model.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -107,7 +110,7 @@ function Checks({ checkout }: { checkout: string }) {
           >
             Run checks
           </Button>
-          <span class="muted">on {checks.commit.slice(0, 7)}</span>
+          <span class="muted">on {shortId(checks.commit)}</span>
         </div>
       )}
       {checks.dirty && <span class="muted">There are uncommitted changes.</span>}
@@ -128,6 +131,73 @@ function Checks({ checkout }: { checkout: string }) {
   );
 }
 
+/**
+ * One file of a review diff: its name and counts, then its hunks, or where
+ * they were too large to send, a way to see it in Compare against
+ * compareWith. With undo, each hunk can be undone; with viewed, the file can
+ * be marked viewed and folds away. Without either, as for work not committed
+ * yet, its lines are only shown.
+ */
+function ReviewFileView(p: {
+  file: ReviewFile;
+  lines: DiffFile | undefined;
+  compareWith: string;
+  checkout: string;
+  viewed?: { on: boolean; set: (on: boolean) => void };
+  undo?: (h: Hunk) => void;
+}) {
+  const app = useApp();
+  const { width } = useAppPick("width");
+  const { file: rf, lines: f } = p;
+  const commenting = !!p.undo;
+  const hunks = useMemo(() => (f ? hunksOf(f) : []), [f]);
+  return (
+    <section>
+      <div class="diff-hunk diff-file-head">
+        <span class="grow">{rf.from ? `${visible(rf.from)} → ${visible(rf.path)}` : visible(rf.path)}</span>
+        <span class="muted diff-file-stat">{fileStatText(rf)}</span>
+        {p.viewed && <Checkbox label="Viewed" name={`${visible(rf.path)} viewed`} checked={p.viewed.on} onChange={p.viewed.set} />}
+      </div>
+      {rf.cut && (
+        <div class="review-cut">
+          <span class="muted">Too large to show here.</span>
+          {/* The phone has no Compare tab to open. */}
+          {rf.rel && width !== "phone" && (
+            <Button small variant="link" onClick={() => app.open({ kind: "compareRef", path: rf.rel, checkout: p.checkout, ref: p.compareWith })}>
+              Open it in Compare
+            </Button>
+          )}
+        </div>
+      )}
+      {f &&
+        !p.viewed?.on &&
+        f.lines.map((l, i) => {
+          if (!l) return <div class="branch-gap" key={i} />;
+          // A hunk starts here: the line after a gap, or the first.
+          const hunk = i === 0 || f.lines[i - 1] === null ? hunks[f.lines.slice(0, i).filter((x) => x === null).length] : undefined;
+          const at: DiffLineAt = { path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text };
+          return (
+            <Fragment key={i}>
+              {hunk && p.undo && (
+                <div class="branch-hunk-bar">
+                  <Button small variant="link" label={`Undo this change to ${visible(rf.path)}, ${where(hunk)}...`} onClick={() => p.undo!(hunk)}>
+                    Undo this change...
+                  </Button>
+                </div>
+              )}
+              <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`}>
+                {commenting ? <LineNumber at={at} /> : <span class="diff-num">{l.line}</span>}
+                <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>
+                <span class="diff-text">{l.text}</span>
+              </div>
+              {commenting && <LineComments at={at} />}
+            </Fragment>
+          );
+        })}
+    </section>
+  );
+}
+
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
@@ -137,7 +207,14 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
   // Another checkout's diff reads its own marks.
   const viewed = marks.key === key ? marks.marks : readViewed(app.storage, key);
-  const files = useMemo(() => branchFiles(merge?.diff ?? ""), [merge?.diff]);
+  const paired = useMemo(() => pairFiles(merge?.diffFiles ?? [], branchFiles(merge?.diff ?? "")), [merge?.diffFiles, merge?.diff]);
+  const files = useMemo(() => paired.filter((f): f is DiffFile => !!f), [paired]);
+  const uncommitted = useMemo(() => pairFiles(merge?.uncommittedFiles ?? [], branchFiles(merge?.uncommitted ?? "")), [merge?.uncommittedFiles, merge?.uncommitted]);
+  const mark = (f: DiffFile, on: boolean) => {
+    const r = setViewed(app.storage, key, viewed, f, on);
+    setMarks({ key, marks: r.marks });
+    if (!r.saved) app.say("This device's storage is full, so the viewed marks last only until the page is closed.");
+  };
   const lines = useMemo(
     () => files.flatMap((f) => f.lines.flatMap((l): DiffLineAt[] => (l ? [{ path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text }] : []))),
     [files],
@@ -167,53 +244,47 @@ export function BranchDiff({ checkout }: { checkout: string }) {
           {selfMerge(merge) ? (
             <Placeholder>This is {visible(merge.into)}. There is nothing to merge.</Placeholder>
           ) : (
-            files.length === 0 && !merge.diffCut && <Placeholder>No differences from {visible(merge.into)}</Placeholder>
+            merge.diffFiles.length === 0 &&
+            // The agent may have work in its worktree that it has not committed.
+            (merge.uncommittedFiles.length > 0 || merge.uncommittedHidden ? (
+              <Placeholder>No commits differ from {visible(merge.into)} yet.</Placeholder>
+            ) : (
+              <Placeholder>No differences from {visible(merge.into)}</Placeholder>
+            ))
           )}
           {!selfMerge(merge) &&
-            files.map((f) => (
-              <section key={f.path}>
-                {f.path && (
-                  <div class="diff-hunk diff-file-head">
-                    <span class="grow">{visible(f.path)}</span>
-                    <Checkbox
-                      label="Viewed"
-                      name={`${visible(f.path)} viewed`}
-                      checked={isViewed(viewed, f)}
-                      onChange={(on) => {
-                        const r = setViewed(app.storage, key, viewed, f, on);
-                        setMarks({ key, marks: r.marks });
-                        if (!r.saved) app.say("This device's storage is full, so the viewed marks last only until the page is closed.");
-                      }}
-                    />
-                  </div>
-                )}
-                {!isViewed(viewed, f) && f.lines.map((l, i) => {
-                  if (!l) return <div class="branch-gap" key={i} />;
-                  // A hunk starts here: the line after a gap, or the first.
-                  const starts = i === 0 || f.lines[i - 1] === null;
-                  const hunk = starts ? hunksOf(f)[f.lines.slice(0, i).filter((x) => x === null).length] : undefined;
-                  const at: DiffLineAt = { path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text };
-                  return (
-                    <Fragment key={i}>
-                      {hunk && f.path && !app.whyReadOnly && (
-                        <div class="branch-hunk-bar">
-                          <Button small variant="link" label={`Undo this change to ${visible(f.path)}, ${where(hunk)}...`} onClick={() => askUndoHunk(app, projectId!, checkout, merge, f.path, hunk)}>
-                            Undo this change...
-                          </Button>
-                        </div>
-                      )}
-                      <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`}>
-                        <LineNumber at={at} />
-                        <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>
-                        <span class="diff-text">{l.text}</span>
-                      </div>
-                      <LineComments at={at} />
-                    </Fragment>
-                  );
-                })}
-              </section>
-            ))}
-          {merge.diffCut && <Placeholder>The diff is too large to show.</Placeholder>}
+            merge.diffFiles.map((rf, i) => {
+              const f = paired[i];
+              return (
+                <ReviewFileView
+                  key={rf.path}
+                  file={rf}
+                  lines={f}
+                  compareWith={merge.intoCommit}
+                  checkout={checkout}
+                  viewed={f ? { on: isViewed(viewed, f), set: (on) => mark(f, on) } : undefined}
+                  undo={app.whyReadOnly ? undefined : (hunk) => askUndoHunk(app, projectId!, checkout, merge, rf.path, hunk)}
+                />
+              );
+            })}
+          {merge.diffCut && <Placeholder>Only the first {MaxReviewFiles} files are listed.</Placeholder>}
+          {merge.uncommittedHidden && (
+            <>
+              <h3 class="review-group">Not committed yet</h3>
+              {/* It names the setting, which the repository's config holds. */}
+              <Placeholder>{visible(merge.uncommittedHidden)}</Placeholder>
+            </>
+          )}
+          {merge.uncommittedFiles.length > 0 && (
+            <>
+              {/* The agent's work in progress: shown, but neither undone nor commented on, as it may change any moment. */}
+              <h3 class="review-group">Not committed yet</h3>
+              {merge.uncommittedFiles.map((rf, i) => (
+                <ReviewFileView key={rf.path} file={rf} lines={uncommitted[i]} compareWith={merge.commit} checkout={checkout} />
+              ))}
+              {merge.uncommittedCut && <Placeholder>Only the first {MaxReviewFiles} files are listed.</Placeholder>}
+            </>
+          )}
         </div>
       </div>
     </CommentsProvider>

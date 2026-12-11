@@ -3,13 +3,23 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
 import { FakeDebug } from "./fakedebug.ts";
 import { FakeTests } from "./faketests.ts";
+import { branchFiles } from "../review/model.ts";
+
+/** The files of a diff, with their counts, none cut. */
+const listed = (diff: string): ReviewFile[] =>
+  branchFiles(diff).map((f) => ({
+    path: f.path,
+    rel: f.path,
+    added: f.lines.filter((l) => l?.sign === "+").length,
+    removed: f.lines.filter((l) => l?.sign === "-").length,
+  }));
 
 interface FakeFile {
   text: string;
@@ -78,7 +88,7 @@ export class FakeHost {
     ],
     files: [{ path: "src/field.ts", added: 12, removed: 3 }],
   };
-  merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "" };
+  merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
   push: PushStatus = { key: "", self: "", devices: [] };
@@ -1090,7 +1100,12 @@ export class FakeHost {
         this.ahead = 0;
         return { output: "" };
       case "vcs.mergePreview":
-        return this.merge;
+        // A test that gives only the diff text has its files listed from it, as the host lists them.
+        return {
+          ...this.merge,
+          diffFiles: this.merge.diffFiles.length ? this.merge.diffFiles : listed(this.merge.diff),
+          uncommittedFiles: this.merge.uncommittedFiles.length ? this.merge.uncommittedFiles : listed(this.merge.uncommitted),
+        };
       case "vcs.undoHunk":
         return {};
       case "review.comments":

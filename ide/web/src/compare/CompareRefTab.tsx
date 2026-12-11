@@ -13,12 +13,13 @@ import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
 import { BranchPick } from "../gitlog/BranchPick.tsx";
 import { compare, readAtRef, readWorking, refLabel, type Side } from "./model.ts";
+import { onFilesChanged } from "./follow.ts";
 import { visible } from "../app/text.ts";
 
 export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { treeTick, projectId } = useAppPick("treeTick", "projectId");
+  const { projectId } = useAppPick("projectId");
   const file = app.fileRef(tab);
   const buffer = useStore(app.buffers.store).all[fileKey(file)];
   // Unsaved text is the working copy as the editor has it.
@@ -28,7 +29,9 @@ export function CompareRefTab({ tab }: { tab: Extract<Tab, { kind: "compareRef" 
   const at = useLoad(async () => (tab.ref ? readAtRef(app.transport, file, tab.ref) : undefined), [tab.path, tab.checkout, tab.ref], {
     follow: (again) => (isBranch ? [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] : []),
   });
-  const disk = useLoad(() => (unsaved ? Promise.resolve(undefined) : readWorking(app.transport, file)), [tab.path, tab.checkout, !!unsaved, treeTick]);
+  const disk = useLoad(() => (unsaved ? Promise.resolve(undefined) : readWorking(app.transport, file)), [tab.path, tab.checkout, !!unsaved], {
+    follow: (again) => [onFilesChanged(app.transport, projectId, tab.checkout, again, [tab.path])],
+  });
   const working = unsaved ?? disk.value;
 
   const name = visible(baseOf(tab.path));

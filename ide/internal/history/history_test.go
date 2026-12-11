@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -244,6 +245,23 @@ func TestARestoreThatCannotKeepTheFileLeavesItAlone(t *testing.T) {
 	}
 	if got := string(f.src.Get(dir, "a.go")); got != "changed outside" {
 		t.Errorf("the file holds %q, want it left as it was", got)
+	}
+}
+
+// A version history cannot keep is said in the host's log, not lost without a
+// word.
+func TestAVersionThatCannotBeKeptIsLogged(t *testing.T) {
+	f := newFixture(t)
+	var logged bytes.Buffer
+	b, err := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim },
+		Log: log.New(&logged, "", 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.src.Put(dir, "a.go", []byte("first"))
+	b.Record(dir, "a.go", you)
+	if got := logged.String(); !strings.Contains(got, "history: recording a version: disk full") {
+		t.Errorf("logged %q", got)
 	}
 }
 

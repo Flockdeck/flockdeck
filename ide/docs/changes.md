@@ -17,13 +17,14 @@ Features:
   away. A Watch device can see it too.
 - On the phone, Review lists every worktree with how far its branch is
   behind the project's, marked stale at 20 commits, and whether it merges
-  cleanly now. It can rebase a worktree onto the project's branch, remove
+  cleanly now, with the branches that can land first. It can rebase a worktree onto the project's branch, remove
   it, a merged one with its branch, make a new one and prune stale
   entries, with the desk's confirmations and its note on ignored files.
-- Search and Replace in files take a file mask: globs separated by commas,
-  such as `*.go, !vendor/`, where ! leaves files out. A glob without a /
-  matches file names, one with it the path from the checkout's root, and
-  ** crosses folders. Each project keeps its mask in the window.
+- Search, Replace in files and the phone's Files search take a file mask:
+  globs separated by commas, such as `*.go, !vendor/`, where ! leaves
+  files out. A glob without a / matches file names, one with it the path
+  from the checkout's root, and ** crosses folders. Each project keeps its
+  mask in the window.
 - A session whose working tree git predicts will conflict with another
   session's, or with the project folder's branch, says so on its row in
   the session list and on the phone, naming each and how many files. A
@@ -55,6 +56,9 @@ Features:
 - Review comments sent to a session are kept on their lines, saying which
   session they went to and when, and can be marked resolved or reopened.
   Only drafts are sent; a sent comment is no longer edited.
+- The branch diff in review shows the agent's work not committed yet, in
+  its own group. A large diff is cut file by file: every file is listed
+  with its counts, and those too large to show open in Compare.
 
 Fixes:
 
@@ -147,6 +151,35 @@ Fixes:
   less: views that show the same merge or checks read them once, a burst
   of git changes is read once more rather than once each, and a merge card
   scrolled out of view waits until it is shown.
+- The dialog for pruning stale worktrees spells out control and direction
+  characters in the folder names it lists, as the rest of the window does.
+- A commit's short id has the same length everywhere: the merge card,
+  its confirmation and the checks name a commit as the git log does.
+- The phone's review counts the project's checks as the desk does, by
+  check rather than by run, so the two always agree.
+- The branch pick in the git log and the comparisons lists a branch made
+  while it is open, without opening it again.
+- A branch, tag or commit name that git could read as two things, such as
+  a branch named like a commit's short id, or a tag and a branch with one
+  name, is refused with both readings named. Show, compare, the log,
+  branching, tagging and bisect acted on whichever git took first, which
+  anything that can make a ref could choose.
+- Merging or rebasing onto a branch takes the branch even where a tag has
+  its name. The tag was merged or rebased onto instead.
+- A remote branch can be checked out when a tag has the same name as it.
+  git refused the name as ambiguous.
+- Copy refuses a folder that holds Flockdeck's state folder when a link
+  leads to it, as Rename does.
+- Continuing a rebase whose todo list is larger than 16 MB is refused, with
+  a message to finish it in a terminal. The list was read in part, so a
+  command after the cut was not checked.
+- When a confirmation's action removes the button that opened it, as
+  removing a worktree or pruning stale entries does, the focus goes to the
+  nearest control still there instead of the top of the page.
+- Removing a worktree, making one and pruning stale entries say so when
+  done, which a screen reader reads out.
+- The phone's Files search shows file names with control and direction
+  characters spelled out, as its text results do.
 
 ## v1.0.10 (11 December 2026)
 

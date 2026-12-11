@@ -401,14 +401,22 @@ test("a watching phone sees the checks on the review tab, which it may read", { 
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   host.role = "watch";
-  host.checks = { ...host.checks, present: true, runs: [{ projectId: p.id, commit: host.checks.commit, name: "test", command: "make test", exit: 0, startedAt: "", logFile: "test" }] };
+  // Counted by check, as the desk counts them: a run of a check since removed is not one.
+  const ran = (name: string, exit: number) => ({ projectId: p.id, commit: host.checks.commit, name, command: "make " + name, exit, startedAt: "", logFile: name });
+  host.checks = {
+    ...host.checks,
+    present: true,
+    checks: [{ name: "test", command: "make test" }, { name: "lint", command: "make lint" }],
+    runs: [ran("test", 0), ran("gone", 1)],
+  };
   const app = new Controller(createClient(host.connect), memoryStorage(), 400);
   t.after(() => app.dispose());
   await until(() => app.state.conn.status === "connected");
   app.store.set({ projectId: p.id });
   const view = await mount(h(App.Provider, { value: app }, h(Review, { onOpen: () => {} })));
   t.after(() => view.unmount());
-  await until(() => !!view.root.textContent?.includes("1 check passed"));
+  await until(() => !!view.root.querySelector(".phone-summary"));
+  assert.equal(view.root.querySelector(".phone-summary")!.textContent, "Checks: 1 passed, 1 not run");
 });
 
 test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {

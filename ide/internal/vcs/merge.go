@@ -87,7 +87,17 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Added, s.Removed = s.Added+a, s.Removed+r
 		}
 	}
-	if s.Diff, s.DiffCut, err = branchDiff(ctx, from, span, maxMergeDiff); err != nil {
+	// reads no working tree: span is a range of commits.
+	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branchDiffArgs, span); err != nil {
+		return s, err
+	}
+	// The agent's work not committed yet, read from the working tree, which
+	// runs what the checkout's config names for its files.
+	// Refused, only that part is left out: the branch can still be merged.
+	if err := gitx.UnsafeReadConfig(ctx, from); err != nil {
+		s.UncommittedHidden = "Work not committed yet is not shown: " + err.Error() + "."
+		s.UncommittedFiles = []proto.ReviewFile{}
+	} else if s.Uncommitted, s.UncommittedFiles, s.UncommittedCut, err = reviewDiff(ctx, from, worktreeDiffArgs, s.Commit); err != nil {
 		return s, err
 	}
 	if s.Blocked == "" && merging(ctx, into) {
@@ -121,25 +131,41 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 
 // branchDiffArgs are the options of every diff of a branch that review
 // shows or acts on: the merge preview's and the one UndoHunk checks a hunk
-// against, so that the hunk shown is the hunk checked. Renames are found as
-// the repository's config says, for both alike. The index lines name the
+// against, so that the hunk shown is the hunk checked. Renames are found
+// whatever diff.renames says, so the review's per-file counts, which ask for
+// them too, pair with the patch file by file. The index lines name the
 // blobs in full, which the window keys a file's viewed mark on. Paths are
 // named from the top of the repository whatever diff.relative says, as git
 // apply reads them; -c, as --no-relative is newer than the git supported.
-// reads no working tree: always given a span of commits.
-var branchDiffArgs = []string{"-c", "diff.relative=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index"}
+// They are given commits only: a working tree is read with worktreeDiffArgs.
+var branchDiffArgs = slices.Concat(diffGlobals, []string{diffCommits}, reviewFlags)
+
+// worktreeDiffArgs are branchDiffArgs for a commit against the agent's
+// working tree, through diff-index so the agent's index is left alone.
+var worktreeDiffArgs = slices.Concat(diffGlobals, []string{diffWorktree}, reviewFlags)
+
+var (
+	diffGlobals = []string{"-c", "diff.relative=false", "--no-optional-locks"}
+	reviewFlags = slices.Concat(diffFlags, []string{"--full-index"})
+)
 
 // branchStat are the arguments of a branch diff's per-file counts, with the
 // options the patch has, one file to a line: renames are not paired, as the
-// counts are read with no rename format.
+// counts are read with no rename format. span is a range of commits.
 func branchStat(span string, extra ...string) []string {
-	args := append(append([]string{}, branchDiffArgs...), "--numstat", "--no-renames")
-	return append(append(args, extra...), span, "--")
+	return statArgs(branchDiffArgs, span, extra...) // reads no working tree: span is commits
+}
+
+// statArgs are the per-file counts of the diff that args, branchDiffArgs or
+// worktreeDiffArgs, make of span.
+func statArgs(args []string, span string, extra ...string) []string {
+	return slices.Concat(args, []string{"--numstat", "--no-renames"}, extra, []string{span, "--"})
 }
 
 // branchDiff is the patch of span, of the paths given or of all, or cut when
-// it is over limit bytes.
+// it is over limit bytes. span is a range of commits.
 func branchDiff(ctx context.Context, dir, span string, limit int, paths ...string) (diff string, cut bool, err error) {
+	// reads no working tree: span is a range of commits.
 	args := append(append(append([]string{}, branchDiffArgs...), span, "--"), topLiterals(paths)...)
 	diff, err = gitx.ReadOnlyCapped(ctx, dir, limit, args...)
 	switch {

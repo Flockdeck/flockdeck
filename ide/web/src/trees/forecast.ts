@@ -7,6 +7,7 @@ import type { Transport } from "../net/transport.ts";
 import { createStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { errorText } from "../app/errors.ts";
+import { coalesce, followGap, type Coalesced } from "../app/reads.ts";
 import { checkoutName } from "../sessions/model.ts";
 
 /** Another working tree that one is predicted to conflict with, and in which files. */
@@ -75,11 +76,20 @@ export class Forecast {
   #again = false;
   #last = -Infinity;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  // Git's events, and file changes once their gap is up, read once for a burst.
+  #events: Coalesced;
 
   constructor(w: ForecastWindow, gap = 10_000, now = () => Date.now()) {
     this.#w = w;
     this.#gap = gap;
     this.#now = now;
+    this.#events = coalesce(() => this.load(this.store.get().projectId), followGap, now);
+  }
+
+  /** Reads it after a change git reported in the project, once for a burst of them. */
+  changed(projectId: string): void {
+    if (projectId !== this.store.get().projectId) return void this.load(projectId);
+    this.#events.soon();
   }
 
   /** Reads the forecast of the project now, or after the read under way. */
@@ -113,13 +123,15 @@ export class Forecast {
   soon(): void {
     if (this.#timer !== undefined) return;
     const wait = Math.max(0, this.#last + this.#gap - this.#now());
+    if (wait === 0) return this.#events.soon();
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
-      void this.load(this.store.get().projectId);
+      this.#events.soon();
     }, wait);
   }
 
   dispose(): void {
     clearTimeout(this.#timer);
+    this.#events.stop();
   }
 }

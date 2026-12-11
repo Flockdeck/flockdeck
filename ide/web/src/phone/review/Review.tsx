@@ -5,19 +5,18 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { useLoad } from "../../app/load.ts";
-import { useStore } from "../../app/store.ts";
 import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
+import { useChecks } from "../../review/use.ts";
 import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
-import { StaleBehind, behindText, orderText, stateText } from "../../trees/model.ts";
-import { treeActions, useBranches } from "../../trees/actions.ts";
+import { StaleBehind, behindText, landFirstText, orderOf, orderText, stateText } from "../../trees/model.ts";
+import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
-import { checksLine } from "./checksLine.ts";
+import { checkCounts } from "../../review/model.ts";
 import { aheadBehind, visible } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
@@ -52,31 +51,25 @@ function Merges() {
   const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn");
   const [error, setError] = useState<string>();
   const [diffOf, setDiffOf] = useState<string>();
-  const branches = useBranches(app, projectId);
   // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
-  const checks = useLoad(
-    () => app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).catch(() => undefined),
-    [],
-    { follow: (again) => [app.transport.on("check.changed", (r) => r.projectId === projectId && again())] },
-  ).value;
+  const checks = useChecks("").value;
   // The window's worktrees, read again as a merge, or a worktree made or
-  // removed, changes which branches are left to merge.
-  const forecast = useStore(app.forecast.store);
-  const list = skip || forecast.projectId !== projectId ? undefined : forecast.list;
-  const trees = list?.worktrees.filter((w) => !w.main && !w.prunable) ?? [];
+  // removed, changes which branches are left to merge. The desk's actions
+  // and dialogs, the same code.
+  const read = useTrees(app, projectId, sessions, setError);
+  const act = skip ? undefined : read.act;
+  const trees = act?.list.worktrees.filter((w) => !w.main && !w.prunable) ?? [];
   // A merged branch has nothing left to merge, but its worktree can be removed.
   const merging = trees.filter((w) => !w.merged);
-  // The desk's actions and dialogs, the same code.
-  const act = list && treeActions(app, { projectId: projectId!, list, branches, sessions, fail: setError });
-  const line = checksLine(checks);
+  // The desk's count of the project's checks, quiet where it has none.
+  const line = checks?.present && checks.checks.length > 0 ? checkCounts(checks) : undefined;
   return (
     <>
       {(line || trees.length > 0) && <h2 class="phone-heading">Checks and merge</h2>}
       {line && (
         <div class="phone-summary">
-          <b>{line.title}</b>
-          {line.note && <span class="muted">{line.note}</span>}
+          <b>Checks:</b> {line}
         </div>
       )}
       {merging.map((w) => (
@@ -94,10 +87,11 @@ function Merges() {
         </Fragment>
       ))}
       {act && <h2 class="phone-heading">Worktrees</h2>}
+      {act && landFirstText(act.list, act.nameOf) && <p class="muted">{landFirstText(act.list, act.nameOf)}</p>}
       {act &&
         trees.map((w) => {
           const behind = behindText(w, act.projectBranch);
-          const order = list.order?.find((o) => o.path === w.path);
+          const order = orderOf(act.list, w.path);
           return (
             <div key={w.path} class="phone-summary phone-tree">
               <b>{checkoutName({ checkout: w.path })}</b>
@@ -118,7 +112,7 @@ function Merges() {
           );
         })}
       {error && <ErrorText>{error}</ErrorText>}
-      {act && list && <NewWorktree projectId={projectId!} list={list} branches={branches} act={act} class="phone-actions phone-new-tree" />}
+      {act && <NewWorktree act={act} class="phone-actions phone-new-tree" />}
     </>
   );
 }
