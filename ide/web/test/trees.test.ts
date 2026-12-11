@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ignoredText, shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
+import { StaleBehind, behindText, ignoredText, shared, sharedText, stateText, takenBranches } from "../src/trees/model.ts";
 import { sizeText } from "../src/app/text.ts";
 import type { Session, Worktree } from "../../proto/ts/proto.ts";
 import { branchError } from "../src/sessions/model.ts";
@@ -160,4 +160,56 @@ test("the remove dialog of a worktree names its ignored files", async (t) => {
   await settled(() => remove.click());
   await until(() => view.root.textContent!.includes("ignored files"));
   assert.match(view.root.textContent!, /It also deletes 2 ignored files, 2 KB, that git does not keep: \.env, build\/\./);
+});
+
+test("a worktree says how far behind the project's branch it is, and is stale far behind", () => {
+  assert.equal(behindText({ path: "/w", branch: "t", behind: 1 }, "main"), "1 commit behind main");
+  assert.equal(behindText({ path: "/w", branch: "t", behind: StaleBehind }, "main"), `${StaleBehind} commits behind main, stale`);
+  assert.equal(behindText({ path: "/w", branch: "t" }, "main"), "");
+  assert.equal(behindText({ path: "/w", branch: "main", main: true, behind: 3 }, "main"), "");
+});
+
+async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, running = false) {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Trees } = await import("../src/trees/Trees.tsx");
+  const { Dialogs } = await import("../src/app/Overlays.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.worktrees.push(tree);
+  if (running) host.addSession(p.id, "Moves", { state: "working", checkout: tree.path });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(Trees, {}), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes(tree.branch));
+  const row = [...view.root.querySelectorAll<HTMLElement>("tbody tr")].find((e) => e.textContent!.includes(tree.branch))!;
+  const button = (root: Element, label: string) => [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label)!;
+  return { host, view, row, button, settled, until };
+}
+
+test("a worktree far behind is marked stale, and one with uncommitted work cannot be rebased", async (t) => {
+  const { row, button } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", behind: 25, ahead: 2, dirty: 1 });
+  assert.match(row.textContent!, /25 commits behind main, stale/);
+  const rebase = button(row, "Rebase onto main");
+  assert.ok(rebase.disabled || rebase.getAttribute("aria-disabled") === "true", "a rebase over uncommitted work is offered");
+});
+
+test("rebasing a worktree a session runs in asks twice, then rebases onto the project's branch", async (t) => {
+  const { host, view, row, button, settled, until } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", behind: 3, ahead: 2 }, true);
+  await settled(() => button(row, "Rebase onto main").click());
+  const dialog = () => view.root.querySelector("[role=dialog]")!;
+  assert.match(dialog().textContent!, /A session is running in it/);
+  await settled(() => button(dialog(), "Continue...").click());
+  await until(() => /while Moves is running/.test(dialog()?.textContent ?? ""));
+  assert.equal(host.calls.some((c) => c.method === "vcs.integrate"), false, "the first confirmation rebased");
+  await settled(() => button(dialog(), "Rebase anyway").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.integrate"));
+  const call = host.calls.find((c) => c.method === "vcs.integrate")!;
+  assert.deepEqual([call.params.checkout, call.params.branch, call.params.rebase], ["/work/orchard-wt/moves", "main", true]);
 });

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -49,6 +50,7 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 			// Exit 1 is "not an ancestor"; any failure keeps the tree.
 			_, err := gitx.ReadOnly(ctx, root, "merge-base", "--is-ancestor", w.Head, base)
 			t.Merged = err == nil
+			t.Behind, t.Ahead = apart(ctx, root, base, w.Head)
 		}
 		switch {
 		case w.Main:
@@ -69,6 +71,25 @@ func Worktrees(ctx context.Context, root string, used InUse) ([]proto.Worktree, 
 		out = append(out, t)
 	}
 	return out, nil
+}
+
+// apart counts the commits of base that head lacks, and of head that base
+// lacks. A count git cannot give is left at zero.
+func apart(ctx context.Context, root, base, head string) (behind, ahead int) {
+	if !commitID.MatchString(base) || !commitID.MatchString(head) {
+		return 0, 0
+	}
+	out, err := gitx.ReadOnly(ctx, root, "rev-list", "--left-right", "--count", base+"..."+head)
+	if err != nil {
+		return 0, 0
+	}
+	f := strings.Fields(out)
+	if len(f) != 2 {
+		return 0, 0
+	}
+	behind, _ = strconv.Atoi(f[0])
+	ahead, _ = strconv.Atoi(f[1])
+	return behind, ahead
 }
 
 // Overlaps compares the working trees that differ from the project folder's

@@ -8,9 +8,9 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
-import { ignoredText, shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
+import { StaleBehind, behindText, ignoredText, shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
-import { visible } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 export function Trees() {
   const app = useApp();
@@ -40,6 +40,11 @@ export function Trees() {
   const here = (w: Worktree) => sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
   const stale = list.worktrees.filter((w) => w.prunable);
+  // The project folder's branch, which a worktree's branch is rebased onto.
+  const projectBranch = list.worktrees.find((w) => w.main)?.branch ?? "";
+  const onto = branches.includes(projectBranch) ? projectBranch : "";
+  const rebases = (w: Worktree) => isBranch(w) && !w.merged && !!w.behind && !!onto;
+  const rebaseBlocked = (w: Worktree) => why ?? (w.dirty ? "Commit or stash its changes first" : undefined);
   // What a row offers, for its buttons and its menu alike. A merged, clean
   // branch with nothing running in it is there to be removed, not opened.
   const opensSession = (w: Worktree) => !w.prunable && !(!w.main && w.merged && !w.dirty && here(w).length === 0);
@@ -56,6 +61,7 @@ export function Trees() {
         ]
       : []),
     ...(w.prunable ? [] : [{ label: "Show git history", run: () => app.open({ kind: "gitLog", checkout: w.main ? "" : w.path }) }]),
+    ...(rebases(w) ? [{ label: `Rebase onto ${visible(onto)}...`, disabled: !!rebaseBlocked(w), run: () => rebase(w) }] : []),
     copyItem("Copy path", w.path, (t) => app.say(t)),
     ...(isBranch(w) ? [{ label: "Remove...", danger: true, separated: true, disabled: !!(why ?? w.kept), run: () => void remove(w) }] : []),
   ];
@@ -90,6 +96,40 @@ export function Trees() {
           app.checkoutRemoved(w.path);
           await again();
         },
+      },
+    });
+  };
+
+  // A session running in the tree has its files moved under it, so that
+  // takes a second confirmation.
+  const rebase = (w: Worktree) => {
+    const name = checkoutName({ checkout: w.path });
+    const running = here(w);
+    const go = async () => {
+      const r = await app.transport.call("vcs.integrate", { projectId: projectId!, checkout: w.path, branch: onto, rebase: true });
+      await again();
+      app.say(r.conflicts?.length ? `The rebase of ${name} stopped on conflicts: resolve them in its Changes.` : `Rebased ${name} onto ${visible(onto)}.`);
+    };
+    const really = () =>
+      app.store.set({
+        dialog: {
+          kind: "confirm",
+          title: `Rebase ${name} while ${running.length === 1 ? running[0]!.name : `${running.length} sessions`} ${running.length === 1 ? "is" : "are"} running?`,
+          text: "The files in the worktree change under the running session, and an edit it is making may land on the new base or be refused. Pausing the session first is safer.",
+          action: "Rebase anyway",
+          busy: "Rebasing...",
+          danger: true,
+          run: go,
+        },
+      });
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: `Rebase ${name} onto ${visible(onto)}?`,
+        text: `Replays the ${plural(w.ahead ?? 0, "commit")} of ${visible(w.branch)} on top of ${visible(onto)}, which is ${plural(w.behind ?? 0, "commit")} ahead of it. If they conflict, the rebase stops for you to resolve them.${running.length ? ` ${running.length === 1 ? "A session is" : `${running.length} sessions are`} running in it.` : ""}`,
+        action: running.length ? "Continue..." : "Rebase",
+        busy: "Rebasing...",
+        run: running.length ? async () => really() : go,
       },
     });
   };
@@ -158,7 +198,10 @@ export function Trees() {
                 <td title={w.path}>{checkoutName({ checkout: w.path })}</td>
                 <td>{visible(w.branch)}</td>
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
-                <td>{stateText(w)}</td>
+                <td>
+                  {stateText(w)}
+                  {behindText(w, onto) && <div class={w.behind! >= StaleBehind ? "is-waiting" : undefined}>{behindText(w, onto)}</div>}
+                </td>
                 <td class="is-waiting">
                   {sharedIn(w.path).length > 0 && <div>{sharedIn(w.path).join(", ")} shared</div>}
                   {mine.map((o) => (
@@ -182,6 +225,11 @@ export function Trees() {
                         Changes
                       </Button>
                     </>
+                  )}
+                  {rebases(w) && (
+                    <Button small disabledReason={rebaseBlocked(w)} onClick={() => rebase(w)}>
+                      Rebase onto {visible(onto)}
+                    </Button>
                   )}
                   {isBranch(w) && (
                     <Button small variant="danger" disabledReason={why ?? (w.kept ? `Kept: ${w.kept}` : undefined)} onClick={() => void remove(w)}>

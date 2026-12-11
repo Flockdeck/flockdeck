@@ -1818,6 +1818,8 @@ export interface Worktree {
   merged?: boolean;
   prunable?: boolean;
   kept?: string;
+  behind?: number;
+  ahead?: number;
 }
 
 export interface WorktreeCreateParams {

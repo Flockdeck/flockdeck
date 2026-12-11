@@ -334,7 +334,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.pushPlan` | Owner | What a push would send and where, from the last fetch: `commits`, and `replaced` with `lease` when the remote branch has commits the branch no longer has |
 | `vcs.push` | Owner | `lease` from the plan replaces the remote branch with force-with-lease; there is no plain force. `noUpstream` skips setting a new branch's upstream |
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
-| `vcs.worktrees.list` | Owner | |
+| `vcs.worktrees.list` | Owner | Each working tree with its state, and `behind` and `ahead`: the commits of the project folder's HEAD its HEAD lacks, and its own that the project folder lacks. Overlaps between trees and conflicts with the project folder |
 | `vcs.worktrees.create` | Owner | |
 | `vcs.worktrees.remove` | Owner | |
 | `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
@@ -360,7 +360,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
 | `vcs.rebase` | Owner | Interactive: every commit after `onto`, reordered, reworded, squashed, fixed up or dropped. Stops with `conflicts` as `vcs.integrate` does. Refused with `conflict` and detail `rewrite` for commits on the upstream until `rewrite` is set |
 | `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
-| `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
+| `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. A rebase is refused with `conflict` while the checkout has uncommitted changes, whatever `rebase.autoStash` says. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
 | `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too, or with `paths` (at most 1000, each inside the checkout) only those files' changes. Refused with `conflict` when there is nothing to stash |
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |

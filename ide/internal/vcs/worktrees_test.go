@@ -272,3 +272,63 @@ func TestTheIgnoredFilesOfATreeAreCountedBeforeItIsRemoved(t *testing.T) {
 	}
 	code(t, func() error { _, err := IgnoredIn(ctx, work, t.TempDir()); return err }(), proto.CodeNotFound)
 }
+
+// A tree tells how far its branch is behind the project folder's commit, and
+// how far ahead, so a session working on an old base can be seen.
+func TestATreeCountsCommitsBehindAndAheadOfTheProject(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "mine.txt", "x\n")
+	commitAll(t, path, "topic work")
+	for _, n := range []string{"1", "2", "3"} {
+		write(t, work, "main"+n+".txt", n+"\n")
+		commitAll(t, work, "main "+n)
+	}
+	trees, err := Worktrees(ctx, work, nil)
+	if err != nil || len(trees) != 2 {
+		t.Fatalf("%v %+v", err, trees)
+	}
+	if got := trees[1]; got.Behind != 3 || got.Ahead != 1 {
+		t.Fatalf("behind %d, ahead %d: want 3 and 1", got.Behind, got.Ahead)
+	}
+	if trees[0].Behind != 0 || trees[0].Ahead != 0 {
+		t.Fatalf("the project folder is compared with itself: %+v", trees[0])
+	}
+}
+
+// A tree's branch is rebased onto the project's from the window, and a rebase
+// over uncommitted work is refused, even where git is set to stash that work
+// and put it back: an agent working in the tree would find its edits gone
+// for the length of the rebase, or in conflict after it.
+func TestARebaseOverUncommittedWorkIsRefused(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "mine.txt", "x\n")
+	commitAll(t, path, "topic work")
+	write(t, work, "main.txt", "m\n")
+	commitAll(t, work, "main moves on")
+	git(t, path, "config", "rebase.autoStash", "true")
+	write(t, path, "mine.txt", "being edited\n")
+
+	_, err = Integrate(ctx, path, "main", true)
+	code(t, err, proto.CodeConflict)
+	if read(t, path, "mine.txt") != "being edited\n" {
+		t.Fatal("the uncommitted edit was touched")
+	}
+
+	git(t, path, "checkout", "--", "mine.txt")
+	if res, err := Integrate(ctx, path, "main", true); err != nil || len(res.Conflicts) != 0 {
+		t.Fatal(res, err)
+	}
+	if trees, _ := Worktrees(ctx, work, nil); trees[1].Behind != 0 || trees[1].Ahead != 1 {
+		t.Fatalf("after the rebase: %+v", trees[1])
+	}
+}

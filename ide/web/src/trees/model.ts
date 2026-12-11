@@ -42,6 +42,15 @@ export function stateText(w: Worktree): string {
   return !w.main && w.merged ? "merged" : "clean";
 }
 
+/** How far behind the project folder a worktree may fall before it is called stale. */
+export const StaleBehind = 20;
+
+/** How far a worktree's branch is behind the project folder's, "" when it is not. */
+export function behindText(w: Worktree, onto: string): string {
+  if (w.main || w.prunable || !w.behind) return "";
+  return `${plural(w.behind, "commit")} behind ${visible(onto)}${w.behind >= StaleBehind ? ", stale" : ""}`;
+}
+
 /** The names a new worktree's branch cannot take: every branch, not only those with a worktree. */
 export const takenBranches = (worktrees: readonly Worktree[], branches: readonly string[]): string[] => [
   ...new Set([...branches, ...worktrees.map((w) => w.branch).filter(Boolean)]),
