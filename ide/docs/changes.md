@@ -109,6 +109,9 @@ Fixes:
 - On a touch screen, such as a tablet, everything you tap in the full IDE
   is 44 px, as on the phone, and the tab bars, tool window bar, headers
   and status bar grow to fit.
+- A finger held still for a moment opens the menu in Safari on an iPhone
+  or iPad, which sends no menu event for a long press, so the file tree's,
+  the editor's and the git log's menus can be reached there.
 
 ## v1.0.8 (11 December 2026)
 
