@@ -62,14 +62,29 @@ func TestHasBearer(t *testing.T) {
 	}
 }
 
+// The token is sent to whatever the endpoint names, so anything that a URL
+// parser would read as another host is refused.
 func TestLoopbackEndpoint(t *testing.T) {
 	for url, want := range map[string]bool{
-		"http://127.0.0.1:4000/hook":    true,
-		"http://[::1]:4000/hook":        true,
-		"http://127.0.0.1.example.com/": false,
-		"https://127.0.0.1:4000/":       false,
-		"http://localhost:4000/":        false,
-		"http://10.0.0.1:4000/":         false,
+		"http://127.0.0.1:4000/hook":             true,
+		"http://[::1]:4000/hook":                 true,
+		"http://127.0.0.1:4000":                  true,
+		"http://127.0.0.1.example.com/":          false,
+		"https://127.0.0.1:4000/":                false,
+		"http://localhost:4000/":                 false,
+		"http://10.0.0.1:4000/":                  false,
+		"http://127.0.0.1:1@evil.example/":       false,
+		"http://127.0.0.1:4000@evil.example:80/": false,
+		"http://[::1]:1@evil.example/":           false,
+		"http://127.0.0.1/hook":                  false,
+		"http://127.0.0.1:/hook":                 false,
+		"http://127.0.0.1:0/hook":                false,
+		"http://127.0.0.1:4000x/hook":            false,
+		"http://127.0.0.1:4000/hook?next=1":      false,
+		"http://127.0.0.1:4000/hook#frag":        false,
+		"http://127.0.0.1:4000\\@evil.example/":  false,
+		"http://127.0.0.1:4000/hook\n":           false,
+		"":                                       false,
 	} {
 		if got := LoopbackEndpoint(url); got != want {
 			t.Errorf("LoopbackEndpoint(%q) = %v", url, got)
