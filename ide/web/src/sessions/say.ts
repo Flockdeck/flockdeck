@@ -23,6 +23,24 @@ export function whyNotSay(s: Session): string | undefined {
   return undefined;
 }
 
+/** The text reached the prompt and its Enter did not, so sending it again would type it twice. */
+export class TypedNotSent extends Error {
+  constructor(why: string) {
+    super(`The text was typed, but Enter did not reach the session (${why}). Press Enter there to send it.`);
+  }
+}
+
+/** Types a prompt with input, then presses Enter. Throws TypedNotSent when only the text got through. */
+export async function typePrompt(input: (data: string) => Promise<unknown>, text: string, bracketedPaste: boolean): Promise<void> {
+  const [body, enter] = sayData(text, bracketedPaste);
+  await input(body);
+  try {
+    await input(enter);
+  } catch (e) {
+    throw new TypedNotSent((e as Error).message);
+  }
+}
+
 /**
  * Types text into the session and presses Enter. Claude's prompt always asks
  * for bracketed paste; a terminal this window holds says so for itself.
@@ -31,5 +49,5 @@ export async function say(app: Controller, s: Session, text: string): Promise<vo
   const why = whyNotSay(s);
   if (why) throw new Error(`${why}.`);
   const bracketed = heldTerminal(app, s.termId!)?.term.modes.bracketedPasteMode ?? true;
-  for (const data of sayData(text, bracketed)) await app.transport.call("term.input", { id: s.termId!, data });
+  await typePrompt((data) => app.transport.call("term.input", { id: s.termId!, data }), text, bracketed);
 }

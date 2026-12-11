@@ -9,7 +9,7 @@ import { imageTypes } from "../../sessions/model.ts";
 import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import { keyData, keys, nextSize, shortChoice, textSizes } from "./keys.ts";
-import { sayData } from "../../sessions/say.ts";
+import { TypedNotSent, typePrompt } from "../../sessions/say.ts";
 import "../cards/cards.css";
 import { dialogChoices, openCount, type DialogChoice } from "../cards/model.ts";
 
@@ -44,19 +44,15 @@ export function PhoneTerminal(p: { session: Session }) {
     };
   }, [id, epoch, everConnected]);
 
-  const write = async (...parts: string[]) => {
-    const t = held.current;
-    if (!t || !id) return false;
+  // One PTY has one size, set by the last window to type.
+  const input = (data: string) => {
+    held.current?.takeSize();
+    return app.transport.call("term.input", { id: id!, data });
+  };
+  const write = async (data: string) => {
+    if (!held.current || !id) return;
     setError(undefined);
-    // One PTY has one size, set by the last window to type.
-    t.takeSize();
-    try {
-      for (const data of parts) await app.transport.call("term.input", { id, data });
-      return true;
-    } catch (e) {
-      setError((e as Error).message);
-      return false;
-    }
+    await input(data).catch((e: Error) => setError(e.message));
   };
 
   // With no card to answer, the dialog's own choices are offered as buttons
@@ -88,10 +84,20 @@ export function PhoneTerminal(p: { session: Session }) {
   }, [asking, id, epoch, everConnected]);
 
   const online = conn.status === "connected";
+  const [sending, setSending] = useState(false);
   const send = async () => {
-    if (!text || !online) return;
-    const [body, enter] = sayData(text, held.current?.term.modes.bracketedPasteMode ?? false);
-    if (await write(body, enter)) setText("");
+    if (!text || !online || sending || !held.current || !id) return;
+    setError(undefined);
+    setSending(true);
+    try {
+      await typePrompt(input, text, held.current.term.modes.bracketedPasteMode);
+      setText("");
+    } catch (e) {
+      if (e instanceof TypedNotSent) setText("");
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -147,16 +153,26 @@ export function PhoneTerminal(p: { session: Session }) {
             ))}
           </div>
           <form class="phone-say" onSubmit={(e) => (e.preventDefault(), void send())}>
-            <input
+            {/* A text area keeps the lines of what is pasted; Enter still sends. */}
+            <textarea
               class="input"
-              type="text"
+              rows={1}
               aria-label="Type to Claude"
               placeholder="Type to Claude"
               enterkeyhint="send"
+              autocapitalize="off"
+              autocomplete="off"
+              spellcheck={false}
+              {...{ autocorrect: "off" }}
               value={text}
               onInput={(e) => setText(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+                e.preventDefault();
+                void send();
+              }}
             />
-            <Button submit variant="primary" disabled={!text || !online}>
+            <Button submit variant="primary" disabled={!text || !online} busyLabel={sending ? "Sending..." : undefined}>
               Send
             </Button>
           </form>

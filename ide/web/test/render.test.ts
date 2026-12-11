@@ -90,6 +90,21 @@ test("on the phone, a session with no process offers Resume and nothing to type 
   app.dispose();
 });
 
+test("the phone's field for Claude keeps the lines of a paste, and leaves case and spelling as typed", async () => {
+  const host = new FakeHost();
+  const project = host.addProject("orchard", "/work/orchard");
+  const s = host.addSession(project.id, "Moves", { state: "working", termId: "t1" });
+  (globalThis as { localStorage?: unknown }).localStorage ??= memoryStorage();
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settle();
+  const html = render(h(App.Provider, { value: app }, h(PhoneTerminal, { session: s })));
+  // A one-line field drops the line breaks of what is pasted into it.
+  const field = /<textarea[^>]*aria-label="Type to Claude"[^>]*>/.exec(html)?.[0] ?? "";
+  assert.ok(field, "the field is a text area");
+  for (const off of [/autocapitalize="off"/, /autocorrect="off"/, /spellcheck="false"/]) assert.match(field, off);
+  app.dispose();
+});
+
 test("a card answered at the desk while the phone was away still says so when it comes back", async () => {
   const host = new FakeHost();
   const project = host.addProject("orchard", "/work/orchard");

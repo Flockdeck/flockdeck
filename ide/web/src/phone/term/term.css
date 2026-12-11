@@ -44,12 +44,16 @@
 }
 .phone-say {
   display: flex;
+  align-items: flex-end;
   gap: var(--s-6);
   padding: 0 var(--s-6);
 }
 .phone-say .input {
   flex: 1;
   min-width: 0;
+  max-height: 8lh;
+  resize: none;
+  field-sizing: content;
 }
 .phone-term-tools {
   display: flex;
