@@ -32,6 +32,24 @@ func emptyTree(ctx context.Context, dir string) string {
 	return "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 }
 
+// lastCommit is what a diff since the last commit starts from: HEAD, or the
+// empty tree on a branch with no commits yet.
+func lastCommit(ctx context.Context, dir string, st proto.StatusResult) string {
+	if st.Head == "" {
+		return emptyTree(ctx, dir)
+	}
+	return "HEAD"
+}
+
+// withSource is the pathspecs of a change: its path and, for a rename, the
+// name it had, since git shows a rename as one only with both names.
+func withSource(c proto.Change) []string {
+	if c.From == "" {
+		return []string{literal(c.Path)}
+	}
+	return []string{literal(c.Path), literal(c.From)}
+}
+
 // Side is which two states of a path a diff compares.
 type Side int
 
@@ -83,15 +101,15 @@ func diffText(ctx context.Context, dir, path string, side Side) (string, error) 
 	case side == Staged:
 		args = append(args, "--cached")
 	case side == Unstaged:
-	case st.Head == "":
-		args = append(args, emptyTree(ctx, dir))
 	default:
-		args = append(args, "HEAD")
+		args = append(args, lastCommit(ctx, dir, st))
 	}
-	args = append(args, "--", literal(path))
+	args = append(args, "--")
 	// The index holds a rename under its new name only.
-	if c.From != "" && side != Unstaged {
-		args = append(args, literal(c.From))
+	if side == Unstaged {
+		args = append(args, literal(path))
+	} else {
+		args = append(args, withSource(c)...)
 	}
 	text, err := gitx.ReadOnlyCapped(ctx, dir, maxDiffRead, args...)
 	if errors.Is(err, gitx.ErrTooLarge) {
