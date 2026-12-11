@@ -48,11 +48,29 @@ func Patch(ctx context.Context, dir string, paths []string) (proto.DiffResult, e
 	return readDiff(ctx, dir, args)
 }
 
-// A mode line of a git patch that makes or changes a link or a submodule.
-var (
-	linkOrModule = regexp.MustCompile(`(?m)^(?:(?:new file |deleted file |old |new )mode|index [0-9a-f]+\.\.[0-9a-f]+) (?:120000|160000)\s*$`)
-	moduleCommit = regexp.MustCompile(`(?m)^[-+ ]?Subproject commit `)
-)
+// summaryMode is a line of `git apply --summary` that names a file's mode:
+// " create mode 120000 l", " delete mode ...", " mode change 100644 => 120000 a".
+// git spells the modes itself, however the patch wrote them.
+var summaryMode = regexp.MustCompile(`^\s*(?:create mode|delete mode|mode change)\s+(.*)$`)
+
+// linkOrModuleIn says whether a summary names a link or a submodule mode.
+func linkOrModuleIn(summary string) bool {
+	for line := range strings.SplitSeq(summary, "\n") {
+		m := summaryMode.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		for _, f := range strings.Fields(m[1]) {
+			if f == "120000" || f == "160000" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// An index line keeps the mode of a link or submodule that is not changed.
+var indexLinkOrModule = regexp.MustCompile(`(?m)^index [0-9a-f]+\.\.[0-9a-f]+\s+0*(?:120000|160000)\s*$`)
 
 // patchFiles is the files under the checkout that patch would change, old
 // and new names both, checked as every file a patch may touch is: inside the
@@ -65,12 +83,20 @@ func patchFiles(ctx context.Context, dir, patch string) ([]string, error) {
 	if strings.TrimSpace(patch) == "" {
 		return nil, coded(proto.CodeInvalid, "the patch is empty")
 	}
-	if linkOrModule.MatchString(patch) || moduleCommit.MatchString(patch) {
-		return nil, coded(proto.CodeInvalid, "the patch makes or changes a link or a submodule, which is not applied")
+	linkOrModule := coded(proto.CodeInvalid, "the patch makes or changes a link or a submodule, which is not applied")
+	if indexLinkOrModule.MatchString(patch) {
+		return nil, linkOrModule
 	}
 	prefix, err := repo(ctx, dir)
 	if err != nil {
 		return nil, err
+	}
+	summary, err := gitx.ReadOnlyInput(ctx, dir, patch, maxStatus, "apply", "--summary")
+	if err != nil {
+		return nil, coded(proto.CodeInvalid, "not a patch git can read: "+gitx.ErrorOutput(err))
+	}
+	if linkOrModuleIn(summary) {
+		return nil, linkOrModule
 	}
 	// git reads the patch from stdin; --numstat only lists, writing nothing.
 	out, err := gitx.ReadOnlyInput(ctx, dir, patch, maxStatus, "apply", "--numstat", "-z")

@@ -50,10 +50,15 @@ func TestAPatchIsRefused(t *testing.T) {
 	changed := "diff --git a/l b/l\nindex 1111111..2222222 120000\n--- a/l\n+++ b/l\n@@ -1 +1 @@\n-x\n+y\n"
 	for name, patch := range map[string]string{
 		"link": link, "submodule": module, "a changed link": changed,
-		"into .git":   patchOf(".git/hooks/pre-commit", "evil"),
-		"into .GIT. ": patchOf(".GIT/config", "evil"),
-		"empty":       "  \n",
-		"not a patch": "hello\n",
+		"a link spelled 0120000":        strings.Replace(link, "mode 120000", "mode 0120000", 1),
+		"a link with two spaces":        strings.Replace(link, "mode 120000", "mode  120000", 1),
+		"a submodule spelled 0160000":   strings.Replace(strings.Replace(module, "mode 160000", "mode 0160000", 1), "Subproject commit", "Subproject  commit", 1),
+		"a file's mode made a link":     "diff --git a/a.txt b/a.txt\nold mode 100644\nnew mode 0120000\n",
+		"a link's index line spelled 0": strings.Replace(changed, " 120000", " 0120000", 1),
+		"into .git":                     patchOf(".git/hooks/pre-commit", "evil"),
+		"into .GIT. ":                   patchOf(".GIT/config", "evil"),
+		"empty":                         "  \n",
+		"not a patch":                   "hello\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ApplyPatch(ctx, work, patch, false)
@@ -62,8 +67,10 @@ func TestAPatchIsRefused(t *testing.T) {
 	}
 	_, err := ApplyPatch(ctx, work, strings.Repeat("x", proto.MaxPatch+1), false)
 	code(t, err, proto.CodeTooLarge)
-	if _, err := os.Stat(filepath.Join(work, ".git", "hooks", "pre-commit")); err == nil {
-		t.Fatal("a patch wrote into .git")
+	for _, made := range []string{".git/hooks/pre-commit", "l", "m"} {
+		if _, err := os.Lstat(filepath.Join(work, made)); err == nil {
+			t.Fatal("a refused patch wrote", made)
+		}
 	}
 
 	files.Protect(filepath.Join(work, "state"))
