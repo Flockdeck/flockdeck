@@ -538,12 +538,12 @@ type LineLogParams struct {
 // that are not committed, which have no history. With every line uncommitted,
 // Start and End are 0 and there are no commits.
 type LineLogResult struct {
-	Start       int          `json:"start,omitempty"`
-	End         int          `json:"end,omitempty"`
-	Uncommitted int          `json:"uncommitted,omitempty"`
+	Start       int `json:"start,omitempty"`
+	End         int `json:"end,omitempty"`
+	Uncommitted int `json:"uncommitted,omitempty"`
 	// RenamedFrom is the file's name in the last commit, when it was
 	// renamed since and the rename is not committed.
-	RenamedFrom string `json:"renamedFrom,omitempty"`
+	RenamedFrom string       `json:"renamedFrom,omitempty"`
 	Commits     []LineChange `json:"commits"`
 	// Truncated is set when there were more commits, or more text, than sent.
 	Truncated bool `json:"truncated,omitempty"`
