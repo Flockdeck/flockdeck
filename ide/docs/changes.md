@@ -15,6 +15,8 @@ Fixes:
 - In a repository of SHA-256 objects, the first commit opens with its
   files, and a file's diff or patch before the first commit shows. git
   refused the SHA-1 empty tree they were compared with.
+- On Windows, a file whose path is longer than 260 characters shows in
+  Changes and can be committed. git skipped it without saying so.
 
 ## v1.0.10 (11 December 2026)
 
