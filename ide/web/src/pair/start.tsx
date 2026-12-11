@@ -11,6 +11,8 @@ import { ContextMenus } from "../app/contextmenu.tsx";
 export async function startRemote(relay: string, root: HTMLElement): Promise<void> {
   // Read, and out of the address, before anything is waited for.
   const incoming = incomingLinks(takeFragment(location, history));
+  // Left in the address for the window, which takes it out.
+  const fromPush = new URLSearchParams(location.search).get("from") === "push";
   addEventListener("hashchange", () => {
     const fragment = takeFragment(location, history);
     if (fragment) incoming.set({ fragment });
@@ -21,7 +23,7 @@ export async function startRemote(relay: string, root: HTMLElement): Promise<voi
     root.textContent = "";
     render(
       <>
-        <RemoteRoot remote={remote} incoming={incoming} />
+        <RemoteRoot remote={remote} incoming={incoming} fromPush={fromPush} />
         <ContextMenus />
       </>,
       root,

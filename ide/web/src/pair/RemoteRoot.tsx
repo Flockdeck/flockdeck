@@ -34,8 +34,15 @@ type Incoming = Store<{ fragment: string | undefined }>;
 
 export const incomingLinks = (fragment: string | undefined): Incoming => createStore<{ fragment: string | undefined }>({ fragment });
 
-export function RemoteRoot({ remote, incoming }: { remote: Remote; incoming: Incoming }) {
+/**
+ * fromPush: the page was opened by a tap on a notification. The push does not
+ * say which machine sent it, so the only machine opens at once; with more, the
+ * list says one of them needs you. The window takes the mark out of the address.
+ */
+export function RemoteRoot({ remote, incoming, fromPush = false }: { remote: Remote; incoming: Incoming; fromPush?: boolean }) {
   const [screen, setScreen] = useState<Screen>({ at: "machines" });
+  // Once a machine is open, Back shows the list as it always does.
+  const [tapped, setTapped] = useState(fromPush);
   const { fragment } = useStore(incoming);
   const [badLink, setBadLink] = useState(false);
 
@@ -56,9 +63,10 @@ export function RemoteRoot({ remote, incoming }: { remote: Remote; incoming: Inc
         <Machines
           remote={remote}
           badLink={badLink}
+          fromPush={tapped}
           onLink={(link) => (setBadLink(false), setScreen({ at: "name", link }))}
           onResume={(m) => setScreen({ at: "pairing", pairing: resumePairing(remote, m) })}
-          onOpen={(machine) => setScreen({ at: "machine", machine })}
+          onOpen={(machine) => (setTapped(false), setScreen({ at: "machine", machine }))}
         />
       );
     case "name":
@@ -87,6 +95,7 @@ export function RemoteRoot({ remote, incoming }: { remote: Remote; incoming: Inc
 function Machines(p: {
   remote: Remote;
   badLink: boolean;
+  fromPush: boolean;
   onLink: (l: PairLink) => void;
   onResume: (m: Machine) => void;
   onOpen: (m: Machine) => void;
@@ -97,10 +106,10 @@ function Machines(p: {
   const [forgetting, setForgetting] = useState<Machine>();
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
-      ([machines, pending]) => setHeld({ machines, pending }),
-      () => setError("Could not open browser storage. Pair from a normal window, not a private one."),
+      ([machines, pending]) => (setHeld({ machines, pending }), machines),
+      () => (setError("Could not open browser storage. Pair from a normal window, not a private one."), []),
     );
-  useEffect(() => void load(), []);
+  useEffect(() => void load().then((machines) => p.fromPush && machines.length === 1 && p.onOpen(machines[0]!)), []);
   const add = () => {
     const link = parseLink(pasted);
     if (link) p.onLink(link);
@@ -110,6 +119,7 @@ function Machines(p: {
     <main class="remote-page">
       <h1>Flockdeck</h1>
       {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
+      {p.fromPush && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these machines needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>

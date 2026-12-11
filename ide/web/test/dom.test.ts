@@ -11,6 +11,9 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
+import { incomingLinks, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import type { Remote } from "../src/net/remote/connect.ts";
+import type { Machine } from "../src/net/remote/vault.ts";
 import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
 import { UsageButton } from "../src/usage/Usage.tsx";
@@ -336,6 +339,30 @@ test("a phone that cannot reach its machine can go back to its machines, and for
   assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
   await settled(() => named(refused.root, "Forget this machine")!.click());
   assert.deepEqual(did, ["leave", "forget"]);
+});
+
+test("a tap that opens the remote page goes straight to the only machine, and with more says one needs you", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/");
+  const machine = (id: string, name: string) => ({ id, name }) as Machine;
+  // A dial that never gets through: the window stays on its connecting screen.
+  const remote = (machines: Machine[]) =>
+    ({
+      secure: { backoff: () => ({ delay: () => 600_000, ended: () => {} }) },
+      vault: { machines: async () => machines, pending: async () => [], open: () => Promise.reject(new Error("locked")) },
+      tunnels: () => Promise.reject(new Error("offline")),
+    }) as unknown as Remote;
+  const heading = (root: HTMLElement) => root.querySelector("h1")?.textContent ?? "";
+  const one = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc")]), incoming: incomingLinks(undefined), fromPush: true }));
+  t.after(() => one.unmount());
+  // The machine's screen, once its first dial has failed.
+  await until(() => [...one.root.querySelectorAll("button")].some((b) => b.textContent === "Back"));
+  assert.notEqual(heading(one.root), "Flockdeck");
+  await settled(() => button(one.root, "Back").click());
+  assert.equal(heading(one.root), "Flockdeck", "Back shows the list, and does not open the machine again");
+  const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), fromPush: true }));
+  t.after(() => two.unmount());
+  await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
+  assert.equal(heading(two.root), "Flockdeck");
 });
 
 test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {
