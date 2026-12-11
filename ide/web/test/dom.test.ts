@@ -11,7 +11,8 @@ import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { RemoteContext } from "../src/devices/Remote.tsx";
-import { incomingLinks, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import { incomingLinks, PairingView, RemoteRoot } from "../src/pair/RemoteRoot.tsx";
+import type { Pairing } from "../src/pair/pairing.ts";
 import type { Remote } from "../src/net/remote/connect.ts";
 import type { Machine } from "../src/net/remote/vault.ts";
 import type { Trouble } from "../src/net/remote/connect.ts";
@@ -364,6 +365,20 @@ test("a tap that opens the remote page goes straight to the only machine, and wi
   t.after(() => two.unmount());
   await until(() => !!two.root.textContent?.includes("One of these machines needs you"));
   assert.equal(heading(two.root), "Flockdeck");
+});
+
+test("a finished pairing that cannot open its machine says so, and offers the list and another try", async (t) => {
+  const pairing: Pairing = { state: { step: "done", id: "m1", machine: "build-01" }, watch: () => () => {}, matches: async () => {}, doesNotMatch: async () => {}, stop() {} };
+  const opened: string[] = [];
+  let left = 0;
+  const view = await mount(h(PairingView, { pairing, onLeave: () => left++, onDone: async (id: string) => (opened.push(id), Promise.reject(new Error("storage"))) }));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.textContent?.includes("could not open build-01"));
+  assert.deepEqual(opened, ["m1"]);
+  await settled(() => button(view.root, "Continue").click());
+  assert.deepEqual(opened, ["m1", "m1"]);
+  await settled(() => button(view.root, "Back").click());
+  assert.equal(left, 1);
 });
 
 test("a watching phone sees the checks on the review tab, which it may read", { timeout: 20000 }, async (t) => {

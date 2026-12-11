@@ -34,5 +34,5 @@ export function previewPairing(step: string, into: HTMLElement): void {
     sameName: false,
   } as unknown as PairState;
   const pairing = { state, watch: () => () => {}, stop: () => {}, matches: async () => {}, doesNotMatch: async () => {} } as unknown as Pairing;
-  render(<PairingView pairing={pairing} onLeave={() => {}} onDone={() => {}} />, into);
+  render(<PairingView pairing={pairing} onLeave={() => {}} onDone={async () => {}} />, into);
 }

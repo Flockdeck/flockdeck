@@ -83,7 +83,8 @@ export function RemoteRoot({ remote, incoming, fromPush = false }: { remote: Rem
           onLeave={() => (screen.pairing.stop(), home())}
           onDone={async (id) => {
             const machine = await remote.vault.machine(id);
-            if (machine) setScreen({ at: "machine", machine });
+            if (!machine) throw new Error("the paired machine is not stored");
+            setScreen({ at: "machine", machine });
           }}
         />
       );
@@ -181,15 +182,18 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
   );
 }
 
-export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: string) => void }) {
+/** onDone opens the paired machine, and rejects if it cannot. */
+export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: (id: string) => Promise<void> }) {
   const [state, setState] = useState<PairState>(p.pairing.state);
+  const [unopened, setUnopened] = useState(false);
   useEffect(() => {
     const off = p.pairing.watch(setState);
     setState(p.pairing.state);
     return off;
   }, [p.pairing]);
+  const open = (id: string) => p.onDone(id).then(() => setUnopened(false), () => setUnopened(true));
   useEffect(() => {
-    if (state.step === "done") p.onDone(state.id);
+    if (state.step === "done") void open(state.id);
   }, [state.step]);
   const page = (title: string, ...body: preact.ComponentChildren[]) => (
     // Keyed by step, so no button's focus carries over into the next one.
@@ -226,7 +230,16 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
         </div>,
       );
     case "done":
-      return page(`Paired with ${state.machine}`);
+      return page(
+        `Paired with ${state.machine}`,
+        unopened && <p>This page could not open {state.machine}. Go back and open it from your machines.</p>,
+        <div class="remote-actions">
+          <Button variant="primary" onClick={() => void open(state.id)}>
+            Continue
+          </Button>
+          {unopened && back}
+        </div>,
+      );
     case "failed":
       return page(
         "Pairing failed",
