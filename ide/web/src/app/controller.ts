@@ -709,6 +709,7 @@ export class Controller {
     this.store.set({ gitBusy: "commit", gitError: undefined });
     const failed: string[] = [];
     const done = new Set<string>();
+    const committed: string[] = [];
     for (const repo of new Set(checked.map((c) => c.repo))) {
       const mine = checked.filter((c) => c.repo === repo);
       try {
@@ -720,6 +721,7 @@ export class Controller {
           expectedHead: repoStatus[repo]?.status?.head || undefined,
         });
         mine.forEach((c) => done.add(c.key));
+        committed.push(repo);
       } catch (e) {
         const err = e as HostError;
         failed.push(`${visible(repo)}: ${err.code === "conflict" ? "the branch moved since it was shown. Check the changes and commit again." : withDetail(err)}`);
@@ -728,7 +730,9 @@ export class Controller {
     }
     if (done.size > 0) rememberMessage(this.storage, projectId, message);
     const unchecked = new Set([...this.state.unchecked].filter((k) => !done.has(k)));
-    this.store.set({ gitBusy: undefined, unchecked, ...(failed.length === 0 ? { commitMessage: "" } : { gitError: failed.join("\n") }) });
+    // When some repositories took the commit, the error says so: the message stays for the rest.
+    const said = committed.length > 0 ? [`Committed to ${committed.map(visible).join(", ")}.`] : [];
+    this.store.set({ gitBusy: undefined, unchecked, ...(failed.length === 0 ? { commitMessage: "" } : { gitError: [...said, ...failed].join("\n") }) });
   }
 
   /** The repositories a fetch, pull or push of every repository acts on: all to fetch, those behind to pull, those ahead to push. */

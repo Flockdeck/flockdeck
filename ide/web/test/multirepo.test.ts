@@ -385,3 +385,18 @@ test("a commit or a push reads its repository again even when its group is close
   await until(() => !x.app.state.repoStatus["api"]!.reading);
   assert.ok(!x.app.reposTo("push").includes("api"), "a closed repository just pushed is still counted as one to push");
 });
+
+test("a commit that fails in one repository says which repositories it went to, and keeps the message for the rest", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status && !r.reading).length === 3);
+  // web goes from the folder after it was read, so its commit is refused.
+  x.host.repos = repos.filter((r) => r.path !== "web");
+  x.app.store.set({ commitMessage: "Both" });
+  await x.app.commitAll(repoChanges(x.app.repoReads.order(), x.app.state.repoStatus));
+  assert.equal(x.host.calls.filter((c) => c.method === "vcs.commit").length, 2);
+  assert.equal(x.app.state.commitMessage, "Both");
+  assert.equal(x.app.state.gitError, "Committed to api.\nweb: this folder is not a git repository");
+});
