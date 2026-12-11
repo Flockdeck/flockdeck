@@ -42,6 +42,7 @@ function actions(app: Controller): Row[] {
   add("Files", () => app.showTool("files", false), keys("files"));
   add("Sessions", () => app.showTool("sessions", false), keys("sessions"));
   add("Changes", () => app.showTool("changes", false), keys("changes"));
+  add(label("findInFiles"), () => app.store.set({ command: { chip: "Text in files" } }), keys("findInFiles"));
   if (!app.readOnly) add(label("replace"), () => app.open({ kind: "replace" }), keys("replace"));
   add("Needs you", () => app.showTool("needs", false));
   add(label("back"), () => app.nav.go(-1), keys("back"));
@@ -135,7 +136,7 @@ const typingPause = 200;
 export function CommandBox() {
   const app = useApp();
   const { command, projectId, checkout, sessions = [], conn } = useAppPick("command", "projectId", "checkout", "sessions", "conn", "layout", "settings", "runs", "dockOpen", "dockActive");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(command?.query ?? "");
   const [chip, setChip] = useState<Chip>((command?.chip as Chip) ?? "Everything");
   const [at, setAt] = useState(0);
   const [caseSensitive, setCase] = useState(false);

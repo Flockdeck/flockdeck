@@ -98,7 +98,8 @@ export interface State {
   /** Where the host moved run configurations it could not read, until the person has seen it. */
   runsUnreadable: string | undefined;
   lastRun: LastRun | undefined;
-  command: { chip: string; find?: boolean } | undefined;
+  /** query: what the search starts with, such as the selected text. */
+  command: { chip: string; find?: boolean; query?: string } | undefined;
   dialog: DialogSpec | undefined;
   toast: Toast | undefined;
   /** What Claude is waiting on, and what was recently. */

@@ -7,7 +7,8 @@ import { useMenu, type MenuItem } from "../app/bits.tsx";
 import { editorItems } from "./menu.ts";
 import { Compartment, EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, moveLineDown, moveLineUp, toggleBlockComment, toggleComment } from "@codemirror/commands";
+import { joinLines, toggleCase } from "./textops.ts";
 import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, indentOnInput, indentUnit, syntaxHighlighting, unfoldAll, unfoldCode } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
@@ -160,6 +161,10 @@ export const editorCommands = {
   unfoldAll,
   format: formatCode,
   duplicate,
+  comment: toggleComment,
+  blockComment: toggleBlockComment,
+  joinLines,
+  toggleCase,
   moveLineUp,
   moveLineDown,
   extendSelection,

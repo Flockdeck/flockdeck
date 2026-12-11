@@ -50,6 +50,18 @@ Fixes:
   row's place in its folder or list, and the arrow keys, Home and End
   reach every row. Typing the start of a file's name in either list
   moves to that file, even when it is out of sight.
+- Find in files has a key, Ctrl+Shift+F (Cmd+Shift+F on a Mac), as in
+  JetBrains IDEs. It opens Search on Text in files, already searching for
+  the selected text when that is on one line.
+- Join lines in the editor: Ctrl+Shift+J takes the next line onto the
+  caret's, or makes a selection's lines one. A comment's slashes on the
+  joined line go, and no space is left after an opening bracket or before
+  a closing one.
+- Toggle case in the editor: Ctrl+Shift+U (Cmd+Shift+U on a Mac) puts the
+  word at the caret, or the selection, in upper case, or back in lower case.
+- Comment keys in the editor, as in JetBrains IDEs: Ctrl+/ (Cmd+/)
+  comments or uncomments the lines, and Ctrl+Shift+/ (Cmd+Option+/ on a
+  Mac) puts a block comment round the selection or takes it away.
 
 ## v1.0.11 (11 December 2026)
 

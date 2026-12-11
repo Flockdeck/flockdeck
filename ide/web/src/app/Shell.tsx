@@ -17,6 +17,7 @@ import { DebugDock, DebugKeys } from "../debug/DebugDock.tsx";
 import { TestsDock } from "../testing/TestsDock.tsx";
 import { FirstOpen } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
+import { findQuery } from "../search/search.ts";
 import { Offline } from "../devices/Offline.tsx";
 import { RemoteChip, Sealed, ViewOnly } from "../devices/Remote.tsx";
 import { checkoutName } from "../sessions/model.ts";
@@ -55,7 +56,10 @@ function useShortcuts() {
       if (app.state.dialog || app.state.conn.status !== "connected") return void e.preventDefault();
       e.preventDefault();
       e.stopPropagation();
-      if (action.type === "commandBox") app.store.set({ command: { chip: action.chip } });
+      if (action.type === "commandBox") {
+        const query = action.chip === "Text in files" ? findQuery(window.getSelection()?.toString() ?? "") : undefined;
+        app.store.set({ command: { chip: action.chip, query } });
+      }
       else if (action.type === "dock") void toggleDockWithFocus(app);
       else if (action.type === "problems") app.toggleDockView("problems");
       else if (action.type === "waiting") app.nextWaiting(action.step);
