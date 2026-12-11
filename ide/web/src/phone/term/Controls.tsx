@@ -1,5 +1,5 @@
-// What sits under a session's terminal on the phone: Claude's choices, the key
-// row, the field to type in and the tools.
+// What goes with a session's terminal on the phone: Claude's choices, the key
+// row, the field to type in, the tools, and a way back to the latest output.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
@@ -20,8 +20,16 @@ export interface PhoneTerm {
   term: {
     rows: number;
     modes: { bracketedPasteMode: boolean; applicationCursorKeysMode: boolean };
-    buffer: { active: { baseY: number; getLine(y: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined } };
+    buffer: {
+      active: {
+        baseY: number;
+        viewportY: number;
+        getLine(y: number): { isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined;
+      };
+    };
     onWriteParsed(listener: () => void): { dispose(): void };
+    onScroll(listener: (y: number) => void): { dispose(): void };
+    scrollToBottom(): void;
   };
 }
 
@@ -46,9 +54,11 @@ export function Controls(p: {
   });
   useEffect(() => t.setFontSize(size), [t]);
 
-  // One PTY has one size, set by the last window to type.
+  // One PTY has one size, set by the last window to type. What was typed is
+  // answered at the bottom, so the terminal goes there.
   const input = (data: string) => {
     t.takeSize();
+    t.term.scrollToBottom();
     return p.send(data);
   };
   const write = async (data: string) => {
@@ -205,5 +215,24 @@ export function Controls(p: {
         )}
       </div>
     </>
+  );
+}
+
+/** Shown while the terminal is scrolled up from its newest output, and goes back to it. */
+export function Latest(p: { term: Pick<PhoneTerm["term"], "buffer" | "onScroll" | "scrollToBottom"> }) {
+  const up = () => p.term.buffer.active.viewportY < p.term.buffer.active.baseY;
+  const [away, setAway] = useState(up);
+  useEffect(() => {
+    setAway(up());
+    const off = p.term.onScroll(() => setAway(up()));
+    return () => off.dispose();
+  }, [p.term]);
+  if (!away) return null;
+  return (
+    <div class="phone-latest">
+      <Button small onClick={() => p.term.scrollToBottom()}>
+        Latest
+      </Button>
+    </div>
   );
 }

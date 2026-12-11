@@ -4,6 +4,13 @@
   display: flex;
   flex-direction: column;
 }
+.phone-term-screen {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .phone-term-box {
   position: relative;
   flex: 1;
@@ -15,6 +22,11 @@
   /* The drag is the terminal's own: see term/touch.ts. */
   touch-action: none;
   inset: var(--s-4) var(--s-6);
+}
+.phone-latest {
+  position: absolute;
+  right: var(--s-8);
+  bottom: var(--s-8);
 }
 .phone-term-ended {
   display: flex;

@@ -9,7 +9,7 @@ import type { Held } from "../../term/held.ts";
 import { terminal } from "../../term/terminals.ts";
 import "../cards/cards.css";
 import { openCount } from "../cards/model.ts";
-import { Controls } from "./Controls.tsx";
+import { Controls, Latest } from "./Controls.tsx";
 
 export function PhoneTerminal(p: { session: Session }) {
   const app = useApp();
@@ -48,7 +48,10 @@ export function PhoneTerminal(p: { session: Session }) {
         </div>
       )}
       {id ? (
-        <div class="phone-term-box" data-terminal={id} ref={box} />
+        <div class="phone-term-screen">
+          <div class="phone-term-box" data-terminal={id} ref={box} />
+          {held && <Latest term={held.term} />}
+        </div>
       ) : (
         // A session kept across a host restart has no process until resumed,
         // and nothing to type into.

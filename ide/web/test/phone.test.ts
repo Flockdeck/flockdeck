@@ -17,7 +17,7 @@ import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
 import { permissionModes } from "../src/sessions/model.ts";
 import { keyData, keys, typedChar, withCtrl } from "../src/phone/term/keys.ts";
-import { Controls } from "../src/phone/term/Controls.tsx";
+import { Controls, Latest } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { App } from "../src/app/ctx.ts";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
@@ -37,7 +37,12 @@ async function phoneControls(t: { after(f: () => unknown): void }, role: "owner"
   const term = new FakeTerm();
   const sent: string[] = [];
   const view = await mount(
-    h(App.Provider, { value: app }, h(Controls, { t: term, session: s, asking: false, send: async (d: string) => void sent.push(d), onError: () => {} })),
+    h(
+      App.Provider,
+      { value: app },
+      h(Latest, { term: term.term }),
+      h(Controls, { t: term, session: s, asking: false, send: async (d: string) => void sent.push(d), onError: () => {} }),
+    ),
   );
   t.after(() => view.unmount());
   return { app, host, session: s, term, sent, root: view.root };
@@ -102,6 +107,29 @@ test("Ctrl then a letter in the field sends the control key once, and the field 
   await typeInto(field, "lsc");
   assert.deepEqual(sent, ["\x03"]);
   assert.equal(field.value, "lsc");
+});
+
+test("a key or a prompt sent goes to the newest output, and Latest shows only while scrolled up", { timeout: 20000 }, async (t) => {
+  const { root, term, sent } = await phoneControls(t);
+  const latest = () => [...root.querySelectorAll("button")].find((b) => b.textContent === "Latest");
+  const bottom = () => term.term.buffer.active.viewportY;
+  term.term.buffer.active.baseY = 100;
+  await settled(() => term.scrollTo(40));
+  await settled(() => latest()!.click());
+  assert.equal(bottom(), 100);
+  assert.equal(latest(), undefined);
+
+  await settled(() => term.scrollTo(40));
+  await settled(() => button(root, "Esc").click());
+  assert.equal(bottom(), 100, "after a key");
+  assert.equal(latest(), undefined);
+
+  await settled(() => term.scrollTo(40));
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "hi");
+  await settled(() => button(root, "Send").click());
+  assert.deepEqual(sent, ["\x1b", "\x1b[200~hi\x1b[201~", "\r"]);
+  assert.equal(bottom(), 100, "after a prompt");
 });
 
 test("said text is followed by Enter, and cannot end its own paste", () => {
