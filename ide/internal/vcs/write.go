@@ -28,21 +28,44 @@ func selected(ctx context.Context, dir string, paths []string) (proto.StatusResu
 	if err != nil {
 		return st, nil, err
 	}
+	changes, err := pick(st.Changes, paths)
+	return st, changes, err
+}
+
+// pick is the changes paths name, in their order. The old name of a chosen
+// rename comes with that change and is not a change of its own. Each lookup
+// is in a map: a whole change set can be tens of thousands of files.
+func pick(all []proto.Change, paths []string) ([]proto.Change, error) {
+	// A path can be listed twice, as a delete staged and the file again
+	// untracked; the first is the one meant, as status orders them.
+	byPath := make(map[string]proto.Change, len(all))
+	for _, c := range all {
+		if _, ok := byPath[c.Path]; !ok {
+			byPath[c.Path] = c
+		}
+	}
+	chosen := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		chosen[p] = true
+	}
+	renamedFrom := map[string]bool{}
+	for _, c := range all {
+		if c.From != "" && chosen[c.Path] {
+			renamedFrom[c.From] = true
+		}
+	}
 	changes := make([]proto.Change, 0, len(paths))
 	for _, p := range paths {
-		// The old name of a chosen rename comes with that change.
-		if slices.ContainsFunc(st.Changes, func(c proto.Change) bool { return c.From == p && slices.Contains(paths, c.Path) }) {
-			if _, ok := find(st.Changes, p); !ok {
-				continue
-			}
-		}
-		c, ok := find(st.Changes, p)
-		if !ok {
-			return st, nil, coded(proto.CodeConflict, p+" has no changes any more")
+		c, ok := byPath[p]
+		switch {
+		case !ok && renamedFrom[p]:
+			continue
+		case !ok:
+			return nil, coded(proto.CodeConflict, p+" has no changes any more")
 		}
 		changes = append(changes, c)
 	}
-	return st, changes, nil
+	return changes, nil
 }
 
 // specs is the paths of the changes, a rename's old name included, as git reads
