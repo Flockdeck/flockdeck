@@ -29,7 +29,7 @@ import { readWebFile, ruleOf } from "./webfiles.ts";
 after(() => window.happyDOM.close());
 
 /** A phone's controls under a fake terminal, on a host with one working session. */
-async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner") {
+async function phoneControls(t: { after(f: () => unknown): void }, role: "owner" | "watch" = "owner", send?: (d: string) => Promise<unknown>) {
   const host = new FakeHost();
   host.role = role;
   const p = host.addProject("orchard", "/work/orchard");
@@ -44,7 +44,7 @@ async function phoneControls(t: { after(f: () => unknown): void }, role: "owner"
       App.Provider,
       { value: app },
       h(Latest, { term: term.term }),
-      h(Controls, { t: term, session: s, asking: false, send: async (d: string) => void sent.push(d), onError: () => {} }),
+      h(Controls, { t: term, session: s, asking: false, send: send ?? (async (d: string) => void sent.push(d)), onError: () => {} }),
     ),
   );
   t.after(() => view.unmount());
@@ -110,6 +110,24 @@ test("Ctrl then a letter in the field sends the control key once, and the field 
   await typeInto(field, "lsc");
   assert.deepEqual(sent, ["\x03"]);
   assert.equal(field.value, "lsc");
+});
+
+test("what is typed while a prompt is being sent stays in the field once it has gone", { timeout: 20000 }, async (t) => {
+  const sent: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const { root } = await phoneControls(t, "owner", async (d) => {
+    sent.push(d);
+    await held;
+  });
+  const field = root.querySelector<HTMLTextAreaElement>(".phone-say textarea")!;
+  await typeInto(field, "fix the tests");
+  await settled(() => button(root, "Send").click());
+  await typeInto(field, "fix the tests and then");
+  await settled(release);
+  await until(() => sent.length === 2);
+  await settled();
+  assert.equal(field.value, " and then");
 });
 
 test("a key or a prompt sent goes to the newest output, and Latest shows only while scrolled up", { timeout: 20000 }, async (t) => {

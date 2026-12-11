@@ -27,6 +27,8 @@ Fixes:
 - When two windows resize one terminal at the same moment, every window
   now ends with the size the terminal has. One could keep the other's
   size, with its text fitted to the wrong number of columns.
+- On the phone, what you type while a prompt is being sent stays in the
+  field. Only the prompt that was sent is taken out of it.
 - Typing in the merge editor's result no longer changes every line
   ending of a file written with CRLF, or a lone CR, to LF when it is
   saved.
