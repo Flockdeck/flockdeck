@@ -32,6 +32,12 @@ Fixes:
   instead of reaching a different file. Such a name reaches the window
   with U+FFFD in place of its bad bytes, which names another file, and an
   action on it reached that file when one existed.
+- A key typed in a file's tab just after an edit to the file in another
+  view, such as a comparison beside it, is kept. The tab could put back
+  the text from before the key, and then switch between the two texts
+  without end.
+- A file moved or renamed while open keeps its caret and undo history in
+  the tab that follows it.
 
 ## v1.0.10 (11 December 2026)
 

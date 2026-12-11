@@ -101,6 +101,8 @@ export class Buffers {
 
   /** Reads a file that is not held yet. A held one is left as it is. */
   async open(ref: FileRef): Promise<void> {
+    // A file opened again at a path is not the one that moved from it.
+    this.#movedTo.delete(fileKey(ref));
     const key = fileKey(ref);
     const held = this.get(key);
     if (held && held.status !== "error") return;
@@ -133,6 +135,24 @@ export class Buffers {
   replace(key: string, text: string): void {
     const b = this.get(key);
     if (b?.status === "ready") this.#patch(key, { text, revision: b.revision + 1 });
+  }
+
+  // Where each file forgotten by a move went, for the editor still showing it.
+  readonly #movedTo = new Map<string, string>();
+
+  /** Forgets a file that moved to the file at key to: its editor's state, caret and undo go with it. */
+  moved(key: string, to: string): void {
+    const kept = this.editors.get(key);
+    this.forget(key);
+    if (kept) this.editors.set(to, kept);
+    this.#movedTo.set(key, to);
+  }
+
+  /** Where the file at key moved to, asked once by the editor that showed it as it closes. */
+  takeMove(key: string): string | undefined {
+    const to = this.#movedTo.get(key);
+    this.#movedTo.delete(key);
+    return to;
   }
 
   forget(key: string): void {

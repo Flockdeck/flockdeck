@@ -186,14 +186,14 @@ const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
 const stickyOn = (on: boolean) => (on ? stickyLines : []);
 
-function create(box: Box, markers: boolean, stuck: boolean): EditorState {
+function create(box: Box, markers: boolean, stuck: boolean, text = box.current.text): EditorState {
   const p = box.current;
   return EditorState.create({
-    doc: p.text,
+    doc: text,
     extensions: [
-      bufferText(p.text, (text) => {
-        box.sent = text;
-        box.current.onChange(text);
+      bufferText(text, (now) => {
+        box.sent = now;
+        box.current.onChange(now);
       }),
       // Breakpoints left of the line numbers, as in JetBrains editors.
       debugMarks.of(p.breakpoints ? breakpointGutter((line) => box.current.onBreakpointMenu?.(line)) : []),
@@ -219,7 +219,7 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       indentOnInput(),
       bracketMatching(),
       search({ top: true }),
-      indentUnit.of(indentOf(p.text, p.path)),
+      indentUnit.of(indentOf(text, p.path)),
       EditorState.tabSize.of(4),
       editorKeys(
         {
@@ -239,7 +239,8 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       syntaxOf(p.path),
       intelligence(() => box.current.intelligence),
       look,
-      EditorView.contentAttributes.of({ "aria-label": p.path }),
+      // The file's path now, as a move changes it under a kept state.
+      EditorView.contentAttributes.of(() => ({ "aria-label": box.current.path })),
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
@@ -291,7 +292,9 @@ export function CodeEditor(props: CodeEditorProps) {
     return () => {
       live = false;
       // Not for a file that was closed, which is why the editor is going.
-      if (buffers.get(props.id)) buffers.editors.set(props.id, { state: v.state, box });
+      // A file that moved keeps it under where it went, for the tab that follows it.
+      const to = buffers.get(props.id) ? props.id : buffers.takeMove(props.id);
+      if (to) buffers.editors.set(to, { state: v.state, box });
       v.destroy();
     };
   }, [props.id]);
@@ -299,12 +302,16 @@ export function CodeEditor(props: CodeEditorProps) {
   // A new revision is text from disk or a change made for the editor; other
   // text it did not send is an edit in another view of the file, such as a
   // comparison beside it, and is shown here before it can be typed over.
+  // The buffer is read as it is now, not as it was drawn: a key typed between
+  // the drawing and this effect has gone to the buffer already, and the text
+  // drawn would undo it.
   useEffect(() => {
     const v = view.current!;
+    const text = buffers.get(props.id)?.text ?? props.text;
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
-    if (!syncText(v, props.text, fromOutside.of(true))) v.setState(create(latest.current, markers, stuck));
-    latest.current.sent = props.text;
+    if (!syncText(v, text, fromOutside.of(true))) v.setState(create(latest.current, markers, stuck, text));
+    latest.current.sent = text;
   }, [props.revision, props.text === latest.current.sent ? undefined : props.text]);
 
   useEffect(() => {
