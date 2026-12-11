@@ -1,0 +1,5 @@
+/* An edit's preview: Replace in files' lines, without its checkboxes. */
+.edit-match {
+  grid-template-columns: 5ch minmax(0, 1fr);
+  padding-left: 0;
+}
