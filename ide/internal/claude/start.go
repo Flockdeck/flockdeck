@@ -356,7 +356,8 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 		}
 	}
 	if p.Prompt, p.Images, err = attach.Carry(from, dir, p.Prompt, p.Images); err != nil {
-		return none, &proto.Error{Code: proto.CodeClaude, Message: "the attached images could not be copied to the session's folder", Detail: err.Error()}
+		err = &proto.Error{Code: proto.CodeClaude, Message: "the attached images could not be copied to the session's folder", Detail: err.Error()}
+		return none, keptWorktree(err, p.NewBranch, dir)
 	}
 	id := newID()
 	s := &session{Session: proto.Session{
@@ -381,18 +382,22 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	err = m.run(s, exe, launch{id: id, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}, p.Cols, p.Rows)
 	if err != nil {
 		m.removeSettings(id)
-		if p.NewBranch != "" {
-			var e *proto.Error
-			if errors.As(err, &e) {
-				e.Detail += "\nThe worktree was kept at " + dir
-			}
-		}
-		return none, err
+		return none, keptWorktree(err, p.NewBranch, dir)
 	}
 	m.sessions = append(m.sessions, s)
 	m.save()
 	m.changed(s)
 	return s.view(), nil
+}
+
+// keptWorktree adds to a start's error that the worktree made for its new
+// branch, if there is one, was kept.
+func keptWorktree(err error, branch, dir string) error {
+	var e *proto.Error
+	if branch != "" && errors.As(err, &e) {
+		e.Detail += "\nThe worktree was kept at " + dir
+	}
+	return err
 }
 
 // checkoutOf is the checkout of a session, if there is one with that id.

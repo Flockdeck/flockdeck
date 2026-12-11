@@ -1,14 +1,15 @@
 package claude
 
 import (
+	"context"
 	"io"
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/attach"
 	"github.com/jmwri/flockdeck/ide/internal/files"
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
@@ -65,17 +66,22 @@ func (m *Manager) isAttachment(projectID, target, path string) bool {
 }
 
 func (m *Manager) sweep(checkout string, now time.Time) {
-	if err := attach.Sweep(checkout, now); err != nil {
+	if err := attach.Sweep(context.Background(), checkout, now, vcs.TrackedUnder); err != nil {
 		m.o.Log.Printf("claude: removing an old upload: %v", err)
 	}
 }
 
 // sweepAttachments deletes old uploads in the checkouts of the sessions as
-// the host starts, and the folder in the state directory that uploads went
-// in before they went in checkouts.
+// the host starts. Uploads went in the state directory before they went in
+// checkouts, one folder per project; those go as they reach the same age, and
+// the folders once empty.
 func (m *Manager) sweepAttachments(now time.Time) {
-	if err := os.RemoveAll(filepath.Join(m.o.StateDir, "attachments")); err != nil {
-		m.o.Log.Printf("claude: removing the old uploads folder: %v", err)
+	old := filepath.Join(m.o.StateDir, "attachments")
+	projects, _ := filepath.Glob(filepath.Join(old, "p-*"))
+	for _, dir := range append(projects, old) {
+		if err := attach.SweepFolder(dir, now); err != nil {
+			m.o.Log.Printf("claude: removing an old upload: %v", err)
+		}
 	}
 	seen := map[string]bool{}
 	for _, s := range m.sessions {
