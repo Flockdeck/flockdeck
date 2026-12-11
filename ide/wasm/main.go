@@ -76,6 +76,12 @@ func main() {
 			return c, "", err
 		})
 	})
+	set("dialEmailPair", func(a []js.Value) any {
+		return open(a[0], func(ctx context.Context, raw net.Conn, id *secure.Identity) (*secure.Conn, string, error) {
+			c, err := secure.DialEmailPair(ctx, raw, id, secure.Timing{})
+			return c, "", err
+		})
+	})
 	js.Global().Set("flockdeckSecure", api)
 	if ready := js.Global().Get("flockdeckSecureReady"); ready.Type() == js.TypeFunction {
 		ready.Invoke()

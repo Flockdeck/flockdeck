@@ -17,6 +17,7 @@ export const deviceName = (d: Pick<Device, "name">): string => cleanName(d.name,
 
 export function who(id: string, devices: readonly Device[]): string {
   if (id === "shell") return "the shell";
+  if (id === "email") return "email";
   const d = devices.find((x) => x.id === id);
   return d ? deviceName(d) : "a removed device";
 }
@@ -40,6 +41,15 @@ export function cascade(devices: readonly Device[], target: string): Device[] {
  * Whether this page is in the desktop window, which marks the address it
  * opens (desk.AppURL in the host).
  */
+/** What the email pairing setting says, on (true) or off. channel.md 5.7. */
+export const emailPairingText = (on: boolean, machine: string): string =>
+  on
+    ? `A device can pair with ${machine} by a link emailed to the account's address. It joins as Watch. To confirm one, compare the safety code it shows with the one listed here.`
+    : `Devices pair with ${machine} by the link from Pair a device or flockdeck remote pair.`;
+
+/** Why a device cannot turn email pairing on. */
+export const emailPairingAtComputer = "Turn this on at the computer";
+
 export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
   return new URLSearchParams(search).get("window") === "app";
 }
@@ -110,6 +120,7 @@ export function noticeText(n: DeviceNotice, devices: readonly Device[]): string 
   const by = who(n.by, devices);
   if (n.kind === "pending") return `${name} paired and is waiting to be verified.`;
   if (n.kind === "verified") return `${name} was verified by ${by}.`;
+  if (n.kind === "email") return `${name} paired by email, as Watch.`;
   return `${name} was given a higher role by ${by}.`;
 }
 
