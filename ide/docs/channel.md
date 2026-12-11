@@ -272,6 +272,18 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `runs.delete` | Owner | An id already gone is ignored |
 | `runs.start` | Owner | Starts the user's shell as a shell of the project in the configuration's folder of the checkout and types the command with Enter. `command` is the command as the person was shown it; one that has changed since is refused with `conflict`. `replace` names a shell of the project to close first; any other terminal is left |
 | `runs.told` | Owner | The person has been told that the run configurations could not be read: `runs.list` stops giving `unreadable` |
+| `debug.start` | Owner | Debugs a run configuration whose command is `go run` or `go test`, as the window showed it, under Delve in a new terminal; one session a project, a new one ending the last (debug.md) |
+| `debug.stop` | Owner | Ends the session and its program |
+| `debug.continue` | Owner | Continues a stopped thread |
+| `debug.next` | Owner | Steps over |
+| `debug.stepIn` | Owner | Steps into |
+| `debug.stepOut` | Owner | Steps out |
+| `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
+| `debug.scopes` | Owner | A frame's scopes |
+| `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
+| `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
+| `debug.breakpoints` | Owner | The project's breakpoints, by file |
+| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, and hands them to a running session |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |

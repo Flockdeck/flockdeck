@@ -17,8 +17,9 @@ Debugging a program runs it, so the rules are those of a run configuration
 - Every `debug.*` method needs an Owner. A Watch connection gets none of them,
   not even the breakpoints: a stopped program's variables can hold secrets,
   as a configuration's command can. Events go to every connection (4.9 of
-  channel.md), so a `debug.*` event carries only the session's state and a
-  file and line, never a value.
+  channel.md), so `debug.state` carries only the session, project, run and
+  state. Where the program stopped, why, and how it ended come from
+  `debug.status`, an Owner method.
 - A start names the command the window showed. If it has changed since, the
   host refuses with `conflict`, as `runs.start` does.
 - Each start, stop and change of breakpoints goes in the audit log.
@@ -43,10 +44,17 @@ syntax (pipes, `&&`, variables, redirects) is refused rather than guessed at.
 Delve has no stdio mode, and `--client-addr` (Delve 1.7.3 or later) makes it
 connect to the host instead of listening. On Linux and macOS the host
 listens on a Unix socket in its own state directory, which only this user
-can open, and starts `dlv dap --client-addr=unix:<path>`. On Windows it
-listens on a random loopback port and starts
+can open, and starts `dlv dap --client-addr=unix:<path>`. The folder is new
+for each session, made 0700 under the system's temporary folder (a socket's
+path is limited to about 100 bytes), and removed once Delve connects. On
+Windows it listens on a random loopback port and starts
 `dlv dap --client-addr=127.0.0.1:<port>`. Either way the listener takes one
 connection within 10 seconds, then closes. Delve listens on nothing.
+
+On Windows any local program could connect first. The host looks up the
+connection's owning process in the system's TCP table
+(`GetExtendedTcpTable`) and ends the session unless that process is the
+terminal's shell or runs under it.
 
 Delve runs in a new terminal of the dock, titled with the configuration's
 name. By default Delve leaves the program's output on its own stdout, so the
@@ -87,17 +95,19 @@ first, as a rerun replaces a run's terminal.
 | `debug.scopes` | A frame's scopes (locals, arguments, globals) |
 | `debug.variables` | One variable's children, a page at a time |
 | `debug.evaluate` | A watch expression in a frame |
+| `debug.status` | The project's latest session in full |
 | `debug.breakpoints` | The project's breakpoints |
 | `debug.setBreakpoints` | The breakpoints of one file, by line |
 
-Events: `debug.state` (started, running, stopped with thread, reason and
-frame, ended with exit code), `debug.breakpoints` (lines the adapter moved
-or could not place).
+Events: `debug.state` (starting, running, stopped, ended) and
+`debug.breakpointsChanged`, each naming only the session or project. The
+window then asks `debug.status` or `debug.breakpoints`.
 
 ### Breakpoints
 
 The host keeps them in `breakpoints.json`, by project, then by path
-relative to the checkout, as line numbers: at most 500 in a project.
+relative to the checkout, as line numbers: at most 500 in a project. A path
+outside the checkout or into `.git` is refused.
 They outlast sessions and restarts, as bookmarks do. They are sent to the
 adapter on start and on each change while a session runs. A line the
 adapter moves, say to the next statement, is moved in the store too.
@@ -118,8 +128,10 @@ adapter moves, say to the next statement, is moved in the store too.
 - Nothing is expanded until the window asks. A stop fetches the top frame's
   scopes and the first page of locals, and nothing else.
 - Watches are evaluated only while stopped, at most 20, in the selected
-  frame. Delve evaluates without calling functions unless the expression
-  starts with `call`, which the host refuses.
+  frame, with DAP's `watch` context and never `repl`, where Delve also takes
+  its own `dlv` commands. The host refuses an expression that starts with
+  `call` (which runs a function in the program) or `dlv`, and offers no
+  `setVariable` or `setExpression`.
 
 ## 4. The window
 
