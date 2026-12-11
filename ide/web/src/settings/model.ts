@@ -52,8 +52,14 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
   { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
 ];
 
-export const bindingOf = (id: Shortcut, changed: Bindings): string =>
-  changed[id] ?? shortcutList.find((s) => s.id === id)!.keys;
+/**
+ * The combo of an action. A changed one the browser, terminals or Save keep,
+ * as settings written elsewhere may hold, is passed over for the default.
+ */
+export function bindingOf(id: Shortcut, changed: Bindings): string {
+  const combo = changed[id];
+  return combo && !refused(id, combo) ? combo : shortcutList.find((s) => s.id === id)!.keys;
+}
 
 interface Pressed {
   code: string;

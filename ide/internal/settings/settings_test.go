@@ -65,6 +65,8 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 		{History: &tiny},
 		{Shortcuts: &map[string]string{"nothing": "Alt+KeyN"}},
 		{Shortcuts: &map[string]string{"dock": "KeyN"}},
+		{Shortcuts: &map[string]string{"dock": "Mod+Minus"}},
+		{Shortcuts: &map[string]string{"dock": "Mod+Shift+Equal"}},
 		{Shortcuts: &map[string]string{"dock": "Alt+KeyN", "files": "Alt+KeyN"}},
 		{Todo: &[]string{}},
 		{Todo: &[]string{"TO DO"}},
