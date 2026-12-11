@@ -53,6 +53,32 @@ type noHistory struct{}
 func (noHistory) Git(string, []string) func() { return func() {} }
 func (noHistory) CommitSession(string) string { return "" }
 
+// GitRun tells h that git runs on the checkout at dir of project projectID,
+// naming rels of it, and returns what h gives to call once git ends. In a
+// project folder of repositories the editor and the file watcher keep a
+// repository's files under the project folder, as api/main.go, so git's work
+// in a repository's own folder is told as the project folder's. A worktree
+// is a checkout of its own.
+func GitRun(h GitRuns, resolve resolver, projectID, dir string, rels []string) (done func()) {
+	root, err := resolve(proto.CheckoutParams{ProjectID: projectID})
+	if err != nil || root == dir {
+		return h.Git(dir, rels)
+	}
+	rel, err := filepath.Rel(root, dir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return h.Git(dir, rels)
+	}
+	repo := filepath.ToSlash(rel)
+	if at, err := files.RepoDir(root, repo); err != nil || at != dir {
+		return h.Git(dir, rels)
+	}
+	under := make([]string, len(rels))
+	for i, r := range rels {
+		under[i] = repo + "/" + r
+	}
+	return h.Git(root, under)
+}
+
 // touches says which files of the checkout at dir a method may write over, so
 // that they are kept first. A method without one only reads.
 type touches[P any] func(ctx context.Context, dir string, p P) []string
@@ -99,7 +125,7 @@ func handle[P, R any](srv *api.Server, resolve resolver, h GitRuns, method strin
 		if touched != nil {
 			ctx = context.WithoutCancel(ctx)
 			defer srv.Broadcast("vcs.changed", checkout(p))
-			defer h.Git(dir, touched(ctx, dir, p))()
+			defer GitRun(h, resolve, checkout(p).ProjectID, dir, touched(ctx, dir, p))()
 		}
 		res, err := run(ctx, dir, p)
 		if c.Role() != proto.RoleOwner {

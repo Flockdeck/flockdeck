@@ -118,7 +118,7 @@ func RegisterMerge(srv *api.Server, r *Runner, resolve func(proto.CheckoutParams
 			return proto.MergeResult{}, err
 		}
 		// A merge that has started runs to its end if the client goes.
-		done := h.Git(into, nil)
+		done := vcs.GitRun(h, resolve, p.ProjectID, into, nil)
 		defer done()
 		res, err := r.Merge(context.WithoutCancel(ctx), p.ProjectID, from, into, p.Commit, p.IntoCommit)
 		if err != nil {

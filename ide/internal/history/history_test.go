@@ -390,6 +390,16 @@ func TestEachRepositoryOfAFolderSaysWhatItIgnores(t *testing.T) {
 	}
 }
 
+// In a folder of repositories a file's committed version, kept before git
+// first changes it, is read from its own repository's HEAD.
+func TestEachRepositoryOfAFolderGivesItsCommittedFiles(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	got := Checkouts{}.Committed(root, []string{"api/README.md", "libs/shared/README.md", "notes.md"})
+	if len(got) != 2 || string(got["api/README.md"]) != "# api\n" || string(got["libs/shared/README.md"]) != "# libs/shared\n" {
+		t.Errorf("Committed = %q", got)
+	}
+}
+
 func TestCheckoutsSkipIgnoredAndLargeFiles(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

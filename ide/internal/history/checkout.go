@@ -51,19 +51,27 @@ func (Checkouts) Exists(dir, rel string) bool {
 // In a project folder that holds repositories rather than being one, each
 // repository is asked about its own paths.
 func (Checkouts) Ignored(dir string, rels []string) map[string]bool {
+	return eachRepo(dir, rels, ignoredIn)
+}
+
+// eachRepo is read of rels in the repository at dir. In a project folder that
+// holds repositories rather than being one, each repository is read for its
+// own paths, which are named from dir again; paths in no repository are left
+// out.
+func eachRepo[V any](dir string, rels []string, read func(dir string, rels []string) map[string]V) map[string]V {
 	if gitx.IsRepo(dir) {
-		return ignoredIn(dir, rels)
+		return read(dir, rels)
 	}
-	ignored := map[string]bool{}
+	out := map[string]V{}
 	for _, part := range files.SplitByRepo(dir, rels) {
 		if part.Repo == "" {
 			continue
 		}
-		for r := range ignoredIn(filepath.Join(dir, filepath.FromSlash(part.Repo)), part.Rels) {
-			ignored[part.Repo+"/"+r] = true
+		for r, v := range read(filepath.Join(dir, filepath.FromSlash(part.Repo)), part.Rels) {
+			out[part.Repo+"/"+r] = v
 		}
 	}
-	return ignored
+	return out
 }
 
 func ignoredIn(dir string, rels []string) map[string]bool {
@@ -160,9 +168,13 @@ func (Checkouts) Modified(dir string) (map[string]string, error) {
 }
 
 // Committed reads rels, relative to dir, from HEAD: one ls-tree for their
-// blobs and sizes, then
-// one cat-file for each blob of at most MaxSize bytes.
+// blobs and sizes, then one cat-file for each blob of at most MaxSize bytes.
+// In a folder of repositories each is read from its own HEAD.
 func (Checkouts) Committed(dir string, rels []string) map[string][]byte {
+	return eachRepo(dir, rels, committedIn)
+}
+
+func committedIn(dir string, rels []string) map[string][]byte {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out := map[string][]byte{}

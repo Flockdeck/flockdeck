@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -201,4 +202,58 @@ func TestRefWatcherReportsNoMoveForARepositoryThatWent(t *testing.T) {
 	if !slices.Equal(regrouped, []string{"p"}) || len(moved) != 0 {
 		t.Fatalf("after web went: regrouped %v, moved %v", regrouped, moved)
 	}
+}
+
+// gitRuns notes each folder and paths the history was told git runs on.
+type gitRuns struct{ runs []string }
+
+func (g *gitRuns) Git(dir string, rels []string) func() {
+	g.runs = append(g.runs, dir+" "+strings.Join(rels, ","))
+	return func() {}
+}
+func (*gitRuns) CommitSession(string) string { return "" }
+
+// The editor and the file watcher keep the local history of a repository's
+// files in a folder of repositories under the project folder, as api/main.go.
+// git's work on them is kept there too, whether the request names the
+// repository or its folder, so a file's history shows the version a revert
+// threw away and the change git made is credited to git. A worktree is a
+// checkout of its own.
+func TestGitWorkInARepositoryOfAFolderIsKeptInTheProjectFolderHistory(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	resolve := func(p proto.CheckoutParams) (string, error) {
+		dir, err := files.RepoDir(root, p.Repo)
+		if err != nil || p.Checkout == "" {
+			return dir, err
+		}
+		return p.Checkout, nil
+	}
+	h := &gitRuns{}
+	srv := api.New(api.Options{})
+	Register(srv, resolve, h, nil, nil)
+	c := apitest.Connect(t, srv, ctx, proto.RoleOwner)
+	apiDir := filepath.Join(root, "api")
+	tree, err := NewWorktree(ctx, apiDir, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []proto.CheckoutParams{{ProjectID: "p", Repo: "api"}, {ProjectID: "p", Checkout: apiDir}, {ProjectID: "p", Checkout: tree}} {
+		write(t, resolveOr(t, resolve, at), "README.md", "mine\n")
+		if e := c.Call("vcs.revert", proto.PathsParams{CheckoutParams: at, Paths: []string{"README.md"}}, nil); e != nil {
+			t.Fatal(e)
+		}
+	}
+	want := []string{root + " api/README.md", root + " api/README.md", tree + " README.md"}
+	if !slices.Equal(h.runs, want) {
+		t.Errorf("git ran, as the history was told, in\n%q\nwant\n%q", h.runs, want)
+	}
+}
+
+func resolveOr(t *testing.T, resolve func(proto.CheckoutParams) (string, error), p proto.CheckoutParams) string {
+	t.Helper()
+	dir, err := resolve(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
