@@ -686,6 +686,7 @@ export interface KeySetParams {
 
 export interface LSPAction {
   title: string;
+  kind?: string;
   files: LSPFileEdit[];
 }
 

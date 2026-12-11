@@ -226,7 +226,7 @@ func main() {
 				return map[string]any{"changes": map[string]any{u: []any{map[string]any{"range": line(0), "newText": "fixed"}}}}
 			}
 			actions := []any{
-				map[string]any{"title": "Fix it", "edit": edit(uri)},
+				map[string]any{"title": "Fix it", "kind": "quickfix", "edit": edit(uri)},
 				map[string]any{"title": "Fix outside", "edit": edit("file:///elsewhere/lib.go")},
 				map[string]any{"title": "Run something", "command": "fake.run"},
 				map[string]any{"title": "Carried", "command": "_typescript.applyWorkspaceEdit", "arguments": []any{edit(uri)}},

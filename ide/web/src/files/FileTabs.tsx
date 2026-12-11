@@ -179,6 +179,13 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     apply(action) {
       void app.attempt(() => applyAction(app, ref, action));
     },
+    organizeImports(end) {
+      void app.attempt(async () => {
+        const action = await app.lsp.organizeImports(ref, end);
+        if (!action) return app.say("Nothing to change in the imports.");
+        await applyAction(app, ref, action);
+      });
+    },
     async signature(at) {
       // Like hover: a server that cannot answer shows nothing, and says nothing.
       try {

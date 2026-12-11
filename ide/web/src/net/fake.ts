@@ -550,7 +550,17 @@ export class FakeHost {
       }
       case "lsp.codeActions": {
         const range = { start: p.range.start, end: { line: p.range.start.line, character: p.range.start.character + 4 } };
-        return { actions: [{ title: "Replace with ok", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }] };
+        const actions: LSPAction[] = [{ title: "Replace with ok", kind: "quickfix", files: [{ path: p.path, edits: [{ range, newText: "ok" }] }] }];
+        // Tidying the imports sorts the file's first lines that are imports.
+        const lines = (this.synced.get(p.path) ?? this.#project(p.projectId).get(p.path)?.text ?? "").split("\n");
+        const n = lines.findIndex((l) => !l.startsWith("import "));
+        const imports = lines.slice(0, n < 0 ? lines.length : n);
+        const sorted = [...imports].sort();
+        if (sorted.some((l, i) => l !== imports[i])) {
+          const whole = { start: { line: 0, character: 0 }, end: { line: imports.length, character: 0 } };
+          actions.push({ title: "Organize imports", kind: "source.organizeImports", files: [{ path: p.path, edits: [{ range: whole, newText: sorted.map((l) => l + "\n").join("") }] }] });
+        }
+        return { actions };
       }
       case "lsp.completion":
         return {

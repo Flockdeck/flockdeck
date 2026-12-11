@@ -220,7 +220,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 		t.Fatal(refs, err)
 	}
 	actions, err := r.m.CodeActions(ctx, proto.LSPRangeParams{PathParams: in("main.go")})
-	if err != nil || len(actions.Actions) != 3 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" || actions.Actions[2].Title != "Extract" {
+	if err != nil || len(actions.Actions) != 3 || actions.Actions[0].Title != "Fix it" || actions.Actions[0].Kind != "quickfix" || actions.Actions[1].Kind != "" || actions.Actions[1].Title != "Carried" || actions.Actions[2].Title != "Extract" {
 		t.Fatalf("actions: %+v %v", actions, err)
 	}
 
@@ -1107,5 +1107,7 @@ func TestAMoveAsksForTheImportEditsAndIsToldAfter(t *testing.T) {
 	if err := r.m.Moved(ctx, move("lib/main.go")); err != nil {
 		t.Fatal(err)
 	}
-	until(t, "the server to hear of the move", func() bool { return strings.Contains(r.hover("main.go"), "main.go>"+toURI(filepath.Join(r.dir, "lib", "main.go"))) })
+	until(t, "the server to hear of the move", func() bool {
+		return strings.Contains(r.hover("main.go"), "main.go>"+toURI(filepath.Join(r.dir, "lib", "main.go")))
+	})
 }

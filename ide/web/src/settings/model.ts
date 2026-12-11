@@ -148,7 +148,7 @@ export function comboLabel(combo: string, mac: boolean): string {
  * session that needs you).
  */
 export type EditorKey =
-  | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format"
+  | "nextOccurrence" | "dropOccurrence" | "allOccurrences" | "fold" | "unfold" | "foldAll" | "unfoldAll" | "format" | "organizeImports"
   | "definition" | "usages" | "rename" | "quickFix" | "signatureHelp"
   | "implementation" | "typeDefinition" | "callHierarchy" | "typeHierarchy" | "quickDoc"
   | "duplicate" | "moveLineUp" | "moveLineDown" | "extendSelection" | "shrinkSelection"
@@ -168,6 +168,8 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   // Cmd+Option+L on a Mac is Chrome's Downloads and Ctrl+Option is
   // VoiceOver's, so Ctrl+Shift+L, which no browser or macOS binds.
   { id: "format", label: "Reformat the selection, or the file", keys: "Mod+Alt+KeyL", mac: "Ctrl+Shift+KeyL" },
+  // Ctrl+Alt+O as in JetBrains IDEs; on a Mac Ctrl+Option is VoiceOver's.
+  { id: "organizeImports", label: "Optimize imports", keys: "Mod+Alt+KeyO", mac: "Ctrl+Shift+KeyO" },
   { id: "definition", label: "Go to definition", keys: "Mod+KeyB" },
   { id: "usages", label: "Find usages", keys: "Alt+F7" },
   // The JetBrains keys with Ctrl+Alt, which AltGr is not: the editor lets

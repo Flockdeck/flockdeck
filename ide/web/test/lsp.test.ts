@@ -91,6 +91,25 @@ test("buffers reach the server, errors come back, and a quick fix is left unsave
   t.close();
 });
 
+test("Optimize imports is the server's tidying of the whole file, and there is none for a file already tidy", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "import b\nimport a\nlet x = 1;\n", "b.ts": "import a\nimport b\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  const buffers = new Buffers(t);
+  const lsp = new Lsp(t, buffers, () => true, 5);
+  await lsp.load(p.id, "");
+  const ref = (path: string) => ({ projectId: p.id, checkout: "", path });
+  await buffers.open(ref("a.ts"));
+  await buffers.open(ref("b.ts"));
+  const action = await lsp.organizeImports(ref("a.ts"), at(3, 0));
+  assert.equal(action?.title, "Organize imports");
+  await lsp.apply(ref("a.ts"), action!);
+  assert.equal(buffers.store.get().all[fileKey(ref("a.ts"))]?.text, "import a\nimport b\nlet x = 1;\n");
+  assert.equal(await lsp.organizeImports(ref("b.ts"), at(2, 0)), undefined, "a quick fix is not taken for it");
+  lsp.dispose();
+});
+
 test("a hover is shown without its markdown", () => {
   const fence = "`".repeat(3);
   const got = plain([fence + "go", "func F()", fence, "", "---", "", "See [`p.F` on pkg](https://x)"].join("\n"));

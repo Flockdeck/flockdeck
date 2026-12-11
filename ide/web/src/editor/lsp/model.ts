@@ -260,6 +260,12 @@ export class Lsp {
     return (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
   }
 
+  /** The server's tidying of a file's imports, or undefined when it has none to make. */
+  async organizeImports(ref: FileRef, end: LSPPosition): Promise<LSPAction | undefined> {
+    const list = await this.actions(ref, { line: 0, character: 0 }, end);
+    return list.find((a) => a.kind === "source.organizeImports" || a.kind?.startsWith("source.organizeImports."));
+  }
+
   async completion(ref: FileRef, p: LSPPosition) {
     return this.#transport.call("lsp.completion", await this.#at(ref, p));
   }

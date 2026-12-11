@@ -52,6 +52,9 @@ Security fixes:
   each package's and file's share of statements covered. vitest uses the
   coverage provider installed in the project. "Show coverage in the
   editor" in the Tests view hides the marks.
+- Optimize imports, Ctrl+Alt+O (Ctrl+Shift+O on a Mac) or in the
+  editor's menu, sorts the file's imports and drops unused ones, as its
+  language server does. It is left unsaved, like a quick fix.
 
 ## v1.0.8 (11 December 2026)
 

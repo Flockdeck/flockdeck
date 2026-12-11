@@ -158,9 +158,12 @@ type LSPFileEdit struct {
 	Edits []LSPTextEdit `json:"edits"`
 }
 
-// LSPAction is one quick fix.
+// LSPAction is one quick fix, refactoring or tidying.
 type LSPAction struct {
-	Title string        `json:"title"`
+	Title string `json:"title"`
+	// Kind is the server's kind of action, such as quickfix or
+	// source.organizeImports; empty when it gave none.
+	Kind  string        `json:"kind,omitempty"`
 	Files []LSPFileEdit `json:"files"`
 }
 

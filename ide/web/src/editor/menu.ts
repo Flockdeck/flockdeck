@@ -14,7 +14,7 @@ import { formatCode } from "./lsp/format.ts";
 export function editorItems(
   view: EditorView,
   pos: number,
-  on: Pick<Intelligence, "goTo" | "usages" | "hierarchy" | "rename"> | undefined,
+  on: Pick<Intelligence, "goTo" | "usages" | "hierarchy" | "rename" | "organizeImports"> | undefined,
   say: (text: string) => void,
   file: readonly MenuItem[] = [],
 ): MenuItem[] {
@@ -69,7 +69,10 @@ export function editorItems(
         { label: "Rename...", hint: key(editorKey("rename")), disabled: locked, run: () => on.rename(at, word) },
       );
     }
-    items.push({ label: "Reformat code", hint: key(editorKey("format")), separated: !word, disabled: locked, run: () => void formatCode(view) });
+    items.push(
+      { label: "Reformat code", hint: key(editorKey("format")), separated: !word, disabled: locked, run: () => void formatCode(view) },
+      { label: "Optimize imports", hint: key(editorKey("organizeImports")), disabled: locked, run: () => on.organizeImports(posAt(state.doc, state.doc.length)) },
+    );
   }
   file.forEach((item, i) => items.push(i === 0 ? { ...item, separated: true } : item));
   return items;
