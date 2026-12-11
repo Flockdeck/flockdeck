@@ -6,6 +6,7 @@ import { Loading, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
+import { useStore } from "../app/store.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
 import { ignoredText, shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
@@ -13,28 +14,28 @@ import { visible } from "../app/text.ts";
 
 export function Trees() {
   const app = useApp();
-  const { projectId, sessions = [], treeTick } = useAppPick("projectId", "sessions", "treeTick", "conn", "projects");
+  const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn", "projects");
   const [branch, setBranch] = useState("");
   const action = useAction();
   const why = app.whyReadOnly;
   const menu = useMenu();
 
-  const read = useLoad(
-    async () => {
-      const found = await app.transport.call("vcs.worktrees.list", { projectId: projectId! });
-      // A worktree is made on a new branch, so its name is checked against them all.
-      const branches = await app.transport.call("vcs.branches", { projectId: projectId! }).then((r) => r.branches, () => []);
-      return { list: found, branches };
-    },
-    [projectId, treeTick],
-    { skip: !projectId || app.watchOnly, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
-  );
+  // The worktrees and their forecast are the window's, read as they change.
+  const forecast = useStore(app.forecast.store);
+  // A worktree is made on a new branch, so its name is checked against them all.
+  const branches =
+    useLoad(
+      () => app.transport.call("vcs.branches", { projectId: projectId! }).then((r) => r.branches, () => []),
+      [projectId],
+      { skip: !projectId || app.watchOnly, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
+    ).value ?? [];
+  const again = () => app.forecast.load(projectId);
 
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId));
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
-  if (!read.value) return read.error ? <div class="page field-error">{read.error}</div> : <Loading text="Loading worktrees..." />;
-  const { list, branches } = read.value;
-  const error = action.error ?? read.error;
+  const list = forecast.projectId === projectId ? forecast.list : undefined;
+  if (!list) return forecast.error ? <div class="page field-error">{forecast.error}</div> : <Loading text="Loading worktrees..." />;
+  const error = action.error ?? forecast.error;
 
   const here = (w: Worktree) => sessions.filter((s) => s.projectId === projectId && s.state !== "exited" && s.checkout === w.path);
   const nameOf = (path: string) => list.worktrees.find((w) => w.path === path)?.branch ?? path;
@@ -64,7 +65,7 @@ export function Trees() {
       await app.transport.call("vcs.worktrees.create", { projectId: projectId!, branch });
       setBranch("");
     });
-    await read.again();
+    await again();
   };
 
   const remove = async (w: Worktree) => {
@@ -87,7 +88,7 @@ export function Trees() {
         run: async () => {
           await app.transport.call("vcs.worktrees.remove", { projectId: projectId!, path: w.path });
           app.checkoutRemoved(w.path);
-          await read.again();
+          await again();
         },
       },
     });
@@ -103,7 +104,7 @@ export function Trees() {
         busy: "Pruning...",
         run: async () => {
           await app.transport.call("vcs.worktrees.prune", { projectId: projectId! });
-          await read.again();
+          await again();
         },
       },
     });

@@ -6,6 +6,7 @@ import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
+import { useStore } from "../../app/store.ts";
 import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
@@ -53,17 +54,10 @@ function Merges() {
     [],
     { follow: (again) => [app.transport.on("check.changed", (r) => r.projectId === projectId && again())] },
   ).value;
-  // A merge, or a worktree made or removed, changes which branches are left to merge.
-  const trees =
-    useLoad(
-      () =>
-        app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
-          (r) => r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged),
-          () => [],
-        ),
-      [],
-      { skip, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
-    ).value ?? [];
+  // The window's worktrees, read again as a merge, or a worktree made or
+  // removed, changes which branches are left to merge.
+  const forecast = useStore(app.forecast.store);
+  const trees = skip || forecast.projectId !== projectId ? [] : (forecast.list?.worktrees.filter((w) => !w.main && !w.prunable && !w.merged) ?? []);
   const line = checksLine(checks);
   return (
     <>

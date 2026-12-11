@@ -8,6 +8,14 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- A session whose working tree git predicts will conflict with another
+  session's, or with the project folder's branch, says so on its row in
+  the session list and on the phone, naming each and how many files. A
+  click on it, or Show the conflict forecast in the row's menu, opens
+  Worktrees, and the status bar counts the predicted conflicts. The
+  window reads the forecast once for all of them, again after a git
+  change and at most every 10 seconds while files change.
+
 Fixes:
 
 - Staging, unstaging or reverting tens of thousands of changed files at

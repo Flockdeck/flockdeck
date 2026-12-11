@@ -1,0 +1,125 @@
+// The conflict forecast: which working trees git predicts will conflict with
+// another, or with the project folder's branch. It is read once for the window
+// and shown where sessions are watched: on a session's row, in the status bar
+// and on the Worktrees page.
+import type { Session, WorktreeList } from "../../../proto/ts/proto.ts";
+import type { Transport } from "../net/transport.ts";
+import { createStore } from "../app/store.ts";
+import { plural, visible } from "../app/text.ts";
+import { errorText } from "../app/errors.ts";
+import { checkoutName } from "../sessions/model.ts";
+
+/** Another working tree that one is predicted to conflict with, and in which files. */
+export interface Clash {
+  other: string;
+  name: string;
+  files: string[];
+}
+
+/** The working tree a checkout is: the project folder's for "". */
+const treeOf = (list: WorktreeList, checkout: string) => (checkout === "" ? list.worktrees.find((w) => w.main)?.path : checkout);
+
+/** The trees the checkout's tree is predicted to conflict with. */
+export function clashesOf(list: WorktreeList | undefined, checkout: string): Clash[] {
+  const at = list && treeOf(list, checkout);
+  if (!list || !at) return [];
+  const name = (path: string) => visible(list.worktrees.find((w) => w.path === path)?.branch || checkoutName({ checkout: path }));
+  return list.overlaps
+    .filter((o) => o.conflicts?.length && (o.a === at || o.b === at))
+    .map((o) => {
+      const other = o.a === at ? o.b : o.a;
+      return { other, name: name(other), files: o.conflicts! };
+    });
+}
+
+/** What a session's mark says: which trees, and in how many files each. */
+export function clashText(clashes: readonly Clash[]): string {
+  const each = clashes.map((c) => `${c.name} in ${plural(c.files.length, "file")}`);
+  const all = each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each.at(-1)}` : (each[0] ?? "");
+  return `Predicted to conflict with ${all}.`;
+}
+
+/** What a session's tree is predicted to conflict with, from the window's forecast; none for an ended session. */
+export function sessionClashes(f: ForecastState, s: Pick<Session, "projectId" | "checkout" | "state">): Clash[] {
+  return s.state === "exited" || f.projectId !== s.projectId ? [] : clashesOf(f.list, s.checkout);
+}
+
+/** How many pairs of trees are predicted to conflict. */
+export const clashCount = (list: WorktreeList | undefined): number => list?.overlaps.filter((o) => o.conflicts?.length).length ?? 0;
+
+/** What the forecast needs from the window. */
+export interface ForecastWindow {
+  readonly transport: Pick<Transport, "call">;
+  watchOnly(): boolean;
+  /** The machine's name, for an error on it. */
+  machine(): string;
+}
+
+export interface ForecastState {
+  projectId?: string | undefined;
+  list?: WorktreeList | undefined;
+  error?: string | undefined;
+}
+
+/**
+ * The project's worktrees and their forecast. One read at a time: a read asked
+ * for during one follows it. Changes to files ask for one at most once a gap,
+ * as a read compares every tree.
+ */
+export class Forecast {
+  readonly store = createStore<ForecastState>({});
+  #w: ForecastWindow;
+  #now: () => number;
+  #gap: number;
+  #busy = false;
+  #again = false;
+  #last = -Infinity;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(w: ForecastWindow, gap = 10_000, now = () => Date.now()) {
+    this.#w = w;
+    this.#gap = gap;
+    this.#now = now;
+  }
+
+  /** Reads the forecast of the project now, or after the read under way. */
+  async load(projectId: string | undefined): Promise<void> {
+    if (projectId !== this.store.get().projectId) this.store.set({ projectId, list: undefined, error: undefined });
+    if (!projectId || this.#w.watchOnly()) return;
+    if (this.#busy) {
+      this.#again = true;
+      return;
+    }
+    this.#busy = true;
+    try {
+      do {
+        this.#again = false;
+        this.#last = this.#now();
+        const asked = this.store.get().projectId;
+        if (!asked) break;
+        try {
+          const list = await this.#w.transport.call("vcs.worktrees.list", { projectId: asked });
+          if (this.store.get().projectId === asked) this.store.set({ list, error: undefined });
+        } catch (e) {
+          if (this.store.get().projectId === asked) this.store.set({ error: errorText(e, this.#w.machine()) });
+        }
+      } while (this.#again);
+    } finally {
+      this.#busy = false;
+    }
+  }
+
+  /** Reads it after files changed: at once if the last read is a gap ago, else when it is. */
+  soon(): void {
+    if (this.#timer !== undefined) return;
+    const wait = Math.max(0, this.#last + this.#gap - this.#now());
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined;
+      void this.load(this.store.get().projectId);
+    }, wait);
+  }
+
+  dispose(): void {
+    clearTimeout(this.#timer);
+  }
+}
