@@ -234,6 +234,8 @@ Every method of `ide/proto` and the role it needs. An Owner connection may call 
 
 Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
 
+A `vcs` method that writes the working tree, or makes a commit or a tag, first reads the repository's own git configuration. It is refused with `git`, naming the setting, when that configuration names a clean, smudge or process filter, an `include`, an LFS setting, a merge driver or a signing program. The notes below call this the write check.
+
 | Method | Role | Notes |
 |---|---|---|
 | `hello` | Watch | First request on every connection; the answer names the connection's role |
@@ -282,20 +284,20 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `debug.stepOut` | Owner | Steps out |
 | `debug.pause` | Owner | Stops the running program where it is; in Go every goroutine stops, and the thread named, if any, is the one shown |
 | `debug.runTo` | Owner | Runs a stopped thread to a line, through a breakpoint set until the next stop |
-| `debug.threads` | Owner | The stopped program's threads, or goroutines |
-| `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context; one that starts with `call` or `dlv` is refused |
+| `debug.threads` | Owner | The stopped program's threads, or goroutines, at most 1000 |
+| `debug.evaluate` | Owner | A watch expression in a stopped frame, in the adapter's watch context, at most 1000 bytes; one that starts with `call` or `dlv` is refused with `invalid` |
 | `debug.stack` | Owner | A thread's frames, at most 200; paths relative to the checkout, or empty outside it |
 | `debug.scopes` | Owner | A frame's scopes |
 | `debug.variables` | Owner | Children of a scope or variable, at most 100; an array or slice's elements a page at a time |
 | `debug.status` | Owner | The project's latest session in full: where it stopped and why, or how it ended. The `debug.state` event, which Watch connections get too, carries only the session, project, run and state |
 | `debug.breakpoints` | Owner | The project's breakpoints, by file, with those a running session could not place |
-| `tests.start` | Owner | Runs a run configuration whose command is `go test`, `node --test` or `vitest`, as the window showed it, with a machine-readable reporter (tests.md), all of it or only the tests picked (at most 200), and with coverage if asked (`go test` and `vitest` only); one run a project, a new one ending the last. The `tests.changed` event, which Watch connections get too, carries only the counts and state |
+| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, each with an optional condition, hit count or log message, and hands them to a running session; a condition or `{expression}` of a log message follows the rule for `debug.evaluate` |
+| `tests.start` | Owner | Runs a run configuration whose command is `go test`, `node --test` or `vitest`, as the window showed it, with a machine-readable reporter (tests.md), all of it or only the tests picked (at most 200, each of a package the project's latest run listed), and with coverage if asked (`go test` and `vitest` only); one run a project, a new one ending the last. The `tests.changed` event, which Watch connections get too, carries only the counts and state |
 | `tests.startOne` | Owner | Runs one test, or subtest, of the package in a folder of the checkout, as `go test -json` with a `-run` for it alone |
 | `tests.stop` | Owner | Ends a run and what it started |
 | `tests.status` | Owner | The project's latest run: at most 5000 packages, tests and subtests, and each package's folder in the checkout |
 | `tests.output` | Owner | The end of one node's output, at most 64 KiB; a run keeps at most 8 MiB of output in all |
 | `tests.coverage` | Owner | The coverage of the project's latest run, once it has ended: for at most 5000 files their statement counts and lines as covered, partly covered or missed, at most 200,000 spans of lines in all, from a report of at most 32 MiB |
-| `debug.setBreakpoints` | Owner | Sets one file's breakpoints, at most 500 a project, each with an optional condition, hit count or log message, and hands them to a running session; a condition or `{expression}` of a log message follows the rule for `debug.evaluate` |
 | `sessions.list` | Watch | |
 | `sessions.start` | Owner | |
 | `sessions.preview` | Owner | |
@@ -321,7 +323,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
 | `vcs.fetch` | Owner | |
-| `vcs.pull` | Owner | Fast-forwards only, unless `mode`, or with none the project's kept pull mode, is `merge` or `rebase`. Every mode passes the same filter check as a merge; a branch that has moved on too is refused with `conflict` and detail `diverged`. A merge or rebase that stops returns `conflicts` and stays under way |
+| `vcs.pull` | Owner | Fast-forwards only, unless `mode`, or with none the project's kept pull mode, is `merge` or `rebase`. Every mode passes the write check; a branch that has moved on too is refused with `conflict` and detail `diverged`. A merge or rebase that stops returns `conflicts` and stays under way |
 | `vcs.pushPlan` | Owner | What a push would send and where, from the last fetch: `commits`, and `replaced` with `lease` when the remote branch has commits the branch no longer has |
 | `vcs.push` | Owner | `lease` from the plan replaces the remote branch with force-with-lease; there is no plain force. `noUpstream` skips setting a new branch's upstream |
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
@@ -334,13 +336,13 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
 | `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told) |
-| `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts` |
+| `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own |
 | `vcs.refs` | Owner | Local branches, with `merged` (HEAD holds all its commits), `upstream` and the `worktree` of another checkout that has it, remote-tracking branches, and `tags`, newest first, with the commit each names |
 | `vcs.switch` | Owner | Checks out a local branch, or with `remote` a remote-tracking one as a new local branch that tracks it. Changes in the working tree are carried across; git refuses when one would be written over |
 | `vcs.branchCreate` | Owner | At `from` (a commit or branch) or HEAD; with `switch` it is checked out |
 | `vcs.branchRename` | Owner | |
-| `vcs.tagCreate` | Owner | A lightweight tag on `commit`, or an annotated one when `message` is set. Names are checked as branch names are |
-| `vcs.tagPush` | Owner | Sends the tag to the remote a push of the branch goes to |
+| `vcs.tagCreate` | Owner | A lightweight tag on `commit`, or an annotated one when `message` is set, after the write check. Names are checked as branch names are, and one already taken is refused with `invalid` |
+| `vcs.tagPush` | Owner | Sends a local tag to the remote a push of the branch goes to, named in full so a branch of the same name is not touched |
 | `vcs.tagDelete` | Owner | Deletes the local tag; with `remote`, deletes it on the remote first |
 | `vcs.branchDelete` | Owner | A branch git does not find merged is refused with `conflict` unless `force`; one that is checked out is refused |
 | `vcs.cherryPick` | Owner | One commit, not a merge. Stops with `conflicts`, to be committed with `vcs.commit` once resolved |
