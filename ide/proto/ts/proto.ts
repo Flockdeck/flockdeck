@@ -16,6 +16,7 @@ export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
 export const MaxReplaceMatches = 1000;
+export const MaxMaskBytes = 1000;
 export const MaxNewFileContent = 65536;
 export const MaxCopyFiles = 10000;
 export const MaxCopySize = 209715200;
@@ -1437,6 +1438,7 @@ export interface SearchParams extends CheckoutParams {
   caseSensitive: boolean;
   regex?: boolean;
   wholeWord?: boolean;
+  mask?: string;
 }
 
 export interface Session {
