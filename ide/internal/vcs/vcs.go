@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -54,6 +55,9 @@ func repo(ctx context.Context, dir string) (string, error) {
 // checkPath refuses a path that is not a plain relative path inside the
 // checkout and outside git's own folder.
 func checkPath(path string) error {
+	if files.NotUTF8(path) {
+		return coded(proto.CodeInvalid, files.NotUTF8Message)
+	}
 	ok := path != "" && !strings.ContainsAny(path, "\x00\\") && filepath.IsLocal(filepath.FromSlash(path)) && filepath.ToSlash(filepath.Clean(path)) == strings.TrimSuffix(path, "/") && path != "."
 	for part := range strings.SplitSeq(path, "/") {
 		// Windows reads ".git. " as ".git".
