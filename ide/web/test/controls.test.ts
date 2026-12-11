@@ -3,15 +3,20 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { Button } from "../src/controls/Button.tsx";
-import { StripeButton } from "../src/controls/Buttons.tsx";
+import { Chip, StripeButton } from "../src/controls/Buttons.tsx";
 import { Input } from "../src/controls/Field.tsx";
 import { Tab } from "../src/controls/Rows.tsx";
 import { RemoteConfirm } from "../src/settings/RemoteConfirm.tsx";
 
-test("a disabled button gives its reason", () => {
-  const html = render(h(Button, { disabledReason: "No project is open", children: "Start session" }));
-  assert.match(html, /disabled/);
-  assert.match(html, /title="No project is open"/);
+test("a disabled button or toolbar chip gives its reason", () => {
+  for (const html of [
+    render(h(Button, { disabledReason: "No project is open", children: "Start session" })),
+    render(h(Chip, { disabledReason: "No project is open", title: "orchard", children: "+ New session" })),
+  ]) {
+    assert.match(html, /disabled/);
+    assert.match(html, /title="No project is open"/);
+  }
+  assert.doesNotMatch(render(h(Chip, { title: "orchard", children: "orchard" })), /disabled/);
 });
 
 test("a busy button is disabled and shows the busy label", () => {

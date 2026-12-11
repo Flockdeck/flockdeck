@@ -119,16 +119,18 @@ function Toolbar() {
       <Logo />
       <h1 class="sr">Flockdeck</h1>
       {project && (
-        <span onClickCapture={(e) => menu.open(e, projectMenu)}>
-          <Chip>
-            <b>{project.name}</b> ▾
+        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, projectMenu)}>
+          <Chip title={project.name}>
+            <b class="ellipsis">{project.name}</b> ▾
           </Chip>
         </span>
       )}
       {!project && <Chip>No project</Chip>}
       {git && (
-        <span onClickCapture={(e) => menu.open(e, branchMenu())}>
-          <Chip>{visible(git.checkout.branch)} ▾</Chip>
+        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, branchMenu())}>
+          <Chip title={visible(git.checkout.branch)}>
+            <span class="ellipsis">{visible(git.checkout.branch)}</span> ▾
+          </Chip>
         </span>
       )}
       <span class="grow" />
@@ -140,7 +142,7 @@ function Toolbar() {
       {project && <UsageButton />}
       <RemoteChip />
       {project && (
-        <Chip disabled={app.readOnly} onClick={() => app.open({ kind: "newSession" })}>
+        <Chip disabledReason={app.whyReadOnly} onClick={() => app.open({ kind: "newSession" })}>
           + New session
         </Chip>
       )}

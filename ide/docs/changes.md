@@ -213,6 +213,14 @@ Fixes:
   way, with Abort and, for a rebase, Continue, as Changes does on the
   computer. A merge whose conflicts were all resolved to your side can be
   committed from the phone; it had no message box with nothing listed.
+- The phone's Start opens a folder when no project is open on the machine.
+  It said so and offered nothing to do about it.
+- A Watch device's first screen says no project is open and how to become
+  an owner, in place of a folder field it could not use. "+ New session"
+  says why it is disabled there, and Open says to enter a path while the
+  field is empty. The field empties once the folder is open.
+- A long project or branch name in the toolbar is cut short, with the whole
+  name in its tooltip, so the search field keeps its place.
 
 ## v1.0.10 (11 December 2026)
 
