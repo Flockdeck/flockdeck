@@ -27,8 +27,16 @@ export type Shortcut =
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
-/** terminal: the action also works while a terminal has the focus. */
-export const shortcutList: { id: Shortcut; label: string; keys: string; terminal: boolean }[] = [
+/** Whether the window runs on a Mac, where Mod is Cmd and Option types characters. */
+export const onMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+/**
+ * terminal: the action also works while a terminal has the focus.
+ * mac: the default on a Mac where keys differs. Option with a key types a
+ * character there (Option+- is an en dash, Option+7 a pilcrow), so a Mac
+ * default avoids Option where the editor or a terminal would lose one in use.
+ */
+export const shortcutList: { id: Shortcut; label: string; keys: string; mac?: string; terminal: boolean }[] = [
   { id: "commandBox", label: "Search", keys: "Mod+KeyP", terminal: false },
   // Ctrl+Alt+Shift+N in JetBrains IDEs, but Ctrl+Alt is AltGr on Windows.
   { id: "goToSymbol", label: "Go to symbol", keys: "Alt+Shift+KeyN", terminal: false },
@@ -37,28 +45,39 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
   { id: "changes", label: "Changes", keys: "Alt+Digit3", terminal: true },
   { id: "worktrees", label: "Worktrees", keys: "Alt+Digit4", terminal: true },
   { id: "team", label: "Team", keys: "Alt+Digit5", terminal: true },
-  { id: "structure", label: "Structure", keys: "Alt+Digit7", terminal: true },
+  // Cmd+7 picks the seventh tab in Chrome, so Cmd+Shift+7, which neither
+  // Chrome, Firefox nor macOS uses.
+  { id: "structure", label: "Structure", keys: "Alt+Digit7", mac: "Mod+Shift+Digit7", terminal: true },
   { id: "dock", label: "Show or hide terminal", keys: "Alt+Digit0", terminal: true },
   { id: "waitingNext", label: "Next session that needs you", keys: "Alt+KeyJ", terminal: true },
   { id: "waitingPrev", label: "Previous session that needs you", keys: "Alt+KeyK", terminal: true },
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
   { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", terminal: true },
-  { id: "back", label: "Back", keys: "Alt+Minus", terminal: false },
-  { id: "forward", label: "Forward", keys: "Alt+Equal", terminal: false },
+  // Cmd+[ and Cmd+] are Back and Forward in JetBrains IDEs, and in the
+  // browser's menu, which a page that handles them first keeps them from.
+  { id: "back", label: "Back", keys: "Alt+Minus", mac: "Mod+BracketLeft", terminal: false },
+  { id: "forward", label: "Forward", keys: "Alt+Equal", mac: "Mod+BracketRight", terminal: false },
   { id: "recentFiles", label: "Recent files", keys: "Mod+KeyE", terminal: false },
   { id: "recentLocations", label: "Recent locations", keys: "Mod+Shift+KeyE", terminal: false },
   { id: "toggleBookmark", label: "Bookmark the line", keys: "Mod+F2", terminal: false },
   { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
 ];
 
+/** The combo an action has when nothing changed it. */
+export function defaultOf(id: Shortcut, mac = onMac()): string {
+  const s = shortcutList.find((x) => x.id === id)!;
+  return (mac && s.mac) || s.keys;
+}
+
 /**
- * The combo of an action. A changed one the browser, terminals or Save keep,
- * as settings written elsewhere may hold, is passed over for the default.
+ * The combo of an action. A changed one the browser, terminals or Save keep
+ * on this platform, as settings written elsewhere may hold, is passed over
+ * for the default.
  */
-export function bindingOf(id: Shortcut, changed: Bindings): string {
+export function bindingOf(id: Shortcut, changed: Bindings, mac = onMac()): string {
   const combo = changed[id];
-  return combo && !refused(id, combo) ? combo : shortcutList.find((s) => s.id === id)!.keys;
+  return combo && !refused(id, combo, undefined, mac) ? combo : defaultOf(id, mac);
 }
 
 interface Pressed {
@@ -82,13 +101,13 @@ export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
 
 /** The combo a key press is, or undefined for a press that cannot be a shortcut. */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
-  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal)$/.test(e.code)) return undefined;
+  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal|BracketLeft|BracketRight)$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod === e.altKey) return undefined;
   return pressedCombo(e, mac);
 }
 
-const symbols: Record<string, string> = { Minus: "-", Equal: "=" };
+const symbols: Record<string, string> = { Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]" };
 
 export function comboLabel(combo: string, mac: boolean): string {
   const parts = combo.split("+").map((p) => (p === "Mod" ? (mac ? "Cmd" : "Ctrl") : (symbols[p] ?? p.replace(/^(Key|Digit)/, ""))));
@@ -117,7 +136,30 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; also?:
 
 export const editorKey = (id: EditorKey) => editorKeyList.find((k) => k.id === id)!.keys;
 
-const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Digit\d|Minus|Equal)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+/*
+ * The combos the browser or the system keeps, or that a page cannot rely on
+ * getting first. From the browsers' sources (Chromium's
+ * browser_command_controller.cc, global_keyboard_shortcuts_mac.mm and
+ * accelerators_cocoa.mm; Firefox's browser-sets.inc), read December 2026:
+ *
+ * - A page gets a key before the browser's own use of it, unless the browser
+ *   reserves it, and preventDefault then keeps it from the browser. Firefox
+ *   reserves only new and close tab or window, a private window, quit and
+ *   leaving full screen. Chromium reserves no key at all in an installed
+ *   app's window. In a tab it reserves what its IsReservedCommand lists,
+ *   which was not found in the files read; it is known as new, close and
+ *   reopen tab or window, next and previous tab, and quit. Ctrl+E and Cmd+E
+ *   (the search in the address bar, where bound) and Cmd+[ and Cmd+] (Back
+ *   and Forward in Chrome's Mac menu) are menu keys a page can take. Check
+ *   that list again before giving a default a key the browser binds.
+ * - Chrome on a Mac picks a tab with Cmd+1 to Cmd+9 and Cmd+Shift+[ or ],
+ *   outside its menu; macOS takes Cmd+Shift+3 to Cmd+Shift+6 for screenshots.
+ *   Windows may switch the keyboard layout with Ctrl+Shift and a digit.
+ * - Ctrl or Cmd with - and = zoom the page.
+ * - Safari's source was not read; the rules hold it to the same list.
+ */
+const browser =
+  /^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 
@@ -125,32 +167,35 @@ const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
  * Why this combo cannot be that action's, if it cannot. With the changed
  * bindings, also when the action that has it could not take this one's in a swap.
  */
-export function refused(id: Shortcut, combo: string, changed?: Bindings): string | undefined {
+export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = onMac()): string | undefined {
   if (browser.test(combo)) return "The browser uses that one.";
   if (shell.test(combo)) return "Terminals use that one.";
   const action = shortcutList.find((s) => s.id === id)!;
-  if (action.terminal && !combo.startsWith("Alt+")) return "This one works from a terminal, so it needs Alt.";
+  // A terminal gets Ctrl combos, and on a Mac never Cmd ones.
+  if (action.terminal && !combo.startsWith("Alt+") && !(mac && combo.startsWith("Mod+"))) {
+    return mac ? "This one works from a terminal, so it needs Option or Cmd." : "This one works from a terminal, so it needs Alt.";
+  }
   if (combo === "Mod+KeyS" && id !== "save") return "Save uses that one.";
-  const other = changed && clash(id, combo, changed);
-  if (other && refused(other.id, bindingOf(id, changed))) return `${other.label} uses that one, and cannot take ${action.label}'s keys in a swap.`;
+  const other = changed && clash(id, combo, changed, mac);
+  if (other && refused(other.id, bindingOf(id, changed, mac), undefined, mac)) return `${other.label} uses that one, and cannot take ${action.label}'s keys in a swap.`;
   return undefined;
 }
 
 /** The other action this combo already belongs to. */
-export const clash = (id: Shortcut, combo: string, changed: Bindings) =>
-  shortcutList.find((s) => s.id !== id && bindingOf(s.id, changed) === combo);
+export const clash = (id: Shortcut, combo: string, changed: Bindings, mac = onMac()) =>
+  shortcutList.find((s) => s.id !== id && bindingOf(s.id, changed, mac) === combo);
 
 /**
  * The changed bindings after giving an action a combo. An action that had it
  * takes the one this action had.
  */
-export function rebind(changed: Bindings, id: Shortcut, combo: string): Record<string, string> {
+export function rebind(changed: Bindings, id: Shortcut, combo: string, mac = onMac()): Record<string, string> {
   const next: Record<string, string> = { ...(changed as Record<string, string>) };
-  const other = clash(id, combo, changed);
-  const had = bindingOf(id, changed);
+  const other = clash(id, combo, changed, mac);
+  const had = bindingOf(id, changed, mac);
   next[id] = combo;
   if (other) next[other.id] = had;
-  for (const s of shortcutList) if (next[s.id] === s.keys) delete next[s.id];
+  for (const s of shortcutList) if (next[s.id] === defaultOf(s.id, mac)) delete next[s.id];
   return next;
 }
 

@@ -31,12 +31,8 @@ func realGitlinks(ctx context.Context, dir string, env []string) map[string]bool
 		return nil
 	}
 	links := map[string]bool{}
-	for _, rec := range strings.Split(out.String(), "\x00") {
-		if mode, rest, ok := strings.Cut(rec, " "); ok && mode == "160000" {
-			if _, p, ok := strings.Cut(rest, "\t"); ok {
-				links[p] = true
-			}
-		}
+	for _, p := range gitlinks(out.String()) {
+		links[p] = true
 	}
 	return links
 }

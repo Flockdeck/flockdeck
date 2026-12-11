@@ -109,11 +109,6 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 		if err := UnsafeReadConfig(ctx, dir); err != nil {
 			return Snap{}, err
 		}
-		// git add -A looks inside the submodules it finds, which runs their own
-		// configuration (see statusWithin).
-		if submoduleConfigUnsafe(dir, nil) {
-			return Snap{}, &UnsafeReadConfigError{Key: "a submodule's config"}
-		}
 	}
 	out, err := runEnvOut(ctx, dir, nil, "rev-parse", "--git-dir", "HEAD")
 	if err != nil {
@@ -183,6 +178,9 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 			// The checkout's own index is read, and not written, for them.
 			staged = realGitlinks(ctx, dir, env)
 		}
+		if scratchSubmodulesUnsafe(dir, env, staged) {
+			return Snap{}, &UnsafeReadConfigError{Key: "a submodule's config"}
+		}
 		if err := addAll(ctx, dir, env, staged); err != nil {
 			return Snap{}, err
 		}
@@ -207,6 +205,27 @@ func Snapshot(ctx context.Context, dir string, s *Scratch, base string, dirty bo
 		return Snap{Empty: true}, nil
 	}
 	return snap, nil
+}
+
+// scratchSubmodulesUnsafe says whether git add -A into the scratch index would
+// run a submodule's configuration: it looks inside the submodules that index
+// holds, and the staged ones added to it.
+//
+// It reads the scratch index, which is a copy of the real one checked whole or
+// one built from HEAD, and not the real one. git ls-files does not check an
+// index's checksum: given one cut short, it either listed what was left, junk
+// included, or refused, depending on the bytes at the cut. So the real index
+// could hide a submodule, or refuse a snapshot that would have been safe.
+func scratchSubmodulesUnsafe(dir string, env []string, staged map[string]bool) bool {
+	if submodulesUnsafe(dir, env, nil, 0) {
+		return true
+	}
+	for path := range staged {
+		if submoduleUnsafe(dir, path, 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // exitCode is the exit status of the git command err came from, or -1 when it

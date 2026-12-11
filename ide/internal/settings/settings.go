@@ -48,9 +48,10 @@ var accents = []string{"#5b83ff", "#b18cff", "#56c2a8"}
 
 var actions = []string{"commandBox", "goToSymbol", "files", "sessions", "changes", "worktrees", "team", "structure", "dock", "waitingNext", "waitingPrev", "save", "replace", "rerun", "back", "forward", "recentFiles", "recentLocations", "toggleBookmark", "bookmarks"}
 
-// combo is a shortcut: Mod or Alt with a letter, digit or function key, or
-// Alt with - or =. Mod with - or = is the editor's fold and the browser's zoom.
-var combo = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal))$`)
+// combo is a shortcut: Mod or Alt with a letter, digit or function key; Alt
+// with -, =, [ or ]; or Mod with [ or ]. Mod with - or = is the editor's fold
+// and the browser's zoom, and Mod+Shift with [ or ] is the browser's tab switch.
+var combo = regexp.MustCompile(`^((Mod\+|Alt\+)(Shift\+)?(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2]))|Alt\+(Shift\+)?(Minus|Equal|BracketLeft|BracketRight)|Mod\+Bracket(Left|Right))$`)
 
 // A value that is not usable, say from a file edited by hand, gives way to the
 // default rather than to an error.
@@ -81,7 +82,7 @@ func checkShortcuts(m map[string]string) error {
 			return api.Errorf(proto.CodeInvalid, "unknown shortcut action")
 		}
 		if !combo.MatchString(c) {
-			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key, or Alt with - or =")
+			return api.Errorf(proto.CodeInvalid, "a shortcut is Mod or Alt with a letter, digit or function key, Alt with -, =, [ or ], or Mod with [ or ]")
 		}
 		if used[c] {
 			return api.Errorf(proto.CodeInvalid, "two actions have the same shortcut")

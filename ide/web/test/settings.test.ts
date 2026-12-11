@@ -183,6 +183,9 @@ test("a stored shortcut the browser or a terminal keeps is passed over for the d
   assert.equal(bindingOf("dock", { dock: "Mod+Minus" }), shortcutList.find((s) => s.id === "dock")!.keys);
   assert.equal(bindingOf("dock", { dock: "Mod+KeyV" }), shortcutList.find((s) => s.id === "dock")!.keys);
   assert.equal(bindingOf("back", { back: "Alt+Shift+Minus" }), "Alt+Shift+Minus");
+  // A terminal action may have Cmd on a Mac, but needs Alt elsewhere.
+  assert.equal(bindingOf("structure", { structure: "Mod+Shift+Digit7" }, true), "Mod+Shift+Digit7");
+  assert.equal(bindingOf("structure", { structure: "Mod+Shift+Digit7" }, false), "Alt+Digit7");
   const minus: Key = { key: "-", code: "Minus", altKey: false, ctrlKey: true, metaKey: false, shiftKey: false };
   assert.equal(actionFor(minus, "other", false, { dock: "Mod+Minus" }), undefined);
 });

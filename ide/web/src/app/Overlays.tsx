@@ -157,7 +157,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
 
 const shortcuts = (changed: Bindings, mac: boolean): [string, string][] => [
   ["Shift twice", "Files, sessions and actions"],
-  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed), mac), x.label]),
+  ...shortcutList.map((x): [string, string] => [comboLabel(bindingOf(x.id, changed, mac), mac), x.label]),
   [mac ? "Cmd+Enter" : "Ctrl+Enter", "Commit from the message field, or start from New session"],
   ["Alt+click", "Add a caret, in the editor"],
   ["Alt+Shift+drag", "Select a column, in the editor"],

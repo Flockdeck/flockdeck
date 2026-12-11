@@ -3,7 +3,7 @@
 // trail Back follows lasts as long as the page.
 import { createStore, type Store } from "../app/store.ts";
 import type { Storage } from "../app/storage.ts";
-import { emptyTrail, jumped, maxBookmarks, maxPlaces, parsePlaces, putFirst, sameFile, sameLine, step, toggled, type FilePlace, type Place, type Trail } from "./places.ts";
+import { emptyTrail, jumped, maxBookmarks, maxPlaces, movedTo, parsePlaces, putFirst, sameFile, sameLine, step, toggled, type FilePlace, type Place, type Trail } from "./places.ts";
 
 export interface NavState {
   trail: Trail;
@@ -96,6 +96,11 @@ export class Nav {
     const here = this.#w.here();
     if (!here) return this.#w.say("Put the caret on a line of a file to bookmark it.");
     this.#set({ bookmarks: toggled(this.store.get().bookmarks, here) });
+  }
+
+  /** Edits moved a file's bookmarks to these lines. */
+  moveBookmarks(file: FilePlace, lines: readonly number[]): void {
+    this.#set({ bookmarks: movedTo(this.store.get().bookmarks, file, lines) });
   }
 
   clearBookmarks(): void {

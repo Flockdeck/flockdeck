@@ -64,6 +64,14 @@ export function toggled(marks: readonly Place[], p: Place): Place[] {
   return marks.some((m) => sameLine(m, p)) ? marks.filter((m) => !sameLine(m, p)) : [...marks, { ...p, col: 1 }].slice(-maxBookmarks);
 }
 
+/** The bookmarked lines of a file. */
+export const bookmarkLinesOf = (marks: readonly Place[], file: FilePlace): number[] => marks.filter((m) => sameFile(m, file)).map((m) => m.line);
+
+/** The bookmarks with those of a file put on lines, which edits have moved them to. */
+export function movedTo(marks: readonly Place[], file: FilePlace, lines: readonly number[]): Place[] {
+  return [...marks.filter((m) => !sameFile(m, file)), ...lines.map((line) => ({ checkout: file.checkout, path: file.path, line, col: 1 }))];
+}
+
 /** The longest path, and the furthest line or column, a stored place may have. */
 const maxPath = 4096;
 const maxLine = 10_000_000;

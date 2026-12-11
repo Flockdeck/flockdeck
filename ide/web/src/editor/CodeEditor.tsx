@@ -16,6 +16,7 @@ import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
+import { bookmarkGutter, bookmarkLines, fromOutside, setBookmarks } from "./bookmarks.ts";
 import { blameField, blameGutter, blameOf, commitAt, setBlame } from "./blame.ts";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
 import { editorBuffer } from "../files/buffers.ts";
@@ -44,6 +45,7 @@ const theme = EditorView.theme(
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--sel)" },
     ".cm-panels": { backgroundColor: "var(--pn)", color: "var(--tx)" },
     ".cm-foldGutter .cm-gutterElement": { padding: "0 4px", cursor: "pointer" },
+    ".cm-bookmark": { color: "var(--lk)", padding: "0 2px", fontSize: "0.8em" },
     ".cm-foldPlaceholder": { backgroundColor: "var(--pn)", border: "none", color: "var(--mu)", padding: "0 4px" },
   },
   { dark: true },
@@ -75,6 +77,10 @@ interface CodeEditorProps {
   onJumped?: () => void;
   /** Errors and answers from a language server, for a file one reads. */
   diagnostics?: LSPDiagnostic[] | undefined;
+  /** The bookmarked lines, counted from 1. */
+  bookmarks?: readonly number[] | undefined;
+  /** Called with the bookmarked lines when edits here move them. */
+  onBookmarks?: (lines: number[]) => void;
   /** Lines that differ from the last commit. */
   changed?: readonly number[] | undefined;
   intelligence?: Intelligence | undefined;
@@ -118,6 +124,7 @@ function create(box: Box, markers: boolean): EditorState {
       // Keep the file's line endings.
       EditorState.lineSeparator.of(eolOf(p.text)),
       lineNumbers(),
+      bookmarkGutter,
       codeFolding(),
       // The gutters, in this order after the line numbers: folding, then blame.
       gutter.of(foldMarkers(markers)),
@@ -143,6 +150,11 @@ function create(box: Box, markers: boolean): EditorState {
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) box.current.onChange(u.state.sliceDoc());
+        if (u.docChanged) {
+          const was = bookmarkLines(u.startState);
+          const now = bookmarkLines(u.state);
+          if (was.join() !== now.join()) box.current.onBookmarks?.(now);
+        }
         if (u.selectionSet || u.docChanged || u.focusChanged) {
           const head = u.state.selection.main.head;
           const at = posAt(u.state.doc, head);
@@ -190,7 +202,7 @@ export function CodeEditor(props: CodeEditorProps) {
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
     if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers));
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) } });
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) }, annotations: fromOutside.of(true) });
   }, [props.revision]);
 
   useEffect(() => {
@@ -200,6 +212,12 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     view.current!.dispatch({ effects: setChanged.of(props.changed ?? []) });
   }, [props.id, props.changed, props.revision]);
+
+  useEffect(() => {
+    const v = view.current!;
+    const lines = props.bookmarks ?? [];
+    if (bookmarkLines(v.state).join() !== [...lines].sort((a, b) => a - b).join()) v.dispatch({ effects: setBookmarks.of(lines) });
+  }, [props.id, (props.bookmarks ?? []).join()]);
 
   useEffect(() => {
     view.current!.dispatch({ effects: writable.reconfigure(locked(props.readOnly)) });

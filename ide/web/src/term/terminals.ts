@@ -70,7 +70,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
 
   // Application keys go to the page's handler, everything else to the CLI.
   term.attachCustomKeyEventHandler((e) => {
-    if (e.altKey && actionFor(e, "terminal", isMac(), app.state.settings.shortcuts)) return false;
+    // On a Mac a terminal never gets Cmd, so the app takes it as it takes Alt.
+    if ((e.altKey || (isMac() && e.metaKey)) && actionFor(e, "terminal", isMac(), app.state.settings.shortcuts)) return false;
     // Ctrl+C copies only when text is selected.
     if (e.ctrlKey && e.code === "KeyC" && term.hasSelection()) return false;
     return true;

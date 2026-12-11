@@ -8,6 +8,11 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- On a Mac, Back and Forward are Cmd+[ and Cmd+], and Structure is
+  Cmd+Shift+7, so Option keeps typing characters such as the en dash. A
+  shortcut that works from a terminal can use Cmd on a Mac.
+- A bookmarked line has a mark beside its number, and the bookmark moves with
+  the line as you edit the file.
 - Navigation: Back (Alt+-) and Forward (Alt+=) return to where the caret was
   before going to a definition, a search result, a symbol, a TODO item or any
   other place in a file. Ctrl+E lists the files opened last, Ctrl+Shift+E the
@@ -18,7 +23,7 @@ Flockdeck/flockdeck.
 - A TODO view in the dock lists the comments in the checkout that hold TODO,
   FIXME, HACK or XXX, by file. Click one to open it at its line. The list
   follows changes on disk while it is shown. The words are in Settings >
-  General, and a watching device can see the list too.
+  Appearance, keys, terminal, and a watching device can see the list too.
 - Go to symbol, Structure and Run the last configuration again can have their
   shortcuts changed in the settings.
 - Run configurations: a project keeps named commands, each run in a new
@@ -61,6 +66,39 @@ Flockdeck/flockdeck.
   the working copy" to do the same at that commit. A file the branch lacks, a
   file renamed since, and binary files are each said.
 
+- On a phone, a file opened from Files has Local history and Git history
+  buttons. What they open stacks on top, and Back returns to the file.
+- The git log has a branch picker: this checkout's log, or a local
+  branch's, which opens as its own tab. A watching device can use it.
+- On a touch screen, a long press opens the app's menu in fields, on links
+  and on selections. iPhone and iPad show their own edit menu instead.
+- Screen readers hear more: what Replace in files found and changed, each
+  commit and copy in the git log, and each hunk's and comment's buttons by
+  name. The focus stays in place after acting on a hunk, a comment or a
+  desktop.
+- The app starts faster. Views, the terminal, the editor and each editor
+  language load when first shown, and the host sends the app compressed to
+  a browser that accepts it. The first script is about a sixth of its
+  former size.
+- When one of the host's own files, such as its project list or sessions, is
+  damaged, the host moves it aside with the time in its name and starts
+  without it, instead of not starting. The log names each one, and the Run
+  configurations tab says where its file went.
+- When a pairing link can't be copied or doesn't work, the message says
+  why and what to do.
+
+Security fixes:
+
+- A status line set by a project's own `.claude` settings is no longer run
+  by Flockdeck; only the user's own is. With usage reading on, a cloned
+  repository's status line command could run before the folder was trusted.
+- Listing what a helper changed no longer runs a clean filter that the
+  repository's own git configuration names. It compares commits only while
+  one is set, and a pipe left in the checkout can no longer hold up a
+  helper.
+- A language server's answer of more than 4 MB, or with far more items than
+  any real server sends, is refused before it is read.
+
 An idle host does less:
 
 - Watched folders are polled only while a window or device has them open,
@@ -70,6 +108,7 @@ An idle host does less:
   change is seen or a session's Bash command runs.
 - Language servers are told of changes on disk less often while nothing
   changes, down to every 5 minutes. A request still checks the disk first.
+
 
 ## v1.0.5 (10 December 2026)
 
@@ -146,7 +185,7 @@ Local history:
 - "Show history for this folder" in the file tree's menu lists the files
   under a folder with versions kept, deleted files included, so a deleted
   file can be brought back.
-- Settings > General > Local history sets how long versions are kept (30
+- Settings > Appearance, keys, terminal > Local history sets how long versions are kept (30
   days by default) and how much space they take (256 MB by default).
 
 Desktops on the account:
