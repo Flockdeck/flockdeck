@@ -26,10 +26,11 @@ type static struct {
 	names        map[string]string
 }
 
-// staticFiles gathers the stylesheet, the icons and the fonts. The fonts are
+// staticFiles gathers the stylesheet, the icons, the fonts, and the search
+// script with its index. The fonts are
 // named first, because the stylesheet names them and its own fingerprint has
 // to cover the names it gives.
-func staticFiles() (static, error) {
+func staticFiles(index []byte) (static, error) {
 	st := static{text: map[string][]byte{}, binary: map[string][]byte{}, names: map[string]string{}}
 	branded, err := brand.Assets()
 	if err != nil {
@@ -60,6 +61,19 @@ func staticFiles() (static, error) {
 	}
 	st.names["docs.css"] = siteout.Fingerprint("docs.css", css)
 	st.text[st.names["docs.css"]] = css
+
+	// The search script is a file of its own, never inline, so the content
+	// policy allows script from the docs' own host and nothing else. Both it
+	// and the index change with every release that changes them, and are kept
+	// for a year under names that change with them.
+	js, err := assets.ReadFile("assets/search.js")
+	if err != nil {
+		return st, err
+	}
+	for name, body := range map[string][]byte{"search.js": siteout.LF(js), "search.json": index} {
+		st.names[name] = siteout.Fingerprint(name, body)
+		st.text[st.names[name]] = body
+	}
 	return st, nil
 }
 

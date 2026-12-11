@@ -16,7 +16,7 @@ import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
 import type { Machine } from "../net/remote/vault.ts";
 import { SafetyCode } from "../devices/Code.tsx";
-import { HomeScreenHint, homeScreenText } from "../phone/pair/hint.tsx";
+import { HomeScreenHint } from "../phone/pair/hint.tsx";
 import { CodeStep, sameNameText } from "./CodeStep.tsx";
 import { parseEmailFragment, parseFragment, parseLink, type PairLink } from "./link.ts";
 import { askForLink, emailRelayText, linkSentText, openEmailLink, type EmailPairing, type EmailState } from "./emailpair.ts";
@@ -163,15 +163,16 @@ function Machines(p: {
   return (
     <main class="remote-page">
       <h1>Flockdeck</h1>
+      <p>{landingText}</p>
       {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
       {held && held.machines.length === 0 && <p>{scanToPairText}</p>}
-      {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these machines needs you. Open it to see what." />}
+      {p.tap && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these desktops needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>
             Open {m.name}
           </Button>
-          <Button onClick={() => setForgetting(m)}>Forget this machine</Button>
+          <Button onClick={() => setForgetting(m)}>Forget {m.name}</Button>
         </div>
       ))}
       {held?.pending
@@ -186,7 +187,7 @@ function Machines(p: {
         <Banner tone="warning" title={`Forget ${forgetting.name}? You will need a new pairing link.`}>
           <div class="remote-actions">
             <Button variant="danger" onClick={() => void forgetMachine(p.remote, forgetting.id).then(() => (setForgetting(undefined), load()))}>
-              Forget this machine
+              Forget
             </Button>
             <Button onClick={() => setForgetting(undefined)}>Cancel</Button>
           </div>
@@ -195,12 +196,10 @@ function Machines(p: {
       <form onSubmit={(e) => (e.preventDefault(), add())}>
         <Input label="Pairing link" value={pasted} onInput={(v) => (setPasted(v), setError(undefined))} error={error} />
       </form>
-      <Button onClick={add}>Pair a machine</Button>
+      <Button onClick={add}>Pair this device</Button>
       <EmailLink remote={p.remote} />
-      <p class="muted">
-        {held?.machines.length ? <>To add a machine, scan the code shown in Flockdeck there, or run <code>flockdeck remote pair</code> on it. </> : null}
-        {homeScreenText}
-      </p>
+      {held && held.machines.length > 0 && <p>{addDesktopText}</p>}
+      <HomeScreenHint />
       <p class="muted">{sealedText}</p>
     </main>
   );
@@ -296,8 +295,14 @@ export const noEmailDesktopsText =
 
 const desktopFailedText = "This desktop did not pair. Ask for a new link, or pair with the link from flockdeck remote pair.";
 
-/** What the page says with no machine paired: where the code to scan is. */
+/** The line under the landing page's title: what the page is for. */
+export const landingText = "Use Flockdeck on your desktop from this device. Pair the two once, then open your desktop here.";
+
+/** What the page says with no desktop paired: where the code to scan is. */
 export const scanToPairText = "To pair this device, scan the code shown in Flockdeck on your desktop, under Settings > Remote and account > Pair a device. Or run flockdeck remote pair there and open the link it prints.";
+
+/** What the page says once a desktop is paired: how to add another. */
+export const addDesktopText = "To add another desktop, scan the code shown in Flockdeck on it, under Settings > Remote and account > Pair a device, or run flockdeck remote pair there.";
 
 function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void }) {
   const [name, setName] = useState("");
@@ -307,7 +312,7 @@ function NameDevice(p: { onPair: (name: string) => void; onCancel: () => void })
   };
   return (
     <main class="remote-page">
-      <h1>Pair a machine</h1>
+      <h1>Pair this device</h1>
       <form onSubmit={(e) => (e.preventDefault(), go())}>
         <Input label="Name this device" value={name} onInput={setName} />
       </form>
