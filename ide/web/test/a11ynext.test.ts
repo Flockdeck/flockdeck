@@ -42,7 +42,7 @@ test("removing a worktree from its row's button gives the focus to the next cont
   assert.ok(row("next")!.contains(doc.activeElement), "the focus went to the next row");
 });
 
-test("removing a worktree and making one say so when done", { timeout: 20000 }, async (t) => {
+test("removing a worktree and making one, from its button or Enter in the name, say so when done", { timeout: 20000 }, async (t) => {
   const { app, view, row, dialog } = await treesPage(t);
   const said = () => (app.state.toast as { text?: string } | undefined)?.text ?? "";
   await settled(() => button(row("moves")!, "Remove").click());
@@ -56,4 +56,11 @@ test("removing a worktree and making one say so when done", { timeout: 20000 }, 
   });
   await settled(() => button(view.root, "Create worktree").click());
   await until(() => said() === "Made a worktree on the new branch docs.");
+  // Enter in the field sends its form.
+  await settled(() => {
+    field.value = "notes";
+    field.dispatchEvent(new (view.root.ownerDocument.defaultView as unknown as typeof globalThis).Event("input", { bubbles: true }));
+  });
+  await settled(() => field.form!.requestSubmit());
+  await until(() => said() === "Made a worktree on the new branch notes.");
 });

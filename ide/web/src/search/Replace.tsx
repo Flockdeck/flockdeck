@@ -1,6 +1,6 @@
 // Replace in files: preview every match of a search in the checkout, pick
 // which to replace, then replace them in one step.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { ReplacePreview, ReplacePreviewParams, ReplaceResult } from "../../../proto/ts/proto.ts";
 import { MaxReplaceMatches } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
@@ -8,6 +8,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { plural, visible } from "../app/text.ts";
 import { Announce, Button, Checkbox, ErrorText, Input, Placeholder } from "../controls/index.ts";
+import { refocusWhenGone } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import { MatchText } from "./MatchText.tsx";
@@ -67,12 +68,16 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
     }, "preview");
   };
 
+  const outcome = useRef<HTMLDivElement>(null);
   const replace = async () => {
     if (!shown || busy) return;
+    // The button goes with the preview: the focus moves to what was done.
+    const from = document.activeElement;
     await action.run(async () => {
       const done = await app.transport.call("files.replace", { ...at, ...shown.asked, files: picks });
       setResult({ ...done, unsaved: [...unsaved] });
       setShown(undefined);
+      if (from) refocusWhenGone(from, () => outcome.current);
     }, "replace");
   };
 
@@ -108,7 +113,11 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
       </form>
       <Announce text={busy ? "" : saidText(shown, result)} />
       {error && <ErrorText>{error}</ErrorText>}
-      {result && <Done result={result} />}
+      {result && (
+        <div class="replace-outcome" ref={outcome} tabIndex={-1}>
+          <Done result={result} />
+        </div>
+      )}
       {shown && shown.preview.files.length === 0 && <Placeholder>No matches for "{shown.asked.query}".</Placeholder>}
       {shown && shown.preview.files.length > 0 && (
         <>
@@ -150,7 +159,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
 /** What a replace did. A screen reader hears it from the page's Announce. */
 function Done({ result: r }: { result: Outcome }) {
   return (
-    <div class="replace-outcome">
+    <>
       <b>{replacedText(r)}</b>
       {r.refused.length > 0 && (
         <>
@@ -166,14 +175,14 @@ function Done({ result: r }: { result: Outcome }) {
       )}
       {r.unsaved.length > 0 && (
         <>
-          <span>Left alone, with unsaved edits in the editor:</span>
+          <span>Left as they were, with unsaved edits in the editor:</span>
           <ul>
             {r.unsaved.map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p}>{visible(p)}</li>
             ))}
           </ul>
         </>
       )}
-    </div>
+    </>
   );
 }

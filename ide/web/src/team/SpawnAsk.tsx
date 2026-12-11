@@ -5,6 +5,7 @@ import { Button, Dialog } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useTeam } from "./state.ts";
+import { visible } from "../app/text.ts";
 
 function Ask({ ask }: { ask: SpawnRequest }) {
   const app = useApp();
@@ -31,7 +32,7 @@ function Ask({ ask }: { ask: SpawnRequest }) {
         <dt>Task</dt>
         <dd class="spawn-task">{ask.task}</dd>
         <dt>Worktree</dt>
-        <dd>{ask.worktree ? `new, ${ask.worktree}` : "shares this folder"}</dd>
+        <dd>{ask.worktree ? `new, ${visible(ask.worktree)}` : "shares this folder"}</dd>
         <dt>Model</dt>
         <dd>{ask.model || "Claude's own default"}</dd>
         <dt>Role</dt>

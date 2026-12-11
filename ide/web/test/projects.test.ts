@@ -1,0 +1,70 @@
+// Opening a project: the first screen, the Projects tab and the phone's Start.
+import { button, mount, settled, until, window } from "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller } from "../src/app/controller.ts";
+import { App } from "../src/app/ctx.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { FirstOpen, ProjectsTab } from "../src/projects/ProjectsTab.tsx";
+import { Start } from "../src/phone/start/Start.tsx";
+import { Review } from "../src/phone/review/Review.tsx";
+import type { ComponentChildren } from "preact";
+
+after(() => window.happyDOM.close());
+
+async function screen(t: { after(f: () => unknown): void }, view: ComponentChildren, role: "owner" | "watch" = "owner", px = 1440) {
+  const host = new FakeHost();
+  host.role = role;
+  const app = new Controller(createClient(host.connect), memoryStorage(), px);
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected" && !!app.state.projects);
+  const shown = await mount(h(App.Provider, { value: app }, view));
+  t.after(() => shown.unmount());
+  return { host, app, root: shown.root };
+}
+
+const typeInto = (field: HTMLInputElement, value: string) =>
+  settled(() => {
+    field.value = value;
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+
+test("Open says what to type while the field is empty, and empties it once the folder is open", { timeout: 20000 }, async (t) => {
+  const { host, app, root } = await screen(t, h(ProjectsTab, {}));
+  const open = button(root, "Open");
+  assert.equal(open.disabled, true);
+  assert.equal(open.title, "Enter a folder path");
+  const field = root.querySelector<HTMLInputElement>("input")!;
+  await typeInto(field, "/work/orchard");
+  assert.equal(button(root, "Open").disabled, false);
+  await settled(() => button(root, "Open").click());
+  await until(() => host.projects.length === 1 && app.state.projectId === host.projects[0]!.id);
+  assert.equal(root.querySelector<HTMLInputElement>("input")!.value, "");
+});
+
+test("a watching device's first screen says no project is open and offers no folder field", { timeout: 20000 }, async (t) => {
+  const { root } = await screen(t, h(FirstOpen, {}), "watch");
+  assert.match(root.textContent!, /No project is open on/);
+  assert.match(root.textContent!, /make it an owner/);
+  assert.equal(root.querySelector("input"), null);
+});
+
+test("the phone's Start opens a folder when the machine has no project, and then offers the form", { timeout: 20000 }, async (t) => {
+  const { host, root } = await screen(t, h(Start, { onStarted: () => undefined }), "owner", 320);
+  assert.match(root.textContent!, /No project is open on/);
+  await typeInto(root.querySelector<HTMLInputElement>(".open-folder input")!, "/work/orchard");
+  await settled(() => button(root, "Open").click());
+  await until(() => host.projects.length === 1 && root.querySelector(".open-folder") === null);
+  assert.match(root.textContent!, /First message/);
+});
+
+test("with no project, the phone's Review points an owner to Start and tells a watcher only that none is open", { timeout: 20000 }, async (t) => {
+  const owner = await screen(t, h(Review, { onOpen: () => undefined }), "owner", 320);
+  assert.match(owner.root.textContent!, /No project is open\. Open one in Start\./);
+  const watcher = await screen(t, h(Review, { onOpen: () => undefined }), "watch", 320);
+  assert.match(watcher.root.textContent!, /No project is open\./);
+  assert.doesNotMatch(watcher.root.textContent!, /Start/);
+});

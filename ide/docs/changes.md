@@ -205,6 +205,30 @@ Fixes:
   done, which a screen reader reads out.
 - The phone's Files search shows file names with control and direction
   characters spelled out, as its text results do.
+- Control and direction characters are spelled out in five more places:
+  the overlap note in Changes, the branches an amend replaces, the branch
+  line of the phone's Review, the files Replace in files left alone, and
+  the worktree a helper asks to start in.
+- The phone's Review shows a merge, cherry-pick, revert or rebase under
+  way, with Abort and, for a rebase, Continue, as Changes does on the
+  computer. A merge whose conflicts were all resolved to your side can be
+  committed from the phone; it had no message box with nothing listed.
+- The phone's Start opens a folder when no project is open on the machine.
+  It said so and offered nothing to do about it.
+- A Watch device's first screen says no project is open and how to become
+  an owner, in place of a folder field it could not use. "+ New session"
+  says why it is disabled there, and Open says to enter a path while the
+  field is empty. The field empties once the folder is open.
+- A long project or branch name in the toolbar is cut short, with the whole
+  name in its tooltip, so the search field keeps its place.
+- With no project open, the phone's Review and Files say to open one in
+  Start.
+- After Replace in files, the focus goes to what was replaced. The Replace
+  button goes with the preview, and the focus was left on the page.
+- Enter in the new branch name makes the worktree, on Worktrees and on the
+  phone's Review, as Create worktree does.
+- When no role can start helpers, Start a team says to tick "Can start
+  helpers" on a role under Roles.
 
 ## v1.0.10 (11 December 2026)
 

@@ -17,7 +17,9 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
   const stale = p.act.stale;
   // A worktree is made on a new branch, so its name is checked against them all.
   const problem = branch ? branchError(branch, takenBranches(p.act.list.worktrees, p.act.branches)) : undefined;
+  const blocked = why ?? (action.busy ? "Creating..." : !branch ? "Name the branch" : problem);
   const create = async () => {
+    if (blocked) return;
     await action.run(async () => {
       await app.transport.call("vcs.worktrees.create", { projectId: p.act.projectId, branch });
       setBranch("");
@@ -27,7 +29,8 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
   };
   return (
     <>
-      <div class={p.class ?? "actions"}>
+      {/* Enter in the name makes it, as Create worktree does. */}
+      <form class={p.class ?? "actions"} onSubmit={(e) => (e.preventDefault(), void create())}>
         <input
           class="input"
           aria-label="New branch name"
@@ -36,7 +39,7 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
           value={branch}
           onInput={(e) => setBranch(e.currentTarget.value)}
         />
-        <Button disabledReason={why ?? (action.busy ? "Creating..." : !branch ? "Name the branch" : problem)} onClick={() => void create()}>
+        <Button submit disabledReason={blocked}>
           {action.busy ? "Creating..." : "Create worktree"}
         </Button>
         {stale.length > 0 && (
@@ -44,7 +47,7 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
             Prune {stale.length} stale
           </Button>
         )}
-      </div>
+      </form>
       {problem && <ErrorText>{problem}</ErrorText>}
       {action.error && <ErrorText>{action.error}</ErrorText>}
     </>

@@ -6,8 +6,11 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { copyItem, useMenu } from "../app/bits.tsx";
 import type { Session } from "../../../proto/ts/proto.ts";
 import { waiting } from "../sessions/model.ts";
+import { raiseText } from "../devices/model.ts";
+import { visible } from "../app/text.ts";
 
-function OpenFolder(p: { label: string }) {
+/** A field for a folder's path, and Open. The phone's Start uses it too. */
+export function OpenFolder(p: { label: string }) {
   const app = useApp();
   useAppPick("conn");
   const [path, setPath] = useState("");
@@ -18,12 +21,15 @@ function OpenFolder(p: { label: string }) {
     await opening.run(async () => {
       const failed = await app.openProject(path);
       if (failed) throw new Error(failed);
+      // The list shows it now, and the field is ready for the next one.
+      setPath("");
     });
   };
+  const why = app.whyReadOnly ?? (path.trim() ? undefined : "Enter a folder path");
   return (
     <form class="open-folder" onSubmit={submit}>
       <Input label={p.label} value={path} onInput={setPath} error={opening.error} disabled={app.readOnly} />
-      <Button submit variant="primary" disabled={app.readOnly} busyLabel={opening.busy ? "Opening..." : undefined}>
+      <Button submit variant="primary" disabledReason={opening.busy ? undefined : why} busyLabel={opening.busy ? "Opening..." : undefined}>
         Open
       </Button>
     </form>
@@ -86,7 +92,7 @@ export function ProjectsTab() {
                 </Button>
               </td>
               <td>
-                <code>{x.root}</code>
+                <code>{visible(x.root)}</code>
               </td>
               <td>
                 <SessionCount sessions={sessions.filter((s) => s.projectId === x.id && s.state !== "exited")} />
@@ -109,6 +115,15 @@ export function ProjectsTab() {
 
 export function FirstOpen() {
   const app = useApp();
+  useAppPick("conn");
+  // Opening a folder is the Owner's: a Watch device waits for one.
+  if (app.watchOnly)
+    return (
+      <div class="centre first-open">
+        <h1>No project is open on {app.machine}</h1>
+        <p class="muted">{raiseText(app.machine)}</p>
+      </div>
+    );
   return (
     <div class="centre first-open">
       <h1>Open a project</h1>

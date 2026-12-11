@@ -95,6 +95,15 @@ p {
   background: var(--pn);
   border-bottom: 1px solid var(--ln);
 }
+/* A long project or branch name is cut short, and the chip's title has it whole. */
+.toolbar-pick {
+  display: flex;
+  min-width: 0;
+  max-width: 28ch;
+}
+.toolbar-pick .chip {
+  max-width: 100%;
+}
 .search-field {
   display: flex;
   flex: 0 1 380px;

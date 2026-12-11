@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const fields = "path|branch|into|subject|author|email|tag|remote|upstream|renamedFrom|oldPath";
+const fields = "path|branch|into|subject|author|email|tag|remote|upstream|renamedFrom|oldPath|pushed";
 const chain = String.raw`[A-Za-z_$][\w$]*(?:[!?]?\.[A-Za-z_$][\w$]*|\[[^\]]*\])*`;
 // A field, and a fallback shown in its place when it is empty.
 const field = String.raw`${chain}[!?]?\.(?:${fields})!?(?:\s*(?:\|\||\?\?)\s*"[^"]*")?`;
@@ -19,9 +19,12 @@ const shown = [
   new RegExp(String.raw`\b(?:label|title|aria-label|placeholder|text|alt|detail)[=:]\s*\{?\s*${field}\s*\}?(?=[\s,}/>])`, "g"),
   // Fields joined into a list, which is text.
   new RegExp(String.raw`\.map\(\(?[\w$]+\)?\s*=>\s*${field}\s*\)\.join\(`, "g"),
+  // A list field joined as it is.
+  new RegExp(String.raw`\.(?:${fields})\.join\(`, "g"),
   // A name taken from a path: it is for showing, unless
-  // marked as not shown.
+  // marked as not shown. Passed to map, it names each of a list.
   /(?<!visible\()\bbaseOf\(/g,
+  /\.map\(baseOf\)/g,
 ];
 
 // The lines a "not shown" comment covers: the statement after it, with the
@@ -66,6 +69,9 @@ test("the check finds a field shown as it is, and passes one through visible() o
   assert.deepEqual(rawFields("title: `Delete ${tab.path}?`"), ["1: ${tab.path}"]);
   assert.deepEqual(rawFields("<Checkbox label={c.path} />"), ["1: label={c.path}"]);
   assert.deepEqual(rawFields("const name = baseOf(path);"), ["1: baseOf("]);
+  assert.deepEqual(rawFields('`on ${last.pushed.join(", ")}`'), ['1: .pushed.join(']);
+  assert.deepEqual(rawFields('`on ${last.pushed.map(visible).join(", ")}`'), []);
+  assert.deepEqual(rawFields('{s.files.map(baseOf).join(", ")}'), ["1: .map(baseOf)"]);
   assert.deepEqual(rawFields("<b>{visible(f.path)}</b> `${visible(w.branch)}` {visible(baseOf(p))}"), []);
   assert.deepEqual(rawFields("<li key={f.path}>"), []);
   assert.deepEqual(rawFields("<Row path={f.path} />"), []);

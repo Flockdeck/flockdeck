@@ -11,6 +11,7 @@ import { optionsLine, startBlocked, suggestBranch } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
 import { raiseText } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
+import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 
 export function Start(p: { onStarted: (sessionId: string) => void }) {
   const app = useApp();
@@ -35,7 +36,10 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
         ]}
       />
       {projects.length === 0 ? (
-        <p class="muted">No project is open on {app.machine}.</p>
+        <>
+          <p class="muted">No project is open on {app.machine}.</p>
+          <OpenFolder label={`Folder path on ${app.machine}`} />
+        </>
       ) : (
         <Select
           label="Project"

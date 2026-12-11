@@ -61,8 +61,12 @@ test("Replace in files replaces the picked matches, and leaves a file changed si
   const first = view.root.querySelector(".replace-file .replace-match input") as HTMLInputElement;
   await settled(() => first.click());
   host.touch(p.id, "b.ts", "old, changed\n");
-  await settled(() => button(view.root, "Replace 2").click());
+  const replace = button(view.root, "Replace 2");
+  replace.focus();
+  await settled(() => replace.click());
   await until(() => !!view.root.querySelector(".replace-outcome"));
+  // The button went with the preview, and the focus went to what was done.
+  await until(() => document.activeElement === view.root.querySelector(".replace-outcome"));
 
   assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old x new\n");
   assert.equal(host.files.get(p.id)!.get("b.ts")!.text, "old, changed\n");

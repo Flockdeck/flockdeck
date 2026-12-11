@@ -99,3 +99,30 @@ test("a merge that stops on a conflict opens the conflict on the phone, and back
   await settled(() => button(view.root, "Back to Review").click());
   await until(() => view.root.querySelector(".conflict-phone") === null && view.root.querySelector(".phone-change") !== null);
 });
+
+test("a merge resolved to our side is committed or aborted from the phone's Review", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.txt": "a\n" });
+  // Every conflict resolved with our side: nothing is listed, and the merge is still to commit.
+  host.merging = "Merge branch 'side'";
+  const app = new Controller(createClient(host.connect), memoryStorage(), 320);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => /Merge in progress/.test(view.root.textContent!));
+  assert.doesNotMatch(view.root.textContent!, /Nothing to commit/);
+  const box = view.root.querySelector<HTMLTextAreaElement>('textarea[aria-label="Commit message"]');
+  assert.ok(box, "the merge has a message box");
+  await settled(() => {
+    box.value = "Merge side";
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+  assert.equal(button(view.root, "Commit").disabled, false);
+
+  await settled(() => button(view.root, "Abort merge").click());
+  const dialog = view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await settled(() => button(dialog, "Abort merge").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.abort"));
+  await until(() => !/Merge in progress/.test(view.root.textContent!));
+});
