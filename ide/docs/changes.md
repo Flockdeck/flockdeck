@@ -8,6 +8,8 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+## v1.0.11 (11 December 2026)
+
 Features:
 
 - The phone resolves a conflicted merge: Resolve conflict on a conflicted
