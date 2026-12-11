@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/jsonbound"
@@ -26,9 +27,31 @@ type coverage struct {
 	read        func(report string, x *run) proto.Coverage
 }
 
+// coverDirPrefix starts the name of each run's coverage folder.
+const coverDirPrefix = "flockdeck-coverage-"
+
 // newCoverDir is a new folder of the host's for a run's coverage report.
 func newCoverDir() (string, error) {
-	return os.MkdirTemp("", "flockdeck-coverage-")
+	return os.MkdirTemp("", coverDirPrefix)
+}
+
+// RemoveStaleCoverDirs removes the coverage folders of runs that ended
+// without removing their own, as when the host stopped mid-run, once they
+// are older than age, so another host's running tests keep theirs.
+func RemoveStaleCoverDirs(age time.Duration) {
+	tmp := os.TempDir()
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), coverDirPrefix) {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > age {
+			os.RemoveAll(filepath.Join(tmp, e.Name()))
+		}
+	}
 }
 
 // The most lines of one file a report may mark, and in all: a block may say
@@ -143,13 +166,30 @@ func (c *coverFiles) coverage() proto.Coverage {
 }
 
 // openReport opens a coverage report, which a run without one, such as one
-// whose package did not build, has not written.
+// whose package did not build, has not written. The tests run as the person
+// and can leave something else in its place: only a regular file is read, so
+// a link is not followed and a FIFO, which would block the open, is not
+// opened.
 func openReport(file string) (io.ReadCloser, error) {
-	f, err := os.Open(file)
+	info, err := os.Lstat(file)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, errors.New("the tests wrote no coverage report")
 	}
-	return f, err
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("the coverage report is not a regular file")
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		return nil, errors.New("the coverage report is not a regular file")
+	}
+	return f, nil
 }
 
 // goProfile is the name of go test's coverage profile in the run's folder.

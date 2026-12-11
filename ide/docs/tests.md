@@ -79,6 +79,9 @@ output.
   or missed. A Go line is partly covered when blocks on it differ; a
   JavaScript line by the statements that start on it. Files outside the
   checkout are left out.
+- The report is read only if it is a regular file, as the tests could
+  leave a link or a FIFO in its place. A folder left by a host that
+  stopped mid-run is removed when a host starts, once it is a day old.
 - `tests.coverage` gives it to an Owner. Watch connections get nothing
   of it: `tests.changed` does not say a run measures coverage.
 
