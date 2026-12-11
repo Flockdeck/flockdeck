@@ -39,6 +39,18 @@ Security fixes:
   message, and the Stashes tab pops, applies or drops them. Local history
   keeps the files each of these may write over before git runs. A watching
   device sees none of it.
+- The git log's commit menu has Revert commit, which adds a commit that
+  undoes it, and in the checkout's own log "Reset branch to here...", which
+  moves the branch back to that commit after a question and leaves the
+  files as they are, with the undone changes unstaged or staged. A revert
+  that stops for conflicts is resolved and committed like a cherry-pick.
+- In a file's diff from Changes, the + or - beside a changed line picks it.
+  A hunk with lines picked stages, unstages or reverts only those lines.
+- A file's git log has "Show the file at this commit", which opens the file
+  read only as that commit had it.
+- The conflict tab shows each block as yours, as it was before both
+  changes, and as theirs, each with Keep. "Take yours whole..." and "Take
+  theirs whole..." resolve the file with one side after a question.
 - The window that typed into a terminal last sets its size. Another
   window no longer resizes it by opening it: it shows the same columns in
   smaller text, down to 10 px, then scrolls sideways, and says the terminal

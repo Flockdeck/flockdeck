@@ -7,11 +7,12 @@ import { Loading } from "../app/bits.tsx";
 import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
-import { hunkActions, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
+import { diffLine, hunkActions, lineKey, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../review/Comments.tsx";
 import type { DiffLineAt } from "../review/draftComments.ts";
 
 import { shortId } from "../gitlog/model.ts";
+import { plural } from "../app/text.ts";
 
 
 const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLineAt | undefined =>
@@ -19,12 +20,32 @@ const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLine
 
 const rowLines = (path: string, rows: Row[]) => rows.flatMap((r) => [cellAt(path, r.left, "-"), cellAt(path, r.right, "+")].filter((x) => x !== undefined));
 
-function Half({ cell, sign, at }: { cell: Cell | undefined; sign: "-" | "+"; at?: DiffLineAt }) {
+/** A changed line that can be picked for its hunk's action: whether it is, and how to change that. */
+interface Pick {
+  on: boolean;
+  toggle: () => void;
+}
+
+function Half({ cell, sign, at, pick }: { cell: Cell | undefined; sign: "-" | "+"; at?: DiffLineAt; pick?: Pick }) {
   const kind = !cell ? " is-none" : !cell.changed ? "" : sign === "+" ? " is-added" : " is-removed";
+  const mark = cell?.changed ? (sign === "+" ? "+" : "−") : "";
   return (
     <>
       {at ? <LineNumber at={at} class={"diff-num" + kind} /> : <span class={"diff-num" + kind}>{cell?.line}</span>}
-      <span class={"diff-sign" + kind}>{cell?.changed ? (sign === "+" ? "+" : "−") : ""}</span>
+      {pick && cell ? (
+        <button
+          type="button"
+          class={"diff-sign diff-pick" + kind + (pick.on ? " is-on" : "")}
+          aria-pressed={pick.on}
+          aria-label={`${sign === "+" ? "Added" : "Removed"} line ${cell.line}`}
+          title="Pick this line for the hunk's action"
+          onClick={pick.toggle}
+        >
+          {pick.on ? "✓" : mark}
+        </button>
+      ) : (
+        <span class={"diff-sign" + kind}>{mark}</span>
+      )}
       <span class={"diff-text" + kind}>{cell?.text}</span>
     </>
   );
@@ -52,6 +73,8 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const { status, projectId, conn } = useAppPick("status", "projectId", "conn");
   const [diff, setDiff] = useState<DiffResult | { error: string }>();
   const [picked, setPicked] = useState<DiffSide>();
+  // Changed lines picked for their hunk's action, until the diff changes.
+  const [pickedLines, setPickedLines] = useState<ReadonlySet<string>>(new Set());
   // A commit's diff has no sides. An uncommitted one shows what is not staged,
   // or what is, as picked.
   const change = !tab.commit && typeof status === "object" ? status.changes.find((c) => c.path === tab.path) : undefined;
@@ -72,6 +95,7 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   }, [tab.path, tab.checkout, tab.commit, tab.commit ? undefined : status, conn.status, side]);
   const text = diff && "diff" in diff && !diff.binary ? diff.diff : "";
   const rows = useMemo(() => sideBySide(text), [text]);
+  useEffect(() => setPickedLines(new Set()), [text, side]);
   // Comments are on the change under review, not on a commit.
   const lines = useMemo(() => (tab.commit ? [] : rowLines(tab.path, rows)), [rows, tab.commit]);
   const commenting = useCommenting(tab.checkout, lines);
@@ -91,16 +115,48 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   if ("error" in diff) return <Banner tone="error" title="Cannot show the diff">{diff.error}</Banner>;
   if (diff.binary) return <div class="centre">This file is not text</div>;
   const actions = change && side ? hunkActions(change, side) : [];
+  const byHunk = pickedByHunk(rows, pickedLines);
   const runHunk = (action: HunkAction, hunk: number) => {
+    const some = byHunk[hunk] ?? [];
     const run = async () => {
       acted.current = { n: hunk, was: diff };
-      await app.transport.call("vcs.hunk", { projectId: projectId!, checkout: tab.checkout, path: tab.path, action, hunk, version: diff.version ?? "" });
+      await app.transport.call("vcs.hunk", {
+        projectId: projectId!,
+        checkout: tab.checkout,
+        path: tab.path,
+        action,
+        hunk,
+        version: diff.version ?? "",
+        ...(some.length > 0 ? { lines: some } : {}),
+      });
       await app.refreshStatus();
     };
     if (action !== "revert") return void app.attempt(run);
     app.store.set({
-      dialog: { kind: "confirm", title: "Revert these lines?", text: `Their unstaged changes are thrown away. ${revertKept}`, action: "Revert", busy: "Reverting...", danger: true, run },
+      dialog: {
+        kind: "confirm",
+        title: some.length > 0 ? `Revert ${plural(some.length, "picked line")}?` : "Revert these lines?",
+        text: `Their unstaged changes are thrown away. ${revertKept}`,
+        action: "Revert",
+        busy: "Reverting...",
+        danger: true,
+        run,
+      },
     });
+  };
+  const canPick = actions.length > 0 && !app.whyReadOnly;
+  const pickOf = (cell: Cell | undefined, sign: "-" | "+"): Pick | undefined => {
+    if (!canPick || !cell?.changed) return undefined;
+    const key = lineKey(diffLine(sign, cell));
+    return {
+      on: pickedLines.has(key),
+      toggle: () =>
+        setPickedLines((was) => {
+          const next = new Set(was);
+          if (!next.delete(key)) next.add(key);
+          return next;
+        }),
+    };
   };
   const where = tab.commit
     ? `Commit ${shortId(tab.commit)}. Left: before. Right: after.`
@@ -142,18 +198,21 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
               return (
                 <div class="diff-hunk" key={i}>
                   <span class="grow">{r.hunk}</span>
-                  {actions.map((a) => (
-                    <Button
-                      key={a}
-                      small
-                      variant="link"
-                      label={`${hunkVerb[a]} hunk ${n + 1} of ${hunkCount}`}
-                      disabledReason={app.whyReadOnly}
-                      onClick={() => runHunk(a, n)}
-                    >
-                      {hunkLabel[a]}
-                    </Button>
-                  ))}
+                  {actions.map((a) => {
+                    const some = byHunk[n]?.length ?? 0;
+                    return (
+                      <Button
+                        key={a}
+                        small
+                        variant="link"
+                        label={some > 0 ? `${hunkVerb[a]} ${plural(some, "picked line")} of hunk ${n + 1} of ${hunkCount}` : `${hunkVerb[a]} hunk ${n + 1} of ${hunkCount}`}
+                        disabledReason={app.whyReadOnly}
+                        onClick={() => runHunk(a, n)}
+                      >
+                        {some > 0 ? `${hunkVerb[a]} ${plural(some, "line")}${a === "revert" ? "..." : ""}` : hunkLabel[a]}
+                      </Button>
+                    );
+                  })}
                 </div>
               );
             }
@@ -162,8 +221,8 @@ export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
             return (
               <Fragment key={i}>
                 <div class="diff-row">
-                  <Half cell={r.left} sign="-" at={left} />
-                  <Half cell={r.right} sign="+" at={right} />
+                  <Half cell={r.left} sign="-" at={left} pick={pickOf(r.left, "-")} />
+                  <Half cell={r.right} sign="+" at={right} pick={pickOf(r.right, "+")} />
                 </div>
                 {left && <LineComments at={left} />}
                 {right && <LineComments at={right} />}

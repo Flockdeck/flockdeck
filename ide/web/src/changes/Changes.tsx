@@ -315,7 +315,7 @@ function stash(app: Controller, base: Base): void {
   });
 }
 
-/** The merge, cherry-pick or rebase under way, with its way out and, for a rebase, its way on. */
+/** The merge, cherry-pick, revert or rebase under way, with its way out and, for a rebase, its way on. */
 function OperationCard({ op, branch, base }: { op: Operation; branch: string; base: Base }) {
   const app = useApp();
   const why = app.whyReadOnly;

@@ -1206,3 +1206,16 @@ button.status-item.is-offscreen {
   color: var(--tx);
   text-decoration: underline;
 }
+/* The sign of a changed line, which picks it for its hunk's action. */
+.diff-pick {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.diff-pick:hover,
+.diff-pick.is-on {
+  outline: 1px solid var(--bl);
+  outline-offset: -1px;
+}

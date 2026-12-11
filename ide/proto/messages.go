@@ -371,7 +371,7 @@ type StatusResult struct {
 	// MergeMessage is the message git prepared for the merge under way.
 	MergeMessage string `json:"mergeMessage,omitempty"`
 	// Operation is the git operation under way that stopped part way: a
-	// merge, a cherry-pick or a rebase. Only an Owner is told.
+	// merge, a cherry-pick, a revert or a rebase. Only an Owner is told.
 	Operation Operation `json:"operation,omitempty"`
 }
 
@@ -381,8 +381,28 @@ type Operation string
 const (
 	OperationMerge      Operation = "merge"
 	OperationCherryPick Operation = "cherry-pick"
+	OperationRevert     Operation = "revert"
 	OperationRebase     Operation = "rebase"
 )
+
+// ResetMode is what a reset leaves of the commits it takes off the branch:
+// their changes staged (soft) or in the working tree only (mixed). The
+// working tree is never changed.
+type ResetMode string
+
+const (
+	ResetSoft  ResetMode = "soft"
+	ResetMixed ResetMode = "mixed"
+)
+
+// ResetParams moves the checkout's branch back to Commit, which HEAD must
+// hold. It is refused with a conflict when HEAD is no longer ExpectedHead.
+type ResetParams struct {
+	CheckoutParams
+	Commit       string    `json:"commit"`
+	Mode         ResetMode `json:"mode"`
+	ExpectedHead string    `json:"expectedHead"`
+}
 
 // DiffParams asks for the diff of one path: HEAD to the working tree, with
 // Staged HEAD to the index, and with Unstaged the index to the working tree.
@@ -513,12 +533,21 @@ const (
 
 // HunkParams stages, unstages or reverts one hunk of a path's diff: Hunk counts
 // the diff's "@@" headings from 0, and Version is the diff's, refused with a
-// conflict when the diff has changed since.
+// conflict when the diff has changed since. With Lines, only those added and
+// removed lines of the hunk are acted on, and the rest are left as they are.
 type HunkParams struct {
 	PathParams
 	Action  HunkAction `json:"action"`
 	Hunk    int        `json:"hunk"`
 	Version string     `json:"version"`
+	Lines   []DiffLine `json:"lines,omitempty"`
+}
+
+// DiffLine is one line of a diff: an added line by its number in the file as
+// changed, a removed one by its number in the file before.
+type DiffLine struct {
+	Side DiffSide `json:"side"`
+	Line int      `json:"line"`
 }
 
 // DiffSide says which file of a diff a line number counts in: the file as

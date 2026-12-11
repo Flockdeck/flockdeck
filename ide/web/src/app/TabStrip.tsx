@@ -33,6 +33,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: baseOf(tab.path) + " compare" };
     case "compareRef":
       return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
+    case "fileAt":
+      return { title: `${baseOf(tab.path)} at ${shortId(tab.ref)}` };
     case "history":
       return { title: baseOf(tab.path) + " history" };
     case "folderHistory":

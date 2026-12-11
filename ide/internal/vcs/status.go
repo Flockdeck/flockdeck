@@ -52,7 +52,7 @@ func Status(ctx context.Context, projectID, dir string) (proto.StatusResult, err
 	res.Operation = operation(ctx, dir)
 	res.Merging = res.Operation == proto.OperationMerge
 	// A cherry-pick that stopped leaves its message where a merge does.
-	if res.Operation == proto.OperationMerge || res.Operation == proto.OperationCherryPick {
+	if res.Operation == proto.OperationMerge || res.Operation == proto.OperationCherryPick || res.Operation == proto.OperationRevert {
 		res.MergeMessage = mergeMessage(ctx, dir)
 	}
 	return res, nil

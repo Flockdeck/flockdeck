@@ -34,7 +34,8 @@ export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
-export type Operation = "merge" | "cherry-pick" | "rebase";
+export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
+export type ResetMode = "soft" | "mixed";
 export type AuthorKind = "" | "you" | "session" | "git";
 
 export interface AccountDeleted {
@@ -303,6 +304,11 @@ export interface DeviceNotice {
   at: string;
 }
 
+export interface DiffLine {
+  side: DiffSide;
+  line: number;
+}
+
 export interface DiffParams extends PathParams {
   staged: boolean;
   unstaged?: boolean;
@@ -469,6 +475,7 @@ export interface HunkParams extends PathParams {
   action: HunkAction;
   hunk: number;
   version: string;
+  lines?: DiffLine[];
 }
 
 export interface IDParams {
@@ -1002,6 +1009,12 @@ export interface RequestList {
   requests: PendingRequest[];
 }
 
+export interface ResetParams extends CheckoutParams {
+  commit: string;
+  mode: ResetMode;
+  expectedHead: string;
+}
+
 export interface ResolveParams extends CheckoutParams {
   path: string;
   take?: string;
@@ -1474,6 +1487,8 @@ export interface Methods {
   "vcs.branchRename": { params: BranchRenameParams; result: Empty };
   "vcs.branchDelete": { params: BranchDeleteParams; result: Empty };
   "vcs.cherryPick": { params: ShowParams; result: OperationResult };
+  "vcs.revertCommit": { params: ShowParams; result: OperationResult };
+  "vcs.reset": { params: ResetParams; result: Empty };
   "vcs.integrate": { params: IntegrateParams; result: OperationResult };
   "vcs.stashes": { params: CheckoutParams; result: StashList };
   "vcs.stash": { params: StashParams; result: Empty };
@@ -1656,6 +1671,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.branchRename": "owner",
   "vcs.branchDelete": "owner",
   "vcs.cherryPick": "owner",
+  "vcs.revertCommit": "owner",
+  "vcs.reset": "owner",
   "vcs.integrate": "owner",
   "vcs.stashes": "owner",
   "vcs.stash": "owner",

@@ -10,7 +10,7 @@ import { useLoad } from "../app/load.ts";
 import { useStore } from "../app/store.ts";
 import { CodeEditor } from "../editor/views.ts";
 import { conflictEditor, fileKey } from "../files/buffers.ts";
-import { hasMarkers, hunks, keep } from "./model.ts";
+import { hasMarkers, hunks, keep, type Kept } from "./model.ts";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
 
@@ -49,6 +49,21 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       app.setLayout(closeTab(app.state.layout, tabId(tab)));
       app.store.set({ tool: "changes" });
       await app.refreshStatus();
+    });
+
+  // Taking one side whole drops the other's changes, those git merged without a
+  // conflict too, and any edits made here.
+  const takeWhole = (side: "ours" | "theirs") =>
+    app.store.set({
+      dialog: {
+        kind: "confirm",
+        title: side === "ours" ? `Take your ${baseOf(tab.path)} whole?` : `Take their ${baseOf(tab.path)} whole?`,
+        text: `The file becomes ${side === "ours" ? "yours" : "theirs"} as it was before, and the conflict is resolved. ${side === "ours" ? "Their" : "Your"} changes to it are dropped, including those git merged without a conflict, and so are edits made here.`,
+        action: side === "ours" ? "Take yours" : "Take theirs",
+        busy: "Resolving...",
+        danger: true,
+        run: async () => void (await done(side)),
+      },
     });
 
   const remove = () =>
@@ -114,7 +129,16 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     return buffer?.status === "error" ? <Banner tone="error" title="Cannot open file">{buffer.error}</Banner> : <Loading text="Opening..." />;
   }
 
-  const take = (side: "ours" | "theirs" | "both") => app.buffers.replace(key, keep(app.buffers.get(key)!.text, hunk!, side));
+  const take = (side: Kept) => app.buffers.replace(key, keep(app.buffers.get(key)!.text, hunk!, side));
+  // Yours, what both started from when git says, and theirs.
+  const columns: { side: Kept; title: string; text: string }[] = hunk
+    ? [
+        { side: "ours", title: `${hunk.oursName || "ours"} (yours)`, text: hunk.ours },
+        ...(hunk.base !== undefined ? [{ side: "base" as const, title: "Before both changes", text: hunk.base }] : []),
+        { side: "theirs", title: `${hunk.theirsName || "theirs"} (theirs)`, text: hunk.theirs },
+      ]
+    : [];
+  const keepLabel: Record<Kept, string> = { ours: "Keep yours", base: "Keep the original", theirs: "Keep theirs", both: "Keep both" };
   return (
     <div class="file-tab">
       <Banner tone="error" title="Merge conflict">
@@ -131,32 +155,33 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
             </Button>
           </>
         )}
+        <Button small disabledReason={why ?? busy} onClick={() => takeWhole("ours")}>
+          Take yours whole...
+        </Button>
+        <Button small disabledReason={why ?? busy} onClick={() => takeWhole("theirs")}>
+          Take theirs whole...
+        </Button>
       </Banner>
       {failed}
       {hunk && (
-        <div class="conflict-sides">
-          {(["ours", "theirs"] as const).map((side) => (
-            <div class="conflict-side" key={side}>
+        <div class={"conflict-sides" + (columns.length === 3 ? " is-three" : "")} role="group" aria-label={`Block ${n + 1}, line ${hunk.line}`}>
+          {columns.map((c) => (
+            <div class="conflict-side" key={c.side}>
               <div class="conflict-bar">
-                <span>
-                  {(side === "ours" ? hunk.oursName : hunk.theirsName) || side} ({side === "ours" ? "yours" : "theirs"})
-                </span>
-                <Button small disabledReason={why ?? unsure} onClick={() => take(side)}>
+                <span>{c.title}</span>
+                <Button small label={`${keepLabel[c.side]} for block ${n + 1}`} disabledReason={why ?? unsure} onClick={() => take(c.side)}>
                   Keep
                 </Button>
               </div>
               {hunk.ambiguous ? (
                 <pre>Not shown: see the result below.</pre>
               ) : (
-                <pre class="conflict-lines">
-                  {(side === "ours" ? hunk.ours : hunk.theirs)
+                <pre class={"conflict-lines" + (c.side === "base" ? " is-base" : "")}>
+                  {c.text
                     .replace(/\r?\n$/, "")
                     .split("\n")
                     .map((l, i) => (
-                      <div key={i}>
-                        <span class="diff-num">{hunk.line + i}</span>
-                        {l}
-                      </div>
+                      <div key={i}>{l}</div>
                     ))}
                 </pre>
               )}
