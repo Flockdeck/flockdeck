@@ -248,7 +248,6 @@ a.wordmark { text-decoration: none; }
   width: 10px; height: 10px; border-radius: 0; box-shadow: none;
   background: var(--waiting); clip-path: polygon(50% 6%, 100% 94%, 0 94%);
 }
-.dot.failed { border-radius: 1.5px; box-shadow: none; background: var(--exited); }
 .dot.exited { border-radius: 1.5px; box-shadow: inset 0 0 0 1.5px var(--ended); }
 @keyframes pulse { 50% { opacity: .4; } }
 
@@ -456,66 +455,9 @@ h2 {
 .relay-link .arrow { font-family: var(--mono); font-size: 1.5rem; line-height: 1; color: var(--accent); }
 .relay-link .t { font-family: var(--mono); font-size: .75rem; color: var(--muted); white-space: nowrap; }
 #remote .grid { margin-bottom: 1.5rem; }
-/* Four cards: two rows of two rather than three and one left over. */
+/* The cards two to a row, so six make three even rows. */
 @media (min-width: 661px) {
   #remote .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-/* The phone beside the four cards: a capture taken on a phone is tall and
-   narrow, and on a row of its own it left most of the band empty. Under the
-   cards on a small screen, no wider than a phone would show it. */
-.remote-phone { display: grid; grid-template-columns: minmax(0, 1fr) 17.5rem; gap: 2rem; align-items: start; margin-bottom: 1.5rem; }
-#remote .remote-phone .grid { margin-bottom: 0; }
-@media (max-width: 880px) {
-  .remote-phone { grid-template-columns: minmax(0, 1fr); }
-  .figure.phone { width: 100%; max-width: 18.75rem; margin: 0 auto; }
-}
-
-/* ------------------------------------------------------------------ shot */
-
-.caption { font-family: var(--mono); font-size: .8125rem; color: var(--muted); text-align: center; margin: 1rem 0 0; }
-
-/* A screenshot set into a section of its own: two to a row where a pair of panels sit side by side. */
-.figure { margin: 0; }
-.figure img {
-  width: 100%; height: auto; display: block;
-  border: 1px solid var(--edge); border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-/* The recording is a 6.8 MB GIF, so the page shows a still of it and does not
-   fetch the GIF until the visitor opens the details: a lazy image inside a
-   closed details is never rendered, so the browser never asks for it. No
-   script is needed. The summary stays on screen when the details is open, with
-   its label turned to "Hide the recording", so the keyboard keeps its focus
-   and the loop can be put away again. A GIF cannot honour
-   prefers-reduced-motion, which is why it stays behind a press and is never
-   started by the page itself. */
-.play summary { list-style: none; cursor: pointer; position: relative; display: block; }
-.play summary::-webkit-details-marker { display: none; }
-.play-label {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  display: inline-flex; align-items: center; min-height: 44px;
-  padding: 0.5rem 1.25rem; border-radius: 1.5rem; text-align: center; width: max-content; max-width: calc(100% - 1.5rem);
-  background: var(--raised); border: 1px solid var(--edge-hard); box-shadow: var(--shadow);
-  font-family: var(--display); font-weight: 600; font-size: .9375rem; color: var(--text);
-}
-.play-label .t { font-family: var(--mono); font-weight: 400; font-size: .75rem; color: var(--muted); margin-left: .4em; }
-.play summary:hover .play-label { border-color: var(--accent); }
-/* The label is centred by a transform, so the press keeps the translate. */
-.play summary:active .play-label { transform: translate(-50%, -50%) scale(.97); }
-.play-label { transition: transform 100ms ease-out, border-color var(--dur-1) linear; }
-.when-open { display: none; }
-.play[open] .when-open { display: inline; }
-.play[open] .when-closed { display: none; }
-/* Open, the still goes and the label becomes a plain bar over the recording. */
-.play[open] summary > img { display: none; }
-.play[open] .play-label { position: static; transform: none; display: flex; justify-content: center; width: max-content; max-width: 100%; margin: 0 auto 1rem; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
-/* Enterprise's card beside the plan as Settings shows it: the row keeps
-   the space the card had above it, and the card its tint. */
-.pair.plan { margin-top: 1.5rem; }
-.pair.plan .card.soon { margin-top: 0; }
-@media (max-width: 880px) {
-  .pair { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* --------------------------------------------------------------- install */
@@ -806,7 +748,7 @@ pre.has-copy { padding-right: 5.5rem; }
 @media (prefers-reduced-transparency: reduce) {
   .top nav { -webkit-mask-image: none; mask-image: none; }
   .pane.is-waiting .pane-head { background: var(--waiting-subtle); }
-  .deck, .figure img, .play-label { box-shadow: none; }
+  .deck { box-shadow: none; }
 }
 
 /* Increase Contrast: the quiet text takes the full text colour and the hairlines
@@ -835,6 +777,6 @@ pre.has-copy { padding-right: 5.5rem; }
 body { letter-spacing: 0; font-optical-sizing: auto; }
 .hero h1, h2, .prose h1 { letter-spacing: -.02em; }
 .card h3, .prose h3, #sponsor h3, .faq summary { letter-spacing: -.01em; }
-.kicker, .cta-note, .caption, .works li, .lanes-title, .lanes .who, .lanes .where, .lanes .file,
+.kicker, .cta-note, .works li, .lanes-title, .lanes .who, .lanes .where, .lanes .file,
 .card .g, .relay-node .g, .relay-tally, .relay-link .t, .deck-tally, .pane-head, .legend b,
 .licence-text summary, kbd { letter-spacing: .01em; }

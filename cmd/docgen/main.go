@@ -57,6 +57,7 @@ var selfHostOrder = []string{
 var ideOrder = []string{
 	"install",
 	"first-run",
+	"sessions",
 	"headless",
 	"pairing",
 	"phone",
@@ -128,6 +129,10 @@ type page struct {
 	Title       string
 	Description string
 	Body        template.HTML
+	// Prev and Next are the pages before and after this one in its section,
+	// linked at the foot of the page so a reader can go on without the
+	// sidebar. The first page has no Prev and the last no Next.
+	Prev, Next *navItem
 }
 
 func (p page) Canonical() string { return p.URL + "/" + p.Active }
@@ -156,8 +161,14 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	}
 	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/")}
 
-	layout, err := template.New("layout").Funcs(template.FuncMap{"mark": func() template.HTML { return brand.Wordmark }}).
-		ParseFS(assets, "assets/layout.html.tmpl")
+	st, err := staticFiles()
+	if err != nil {
+		return err
+	}
+	layout, err := template.New("layout").Funcs(template.FuncMap{
+		"mark":  func() template.HTML { return brand.Wordmark },
+		"asset": st.asset,
+	}).ParseFS(assets, "assets/layout.html.tmpl")
 	if err != nil {
 		return fmt.Errorf("parse the layout: %w", err)
 	}
@@ -165,14 +176,17 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	files := map[string][]byte{}
 
 	// The page sections, each rendered with the same page template.
-	for _, sec := range sections {
-		for _, p := range sec.pages {
-			href := sec.dir + "/" + p.slug + ".html"
+	for si, sec := range sections {
+		items := nav[si].Items
+		for i, p := range sec.pages {
+			href := items[i].Href
+			prev, next := neighbours(items, i)
 			body, err := render(layout, "page.html.tmpl", page{
 				site: s, Nav: nav, Active: href, Section: sec.title,
 				Title:       p.title + " | Flockdeck docs",
 				Description: p.summary,
 				Body:        template.HTML(p.html),
+				Prev:        prev, Next: next,
 			})
 			if err != nil {
 				return fmt.Errorf("render %s: %w", href, err)
@@ -191,27 +205,10 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	}
 	files["index.html"] = home
 
-	css, err := assets.ReadFile("assets/docs.css")
-	if err != nil {
-		return err
+	for name, body := range st.text {
+		files[name] = body
 	}
-	if css, err = brand.WithTokens(siteout.LF(css)); err != nil {
-		return fmt.Errorf("docs.css: %w", err)
-	}
-	files["docs.css"] = css
-
-	binary := map[string][]byte{}
-	branded, err := brand.Assets()
-	if err != nil {
-		return err
-	}
-	for _, a := range branded {
-		if a.Text {
-			files[a.Name] = a.Body
-		} else {
-			binary[a.Name] = a.Body
-		}
-	}
+	binary := st.binary
 
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return fmt.Errorf("create the output directory: %w", err)
@@ -227,6 +224,9 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		}
 	}
 	if err := removeStalePages(out, files); err != nil {
+		return err
+	}
+	if err := st.removeStaleAssets(out); err != nil {
 		return err
 	}
 
@@ -268,6 +268,17 @@ func navItems(dir string, pages []docPage) []navItem {
 		out[i] = navItem{Href: dir + "/" + p.slug + ".html", Title: p.title}
 	}
 	return out
+}
+
+// neighbours returns the items before and after items[i], nil at either end.
+func neighbours(items []navItem, i int) (prev, next *navItem) {
+	if i > 0 {
+		prev = &items[i-1]
+	}
+	if i+1 < len(items) {
+		next = &items[i+1]
+	}
+	return prev, next
 }
 
 func render(layout *template.Template, name string, data page) ([]byte, error) {

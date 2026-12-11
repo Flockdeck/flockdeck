@@ -3,17 +3,16 @@ package main
 import (
 	"fmt"
 	"html"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-// candidateVersion is the release candidate the tests of the #ide section's
-// label generate the site for.
+// candidateVersion is the release candidate the tests of the install
+// section's label and links generate the site for.
 const candidateVersion = "v9.9.9-rc.1"
 
-// releaseSums is a checksums.txt for version that gives every file the #ide
-// section offers, and the ones it does not, a SHA-256 of its own.
+// releaseSums is a checksums.txt for version that gives every file the
+// install section offers, and the ones it does not, a SHA-256 of its own.
 func releaseSums(version string) string {
 	var b strings.Builder
 	i := 0
@@ -40,67 +39,70 @@ func candidate(t *testing.T) release {
 	return rel
 }
 
-// ideSection is the landing page's #ide section.
-func ideSection(t *testing.T, page string) string {
+// installSection is the landing page's install section, which offers the
+// release's files.
+func installSection(t *testing.T, page string) string {
 	t.Helper()
-	start := strings.Index(page, `<section class="band" id="ide">`)
+	start := strings.Index(page, `<section class="band" id="install">`)
 	if start < 0 {
-		t.Fatal("the page has no #ide section")
+		t.Fatal("the page has no install section")
 	}
 	end := strings.Index(page[start:], "</section>")
 	return page[start : start+end]
 }
 
-var ideLink = regexp.MustCompile(`(?s)<a\s[^>]*\bclass="[^"]*\bide-download\b[^"]*"[^>]*\bhref="([^"]+)"[^>]*>(.*?)</a>`)
-
-// The #ide section offers every Windows, macOS and Linux file it lists, each
-// by its full versioned name on the GitHub release, and nothing under
-// dl.flockdeck.ai's /latest/.
-func TestIDESectionLinksEveryFileOnItsRelease(t *testing.T) {
-	_, page := home(t)
-	section := ideSection(t, page)
-	version := testRelease().Version
-	base := defaultRepo + "/releases/download/" + version + "/"
+// offered is the files the install section's buttons link, by address.
+func offered(section string) map[string]bool {
 	seen := map[string]bool{}
-	for _, m := range ideLink.FindAllStringSubmatch(section, -1) {
-		name, ok := strings.CutPrefix(html.UnescapeString(m[1]), base)
-		if !ok {
-			t.Errorf("IDE download %s is not under %s", m[1], base)
-			continue
+	for _, m := range downloadLink.FindAllStringSubmatch(section, -1) {
+		if href := urlAttr.FindStringSubmatch(m[0]); href != nil {
+			seen[html.UnescapeString(href[1])] = true
 		}
-		seen[name] = true
 	}
-	want := 0
-	for _, s := range ideSystems {
-		for _, f := range s.Files {
-			want++
-			if name := "flockdeck_" + version + "_" + f.Suffix; !seen[name] {
-				t.Errorf("the #ide section has no download for %s", name)
+	return seen
+}
+
+// The install section offers every Windows, macOS and Linux file ideSystems
+// lists, once: a release's under dl.flockdeck.ai's /latest/, by the names the
+// publishing script gives them there, and a pre-release's, which moves
+// nothing under /latest/, under its own version by their full names.
+func TestInstallSectionLinksEveryFile(t *testing.T) {
+	for _, c := range []struct {
+		rel  release
+		base func(suffix string) string
+	}{
+		{testRelease(), func(suffix string) string { return downloadsURL + "/latest/flockdeck_" + suffix }},
+		{candidate(t), func(suffix string) string {
+			return downloadsURL + "/" + candidateVersion + "/flockdeck_" + candidateVersion + "_" + suffix
+		}},
+	} {
+		_, pages := generateFor(t, c.rel)
+		seen := offered(installSection(t, pages["index.html"]))
+		want := 0
+		for _, s := range ideSystems {
+			for _, f := range s.Files {
+				want++
+				if url := c.base(f.Suffix); !seen[url] {
+					t.Errorf("%s: the install section does not link %s", c.rel.Version, url)
+				}
 			}
 		}
-	}
-	if len(seen) != want {
-		t.Errorf("the #ide section links %d files, want %d", len(seen), want)
-	}
-	for _, suffix := range []string{"windows-installer.exe", "windows_amd64.zip", "darwin_arm64.zip", "darwin_amd64.zip", "linux_amd64.deb", "linux_arm64.rpm", "linux_amd64.tar.gz"} {
-		if !seen["flockdeck_"+version+"_"+suffix] {
-			t.Errorf("the #ide section does not offer %s", suffix)
+		if len(seen) != want {
+			t.Errorf("%s: the install section links %d files, want %d", c.rel.Version, len(seen), want)
 		}
-	}
-	if strings.Contains(section, "/latest/") {
-		t.Error("the #ide section links something under /latest/")
 	}
 }
 
 // The section says what a visitor needs before opening a download: that it
 // is a release candidate, how to get past SmartScreen and Gatekeeper, where
-// the signed checksums are and each file's SHA-256, the docs to read first,
-// and where older releases are.
-func TestIDESectionSaysWhatToKnow(t *testing.T) {
+// the signed checksums are and each file's SHA-256 under the name it is
+// linked by, the docs to read first, and where older releases are. Links to
+// the section's old #ide address still arrive in it.
+func TestInstallSectionSaysWhatToKnow(t *testing.T) {
 	_, pages := generateFor(t, candidate(t))
-	page := pages["index.html"]
-	section := ideSection(t, page)
+	section := installSection(t, pages["index.html"])
 	for _, want := range []string{
+		`id="ide"`,
 		`href="` + defaultRepo + `/releases/download/` + candidateVersion + `/checksums.txt"`,
 		`href="` + defaultRepo + `/releases/download/` + candidateVersion + `/checksums.txt.sig"`,
 		`href="https://docs.flockdeck.ai/ide/first-run.html"`,
@@ -109,7 +111,7 @@ func TestIDESectionSaysWhatToKnow(t *testing.T) {
 		fmt.Sprintf("%064x  flockdeck_%s_windows-installer.exe", 1, candidateVersion),
 	} {
 		if !strings.Contains(section, want) {
-			t.Errorf("the #ide section does not have %s", want)
+			t.Errorf("the install section does not have %s", want)
 		}
 	}
 	text := html.UnescapeString(anyTag.ReplaceAllString(section, ""))
@@ -119,16 +121,17 @@ func TestIDESectionSaysWhatToKnow(t *testing.T) {
 		candidateVersion,
 		"SmartScreen",
 		"More info, then Run anyway",
-		"Gatekeeper",
-		"Control-click it in Finder, choose Open",
-		"Open Anyway",
+		"Privacy & Security, click Open Anyway",
 	} {
 		if !strings.Contains(text, want) {
-			t.Errorf("the #ide section does not say %q", want)
+			t.Errorf("the install section does not say %q", want)
 		}
 	}
-	if !strings.Contains(page, `<a href="#ide">`) {
-		t.Error("the install section does not point to the IDE downloads")
+
+	_, pages = generate(t)
+	release := installSection(t, pages["index.html"])
+	if want := fmt.Sprintf("%064x  flockdeck_windows-installer.exe", 1); !strings.Contains(release, want) {
+		t.Errorf("a release's SHA-256 list does not name the files as they are linked: no %q", want)
 	}
 }
 

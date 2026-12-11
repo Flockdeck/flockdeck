@@ -22,8 +22,8 @@ type release struct {
 	// Base is where the release's files are downloaded from, without a slash
 	// at the end: its GitHub release.
 	Base string
-	// Systems are the files the download section offers, with their names and
-	// sums filled in.
+	// Systems are the files the download section offers, with their names,
+	// sums and addresses filled in.
 	Systems []ideSystem
 }
 
@@ -111,6 +111,7 @@ func parseRelease(version string, sums []byte, repo string) (release, error) {
 			if f.Sum = rel.Sums[f.Name]; f.Sum == "" {
 				return release{}, fmt.Errorf("the checksums give no SHA-256 for %s: are they %s's?", f.Name, version)
 			}
+			f.Served, f.URL = rel.served(f)
 			files[i] = f
 		}
 		s.Files = files
@@ -141,8 +142,21 @@ func bake(name string, script []byte, rel release, suffix string) ([]byte, error
 	return script, nil
 }
 
-// The site's #ide section links the release's files on GitHub by their full,
-// versioned names, and shows each file's SHA-256 from its signed checksums.txt.
+// served is the name the download section links f by, and its address.
+// scripts/publish-downloads.sh puts a release's files under /latest/ with the
+// version taken out of their names, so a release's are linked there. A
+// pre-release moves nothing under /latest/, so its files are linked under its
+// own version, by their full names.
+func (r release) served(f ideFile) (name, url string) {
+	if r.Prerelease() {
+		return f.Name, downloadsURL + "/" + r.Version + "/" + f.Name
+	}
+	name = "flockdeck_" + f.Suffix
+	return name, downloadsURL + "/latest/" + name
+}
+
+// The site's install section links the release's files on dl.flockdeck.ai,
+// and shows each file's SHA-256 from its signed checksums.txt.
 
 // ideFile is one file of an IDE release the page offers.
 type ideFile struct {
@@ -151,8 +165,9 @@ type ideFile struct {
 	Suffix string
 	Label  string
 	// Name and Sum are filled in by parseRelease: the file's full name and its
-	// SHA-256.
-	Name, Sum string
+	// SHA-256. So are Served and URL, the name the page links it by and the
+	// address (see served).
+	Name, Sum, Served, URL string
 }
 
 // ideSystem is the files offered for one operating system, and what to know
@@ -162,25 +177,37 @@ type ideSystem struct {
 	Files    []ideFile
 }
 
-// ideSystems are the files the #ide section offers, by system. The macOS
+// Downloads are the files the install section offers under the tab for tab,
+// "windows" or "unix" (macOS and Linux), in the order ideSystems gives them.
+func (r release) Downloads(tab string) []ideFile {
+	var files []ideFile
+	for _, s := range r.Systems {
+		if (s.ID == "windows") == (tab == "windows") {
+			files = append(files, s.Files...)
+		}
+	}
+	return files
+}
+
+// ideSystems are the files the install section offers, by system. The macOS
 // tar.gz files are what the updater takes; the zip files are the ones made to
 // download by hand (see ide/build/pack), so the page offers those.
 var ideSystems = []ideSystem{
 	{ID: "windows", Name: "Windows", Files: []ideFile{
-		{Suffix: "windows-installer.exe", Label: "Installer (x64 and Arm)"},
-		{Suffix: "windows_amd64.zip", Label: "Zip (x64)"},
-		{Suffix: "windows_arm64.zip", Label: "Zip (Arm)"},
+		{Suffix: "windows-installer.exe", Label: "Windows installer (x64 and Arm)"},
+		{Suffix: "windows_amd64.zip", Label: "Windows (x64)"},
+		{Suffix: "windows_arm64.zip", Label: "Windows (Arm)"},
 	}},
 	{ID: "macos", Name: "macOS", Files: []ideFile{
-		{Suffix: "darwin_arm64.zip", Label: "Apple silicon"},
-		{Suffix: "darwin_amd64.zip", Label: "Intel"},
+		{Suffix: "darwin_arm64.zip", Label: "macOS (Apple silicon)"},
+		{Suffix: "darwin_amd64.zip", Label: "macOS (Intel)"},
 	}},
 	{ID: "linux", Name: "Linux", Files: []ideFile{
-		{Suffix: "linux_amd64.deb", Label: ".deb (x64)"},
-		{Suffix: "linux_arm64.deb", Label: ".deb (Arm)"},
-		{Suffix: "linux_amd64.rpm", Label: ".rpm (x64)"},
-		{Suffix: "linux_arm64.rpm", Label: ".rpm (Arm)"},
-		{Suffix: "linux_amd64.tar.gz", Label: ".tar.gz (x64)"},
-		{Suffix: "linux_arm64.tar.gz", Label: ".tar.gz (Arm)"},
+		{Suffix: "linux_amd64.tar.gz", Label: "Linux (x64)"},
+		{Suffix: "linux_arm64.tar.gz", Label: "Linux (Arm)"},
+		{Suffix: "linux_amd64.deb", Label: "Linux .deb (x64)"},
+		{Suffix: "linux_arm64.deb", Label: "Linux .deb (Arm)"},
+		{Suffix: "linux_amd64.rpm", Label: "Linux .rpm (x64)"},
+		{Suffix: "linux_arm64.rpm", Label: "Linux .rpm (Arm)"},
 	}},
 }

@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,7 +9,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/jmwri/flockdeck/internal/brand"
@@ -78,7 +75,7 @@ func staticFiles(rel release) (files, binary map[string][]byte, names map[string
 	names = map[string]string{}
 	for name, body := range binary {
 		if !servedByName[name] {
-			names[name] = fingerprint(name, body)
+			names[name] = siteout.Fingerprint(name, body)
 		}
 	}
 	for name, hashed := range names {
@@ -86,7 +83,7 @@ func staticFiles(rel release) (files, binary map[string][]byte, names map[string
 			css = bytes.ReplaceAll(css, []byte(`"`+name+`"`), []byte(`"`+hashed+`"`))
 		}
 	}
-	names["site.css"] = fingerprint("site.css", css)
+	names["site.css"] = siteout.Fingerprint("site.css", css)
 	files["site.css"] = css
 	// The home page's scripts are a file, not inline, so the site's content
 	// policy allows script from its own host alone, with no hashes.
@@ -95,7 +92,7 @@ func staticFiles(rel release) (files, binary map[string][]byte, names map[string
 		return nil, nil, nil, err
 	}
 	js = siteout.LF(js)
-	names["site.js"] = fingerprint("site.js", js)
+	names["site.js"] = siteout.Fingerprint("site.js", js)
 	files["site.js"] = js
 	return files, binary, names, nil
 }
@@ -119,23 +116,6 @@ var servedByName = map[string]bool{
 	"og.png":               true,
 }
 
-// fingerprint is name with the start of its content's SHA-256 put before the
-// extension: site.css becomes site.3f9c2a1b7e.css.
-//
-// A changed file gets a new name, so a browser holding the old one can never
-// show it in place of the new: the site's nginx serves these names as
-// immutable, for a year, and the pages that name them as no-cache, so a visit
-// after a deploy asks for the new pages and, through them, the new files.
-// Nobody has to clear a cache to see an update.
-func fingerprint(name string, body []byte) string {
-	sum := sha256.Sum256(body)
-	ext := path.Ext(name)
-	return strings.TrimSuffix(name, ext) + "." + hex.EncodeToString(sum[:])[:10] + ext
-}
-
-// hashedName matches a name fingerprint gives.
-var hashedName = regexp.MustCompile(`\.[0-9a-f]{10}\.[a-z0-9]+$`)
-
 // hashedFiles are the fingerprinted files in out, by the names a page links
 // them by.
 func hashedFiles(out string) ([]string, error) {
@@ -149,7 +129,7 @@ func hashedFiles(out string) ([]string, error) {
 			return nil, err
 		}
 		for _, e := range entries {
-			if name := path.Join(dir, e.Name()); !e.IsDir() && hashedName.MatchString(name) {
+			if name := path.Join(dir, e.Name()); !e.IsDir() && siteout.HashedName.MatchString(name) {
 				found = append(found, name)
 			}
 		}
