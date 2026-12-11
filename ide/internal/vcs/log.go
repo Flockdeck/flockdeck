@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -97,6 +98,9 @@ func (l commitLayout) parse(out string, body bool) ([]proto.CommitInfo, []string
 // resolveCommit is the full id of the commit rev names. A rev that names no
 // commit is not found.
 func resolveCommit(ctx context.Context, dir, rev string) (string, error) {
+	if what := namesTwo(ctx, dir, rev); what != "" {
+		return "", coded(proto.CodeConflict, rev+" names "+what+"; pick it from a list, or name it in full")
+	}
 	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
 	id := strings.TrimSpace(out)
 	if err != nil || !commitID.MatchString(id) {
@@ -104,6 +108,45 @@ func resolveCommit(ctx context.Context, dir, rev string) (string, error) {
 	}
 	return id, nil
 }
+
+// namesTwo says what two things rev could name, or "" when it names at most
+// one. git picks between them by its own order, a tag before a branch and a
+// branch before a commit whose id starts with rev, so anything that can make
+// a ref, an agent included, could make a name the window sends lead
+// elsewhere: a branch named like a commit's short id, a tag named like a
+// branch. A full id, HEAD, a refs/ name and anything with git's revision
+// syntax name one thing and are not asked about.
+func namesTwo(ctx context.Context, dir, rev string) string {
+	if rev == "HEAD" || fullID.MatchString(rev) || strings.HasPrefix(rev, "refs/") || strings.ContainsAny(rev, "^~:@{}") {
+		return ""
+	}
+	// The refs git tries for a bare name, in its order.
+	candidates := []string{"refs/" + rev, "refs/tags/" + rev, "refs/heads/" + rev, "refs/remotes/" + rev, "refs/remotes/" + rev + "/HEAD"}
+	out, err := gitx.ReadOnly(ctx, dir, append([]string{"for-each-ref", "--format=%(refname)"}, candidates...)...)
+	if err != nil {
+		return ""
+	}
+	var found []string
+	for _, ref := range outputLines(out) {
+		if slices.Contains(candidates, ref) {
+			found = append(found, ref)
+		}
+	}
+	if shortID.MatchString(rev) {
+		// Any object at all whose id starts with rev, which git would take
+		// were there no ref of that name.
+		if objs, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--disambiguate="+rev); err == nil && strings.TrimSpace(objs) != "" {
+			found = append(found, "a commit")
+		}
+	}
+	if len(found) < 2 {
+		return ""
+	}
+	return strings.Join(found[:2], " and ")
+}
+
+// shortID is a hex string git could read as the start of an object id.
+var shortID = regexp.MustCompile(`^[0-9a-f]{4,63}$`)
 
 // cursor is where a page of a log starts: the tip the first page was read
 // from, so that new commits do not shift the pages, and how many commits of
