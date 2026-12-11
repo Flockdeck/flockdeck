@@ -160,3 +160,23 @@ func TestRefWatcherLooksForNoOtherRepositoriesOfOneRepository(t *testing.T) {
 		t.Fatalf("once the repository was gone: %d looks, regrouped %v", looks, regrouped)
 	}
 }
+
+// A repository removed from the folder is reported as gone, with vcs.repos,
+// and not as one whose refs moved.
+func TestRefWatcherReportsARemovedRepositoryOnlyAsGone(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	var moved []proto.CheckoutParams
+	var regrouped []string
+	clock := time.Now()
+	w := NewRefWatcher(func(r proto.CheckoutParams) { moved = append(moved, r) }, func(id string) { regrouped = append(regrouped, id) })
+	w.now = func() time.Time { return clock }
+	w.Track("p", root)
+	if err := os.RemoveAll(filepath.Join(root, "web")); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(repoRescan)
+	w.Poll()
+	if !slices.Equal(regrouped, []string{"p"}) || len(moved) != 0 {
+		t.Fatalf("after web was removed: regrouped %v, moved %v", regrouped, moved)
+	}
+}

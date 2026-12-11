@@ -160,6 +160,14 @@ func (w *RefWatcher) Poll() {
 		if w.now().Sub(x.found) >= repoRescan && !x.stillOneRepo() && w.update(id, x.root, w.find(x.root)) {
 			regrouped = append(regrouped, id)
 		}
+		// The repositories as they are now: one just removed is reported
+		// as gone, not as moved.
+		w.mu.Lock()
+		x = w.projects[id]
+		w.mu.Unlock()
+		if x == nil {
+			continue
+		}
 		for repo, t := range x.trees {
 			now := refFiles(t.common)
 			w.mu.Lock()
