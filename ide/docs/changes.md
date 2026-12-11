@@ -13,6 +13,8 @@ Security fixes:
 - Reverting a hunk, picked lines or a whole file, and taking yours or
   theirs in a conflict, no longer run a checkout filter that the
   repository's own git configuration names.
+- Every language server answer, completion and hover included, is
+  size-checked before it is read, not only those with their own limit.
 
 - The git log's commit menu has Revert commit, which adds a commit that
   undoes it, and in the checkout's own log "Reset branch to here...", which
