@@ -153,6 +153,10 @@ Fixes:
 - The host does less for a session's output and for its check of
   branches every 2 seconds. A chunk of output cost a quarter of the time,
   and on Windows a check of 500 branches took 0.76 ms instead of 27 ms.
+- The remote client shows sooner on a phone's first visit. The page now
+  starts downloading the channel's 1.8 MB module as it opens, instead of
+  two scripts later, which saves two round trips, 0.3 s on a link with
+  150 ms round trips.
 
 ## v1.0.11 (11 December 2026)
 

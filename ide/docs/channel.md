@@ -732,7 +732,7 @@ Strict-Transport-Security: max-age=31536000
 Cache-Control: no-cache
 ```
 
-The client keeps nothing in a cache without revalidation, so the next load fetches whatever the web host then serves. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
+The client keeps nothing in a cache without revalidation, so the next load fetches whatever the web host then serves. The one exception is a file the build names by its content (`/assets/name-<hash>.ext`), sent with `Cache-Control: public, max-age=31536000, immutable`: its name never stands for other bytes, and the page, which is revalidated, names the ones a load runs. That helps replace a bad build but does not undo it: a page already open keeps running, and code that has run may have used or copied keys.
 
 Push notifications need a service worker, which is delivered code that outlives a page load. It stays registered after every page of the origin is closed, the browser runs it when a push arrives, and a new version served by the web host replaces it without the user opening the client. A hostile web host could therefore leave code in the browser that keeps running there after the user has stopped using the client, and a worker with a fetch handler could go on answering the origin's requests from its own cache after the host was repaired.
 
