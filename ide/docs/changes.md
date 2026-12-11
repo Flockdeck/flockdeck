@@ -21,6 +21,20 @@ Security fixes:
   well as fallen behind, with Fetch only beside, and keeps the answer for
   the project on the host, so every device pulls the same way. A pull that
   stops for conflicts shows the operation card.
+- Moving or renaming a file or folder in the file tree asks the running
+  language servers for the edits the move needs, such as imports, and
+  shows them first as a rename does. The edits are saved, so local history
+  keeps each file before them, then the move is made. With no server
+  offering edits it is a plain move; with edits that would change files
+  outside the checkout, it asks before moving without them.
+- The file tree has Copy, Paste and Duplicate (Ctrl+C, Ctrl+V and Ctrl+D,
+  Cmd on a Mac), and a row dragged onto a folder moves there. A copy takes
+  a free name such as "a copy.txt", leaves git's own folders out, and is
+  refused for a link. Local history keeps every file of a folder that is
+  moved, copied or deleted, so each can be put back.
+- New file from a template, in the file tree's menu: a Go file with its
+  package named for the folder, a Go test file, a TypeScript module, or one
+  of your live templates.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
 - Run configurations lists the checkout's package.json scripts, each added

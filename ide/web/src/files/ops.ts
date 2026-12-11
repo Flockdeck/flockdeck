@@ -17,3 +17,29 @@ export const within = (path: string, parent: string) => path === parent || path.
 /** The open folders after one of them, or a folder above them, is renamed. */
 export const renamedIn = (open: ReadonlySet<string>, from: string, to: string): Set<string> =>
   new Set([...open].map((p) => (p !== "" && within(p, from) ? to + p.slice(from.length) : p)));
+
+/**
+ * The name a copy of name takes among taken: the name itself when it is free,
+ * otherwise "a copy.txt", then "a copy 2.txt" and on. The extension stays
+ * last, and a name that starts with a dot keeps it.
+ */
+export function copyName(name: string, taken: readonly string[], always = false): string {
+  if (!always && !taken.includes(name)) return name;
+  const dot = name.lastIndexOf(".");
+  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 1; ; n++) {
+    const next = `${stem} copy${n > 1 ? ` ${n}` : ""}${ext}`;
+    if (!taken.includes(next)) return next;
+  }
+}
+
+export type TreeCopyKey = "copy" | "paste" | "duplicate";
+
+/** Ctrl+C, Ctrl+V and Ctrl+D on a row of the file tree, or Cmd on a Mac. */
+export function treeCopyKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mac: boolean): TreeCopyKey | undefined {
+  if ((mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return undefined;
+  return ({ c: "copy", v: "paste", d: "duplicate" } as const)[e.key.toLowerCase() as "c" | "v" | "d"];
+}
+
+/** Where a row dragged from from may be dropped into the folder to: not where it is, nor inside itself. */
+export const droppable = (from: string, to: string) => from !== "" && to !== dirOf(from) && !within(to, from);

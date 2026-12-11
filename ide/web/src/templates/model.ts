@@ -15,6 +15,11 @@ export const builtInTemplates: readonly LiveTemplate[] = [
   { abbr: "test", language: "typescript", description: "A test", body: 'test("${1:does something}", () => {\n\t${}\n});' },
 ];
 
+/** A template's text as a file starts with it: each field at its default, and no stops. */
+export function templateText(body: string): string {
+  return body.replace(/\$\{\d*(?::([^}]*))?\}/g, (_, value: string | undefined) => value ?? "");
+}
+
 /** The template language of a file, from its name. */
 export function languageOf(path: string): string | undefined {
   if (/\.go$/i.test(path)) return "go";
