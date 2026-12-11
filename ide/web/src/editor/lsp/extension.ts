@@ -191,18 +191,28 @@ export const wordAt = (state: EditorState, pos: number) => {
   return w ? state.sliceDoc(w.from, w.to) : "";
 };
 
-/* The enclosing function or type, for the breadcrumb. */
+/* The enclosing functions and types, for the breadcrumb. */
 
 const named = /^(Function|Class|Method|Type|Interface|Enum)(Declaration|Decl|Spec)$/;
 
-export function symbolAt(state: EditorState, pos: number): string {
-  const names: string[] = [];
+/** A function or type the cursor is in, and where its name is, counted from 1. */
+export interface Crumb {
+  name: string;
+  line: number;
+  col: number;
+}
+
+/** The functions and types the cursor is in, outermost first. */
+export function symbolsAt(state: EditorState, pos: number): Crumb[] {
+  const crumbs: Crumb[] = [];
   for (let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, -1); node; node = node.parent) {
     if (!named.test(node.name)) continue;
     const name = ["VariableDefinition", "PropertyDefinition", "TypeDefinition", "DefName", "FieldName"].map((n) => node!.getChild(n)).find(Boolean);
-    if (name) names.unshift(state.sliceDoc(name.from, name.to));
+    if (!name) continue;
+    const at = posAt(state.doc, name.from);
+    crumbs.unshift({ name: state.sliceDoc(name.from, name.to), line: at.line + 1, col: at.character + 1 });
   }
-  return names.join(" › ");
+  return crumbs;
 }
 
 /* Completion */

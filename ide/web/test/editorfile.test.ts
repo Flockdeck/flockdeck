@@ -145,3 +145,15 @@ test("Alt+Enter on a problem offers the server's fixes, and one is made in the b
   await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes button")!.click());
   await until(() => app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!.text === "let a = ok;\n");
 });
+
+test("the breadcrumb names the function the cursor is in, and a click on it goes to its name", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.ts": "class A {\n  run() {\n    one;\n  }\n}\n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(3).from + 4 } }));
+  const crumbs = [...view.root.querySelectorAll<HTMLButtonElement>(".crumbs button")];
+  assert.deepEqual(crumbs.map((b) => b.textContent), ["A", "run"]);
+  const opened: unknown[] = [];
+  app.open = ((tab: unknown) => void opened.push(tab)) as typeof app.open;
+  crumbs[1]!.click();
+  assert.deepEqual(opened, [{ kind: "file", path: "a.ts", checkout: "", line: 2, col: 3 }]);
+});

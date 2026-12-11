@@ -12,7 +12,7 @@ import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, inde
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, lspCommands, refreshHints, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, lspCommands, refreshHints, setDiagnostics, symbolsAt, type Crumb, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
@@ -91,8 +91,8 @@ interface CodeEditorProps {
   fileItems?: (() => MenuItem[]) | undefined;
   /** The annotate gutter, shown while this is set. */
   annotate?: Annotate | undefined;
-  /** The function or type the cursor is in. */
-  onSymbol?: (name: string) => void;
+  /** The functions and types the cursor is in, outermost first. */
+  onSymbol?: (crumbs: Crumb[]) => void;
   onChange: (text: string) => void;
   onCursor: (line: number, col: number) => void;
 }
@@ -181,7 +181,7 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
           const head = u.state.selection.main.head;
           const at = posAt(u.state.doc, head);
           box.current.onCursor(at.line + 1, at.character + 1);
-          box.current.onSymbol?.(symbolAt(u.state, head));
+          box.current.onSymbol?.(symbolsAt(u.state, head));
         }
       }),
     ],

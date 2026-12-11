@@ -8,7 +8,8 @@ import { useStore } from "../app/store.ts";
 import type { Annotate } from "../editor/CodeEditor.tsx";
 import { CodeEditor, Compare } from "../editor/views.ts";
 import { changedLines } from "../changes/diff.ts";
-import type { Intelligence } from "../editor/lsp/extension.ts";
+import type { Crumb, Intelligence } from "../editor/lsp/extension.ts";
+import { Fragment } from "preact";
 import { hasServer, textIn } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
@@ -90,16 +91,26 @@ export function Changed(p: { tabKey: string; buffer: Buffer; tab: { path: string
   );
 }
 
-function Crumbs(p: { path: string; checkout: string; symbol?: string }) {
+/** The file's place, then the functions and types the cursor is in; a click on one goes to its name. */
+function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
   const app = useApp();
   useAppPick("projects", "projectId");
   return (
     <div class="crumbs">
       {crumbPath(app.project, p.checkout, p.path)}
-      {p.symbol ? ` › ${p.symbol}` : ""}
+      {p.symbols.map((s) => (
+        <Fragment key={`${s.line}:${s.col}`}>
+          {" › "}
+          <button type="button" class="crumb" onClick={() => app.open({ kind: "file", path: p.path, checkout: p.checkout, line: s.line, col: s.col })}>
+            {s.name}
+          </button>
+        </Fragment>
+      ))}
     </div>
   );
 }
+
+const sameCrumbs = (a: Crumb[], b: Crumb[]) => a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.line === b[i]!.line && c.col === b[i]!.col);
 
 /** What the editor of one file asks the language server, and what happens then. */
 function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
@@ -292,7 +303,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const problems = useStore(app.lsp.store).problems[key]?.list;
   const marks = useStore(app.nav.store).bookmarks;
   const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
-  const [symbol, setSymbol] = useState("");
+  const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
   const [annotating, setAnnotating] = useState(false);
   const annotate = useAnnotate(tab, annotating, () => setAnnotating(false), buffer);
@@ -358,7 +369,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
             { label: annotating ? "Hide annotations" : "Annotate with git blame", run: () => setAnnotating(!annotating) },
           ]}
           annotate={annotate}
-          onSymbol={setSymbol}
+          onSymbol={(next) => setSymbols((was) => (sameCrumbs(was, next) ? was : next))}
           onChange={(text) => app.buffers.edit(key, text)}
           onCursor={(line, col) => {
             if (app.activeTabId() === tabId(tab)) app.store.set({ cursor: { line, col } });
@@ -369,7 +380,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   }
   return (
     <div class="file-tab" data-editor={key}>
-      <Crumbs path={tab.path} checkout={tab.checkout} symbol={symbol} />
+      <Crumbs path={tab.path} checkout={tab.checkout} symbols={symbols} />
       {body}
     </div>
   );

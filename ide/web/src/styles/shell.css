@@ -275,6 +275,19 @@ p {
   color: var(--mu);
   font-size: var(--fs-2);
 }
+.crumb {
+  padding: 0 2px;
+  border: none;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.crumb:hover {
+  background: var(--hov);
+  color: var(--tx);
+}
 .gitlog-branch {
   flex: none;
   max-width: 320px;
