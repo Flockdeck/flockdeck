@@ -1,0 +1,136 @@
+// Long lists draw only the rows in sight: the file tree with a folder of
+// 10,000 files and Changes with 10,000 changed files. happy-dom has no layout,
+// so these tests give the scrollers a height and the rows a size.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { App } from "../src/app/ctx.ts";
+import { drawnRows, rowsInView } from "../src/app/windowed.tsx";
+import { FileTree } from "../src/files/Tree.tsx";
+import { ChangesTool } from "../src/changes/Changes.tsx";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { fakeDesk } from "./fakedesk.ts";
+import { mount, settled, until, window } from "./dom.ts";
+import { measureAsync } from "./renders.ts";
+
+after(() => window.happyDOM.close());
+
+const rowHeight = 28;
+const viewHeight = 560; // 20 rows
+
+/**
+ * A layout for happy-dom: each .tool-body is viewHeight tall and scrolls,
+ * each drawn row is rowHeight tall, and what is in a scroller moves up as it
+ * scrolls. Returns what takes it away.
+ */
+function layout(): () => void {
+  const proto = window.HTMLElement.prototype as unknown as HTMLElement;
+  const height = Object.getOwnPropertyDescriptor(window.Element.prototype, "clientHeight") ?? Object.getOwnPropertyDescriptor(proto, "clientHeight");
+  const rect = proto.getBoundingClientRect;
+  Object.defineProperty(proto, "clientHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains("tool-body") ? viewHeight : 0;
+    },
+  });
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    const box = this.closest<HTMLElement>(".tool-body");
+    const top = this === box || !box ? 0 : -box.scrollTop;
+    return { top, bottom: top, left: 0, right: 0, x: 0, y: top, width: 0, height: this.dataset.row ? rowHeight : 0, toJSON() {} } as DOMRect;
+  };
+  return () => {
+    if (height) Object.defineProperty(proto, "clientHeight", height);
+    else delete (proto as { clientHeight?: number }).clientHeight;
+    proto.getBoundingClientRect = rect;
+  };
+}
+
+async function scroll(box: HTMLElement, top: number) {
+  box.scrollTop = top;
+  await settled(() => box.dispatchEvent(new window.Event("scroll") as unknown as Event));
+}
+
+const key = (el: Element, k: string) => el.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }) as unknown as Event);
+
+test("a window draws the rows in view and some past each edge, and the focused row wherever it is", () => {
+  const r = rowsInView(10000, 100 * rowHeight, viewHeight, rowHeight);
+  assert.deepEqual(r, { from: 70, to: 150 });
+  assert.deepEqual(drawnRows(10000, { from: 0, to: 3 }, undefined), [0, 1, 2]);
+  assert.deepEqual(drawnRows(10000, { from: 70, to: 72 }, 5), [5, 70, 71]);
+  assert.deepEqual(drawnRows(10000, { from: 70, to: 72 }, 9000), [70, 71, 9000]);
+  assert.deepEqual(drawnRows(100, { from: 0, to: 200 }, 150), [...Array(100).keys()], "rows past the count are not drawn");
+});
+
+test("a folder of 10,000 files draws a screenful, follows the scroll, says each row's place, and the keys reach both ends", { timeout: 120000 }, async (t) => {
+  t.after(layout());
+  const files: Record<string, string> = {};
+  for (let f = 0; f < 10000; f++) files[`big/f${String(f).padStart(5, "0")}.ts`] = "x\n";
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", files);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.store.set({ projectId: p.id, checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(FileTree, {})));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector('[data-path="big"]'));
+  const box = view.root.querySelector<HTMLElement>(".tool-body")!;
+  const rows = () => [...view.root.querySelectorAll<HTMLElement>(".tree-row")];
+  const opening = await measureAsync("open a folder of 10,000 files", async () => {
+    await settled(() => view.root.querySelector<HTMLElement>('[data-path="big"]')!.click());
+    await until(() => !!view.root.querySelector('[data-path="big/f00000.ts"]'), 60000);
+    await settled();
+  });
+  // Before, all 10,000 were drawn.
+  assert.ok((opening.get("FileLine") ?? 0) <= 100, `${opening.get("FileLine")} rows drawn on opening`);
+  assert.ok(rows().length <= 100, `${rows().length} rows in the page`);
+  const first = view.root.querySelector<HTMLElement>('[data-path="big/f00000.ts"]')!;
+  assert.equal(first.getAttribute("aria-setsize"), "10000");
+  assert.equal(first.getAttribute("aria-posinset"), "1");
+
+  await scroll(box, 5000 * rowHeight);
+  const middle = view.root.querySelector<HTMLElement>('[data-path="big/f04999.ts"]');
+  assert.ok(middle, "scrolled halfway, the rows there are drawn");
+  assert.equal(middle.getAttribute("aria-posinset"), "5000");
+  assert.ok(rows().length <= 100, `${rows().length} rows in the page after scrolling`);
+  const spacers = [...box.querySelectorAll<HTMLElement>("[role=none][style]")].reduce((n, el) => n + parseFloat(el.style.height || "0"), 0);
+  assert.equal(spacers + (rows().length - 1) * rowHeight, 10001 * rowHeight, "spacers keep the list its full height");
+
+  // The focused row stays drawn when scrolled away, and the arrows go on from it.
+  middle.focus();
+  await scroll(box, 0);
+  assert.ok(view.root.querySelector('[data-path="big/f04999.ts"]'), "the focused row is still there");
+  await settled(() => key(middle, "ArrowDown"));
+  await until(() => document.activeElement?.getAttribute("data-path") === "big/f05000.ts");
+  await settled(() => key(document.activeElement!, "End"));
+  await until(() => document.activeElement?.getAttribute("data-path") === "big/f09999.ts");
+  assert.equal(document.activeElement!.getAttribute("aria-posinset"), "10000");
+  await settled(() => key(document.activeElement!, "ArrowLeft"));
+  await until(() => document.activeElement?.getAttribute("data-path") === "big");
+  await settled(() => key(document.activeElement!, "Home"));
+  assert.ok(document.activeElement === rows()[0], "Home goes to the project's row");
+});
+
+test("Changes with 10,000 changed files draws a screenful, each row with its place", { timeout: 120000 }, async (t) => {
+  t.after(layout());
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, Array.from({ length: 10000 }, (_, i) => ({ path: `src/f${i}.ts`, index: ".", worktree: "M", conflict: false })));
+  await x.app.refreshStatus();
+  let view: Awaited<ReturnType<typeof mount>> | undefined;
+  const drawn = await measureAsync("show 10,000 changes", async () => {
+    view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+    await settled();
+  });
+  t.after(() => view!.unmount());
+  assert.ok((drawn.get("ChangeRow") ?? 0) <= 100, `${drawn.get("ChangeRow")} rows drawn`);
+  const items = view!.root.querySelectorAll("[role=listitem]");
+  assert.ok(items.length > 0 && items.length <= 100, `${items.length} rows in the page`);
+  assert.equal(items[0]!.getAttribute("aria-setsize"), "10000");
+  await scroll(view!.root.querySelector<HTMLElement>(".changes-list")!, 9990 * rowHeight);
+  assert.ok(view!.root.querySelector('[aria-label="Show diff of src/f9999.ts"]'), "the end is drawn when scrolled to");
+});

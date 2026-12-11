@@ -102,6 +102,12 @@ Fixes:
   drawn again when typing pauses, or when the caret reaches another
   symbol.
 
+- The file tree and Changes draw only the rows in sight, so a folder of
+  10,000 files opens in about a tenth of a second instead of nearly two,
+  and the same for 10,000 changed files. Screen readers still hear each
+  row's place in its folder or list, and the arrow keys, Home and End
+  reach every row.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

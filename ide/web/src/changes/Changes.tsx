@@ -8,6 +8,7 @@ import { Loading, StatusError, ToolHeader, copyItem, useMenu, type MenuItem } fr
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
+import { Windowed } from "../app/windowed.tsx";
 import { refocus } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { canUnstage, revertManyText } from "./diff.ts";
@@ -63,6 +64,7 @@ export function ChangesTool() {
   // The rows' handlers, one object across redraws, so that typing a commit
   // message or a status read that leaves a row as it was does not draw it again.
   const on = useRef(noHandlers);
+  const list = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void app.refreshStatus();
@@ -175,7 +177,7 @@ export function ChangesTool() {
   return (
     <>
       {header}
-      <div class="tool-body changes-list">
+      <div class="tool-body changes-list" ref={list}>
         {menu.node}
         <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
@@ -208,21 +210,35 @@ export function ChangesTool() {
         )}
         {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
         {changes.length === 0 && <Placeholder>No changes in {branch}</Placeholder>}
-        {changes.map((c) => (
-          <ChangeRow
-            key={c.path}
-            path={c.path}
-            from={c.from}
-            index={c.index}
-            worktree={c.worktree}
-            conflict={c.conflict}
-            checked={!off.has(c.path)}
-            by={c.conflict ? "" : touchedBy.get(c.path)?.join(", ") ?? ""}
-            why={why}
-            readOnly={app.readOnly}
-            on={on}
-          />
-        ))}
+        {changes.length > 0 && (
+          <div role="list" aria-label="Changed files">
+            <Windowed
+              count={changes.length}
+              scroller={list}
+              keyOf={(i) => changes[i]!.path}
+              row={(i) => {
+                const c = changes[i]!;
+                return (
+                  <ChangeRow
+                    key={c.path}
+                    path={c.path}
+                    from={c.from}
+                    index={c.index}
+                    worktree={c.worktree}
+                    conflict={c.conflict}
+                    checked={!off.has(c.path)}
+                    by={c.conflict ? "" : touchedBy.get(c.path)?.join(", ") ?? ""}
+                    why={why}
+                    readOnly={app.readOnly}
+                    place={i + 1}
+                    of={changes.length}
+                    on={on}
+                  />
+                );
+              }}
+            />
+          </div>
+        )}
       </div>
       <div class="tool-foot commit">
         <textarea
@@ -364,10 +380,13 @@ interface RowHandlers {
 }
 
 /** A changed file's row. Drawn again only when its own props change. */
-const ChangeRow = memo(function ChangeRow(p: Change & { checked: boolean; by: string; why: string | undefined; readOnly: boolean; on: { current: RowHandlers } }) {
+const ChangeRow = memo(function ChangeRow(
+  p: Change & { checked: boolean; by: string; why: string | undefined; readOnly: boolean; place: number; of: number; on: { current: RowHandlers } },
+) {
   const c: Change = { path: p.path, from: p.from, index: p.index, worktree: p.worktree, conflict: p.conflict };
+  // Its place in the list is said, since a long list draws only the rows in sight.
   return (
-    <div class="change" onContextMenu={(e) => p.on.current.menu(e, c)}>
+    <div class="change" role="listitem" aria-setsize={p.of} aria-posinset={p.place} onContextMenu={(e) => p.on.current.menu(e, c)}>
       <Checkbox label={visible(p.path)} hideLabel checked={p.checked} disabled={p.readOnly} onChange={(on) => p.on.current.check(p.path, on)} />
       <div class="grow change-names">
         <button
