@@ -26,6 +26,7 @@ export const MaxLineLogCommits = 100;
 export const MaxIgnoredWalk = 20000;
 export const MaxIgnoredPaths = 5;
 export const MaxConflictRegions = 50;
+export const MaxReviewFiles = 1000;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -1095,7 +1096,12 @@ export interface MergeState {
   passed: number;
   blocked?: string;
   diff: string;
+  diffFiles: ReviewFile[];
   diffCut?: boolean;
+  uncommitted: string;
+  uncommittedFiles: ReviewFile[];
+  uncommittedCut?: boolean;
+  uncommittedHidden?: string;
   conflicts?: string[];
   regions?: ConflictRegion[];
 }
@@ -1434,6 +1440,16 @@ export interface ReviewComment extends LineRange {
 
 export interface ReviewCommentList {
   comments: ReviewComment[];
+}
+
+export interface ReviewFile {
+  path: string;
+  from?: string;
+  rel: string;
+  added: number;
+  removed: number;
+  binary?: boolean;
+  cut?: boolean;
 }
 
 export interface RevokeResult {

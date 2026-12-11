@@ -47,6 +47,21 @@ func ReadOnlyCapped(ctx context.Context, dir string, max int, args ...string) (s
 
 // ReadOnlyInput is ReadOnlyCapped with input on the command's stdin.
 func ReadOnlyInput(ctx context.Context, dir, input string, max int, args ...string) (string, error) {
+	out, cut, err := readPrefix(ctx, dir, input, max, args...)
+	if cut {
+		return "", ErrTooLarge
+	}
+	return out, err
+}
+
+// ReadOnlyPrefix is ReadOnlyCapped for output whose start is of use alone:
+// past max bytes git is stopped, and what it wrote before is given, with cut.
+// That is at most max bytes, and may end anywhere, even inside a line.
+func ReadOnlyPrefix(ctx context.Context, dir string, max int, args ...string) (out string, cut bool, err error) {
+	return readPrefix(ctx, dir, "", max, args...)
+}
+
+func readPrefix(ctx context.Context, dir, input string, max int, args ...string) (string, bool, error) {
 	out := &cappedBuffer{max: max}
 	var in io.Reader
 	if input != "" {
@@ -54,10 +69,10 @@ func ReadOnlyInput(ctx context.Context, dir, input string, max int, args ...stri
 	}
 	_, err := runTo(ctx, commandTimeout, dir, in, out, args...)
 	if out.over {
-		return "", ErrTooLarge
+		return out.buf.String(), true, nil
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	return out.buf.String(), nil
+	return out.buf.String(), false, nil
 }

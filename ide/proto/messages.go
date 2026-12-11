@@ -1348,14 +1348,45 @@ type MergeState struct {
 	Removed    int    `json:"removed"`
 	Passed     int    `json:"passed"` // checks passed on Commit
 	Blocked    string `json:"blocked,omitempty"`
-	Diff       string `json:"diff"`
-	DiffCut    bool   `json:"diffCut,omitempty"`
+	// Diff is the patch of the branch's committed work against Into, for the
+	// files of DiffFiles whose hunks fit: every file is listed, with its
+	// counts, and Cut on those left out. DiffCut says the list stopped at
+	// MaxReviewFiles.
+	Diff      string       `json:"diff"`
+	DiffFiles []ReviewFile `json:"diffFiles"`
+	DiffCut   bool         `json:"diffCut,omitempty"`
+	// Uncommitted is the same for the checkout's work not committed yet: its
+	// tracked files against HEAD.
+	Uncommitted      string       `json:"uncommitted"`
+	UncommittedFiles []ReviewFile `json:"uncommittedFiles"`
+	UncommittedCut   bool         `json:"uncommittedCut,omitempty"`
+	// UncommittedHidden says why the uncommitted work is left out, when the
+	// checkout's config would run a program on a read of its files.
+	UncommittedHidden string `json:"uncommittedHidden,omitempty"`
 	// Conflicts are the files git cannot merge, found before merging.
 	Conflicts []string `json:"conflicts,omitempty"`
 	// Regions are where in those files the merge conflicts, as far as git
 	// wrote conflict markers: at most MaxConflictRegions of them.
 	Regions []ConflictRegion `json:"regions,omitempty"`
 }
+
+// ReviewFile is one file of a diff the review shows: its name as the diff
+// names it, from the top of the repository, and the name it had (From) when
+// renamed; Rel, its name from the checkout, or "" when it is outside it; its
+// lines added and removed, none for a Binary file; and Cut when its hunks are
+// not in the diff, which stops at a size.
+type ReviewFile struct {
+	Path    string `json:"path"`
+	From    string `json:"from,omitempty"`
+	Rel     string `json:"rel"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+	Binary  bool   `json:"binary,omitempty"`
+	Cut     bool   `json:"cut,omitempty"`
+}
+
+// MaxReviewFiles is the most files a review diff lists.
+const MaxReviewFiles = 1000
 
 // MaxConflictRegions is the most regions a merge preview gives.
 const MaxConflictRegions = 50
