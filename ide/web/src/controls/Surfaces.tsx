@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useId, useRef } from "preact/hooks";
-import { opener } from "./opener.ts";
+import { beside, focusable, opener, refocusWhenGone } from "./opener.ts";
 
 export function Banner(p: { tone: "info" | "warning" | "error"; title: string; children?: ComponentChildren }) {
   return (
@@ -15,8 +15,7 @@ export function Card(p: { tone?: "waiting" | "error"; children: ComponentChildre
   return <div class={p.tone ? "card card-" + p.tone : "card"}>{p.children}</div>;
 }
 
-// :not(:disabled) is :enabled, in a form the test DOM also understands.
-export const focusable = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+export { focusable };
 
 /**
  * Where a Tab press inside a modal dialog must go to keep focus in it: the
@@ -43,7 +42,8 @@ export function trapTab(e: KeyboardEvent, root: HTMLElement | null): void {
 
 /**
  * A modal dialog. Focus is trapped in it, Esc cancels, and focus returns to
- * whatever had it before. Set initialFocus on Cancel in a destructive dialog.
+ * whatever had it before, or, when what it did removed that, to a control
+ * next to where it was. Set initialFocus on Cancel in a destructive dialog.
  */
 export function Dialog(p: { title: string; onCancel: () => void; actions: ComponentChildren; children: ComponentChildren }) {
   const id = useId();
@@ -51,8 +51,13 @@ export function Dialog(p: { title: string; onCancel: () => void; actions: Compon
   useEffect(() => {
     const back = opener();
     const el = box.current;
+    const near = back ? beside(back, el) : [];
     (el?.querySelector<HTMLElement>("[data-initial-focus]") ?? el?.querySelector<HTMLElement>(focusable) ?? el)?.focus();
-    return () => back?.focus();
+    return () => {
+      back?.focus();
+      // A frame later, so that a caller that says where the focus goes is first.
+      if (back) requestAnimationFrame(() => refocusWhenGone(back, ...near));
+    };
   }, []);
   // A focused button that turns busy loses the focus to the page, where Tab
   // and Esc no longer reach the dialog.

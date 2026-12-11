@@ -67,6 +67,8 @@ export function treeActions(app: Controller, c: TreeContext) {
     const removeIt = (deleteBranch: boolean) => async () => {
       try {
         await app.transport.call("vcs.worktrees.remove", { projectId, path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
+        // The row goes without a word otherwise, as a screen reader hears it.
+        app.say(`Removed ${checkoutName({ checkout: w.path })}${deleteBranch ? ` and its branch ${visible(w.branch)}` : ""}.`);
       } finally {
         // The folder may be gone though the branch was kept: its tabs close
         // whenever the tree is no longer listed.
@@ -128,6 +130,7 @@ export function treeActions(app: Controller, c: TreeContext) {
         run: async () => {
           await app.transport.call("vcs.worktrees.prune", { projectId });
           await again();
+          app.say(`Pruned ${stale.length} stale ${stale.length === 1 ? "entry" : "entries"}.`);
         },
       },
     });

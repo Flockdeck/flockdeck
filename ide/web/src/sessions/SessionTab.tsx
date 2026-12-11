@@ -207,7 +207,7 @@ export function SessionBranch({ sessionId }: { sessionId: string }) {
   return (
     <div class="page">
       <h2 class="page-title">{branchTitle(s)}</h2>
-      <BranchSummaryView projectId={s.projectId} checkout={s.checkout} links={links} />
+      <BranchSummaryView projectId={s.projectId} checkout={s.checkout} links={links} level={3} />
     </div>
   );
 }

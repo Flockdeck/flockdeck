@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { Splitter } from "../src/app/bits.tsx";
-import { refocus } from "../src/app/dockfocus.ts";
+import { refocus } from "../src/controls/opener.ts";
 import { tabTarget } from "../src/controls/Surfaces.tsx";
 
 const noop = () => {};

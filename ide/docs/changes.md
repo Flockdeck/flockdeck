@@ -172,6 +172,11 @@ Fixes:
 - Continuing a rebase whose todo list is larger than 16 MB is refused, with
   a message to finish it in a terminal. The list was read in part, so a
   command after the cut was not checked.
+- When a confirmation's action removes the button that opened it, as
+  removing a worktree or pruning stale entries does, the focus goes to the
+  nearest control still there instead of the top of the page.
+- Removing a worktree, making one and pruning stale entries say so when
+  done, which a screen reader reads out.
 
 ## v1.0.10 (11 December 2026)
 
