@@ -13,6 +13,7 @@ import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
+import { Debug } from "../debug/debug.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
@@ -68,7 +69,7 @@ export interface State {
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
-  dockView: "terminal" | "usages" | "problems" | "todo";
+  dockView: "terminal" | "usages" | "problems" | "todo" | "debug";
   dockHeight: number;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
@@ -139,6 +140,7 @@ export class Controller {
   readonly #shells: Shells;
   readonly runs: Runs;
   readonly nav: Nav;
+  readonly debug: Debug;
 
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
@@ -175,8 +177,16 @@ export class Controller {
     this.runs = new Runs({
       store, transport, readOnly, attempt, say,
       showDock: () => (this.store.set({ dockView: "terminal" }), this.setSizes({ dockOpen: true })),
-      dropTerminal: (id) => this.#dropTerminal(id),
+      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
       showList: () => this.open({ kind: "runs" }),
+    });
+    this.debug = new Debug({
+      transport, readOnly, attempt, storage: this.storage,
+      here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
+      watchOnly: () => this.watchOnly,
+      dockTerminal: (t, earlier) => this.#dockTerminal(t, earlier),
+      showDebug: () => (this.store.set({ dockView: "debug" }), this.setSizes({ dockOpen: true })),
+      show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
     });
     this.#offs.push(
       transport.watchState((conn) => this.#connection(conn)),
@@ -185,6 +195,8 @@ export class Controller {
         else if (n.kind === "updateReady") this.say(n.message);
       }),
       transport.on("settings.changed", (s) => this.#settings.changed(s)),
+      transport.on("debug.state", (e) => void this.debug.changed(e)),
+      transport.on("debug.breakpointsChanged", (e) => void this.debug.breakpointsChanged(e.projectId)),
       transport.on("session.changed", (s) => this.#session(s)),
       transport.on("usage.changed", (usage) => this.store.set({ usage })),
       transport.on("request.opened", (r) => this.#requests.changed(r)),
@@ -219,6 +231,12 @@ export class Controller {
 
   #dropTerminal(id: string | undefined): void {
     if (id) this.#termGone.forEach((l) => l(id));
+  }
+
+  /** Puts a terminal in the dock and shows it there, in place of earlier. */
+  #dockTerminal(t: Terminal, earlier: string | undefined): void {
+    this.store.set((s) => ({ dockTerms: [...s.dockTerms.filter((x) => x.id !== earlier), t], dockActive: t.id }));
+    if (earlier) this.#dropTerminal(earlier);
   }
 
   get state(): State {
@@ -384,6 +402,7 @@ export class Controller {
     const { projectId, checkout } = this.state;
     await this.#shells.load(projectId ?? "");
     await this.runs.load(projectId ?? "");
+    await this.debug.load(projectId ?? "");
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {

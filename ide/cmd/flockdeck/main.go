@@ -20,6 +20,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/checks"
 	"github.com/jmwri/flockdeck/ide/internal/claude"
+	"github.com/jmwri/flockdeck/ide/internal/debug"
 	"github.com/jmwri/flockdeck/ide/internal/desk"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/history"
@@ -282,6 +283,24 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		Resolve: projects.Checkout, Folder: files.Folder, Terminals: term.Runner{M: terms},
 		Record: devices.Record, Broadcast: host.Broadcast,
 	})
+	breakpoints, err := debug.OpenBreakpoints(debug.BreakpointFile(filepath.Join(dir, "breakpoints.json")))
+	if err != nil {
+		return fail(err)
+	}
+	if err := breakpoints.Forget(projects.Known); err != nil {
+		logger.Printf("debug: forgetting removed projects: %v", err)
+	}
+	projects.WhenForgotten(func(string) {
+		if err := breakpoints.Forget(projects.Known); err != nil {
+			logger.Printf("debug: forgetting a removed project: %v", err)
+		}
+	})
+	debugger := debug.New(debug.Deps{
+		Runs: runBook, Breakpoints: breakpoints, Resolve: projects.Checkout, Folder: files.Folder,
+		Terminals: term.Runner{M: terms}, Record: devices.Record, Broadcast: host.Broadcast, Log: logger,
+	})
+	defer debugger.Close()
+	debug.Register(host, debugger)
 	host.Handle("team.setSpawnAsk", api.Func(func(ctx context.Context, _ *api.Conn, p proto.SpawnAskParams) (proto.Project, error) {
 		project, err := projects.SetSpawnAsk(p.ProjectID, p.Ask)
 		if err == nil {

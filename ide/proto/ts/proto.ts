@@ -248,6 +248,110 @@ export interface CreateParams extends PathParams {
   kind: EntryKind;
 }
 
+export interface DebugBreakpoints {
+  files: DebugFileBreakpoints[];
+}
+
+export interface DebugEvaluateParams {
+  session: string;
+  frame: number;
+  expression: string;
+}
+
+export interface DebugFileBreakpoints {
+  path: string;
+  lines: number[];
+  unplaced?: number[];
+}
+
+export interface DebugFrame {
+  id: number;
+  name: string;
+  path?: string;
+  source?: string;
+  line: number;
+  col: number;
+}
+
+export interface DebugFrameParams {
+  session: string;
+  frame: number;
+}
+
+export interface DebugScope {
+  name: string;
+  ref: number;
+}
+
+export interface DebugScopes {
+  scopes: DebugScope[];
+}
+
+export interface DebugSessionParams {
+  session: string;
+}
+
+export interface DebugSetBreakpointsParams {
+  projectId: string;
+  path: string;
+  lines: number[];
+}
+
+export interface DebugStack {
+  frames: DebugFrame[];
+}
+
+export interface DebugStartParams extends CheckoutParams {
+  id: string;
+  command: string;
+  cols: number;
+  rows: number;
+  replace?: string;
+}
+
+export interface DebugStarted {
+  session: string;
+  terminal: Terminal;
+}
+
+export interface DebugState {
+  session: string;
+  projectId: string;
+  checkout?: string;
+  run: string;
+  state: string;
+  thread?: number;
+  reason?: string;
+  path?: string;
+  line?: number;
+  error?: string;
+  exitCode?: number;
+}
+
+export interface DebugThreadParams {
+  session: string;
+  thread: number;
+}
+
+export interface DebugVariable {
+  name: string;
+  value: string;
+  type?: string;
+  ref?: number;
+  indexed?: number;
+}
+
+export interface DebugVariables {
+  variables: DebugVariable[];
+}
+
+export interface DebugVariablesParams {
+  session: string;
+  ref: number;
+  start?: number;
+  count?: number;
+}
+
 export interface DeleteAccountParams {
   confirm: string;
 }
@@ -1443,6 +1547,20 @@ export interface Methods {
   "runs.delete": { params: RunParams; result: Empty };
   "runs.start": { params: RunStartParams; result: Terminal };
   "runs.told": { params: Empty; result: Empty };
+  "debug.start": { params: DebugStartParams; result: DebugStarted };
+  "debug.stop": { params: DebugSessionParams; result: Empty };
+  "debug.continue": { params: DebugThreadParams; result: Empty };
+  "debug.next": { params: DebugThreadParams; result: Empty };
+  "debug.stepIn": { params: DebugThreadParams; result: Empty };
+  "debug.stepOut": { params: DebugThreadParams; result: Empty };
+  "debug.pause": { params: DebugSessionParams; result: Empty };
+  "debug.evaluate": { params: DebugEvaluateParams; result: DebugVariable };
+  "debug.stack": { params: DebugThreadParams; result: DebugStack };
+  "debug.scopes": { params: DebugFrameParams; result: DebugScopes };
+  "debug.variables": { params: DebugVariablesParams; result: DebugVariables };
+  "debug.status": { params: ProjectParams; result: DebugState };
+  "debug.breakpoints": { params: ProjectParams; result: DebugBreakpoints };
+  "debug.setBreakpoints": { params: DebugSetBreakpointsParams; result: DebugBreakpoints };
   "sessions.list": { params: Empty; result: SessionList };
   "sessions.start": { params: SessionStartParams; result: Session };
   "sessions.preview": { params: SessionStartParams; result: SessionPreview };
@@ -1582,6 +1700,8 @@ export interface Events {
   "term.resized": TermResized;
   "review.changed": CheckoutParams;
   "runs.changed": ProjectParams;
+  "debug.state": DebugState;
+  "debug.breakpointsChanged": ProjectParams;
   "team.changed": TeamState;
   "usage.changed": Usage;
   "device.changed": Device;
@@ -1627,6 +1747,20 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "runs.delete": "owner",
   "runs.start": "owner",
   "runs.told": "owner",
+  "debug.start": "owner",
+  "debug.stop": "owner",
+  "debug.continue": "owner",
+  "debug.next": "owner",
+  "debug.stepIn": "owner",
+  "debug.stepOut": "owner",
+  "debug.pause": "owner",
+  "debug.evaluate": "owner",
+  "debug.stack": "owner",
+  "debug.scopes": "owner",
+  "debug.variables": "owner",
+  "debug.status": "owner",
+  "debug.breakpoints": "owner",
+  "debug.setBreakpoints": "owner",
   "sessions.list": "watch",
   "sessions.start": "owner",
   "sessions.preview": "owner",
