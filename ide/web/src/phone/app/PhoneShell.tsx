@@ -28,6 +28,8 @@ import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
+import { BranchSummaryView } from "../../review/BranchSummary.tsx";
+import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 import { visible } from "../../app/text.ts";
@@ -60,10 +62,15 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
     if (app.state.projects?.some((x) => x.id === s.projectId)) app.switchProject(s.projectId, show);
     else show();
   };
+  const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
+  const showBranch = (sessionId: string) => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId } });
+  // Its Review is of the session's project and folder.
+  const review = (s: Session) => app.switchProject(s.projectId, () => (app.setCheckout(s.checkout), nav.set({ tab: "review", screen: undefined })));
   // One that ended leaves the list, and its screen goes with it.
   useEffect(() => {
     if (screen?.kind === "session" && sessions && !open) nav.set({ screen: undefined });
-  }, [screen, sessions, open]);
+    if (screen?.kind === "branch" && sessions && !branchOf) nav.set({ screen: undefined });
+  }, [screen, sessions, open, branchOf]);
   // No notice about the session being looked at.
   useEffect(() => {
     if (open && toast?.sessionId === open.id) app.store.set({ toast: undefined });
@@ -155,7 +162,13 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
         file={file && <File key={file.path} path={file.path} line={file.line} onOpenFile={openFile} />}
       />
     );
-  else if (tab === "sessions") body = <Roster onOpen={openSession} onStart={() => nav.set({ tab: "start" })} />;
+  else if (branchOf)
+    body = (
+      <div class="phone-page">
+        <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
+      </div>
+    );
+  else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} />;
   else if (tab === "start") body = <Start onStarted={openSession} />;
   else if (tab === "review") body = <Review onOpen={openFile} />;
   else body = <More onFullIde={onFullIde} />;
@@ -168,7 +181,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && `${branchOf.name} on its branch`) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current}>
       <ViewOnly />
       {body}
       <Dialogs />

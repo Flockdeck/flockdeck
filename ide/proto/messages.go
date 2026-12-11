@@ -1268,6 +1268,36 @@ type RoleList struct {
 	Roles []AgentRole `json:"roles"`
 }
 
+// BranchSummary is what a checkout's branch holds that the project's own
+// checkout does not: its newest commits, newest first, and the files it
+// changed, with the lines added and removed. Total counts all its commits;
+// FilesCut is set when there were more than MaxSummaryFiles files.
+type BranchSummary struct {
+	Branch     string       `json:"branch"`
+	Commit     string       `json:"commit"`
+	Into       string       `json:"into"`
+	IntoCommit string       `json:"intoCommit"`
+	Total      int          `json:"total"`
+	Commits    []CommitInfo `json:"commits"`
+	Files      []FileStat   `json:"files"`
+	FilesCut   bool         `json:"filesCut,omitempty"`
+}
+
+// FileStat is the lines a change added to and removed from a file. A binary
+// file has neither.
+type FileStat struct {
+	Path    string `json:"path"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+	Binary  bool   `json:"binary,omitempty"`
+}
+
+// The most of a branch summary.
+const (
+	MaxSummaryCommits = 20
+	MaxSummaryFiles   = 200
+)
+
 // MergeState answers vcs.mergePreview: what merging a checkout's branch into
 // the project's own checkout would take, and why it may not yet be done.
 type MergeState struct {

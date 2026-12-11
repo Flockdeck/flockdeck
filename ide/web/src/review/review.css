@@ -168,3 +168,18 @@
   white-space: pre-wrap;
   background: var(--bg);
 }
+
+.branch-summary h3 {
+  margin-block: var(--s-6) 4px;
+  font-size: inherit;
+}
+.branch-summary-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.branch-summary-list li {
+  display: grid;
+}

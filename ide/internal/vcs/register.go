@@ -224,6 +224,29 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 			}
 			return res, err
 		})
+	srv.Handle("vcs.branchSummary", api.Func(func(ctx context.Context, c *api.Conn, p proto.CheckoutParams) (proto.BranchSummary, error) {
+		from, err := resolve(p)
+		if err != nil {
+			return proto.BranchSummary{}, err
+		}
+		into, err := resolve(proto.CheckoutParams{ProjectID: p.ProjectID})
+		if err != nil {
+			return proto.BranchSummary{}, err
+		}
+		// A Watch device has room for the log and the file list it reads.
+		if c.Role() != proto.RoleOwner {
+			release, err := c.Reserve(2 * maxLogRead)
+			if err != nil {
+				return proto.BranchSummary{}, err
+			}
+			defer release()
+		}
+		s, err := BranchSummary(ctx, from, into, proto.MaxSummaryCommits)
+		for i := range s.Commits {
+			s.Commits[i].Session = h.CommitSession(s.Commits[i].ID)
+		}
+		return s, err
+	}))
 	handle(srv, resolve, h, "vcs.blame", nil, target[proto.PathParams],
 		func(ctx context.Context, dir string, p proto.PathParams) (proto.BlameResult, error) {
 			return Blame(ctx, dir, p.Path)

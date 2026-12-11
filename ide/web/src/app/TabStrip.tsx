@@ -57,6 +57,8 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
     }
     case "sessionInfo":
       return { title: "Session info" };
+    case "branchSummary":
+      return { title: "On its branch" };
     case "newSession":
       return { title: "New session" };
     case "projects":

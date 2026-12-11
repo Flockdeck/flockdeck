@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 Features:
 
+- "What it did on its branch", in a session's menu, and Branch beside a
+  session on the phone, show the session's branch: its newest commits,
+  each file it changed with the lines added and removed, and how the
+  checks went on its head, with the branch diff and the merge a step
+  away. A Watch device can see it too.
 - On the phone, Review lists every worktree with how far its branch is
   behind the project's, marked stale at 20 commits, and whether it merges
   cleanly now. It can rebase a worktree onto the project's branch, remove

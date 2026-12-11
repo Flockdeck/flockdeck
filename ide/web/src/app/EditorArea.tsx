@@ -10,7 +10,7 @@ import { GroupTab, MergedTab } from "./TabStrip.tsx";
 import { SignInHelp, SignInTerminal } from "../claude/SignIn.tsx";
 import { CompareTab, FileTab } from "../files/FileTabs.tsx";
 import { ProjectsTab } from "../projects/ProjectsTab.tsx";
-import { SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
+import { SessionBranch, SessionInfo, SessionTab } from "../sessions/SessionTab.tsx";
 import { NewSession } from "../sessions/new/NewSession.tsx";
 import { Trees } from "../trees/Trees.tsx";
 import { TeamTab } from "../team/TeamTab.tsx";
@@ -57,6 +57,8 @@ function TabBody({ tab }: { tab: Tab }) {
       return <SessionTab key={tab.sessionId} sessionId={tab.sessionId} />;
     case "sessionInfo":
       return <SessionInfo key={tab.sessionId} sessionId={tab.sessionId} />;
+    case "branchSummary":
+      return <SessionBranch key={tab.sessionId} sessionId={tab.sessionId} />;
     case "newSession":
       return <NewSession checkout={tab.checkout} />;
     case "projects":
