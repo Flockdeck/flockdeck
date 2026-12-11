@@ -12,6 +12,7 @@ import { useChecks, useMerge } from "./use.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
+import { askUndoHunk, hunksOf } from "./undo.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -181,9 +182,19 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                 )}
                 {!isViewed(viewed, f) && f.lines.map((l, i) => {
                   if (!l) return <div class="branch-gap" key={i} />;
+                  // A hunk starts here: the line after a gap, or the first.
+                  const starts = i === 0 || f.lines[i - 1] === null;
+                  const hunk = starts ? hunksOf(f)[f.lines.slice(0, i).filter((x) => x === null).length] : undefined;
                   const at: DiffLineAt = { path: f.path, side: l.sign === "-" ? "old" : "new", line: l.line, text: l.text };
                   return (
                     <Fragment key={i}>
+                      {hunk && f.path && !app.whyReadOnly && (
+                        <div class="branch-hunk-bar">
+                          <Button small variant="link" onClick={() => askUndoHunk(app, projectId!, checkout, merge, f.path, hunk)}>
+                            Undo this change...
+                          </Button>
+                        </div>
+                      )}
                       <div class={`branch-line${l.sign === "+" ? " is-added" : l.sign === "-" ? " is-removed" : ""}`}>
                         <LineNumber at={at} />
                         <span class="diff-sign">{l.sign === "-" ? "−" : l.sign}</span>

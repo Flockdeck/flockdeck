@@ -31,7 +31,7 @@ export function regionsTitle(m: MergeState): string {
 
 export const reviewTitle = (checkout: string) => (checkout ? `${checkout.replaceAll("\\", "/").split("/").filter(Boolean).pop()} diff` : "Branch diff");
 
-interface DiffLine {
+export interface DiffLine {
   /** The line's number in the new file, or in the old one for a removed line. */
   line: number;
   sign: " " | "+" | "-";

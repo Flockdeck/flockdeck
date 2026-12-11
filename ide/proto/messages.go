@@ -702,6 +702,20 @@ type HunkParams struct {
 	Lines   []DiffLine `json:"lines,omitempty"`
 }
 
+// UndoHunkParams takes one hunk of a branch's committed work back out of the
+// file in its checkout, as an uncommitted change. The hunk is the Hunk-th of
+// Path's diff between Into and Commit (git diff Into...Commit), whose body,
+// its lines each with its " ", "-" or "+", is Lines: the host refuses if the
+// checkout's HEAD is not Commit, or the hunk is not that any more.
+type UndoHunkParams struct {
+	CheckoutParams
+	Path   string `json:"path"`
+	Into   string `json:"into"`
+	Commit string `json:"commit"`
+	Hunk   int    `json:"hunk"`
+	Lines  string `json:"lines"`
+}
+
 // DiffLine is one line of a diff: an added line by its number in the file as
 // changed, a removed one by its number in the file before.
 type DiffLine struct {

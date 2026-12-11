@@ -115,3 +115,49 @@ test("the branch diff folds a viewed file and counts the files viewed", async (t
   assert.equal(sections[1]!.querySelectorAll(".branch-line").length, 2);
   assert.ok(storage.getItem(`flockdeck.viewed.${p.id}:/work/orchard-wt/side`), "the mark is not kept on the device");
 });
+
+test("a branch diff's hunks are read with their bodies as git writes them", async () => {
+  const { hunksOf, hunkBody } = await import("../src/review/undo.ts");
+  const [f] = branchFiles("diff --git a/x b/x\n@@ -1,3 +1,3 @@\n 1\n-2\n+two\n 3\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n");
+  const hunks = hunksOf(f!);
+  assert.deepEqual(hunks.map((h) => h.index), [0, 1]);
+  assert.equal(hunkBody(hunks[1]!), " 14\n-15\n+fifteen\n 16");
+});
+
+const undoDiff = "diff --git a/n.txt b/n.txt\n@@ -1,3 +1,3 @@\n 1\n-2\n+two\n 3\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n";
+
+test("undoing a hunk of the branch asks first, then names the hunk as it was shown", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const { Dialogs } = await import("../src/app/Overlays.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: undoDiff };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout: "/work/orchard-wt/side" }), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
+  await settled(() => view.root.querySelectorAll<HTMLButtonElement>(".branch-hunk-bar button")[1]!.click());
+  const dialog = () => view.root.querySelector("[role=dialog]")!;
+  assert.match(dialog().textContent!, /Puts lines 14 to 16 of n\.txt back as main has them/);
+  assert.equal(host.calls.some((c) => c.method === "vcs.undoHunk"), false, "undone before it was confirmed");
+  await settled(() => [...dialog().querySelectorAll("button")].find((b) => b.textContent === "Undo change")!.click());
+  await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+  const call = host.calls.find((c) => c.method === "vcs.undoHunk")!.params;
+  assert.deepEqual(
+    [call.checkout, call.path, call.hunk, call.lines, call.into, call.commit],
+    ["/work/orchard-wt/side", "n.txt", 1, " 14\n-15\n+fifteen\n 16", host.merge.intoCommit, host.merge.commit],
+  );
+});

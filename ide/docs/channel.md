@@ -326,6 +326,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |
+| `vcs.undoHunk` | Owner | Takes hunk `hunk` of `path`'s diff `into...commit` back out of the file in the checkout, as an uncommitted change; the file's version before is kept in local history. Refused with `conflict` when HEAD is not `commit`, the hunk's body is not `lines`, the file has uncommitted changes, or the hunk does not come out cleanly (`git apply --reverse --check`) |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |

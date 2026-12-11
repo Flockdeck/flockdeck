@@ -1,0 +1,116 @@
+package vcs
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// twenty is twenty numbered lines, with line i replaced by with[i].
+func twenty(with map[int]string) string {
+	var b strings.Builder
+	for i := 1; i <= 20; i++ {
+		if s, ok := with[i]; ok {
+			b.WriteString(s + "\n")
+		} else {
+			fmt.Fprintf(&b, "%d\n", i)
+		}
+	}
+	return b.String()
+}
+
+// An agent's committed change can be undone one hunk at a time, from the
+// branch's diff: the hunk is taken back out of the file in the worktree, as a
+// change the agent sees, and nothing else moves.
+func TestAHunkOfABranchIsUndoneInItsWorktree(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "n.txt", twenty(nil))
+	into := commitAll(t, main, "twenty")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "n.txt", twenty(map[int]string{2: "two by the agent", 15: "fifteen by the agent"}))
+	head := commitAll(t, side, "agent")
+	second := " 12\n 13\n 14\n-15\n+fifteen by the agent\n 16\n 17\n 18"
+	undo := proto.UndoHunkParams{CheckoutParams: proto.CheckoutParams{Checkout: side}, Path: "n.txt", Into: into, Commit: head, Hunk: 1, Lines: second}
+
+	if err := UndoHunk(ctx, side, undo); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, side, "n.txt"); got != twenty(map[int]string{2: "two by the agent"}) {
+		t.Fatalf("n.txt is\n%s", got)
+	}
+	if got := git(t, side, "diff", "--cached", "--name-only"); got != "" {
+		t.Fatalf("the index changed: %q", got)
+	}
+	if got := git(t, side, "rev-parse", "HEAD"); got != head {
+		t.Fatal("the branch moved")
+	}
+
+	// Now the file has a change of its own, so nothing more is undone in it.
+	code(t, UndoHunk(ctx, side, proto.UndoHunkParams{Path: "n.txt", Into: into, Commit: head, Hunk: 0, Lines: " 1\n-2\n+two by the agent\n 3\n 4\n 5"}), proto.CodeConflict)
+}
+
+// What was shown must still be what is there: the branch's commit, and the
+// hunk's lines.
+func TestAHunkIsUndoneOnlyAsItWasShown(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "n.txt", twenty(nil))
+	into := commitAll(t, main, "twenty")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "n.txt", twenty(map[int]string{15: "fifteen by the agent"}))
+	head := commitAll(t, side, "agent")
+	hunk := " 12\n 13\n 14\n-15\n+fifteen by the agent\n 16\n 17\n 18"
+	p := proto.UndoHunkParams{Path: "n.txt", Into: into, Commit: head, Hunk: 0, Lines: hunk}
+
+	moved := p
+	moved.Commit = into
+	code(t, UndoHunk(ctx, side, moved), proto.CodeConflict)
+	other := p
+	other.Lines = " 12\n-13\n+thirteen"
+	code(t, UndoHunk(ctx, side, other), proto.CodeConflict)
+	none := p
+	none.Hunk = 3
+	code(t, UndoHunk(ctx, side, none), proto.CodeConflict)
+	if read(t, side, "n.txt") != twenty(map[int]string{15: "fifteen by the agent"}) {
+		t.Fatal("a refused undo changed the file")
+	}
+}
+
+// Through the channel: the file's version before is kept in local history,
+// and a Watch device cannot undo anything.
+func TestUndoingAHunkIsKeptInHistoryAndRefusedToWatchers(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "n.txt", twenty(nil))
+	into := commitAll(t, main, "twenty")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	agent := twenty(map[int]string{15: "fifteen by the agent"})
+	write(t, side, "n.txt", agent)
+	head := commitAll(t, side, "agent")
+	srv := api.New(api.Options{})
+	h := &gitHistory{before: map[string]string{}}
+	Register(srv, func(proto.CheckoutParams) (string, error) { return side, nil }, h, nil, nil)
+	p := proto.UndoHunkParams{Path: "n.txt", Into: into, Commit: head, Hunk: 0, Lines: " 12\n 13\n 14\n-15\n+fifteen by the agent\n 16\n 17\n 18"}
+
+	watch := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	if e := watch.Call("vcs.undoHunk", p, nil); e == nil || e.Code != proto.CodeForbidden {
+		t.Fatalf("a watcher was let undo: %v", e)
+	}
+	owner := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
+	if e := owner.Call("vcs.undoHunk", p, nil); e != nil {
+		t.Fatal(e)
+	}
+	if h.before["n.txt"] != agent {
+		t.Fatalf("history kept %q", h.before["n.txt"])
+	}
+	if read(t, side, "n.txt") != twenty(nil) {
+		t.Fatal("the hunk was not undone")
+	}
+}

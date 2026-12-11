@@ -1796,6 +1796,14 @@ export interface TreeResult {
   truncated: boolean;
 }
 
+export interface UndoHunkParams extends CheckoutParams {
+  path: string;
+  into: string;
+  commit: string;
+  hunk: number;
+  lines: string;
+}
+
 export interface UpdateStatus {
   current: string;
   versions: string[];
@@ -1966,6 +1974,7 @@ export interface Methods {
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
   "vcs.hunk": { params: HunkParams; result: Empty };
+  "vcs.undoHunk": { params: UndoHunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
@@ -2203,6 +2212,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.revert": "owner",
   "vcs.unstage": "owner",
   "vcs.hunk": "owner",
+  "vcs.undoHunk": "owner",
   "vcs.commit": "owner",
   "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",

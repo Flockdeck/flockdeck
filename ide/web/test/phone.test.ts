@@ -497,3 +497,23 @@ test("the phone says how each worktree merges, makes a worktree, and prunes a st
   await settled(() => button(dialog(), "Prune").click());
   await until(() => host.calls.some((c) => c.method === "vcs.worktrees.prune"));
 });
+
+test("the phone shows a worktree's branch diff, and undoes a hunk of it as the desk does", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 });
+  host.merge = { ...host.merge, diff: "diff --git a/n.txt b/n.txt\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n" };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show the diff"));
+  await settled(() => button(view.root, "Show the diff").click());
+  await until(() => !!view.root.querySelector(".branch-hunk-bar button"));
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".branch-hunk-bar button")!.click());
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await settled(() => button(dialog(), "Undo change").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.undoHunk")!.params.checkout, "/o-wt/moves");
+});

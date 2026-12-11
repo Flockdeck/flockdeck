@@ -218,3 +218,67 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	}
 	return gitFailed(gitx.WriteIndex(dir, patch, append(args, "--whitespace=nowarn", "-")...))
 }
+
+// UndoHunk takes one hunk of a branch's committed work back out of the file in
+// its checkout, as a change the agent working there sees in git status: what
+// reviewing an agent's branch rejects. It is refused unless the checkout is
+// still at the commit whose diff was shown and the hunk is still the one
+// shown, and while the file has a change of its own, which the undo would mix
+// with. The hunk must come out cleanly, asked of git before the file is
+// written.
+func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
+	if err := checkPath(p.Path); err != nil {
+		return err
+	}
+	if !commitID.MatchString(p.Into) || !commitID.MatchString(p.Commit) {
+		return coded(proto.CodeInvalid, "name the commits by their ids")
+	}
+	if err := startsOperation(ctx, dir); err != nil {
+		return err
+	}
+	again := coded(proto.CodeConflict, p.Path+" changed since its diff was shown. Look at the diff again.")
+	head, err := line(ctx, dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(head, p.Commit) || len(p.Commit) < 7 {
+		return again
+	}
+	st, err := Status(ctx, "", dir)
+	if err != nil {
+		return err
+	}
+	if _, ok := find(st.Changes, p.Path); ok {
+		return coded(proto.CodeConflict, p.Path+" has changes that are not committed; commit or revert them first")
+	}
+	text, err := gitx.ReadOnlyCapped(ctx, dir, proto.MaxPatch, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+		p.Into+"..."+p.Commit, "--", literal(p.Path))
+	if errors.Is(err, gitx.ErrTooLarge) {
+		return coded(proto.CodeTooLarge, "the diff of "+p.Path+" is too large to take apart")
+	}
+	if err != nil {
+		return gitFailed(err)
+	}
+	patch, ok := hunkPatch(text, p.Hunk)
+	if !ok || hunkBody(patch) != p.Lines {
+		return again
+	}
+	if err := gitx.WriteIndex(dir, patch, "apply", "--reverse", "--check", "--whitespace=nowarn"); err != nil {
+		return coded(proto.CodeConflict, "that change does not come out of "+p.Path+" cleanly: "+gitx.ErrorOutput(err))
+	}
+	return gitFailed(gitx.WriteIndex(dir, patch, "apply", "--reverse", "--whitespace=nowarn"))
+}
+
+// hunkBody is the lines of a one-hunk patch after its "@@" heading, without
+// git's "\\ No newline" notes: what the window shows of the hunk.
+func hunkBody(patch string) string {
+	_, body, _ := strings.Cut(patch, "\n@@")
+	_, body, _ = strings.Cut(body, "\n")
+	var keep []string
+	for l := range strings.SplitSeq(strings.TrimSuffix(body, "\n"), "\n") {
+		if !strings.HasPrefix(l, "\\") {
+			keep = append(keep, strings.TrimSuffix(l, "\r"))
+		}
+	}
+	return strings.Join(keep, "\n")
+}

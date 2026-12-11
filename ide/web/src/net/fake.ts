@@ -1079,6 +1079,8 @@ export class FakeHost {
         return { output: "" };
       case "vcs.mergePreview":
         return this.merge;
+      case "vcs.undoHunk":
+        return {};
       case "review.comments":
       case "review.addComment":
       case "review.editComment":

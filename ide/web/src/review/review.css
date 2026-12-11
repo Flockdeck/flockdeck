@@ -177,3 +177,8 @@
 .review-viewed {
   padding: 4px 8px;
 }
+.branch-hunk-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 8px;
+}
