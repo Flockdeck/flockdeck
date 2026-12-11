@@ -263,6 +263,9 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
+	// Before the terminals close, so the sessions running now stay saved as
+	// running.
+	defer sessions.Stop()
 	claude.Register(host, sessions)
 	team.Bind(sessions)
 	spawn.Register(host, team, devices.Record)
@@ -386,6 +389,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
+	// Once hooks can reach the host.
+	go sessions.StartAgain(ctx)
 	select {
 	case err = <-done:
 	case <-ctx.Done():

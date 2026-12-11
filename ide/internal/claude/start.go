@@ -306,7 +306,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.Mode = "" // what the new launch is in is not known until it says
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
-	s.cards = cards
+	s.cards, s.resume = cards, false
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)
