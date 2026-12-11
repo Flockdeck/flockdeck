@@ -208,6 +208,20 @@ func main() {
 				map[string]any{"startLine": 1, "endLine": 2, "kind": "comment"},
 			})
 		case "textDocument/documentSymbol":
+			// A hostile answer: many empty objects, small on the wire and
+			// many times larger decoded, or a few very long names.
+			if strings.Contains(docs[uri], "hostile-many") {
+				many := make([]any, 300_000)
+				for i := range many {
+					many[i] = map[string]any{}
+				}
+				reply(many)
+				break
+			}
+			if strings.Contains(docs[uri], "hostile-long") {
+				reply([]any{map[string]any{"name": strings.Repeat("x", 5<<20), "kind": 12, "range": line(0), "selectionRange": line(0)}})
+				break
+			}
 			if strings.Contains(docs[uri], "flat") {
 				reply([]any{
 					map[string]any{"name": "Flat", "kind": 5, "location": map[string]any{"uri": uri, "range": line(0)}},

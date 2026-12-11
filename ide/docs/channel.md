@@ -313,15 +313,15 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |
 | `lsp.hover` | Owner | |
-| `lsp.definition` | Owner | |
-| `lsp.references` | Owner | |
+| `lsp.definition` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.references` | Owner | A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.codeActions` | Owner | |
 | `lsp.rename` | Owner | |
 | `lsp.completion` | Owner | |
 | `lsp.format` | Owner | |
 | `lsp.folds` | Owner | |
-| `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`) |
-| `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds |
+| `lsp.symbols` | Owner | A file's structure: its symbols as a tree (`textDocument/documentSymbol`). A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
+| `lsp.workspaceSymbols` | Owner | The checkout's symbols matching a query (`workspace/symbol`), at most `limit`, within 10 seconds. A server's answer over 4 MB, or with more objects than a real server sends, is refused with `too_large` before it is read |
 | `lsp.restart` | Owner | |
 | `checks.get` | Watch | |
 | `checks.allow` | Owner | |

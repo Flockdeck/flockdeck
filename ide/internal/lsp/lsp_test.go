@@ -912,3 +912,41 @@ func TestAStructureIsCutAtTheSizeItIsSent(t *testing.T) {
 		t.Errorf("%d bytes sent, truncated %v", len(b), res.Truncated)
 	}
 }
+
+// A server's answer to a list method is refused before it is decoded when it
+// is larger, or holds more objects, than a real server sends: 300,000 empty
+// objects are a few megabytes on the wire and many times that decoded. The
+// server stays usable.
+func TestAnOversizedAnswerIsRefusedBeforeItIsDecoded(t *testing.T) {
+	r := newRig(t, Options{})
+	for _, text := range []string{"hostile-many\n", "hostile-long\n"} {
+		r.sync("main.go", text)
+		if _, err := r.m.Symbols(context.Background(), in("main.go")); codeOf(err) != proto.CodeTooLarge {
+			t.Errorf("%s: %v", strings.TrimSpace(text), err)
+		}
+	}
+	r.sync("main.go", "a\nb\nc\nd\ne\n")
+	if got, err := r.m.Symbols(context.Background(), in("main.go")); err != nil || len(got.Symbols) == 0 {
+		t.Errorf("after: %+v %v", got, err)
+	}
+}
+
+// Objects and arrays are counted without decoding, and brackets inside
+// strings, escaped quotes included, are text.
+func TestTooManyValuesCountsOnlyObjectsAndArrays(t *testing.T) {
+	for _, c := range []struct {
+		json string
+		max  int
+		want bool
+	}{
+		{`[{},{}]`, 3, false},
+		{`[{},{},{}]`, 3, true},
+		{`[{"name":"{[{[{["}]`, 2, false},
+		{`[{"name":"a\"{{{{"}]`, 2, false},
+		{`[{"name":"a\\"},{}]`, 2, true},
+	} {
+		if got := tooManyValues([]byte(c.json), c.max); got != c.want {
+			t.Errorf("%s at most %d: %v", c.json, c.max, got)
+		}
+	}
+}
