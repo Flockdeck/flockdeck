@@ -265,8 +265,11 @@ func runTo(parent context.Context, timeout time.Duration, dir string, in io.Read
 //
 // No git started here has a terminal, so none may open an editor: one that
 // did (rebase --continue, merge --continue) would wait for it until its
-// deadline. GIT_EDITOR=: tells git to take the message as it is, and wins over
-// an editor this process's environment or the repository names.
+// deadline, and the repository's own config could name any program as one.
+// GIT_EDITOR=: tells git to take the message as it is, and wins over an editor
+// this process's environment or the repository names; GIT_SEQUENCE_EDITOR=:
+// does the same for a rebase's list of commits, which sequence.editor names
+// ahead of GIT_EDITOR.
 func gitEnv(extra []string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -275,7 +278,7 @@ func gitEnv(extra []string) []string {
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_EDITOR=:")
+	env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_EDITOR=:", "GIT_SEQUENCE_EDITOR=:")
 	return append(env, extra...)
 }
 

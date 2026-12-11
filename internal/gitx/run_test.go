@@ -130,10 +130,15 @@ func TestGitNeverOpensAnEditor(t *testing.T) {
 	if _, err := run(dir, "init", "-q"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(dir, "config", "core.editor", "vi"); err != nil {
-		t.Fatal(err)
+	t.Setenv("GIT_SEQUENCE_EDITOR", "vi")
+	for _, key := range []string{"core.editor", "sequence.editor"} {
+		if _, err := run(dir, "config", key, "vi"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got, err := run(dir, "var", "GIT_EDITOR"); err != nil || strings.TrimSpace(got) != ":" {
-		t.Errorf("git's editor is %q (%v), want :", got, err)
+	for _, name := range []string{"GIT_EDITOR", "GIT_SEQUENCE_EDITOR"} {
+		if got, err := run(dir, "var", name); err != nil || strings.TrimSpace(got) != ":" {
+			t.Errorf("git's %s is %q (%v), want :", name, got, err)
+		}
 	}
 }
