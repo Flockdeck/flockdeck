@@ -314,7 +314,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `requests.answer` | Owner | |
 | `vcs.status` | Watch | |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
-| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so |
+| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so. `author` and `text` keep commits whose author or message holds them, as plain text in any case: one line of at most 200 bytes each. A `path` that is a folder is not followed through renames |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
 | `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |

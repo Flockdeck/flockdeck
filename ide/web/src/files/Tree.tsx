@@ -326,7 +326,10 @@ export function FileTree() {
       ...(entry ? compareItems(path, entry.kind === "dir") : []),
       ...(entry && entry.kind !== "dir"
         ? fileHistoryItems((t) => app.open(t), checkout, path)
-        : [{ label: "Show history for this folder", run: () => app.open({ kind: "folderHistory", path: dir, checkout }) }]),
+        : [
+            { label: "Show history for this folder", run: () => app.open({ kind: "folderHistory", path: dir, checkout }) },
+            { label: "Show git history", run: () => app.open({ kind: "gitLog", checkout, ...(dir && { path: dir, folder: true }) }) },
+          ]),
       ...(!remote && entry
         ? [{ label: "Reveal in folder", disabled, run: () => void app.attempt(() => app.transport.call("files.reveal", { projectId: project!.id, checkout, path })) }]
         : []),

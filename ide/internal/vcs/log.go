@@ -146,6 +146,10 @@ func Log(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, e
 			return res, err
 		}
 	}
+	filters, err := logFilters(p.Author, p.Text)
+	if err != nil {
+		return res, err
+	}
 	if p.Ref != "" {
 		if err := checkRev(p.Ref); err != nil {
 			return res, err
@@ -174,7 +178,11 @@ func Log(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, e
 	}
 	layout := newCommitLayout()
 	args := append(append([]string(nil), logArgs...), layout.format(false), "--skip="+strconv.Itoa(at.skip), "-n", strconv.Itoa(limit+1))
+	args = append(args, filters...)
 	switch {
+	// git follows one file through renames, never a folder.
+	case p.Path != "" && isFolder(dir, p.Path):
+		args = append(args, at.tip, "--", literal(p.Path))
 	case p.Path != "":
 		args = append(args, "--follow", at.tip, "--", literal(p.Path))
 	case prefix != "":
@@ -195,6 +203,33 @@ func Log(ctx context.Context, dir string, p proto.LogParams) (proto.LogResult, e
 		res.Next = cursor{at.tip, at.skip + limit}.String()
 	}
 	return res, nil
+}
+
+// logFilters are the arguments that keep a log to commits by author, or with
+// text in their message: each one argument, so no value is read as an
+// option, and plain text in any case. A filter longer than MaxLogFilter, or
+// with a NUL or a line break, is refused.
+func logFilters(author, text string) ([]string, error) {
+	var args []string
+	for _, f := range []struct{ flag, value string }{{"--author=", author}, {"--grep=", text}} {
+		if f.value == "" {
+			continue
+		}
+		if len(f.value) > proto.MaxLogFilter || strings.ContainsAny(f.value, "\x00\r\n") {
+			return nil, coded(proto.CodeInvalid, "a log filter is one line of at most "+strconv.Itoa(proto.MaxLogFilter)+" bytes")
+		}
+		args = append(args, f.flag+f.value)
+	}
+	if args != nil {
+		args = append(args, "--fixed-strings", "--regexp-ignore-case")
+	}
+	return args, nil
+}
+
+// isFolder reports whether path is a folder of the checkout now.
+func isFolder(dir, path string) bool {
+	_, err := files.Folder(dir, path)
+	return err == nil
 }
 
 // visible refuses a path that is not a path inside the checkout, or one that

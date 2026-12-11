@@ -56,6 +56,9 @@ Fixes:
 - Undo last commit, in Changes and on the newest commit in the git log,
   takes the commit off the branch with its changes left staged and its
   message back in the box. A merge or the first commit is refused.
+- The git log can be narrowed by author, message text and path, as plain
+  text in any case, and a folder's menu in the file tree has Show git
+  history for the commits that changed anything under it.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
 - Run configurations lists the checkout's package.json scripts, each added

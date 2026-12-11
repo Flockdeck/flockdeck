@@ -1,7 +1,7 @@
 // The git log of a checkout, a branch or a file, and one commit's changed files.
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { CommitInfo } from "../../../proto/ts/proto.ts";
-import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
+import { Announce, Banner, Button, Input, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { Loading, copyItem, copyOrSay, useMenu, type MenuItem } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -37,15 +37,40 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     const at = document.activeElement;
     if (!at || at === document.body || !at.isConnected) first.focus();
   });
+  // The filters narrow the log; with any, its first commit need not be HEAD.
+  const [filter, setFilter] = useState({ author: "", text: "", path: "" });
+  const path = tab.path ?? (filter.path.trim() || undefined);
+  const filtered = !!(filter.author || filter.text || (!tab.path && filter.path.trim()));
   const ask = (cursor?: string) =>
-    app.transport.call("vcs.log", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, path: tab.path, cursor });
+    app.transport.call("vcs.log", {
+      projectId: projectId!,
+      checkout: tab.checkout,
+      ref: tab.ref,
+      path,
+      cursor,
+      ...(filter.author && { author: filter.author }),
+      ...(filter.text && { text: filter.text }),
+    });
   const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())];
-  const log = useLoad(() => ask(), [tab.checkout, tab.ref, tab.path], { follow });
+  const log = useLoad(() => ask(), [tab.checkout, tab.ref, path, filter.author, filter.text], { follow });
   // Tags label the commits they name. A Watch device is not sent the refs.
   const refs = useLoad(() => (app.readOnly ? Promise.resolve(undefined) : app.transport.call("vcs.refs", { projectId: projectId!, checkout: tab.checkout })), [tab.checkout], { follow });
   const tagged = tagsByCommit(refs.value?.tags ?? []);
 
-  if (log.error) return <Banner tone="error" title="Cannot show the git log">{log.error}</Banner>;
+  const filters = (
+    <div class="log-filters">
+      <Input label="Filter by author" query value={filter.author} onInput={(author) => setFilter({ ...filter, author })} />
+      <Input label="Filter by message" query value={filter.text} onInput={(text) => setFilter({ ...filter, text })} />
+      {!tab.path && <Input label="Filter by path" query value={filter.path} onInput={(p) => setFilter({ ...filter, path: p })} />}
+    </div>
+  );
+  if (log.error)
+    return (
+      <div class="diff">
+        {filters}
+        <Banner tone="error" title="Cannot show the git log">{log.error}</Banner>
+      </div>
+    );
   const page = log.value;
   if (!page) return <Loading text="Loading the git log..." />;
 
@@ -60,7 +85,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   const base = { projectId: projectId!, checkout: tab.checkout };
   const items = (c: CommitInfo): MenuItem[] => [
     { label: "Show commit", run: () => show(c) },
-    ...(tab.path
+    ...(tab.path && !tab.folder
       ? [
           { label: "Show diff of this file", run: () => open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) },
           { label: "Show the file at this commit", run: () => open({ kind: "fileAt", path: tab.path!, checkout: tab.checkout, ref: c.id }) },
@@ -76,12 +101,12 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
           { label: "New tag here...", run: () => app.store.set({ dialog: { kind: "newTag", checkout: base.checkout, commit: c.id } }) },
           { label: "Cherry-pick", run: () => void cherryPick(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) },
           ...(c.parents.length > 1 ? [] : [{ label: "Revert commit", run: () => void revertCommit(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) }]),
-          ...(tab.ref || tab.path || c.id !== page.commits[0]!.id || c.parents.length !== 1
+          ...(tab.ref || tab.path || filtered || c.id !== page.commits[0]!.id || c.parents.length !== 1
             ? []
             : [{ label: "Undo commit...", run: () => void undoLastCommit(app, base, (m) => app.store.set({ commitMessage: m })).catch((e) => app.say(errorText(e, app.machine))) }]),
           // Only the checkout's own log starts at HEAD, which the reset must still be at.
-          ...(tab.ref || tab.path || c.id === page.commits[0]!.id ? [] : [{ label: "Reset branch to here...", run: () => resetTo(app, base, c.id, page.commits[0]!.id) }]),
-          ...(tab.ref || tab.path || !rebaseRange(page.commits, c.id)
+          ...(tab.ref || tab.path || filtered || c.id === page.commits[0]!.id ? [] : [{ label: "Reset branch to here...", run: () => resetTo(app, base, c.id, page.commits[0]!.id) }]),
+          ...(tab.ref || tab.path || filtered || !rebaseRange(page.commits, c.id)
             ? []
             : [{ label: "Rebase the commits after this...", run: () => app.store.set({ dialog: { kind: "rebase", checkout: base.checkout, onto: c.id, head: page.commits[0]!.id, commits: rebaseRange(page.commits, c.id)! } }) }]),
         ]),
@@ -92,7 +117,8 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       <Announce text={said} />
       <div class="crumbs">{logHeading(tab)}</div>
       <LogBranchPick tab={tab} />
-      {page.commits.length === 0 && <Placeholder>No commits yet.</Placeholder>}
+      {filters}
+      {page.commits.length === 0 && <Placeholder>{filtered ? "No commit matches." : "No commits yet."}</Placeholder>}
       <div class="diff-rows" role="list" ref={rows}>
         {page.commits.map((c) => (
           <div role="listitem" class="change" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>

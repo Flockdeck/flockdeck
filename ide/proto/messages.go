@@ -464,7 +464,14 @@ type LogParams struct {
 	Path   string `json:"path,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
 	Cursor string `json:"cursor,omitempty"`
+	// Author and Text keep only the commits whose author, or whose message,
+	// holds them, in any case, as plain text. Each is at most MaxLogFilter.
+	Author string `json:"author,omitempty"`
+	Text   string `json:"text,omitempty"`
 }
+
+// MaxLogFilter is the longest a log's author or text filter may be.
+const MaxLogFilter = 200
 
 // Log page sizes.
 const (

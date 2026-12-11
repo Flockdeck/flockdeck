@@ -17,8 +17,8 @@ export type Tab =
   | { kind: "log" }
   /** With commit, what that commit changed in the file. */
   | { kind: "diff"; path: string; checkout: string; commit?: string }
-  /** The commits of a checkout, of a branch, or of one path. */
-  | { kind: "gitLog"; checkout: string; ref?: string; path?: string }
+  /** The commits of a checkout, of a branch, or of one path, a file's or, with folder, a folder's. */
+  | { kind: "gitLog"; checkout: string; ref?: string; path?: string; folder?: boolean }
   | { kind: "commit"; checkout: string; commit: string }
   | { kind: "stashes"; checkout: string }
   | { kind: "compare"; path: string; checkout: string }

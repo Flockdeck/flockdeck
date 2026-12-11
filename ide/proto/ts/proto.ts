@@ -961,6 +961,8 @@ export interface LogParams extends CheckoutParams {
   path?: string;
   limit?: number;
   cursor?: string;
+  author?: string;
+  text?: string;
 }
 
 export interface LogResult {
