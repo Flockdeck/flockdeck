@@ -10,7 +10,7 @@ import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
 import { plural, visible } from "../app/text.ts";
 import { BranchPick } from "./BranchPick.tsx";
-import { cherryPick, newBranch, resetTo, revertCommit } from "./branchops.ts";
+import { cherryPick, newBranch, resetTo, revertCommit, undoLastCommit } from "./branchops.ts";
 import { rebaseRange } from "./rebaseplan.ts";
 import { tagsByCommit } from "./tagops.ts";
 import { errorText } from "../app/errors.ts";
@@ -76,6 +76,9 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
           { label: "New tag here...", run: () => app.store.set({ dialog: { kind: "newTag", checkout: base.checkout, commit: c.id } }) },
           { label: "Cherry-pick", run: () => void cherryPick(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) },
           ...(c.parents.length > 1 ? [] : [{ label: "Revert commit", run: () => void revertCommit(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) }]),
+          ...(tab.ref || tab.path || c.id !== page.commits[0]!.id || c.parents.length !== 1
+            ? []
+            : [{ label: "Undo commit...", run: () => void undoLastCommit(app, base, (m) => app.store.set({ commitMessage: m })).catch((e) => app.say(errorText(e, app.machine))) }]),
           // Only the checkout's own log starts at HEAD, which the reset must still be at.
           ...(tab.ref || tab.path || c.id === page.commits[0]!.id ? [] : [{ label: "Reset branch to here...", run: () => resetTo(app, base, c.id, page.commits[0]!.id) }]),
           ...(tab.ref || tab.path || !rebaseRange(page.commits, c.id)

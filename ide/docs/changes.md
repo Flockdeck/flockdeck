@@ -53,6 +53,9 @@ Fixes:
   commit that changed them, newest first, with what it did to those lines.
   Uncommitted changes above them are allowed for, and lines that are not
   committed yet are said to have no history.
+- Undo last commit, in Changes and on the newest commit in the git log,
+  takes the commit off the branch with its changes left staged and its
+  message back in the box. A merge or the first commit is refused.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
 - Run configurations lists the checkout's package.json scripts, each added

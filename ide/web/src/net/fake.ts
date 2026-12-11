@@ -78,6 +78,8 @@ export class FakeHost {
   commitFiles = new Map<string, CommitFile[]>();
   /** What vcs.blame answers, by path. */
   blames = new Map<string, BlameResult>();
+  /** The parents vcs.lastCommit gives HEAD: none, as for a first commit, by default. */
+  headParents: string[] = [];
   /** What vcs.lineLog answers for a path, and the lines last asked for. */
   lineLogs = new Map<string, LineLogResult>();
   lineLogAsked: { start: number; end: number } | undefined;
@@ -1015,7 +1017,7 @@ export class FakeHost {
       case "vcs.lastCommit":
         return {
           id: this.head,
-          parents: [],
+          parents: this.headParents,
           author: "Ada",
           email: "ada@example.com",
           date: "2026-03-01T10:00:00Z",

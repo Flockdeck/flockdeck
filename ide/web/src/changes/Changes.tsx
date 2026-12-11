@@ -18,6 +18,7 @@ import { gitLogItem } from "../gitlog/model.ts";
 import { operate, operationText, underWay } from "../gitlog/ops.ts";
 import { committedWhole } from "./git.ts";
 import { setPullMode } from "./pullmode.ts";
+import { undoLastCommit } from "../gitlog/branchops.ts";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 
@@ -234,6 +235,14 @@ export function ChangesTool() {
           >
             Recent messages
           </button>
+          <Button
+            small
+            variant="link"
+            disabledReason={app.whyReadOnly ?? (op ? "Finish or abort the operation in progress first" : !status.head ? "Nothing is committed yet" : undefined)}
+            onClick={() => void undoLastCommit(app, { projectId: projectId!, checkout }, setMessage).catch((e) => app.store.set({ gitError: (e as Error).message }))}
+          >
+            Undo last commit...
+          </Button>
         </div>
         {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
         <Announce text={amending ? amendText(amending) : ""} />
