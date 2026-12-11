@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // fiveCommits adds five commits after the pushed first one, each adding its
@@ -201,5 +202,77 @@ func TestARewordRunsNoRepositoryHooksOrSigningProgram(t *testing.T) {
 	}
 	if got := git(t, work, "rev-parse", "HEAD"); got != head {
 		t.Error("the refused rebase moved the branch")
+	}
+}
+
+// A rebase whose todo list runs a command the host did not write, as one an
+// agent started or one that came in with the repository, is not continued;
+// it can still be aborted.
+func TestContinueRefusesACommandTheHostDidNotWrite(t *testing.T) {
+	work, _ := repos(t)
+	head := git(t, work, "rev-parse", "HEAD")
+	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	gitDir := git(t, work, "rev-parse", "--absolute-git-dir")
+	files := filepath.Join(gitDir, rebaseFiles)
+	todo := filepath.Join(t.TempDir(), "todo")
+	write(t, filepath.Dir(todo), "todo", "break\n")
+	for _, line := range []string{
+		"exec echo ran > '" + ran + "'",
+		"x touch '" + ran + "'",
+		"  exec touch " + ran,
+		amendLine(filepath.Join(t.TempDir(), "message-1")) + " ; touch '" + ran + "'",
+		amendLine(filepath.Join(t.TempDir(), "message-1")),
+		amendLine(filepath.Join(files, "notes")),
+		amendLine(filepath.Join(files, "message-1")) + " ; touch " + ran,
+	} {
+		if err := gitx.WriteIndexWithTodo(work, todo, "rebase", "--interactive", head); err != nil {
+			t.Fatal(err)
+		}
+		// Written while the rebase is stopped, as anything in the repository can.
+		write(t, filepath.Join(gitDir, "rebase-merge"), "git-rebase-todo", line+"\n")
+		_, err := Continue(ctx, work)
+		if e := code(t, err, proto.CodeConflict); e == nil || !strings.Contains(e.Message, "did not write") {
+			t.Errorf("%s: %v", line, err)
+		}
+		if _, err := os.Stat(ran); err == nil {
+			t.Fatalf("%s ran", line)
+		}
+		if err := Abort(ctx, work); err != nil {
+			t.Fatal(err)
+		}
+		if op := operationOf(t, work); op != "" {
+			t.Fatalf("%s left under way", op)
+		}
+	}
+}
+
+// The host's own todo, with the amend that sets a new message, goes on after
+// a stop for conflicts.
+func TestARewordThatStopsForAConflictIsContinued(t *testing.T) {
+	work, _ := repos(t)
+	onto := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "a.txt", "two\n")
+	first := commitAll(t, work, "two")
+	write(t, work, "a.txt", "three\n")
+	second := commitAll(t, work, "three")
+	res, err := rebase(work, onto, second, step(second, proto.RebaseReword, "three, first"), step(first, proto.RebasePick))
+	if err != nil || len(res.Conflicts) != 1 {
+		t.Fatal(res, err)
+	}
+	write(t, work, "a.txt", "three\n")
+	git(t, work, "add", "a.txt")
+	for {
+		res, err = Continue(ctx, work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Conflicts) == 0 {
+			break
+		}
+		write(t, work, "a.txt", "two\n")
+		git(t, work, "add", "a.txt")
+	}
+	if got := git(t, work, "log", "--format=%s", onto+"..HEAD"); got != "two\nthree, first" {
+		t.Errorf("log %q", got)
 	}
 }

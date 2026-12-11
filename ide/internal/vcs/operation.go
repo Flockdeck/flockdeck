@@ -135,6 +135,9 @@ func Continue(ctx context.Context, dir string) (proto.OperationResult, error) {
 	} else if len(list.Files) > 0 {
 		return proto.OperationResult{}, coded(proto.CodeConflict, list.Files[0].Path+" has an unresolved conflict")
 	}
+	if err := checkTodo(ctx, dir, op); err != nil {
+		return proto.OperationResult{}, err
+	}
 	return mayConflict(ctx, dir, steps[op].continued...)
 }
 

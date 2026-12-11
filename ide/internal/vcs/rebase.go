@@ -8,9 +8,13 @@ package vcs
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -172,7 +176,7 @@ func writeTodo(ctx context.Context, dir, files string, steps []proto.RebaseStep)
 		if strings.ContainsAny(name, "'\n") {
 			return coded(proto.CodeInvalid, "the repository's folder name cannot be given to git in a rebase")
 		}
-		fmt.Fprintf(&todo, "exec git commit --amend --quiet --allow-empty --no-verify -F '%s'\n", filepath.ToSlash(name))
+		fmt.Fprintln(&todo, amendLine(name))
 		return nil
 	}
 	for i := range steps {
@@ -208,3 +212,79 @@ func writeTodo(ctx context.Context, dir, files string, steps []proto.RebaseStep)
 func messageOf(ctx context.Context, dir, id string) (string, error) {
 	return line(ctx, dir, "log", "-1", "--no-show-signature", "--format=%B", "--end-of-options", id)
 }
+
+// amendLine is the one exec line the host writes into a todo list: an amend
+// that takes its message from file name.
+func amendLine(name string) string {
+	return "exec " + amendCommand + " '" + filepath.ToSlash(name) + "'"
+}
+
+// amendCommand is amendLine's command, without the file.
+const amendCommand = "git commit --amend --quiet --allow-empty --no-verify -F"
+
+// hostMessage matches the name of a message file the host writes.
+var hostMessage = regexp.MustCompile(`^message-[0-9]+$`)
+
+// todoFiles are the lists git works through when an operation is continued.
+var todoFiles = map[proto.Operation]string{
+	proto.OperationRebase:     "rebase-merge/git-rebase-todo",
+	proto.OperationCherryPick: "sequencer/todo",
+	proto.OperationRevert:     "sequencer/todo",
+}
+
+// checkTodo refuses to go on with op when the list git would work through
+// has a command to run that the host did not write. The list is a file in the
+// repository, which an agent, a script or an unpacked repository can write,
+// and git runs its exec lines through a shell; the repository's settings are
+// checked elsewhere, but this is not a setting. Only the host's own amend,
+// naming a message file in its own folder, may run.
+func checkTodo(ctx context.Context, dir string, op proto.Operation) error {
+	name, ok := todoFiles[op]
+	if !ok {
+		return nil
+	}
+	path, err := gitPath(ctx, dir, name)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	files, err := gitPath(ctx, dir, rebaseFiles)
+	if err != nil {
+		return err
+	}
+	for _, l := range outputLines(string(b)) {
+		l = strings.TrimSpace(l)
+		f := strings.Fields(l)
+		if len(f) == 0 || (f[0] != "exec" && f[0] != "x") {
+			continue
+		}
+		if !hostAmend(l, files) {
+			if len(l) > 200 {
+				l = l[:200] + "..."
+			}
+			return coded(proto.CodeConflict, fmt.Sprintf("the %s's todo list runs a command Flockdeck did not write: %q. Abort it, or continue it from a terminal if you trust it", op, l))
+		}
+	}
+	return nil
+}
+
+// hostAmend says whether line is amendLine, or git's short form of it, for a
+// message file in files.
+func hostAmend(line, files string) bool {
+	m := hostAmendLine.FindStringSubmatch(line)
+	if m == nil {
+		return false
+	}
+	name := path.Base(m[1])
+	return hostMessage.MatchString(name) && m[1] == filepath.ToSlash(filepath.Join(files, name))
+}
+
+// hostAmendLine matches amendLine, and git's short form of it, taking out the
+// file.
+var hostAmendLine = regexp.MustCompile(`^(?:exec|x) ` + regexp.QuoteMeta(amendCommand) + ` '([^']+)'$`)
