@@ -7,8 +7,9 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App, useAppPick } from "../src/app/ctx.ts";
 import { CompareRefTab } from "../src/compare/CompareRefTab.tsx";
+import { FileAtTab } from "../src/compare/FileAtTab.tsx";
 import { compare, refLabel, type AtRef, type Side } from "../src/compare/model.ts";
-import { CommitTab } from "../src/gitlog/GitLog.tsx";
+import { CommitTab, GitLogTab } from "../src/gitlog/GitLog.tsx";
 import { fileHistoryItems } from "../src/gitlog/model.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import type { Tab } from "../src/app/layout.ts";
@@ -46,7 +47,7 @@ test("every file menu has Compare with branch, which opens the comparison withou
 
 async function setup(t: { after(f: () => unknown): void }, files: Record<string, string> = { "a.ts": "now\n" }) {
   const host = new FakeHost();
-  host.addProject("orchard", "/work/orchard", files);
+  const project = host.addProject("orchard", "/work/orchard", files);
   host.branches = ["main", "side"];
   host.atRef.set("side", new Map([["a.ts", { text: "then\n" }]]));
   const app = new Controller(createClient(host.connect), memoryStorage());
@@ -56,11 +57,12 @@ async function setup(t: { after(f: () => unknown): void }, files: Record<string,
   const Shown = () => {
     useAppPick("layout");
     const tab = app.activeTab();
+    if (tab?.kind === "fileAt") return h(FileAtTab, { key: tab.ref, tab });
     return tab?.kind === "compareRef" ? h(CompareRefTab, { key: tab.ref ?? "", tab }) : null;
   };
   const view = await mount(h(App.Provider, { value: app }, h(Shown, {})));
   t.after(() => view.unmount());
-  return { host, app, view, text: () => view.root.textContent ?? "" };
+  return { host, app, view, projectId: project.id, text: () => view.root.textContent ?? "" };
 }
 
 test("Compare with branch asks for a branch, then shows the file there beside the working copy", { timeout: 20000 }, async (t) => {
@@ -122,4 +124,25 @@ test("a commit's file opens at the commit beside the working copy", { timeout: 2
   assert.equal(compareButton.getAttribute("aria-label"), "Compare a.ts at 11111111 with the working copy");
   await settled(() => compareButton.click());
   assert.deepEqual(app.activeTab(), { kind: "compareRef", path: "a.ts", checkout: "", ref: id });
+});
+
+test("a file's log shows the file as a commit had it, read only, under its name then", { timeout: 20000 }, async (t) => {
+  const { host, app, view, text, projectId } = await setup(t);
+  app.store.set({ projectId, checkout: "" });
+  const id = "2".repeat(40);
+  host.commits = [{ id, parents: [], author: "Ada", email: "a@x", date: "2026-03-01T10:00:00Z", subject: "One" }];
+  host.atRef.set(id, new Map([["a.ts", { text: "long ago\n", from: "old.ts" }]]));
+  host.commitFiles.set(id, [{ path: "a.ts", status: "M" }]);
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "", path: "a.ts" } })));
+  t.after(() => log.unmount());
+  await until(() => !!log.root.querySelector(".change"));
+  await settled(() => log.root.querySelector(".change")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const item = [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent === "Show the file at this commit")!;
+  await settled(() => item.click());
+  assert.deepEqual(app.activeTab(), { kind: "fileAt", path: "a.ts", checkout: "", ref: id });
+  await until(() => !!view.root.querySelector(".cm-content"));
+  const content = view.root.querySelector(".cm-content")!;
+  assert.equal(content.textContent, "long ago");
+  assert.equal(content.getAttribute("aria-label"), "a.ts at commit 22222222");
+  assert.match(text(), /It was named old\.ts then\./);
 });

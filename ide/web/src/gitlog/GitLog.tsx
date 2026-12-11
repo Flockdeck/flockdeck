@@ -59,6 +59,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
     ...(tab.path
       ? [
           { label: "Show diff of this file", run: () => open({ kind: "diff", path: tab.path!, checkout: tab.checkout, commit: c.id }) },
+          { label: "Show the file at this commit", run: () => open({ kind: "fileAt", path: tab.path!, checkout: tab.checkout, ref: c.id }) },
           { label: "Compare with the working copy", run: () => open({ kind: "compareRef", path: tab.path!, checkout: tab.checkout, ref: c.id }) },
         ]
       : []),

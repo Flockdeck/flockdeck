@@ -4,3 +4,4 @@ import { lazy } from "../app/lazy.tsx";
 
 export const CodeEditor = lazy(() => import("./CodeEditor.tsx").then((m) => m.CodeEditor), "Opening...");
 export const Compare = lazy(() => import("./Compare.tsx").then((m) => m.Compare), "Opening...");
+export const Viewer = lazy(() => import("./Viewer.tsx").then((m) => m.Viewer), "Opening...");
