@@ -72,11 +72,14 @@ test("a file marked viewed stays viewed until its diff changes, on this device",
   const { memoryStorage } = await import("../src/app/storage.ts");
   const { isViewed, readViewed, setViewed } = await import("../src/review/viewed.ts");
   const storage = memoryStorage();
-  const [x, y] = branchFiles("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n@@ -1 +1 @@\n-c\n+d\n");
+  const file = (path: string, blobs: string, text: string) => `diff --git a/${path} b/${path}\nindex ${blobs} 100644\n@@ -1 +1 @@\n-a\n+${text}\n`;
+  const [x, y] = branchFiles(file("x", "aaaa..bbbb", "b") + file("y", "cccc..dddd", "d"));
+  assert.equal(x!.blobs, "aaaa..bbbb");
   let marks = setViewed(storage, "k", readViewed(storage, "k"), x!, true);
   assert.ok(isViewed(readViewed(storage, "k"), x!), "the mark was not kept");
   assert.ok(!isViewed(marks, y!));
-  const [again] = branchFiles("diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b, changed again\n");
+  // Marked by its blobs, not its text: the same lines with other blobs are a change.
+  const [again] = branchFiles(file("x", "aaaa..eeee", "b"));
   assert.ok(!isViewed(marks, again!), "a file changed since it was viewed still counts as viewed");
   marks = setViewed(storage, "k", marks, x!, false);
   assert.ok(!isViewed(marks, x!));

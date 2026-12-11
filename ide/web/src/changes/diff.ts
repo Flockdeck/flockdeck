@@ -17,11 +17,13 @@ export interface Row {
 type DiffPiece =
   /** A "diff ..." line, which ends the hunks of the file before it. */
   | { kind: "file"; line: string }
+  /** A file's "index <old>..<new>" line: the blobs, as ids, without the mode. */
+  | { kind: "index"; blobs: string }
   | { kind: "hunk"; line: string; old: number; now: number }
   /** A line of a hunk, with its number in the old and the new file. */
   | { kind: " " | "+" | "-"; text: string; old: number; now: number };
 
-/** A unified diff, line by line. Headings other than "diff" and "@@" are left out. */
+/** A unified diff, line by line. Headings other than "diff", "index" and "@@" are left out. */
 export function* diffPieces(diff: string): Generator<DiffPiece> {
   let old = 0;
   let now = 0;
@@ -36,6 +38,8 @@ export function* diffPieces(diff: string): Generator<DiffPiece> {
     } else if (line.startsWith("diff ")) {
       inHunk = false;
       yield { kind: "file", line };
+    } else if (!inHunk && /^index [0-9a-f]+\.\.[0-9a-f]+/.test(line)) {
+      yield { kind: "index", blobs: line.slice(6).split(" ")[0]! };
     } else if (inHunk && (line[0] === " " || line[0] === "+" || line[0] === "-")) {
       yield { kind: line[0], text: line.slice(1), old, now };
       if (line[0] !== "+") old++;

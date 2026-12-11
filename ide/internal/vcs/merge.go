@@ -122,8 +122,9 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 // branchDiffArgs are the options of every diff of a branch that review
 // shows or acts on: the merge preview's and the one UndoHunk checks a hunk
 // against, so that the hunk shown is the hunk checked. Renames are found as
-// the repository's config says, for both alike.
-var branchDiffArgs = []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv"}
+// the repository's config says, for both alike. The index lines name the
+// blobs in full, which the window keys a file's viewed mark on.
+var branchDiffArgs = []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index"}
 
 // branchDiff is the patch of span, of the paths given or of all, or cut when
 // it is over limit bytes.
