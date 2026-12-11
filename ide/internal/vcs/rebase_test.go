@@ -155,3 +155,51 @@ func TestAnInteractiveRebaseIsRefused(t *testing.T) {
 		t.Errorf("subject %q", got)
 	}
 }
+
+// A reword is a git commit that the rebase runs as an exec line, in a child
+// git. The host's empty hooks folder reaches it through the -c settings git
+// hands its children, so the repository's post-commit hook does not run, nor
+// its post-rewrite hook after the rebase. A repository gpg.program is refused
+// before the rebase starts, so the commit cannot sign with it.
+func TestARewordRunsNoRepositoryHooksOrSigningProgram(t *testing.T) {
+	work, _ := repos(t)
+	onto, c := fiveCommits(t, work)
+	marks := t.TempDir()
+	hooks := filepath.Join(work, ".git", "hooks")
+	for _, h := range []string{"post-commit", "post-rewrite", "pre-rebase"} {
+		write(t, hooks, h, "#!/bin/sh\necho ran > '"+filepath.ToSlash(filepath.Join(marks, h))+"'\n")
+		if err := os.Chmod(filepath.Join(hooks, h), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := rebase(work, onto, c[4], step(c[0], proto.RebaseReword, "one, reworded"),
+		step(c[1], proto.RebasePick), step(c[2], proto.RebasePick), step(c[3], proto.RebasePick), step(c[4], proto.RebasePick))
+	if err != nil || len(res.Conflicts) != 0 {
+		t.Fatal(res, err)
+	}
+	if got := git(t, work, "log", "-1", "--format=%s", "HEAD~4"); !strings.HasPrefix(got, "one, reworded") {
+		t.Fatalf("the reword did not happen: %q", got)
+	}
+	for _, h := range []string{"post-commit", "post-rewrite", "pre-rebase"} {
+		if _, err := os.Stat(filepath.Join(marks, h)); err == nil {
+			t.Errorf("the repository's %s hook ran", h)
+		}
+	}
+
+	head := git(t, work, "rev-parse", "HEAD")
+	program := filepath.Join(marks, "gpg.sh")
+	write(t, marks, "gpg.sh", "#!/bin/sh\necho ran > '"+filepath.ToSlash(filepath.Join(marks, "gpg"))+"'\nexit 1\n")
+	git(t, work, "config", "commit.gpgsign", "true")
+	git(t, work, "config", "gpg.program", filepath.ToSlash(program))
+	if _, err := rebase(work, onto, head, step(git(t, work, "rev-parse", "HEAD~4"), proto.RebaseReword, "again"),
+		step(git(t, work, "rev-parse", "HEAD~3"), proto.RebasePick), step(git(t, work, "rev-parse", "HEAD~2"), proto.RebasePick),
+		step(git(t, work, "rev-parse", "HEAD~1"), proto.RebasePick), step(head, proto.RebasePick)); err == nil {
+		t.Error("a rebase went with a repository gpg.program set")
+	}
+	if _, err := os.Stat(filepath.Join(marks, "gpg")); err == nil {
+		t.Error("the repository's gpg.program ran")
+	}
+	if got := git(t, work, "rev-parse", "HEAD"); got != head {
+		t.Error("the refused rebase moved the branch")
+	}
+}
