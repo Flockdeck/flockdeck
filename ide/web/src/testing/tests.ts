@@ -96,20 +96,23 @@ export class Tests {
     if (chosen !== undefined && chosen !== coverageNode) await this.#readOutput(chosen);
   }
 
-  /** Runs a test run configuration as shown, all of it or the tests picked, with coverage if asked. */
-  async start(run: RunConfig, only?: TestPick[], coverage = false): Promise<void> {
+  /**
+   * Runs a test run configuration as shown, all of it or the tests picked, with
+   * coverage if asked, in the window's checkout or the one given.
+   */
+  async start(run: RunConfig, only?: TestPick[], coverage = false, checkout = this.#w.here().checkout): Promise<void> {
     if (this.#w.readOnly()) return;
-    const { projectId, checkout } = this.#w.here();
+    const { projectId } = this.#w.here();
     await this.#w.attempt(async () => {
       await this.#w.transport.call("tests.start", { projectId, checkout, id: run.id, command: run.command, ...(only && { only }), ...(coverage && { coverage }) });
       this.#w.showTests();
     });
   }
 
-  /** Runs one test, or subtest, of the package in a folder of the checkout. */
-  async startOne(dir: string, test: string): Promise<void> {
+  /** Runs one test, or subtest, of the package in a folder of the window's checkout or the one given. */
+  async startOne(dir: string, test: string, checkout = this.#w.here().checkout): Promise<void> {
     if (this.#w.readOnly()) return;
-    const { projectId, checkout } = this.#w.here();
+    const { projectId } = this.#w.here();
     await this.#w.attempt(async () => {
       await this.#w.transport.call("tests.startOne", { projectId, checkout, dir, test });
       this.#w.showTests();

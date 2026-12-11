@@ -147,6 +147,22 @@ test("a test file has a run mark beside each test function, which runs or debugs
   await until(() => app.state.dockTerms.some((x) => x.title === "Debug: TestTable"));
 });
 
+test("a run mark runs in its file's checkout, not the window's", { timeout: 20000 }, async (t) => {
+  const { app, host } = await setUp(t);
+  const tree = "/work/orchard-feature";
+  for (const [path, method] of [["a/a_test.go", "tests.startOne"], ["cmd/tool/main.go", "runs.start"]] as const) {
+    const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path, checkout: tree } })));
+    await until(() => !!view.root.querySelector(".cm-tests .cm-test-run"));
+    const mark = view.root.querySelector(".cm-tests .cm-gutterElement:not([style*=hidden]) .cm-test-run")!;
+    mark.dispatchEvent(new window.MouseEvent("mousedown", { bubbles: true, button: 0 }) as unknown as Event);
+    await until(() => !!view.root.querySelector("[role=menu]"));
+    await settled(() => view.root.querySelector<HTMLElement>("[role=menuitem]")!.click());
+    await until(() => host.calls.some((c) => c.method === method));
+    assert.equal(host.calls.findLast((c) => c.method === method)!.params.checkout, tree, `${path} ran in the window's checkout`);
+    view.unmount();
+  }
+});
+
 test("a watching window has no run marks and no test runner", { timeout: 20000 }, async (t) => {
   const { app } = await setUp(t, "watch");
   const view = await mount(h(App.Provider, { value: app }, h(FileTab, { tab: { kind: "file", path: "a/a_test.go", checkout: "" } })));
