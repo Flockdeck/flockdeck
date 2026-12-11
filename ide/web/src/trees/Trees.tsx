@@ -62,10 +62,10 @@ export function Trees() {
   const overlapText = (o: Overlap, path: string) => {
     const other = visible(nameOf(o.a === path ? o.b : o.a));
     const files = o.conflicts ?? o.files;
-    const what = files.length === 1 ? baseOf(files[0]!) : `${files.length} files`;
+    const what = files.length === 1 ? visible(baseOf(files[0]!)) : `${files.length} files`;
     return o.conflicts ? `will conflict with ${other} in ${what}` : `${what} shared with ${other}`;
   };
-  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map(baseOf) ?? [];
+  const sharedIn = (path: string) => overlaps.find((s) => s.checkout === path)?.files.map((f) => visible(baseOf(f))) ?? [];
 
   return (
     <div class="page worktrees">

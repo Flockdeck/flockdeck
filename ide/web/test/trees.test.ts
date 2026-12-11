@@ -27,6 +27,7 @@ test("overlap is a file two sessions of one folder both edited", () => {
   assert.equal(found.length, 1);
   assert.deepEqual(found[0]!.files, ["src/submit.ts"]);
   assert.equal(sharedText(found[0]!), "Validate and Filters both edited src/submit.ts.");
+  assert.equal(sharedText(shared([s("A", "/w", ["x\u202e.ts"]), s("B", "/w", ["x\u202e.ts"])])[0]!), "A and B both edited x\\u{202e}.ts.");
 });
 
 test("a worktree's state says whether it is clean and merged", () => {
@@ -255,6 +256,11 @@ test("the merge order says which branch merges cleanly now and which would need 
   assert.equal(
     orderText({ path: "/w/alpha", clean: true, breaks: [{ path: "/w/beta", files: ["shared.txt"] }, { path: "/w/gamma", files: ["a", "b"] }] }, name, "main"),
     "merges cleanly now; then beta (shared.txt), gamma (2 files) need a rebase",
+  );
+  // A file's name can hold any character.
+  assert.equal(
+    orderText({ path: "/w/alpha", clean: true, breaks: [{ path: "/w/beta", files: ["a\u202eb.txt"] }] }, name, "main"),
+    "merges cleanly now; then beta (a\\u{202e}b.txt) needs a rebase",
   );
   assert.deepEqual(
     landFirst([

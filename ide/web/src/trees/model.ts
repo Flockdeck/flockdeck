@@ -30,7 +30,7 @@ export function shared(sessions: Session[]): Shared[] {
 export function sharedText(s: Shared): string {
   const names = s.sessions.map((x) => x.name);
   const who = names.length === 2 ? `${names[0]} and ${names[1]} both` : `${names.length} sessions`;
-  const what = s.files.length === 1 ? s.files[0] : `${s.files.length} of the same files`;
+  const what = s.files.length === 1 ? visible(s.files[0]!) : `${s.files.length} of the same files`;
   return `${who} edited ${what}.`;
 }
 
@@ -60,7 +60,7 @@ export function orderText(o: MergeOrder | undefined, nameOf: (path: string) => s
   if (!o) return "";
   if (!o.clean) return `conflicts with ${visible(onto)}: rebase it first`;
   if (!o.breaks?.length) return "merges cleanly now";
-  const then = o.breaks.map((b) => `${visible(nameOf(b.path))} (${b.files.length === 1 ? b.files[0] : plural(b.files.length, "file")})`);
+  const then = o.breaks.map((b) => `${visible(nameOf(b.path))} (${b.files.length === 1 ? visible(b.files[0]!) : plural(b.files.length, "file")})`);
   return `merges cleanly now; then ${then.join(", ")} ${o.breaks.length === 1 ? "needs" : "need"} a rebase`;
 }
 

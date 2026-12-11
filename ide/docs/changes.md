@@ -92,6 +92,10 @@ Fixes:
   repository that set rebase.updateRefs had git move every other branch
   pointing into the rebased commits too, a copy kept as a backup among
   them.
+- Worktrees shows a file's name with control and direction characters
+  made visible in the Overlap and Merge columns and in a shared folder's
+  warning, as elsewhere. They were shown as they are, so a name could
+  read as another.
 
 ## v1.0.10 (11 December 2026)
 
