@@ -23,6 +23,9 @@ Fixes:
   has to be chosen too.
 - A commit made during a bisect takes only the files chosen. It was
   treated as finishing a merge, and refused while another file was staged.
+- A submodule that both sides of a merge moved to different commits can
+  be resolved in the window, by keeping your commit or theirs. Its
+  conflict tab said only that the file could not be opened.
 
 ## v1.0.10 (11 December 2026)
 

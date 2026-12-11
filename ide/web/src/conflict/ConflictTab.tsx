@@ -39,8 +39,9 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   // Read again with git status: an aborted merge leaves nothing to resolve.
   const conflict = useLoad(
     async () => {
-      void app.buffers.open(ref);
       const r = await app.transport.call("vcs.conflicts", params);
+      // A submodule is a folder, with no text to open.
+      if (!r.files.some((f) => f.path === tab.path && f.submodule)) void app.buffers.open(ref);
       return r.files.find((f) => f.path === tab.path) ?? "none";
     },
     [key, status],
@@ -106,7 +107,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
 
   const n = Math.min(at, Math.max(0, found.length - 1));
   const hunk = found[n];
-  const whole = !file.ours || !file.theirs || buffer?.status === "binary" || buffer?.status === "tooLarge";
+  const whole = !file.ours || !file.theirs || file.submodule || buffer?.status === "binary" || buffer?.status === "tooLarge";
   const busy = saving.busy ? "Saving..." : undefined;
   const unsure = hunk?.ambiguous ? "A line of ======= makes the sides unclear: edit the result by hand" : undefined;
 
@@ -117,7 +118,9 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
         <div class="centre">
           <b>{tab.path}</b>
           <span>
-            {!file.ours ? "You deleted this file and they changed it." : !file.theirs ? "They deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
+            {file.submodule
+              ? "Both sides moved this submodule, to different commits. Keep one side's commit."
+              : !file.ours ? "You deleted this file and they changed it." : !file.theirs ? "They deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
           </span>
           <div class="actions">
             {file.ours && (
@@ -130,9 +133,11 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
                 Keep theirs
               </Button>
             )}
-            <Button variant="danger" disabledReason={why ?? busy} onClick={remove}>
-              Delete the file
-            </Button>
+            {!file.submodule && (
+              <Button variant="danger" disabledReason={why ?? busy} onClick={remove}>
+                Delete the file
+              </Button>
+            )}
           </div>
         </div>
       </div>

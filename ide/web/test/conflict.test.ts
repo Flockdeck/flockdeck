@@ -202,3 +202,25 @@ test("in a file of mixed line endings the panes line up with the model's blocks"
   const last = p.segments.at(-1)!;
   assert.equal(last.mid.start + last.mid.count - 1, lines(text).length - 1, "the result's lines are counted as its editor splits them");
 });
+
+test("a submodule both sides moved is resolved by keeping a side, not opened as a file", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a\n" });
+  host.changes.set(p.id, [{ path: "mod", index: "U", worktree: "U", conflict: true }]);
+  host.submodules.add("mod");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id, checkout: "" });
+  await app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: app }, [h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "mod" } }), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+  });
+  await until(() => /moved this submodule/.test(view.root.textContent!));
+  assert.ok(![...view.root.querySelectorAll("button")].some((b) => b.textContent === "Delete the file"));
+  assert.equal(host.calls.some((c) => c.method === "files.read"), false, "a submodule is not read as a file");
+  await settled(() => button(view.root, "Keep theirs").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.resolve"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.resolve")!.params.take, "theirs");
+});
