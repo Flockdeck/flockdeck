@@ -21,6 +21,9 @@ Features:
   behind the project's, and marks one 20 or more behind as stale. A row
   can rebase its branch onto the project's. With a session running in
   the worktree, that takes a second confirmation.
+- Removing a merged worktree deletes its branch in the same step, and the
+  dialog still names the ignored files that go with it. "Remove, keep
+  branch" leaves the branch.
 
 Fixes:
 

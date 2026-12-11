@@ -169,7 +169,7 @@ test("a worktree says how far behind the project's branch it is, and is stale fa
   assert.equal(behindText({ path: "/w", branch: "main", main: true, behind: 3 }, "main"), "");
 });
 
-async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, running = false) {
+async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, running = false, branches: string[] = []) {
   const { mount, settled, until, window } = await import("./dom.ts");
   const { App } = await import("../src/app/ctx.ts");
   const { Trees } = await import("../src/trees/Trees.tsx");
@@ -177,6 +177,7 @@ async function treesPage(t: { after(f: () => unknown): void }, tree: Worktree, r
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
   host.worktrees.push(tree);
+  host.branches.push(...branches);
   if (running) host.addSession(p.id, "Moves", { state: "working", checkout: tree.path });
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settled();
@@ -212,4 +213,18 @@ test("rebasing a worktree a session runs in asks twice, then rebases onto the pr
   await until(() => host.calls.some((c) => c.method === "vcs.integrate"));
   const call = host.calls.find((c) => c.method === "vcs.integrate")!;
   assert.deepEqual([call.params.checkout, call.params.branch, call.params.rebase], ["/work/orchard-wt/moves", "main", true]);
+});
+
+test("a merged worktree is removed with its branch in one step, or its branch is kept", async (t) => {
+  for (const [label, deleted] of [["Remove with branch", true], ["Remove, keep branch", false]] as const) {
+    const { host, view, row, button, settled, until } = await treesPage(t, { path: "/work/orchard-wt/moves", branch: "moves", merged: true }, false, ["moves"]);
+    await settled(() => button(row, "Remove").click());
+    const dialog = () => view.root.querySelector("[role=dialog]")!;
+    await until(() => /and branch moves, which is merged/.test(dialog()?.textContent ?? ""));
+    await settled(() => button(dialog(), label).click());
+    await until(() => host.calls.some((c) => c.method === "vcs.worktrees.remove"));
+    const call = host.calls.find((c) => c.method === "vcs.worktrees.remove")!;
+    assert.equal(!!call.params.deleteBranch, deleted, label);
+    assert.equal(host.branches.includes("moves"), !deleted, label);
+  }
 });

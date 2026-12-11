@@ -3,6 +3,7 @@ package vcs
 import (
 	"context"
 	"os"
+	"strings"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -36,19 +37,19 @@ func TestWorktreesAreRemovedOnlyCleanAndMerged(t *testing.T) {
 	}
 
 	write(t, path, "new.txt", "x\n")
-	if err := RemoveWorktree(ctx, work, tree.Path, nil); err == nil {
+	if err := RemoveWorktree(ctx, work, tree.Path, nil, false); err == nil {
 		t.Fatal("a dirty tree was removed")
 	}
 	git(t, path, "add", "new.txt")
 	git(t, path, "commit", "-m", "work")
-	if err := RemoveWorktree(ctx, work, tree.Path, nil); err == nil {
+	if err := RemoveWorktree(ctx, work, tree.Path, nil, false); err == nil {
 		t.Fatal("an unmerged tree was removed")
 	}
-	code(t, RemoveWorktree(ctx, work, work, nil), proto.CodeConflict)
-	code(t, RemoveWorktree(ctx, work, t.TempDir(), nil), proto.CodeNotFound)
+	code(t, RemoveWorktree(ctx, work, work, nil, false), proto.CodeConflict)
+	code(t, RemoveWorktree(ctx, work, t.TempDir(), nil, false), proto.CodeNotFound)
 
 	git(t, work, "merge", "topic")
-	if err := RemoveWorktree(ctx, work, tree.Path, nil); err != nil {
+	if err := RemoveWorktree(ctx, work, tree.Path, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -330,5 +331,39 @@ func TestARebaseOverUncommittedWorkIsRefused(t *testing.T) {
 	}
 	if trees, _ := Worktrees(ctx, work, nil); trees[1].Behind != 0 || trees[1].Ahead != 1 {
 		t.Fatalf("after the rebase: %+v", trees[1])
+	}
+}
+
+// Clean-up after a merge removes the tree and its branch in one step. What
+// would stop the branch going is asked first, so the folder is not removed
+// and the branch left behind.
+func TestATreeIsRemovedWithItsBranch(t *testing.T) {
+	ctx := context.Background()
+	work, _ := repos(t)
+	path, err := NewWorktree(ctx, work, "topic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, path, "mine.txt", "x\n")
+	commitAll(t, path, "topic work")
+	git(t, work, "merge", "-q", "--ff-only", "topic")
+	if err := RemoveWorktree(ctx, work, path, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the folder is still there")
+	}
+	if strings.Contains(git(t, work, "branch", "--list", "topic"), "topic") {
+		t.Fatal("the branch is still there")
+	}
+
+	detached, err := NewWorktree(ctx, work, "loose")
+	if err != nil {
+		t.Fatal(err)
+	}
+	git(t, detached, "checkout", "-q", "--detach")
+	code(t, RemoveWorktree(ctx, work, detached, nil, true), proto.CodeInvalid)
+	if _, err := os.Stat(detached); err != nil {
+		t.Fatal("the folder went though its branch could not")
 	}
 }

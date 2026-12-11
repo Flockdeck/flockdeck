@@ -1845,6 +1845,7 @@ export interface WorktreeList {
 export interface WorktreeRemoveParams {
   projectId: string;
   path: string;
+  deleteBranch?: boolean;
 }
 
 export interface WriteParams extends PathParams {

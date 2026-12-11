@@ -195,8 +195,10 @@ func mainConflicts(ctx context.Context, root string, scratch *gitx.Scratch, tree
 }
 
 // RemoveWorktree deletes the folder of a working tree that is clean, merged and
-// unused, as it is now and not as a client last saw it. Its branch stays.
-func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
+// unused, as it is now and not as a client last saw it. Its branch stays,
+// unless deleteBranch is set: then the tree must be on a branch, asked before
+// the folder goes, and the branch is deleted only as merged (git branch -d).
+func RemoveWorktree(ctx context.Context, root, path string, used InUse, deleteBranch bool) error {
 	trees, err := Worktrees(ctx, root, used)
 	if err != nil {
 		return err
@@ -208,7 +210,27 @@ func RemoveWorktree(ctx context.Context, root, path string, used InUse) error {
 		if t.Kept != "" {
 			return coded(proto.CodeConflict, "this working tree is kept: "+t.Kept)
 		}
-		return gitFailed(gitx.Remove(root, t.Path, false))
+		branch := ""
+		if deleteBranch {
+			branch = gitx.CurrentBranch(t.Path)
+			if branch == "" || localBranch(ctx, root, branch) != nil {
+				return coded(proto.CodeInvalid, "this working tree is not on a branch, so there is none to delete")
+			}
+		}
+		if err := gitx.Remove(root, t.Path, false); err != nil {
+			return gitFailed(err)
+		}
+		if branch == "" {
+			return nil
+		}
+		if _, err := DeleteBranch(ctx, root, branch, false); err != nil {
+			why := err.Error()
+			if pe, ok := errors.AsType[*proto.Error](err); ok {
+				why = pe.Message
+			}
+			return coded(proto.CodeConflict, "the working tree was removed, but its branch "+branch+" was kept: "+why)
+		}
+		return nil
 	}
 	return coded(proto.CodeNotFound, "that is not a working tree of the project")
 }
@@ -338,7 +360,7 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 			return proto.Empty{}, err
 		}
 		defer changed(p.ProjectID)
-		if err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used); err != nil {
+		if err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch); err != nil {
 			return proto.Empty{}, err
 		}
 		removals.removed(filepath.Clean(p.Path))

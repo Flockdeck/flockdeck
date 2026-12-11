@@ -1068,6 +1068,9 @@ type WorktreeCreateParams struct {
 type WorktreeRemoveParams struct {
 	ProjectID string `json:"projectId"`
 	Path      string `json:"path"`
+	// DeleteBranch deletes the tree's branch too, once the folder is
+	// removed, and only as merged.
+	DeleteBranch bool `json:"deleteBranch,omitempty"`
 }
 
 // PruneResult is how many records of missing folders were dropped.

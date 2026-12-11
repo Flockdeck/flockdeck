@@ -83,19 +83,31 @@ export function Trees() {
       (i) => ignoredText(i),
       () => "Its ignored files, which git does not keep, could not be counted.",
     );
+    // A merged branch is done with: it goes with its folder unless kept.
+    const withBranch = branches.includes(w.branch);
+    const removeIt = (deleteBranch: boolean) => async () => {
+      try {
+        await app.transport.call("vcs.worktrees.remove", { projectId: projectId!, path: w.path, ...(deleteBranch ? { deleteBranch } : {}) });
+      } finally {
+        // The folder may be gone though the branch was kept: its tabs close
+        // whenever the tree is no longer listed.
+        const now = await app.transport.call("vcs.worktrees.list", { projectId: projectId! }).catch(() => undefined);
+        if (now && !now.worktrees.some((x) => x.path === w.path)) app.checkoutRemoved(w.path);
+        await again();
+      }
+    };
     app.store.set({
       dialog: {
         kind: "confirm",
         title: `Remove ${checkoutName({ checkout: w.path })}?`,
-        text: `Deletes the folder ${w.path}. Branch ${visible(w.branch)} is merged and stays.${ignored ? ` ${ignored}` : ""}`,
-        action: "Remove",
+        text: withBranch
+          ? `Deletes the folder ${w.path} and branch ${visible(w.branch)}, which is merged, so its commits stay.${ignored ? ` ${ignored}` : ""}`
+          : `Deletes the folder ${w.path}.${ignored ? ` ${ignored}` : ""}`,
+        action: withBranch ? "Remove with branch" : "Remove",
         busy: "Removing...",
         danger: true,
-        run: async () => {
-          await app.transport.call("vcs.worktrees.remove", { projectId: projectId!, path: w.path });
-          app.checkoutRemoved(w.path);
-          await again();
-        },
+        run: removeIt(withBranch),
+        ...(withBranch ? { other: { action: "Remove, keep branch", run: removeIt(false) } } : {}),
       },
     });
   };

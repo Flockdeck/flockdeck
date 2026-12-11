@@ -336,7 +336,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
 | `vcs.worktrees.list` | Owner | Each working tree with its state, and `behind` and `ahead`: the commits of the project folder's HEAD its HEAD lacks, and its own that the project folder lacks. Overlaps between trees and conflicts with the project folder |
 | `vcs.worktrees.create` | Owner | |
-| `vcs.worktrees.remove` | Owner | |
+| `vcs.worktrees.remove` | Owner | Deletes the folder of a clean, merged, unused working tree. With `deleteBranch` its branch goes too, as merged; a tree not on a branch is refused before its folder is removed |
 | `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
 | `vcs.mergePreview` | Owner | |
