@@ -160,18 +160,38 @@ func TestBackoff(t *testing.T) {
 	var b Backoff
 	within := func(step time.Duration) {
 		t.Helper()
-		if d := b.Delay(); d < max(step/2, time.Second) || d > step {
+		if d := b.Delay(); d < step/2 || d > step {
 			t.Errorf("delay %v, want within the step %v", d, step)
 		}
 	}
-	for _, s := range []int{1, 2, 4, 8, 16, 32, 60, 60} {
-		within(time.Duration(s) * time.Second)
+	step := time.Second
+	for range 12 {
+		within(step)
+		step = min(step*3/2, time.Minute)
 	}
+	if step != time.Minute {
+		t.Fatalf("the step reached %v, want a minute", step)
+	}
+	within(time.Minute)
 	b.Ended(59 * time.Second)
 	within(time.Minute)
 	b.Ended(time.Minute)
 	within(time.Second)
-	within(2 * time.Second)
+	within(1500 * time.Millisecond)
+}
+
+// The first retry after a relay restart is spread over half a second, so
+// the devices and hosts it cut off do not all come back at the same moment.
+// Before, every one waited exactly a second.
+func TestBackoffSpreadsTheFirstRetry(t *testing.T) {
+	seen := map[time.Duration]bool{}
+	for range 100 {
+		var b Backoff
+		seen[b.Delay()] = true
+	}
+	if len(seen) < 50 {
+		t.Errorf("100 first delays took %d values, want them spread", len(seen))
+	}
 }
 
 // A restarting relay is tried every second or two for about a minute, once
@@ -179,34 +199,35 @@ func TestBackoff(t *testing.T) {
 func TestBackoffAfterARestart(t *testing.T) {
 	var b Backoff
 	b.Delay()
-	b.Delay() // the step is now 4s
+	b.Delay()
+	step := b.next // where the growing delays had got to
 	b.Restarting()
 	var quick time.Duration
 	for range restartTries {
 		d := b.Delay()
-		if d < time.Second || d > 2*time.Second {
-			t.Fatalf("a quick try after %v, want 1s to 2s", d)
+		if d < restartStep/2 || d > restartStep*3/2 {
+			t.Fatalf("a quick try after %v, want %v to %v", d, restartStep/2, restartStep*3/2)
 		}
 		quick += d
 		b.Restarting() // each refusal says it again
 	}
-	if quick < 40*time.Second || quick > 80*time.Second {
+	if quick < 30*time.Second || quick > 90*time.Second {
 		t.Errorf("the quick tries took %v, want about a minute", quick)
 	}
-	if d := b.Delay(); d < 2*time.Second || d > 4*time.Second {
-		t.Errorf("after the quick tries the delay is %v, want the doubling step of 4s", d)
+	if d := b.Delay(); d < step/2 || d > step {
+		t.Errorf("after the quick tries the delay is %v, want the step they left off at, %v, spread", d, step)
 	}
 	// A relay that takes the connection and soon closes it as going away
 	// again is not given quick tries again.
 	b.Ended(time.Second)
 	b.Restarting()
-	if d := b.Delay(); d <= 2*time.Second {
-		t.Errorf("a relay closing soon after a restart was tried again after %v", d)
+	if grown := b.next; b.Delay() < grown/2 {
+		t.Errorf("a relay closing soon after a restart was given quick tries again")
 	}
 	// One that stayed up is: the next restart is a new outage.
 	b.Ended(time.Minute)
 	b.Restarting()
-	if d := b.Delay(); d > 2*time.Second {
+	if d := b.Delay(); d > restartStep*3/2 {
 		t.Errorf("a second restart waited %v", d)
 	}
 }

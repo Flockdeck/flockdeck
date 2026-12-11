@@ -210,7 +210,7 @@ After admission:
 
 A connection lasts at most one hour or 1 GiB (both directions added). The host enforces this by closing. The device replaces the connection early, at 55 minutes or 900 MiB: it opens a new one, waits for `ready`, stops sending new requests on the old one, waits up to 30 seconds for its outstanding replies, and closes it. Terminals are attached again on the new connection and replayed. A file transfer cut by the change starts again.
 
-After a connection drops or fails, the device retries with exponential backoff from 1 second to 60 seconds, with jitter. The delay returns to 1 second only after a connection has stayed `ready` for 60 seconds.
+After a connection drops or fails, the device retries with backoff: the step starts at 1 second and grows by half after each try, up to 60 seconds, and each delay is between half the step and all of it, so the first retry comes after 0.5 to 1 second. The step returns to 1 second only after a connection has stayed `ready` for 60 seconds. The host retries its relay connection the same way.
 
 ### 4.8 Versions and failures
 
@@ -234,6 +234,8 @@ Every method of `ide/proto` and the role it needs. An Owner connection may call 
 
 Watch methods only read, apart from the `push` methods, with which a device changes its own notifications. A request is one control frame of at most 1 MiB and a stream data frame is at most 64 KiB; the memory bounds of 4.6 apply after that. Every connection that has said `hello`, Watch ones too, gets every event.
 
+A result of 1 KiB or more that opens no stream carries `digest`, the first 16 bytes of the SHA-256 of its JSON in unpadded base64url. A request may carry `have`, the digest of the answer the device holds from the same method with the same params. When the new answer has that digest, the response is `{id, digest, same: true}` and leaves the result out. A reconnect reads everything again, as events are not replayed, and a git status or folder read again after a change elsewhere is often the same; neither is then sent whole. The digest only names bytes the device already has from this host over the channel, so it adds nothing an attacker on the relay could use.
+
 A `vcs` method that writes the working tree, or makes a commit or a tag, first reads the repository's own git configuration. It is refused with `git`, naming the setting, when that configuration names a clean, smudge or process filter, an `include`, an LFS setting, a merge driver or a signing program. The notes below call this the write check.
 
 | Method | Role | Notes |
@@ -247,7 +249,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `projects.setPullMode` | Owner | Keeps `merge` or `rebase` as how the project pulls a branch that has moved on as well as fallen behind, or with none forgets it. Kept in the host's project list, never in the repository; `vcs.pull` with no `mode` uses it |
 | `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
-| `files.read` | Watch | |
+| `files.read` | Watch | With `have`, the version the device holds, a file still at that version comes back as `same` and opens no stream |
 | `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
 | `files.names` | Watch | |
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
@@ -680,7 +682,7 @@ The host authenticates with the host credential it got when it registered with t
 
 For each `open`, the host dials `GET /host/tunnels/<tunnel>` (WebSocket) within 10 seconds. The relay joins it to the waiting device socket. A tunnel id is single use and valid only for that host.
 
-A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. A relay that is restarting closes the control connection with 1001 (going away) and answers new ones with 503 and the code `restarting` until it is back. After either, the host tries every 1 to 2 seconds, with jitter, for about a minute, then backs off as before. It does this again only after a connection has stayed up for 60 seconds. After a reconnect it sends its full route set (8.4).
+A second control connection for a host replaces the first, which is closed with 4002. Close code 4001 means the credential is no longer accepted: stop retrying. For other closes the host reconnects with exponential backoff from 1 second to 60 seconds, with jitter. A relay that is restarting closes the control connection with 1001 (going away) and answers new ones with 503 and the code `restarting` until it is back. After either, the host tries every half a second to one and a half seconds, spread at random, for about a minute, then backs off as before. It does this again only after a connection has stayed up for 60 seconds. After a reconnect it sends its full route set (8.4).
 
 What the relay says is advice. `routeId` and `pair` do not decide anything on the host: the TLS ALPN, certificate and secret do. The relay never supplies the client origin or the relying party id (section 1).
 

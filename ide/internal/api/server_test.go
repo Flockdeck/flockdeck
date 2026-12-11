@@ -526,3 +526,57 @@ func TestABroadcastDoesNotWaitForAStuckClientToClose(t *testing.T) {
 		t.Fatal("a broadcast waited for a stuck client's connection to close, or it was never dropped")
 	}
 }
+
+// A large answer carries a digest, and one the client says it holds comes back
+// as "same" without the result. A small one, or one that opens a stream, is
+// always sent whole.
+func TestALargeAnswerTheClientHoldsIsNotSentAgain(t *testing.T) {
+	s := New(Options{})
+	projects := proto.ProjectList{Projects: []proto.Project{}}
+	for i := range 40 {
+		projects.Projects = append(projects.Projects, proto.Project{ID: strings.Repeat("p", 30) + string(rune('a'+i%26)), Name: "orchard"})
+	}
+	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) { return projects, nil }))
+	s.Handle("projects.closed", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) {
+		return proto.ProjectList{Projects: projects.Projects[:1]}, nil
+	}))
+	s.Handle("files.read", Func(func(ctx context.Context, c *Conn, p proto.PathParams) (proto.ReadResult, error) {
+		id, err := c.Stream(ctx, func(st *Stream) error { return nil })
+		return proto.ReadResult{Stream: id, Version: strings.Repeat("v", proto.DigestFrom)}, err
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	ask := func(method, have string) proto.Response {
+		t.Helper()
+		c.id++
+		b, _ := json.Marshal(proto.Request{ID: c.id, Method: method, Have: have})
+		c.frame(proto.Frame{Type: proto.FrameControl, Payload: b})
+		for {
+			if f := c.next(); f.Type == proto.FrameControl {
+				var r proto.Response
+				if err := json.Unmarshal(f.Payload, &r); err != nil || r.Error != nil {
+					t.Fatalf("%v %v", err, r.Error)
+				}
+				return r
+			}
+		}
+	}
+
+	first := ask("projects.list", "")
+	if len(first.Result) < proto.DigestFrom || first.Digest != proto.Digest(first.Result) || first.Same {
+		t.Fatalf("first answer: digest %q, same %v, %d bytes", first.Digest, first.Same, len(first.Result))
+	}
+	if again := ask("projects.list", first.Digest); !again.Same || again.Result != nil || again.Digest != first.Digest {
+		t.Errorf("asked with its digest: same %v, %d bytes", again.Same, len(again.Result))
+	}
+	if other := ask("projects.list", "another"); other.Same || len(other.Result) == 0 {
+		t.Errorf("asked with another digest: same %v", other.Same)
+	}
+	if small := ask("projects.closed", ""); small.Digest != "" {
+		t.Errorf("a small answer has a digest")
+	}
+	read := ask("files.read", "")
+	if read.Digest != "" || ask("files.read", proto.Digest(read.Result)).Same {
+		t.Errorf("an answer that opens a stream was digested")
+	}
+}

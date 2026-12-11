@@ -25,7 +25,7 @@ var Methods = []Method{
 	owner("projects.setFormatOnSave", FormatOnSaveParams{}, Project{}),
 
 	watch("files.tree", PathParams{}, TreeResult{}),
-	watch("files.read", PathParams{}, ReadResult{}),
+	watch("files.read", ReadParams{}, ReadResult{}),
 	watch("files.search", SearchParams{}, StreamResult{}),
 	watch("files.names", CheckoutParams{}, NamesResult{}),
 	watch("files.todos", CheckoutParams{}, StreamResult{}),
@@ -36,7 +36,7 @@ var Methods = []Method{
 	owner("files.copy", MoveParams{}, Empty{}),
 	owner("files.compareFolders", MoveParams{}, FolderDiff{}),
 	owner("files.delete", PathParams{}, Empty{}),
-	owner("files.download", PathParams{}, ReadResult{}),
+	owner("files.download", ReadParams{}, ReadResult{}),
 	owner("files.reveal", PathParams{}, Empty{}),
 	owner("files.upload", WriteParams{}, StreamResult{}),
 	owner("files.replacePreview", ReplacePreviewParams{}, ReplacePreview{}),

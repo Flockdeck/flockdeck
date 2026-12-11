@@ -121,3 +121,16 @@ export function pollWhileShown(page: ShownPage, read: () => void, ms: number, ti
     page.removeEventListener("visibilitychange", changed);
   };
 }
+
+/**
+ * Runs each(item) for every item, up to limit at once, so that many reads
+ * share round trips without taking every request the host lets a connection
+ * have in flight. Resolves when all have settled; each handles its own error.
+ */
+export async function eachAtOnce<T>(items: readonly T[], limit: number, each: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await each(items[next++]!);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}

@@ -2,7 +2,7 @@
 // dev server's ?fake.
 import { defaults } from "../settings/model.ts";
 import {
-  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
+  FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, DigestFrom, Major, MaxData, Minor, StreamWindow, methodRoles,
   type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile, type ReplacedFile
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
@@ -42,6 +42,24 @@ interface Link {
 }
 
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
+
+/**
+ * A response as the host writes it (ide/proto/control.go): a large result
+ * that opens no stream has a digest, and is left out when the window has it.
+ */
+function answer(id: number, result: unknown, have: string | undefined) {
+  const json = JSON.stringify(result ?? {});
+  if (json.length < DigestFrom || typeof (result as { stream?: unknown })?.stream === "number") return { id, result };
+  const digest = fakeDigest(json);
+  return digest === have ? { id, digest, same: true } : { id, result, digest };
+}
+
+// Not SHA-256: the fake only needs equal answers to get equal digests.
+function fakeDigest(json: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < json.length; i++) h = Math.imul(h ^ json.charCodeAt(i), 0x01000193);
+  return `${(h >>> 0).toString(36)}.${json.length}`;
+}
 
 export class FakeHost {
   settings: Settings = defaults;
@@ -315,7 +333,11 @@ export class FakeHost {
     queueMicrotask(() => link.open && link.handlers.message(bytes));
   }
 
+  /** How many answers were "same", left out because the window held them. */
+  same = 0;
+
   #control(link: Link, msg: unknown): void {
+    if ((msg as { same?: boolean }).same) this.same++;
     this.#deliver(link, encodeFrame(FrameControl, 0, utf8(JSON.stringify(msg))));
   }
 
@@ -352,7 +374,7 @@ export class FakeHost {
     const f = decodeFrame(bytes);
     if (!f) return this.#drop(link);
     if (f.type === FrameControl) {
-      const { id, method, params } = JSON.parse(text(f.payload));
+      const { id, method, params, have } = JSON.parse(text(f.payload));
       if (this.holding.has(method)) return void this.#held.push(() => this.#receive(link, bytes));
       this.calls.push({ method, params });
       try {
@@ -364,7 +386,7 @@ export class FakeHost {
         // A stream is only written to after the response that names it.
         const after: (() => void)[] = [];
         const result = this.#method(link, method, params ?? {}, after);
-        this.#control(link, { id, result });
+        this.#control(link, answer(id, result, have));
         after.forEach((a) => a());
       } catch (e) {
         const err = e instanceof HostError ? e : new HostError("internal", String(e));
@@ -517,6 +539,7 @@ export class FakeHost {
         if (!f) throw new HostError("not_found", `${p.path} is gone`);
         const size = utf8(f.text).length;
         if (size > 5 << 20) throw new HostError("too_large", "Too large to edit");
+        if (p.have && p.have === String(f.version)) return { stream: 0, version: p.have, size, same: true };
         return { stream: this.#download(link, f.text, after), version: String(f.version), size };
       }
       case "files.write":
