@@ -67,6 +67,24 @@ export async function unsubscribe(browser: PushBrowser, machine: string, storage
   await registration.unregister();
 }
 
+/** How long forgetting a machine waits for its host to drop the subscription. */
+const hostDropLimit = 5000;
+
+/**
+ * Ends push from a machine being forgotten: its host first, while connected,
+ * so it stops pushing even if this browser cannot end its own subscription,
+ * then this browser's. Neither failing stops the forgetting.
+ */
+export async function forgetPush(browser: PushBrowser | undefined, machine: string, storage: Storage, host?: { unsubscribe(): Promise<unknown> }): Promise<void> {
+  if (host) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise((done) => (timer = setTimeout(done, hostDropLimit)));
+    await Promise.race([host.unsubscribe().catch(() => {}), limit]);
+    clearTimeout(timer);
+  }
+  if (browser) await unsubscribe(browser, machine, storage).catch(() => {});
+}
+
 /** Takes the machine's notifications out of the tray. */
 export async function clearNotices(browser: PushBrowser, machine: string): Promise<void> {
   const registration = await registrationOf(browser, pushScope(machine));

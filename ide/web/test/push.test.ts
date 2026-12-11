@@ -14,7 +14,7 @@ const until = async (ok: () => boolean) => {
   for (let i = 0; i < 200 && !ok(); i++) await settle(10);
   assert.ok(ok(), "timed out waiting");
 };
-import { clearNotices, noPushText, pushScope, subscribe, syncPush, unsubscribe, type PushBrowser } from "../src/notify/push.ts";
+import { clearNotices, forgetPush, noPushText, pushScope, subscribe, syncPush, unsubscribe, type PushBrowser } from "../src/notify/push.ts";
 import { toBase64url } from "../src/net/remote/text.ts";
 import { answerAsks, askMessage, pushTapIn, takePushTap, tapIsFor, tapMessage, tapOf, tapTarget } from "../src/phone/app/pushTap.ts";
 import type { Session } from "../../proto/ts/proto.ts";
@@ -283,4 +283,21 @@ test("a window tells the host which sessions it has on screen, and none while th
 test("a worker scope is only ever under /push/, for a base64url machine id", () => {
   assert.equal(pushScope("aB3_-x"), "/push/aB3_-x/");
   for (const bad of ["..", "../x", "a/b", "a?b", "a%2fb", ""]) assert.throws(() => pushScope(bad), bad);
+});
+
+test("forgetting a machine has its host drop the subscription first, and goes on if the host cannot", async () => {
+  const { browser, registrations } = fakeBrowser();
+  const storage = memoryStorage();
+  await subscribe(browser, vapid, "one", storage);
+  const order: string[] = [];
+  const sub = registrations.get(pushScope("one"))!.sub!;
+  const ended = sub.unsubscribe.bind(sub);
+  sub.unsubscribe = async () => (order.push("browser"), ended());
+  await forgetPush(browser, "one", storage, { unsubscribe: async () => void order.push("host") });
+  assert.deepEqual(order, ["host", "browser"]);
+  assert.equal(registrations.size, 0);
+
+  await subscribe(browser, vapid, "two", storage);
+  await forgetPush(browser, "two", storage, { unsubscribe: () => Promise.reject(new Error("gone")) });
+  assert.equal(registrations.size, 0, "a host that refuses does not keep the browser subscribed");
 });

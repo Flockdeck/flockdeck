@@ -23,7 +23,7 @@ import { parseFragment, parseLink, type PairLink } from "./link.ts";
 import { enrolPasskey } from "./passkey.ts";
 import { Adaptive } from "../phone/app/Adaptive.tsx";
 import { onPushTap, tapIsFor, type Tap } from "../phone/app/pushTap.ts";
-import { pushBrowser, unsubscribe } from "../notify/push.ts";
+import { forgetPush, pushBrowser } from "../notify/push.ts";
 import { usePush } from "../notify/usePush.ts";
 import { linkFailed, resumePairing, startPairing, type Pairing, type PairState } from "./pairing.ts";
 
@@ -291,10 +291,13 @@ export function PairingView(p: { pairing: Pairing; onLeave: () => void; onDone: 
   }
 }
 
-/** Forgets a machine here, and ends its push subscription, so it can no longer notify this browser. */
-async function forgetMachine(remote: Remote, id: string): Promise<void> {
-  const browser = pushBrowser();
-  if (browser) await unsubscribe(browser, id, localStorage).catch(() => {});
+/**
+ * Forgets a machine here, and ends its push subscription, so it can no longer
+ * notify this browser. app is the open connection to it, if there is one.
+ */
+async function forgetMachine(remote: Remote, id: string, app?: Controller): Promise<void> {
+  const host = app?.store.get().conn.status === "connected" ? { unsubscribe: () => app.transport.call("push.unsubscribe", {}) } : undefined;
+  await forgetPush(pushBrowser(), id, localStorage, host);
   await remote.vault.forget(id);
 }
 
@@ -339,7 +342,7 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   );
   const name = machine.name;
   const forget = () =>
-    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void forgetMachine(remote, machine.id).then(onLeave) });
+    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void forgetMachine(remote, machine.id, live.app).then(onLeave) });
   const stop = is === "host_key";
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
