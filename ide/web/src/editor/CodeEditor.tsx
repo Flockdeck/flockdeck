@@ -219,7 +219,7 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       indentOnInput(),
       bracketMatching(),
       search({ top: true }),
-      indentUnit.of(indentOf(p.text)),
+      indentUnit.of(indentOf(p.text, p.path)),
       EditorState.tabSize.of(4),
       editorKeys(
         {

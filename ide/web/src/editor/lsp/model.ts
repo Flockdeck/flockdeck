@@ -340,7 +340,7 @@ export class Lsp {
   async formatBuffer(ref: FileRef): Promise<void> {
     const key = fileKey(ref);
     const text = await this.#synced(key);
-    const indent = indentOf(text);
+    const indent = indentOf(text, ref.path);
     const edits = await this.format(ref, indent === "\t" ? { tabSize: 4, insertSpaces: false } : { tabSize: indent.length, insertSpaces: true });
     if (edits.length && this.#buffers.get(key)?.text === text) this.#buffers.replace(key, applyEdits(text, edits));
   }

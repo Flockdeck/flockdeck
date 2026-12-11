@@ -21,6 +21,8 @@ Fixes:
 - A file open in the editor that is too large for its language server no
   longer slows down typing in other files. Its size was measured again on
   every keystroke anywhere.
+- A Go file or a Makefile with no indented line yet indents with a tab, as
+  gofmt and make want, not four spaces. Reformat code uses the same indent.
 
 ## v1.0.10 (11 December 2026)
 

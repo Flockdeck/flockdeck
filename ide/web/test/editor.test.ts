@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { EditorState, type Extension } from "@codemirror/state";
 import { newEndings } from "../src/editor/buffertext.ts";
 import { eolOf } from "../src/app/text.ts";
+import { indentOf } from "../src/editor/indent.ts";
 import { loadSyntax, syntax, syntaxOf } from "../src/editor/syntax.ts";
 
 test("text that comes back with other line endings gets a new editor state", () => {
@@ -31,4 +32,16 @@ test("a language loads when its first file opens, and the next file of its kind 
   loadSyntax("notes.txt", () => next, () => calls++);
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(calls, 0);
+});
+
+test("a file indents as it already does, and one with no indent yet as its kind is written", () => {
+  assert.equal(indentOf("a\n\tb\n", "x.ts"), "\t");
+  assert.equal(indentOf("a\n  b\n    c\n", "x.ts"), "  ");
+  // A comment's star lines and a lone space are not the indent.
+  assert.equal(indentOf("/**\n * doc\n */\nf(\n    x)\n", "x.ts"), "    ");
+  assert.equal(indentOf("package a\n", "x.ts"), "    ");
+  // gofmt and make want tabs.
+  assert.equal(indentOf("package a\n", "a.go"), "\t");
+  assert.equal(indentOf("", "lib/Makefile"), "\t");
+  assert.equal(indentOf("all:\n", "rules.mk"), "\t");
 });
