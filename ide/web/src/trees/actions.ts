@@ -3,7 +3,7 @@
 // desk and the phone.
 import type { Session, Worktree, WorktreeList } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
-import { useLoad } from "../app/load.ts";
+import { useBranchList } from "../gitlog/useBranchList.ts";
 import { useStore } from "../app/store.ts";
 import { plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
@@ -11,13 +11,8 @@ import { checkoutName } from "../sessions/model.ts";
 import { ignoredText } from "./model.ts";
 import { confirmWhileRunning, runningIn } from "./running.ts";
 
-/** The project's branches, read again after a git change. */
-export const useBranches = (app: Controller, projectId: string | undefined): string[] =>
-  useLoad(
-    () => app.transport.call("vcs.branches", { projectId: projectId! }).then((r) => r.branches, () => []),
-    [projectId],
-    { skip: !projectId || app.watchOnly, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
-  ).value ?? [];
+/** The project's branch names, for the worktree actions, which are an owner's: none until read. */
+export const useBranches = (app: Controller, projectId: string | undefined): string[] => useBranchList(app, projectId, app.watchOnly).value?.branches ?? [];
 
 /**
  * The project's worktrees from the window's forecast, with what can be done to

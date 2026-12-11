@@ -16,7 +16,7 @@ import { checkoutName } from "../../sessions/model.ts";
 import { StaleBehind, behindText, orderOf, orderText, stateText } from "../../trees/model.ts";
 import { useTrees } from "../../trees/actions.ts";
 import { NewWorktree } from "../../trees/NewWorktree.tsx";
-import { checksLine } from "./checksLine.ts";
+import { checkCounts } from "../../review/model.ts";
 import { aheadBehind, visible } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
@@ -62,14 +62,14 @@ function Merges() {
   const trees = act?.list.worktrees.filter((w) => !w.main && !w.prunable) ?? [];
   // A merged branch has nothing left to merge, but its worktree can be removed.
   const merging = trees.filter((w) => !w.merged);
-  const line = checksLine(checks);
+  // The desk's count of the project's checks, quiet where it has none.
+  const line = checks?.present && checks.checks.length > 0 ? checkCounts(checks) : undefined;
   return (
     <>
       {(line || trees.length > 0) && <h2 class="phone-heading">Checks and merge</h2>}
       {line && (
         <div class="phone-summary">
-          <b>{line.title}</b>
-          {line.note && <span class="muted">{line.note}</span>}
+          <b>Checks:</b> {line}
         </div>
       )}
       {merging.map((w) => (

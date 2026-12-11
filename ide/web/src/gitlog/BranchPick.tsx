@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { Select } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { useLoad } from "../app/load.ts";
+import { useBranchList } from "./useBranchList.ts";
 import { branchOptions } from "./model.ts";
 
 /**
@@ -20,7 +20,7 @@ export function BranchPick(p: {
 }) {
   const app = useApp();
   const { projectId } = useAppPick("projectId");
-  const branches = useLoad(() => app.transport.call("vcs.branches", { projectId: projectId! }), [projectId]);
+  const branches = useBranchList(app, projectId);
   const box = useRef<HTMLDivElement>(null);
   const shown = !!branches.value;
   useEffect(() => {
