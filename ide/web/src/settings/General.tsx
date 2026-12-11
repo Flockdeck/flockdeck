@@ -164,6 +164,12 @@ export function General() {
         disabled={readOnly}
         onChange={(foldGutter) => void app.saveSettings({ editor: { ...settings.editor, foldGutter } })}
       />
+      <Switch
+        label="Inlay hints: types and parameter names from the language server"
+        checked={settings.editor.inlayHints}
+        disabled={readOnly}
+        onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
+      />
 
       <h3>Terminal</h3>
       <Fixed label="Font" value="Red Hat Mono" />

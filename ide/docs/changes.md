@@ -8,6 +8,18 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- Rename (Shift+F6) shows every file and line it changes before it changes
+  anything, then saves the files, so local history keeps the version before
+  each. A file with unsaved edits keeps the rename unsaved with them.
+- Alt+Enter (Cmd+. or Option+Enter on a Mac) offers the server's
+  refactorings and Organize imports as well as its quick fixes. Only those
+  that edit files in the checkout are offered.
+- Typing ( or , in a call shows its signature, with the argument being
+  typed in bold. Ctrl+Shift+Space (Cmd+Shift+Space on a Mac) shows it, and
+  Escape hides it.
+- Inlay hints, such as types and parameter names, can be turned on in
+  Settings, under Editor. They are off by default.
+- The editor's language server keys are in the shortcuts list.
 - Moving the caret or typing no longer draws the file tree, Structure, the
   TODO list or an open git log again. With a 20,000-line file, its 2,000
   symbols in Structure and 500 TODO items, a caret move takes about a sixth

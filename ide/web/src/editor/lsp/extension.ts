@@ -1,11 +1,12 @@
-// Errors, hover, definition, usages and quick fixes in the editor.
+// Errors, hover, definition, usages, quick fixes, signatures and inlay hints
+// in the editor.
 import { Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type DecorationSet, type Tooltip } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip, keymap, showTooltip, closeHoverTooltips, type Command, type DecorationSet, type Tooltip, type ViewUpdate } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { autocompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
-import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPFold, LSPPosition, LSPRange, LSPTextEdit } from "../../../../proto/ts/proto.ts";
+import type { LSPAction, LSPCompletion, LSPDiagnostic, LSPFold, LSPInlayHint, LSPPosition, LSPRange, LSPSignatureHelp, LSPTextEdit } from "../../../../proto/ts/proto.ts";
 import { arrowFocus } from "../../app/arrows.ts";
-import { comboLabel } from "../../settings/model.ts";
+import { comboLabel, editorKey } from "../../settings/model.ts";
 import { isMac } from "../../app/ctx.ts";
 import { serverFolding } from "./folds.ts";
 import { offsetIn, posAt } from "./places.ts";
@@ -30,6 +31,10 @@ export interface Intelligence {
   complete(at: LSPPosition): Promise<LSPCompletion | undefined>;
   actions(from: LSPPosition, to: LSPPosition): Promise<LSPAction[]>;
   apply(action: LSPAction): void;
+  /** The signatures of the call being typed at a place, or undefined for none. */
+  signature(at: LSPPosition): Promise<LSPSignatureHelp | undefined>;
+  /** The server's inlay hints for a range, or undefined while they are off or there are none. */
+  hints(range: LSPRange): Promise<LSPInlayHint[] | undefined>;
 }
 
 /* Errors */
@@ -52,7 +57,7 @@ class Under extends WidgetType {
     box.className = this.bad ? "lsp-line is-error" : "lsp-line";
     const text = box.appendChild(document.createElement("span"));
     text.textContent = this.message.split("\n")[0]! + " ";
-    box.appendChild(document.createElement("b")).textContent = comboLabel("Alt+Enter", isMac());
+    box.appendChild(document.createElement("b")).textContent = comboLabel(editorKey("quickFix", isMac()), isMac());
     box.appendChild(document.createTextNode(" for quick fixes"));
     return box;
   }
@@ -173,9 +178,10 @@ function card(view: EditorView, pos: number, found: { text: string; source?: str
     };
   };
   const at = posAt(view.state.doc, pos);
-  link(`Go to definition  ${comboLabel("Mod+KeyB", isMac())}`, () => on.definition(at, word));
-  link(`Find usages  ${comboLabel("Alt+F7", isMac())}`, () => on.usages(at, word));
-  link(`Rename  ${comboLabel("Shift+F6", isMac())}`, () => on.rename(at, word));
+  const key = (id: "definition" | "usages" | "rename") => comboLabel(editorKey(id, isMac()), isMac());
+  link(`Go to definition  ${key("definition")}`, () => on.definition(at, word));
+  link(`Find usages  ${key("usages")}`, () => on.usages(at, word));
+  link(`Rename  ${key("rename")}`, () => on.rename(at, word));
   link("Go to symbol", () => on.symbols());
   return dom;
 }
@@ -243,19 +249,191 @@ const asker = Facet.define<() => Intelligence | undefined, () => Intelligence | 
 /** How a command of the editor's reaches the window's intelligence. */
 export const askerOf = (state: EditorState) => state.facet(asker);
 
-/** The editor's side. The window is looked up late, as a kept state outlives it. */
-export function intelligence(on: () => Intelligence | undefined): Extension {
-  const ask = (view: EditorView, f: (on: Intelligence, at: LSPPosition, pos: number) => void) => {
-    const o = on();
+/** A command that asks the window about the caret's place; false without a server. */
+const asking =
+  (f: (on: Intelligence, at: LSPPosition, pos: number, view: EditorView) => void): Command =>
+  (view) => {
+    const o = askerOf(view.state)();
     if (!o) return false;
     const pos = view.state.selection.main.head;
-    f(o, posAt(view.state.doc, pos), pos);
+    f(o, posAt(view.state.doc, pos), pos, view);
     return true;
   };
+
+/** The editor keys that ask the language server, for editorKeys. */
+export const lspCommands = {
+  definition: asking((o, at, pos, view) => o.definition(at, wordAt(view.state, pos))),
+  usages: asking((o, at, pos, view) => o.usages(at, wordAt(view.state, pos))),
+  rename: asking((o, at, pos, view) => o.rename(at, wordAt(view.state, pos))),
+  quickFix: asking((o, _, pos, view) => {
+    const { from, to } = view.state.selection.main;
+    const doc = view.state.doc;
+    // With nothing selected, it is the problem on the cursor's line that
+    // is asked about: servers want its own range, not the line's.
+    const cur = posAt(doc, pos);
+    const here = view.state.field(diagnostics).list.filter((d) => d.range.start.line === cur.line);
+    const found = here.find((d) => d.range.start.character <= cur.character && cur.character <= d.range.end.character) ?? here[0];
+    const [a, b] = from === to && found ? [found.range.start, found.range.end] : [posAt(doc, from), posAt(doc, to)];
+    void o.actions(a, b).then((list) => {
+      if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list, o)) });
+    });
+  }),
+  signatureHelp: asking((o, at, pos, view) => askSignature(view, o, at, pos)),
+};
+
+/* Signatures */
+
+const setSignature = StateEffect.define<{ pos: number; help: LSPSignatureHelp } | null>();
+
+/** The signature of the call being typed, shown above it until the call is closed or Escape. */
+const signature = StateField.define<Tooltip | null>({
+  create: () => null,
+  update(held, tr) {
+    for (const e of tr.effects) {
+      if (!e.is(setSignature)) continue;
+      const shown = e.value;
+      return shown && shown.help.signatures.length ? { pos: shown.pos, above: true, create: () => ({ dom: signatureCard(shown.help) }) } : null;
+    }
+    return held && tr.docChanged ? { ...held, pos: tr.changes.mapPos(held.pos) } : held;
+  },
+  provide: (f) => showTooltip.from(f),
+});
+
+function askSignature(view: EditorView, o: Intelligence, at: LSPPosition, pos: number): void {
+  const doc = view.state.doc;
+  void o.signature(at).then((help) => {
+    // Typed on while it was asked: the next keystroke asks again.
+    if (view.state.doc === doc) view.dispatch({ effects: setSignature.of(help ? { pos, help } : null) });
+  });
+}
+
+/** The likeliest signature, its current parameter in bold, and its documentation. */
+export function signatureCard(help: LSPSignatureHelp): HTMLElement {
+  const sig = help.signatures[help.active] ?? help.signatures[0]!;
+  const dom = document.createElement("div");
+  dom.className = "lsp-card lsp-signature";
+  const line = dom.appendChild(document.createElement("pre"));
+  const param = sig.params[help.parameter];
+  if (param) {
+    line.append(sig.label.slice(0, param.start));
+    line.appendChild(document.createElement("b")).textContent = sig.label.slice(param.start, param.end);
+    line.append(sig.label.slice(param.end));
+  } else line.textContent = sig.label;
+  if (help.signatures.length > 1) dom.appendChild(document.createElement("div")).textContent = `${help.active + 1} of ${help.signatures.length} signatures`;
+  if (sig.doc) dom.appendChild(document.createElement("div")).textContent = plain(sig.doc);
+  return dom;
+}
+
+/** Typing ( or , asks for the call's signature; once it is shown, each change asks again. */
+const signatureOnTyping = ViewPlugin.fromClass(
+  class {
+    update(u: ViewUpdate) {
+      if (!u.docChanged) return;
+      let typed = "";
+      for (const tr of u.transactions) if (tr.isUserEvent("input.type")) tr.changes.iterChanges((_a, _b, _c, _d, text) => (typed += text.toString()));
+      const shown = u.state.field(signature) !== null;
+      if (!shown && !/[(,]$/.test(typed)) return;
+      const o = askerOf(u.state)();
+      if (!o) return;
+      const pos = u.state.selection.main.head;
+      const at = posAt(u.state.doc, pos);
+      // After the update: a dispatch inside one is refused.
+      queueMicrotask(() => askSignature(u.view, o, at, pos));
+    }
+  },
+);
+
+/* Inlay hints */
+
+class Hint extends WidgetType {
+  constructor(readonly hint: LSPInlayHint) {
+    super();
+  }
+  override eq(o: Hint): boolean {
+    return o.hint.label === this.hint.label && o.hint.kind === this.hint.kind && o.hint.padLeft === this.hint.padLeft && o.hint.padRight === this.hint.padRight;
+  }
+  toDOM(): HTMLElement {
+    const el = document.createElement("span");
+    el.className = "lsp-hint";
+    // Read with the code would double it: the hint says what the code already does.
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = (this.hint.padLeft ? " " : "") + this.hint.label + (this.hint.padRight ? " " : "");
+    return el;
+  }
+}
+
+const setHints = StateEffect.define<LSPInlayHint[]>();
+
+const hints = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(held, tr) {
+    for (const e of tr.effects) {
+      if (!e.is(setHints)) continue;
+      const doc = tr.state.doc;
+      const marks = e.value
+        .filter((h) => h.position.line < doc.lines)
+        .map((h) => Decoration.widget({ widget: new Hint(h), side: 1 }).range(offsetIn(doc, h.position)));
+      return Decoration.set(marks, true);
+    }
+    return tr.docChanged ? held.map(tr.changes) : held;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+// How long after typing stops the hints are asked for again.
+const hintPause = 400;
+
+/** Asks for the hints of the lines on screen when it opens, after typing pauses and after a scroll. */
+const hintsOnScreen = ViewPlugin.fromClass(
+  class {
+    timer: ReturnType<typeof setTimeout> | undefined;
+    asked = 0;
+    constructor(readonly view: EditorView) {
+      this.soon(0);
+    }
+    update(u: ViewUpdate) {
+      if (u.docChanged || u.viewportChanged) this.soon(hintPause);
+    }
+    soon(ms: number) {
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => this.ask(), ms);
+    }
+    ask() {
+      const o = askerOf(this.view.state)();
+      if (!o) return;
+      const { state, viewport } = this.view;
+      const doc = state.doc;
+      const range = { start: posAt(doc, viewport.from), end: posAt(doc, viewport.to) };
+      const n = ++this.asked;
+      void o.hints(range).then((list) => {
+        // An older answer, or one for a text since changed, is not drawn.
+        if (n === this.asked && this.view.state.doc === doc) this.view.dispatch({ effects: setHints.of(list ?? []) });
+      });
+    }
+    destroy() {
+      clearTimeout(this.timer);
+    }
+  },
+);
+
+/**
+ * Asks for inlay hints again, as when they are turned on or off: off, the
+ * window answers none and the hints go.
+ */
+export function refreshHints(view: EditorView): void {
+  view.plugin(hintsOnScreen)?.soon(0);
+}
+
+/** The editor's side. The window is looked up late, as a kept state outlives it. */
+export function intelligence(on: () => Intelligence | undefined): Extension {
   return [
     asker.of(on),
     diagnostics,
     fixes,
+    signature,
+    signatureOnTyping,
+    hints,
+    hintsOnScreen,
     serverFolding(() => on()?.folds()),
     autocompletion({ override: [completionSource(on)], icons: false }),
     hoverTooltip(async (view, pos) => {
@@ -269,30 +447,10 @@ export function intelligence(on: () => Intelligence | undefined): Extension {
       return { pos, above: false, create: () => ({ dom: card(view, pos, found, word, o) }) };
     }),
     keymap.of([
-      { key: "Mod-b", run: (view) => ask(view, (o, at, pos) => o.definition(at, wordAt(view.state, pos))) },
-      { key: "Alt-F7", run: (view) => ask(view, (o, at, pos) => o.usages(at, wordAt(view.state, pos))) },
-      { key: "Shift-F6", run: (view) => ask(view, (o, at, pos) => o.rename(at, wordAt(view.state, pos))) },
-      {
-        key: "Alt-Enter",
-        run: (view) =>
-          ask(view, (o, _, pos) => {
-            const { from, to } = view.state.selection.main;
-            const doc = view.state.doc;
-            // With nothing selected, it is the problem on the cursor's line that
-            // is asked about: servers want its own range, not the line's.
-            const cur = posAt(doc, pos);
-            const here = view.state.field(diagnostics).list.filter((d) => d.range.start.line === cur.line);
-            const found = here.find((d) => d.range.start.character <= cur.character && cur.character <= d.range.end.character) ?? here[0];
-            const [a, b] = from === to && found ? [found.range.start, found.range.end] : [posAt(doc, from), posAt(doc, to)];
-            void o.actions(a, b).then((list) => {
-              if (view.state.doc === doc) view.dispatch({ effects: setFixes.of(fixMenu(pos, list, o)) });
-            });
-          }),
-      },
       {
         key: "Escape",
         run: (view) => {
-          view.dispatch({ effects: [closeHoverTooltips, setFixes.of(null)] });
+          view.dispatch({ effects: [closeHoverTooltips, setFixes.of(null), setSignature.of(null)] });
           return false;
         },
       },

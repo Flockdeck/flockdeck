@@ -7,7 +7,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { editorKeys } from "../src/editor/keys.ts";
-import { changedOn, comboOf, defaultOf, refused, shortcutList, shortcutsPatch, type Shortcut } from "../src/settings/model.ts";
+import { changedOn, comboOf, defaultOf, editorKeyList, editorKeyOf, refused, shortcutList, shortcutsPatch, type Shortcut } from "../src/settings/model.ts";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { General } from "../src/settings/General.tsx";
@@ -65,7 +65,7 @@ function editorWith(mac: boolean) {
   const ran: string[] = [];
   const cmd = (name: string) => () => (ran.push(name), true);
   const view = new EditorView({
-    state: EditorState.create({ doc: "a a a", extensions: editorKeys({ nextOccurrence: cmd("next"), dropOccurrence: cmd("drop"), allOccurrences: cmd("all"), format: cmd("format") }, mac) }),
+    state: EditorState.create({ doc: "a a a", extensions: editorKeys({ nextOccurrence: cmd("next"), dropOccurrence: cmd("drop"), allOccurrences: cmd("all"), format: cmd("format"), quickFix: cmd("fix"), signatureHelp: cmd("signature"), rename: cmd("rename") }, mac) }),
     parent: window.document.body as unknown as HTMLElement,
   });
   const key = (code: string, m: { alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }) => {
@@ -100,6 +100,26 @@ test("Reformat is Ctrl+Shift+L on a Mac, where Cmd+Option+L is Chrome's Download
   const pc = editorWith(false);
   pc.key("KeyL", { ctrl: true, alt: true });
   assert.deepEqual(pc.ran, ["format"]);
+  pc.done();
+});
+
+test("no editor key on a Mac is Option with a key that types a character", () => {
+  for (const k of editorKeyList) assert.ok(!/^Alt\+(Shift\+)?(Key|Digit|Minus|Equal|Bracket|Period)/.test(editorKeyOf(k, true)), `${k.id} is ${editorKeyOf(k, true)}`);
+});
+
+test("quick fixes are Alt+Enter, and on a Mac Cmd+. or Option+Enter; the signature is Ctrl or Cmd+Shift+Space", () => {
+  const mac = editorWith(true);
+  mac.key("Period", { meta: true });
+  mac.key("Enter", { alt: true });
+  mac.key("Space", { meta: true, shift: true });
+  mac.key("F6", { shift: true });
+  assert.deepEqual(mac.ran, ["fix", "fix", "signature", "rename"]);
+  mac.done();
+  const pc = editorWith(false);
+  pc.key("Enter", { alt: true });
+  pc.key("Period", { ctrl: true });
+  pc.key("Space", { ctrl: true, shift: true });
+  assert.deepEqual(pc.ran, ["fix", "signature"]);
   pc.done();
 });
 

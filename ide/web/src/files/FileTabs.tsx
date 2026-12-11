@@ -158,6 +158,23 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     apply(action) {
       void app.attempt(() => applyAction(app, ref, action));
     },
+    async signature(at) {
+      // Like hover: a server that cannot answer shows nothing, and says nothing.
+      try {
+        const help = await app.lsp.signatureHelp(ref, at);
+        return help.signatures.length ? help : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    async hints(range) {
+      if (!app.state.settings.editor.inlayHints) return undefined;
+      try {
+        return await app.lsp.inlayHints(ref, range);
+      } catch {
+        return undefined;
+      }
+    },
     rename(at, word) {
       void app.attempt(async () => {
         // The server says first whether there is something here to rename.

@@ -32,7 +32,7 @@ async function open(t: { after(f: () => unknown): void }, files: Record<string, 
 test("the fold markers beside the line numbers follow the setting", { timeout: 20000 }, async (t) => {
   const { app, view } = await open(t, { "a.ts": "function a() {\n  one;\n}\n" }, "a.ts");
   assert.ok(view.root.querySelector(".cm-foldGutter"), "no fold markers by default");
-  await settled(() => app.saveSettings({ editor: { foldGutter: false } }));
+  await settled(() => app.saveSettings({ editor: { foldGutter: false, inlayHints: false } }));
   assert.equal(view.root.querySelector(".cm-foldGutter"), null, "the fold markers stayed after they were turned off");
 });
 
@@ -88,4 +88,58 @@ test("a rename where there is nothing to rename says so and asks nothing", { tim
   assert.equal(view.root.querySelector("[role=dialog]"), null);
   assert.equal(app.state.dialog, undefined);
   assert.match(app.state.toast?.text ?? "", /nothing here to rename/);
+});
+
+const type = async (editor: EditorView, text: string) => {
+  const at = editor.state.selection.main.head;
+  await settled(() => editor.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" }));
+};
+
+test("typing a call shows its signature with the argument being typed, until Escape", { timeout: 20000 }, async (t) => {
+  const { view } = await open(t, { "a.ts": "let n = \n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: 8 } }));
+  const card = () => view.root.querySelector(".lsp-signature");
+  await type(editor, "add");
+  assert.equal(card(), null, "no call yet");
+  await type(editor, "(");
+  await until(() => !!card());
+  assert.equal(card()!.querySelector("b")?.textContent, "a: number");
+  assert.match(card()!.textContent ?? "", /Adds two numbers\./);
+  await type(editor, "1, ");
+  await until(() => card()?.querySelector("b")?.textContent === "b: number");
+  await type(editor, "2)");
+  await until(() => !card());
+  // Asked for by key, and closed by Escape.
+  await settled(() => editor.dispatch({ selection: { anchor: 13 } }));
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: " ", code: "Space", ctrlKey: true, shiftKey: true })));
+  await until(() => !!card());
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "Escape", code: "Escape" })));
+  assert.equal(card(), null);
+});
+
+test("inlay hints are off by default, and show once turned on", { timeout: 20000 }, async (t) => {
+  const { app, host, view } = await open(t, { "a.ts": "let n = 1;\n" }, "a.ts");
+  const hints = () => [...view.root.querySelectorAll(".lsp-hint")].map((h) => h.textContent);
+  await settled();
+  await new Promise((r) => setTimeout(r, 50));
+  await settled();
+  assert.deepEqual(hints(), []);
+  assert.equal(host.hintsAsked, 0, "nothing is asked of the server while they are off");
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: true } }));
+  await until(() => hints().length === 1);
+  assert.deepEqual(hints(), [": number"]);
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: false } }));
+  await until(() => hints().length === 0);
+});
+
+test("Alt+Enter on a problem offers the server's fixes, and one is made in the buffer", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.ts": "let a = oops;\n" }, "a.ts");
+  await until(() => !!view.root.querySelector(".lsp-error"));
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: 10 } }));
+  await settled(() => view.root.querySelector<HTMLElement>(".cm-content")!.dispatchEvent(key({ key: "Enter", code: "Enter", altKey: true })));
+  await until(() => !!view.root.querySelector(".lsp-fixes button"));
+  await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes button")!.click());
+  await until(() => app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!.text === "let a = ok;\n");
 });

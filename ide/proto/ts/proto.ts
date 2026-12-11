@@ -316,6 +316,7 @@ export interface EditCommentParams extends CheckoutParams {
 
 export interface EditorSettings {
   foldGutter: boolean;
+  inlayHints: boolean;
 }
 
 export interface Empty {

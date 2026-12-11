@@ -12,7 +12,7 @@ import { HighlightStyle, bracketMatching, codeFolding, foldAll, foldGutter, inde
 import { search, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 import type { LSPDiagnostic } from "../../../proto/ts/proto.ts";
-import { intelligence, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
+import { intelligence, lspCommands, refreshHints, setDiagnostics, symbolAt, type Intelligence } from "./lsp/extension.ts";
 import { offsetIn, posAt } from "./lsp/places.ts";
 import { indentOf } from "./indent.ts";
 import { changedField, setChanged } from "./changed.ts";
@@ -102,7 +102,7 @@ export interface Annotate {
 }
 
 /** What each of the editor's own keys does. */
-export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode };
+export const editorCommands = { nextOccurrence, dropOccurrence, allOccurrences, fold: foldEnclosing, unfold: unfoldCode, foldAll, unfoldAll, format: formatCode, ...lspCommands };
 
 const writable = new Compartment();
 const annotations = new Compartment();
@@ -169,7 +169,7 @@ function create(box: Box, markers: boolean): EditorState {
 export function CodeEditor(props: CodeEditorProps) {
   const app = useApp();
   const { buffers } = app;
-  const markers = useAppPick("settings").settings.editor.foldGutter;
+  const { foldGutter: markers, inlayHints } = useAppPick("settings").settings.editor;
   const menu = useMenu();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
@@ -226,6 +226,11 @@ export function CodeEditor(props: CodeEditorProps) {
   useEffect(() => {
     view.current!.dispatch({ effects: gutter.reconfigure(foldMarkers(markers)) });
   }, [props.id, markers]);
+
+  // Turned on or off, the hints are asked for again: off, none come.
+  useEffect(() => {
+    if (view.current) refreshHints(view.current);
+  }, [inlayHints]);
 
   useEffect(() => {
     const v = view.current!;
