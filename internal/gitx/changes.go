@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -104,7 +105,7 @@ func Diff(dir, path string) (string, error) {
 	// commit, where asking first cost two: this runs on every click in the
 	// file list. When the fallback fails as well the first failure is the one
 	// worth reporting, since a missing HEAD is not what went wrong.
-	against := "HEAD"
+	against := sinceHead
 	out, err := gitDiff(dir, against, "--", pathspec(path))
 	wg.Wait()
 	// A lookup that failed is not an answer of "tracked": a new file would
@@ -118,12 +119,12 @@ func Diff(dir, path string) (string, error) {
 		}
 	}
 	if err != nil {
-		against = "--cached"
-		staged, stagedErr := gitDiff(dir, against, "--", pathspec(path))
+		against = staged
+		stagedOut, stagedErr := gitDiff(dir, against, "--", pathspec(path))
 		if stagedErr != nil {
 			return "", err
 		}
-		out = staged
+		out = stagedOut
 	}
 	if isWholeFileAddition(out) {
 		// git pairs a rename by looking at both names, and a pathspec naming
@@ -232,17 +233,25 @@ func pathspec(path string) string { return ":(literal)" + path }
 // changed, and nothing of a bump being undone.
 var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=log"}
 
-// gitDiff runs a diff with those flags ahead of the caller's arguments, and
-// returns it cut down to what the panel is sent.
+// What gitDiff compares: the working tree with HEAD, and the index with HEAD.
+// git diff rewrites the index when it reads the working tree and finds a
+// file's stat data stale, taking index.lock under whoever else works there,
+// GIT_OPTIONAL_LOCKS=0 or not; diff-index never writes it, and leaves out a
+// file whose stat data is stale but whose content is the same.
+var (
+	sinceHead = []string{"diff-index", "--patch", "HEAD"}
+	staged    = []string{"diff", "--cached"} // reads no working tree: --cached
+)
+
+// gitDiff runs the diff against names, one of those, with those flags ahead
+// of the caller's arguments, and returns it cut down to what the panel is
+// sent.
 //
 // Only that much is kept as git writes it. A regenerated lockfile or bundle
 // can differ by tens of megabytes, and holding all of it to throw nearly all
 // of it away allocated 222MB for a 70MB diff, on every click of the file.
-func gitDiff(dir string, args ...string) (string, error) {
-	argv := make([]string, 0, len(diffFlags)+len(args)+1)
-	argv = append(argv, "diff")
-	argv = append(argv, diffFlags...)
-	argv = append(argv, args...)
+func gitDiff(dir string, against []string, args ...string) (string, error) {
+	argv := slices.Concat(against[:1], diffFlags, against[1:], args)
 	if err := UnsafeReadConfig(context.Background(), dir); err != nil {
 		return "", err
 	}
