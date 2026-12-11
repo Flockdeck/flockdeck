@@ -22,8 +22,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/procstat"
 )
 
 // TestIdleCost measures what a host with three open projects, one of 50,000
@@ -125,7 +125,7 @@ func TestIdleCost(t *testing.T) {
 		for time.Since(wall0) < half {
 			time.Sleep(10 * time.Second)
 			goMem = append(goMem, goBytes())
-			treeMem = append(treeMem, claude.TreeMemory(os.Getpid()))
+			treeMem = append(treeMem, procstat.TreeMemory(os.Getpid()))
 		}
 		cpu := hostCPU() - cpu0
 		runs, gitCPU := gitRuns(t, gitLog)

@@ -203,13 +203,19 @@ func (s *Store) removeLocked(d *device) (closing []Channel) {
 	}
 	s.dropLocked(d.ID)
 	s.forgetChallengesLocked(d.ID)
+	return s.takePairsLocked(d.ID)
+}
+
+// takePairsLocked unlists the pairing connections waiting for the device with
+// id deviceID and returns them.
+func (s *Store) takePairsLocked(deviceID string) (waiting []Channel) {
 	for p := range s.pairs {
-		if p.deviceID == d.ID {
-			closing = append(closing, p.c)
+		if p.deviceID == deviceID {
+			waiting = append(waiting, p.c)
 			delete(s.pairs, p)
 		}
 	}
-	return closing
+	return waiting
 }
 
 // expireLocked removes pending devices past their time (section 5.2) and sets
@@ -457,6 +463,25 @@ func (s *Store) PendingDevices(host secure.PublicKeys) ([]Pending, error) {
 	return out, nil
 }
 
+// pendingWithLocked is the pending device listed with fingerprint. With none
+// waiting it is ErrNoPending, and with others but not that one ErrChanged.
+func (s *Store) pendingWithLocked(fingerprint string) (*device, error) {
+	var d *device
+	pending := s.pendingLocked()
+	for _, x := range pending {
+		if s.infoLocked(x).Fingerprint == fingerprint {
+			d = x
+		}
+	}
+	switch {
+	case d != nil:
+		return d, nil
+	case len(pending) == 0:
+		return nil, ErrNoPending
+	}
+	return nil, ErrChanged
+}
+
 // Verify answers for the pending device whose code was shown: fingerprint is
 // the one listed with that code. With yes false the device is removed.
 func (s *Store) Verify(ctx context.Context, fingerprint string, yes bool, by string) (Info, error) {
@@ -470,29 +495,13 @@ func (s *Store) Verify(ctx context.Context, fingerprint string, yes bool, by str
 		return Info{}, ErrNotAllowed
 	}
 	s.expireLocked()
-	var d *device
-	pending := s.pendingLocked()
-	for _, x := range pending {
-		if s.infoLocked(x).Fingerprint == fingerprint {
-			d = x
-		}
-	}
-	if d == nil {
+	d, err := s.pendingWithLocked(fingerprint)
+	if err != nil {
 		s.mu.Unlock()
-		if len(pending) == 0 {
-			return Info{}, ErrNoPending
-		}
-		return Info{}, ErrChanged
+		return Info{}, err
 	}
-	var waiting []Channel
-	for p := range s.pairs {
-		if p.deviceID == d.ID {
-			waiting = append(waiting, p.c)
-			delete(s.pairs, p)
-		}
-	}
+	waiting := s.takePairsLocked(d.ID)
 	var answer any
-	var err error
 	info := s.infoLocked(d)
 	if yes {
 		until, notices := d.ExpiresAt, slices.Clone(s.data.Notices)

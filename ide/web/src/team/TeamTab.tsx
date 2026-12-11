@@ -62,6 +62,8 @@ function NodeDot({ node, sessions }: { node: Node; sessions: Session[] }) {
   return <StateDot state={node.finished && node.state === "exited" ? "finished" : s ? dot(s) : "failed"} />;
 }
 
+const noManagerText = 'No role can start helpers. Edit a role under Roles and tick "Can start helpers".';
+
 /** The Team tool window. Arrows move in it. */
 export function TeamTool() {
   const app = useApp();
@@ -184,12 +186,14 @@ export function TeamTab() {
             <div class="actions">
               <Button
                 variant="primary"
-                disabledReason={why ?? (starting.busy ? "Starting..." : !manager ? "No role can start helpers" : !task.trim() ? "Describe the work" : undefined)}
+                disabledReason={why ?? (starting.busy ? "Starting..." : !manager ? noManagerText : !task.trim() ? "Describe the work" : undefined)}
                 onClick={start}
               >
                 {starting.busy ? "Starting..." : "Start manager session"}
               </Button>
             </div>
+            {/* What to change is named, not only that nothing can start. */}
+            {!manager && !why && <span class="muted">{noManagerText}</span>}
             {starting.error && <ErrorText>{starting.error}</ErrorText>}
           </div>
         )}

@@ -5,7 +5,7 @@
 // file moved or copied in local history too.
 import type { LSPAction } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import type { FileRef } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
 
@@ -18,11 +18,12 @@ export type MoveWindow = Pick<Controller, "transport" | "lsp" | "buffers" | "sto
  * tree does. A refusal stays in the dialog.
  */
 export function askRenameFile(w: MoveWindow, place: Place, path: string): void {
+  // not shown: the name as typed; the title shows it through visible()
   const name = baseOf(path);
   w.store.set({
     dialog: {
       kind: "rename",
-      title: `Rename ${name}`,
+      title: `Rename ${visible(name)}`,
       value: name,
       label: "File name",
       run: async (to) => {

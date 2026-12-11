@@ -9,10 +9,13 @@ interface StartState {
 /** Why Start cannot be pressed, or undefined. */
 export function startBlocked(s: StartState): string | undefined {
   if (s.readOnly) return "Not connected";
-  if (!s.projectId) return "Open a project on the machine first";
+  if (!s.projectId) return "Open a project first";
   if (s.uploading) return "Waiting for the photo to upload";
   return s.branchError;
 }
+
+/** What Review and Files say with no project open: an Owner opens one in Start. */
+export const noProjectText = (watchOnly: boolean): string => (watchOnly ? "No project is open." : "No project is open. Open one in Start.");
 
 /** What the closed Options line says: the choices that are not the
  * defaults, or "defaults". */

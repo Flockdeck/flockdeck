@@ -10,10 +10,10 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { Button, ErrorText, Select } from "../controls/index.ts";
 import { opener } from "../controls/opener.ts";
-import { refocus, refocusWhenGone } from "../app/dockfocus.ts";
-import { plural } from "../app/text.ts";
+import { refocus, refocusWhenGone } from "../controls/opener.ts";
+import { plural, visible } from "../app/text.ts";
 import { say, whyNotSay } from "../sessions/say.ts";
-import { commentPlace, lineKey, placeComments, rangeOf, reviewPrompt, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
+import { commentPlace, isDraft, lineKey, placeComments, rangeOf, reviewPrompt, sentText, sessionsIn, shownText, type DiffLineAt } from "./draftComments.ts";
 import { sameCheckout } from "./model.ts";
 import "./review.css";
 
@@ -177,7 +177,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
   if (c.editing === x.id) {
     return (
       <Editor
-        label={`Edit the comment on ${commentPlace(x)}`}
+        label={`Edit the comment on ${visible(commentPlace(x))}`}
         initial={x.body}
         editing={x.id}
         save={async (body) => void (await app.transport.call("review.editComment", { ...at, id: x.id, body }))}
@@ -185,7 +185,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
       />
     );
   }
-  const place = commentPlace(x);
+  const place = visible(commentPlace(x));
   // Deleted, the comment takes the focused Delete with it: the focus goes to a
   // comment beside it, or else to the number of its first line.
   const remove = () => {
@@ -197,19 +197,34 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
       if (el) refocusWhenGone(el, beside, line);
     });
   };
+  const sent = !isDraft(x);
+  // The button keeps the focus as its name changes, which a screen reader does not read out.
+  const resolve = async (resolved: boolean) => {
+    if (await app.attempt(() => app.transport.call("review.resolveComments", { ...at, ids: [x.id], resolved }))) {
+      app.say(`${resolved ? "Resolved" : "Reopened"} the comment on ${place}.`);
+    }
+  };
   return (
-    <div class={"diff-comment" + (outdated ? " is-outdated" : "")} data-comment={x.id} ref={box}>
+    <div class={"diff-comment" + (outdated ? " is-outdated" : "") + (sent ? " is-sent" : "") + (x.resolved ? " is-resolved" : "")} data-comment={x.id} ref={box}>
       {outdated && (
         <span class="muted">
-          {commentPlace(x)}, outdated: these lines have changed since
+          {visible(commentPlace(x))}, outdated: these lines have changed since
         </span>
       )}
+      {sent && <span class="muted">{sentText(x)}</span>}
       <p class="diff-comment-body">{x.body}</p>
       {!c.why && (
         <div class="actions">
-          <Button small variant="link" label={`Edit the comment on ${place}`} onClick={() => c.edit(x.id)}>
-            Edit
-          </Button>
+          {/* Sent, it is the session's to answer: it is resolved, not edited. */}
+          {sent ? (
+            <Button small variant="link" label={`${x.resolved ? "Reopen" : "Resolve"} the comment on ${place}`} onClick={() => void resolve(!x.resolved)}>
+              {x.resolved ? "Reopen" : "Resolve"}
+            </Button>
+          ) : (
+            <Button small variant="link" label={`Edit the comment on ${place}`} onClick={() => c.edit(x.id)}>
+              Edit
+            </Button>
+          )}
           <Button small variant="link" label={`Delete the comment on ${place}`} onClick={remove}>
             Delete
           </Button>
@@ -236,7 +251,7 @@ export function LineComments({ at }: { at: DiffLineAt }) {
       {writing && (
         <Editor
           key={lineKey({ ...writing, line: writing.line })}
-          label={`Comment on ${commentPlace(writing)}`}
+          label={`Comment on ${visible(commentPlace(writing))}`}
           initial=""
           save={async (body) => void (await app.transport.call("review.addComment", { projectId: app.state.projectId!, checkout: c.checkout, ...writing, body }))}
           close={c.cancel}
@@ -247,9 +262,10 @@ export function LineComments({ at }: { at: DiffLineAt }) {
 }
 
 /**
- * How many drafts the checkout has, those whose lines have changed, and
- * "Send to session", which types them all into the session working there as
- * one prompt and then deletes them.
+ * How many drafts the checkout has, and how many sent comments are still
+ * open, those whose lines have changed, and "Send to session", which types
+ * the drafts into the session working there as one prompt and keeps them as
+ * sent to it.
  */
 export function CommentsBar() {
   const app = useApp();
@@ -258,26 +274,39 @@ export function CommentsBar() {
   const [chosen, setChosen] = useState<string>();
   const sending = useAction();
   const busy = sending.busy;
+  const bar = useRef<HTMLDivElement>(null);
+  const sendRow = useRef<HTMLDivElement>(null);
   if (!c || (c.comments.length === 0 && !c.error)) return null;
   const at = { projectId: projectId!, checkout: c.checkout };
   const working = sessionsIn(sessions, at, app.project?.root ?? "");
   const target = working.find((s) => s.id === chosen) ?? working[0];
   const why = c.why ?? (!target ? "No session works in this worktree" : whyNotSay(target));
+  const drafts = c.comments.filter(isDraft);
+  const sent = c.comments.filter((x) => !isDraft(x));
+  const open = sent.filter((x) => !x.resolved).length;
   const send = async () => {
     if (!target) return;
-    const sent = c.comments;
+    const batch = drafts;
     const ok = await sending.attempt(async () => {
-      await say(app, target, reviewPrompt(sent, new Set(c.outdated.map((x) => x.id))));
-      await app.transport.call("review.deleteComments", { ...at, ids: sent.map((x) => x.id) });
+      await say(app, target, reviewPrompt(batch, new Set(c.outdated.map((x) => x.id))));
+      await app.transport.call("review.markSent", { ...at, ids: batch.map((x) => x.id), to: target.name });
     });
-    if (ok) app.say(`Sent ${plural(sent.length, "comment")} to ${target.name}.`);
+    if (!ok) return;
+    app.say(`Sent ${plural(batch.length, "comment")} to ${target.name}. Resolve each once it is dealt with.`);
+    // Send goes with the last draft: the focus stays on the bar, not the page.
+    if (sendRow.current) refocusWhenGone(sendRow.current, bar.current);
   };
   return (
-    <div class="comments-bar" role="region" aria-label="Review comments">
+    <div class="comments-bar" role="region" aria-label="Review comments" tabIndex={-1} ref={bar}>
       {c.error && <ErrorText>{c.error}</ErrorText>}
-      {c.comments.length > 0 && (
-        <div class="comments-send">
-          <b class="grow">{plural(c.comments.length, "draft comment")}</b>
+      {sent.length > 0 && (
+        <span class="muted">
+          {plural(sent.length, "sent comment")}, {open} open
+        </span>
+      )}
+      {drafts.length > 0 && (
+        <div class="comments-send" ref={sendRow}>
+          <b class="grow">{plural(drafts.length, "draft comment")}</b>
           {working.length > 1 && (
             <Select label="Session" value={target!.id} options={working.map((s) => ({ value: s.id, label: s.name }))} onInput={setChosen} />
           )}

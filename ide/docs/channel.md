@@ -248,7 +248,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
 | `files.read` | Watch | |
-| `files.search` | Watch | |
+| `files.search` | Watch | Lines matching a query, as a stream of hits. `mask` is comma-separated globs, `!` to leave files out, at most 32 in 1000 bytes; past that it is refused with `invalid` |
 | `files.names` | Watch | |
 | `files.todos` | Watch | The checkout's TODO items as a stream of `files.search` hits, found with the words of the `todo` setting after a comment's start, each hit's column at the word. The limits and the files left out are a search's |
 | `files.write` | Owner | |
@@ -265,7 +265,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `history.folder` | Watch | The files under a folder with versions kept, deleted ones included |
 | `history.read` | Watch | One version, as a stream like `files.read`'s |
 | `history.restore` | Owner | Keeps the file as it is, then writes the version back |
-| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
+| `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file. It takes the same `mask` as `files.search` |
 | `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason. Local history keeps each file picked before, and each file changed after |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
@@ -318,6 +318,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so. `author` and `text` keep commits whose author or message holds them, as plain text in any case: one line of at most 200 bytes each. A `path` that is a folder is not followed through renames |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
 | `vcs.worktreeDiff` | Watch | The tracked files under the checkout that differ between `ref` (a branch, tag or commit, at most 255 bytes, no control characters) and the working tree, with `commit` the id it named. Untracked files are not listed. At most 2000 files, with `truncated` past that |
+| `vcs.branchSummary` | Watch | What the checkout's branch holds that the project's own checkout does not: `total` commits, the newest 20 of them in `commits` (with `session` as in `vcs.log`), and each file the branch changed since it left, with lines `added` and `removed`, or `binary`. At most 200 files, with `filesCut` past that. The project's own checkout has none |
 | `vcs.patch` | Watch | The diff of `paths` (1 to 1000) since the last commit, as `git apply` takes it, in a `DiffResult`. Untracked files are not in it |
 | `vcs.applyPatch` | Owner | Applies `patch` (at most 512 KB) to the working tree, all of it or none, and lists the files it changes; with `check` only checks. Refused with `invalid` before git writes when the patch makes or changes a link or submodule, names a path outside the checkout, in `.git` or in the state directory, or reaches a path through a link on disk; with `conflict` when it does not apply. Local history keeps each file first |
 | `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
@@ -326,6 +327,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |
+| `vcs.undoHunk` | Owner | Takes hunk `hunk` of `path`'s diff `into...commit`, both full commit ids, with `path` named from the top of the repository as that diff names it, back out of the file in the checkout, as an uncommitted change; the file's version before is kept in local history. Refused with `conflict` when HEAD is not `commit`, the hunk's body is not `lines`, the file has uncommitted changes, or the hunk does not come out cleanly (`git apply --reverse --check`) |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |
@@ -334,14 +336,14 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.pushPlan` | Owner | What a push would send and where, from the last fetch: `commits`, and `replaced` with `lease` when the remote branch has commits the branch no longer has |
 | `vcs.push` | Owner | `lease` from the plan replaces the remote branch with force-with-lease; there is no plain force. `noUpstream` skips setting a new branch's upstream |
 | `vcs.branches` | Watch | The local branch names and the current one, names only, for choosing whose `vcs.log` to read |
-| `vcs.worktrees.list` | Owner | |
+| `vcs.worktrees.list` | Owner | Each working tree with its state, and `behind` and `ahead`: the commits of the project folder's HEAD its HEAD lacks, and its own that the project folder lacks. Overlaps between trees and conflicts with the project folder. `order`: for each unmerged branch compared, whether it merges into the project folder's commit cleanly now, and which others that merge cleanly now would conflict once it has landed (`breaks`) |
 | `vcs.worktrees.create` | Owner | |
-| `vcs.worktrees.remove` | Owner | |
+| `vcs.worktrees.remove` | Owner | Deletes the folder of a clean, merged, unused working tree. With `deleteBranch` its branch goes too, as merged; a tree not on a branch is refused before its folder is removed |
 | `vcs.worktrees.ignored` | Owner | What removing a working tree deletes that git does not keep: its ignored files, counted and sized up to 20,000, with the first five of git's names for them. A wholly ignored folder is one name. Links are counted, not followed |
 | `vcs.worktrees.prune` | Owner | |
-| `vcs.mergePreview` | Owner | |
+| `vcs.mergePreview` | Owner | What merging the checkout's branch into the project folder's would take, and whether it is blocked. `conflicts` are the files git cannot merge, and `regions` where in them, from the markers git writes: the line in the project branch's file and what each branch has there, at most `MaxConflictRegions`. `diffFiles` lists every file of the branch's diff with its counts, at most `MaxReviewFiles`; `diff` holds the hunks of the first that fit in 256 KB and the rest are `cut`. `uncommitted` and `uncommittedFiles` are the same for the checkout's tracked files against HEAD, left out, with `uncommittedHidden` saying why, when the checkout's config would run a program on a read of its files; the rest of the preview, and the merge, go ahead. Flockdeck's state folder is left out of both |
 | `vcs.merge` | Owner | |
-| `vcs.conflicts` | Owner | |
+| `vcs.conflicts` | Owner | The paths with an unresolved merge, which sides have them, and `submodule` for a submodule both sides moved, which is resolved by taking a side |
 | `vcs.resolve` | Owner | |
 | `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told), or ends a bisect, going back to where it started. That start point is read from git's file and must be a branch that exists or a commit; otherwise the end is refused with `conflict` |
 | `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own, and always for a bisect, which goes on by marking commits |
@@ -360,7 +362,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.revertCommit` | Owner | A new commit that undoes one commit, not a merge. Stops with `conflicts` as `vcs.cherryPick` does |
 | `vcs.rebase` | Owner | Interactive: every commit after `onto`, reordered, reworded, squashed, fixed up or dropped. Stops with `conflicts` as `vcs.integrate` does. Refused with `conflict` and detail `rewrite` for commits on the upstream until `rewrite` is set |
 | `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
-| `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
+| `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. A rebase is refused with `conflict` while the checkout has uncommitted changes, whatever `rebase.autoStash` says. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
 | `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too, or with `paths` (at most 1000, each inside the checkout) only those files' changes. Refused with `conflict` when there is nothing to stash |
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
@@ -370,6 +372,8 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |
 | `review.editComment` | Owner | |
 | `review.deleteComments` | Owner | An id already gone is ignored: two devices can send the same drafts |
+| `review.markSent` | Owner | Keeps the drafts `ids` (at most 200) as sent to session `to` (one line of plain text), with the host's time in `sentAt`. A comment already sent keeps its first `sentTo` and `sentAt`; a sent comment can no longer be edited |
+| `review.resolveComments` | Owner | Sets `resolved` on sent comments `ids` (at most 200); drafts are left as they are. A checkout full of comments drops its oldest resolved one to make room for a new draft |
 | `lsp.status` | Watch | |
 | `lsp.sync` | Owner | |
 | `lsp.close` | Owner | |

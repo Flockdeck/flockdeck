@@ -149,7 +149,7 @@ test("only the checked files are stashed, and never an untracked one", { timeout
   await settled(() => row("b.txt").querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
   const item = (await menu("a.txt")).find((b) => b.textContent === "Stash this file...")!;
   await settled(() => item.click());
-  assert.match(dialog(view.root).textContent!, /Stash the changes to 1 checked file/);
+  assert.match(dialog(view.root).textContent!, /Stash the changes to a\.txt/);
   const message = dialog(view.root).querySelector<HTMLInputElement>("input")!;
   await settled(() => {
     message.value = "just a";
@@ -190,6 +190,9 @@ test("the working tree against a branch lists the files that differ, each openin
   assert.match(tab.root.textContent!, /renamed from old\.txt/);
   await settled(() => button(tab.root, "a.txt").click());
   assert.deepEqual(app.activeTab(), { kind: "compareRef", path: "a.txt", checkout: "", ref: "main" });
+  // A commit that moves the branch, in any of the project's checkouts, reads it again.
+  host.emit("vcs.changed", { projectId, checkout: "/work/orchard-wt/other" });
+  await until(() => sent(host, "vcs.worktreeDiff").length === 2);
 });
 
 test("a patch from the clipboard is checked, then applied only once the files it changes are confirmed", { timeout: 20000 }, async (t) => {
@@ -225,4 +228,22 @@ test("a bisect with the repository's own terms is shown escaped, and not marked 
   const text = bisectText({ active: true, good: [], skipped: [], remaining: 0, terms: ["new\u001b[2J", "old"] });
   assert.doesNotMatch(text, /\u001b/);
   assert.match(text, /Mark them in a terminal/);
+});
+
+test("on a slow host, a second press of Good is not sent while the first mark is under way", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  await settled(() => startBisect(app, { projectId, checkout: "" }, "a".repeat(40)));
+  await until(() => /Testing dddddddd/.test(view.root.textContent!));
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const call = app.transport.call.bind(app.transport);
+  app.transport.call = ((method: string, params: unknown) => (method === "vcs.bisectMark" ? held.then(() => call(method as never, params as never)) : call(method as never, params as never))) as typeof app.transport.call;
+  await settled(() => button(view.root, "Good").click());
+  await settled(() => button(view.root, "Good").click());
+  await settled(() => button(view.root, "End bisect").click());
+  release();
+  await settled();
+  await settled();
+  assert.equal(sent(host, "vcs.bisectMark").length, 1, "the second press marked another commit");
+  assert.equal(sent(host, "vcs.abort").length, 0, "End ran under the mark");
 });

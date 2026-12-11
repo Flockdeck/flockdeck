@@ -11,13 +11,14 @@ import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
 import { Buffers, fileKey, isDirty, type FileRef } from "../files/buffers.ts";
 import { Lsp } from "../editor/lsp/model.ts";
-import { nextWaiting, termSize } from "../sessions/model.ts";
+import { nextWaiting, termSize, waiting, waitingText } from "../sessions/model.ts";
 import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction, type GitOptions } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
 import { Debug } from "../debug/debug.ts";
 import { Tests } from "../testing/tests.ts";
+import { Forecast } from "../trees/forecast.ts";
 import { Templates } from "../templates/model.ts";
 import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
@@ -29,6 +30,7 @@ import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
 import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
+import { forgetViewed } from "../review/viewed.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
 
@@ -156,6 +158,7 @@ export class Controller {
   readonly debug: Debug;
   readonly tests: Tests;
   readonly templates: Templates;
+  readonly forecast: Forecast;
 
   /** Names this window to the host, for as long as the page is open. */
   readonly windowId = crypto.randomUUID();
@@ -205,6 +208,7 @@ export class Controller {
       show: (p) => this.open({ kind: "file", path: p.path, checkout: p.checkout, line: p.line }),
     });
     this.templates = new Templates(transport);
+    this.forecast = new Forecast({ transport, watchOnly: () => this.watchOnly, machine: () => this.machine });
     this.tests = new Tests({
       transport, readOnly, attempt, say,
       here: () => ({ projectId: this.state.projectId ?? "", checkout: this.state.checkout }),
@@ -235,8 +239,13 @@ export class Controller {
         }
         this.store.set((s) => ({ treeTick: s.treeTick + 1 }));
         this.#git.refreshStatusSoon();
+        this.forecast.soon();
       }),
-      transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.#git.refreshStatusSoon()),
+      transport.on("vcs.changed", (e) => {
+        if (e.projectId !== this.state.projectId) return;
+        this.#git.refreshStatusSoon();
+        this.forecast.changed(e.projectId);
+      }),
       transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
     this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#followFiles());
@@ -245,6 +254,7 @@ export class Controller {
 
   dispose(): void {
     this.#git.dispose();
+    this.forecast.dispose();
     this.lsp.dispose();
     this.#offs.forEach((off) => off());
     this.#termGone.forEach((l) => l());
@@ -398,9 +408,9 @@ export class Controller {
 
   #gone(id: string, termId: string | undefined): void {
     this.#dropTerminal(termId);
-    for (const kind of ["session", "sessionInfo"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
+    for (const kind of ["session", "sessionInfo", "branchSummary"] as const) this.setLayout(closeTab(this.state.layout, tabId({ kind, sessionId: id })));
     // A notice about it would open a session that is no longer there.
-    this.store.set((st) => (st.toast?.sessionId === id ? { toast: undefined } : {}));
+    if (this.state.toast?.sessionId === id) this.#noticeStillWaiting();
   }
 
   #session(s: Session): void {
@@ -411,19 +421,30 @@ export class Controller {
     // A restarted session has a new terminal.
     if (old && old.termId !== s.termId) this.#dropTerminal(old.termId);
     // A notice that it is waiting is wrong once it has been answered.
-    if (s.state !== "waiting") this.store.set((st) => (st.toast?.sessionId === s.id && st.toast.waiting ? { toast: undefined } : {}));
+    if (s.state !== "waiting" && this.state.toast?.sessionId === s.id && this.state.toast.waiting) this.#noticeStillWaiting();
     const { notify } = this.state;
     const waiting = s.state === "waiting" && old?.state !== "waiting";
     // A turn that ended by itself, only if asked for: most turns end so.
     const finished = notify.finished && old?.state === "working" && (s.state === "idle" || s.state === "finished");
     if (waiting || finished) {
       const visible = this.visibleSessions().includes(s.id);
-      const text = waiting ? `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.tool ? `: ${s.tool}` : ""}` : `${s.name} has finished`;
+      const text = waiting ? waitingText(s) : `${s.name} has finished`;
       if (notify.inApp && !visible) this.store.set({ toast: { title: "Flockdeck", text, sessionId: s.id, waiting } });
       const away = !visible || globalThis.document?.visibilityState === "hidden";
       if (notify.browser && away) this.notifier.show(() => (this.onNotificationClick ?? ((id: string) => this.openSession(id)))(s.id));
     }
     this.#git.refreshStatusSoon();
+  }
+
+  /**
+   * The notice names the latest session still waiting that is not on screen,
+   * if any: one notice is shown at a time, so the one it replaced would
+   * otherwise be lost when the later one is answered.
+   */
+  #noticeStillWaiting(): void {
+    const visible = this.visibleSessions();
+    const s = this.state.notify.inApp ? waiting(this.state.sessions ?? []).filter((x) => !visible.includes(x.id)).at(-1) : undefined;
+    this.store.set({ toast: s && { title: "Flockdeck", text: waitingText(s), sessionId: s.id, waiting: true } });
   }
 
   /** Sends a device's decision. What came of it arrives with the request. */
@@ -470,6 +491,7 @@ export class Controller {
     await this.runs.load(projectId ?? "");
     await this.debug.load(projectId ?? "");
     await this.tests.load(projectId ?? "");
+    void this.forecast.load(projectId);
     if (!projectId) return;
     await this.lsp.load(projectId, checkout);
     if (!this.watchOnly) {
@@ -749,6 +771,11 @@ export class Controller {
     return this.buffers.dirty().map((b) => fileKey(b.ref));
   }
 
+  /** Opens the project and folder a session works in, then does then. */
+  toSessionFolder(s: Pick<Session, "projectId" | "checkout">, then: () => void): void {
+    this.switchProject(s.projectId, () => (this.setCheckout(s.checkout), then()));
+  }
+
   setCheckout(checkout: string): void {
     this.store.set({ checkout, status: undefined, ...noCommit(), treeTick: this.state.treeTick + 1 });
     void this.#watchProject();
@@ -780,14 +807,18 @@ export class Controller {
       }
       const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
       if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
-      this.#forgetFile(t);
       const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
-      // A renamed file keeps its place among the tabs, unless it is open there already.
+      // A renamed file keeps its place among the tabs, unless it is open there
+      // already, and its editor's caret and undo go with it.
       if (renamed && !open.has(tabId(renamed))) {
+        this.buffers.moved(fileKey(this.fileRef(t)), fileKey(this.fileRef(renamed)));
         const id = tabId(t);
         layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? renamed : x)) })) };
         open.add(tabId(renamed));
-      } else layout = closeTab(layout, tabId(t));
+      } else {
+        this.#forgetFile(t);
+        layout = closeTab(layout, tabId(t));
+      }
     }
     this.setLayout(layout);
     // Files read for edits that no tab shows, such as a move's import edits.
@@ -806,7 +837,8 @@ export class Controller {
   }
 
   /** A worktree's folder was removed: nothing stays open on it. */
-  checkoutRemoved(path: string): void {
+  checkoutRemoved(path: string, projectId = this.state.projectId ?? ""): void {
+    forgetViewed(this.storage, projectId, path);
     let layout = this.state.layout;
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
       if (!("checkout" in t) || t.checkout !== path) continue;

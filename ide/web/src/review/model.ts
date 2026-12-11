@@ -1,5 +1,7 @@
-import type { CheckoutParams, CheckRun, ChecksState, MergeState, Session } from "../../../proto/ts/proto.ts";
+import type { BranchSummary, CheckoutParams, CheckRun, ChecksState, FileStat, MergeState, ReviewFile, Session } from "../../../proto/ts/proto.ts";
 import { diffPieces } from "../changes/diff.ts";
+import { plural, visible } from "../app/text.ts";
+import { shortId } from "../gitlog/model.ts";
 
 type CheckStatus = "not run" | "running" | "passed" | "failed";
 
@@ -18,20 +20,29 @@ export function conflictWarning(m: MergeState): string | undefined {
   const files = m.conflicts ?? [];
   if (files.length === 0) return undefined;
   const more = files.length > 3 ? ` and ${files.length - 3} more` : "";
-  return `Will conflict with ${m.into} in ${files.slice(0, 3).join(", ")}${more}`;
+  return `Will conflict with ${visible(m.into)} in ${files.slice(0, 3).map(visible).join(", ")}${more}`;
+}
+
+/** The heading of the regions a merge would conflict in. */
+export function regionsTitle(m: MergeState): string {
+  const regions = m.regions ?? [];
+  const files = new Set(regions.map((r) => r.path)).size;
+  return `Where it conflicts: ${plural(regions.length, "region")}${files > 1 ? ` in ${plural(files, "file")}` : ""}`;
 }
 
 export const reviewTitle = (checkout: string) => (checkout ? `${checkout.replaceAll("\\", "/").split("/").filter(Boolean).pop()} diff` : "Branch diff");
 
-interface DiffLine {
+export interface DiffLine {
   /** The line's number in the new file, or in the old one for a removed line. */
   line: number;
   sign: " " | "+" | "-";
   text: string;
 }
 
-interface DiffFile {
+export interface DiffFile {
   path: string;
+  /** The blobs before and after, "<old id>..<new id>", or "" when git wrote none. */
+  blobs: string;
   /** Hunks in order; a null between two of them. */
   lines: (DiffLine | null)[];
 }
@@ -72,19 +83,40 @@ function newPath(line: string): string {
 export function branchFiles(diff: string): DiffFile[] {
   const files: DiffFile[] = [];
   let file: DiffFile | undefined;
+  let head = "";
   for (const p of diffPieces(diff)) {
     if (p.kind === "file") {
       if (!p.line.startsWith("diff --git ")) continue;
-      file = { path: newPath(p.line), lines: [] };
+      // A file that became a link, or the reverse, is written as two parts
+      // under one line: it is one file, as the host lists it.
+      if (file && p.line === head) continue;
+      head = p.line;
+      file = { path: newPath(p.line), blobs: "", lines: [] };
       files.push(file);
+    } else if (p.kind === "index") {
+      if (file) file.blobs = file.blobs ? `${file.blobs} ${p.blobs}` : p.blobs;
     } else if (p.kind === "hunk") {
-      if (!file) files.push((file = { path: "", lines: [] }));
+      if (!file) files.push((file = { path: "", blobs: "", lines: [] }));
       if (file.lines.length > 0) file.lines.push(null);
     } else {
       file!.lines.push({ line: p.kind === "-" ? p.old : p.now, sign: p.kind, text: p.text });
     }
   }
   return files;
+}
+
+/**
+ * The hunks of each file the host listed: its patch holds those not cut, in
+ * the list's order, each named as the list names it. A name read back from
+ * the patch can be wrong, as for a folder with " b/" in its name.
+ */
+export function pairFiles(list: readonly ReviewFile[], patch: readonly DiffFile[]): (DiffFile | undefined)[] {
+  let next = 0;
+  return list.map((rf) => {
+    if (rf.cut) return undefined;
+    const f = patch[next++];
+    return f && { ...f, path: rf.path };
+  });
 }
 
 /** "1 passed, 1 running", as the merge confirmation counts checks. */
@@ -98,15 +130,37 @@ export function checkCounts(s: ChecksState): string {
     .join(", ");
 }
 
+/**
+ * How a merge's checks went, for its card and its confirmation alike: each
+ * outcome counted, and the commit they ran on when it is not the head.
+ */
+export function mergeChecksText(s: ChecksState, head: string): string {
+  const counts = checkCounts(s);
+  if (s.checks.length === 0 || s.runs.length === 0 || s.commit === head) return counts;
+  return `${counts}; checks ran on ${shortId(s.commit)}, not the head`;
+}
+
+/** What a session's branch holds that the project folder's does not, in a line. */
+export function branchLine(s: BranchSummary): string {
+  const into = visible(s.into);
+  if (s.total > 0) return `${plural(s.total, "commit")} on ${s.branch ? visible(s.branch) : "a detached HEAD"} that ${into} does not have`;
+  if (s.branch === s.into) return `This session works in the project folder, on ${into}, so it has no branch of its own`;
+  return `${visible(s.branch) || "This detached HEAD"} has no commits that ${into} does not have`;
+}
+
+/** "+3 −1", the lines a branch added to a file and removed from it. */
+export const fileStatText = (f: FileStat) => (f.binary ? "binary" : `+${f.added} −${f.removed}`);
+
 /** The merge table: exactly what will be merged, and from where. */
 export function mergeFacts(
-  m: { commit: string; subject: string; passed: number; into: string; intoCommit: string },
+  m: { commit: string; subject: string; into: string; intoCommit: string },
   from: string,
+  checks: ChecksState | undefined,
 ): [string, string][] {
   return [
-    ["Commit", `${m.commit.slice(0, 7)} ${m.subject}`],
-    ["Checks", m.passed ? `${m.passed} passed on this commit` : "none for this project"],
-    ["Into", `${m.into} at ${m.intoCommit.slice(0, 7)}`],
+    ["Commit", `${shortId(m.commit)} ${visible(m.subject)}`],
+    ["Checks", checks ? mergeChecksText(checks, m.commit) : "Not read"],
+    ["Into", `${visible(m.into)} at ${shortId(m.intoCommit)}`],
     ["Confirming from", from],
   ];
 }

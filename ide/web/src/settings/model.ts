@@ -1,7 +1,7 @@
 // Settings as plain values: the defaults the window draws with before the host
 // has answered, and the shortcuts with what may replace them.
 import type { Desktop, RelayAccount, RemoteState, Session, Settings, UpdateStatus } from "../../../proto/ts/proto.ts";
-import { plural, sentence, versionName } from "../app/text.ts";
+import { plural, sentence, versionName, visible } from "../app/text.ts";
 import type { Transport } from "../net/transport.ts";
 
 export const defaults: Settings = {
@@ -272,6 +272,10 @@ export function refused(id: Shortcut, combo: string, changed?: Bindings, mac = o
     return mac ? "This one works from a terminal, so it needs Option or Cmd." : "This one works from a terminal, so it needs Alt.";
   }
   if (combo === "Mod+KeyS" && id !== "save") return "Save uses that one.";
+  // Inside a file the editor's key comes first, so the shortcut would do
+  // nothing there. A default shares one on purpose, as Alt+J does.
+  const editor = combo !== defaultOf(id, mac) && editorKeyList.find((k) => editorKeyOf(k, mac) === combo);
+  if (editor) return `${editor.label}, in the editor, uses that one.`;
   const other = changed && clash(id, combo, changed, mac);
   if (other && refused(other.id, bindingOf(id, changed, mac), undefined, mac)) return `${other.label} uses that one, and cannot take ${action.label}'s keys in a swap.`;
   return undefined;
@@ -319,7 +323,7 @@ export function deleteReason(a: RelayAccount, local: boolean): string | undefine
 
 /** What deleting the relay account removes, for its confirmation. */
 export function deleteAccountText(a: RelayAccount, machine: string): string[] {
-  const whose = a.email ? `The relay account for ${a.email}` : "The relay account";
+  const whose = a.email ? `The relay account for ${visible(a.email)}` : "The relay account";
   return [
     `${whose} is deleted, with its ${plural(a.desktops, "computer")}, ${machine} included.`,
     "Remote access turns off on each of them, and no device can reach them through the relay until they join an account again. Paired devices are kept.",

@@ -1,13 +1,11 @@
 package claude
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -18,8 +16,8 @@ import (
 
 // The environment a session's hooks inherit.
 const (
-	envToken  = "FLOCKDECK_HOOK_TOKEN"
-	envLaunch = "FLOCKDECK_LAUNCH"
+	envToken  = api.EnvHelperToken
+	envLaunch = api.EnvLaunch
 )
 
 // HookPath is where the host serves the receiver.
@@ -182,6 +180,7 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 	if err != nil || launchID == "" || s.LaunchID != launchID || s.State == proto.StateExited {
 		return nil
 	}
+	s.begin()
 	m.settle(s.ID, e)
 	before := s.view()
 	// A subagent may run in a mode of its own.
@@ -205,7 +204,8 @@ func (m *Manager) apply(sessionID, launchID string, e Event) *session {
 		s.wait(proto.WaitSpawn, s.Tool)
 	}
 	after := s.view()
-	if after.ConversationID != before.ConversationID || after.Name != before.Name ||
+	// The mode too, which the next host starts the session again in.
+	if after.ConversationID != before.ConversationID || after.Name != before.Name || after.Mode != before.Mode ||
 		len(after.FilesTouched) != len(before.FilesTouched) {
 		m.save()
 	}
@@ -346,7 +346,7 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad payload", http.StatusBadRequest)
 		return
 	}
-	session, launchID := r.URL.Query().Get("session"), r.Header.Get("Flockdeck-Launch")
+	session, launchID := r.URL.Query().Get("session"), r.Header.Get(api.LaunchHeader)
 	if r.URL.Query().Get("hold") == "1" && e.Name == "PermissionRequest" {
 		m.serveHeld(w, r, session, launchID, e)
 		return
@@ -380,25 +380,20 @@ func RunHook(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	endpoint := fs.String("endpoint", "", "")
 	id := fs.String("session", "", "")
 	hold := fs.Bool("hold", false, "")
-	token, launchID := os.Getenv(envToken), os.Getenv(envLaunch)
-	if fs.Parse(args) != nil || !validID(*id) || token == "" || !api.LoopbackEndpoint(*endpoint) {
+	if fs.Parse(args) != nil {
 		return
 	}
-	limit, url := 3*time.Second, *endpoint+"?session="+*id
+	host, ok := api.ToHost(*endpoint, *id)
+	if !ok || !host.HasToken() {
+		return
+	}
+	limit, query := 3*time.Second, ""
 	if *hold {
-		limit, url = holdFor+holdMargin, url+"&hold=1"
+		limit, query = holdFor+holdMargin, "&hold=1"
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Flockdeck-Launch", launchID)
-	// No proxy: the token must not leave this computer.
-	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
-	res, err := client.Do(req)
+	res, err := host.Post(ctx, query, payload)
 	if err != nil {
 		return
 	}

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -60,7 +61,19 @@ const pipeGrace = 2 * time.Second
 // trust it. An empty value turns the monitor off: git since 2.36 reads it as
 // false, and older git as no command at all, where "false" would be run as
 // one.
-var ownConfig = []string{"-c", "core.fsmonitor="}
+//
+// On Windows git also skips any path longer than 260 characters, without a
+// word on stdout, unless core.longpaths is on: a file deep in a checkout was
+// missing from its changes and could not be committed.
+var ownConfig = ownConfigFor(runtime.GOOS)
+
+func ownConfigFor(goos string) []string {
+	cfg := []string{"-c", "core.fsmonitor="}
+	if goos == "windows" {
+		cfg = append(cfg, "-c", "core.longpaths=true")
+	}
+	return cfg
+}
 
 // noHooks points core.hooksPath at nowhere. It goes ahead of the commands that
 // only read or tidy: status, diff, update-index, the radar's scratch index and

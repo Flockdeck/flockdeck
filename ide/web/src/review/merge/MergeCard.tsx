@@ -4,22 +4,29 @@ import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { refocus } from "../../app/dockfocus.ts";
-import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
-import { useMerge } from "../use.ts";
+import { refocus } from "../../controls/opener.ts";
+import { useOpen } from "../../app/open.ts";
+import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
+import { useChecks, useMerge } from "../use.ts";
+import { useOnScreen } from "../../app/onscreen.ts";
+import { ConflictRegions } from "./Regions.tsx";
 import "../review.css";
 import { plural, visible } from "../../app/text.ts";
+import { shortId } from "../../gitlog/model.ts";
 
-const short = (commit: string) => commit.slice(0, 7);
 
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
+  const open = useOpen();
   const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
-  const { value: merge, error, setError, again: read } = useMerge(checkout);
+  const card = useRef<HTMLDivElement>(null);
+  // A card scrolled away, as on the phone's list of them, reads once shown.
+  const away = !useOnScreen(card);
+  const { value: merge, error, setError, again: read } = useMerge(checkout, { paused: away });
+  const checks = useChecks(checkout, { paused: away }).value;
   const [done, setDone] = useState<string>();
   const remote = useContext(RemoteContext);
   const at = { projectId: projectId!, checkout };
-  const card = useRef<HTMLDivElement>(null);
   const asked = useRef(false);
 
   // The dialog hands focus back to the Merge button, which a merge disables.
@@ -43,7 +50,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
         kind: "confirm",
         title: `Merge ${visible(shown.branch)} into ${visible(shown.into)}?`,
         text: "",
-        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer"),
+        facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer", checks),
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
         action: "Merge",
         busy: "Merging...",
@@ -62,12 +69,9 @@ export function MergeCard({ checkout }: { checkout: string }) {
           const conflict = result.conflicts?.[0];
           if (conflict) {
             setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
-            // The phone has no editor for it.
-            if (app.state.width !== "phone") {
-              app.setCheckout("");
-              app.open({ kind: "conflict", path: conflict.path, checkout: "" });
-            }
-          } else setDone(`Merged as ${short(result.commit!)}.`);
+            app.setCheckout("");
+            open({ kind: "conflict", path: conflict.path, checkout: "" });
+          } else setDone(`Merged as ${shortId(result.commit!)}.`);
         },
       },
     });
@@ -83,9 +87,11 @@ export function MergeCard({ checkout }: { checkout: string }) {
             Commits {merge.commits}, files {merge.files}, +{merge.added} −{merge.removed}
           </span>
         )}
+        {checks && <span class="muted">Checks: {mergeChecksText(checks, merge.commit)}</span>}
         {/* After a merge there is nothing left to merge, which is no news. */}
         {merge.blocked && !done && <span>Blocked: {merge.blocked}</span>}
         {warning && <ErrorText as="span">{warning}</ErrorText>}
+        {warning && !done && <ConflictRegions merge={merge} />}
         {done && <span role="status">{done}</span>}
         {error && <ErrorText as="span">{error}</ErrorText>}
         <div class="actions">

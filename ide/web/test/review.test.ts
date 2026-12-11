@@ -2,7 +2,7 @@ import { changedLines } from "../src/changes/diff.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRun, Session } from "../../proto/ts/proto.ts";
-import { branchFiles, checkCounts, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
+import { branchFiles, branchLine, checkCounts, fileStatText, mergeChecksText, status, stoppedWorking, vcsTouches } from "../src/review/model.ts";
 
 const run = (patch: Partial<CheckRun> = {}): CheckRun => ({ projectId: "p", commit: "c", name: "a", command: "x", exit: 0, startedAt: "", logFile: "a", ...patch });
 
@@ -23,6 +23,13 @@ test("a branch diff reads file by file with new line numbers", () => {
 test("checks are counted by what became of them", () => {
   const s = { present: true, allowed: true, commit: "c", dirty: false, checks: [{ name: "a", command: "x" }, { name: "b", command: "y" }], runs: [run(), run({ name: "b", running: true })] };
   assert.equal(checkCounts(s), "1 passed, 1 running");
+});
+
+test("a merge says how its checks went, and when they ran on another commit than the head", () => {
+  const s = { present: true, allowed: true, commit: "abc1234ffff", dirty: false, checks: [{ name: "a", command: "x" }, { name: "b", command: "y" }, { name: "c", command: "z" }], runs: [run({ commit: "abc1234ffff" }), run({ name: "b", exit: 1, commit: "abc1234ffff" })] };
+  assert.equal(mergeChecksText(s, "abc1234ffff"), "1 passed, 1 failed, 1 not run");
+  assert.equal(mergeChecksText(s, "def5678ffff"), "1 passed, 1 failed, 1 not run; checks ran on abc1234f, not the head");
+  assert.equal(mergeChecksText({ ...s, checks: [] }, "def5678ffff"), "No checks for this project");
 });
 
 test("the lines a diff added are the ones marked", () => {
@@ -66,4 +73,221 @@ test("a review reads again for its own checkout and the branch it merges into", 
   assert.equal(stopped(session("e", root, "idle")), false);
   const inRoot = stoppedWorking([session("f", root, "working")], { projectId: "p", checkout: "" }, () => root);
   assert.equal(inRoot(session("f", root, "idle")), true);
+});
+
+test("a file marked viewed stays viewed until its diff changes, on this device", async () => {
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { isViewed, readViewed, setViewed } = await import("../src/review/viewed.ts");
+  const storage = memoryStorage();
+  const file = (path: string, blobs: string, text: string) => `diff --git a/${path} b/${path}\nindex ${blobs} 100644\n@@ -1 +1 @@\n-a\n+${text}\n`;
+  const [x, y] = branchFiles(file("x", "aaaa..bbbb", "b") + file("y", "cccc..dddd", "d"));
+  assert.equal(x!.blobs, "aaaa..bbbb");
+  let marks = setViewed(storage, "k", readViewed(storage, "k"), x!, true).marks;
+  assert.ok(isViewed(readViewed(storage, "k"), x!), "the mark was not kept");
+  assert.ok(!isViewed(marks, y!));
+  // Marked by its blobs, not its text: the same lines with other blobs are a change.
+  const [again] = branchFiles(file("x", "aaaa..eeee", "b"));
+  assert.ok(!isViewed(marks, again!), "a file changed since it was viewed still counts as viewed");
+  marks = setViewed(storage, "k", marks, x!, false).marks;
+  // A full storage keeps the mark for the page, and says it was not saved.
+  const full = { ...storage, setItem: () => { throw new DOMException("full", "QuotaExceededError"); } };
+  const held = setViewed(full, "k", marks, x!, true);
+  assert.equal(held.saved, false);
+  assert.ok(isViewed(held.marks, x!));
+  assert.ok(!isViewed(marks, x!));
+  storage.setItem("k", "{damaged");
+  assert.equal(readViewed(storage, "k").size, 0);
+});
+
+test("the branch diff folds a viewed file and counts the files viewed", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: "diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\ndiff --git a/y b/y\n@@ -1 +1 @@\n-c\n+d\n" };
+  const storage = memoryStorage();
+  const app = new Controller(createClient(host.connect), storage);
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes("0 of 2 files viewed"));
+  const box = view.root.querySelector<HTMLInputElement>(".diff-file-head input")!;
+  await settled(() => box.click());
+  assert.match(view.root.textContent!, /1 of 2 files viewed/);
+  const sections = [...view.root.querySelectorAll("section")];
+  assert.equal(sections[0]!.querySelectorAll(".branch-line").length, 0, "a viewed file's lines are shown");
+  assert.equal(sections[1]!.querySelectorAll(".branch-line").length, 2);
+  assert.ok(storage.getItem(`flockdeck.viewed.${p.id}:/work/orchard-wt/side`), "the mark is not kept on the device");
+});
+
+test("a branch diff's hunks are read with their bodies as git writes them", async () => {
+  const { hunksOf, hunkBody } = await import("../src/review/undo.ts");
+  const [f] = branchFiles("diff --git a/x b/x\n@@ -1,3 +1,3 @@\n 1\n-2\n+two\n 3\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n");
+  const hunks = hunksOf(f!);
+  assert.deepEqual(hunks.map((h) => h.index), [0, 1]);
+  assert.equal(hunkBody(hunks[1]!), " 14\n-15\n+fifteen\n 16");
+});
+
+const undoDiff = "diff --git a/n.txt b/n.txt\n@@ -1,3 +1,3 @@\n 1\n-2\n+two\n 3\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n";
+
+test("undoing a hunk of the branch asks first, then names the hunk as it was shown", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const { Dialogs } = await import("../src/app/Overlays.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: undoDiff };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout: "/work/orchard-wt/side" }), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
+  await settled(() => view.root.querySelectorAll<HTMLButtonElement>(".branch-hunk-bar button")[1]!.click());
+  const dialog = () => view.root.querySelector("[role=dialog]")!;
+  assert.match(dialog().textContent!, /Puts lines 14 to 16 of n\.txt back as main has them/);
+  assert.equal(host.calls.some((c) => c.method === "vcs.undoHunk"), false, "undone before it was confirmed");
+  await settled(() => [...dialog().querySelectorAll("button")].find((b) => b.textContent === "Undo change")!.click());
+  await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+  const call = host.calls.find((c) => c.method === "vcs.undoHunk")!.params;
+  assert.deepEqual(
+    [call.checkout, call.path, call.hunk, call.lines, call.into, call.commit],
+    ["/work/orchard-wt/side", "n.txt", 1, " 14\n-15\n+fifteen\n 16", host.merge.intoCommit, host.merge.commit],
+  );
+});
+
+test("undoing a hunk while a session runs in the worktree asks a second time", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const { Dialogs } = await import("../src/app/Overlays.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: undoDiff };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, [h(BranchDiff, { checkout: "/work/orchard-wt/side" }), h(Dialogs, {})]));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".branch-hunk-bar button")!.click());
+  const dialog = () => view.root.querySelector("[role=dialog]")!;
+  const press = (label: string) => [...dialog().querySelectorAll("button")].find((b) => b.textContent === label)!.click();
+  // Started while the first dialog is up: it still counts.
+  const agent = host.addSession(p.id, "Agent", { state: "working", checkout: "/work/orchard-wt/side" });
+  app.store.set((st) => ({ sessions: [...(st.sessions ?? []), agent] }));
+  await settled(() => press("Undo change"));
+  await until(() => /while Agent is running/.test(dialog()?.textContent ?? ""));
+  assert.equal(host.calls.some((c) => c.method === "vcs.undoHunk"), false, "undone without the second confirmation");
+  await settled(() => press("Undo anyway"));
+  await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+});
+
+test("a branch summary says what the branch holds that the project folder does not", () => {
+  const s = { branch: "side‮", commit: "c", into: "main", intoCommit: "m", total: 3, commits: [], files: [] };
+  assert.equal(branchLine(s), "3 commits on side\\u{202e} that main does not have");
+  assert.equal(branchLine({ ...s, branch: "", total: 1 }), "1 commit on a detached HEAD that main does not have");
+  assert.equal(branchLine({ ...s, total: 0 }), "side\\u{202e} has no commits that main does not have");
+  assert.equal(branchLine({ ...s, branch: "main", total: 0 }), "This session works in the project folder, on main, so it has no branch of its own");
+  assert.equal(fileStatText({ path: "a", added: 3, removed: 1 }), "+3 −1");
+  assert.equal(fileStatText({ path: "a", added: 0, removed: 0, binary: true }), "binary");
+});
+
+test("a cut file shows its counts and opens in Compare, and the agent's uncommitted work is shown without undo or comments", async (t) => {
+  const { mount, settled, until, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = {
+    ...host.merge,
+    diff: "diff --git a/n.txt b/n.txt\n@@ -1 +1 @@\n-1\n+one\n",
+    diffFiles: [
+      { path: "n.txt", rel: "n.txt", added: 1, removed: 1 },
+      { path: "big.txt", rel: "big.txt", added: 20000, removed: 0, cut: true },
+    ],
+    uncommitted: "diff --git a/w.txt b/w.txt\n@@ -1 +1 @@\n-old\n+in progress\n",
+  };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes("Not committed yet"));
+  const sections = [...view.root.querySelectorAll("section")];
+  assert.equal(sections.length, 3);
+  assert.match(sections[1]!.textContent!, /big\.txt\+20000 −0Too large to show here\./);
+  assert.equal(sections[0]!.querySelectorAll(".branch-hunk-bar").length, 1, "a committed hunk can be undone");
+  const work = sections[2]!;
+  assert.match(work.textContent!, /in progress/);
+  assert.equal(work.querySelectorAll(".branch-hunk-bar, .is-commentable, input[type=checkbox]").length, 0, "uncommitted work offers undo, comments or a viewed mark");
+
+  await settled(() => [...sections[1]!.querySelectorAll("button")].find((b) => b.textContent === "Open it in Compare")!.click());
+  const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
+  assert.ok(tabs.some((x) => x.kind === "compareRef" && x.path === "big.txt" && x.ref === host.merge.intoCommit && x.checkout === "/work/orchard-wt/side"));
+});
+
+test("when the agent's uncommitted work cannot be read safely, the branch diff says so where it would be", async (t) => {
+  const { mount, until, settled, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { App } = await import("../src/app/ctx.ts");
+  const { Controller } = await import("../src/app/controller.ts");
+  const { createClient } = await import("../src/net/client.ts");
+  const { FakeHost } = await import("../src/net/fake.ts");
+  const { memoryStorage } = await import("../src/app/storage.ts");
+  const { BranchDiff } = await import("../src/review/Review.tsx");
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "a" });
+  host.merge = { ...host.merge, diff: "diff --git a/n.txt b/n.txt\n@@ -1 +1 @@\n-1\n+one\n", uncommittedHidden: "Work not committed yet is not shown: its config runs programs: filter.x.clean." };
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  await settled();
+  app.store.set({ projectId: p.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchDiff, { checkout: "/work/orchard-wt/side" })));
+  t.after(async () => {
+    await view.unmount();
+    app.dispose();
+    window.happyDOM.close();
+  });
+  await until(() => view.root.textContent!.includes("Not committed yet"));
+  assert.match(view.root.textContent!, /Work not committed yet is not shown: its config runs programs: filter\.x\.clean\./);
+  assert.match(view.root.textContent!, /\+one/);
 });

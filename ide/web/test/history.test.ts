@@ -69,6 +69,22 @@ test("a file's versions are listed newest first, each beside the file now, and o
   assert.match(app.state.toast?.text ?? "", /a\.txt is back to the version of/);
 });
 
+test("a file's history reads again for a change to that file on disk, not for a change to another", { timeout: 20000 }, async (t) => {
+  const { host, project, app } = await rig(t);
+  const view = await mount(h(App.Provider, { value: app }, h(FileHistory, { tab: { kind: "history", path: "a.txt", checkout: "" } })));
+  t.after(() => view.unmount());
+  await until(() => rows(view.root).length === 2);
+  const reads = () => host.calls.filter((c) => c.method === "history.list").length;
+  const before = reads();
+  for (let i = 0; i < 20; i++) host.touch(project.id, `other${i}.txt`, "x\n");
+  await new Promise((r) => setTimeout(r, 300));
+  await settled();
+  assert.equal(reads(), before, "20 changes to other files read nothing");
+  host.keep(project.id, "a.txt", "third\n");
+  host.touch(project.id, "a.txt", "third\n");
+  await until(() => rows(view.root).length === 3);
+});
+
 test("a device that can only watch sees the history and cannot restore", { timeout: 20000 }, async (t) => {
   const { app } = await rig(t, "watch");
   const view = await mount(h(App.Provider, { value: app }, h(FileHistory, { tab: { kind: "history", path: "a.txt", checkout: "" } })));

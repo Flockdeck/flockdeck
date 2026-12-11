@@ -104,7 +104,7 @@ func (b *Book) pruneCommitsLocked(age time.Duration) {
 
 func (b *Book) saveCommitsLocked() {
 	if b.o.Commits != nil {
-		_ = b.o.Commits.Save(b.made)
+		b.failed("saving which session made each commit", b.o.Commits.Save(b.made))
 	}
 }
 

@@ -157,6 +157,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	}
 	// Run after the host has stopped: a signal stops it as a quit does.
 	defer quitIfSignalled(ctx, dir)
+	signals := ctx
 	ctx, end := context.WithCancel(ctx)
 	defer end()
 	ln, err := listenLoopback(*addr)
@@ -184,7 +185,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	prefs := settings.Register(host, projects)
-	local, err := openHistory(dir, prefs)
+	local, err := openHistory(dir, prefs, logger)
 	if err != nil {
 		return fail(err)
 	}
@@ -263,6 +264,16 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	if err != nil {
 		return fail(err)
 	}
+	// Before the terminals close. A restart, for an update say, keeps the
+	// sessions running now saved as running; a signal stops them as a quit does.
+	defer func() {
+		if signals.Err() != nil {
+			sessions.Quit()
+			return
+		}
+		sessions.Stop()
+	}()
+	projects.WhenForgotten(sessions.ForgetProject)
 	claude.Register(host, sessions)
 	team.Bind(sessions)
 	spawn.Register(host, team, devices.Record)
@@ -327,7 +338,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		}
 		return project, err
 	}))
-	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals).Run(ctx)
+	go vcs.RegisterWorktrees(host, projects.Checkout, sessions.RunningIn, removals, devices.Record).Run(ctx)
 	var restart atomic.Bool
 	selfupdate.Sweep(self)
 	count := func() (open, working int) {
@@ -352,7 +363,7 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 	updates = hostctl.Updates{
 		Updater: updater, Sessions: count, Local: trust.IsLocal, Record: devices.Record,
 		// Marked first, so that an open window leaves the host stopped.
-		Quit: func() { _ = desk.MarkQuit(dir); end() },
+		Quit: func() { _ = desk.MarkQuit(dir); sessions.Quit(); end() },
 	}
 	hostctl.RegisterUpdates(host, version, updates)
 	go hostctl.Daily(ctx, updater,
@@ -386,6 +397,8 @@ func serve(ctx context.Context, args []string, stdout, stderr io.Writer) (code i
 		return fail(err)
 	}
 	fmt.Fprintf(stdout, "Flockdeck is at %s\n", desk.PageURL(ln.Addr().String(), host.Token()))
+	// Once hooks can reach the host.
+	go sessions.StartAgain(ctx)
 	select {
 	case err = <-done:
 	case <-ctx.Done():
@@ -446,13 +459,13 @@ func listenLoopback(addr string) (net.Listener, error) {
 
 // openHistory opens the local history kept in the state folder, bounded by
 // the limits in the settings as they are at each prune.
-func openHistory(dir string, prefs *settings.Store) (*history.Book, error) {
+func openHistory(dir string, prefs *settings.Store, logger *log.Logger) (*history.Book, error) {
 	store, err := history.OpenDisk(filepath.Join(dir, "history"))
 	if err != nil {
 		return nil, err
 	}
 	return history.Open(history.Options{
-		Store: store, Source: history.Checkouts{}, Now: time.Now,
+		Store: store, Source: history.Checkouts{}, Now: time.Now, Log: logger,
 		Commits: history.CommitsFile(filepath.Join(dir, "history", "commits.json")),
 		Limits: func() history.Limits {
 			s, err := prefs.Get()

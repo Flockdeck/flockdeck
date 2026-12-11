@@ -1,6 +1,7 @@
 // What a view reads from the host, kept while it is shown.
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useCurrent } from "./store.ts";
+import { coalesce, followGap, shared } from "./reads.ts";
 import { useApp, useAppPick, useLatest } from "./ctx.ts";
 import { errorText } from "./errors.ts";
 
@@ -19,9 +20,18 @@ export interface Loaded<T> {
 export interface LoadOptions {
   /** Reads nothing while true, such as on a device that can only watch. */
   skip?: boolean;
-  /** Subscribes again to the host's events that make the value old, and returns the unsubscribers. */
+  /**
+   * Subscribes again to the host's events that make the value old, and
+   * returns the unsubscribers. A burst of events reads once more, not once
+   * each.
+   */
   follow?: (again: () => void) => (() => void)[];
+  /** Names the read, so that views reading the same thing at once share one call. */
+  share?: string;
+  /** While true, as when the view is scrolled away, events read nothing until it is false again. */
+  paused?: boolean;
 }
+
 
 /**
  * Reads with read when connected and when deps change. While away it reads
@@ -35,10 +45,15 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
   const ask = useLatest();
   // An event that comes later reads with the view's latest read, not the one of its render.
   const reader = useCurrent(read);
+  const share = useCurrent(options.share);
+  const paused = useCurrent(options.paused);
+  // An event that came while paused, to read for once shown.
+  const missed = useRef(false);
   const again = async () => {
     const wanted = ask();
     try {
-      const found = await reader.current();
+      const key = share.current;
+      const found = await (key ? shared(app.transport, key, () => reader.current()) : reader.current());
       if (!wanted()) return;
       setValue(() => found);
       setError(undefined);
@@ -49,11 +64,20 @@ export function useLoad<T>(read: () => Promise<T>, deps: unknown[], options: Loa
   useEffect(() => {
     if (conn.status !== "connected" || options.skip) return;
     void again();
-    const offs = options.follow?.(() => void again()) ?? [];
+    missed.current = false;
+    const events = coalesce(again, followGap);
+    const offs = options.follow?.(() => (paused.current ? (missed.current = true) : events.soon())) ?? [];
     return () => {
       ask(); // a reply for what was shown before is not wanted
+      events.stop();
       offs.forEach((off) => off());
     };
   }, [...deps, conn.status, options.skip]);
+  // Shown again, it reads what it missed.
+  useEffect(() => {
+    if (options.paused || !missed.current || conn.status !== "connected" || options.skip) return;
+    missed.current = false;
+    void again();
+  }, [options.paused]);
   return { value, error, setError, set: (v) => setValue(v as T), again };
 }

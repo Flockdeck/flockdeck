@@ -95,6 +95,15 @@ p {
   background: var(--pn);
   border-bottom: 1px solid var(--ln);
 }
+/* A long project or branch name is cut short, and the chip's title has it whole. */
+.toolbar-pick {
+  display: flex;
+  min-width: 0;
+  max-width: 28ch;
+}
+.toolbar-pick .chip {
+  max-width: 100%;
+}
 .search-field {
   display: flex;
   flex: 0 1 380px;
@@ -390,6 +399,10 @@ p {
 }
 .editor-compare {
   overflow: auto;
+}
+/* In one column, a line only the other side has is struck through, not told by colour alone. */
+.editor-unified .cm-deletedChunk .cm-deletedLine {
+  text-decoration: line-through;
 }
 .session-head {
   flex: none;
@@ -899,6 +912,10 @@ button.status-item.is-bad {
 .command-chips .seg {
   gap: var(--s-6);
   border: 0;
+}
+.command-mask {
+  flex: 1 1 12rem;
+  min-width: 10rem;
 }
 .command-chips .seg button {
   border: 1px solid var(--ln);
@@ -1542,3 +1559,6 @@ button.status-item.is-offscreen {
   }
 }
 
+.forecast-mark {
+  cursor: pointer;
+}

@@ -23,8 +23,9 @@ const (
 // blameTimeout bounds one blame. It is a variable so a test can shorten it.
 var blameTimeout = 10 * time.Second
 
-// notCommitted is the id git blame gives lines that are not committed.
-const notCommitted = "0000000000000000000000000000000000000000"
+// notCommitted is the id git blame gives lines that are not committed, in a
+// repository of SHA-1 objects and in one of SHA-256 objects.
+var notCommitted = []string{strings.Repeat("0", 40), strings.Repeat("0", 64)}
 
 // Blame says which commit last changed each line of the file on disk. A file
 // git does not track has no commits.
@@ -88,7 +89,7 @@ func readsVersions(ctx context.Context, dir, path, what string) (bool, error) {
 // it is named, and the line's text after a tab.
 func parseBlame(out string) proto.BlameResult {
 	res := proto.BlameResult{Commits: []proto.CommitInfo{}, Ranges: []proto.BlameRange{}}
-	index := map[string]int{notCommitted: -1}
+	index := map[string]int{notCommitted[0]: -1, notCommitted[1]: -1}
 	var cur *proto.CommitInfo
 	var when, zone string
 	line := 0
@@ -118,7 +119,7 @@ func parseBlame(out string) proto.BlameResult {
 			continue
 		}
 		key, value, _ := strings.Cut(text, " ")
-		if len(key) == 40 && commitID.MatchString(key) {
+		if (len(key) == 40 || len(key) == 64) && commitID.MatchString(key) {
 			id = key
 			f := strings.Fields(value)
 			if len(f) >= 2 {

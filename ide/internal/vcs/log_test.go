@@ -324,3 +324,27 @@ func TestWorktreeDiffRunsNoCleanFilter(t *testing.T) {
 		t.Error("the comparison answered for a repository whose config runs a clean filter")
 	}
 }
+
+// In a repository of SHA-256 objects the first commit is compared with that
+// format's empty tree: its files, its diff, and a patch or diff before it.
+func TestTheFirstCommitOfASHA256Repository(t *testing.T) {
+	work := t.TempDir()
+	git(t, work, "init", "--object-format=sha256", "--initial-branch=main")
+	setup(t, work)
+	write(t, work, "a.txt", "one\n")
+	git(t, work, "add", "a.txt")
+	if d, err := Diff(ctx, work, "a.txt", SinceCommit); err != nil || !strings.Contains(d.Diff, "+one") {
+		t.Fatalf("diff before the first commit: %+v %v", d, err)
+	}
+	if p, err := Patch(ctx, work, []string{"a.txt"}); err != nil || !strings.Contains(p.Diff, "+one") {
+		t.Fatalf("patch before the first commit: %+v %v", p, err)
+	}
+	id := commitAll(t, work, "first")
+	d, err := Show(ctx, work, id)
+	if err != nil || len(d.Files) != 1 || d.Files[0].Status != "A" {
+		t.Fatalf("show: %+v %v", d, err)
+	}
+	if c, err := CommitDiff(ctx, work, id, "a.txt"); err != nil || !strings.Contains(c.Diff, "+one") {
+		t.Fatalf("commit diff: %+v %v", c, err)
+	}
+}

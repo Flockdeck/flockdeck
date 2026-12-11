@@ -13,6 +13,7 @@ import { Fragment } from "preact";
 import { hasServer, textIn } from "../editor/lsp/model.ts";
 import type { Controller } from "../app/controller.ts";
 import { fileKey, isDirty, type Buffer, type FileRef } from "./buffers.ts";
+import { useHeld } from "./held.ts";
 import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
@@ -22,7 +23,7 @@ import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn, testActions } from "../testing/tests.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
-import { plural, sentence } from "../app/text.ts";
+import { plural, sentence, visible } from "../app/text.ts";
 
 type FileTabOf<K> = Extract<Tab, { kind: K }>;
 
@@ -31,7 +32,7 @@ export function useBuffer(tab: { path: string; checkout: string }) {
   const app = useApp();
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
-  const buffer = useStore(app.buffers.store).all[key];
+  const buffer = useHeld(key);
   const connected = useAppPick("conn", "projectId").conn.status === "connected";
   useEffect(() => {
     if (connected) void app.buffers.open(ref);
@@ -135,7 +136,7 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
         const { to, listed } = await app.lsp.places(kind, ref, at, word);
         if (listed) return app.showDock("usages");
         if (!to) return app.say(`No ${what} found`);
-        if (to.external) return app.say(`The ${what} is outside the project: ${to.path}`);
+        if (to.external) return app.say(`The ${what} is outside the project: ${visible(to.path)}`);
         app.open({ kind: "file", path: to.path, checkout: ref.checkout, line: to.range.start.line + 1, col: to.range.start.character + 1 });
       });
     },
@@ -317,6 +318,7 @@ function DownloadFile({ tab }: { tab: { path: string; checkout: string } }) {
     <Button
       small
       disabledReason={app.whyReadOnly}
+      // not shown: the downloaded file's name
       onClick={() => void app.attempt(async () => saveToBrowser(baseOf(tab.path), await download(app.transport, app.fileRef(tab))))}
     >
       Download

@@ -94,6 +94,16 @@ test("Compare with branch asks for a branch, then shows the file there beside th
   );
 });
 
+test("a branch's side is read again when a commit moves the branch", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  await settled(() => app.open({ kind: "compareRef", checkout: "", path: "a.ts", ref: "side" }));
+  const sides = () => [...view.root.querySelectorAll(".cm-content")].map((c) => c.textContent);
+  await until(() => sides()[0] === "then");
+  host.atRef.set("side", new Map([["a.ts", { text: "later\n" }]]));
+  host.emit("vcs.changed", { projectId, checkout: "" });
+  await until(() => sides()[0] === "later");
+});
+
 test("the working copy side is the editor's text when it has unsaved changes", { timeout: 20000 }, async (t) => {
   const { app, view, text } = await setup(t);
   const ref = app.fileRef({ path: "a.ts", checkout: "" });

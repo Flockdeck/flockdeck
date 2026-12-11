@@ -1,5 +1,6 @@
 // A unified diff as two columns.
 import type { Change, DiffLine, HunkAction } from "../../../proto/ts/proto.ts";
+import { visible } from "../app/text.ts";
 
 export interface Cell {
   line: number;
@@ -17,11 +18,13 @@ export interface Row {
 type DiffPiece =
   /** A "diff ..." line, which ends the hunks of the file before it. */
   | { kind: "file"; line: string }
+  /** A file's "index <old>..<new>" line: the blobs, as ids, without the mode. */
+  | { kind: "index"; blobs: string }
   | { kind: "hunk"; line: string; old: number; now: number }
   /** A line of a hunk, with its number in the old and the new file. */
   | { kind: " " | "+" | "-"; text: string; old: number; now: number };
 
-/** A unified diff, line by line. Headings other than "diff" and "@@" are left out. */
+/** A unified diff, line by line. Headings other than "diff", "index" and "@@" are left out. */
 export function* diffPieces(diff: string): Generator<DiffPiece> {
   let old = 0;
   let now = 0;
@@ -36,6 +39,8 @@ export function* diffPieces(diff: string): Generator<DiffPiece> {
     } else if (line.startsWith("diff ")) {
       inHunk = false;
       yield { kind: "file", line };
+    } else if (!inHunk && /^index [0-9a-f]+\.\.[0-9a-f]+/.test(line)) {
+      yield { kind: "index", blobs: line.slice(6).split(" ")[0]! };
     } else if (inHunk && (line[0] === " " || line[0] === "+" || line[0] === "-")) {
       yield { kind: line[0], text: line.slice(1), old, now };
       if (line[0] !== "+") old++;
@@ -133,20 +138,20 @@ const onlyUnstaged = (c: Change) => c.index === "R" || c.worktree === "R" || c.i
 /** What reverting this change does, as the question asked before it. */
 export function revertText(c: Change): RevertQuestion {
   if (untracked(c)) {
-    return { title: `Delete ${c.path}?`, text: `It is not in git. ${revertKept}`, action: "Delete", busy: "Deleting...", danger: true };
+    return { title: `Delete ${visible(c.path)}?`, text: `It is not in git. ${revertKept}`, action: "Delete", busy: "Deleting...", danger: true };
   }
   const renamed = c.index === "R" || c.worktree === "R";
   if (onlyUnstaged(c)) {
     const old = renamed && c.from ? ` ${c.from} is restored.` : "";
     return {
-      title: `Unstage ${c.path}?`,
+      title: `Unstage ${visible(c.path)}?`,
       text: `It is not in the last commit. This removes it from the index. The file stays on disk.${old}`,
       action: "Unstage",
       busy: "Unstaging...",
       danger: false,
     };
   }
-  return { title: `Revert ${c.path}?`, text: `Its uncommitted changes are thrown away. ${revertKept}`, action: "Revert", busy: "Reverting...", danger: true };
+  return { title: `Revert ${visible(c.path)}?`, text: `Its uncommitted changes are thrown away. ${revertKept}`, action: "Revert", busy: "Reverting...", danger: true };
 }
 
 /** What reverting several changes at once does, as the question asked before it. */

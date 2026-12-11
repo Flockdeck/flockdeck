@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/jmwri/flockdeck/internal/brand"
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // Nobody should have to clear a cache to see the site as it now is. So every
@@ -48,7 +49,7 @@ func TestEveryLinkedFileCarriesItsFingerprint(t *testing.T) {
 		if elsewhere.MatchString(ref) || byName[ref] {
 			continue
 		}
-		if !hashedName.MatchString(ref) {
+		if !siteout.HashedName.MatchString(ref) {
 			t.Errorf("%s is linked by a name with no fingerprint, so a browser that has it keeps showing it after it changes", ref)
 			continue
 		}
@@ -58,7 +59,7 @@ func TestEveryLinkedFileCarriesItsFingerprint(t *testing.T) {
 		}
 		ext := filepath.Ext(ref)
 		base := strings.TrimSuffix(ref, ext)
-		if got := fingerprint(base[:len(base)-11]+ext, body); got != ref {
+		if got := siteout.Fingerprint(base[:len(base)-11]+ext, body); got != ref {
 			t.Errorf("%s holds what would be named %s", ref, got)
 		}
 		checked++

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"sync"
@@ -66,12 +67,8 @@ func valid(s proto.Settings) proto.Settings {
 	if !slices.Contains(accents, s.Accent) {
 		s.Accent = d.Accent
 	}
-	if checkShortcuts(s.Shortcuts, false) != nil || s.Shortcuts == nil {
-		s.Shortcuts = d.Shortcuts
-	}
-	if checkShortcuts(s.MacShortcuts, true) != nil || s.MacShortcuts == nil {
-		s.MacShortcuts = d.MacShortcuts
-	}
+	s.Shortcuts = usable(s.Shortcuts, false)
+	s.MacShortcuts = usable(s.MacShortcuts, true)
 	if checkTerminal(s.Terminal) != nil {
 		s.Terminal = d.Terminal
 	}
@@ -82,6 +79,24 @@ func valid(s proto.Settings) proto.Settings {
 		s.Todo = d.Todo
 	}
 	return s
+}
+
+// usable is the shortcuts of m this version can use: each for an action it
+// knows, in a shape it takes, and the first, by action name, of two with the
+// same keys. The rest, such as an action a newer version added, are left out
+// one by one rather than taking every changed shortcut with them.
+func usable(m map[string]string, mac bool) map[string]string {
+	out := map[string]string{}
+	used := map[string]bool{}
+	for _, action := range slices.Sorted(maps.Keys(m)) {
+		c := m[action]
+		if checkShortcuts(map[string]string{action: c}, mac) != nil || used[c] {
+			continue
+		}
+		used[c] = true
+		out[action] = c
+	}
+	return out
 }
 
 func checkShortcuts(m map[string]string, mac bool) error {
@@ -222,7 +237,58 @@ func (s *Store) Set(p proto.SettingsPatch) (proto.Settings, error) {
 		}
 		v.Todo = *p.Todo
 	}
-	return v, s.config.SetValue(key, v)
+	return v, s.config.SetValue(key, s.withUnknown(v))
+}
+
+// withUnknown is v with what the file holds that this version does not know,
+// so that a newer version's settings outlive a change made here: settings it
+// has no field for, and shortcuts for actions it does not have, unless their
+// keys are now another's.
+func (s *Store) withUnknown(v proto.Settings) map[string]any {
+	var stored map[string]json.RawMessage
+	if s.config.Value(key, &stored) != nil {
+		stored = nil
+	}
+	out := map[string]any{}
+	if raw, err := json.Marshal(v); err == nil {
+		var known map[string]json.RawMessage
+		if json.Unmarshal(raw, &known) == nil {
+			for k, val := range known {
+				out[k] = val
+			}
+		}
+	}
+	for k, val := range stored {
+		if _, ok := out[k]; !ok {
+			out[k] = val
+		}
+	}
+	out["shortcuts"] = withUnknownActions(v.Shortcuts, stored["shortcuts"])
+	out["macShortcuts"] = withUnknownActions(v.MacShortcuts, stored["macShortcuts"])
+	return out
+}
+
+// withUnknownActions is mine with the shortcuts of raw for actions this
+// version does not know, unless mine uses their keys.
+func withUnknownActions(mine map[string]string, raw json.RawMessage) map[string]string {
+	var stored map[string]string
+	if json.Unmarshal(raw, &stored) != nil {
+		return mine
+	}
+	out := maps.Clone(mine)
+	if out == nil {
+		out = map[string]string{}
+	}
+	taken := map[string]bool{}
+	for _, c := range mine {
+		taken[c] = true
+	}
+	for action, c := range stored {
+		if !slices.Contains(actions, action) && !taken[c] {
+			out[action] = c
+		}
+	}
+	return out
 }
 
 // Register answers the settings methods.

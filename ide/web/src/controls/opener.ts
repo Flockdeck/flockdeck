@@ -20,3 +20,50 @@ export function opener(): HTMLElement | undefined {
   if (at && at !== document.body) return at;
   return pressed?.isConnected ? pressed : undefined;
 }
+
+// :not(:disabled) is :enabled, in a form the test DOM also understands.
+export const focusable = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * After the control in use has gone from the page or been disabled, which drops
+ * the focus on the body, gives it to the first of these that can take it. Waits
+ * a frame, so that the page has been redrawn. A function is asked then, for an
+ * element the redraw made.
+ */
+export function refocus(...candidates: (HTMLElement | string | (() => HTMLElement | null | undefined) | null | undefined)[]): void {
+  requestAnimationFrame(() => {
+    // A button just disabled can still be the active element in this frame.
+    const at = document.activeElement;
+    if (at && at !== document.body && !at.matches(":disabled")) return;
+    for (const c of candidates) {
+      const el = typeof c === "string" ? document.querySelector<HTMLElement>(c) : typeof c === "function" ? c() : c;
+      if (!el?.isConnected || el === document.body || el.matches(":disabled")) continue;
+      return el.focus();
+    }
+  });
+}
+
+/**
+ * Once el has gone from the page, as when the reply to an action redraws the
+ * view without it, gives the focus it dropped to the first of candidates that
+ * can take it. Gives up after five seconds if el stays.
+ */
+export function refocusWhenGone(el: Element, ...candidates: Parameters<typeof refocus>): void {
+  const stop = performance.now() + 5000;
+  const look = () => {
+    if (!el.isConnected) return refocus(...candidates);
+    if (performance.now() < stop) requestAnimationFrame(look);
+  };
+  look();
+}
+
+/**
+ * The controls next to el in the page's order, nearest first, after it and
+ * then before it, leaving out those inside outside: where the focus goes when
+ * el is gone.
+ */
+export function beside(el: Element, outside?: Element | null): HTMLElement[] {
+  const all = [...document.querySelectorAll<HTMLElement>(focusable)].filter((x) => !outside?.contains(x));
+  const at = all.indexOf(el as HTMLElement);
+  return at < 0 ? [] : [...all.slice(at + 1, at + 21), ...all.slice(Math.max(0, at - 20), at).reverse()];
+}

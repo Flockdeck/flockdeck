@@ -2,9 +2,6 @@ package vcs
 
 import (
 	"context"
-	"errors"
-	"io"
-	"os"
 	"slices"
 	"strings"
 
@@ -174,25 +171,6 @@ func bisectStartPoint(ctx context.Context, dir string) (string, error) {
 		return "", bad
 	}
 	return id, nil
-}
-
-// readGitFile reads at most max bytes of a file git keeps for dir.
-func readGitFile(ctx context.Context, dir, name string, max int) (string, error) {
-	path, err := gitPath(ctx, dir, name)
-	if err != nil {
-		return "", err
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	buf := make([]byte, max)
-	n, err := io.ReadFull(f, buf)
-	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
-		return "", err
-	}
-	return string(buf[:n]), nil
 }
 
 // bisectTerms is the words a bisect uses for bad and good when they are not

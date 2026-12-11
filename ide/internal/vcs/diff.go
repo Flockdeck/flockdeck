@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -20,11 +21,58 @@ const (
 	maxDiffRead = 16 << 20
 )
 
-var diffArgs = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-	"--ignore-submodules=dirty", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--relative"}
+// diffFlags are the options of every diff the host reads: no colour, and no
+// program the repository's config names. Renames are found whatever
+// diff.renames says.
+var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--find-renames"}
 
-// emptyTree is what a diff is against before the first commit.
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+// viewFlags are diffFlags for the checkout's own views: paths from the
+// checkout's folder, and a submodule's own uncommitted work left out.
+var viewFlags = slices.Concat(diffFlags, []string{"--ignore-submodules=dirty", "--src-prefix=a/", "--dst-prefix=b/", "--relative"})
+
+// The git commands a diff is read with. git diff rewrites the index when it
+// reads the working tree and finds a file's stat data stale, taking
+// index.lock under whoever else works in the checkout, an agent's git
+// commands among them, and --no-optional-locks does not stop it. The plumbing
+// commands never write the index, and leave out a file whose stat data is
+// stale but whose content is the same.
+const (
+	diffCommits  = "diff"       // reads no working tree: between commits, or with --cached the index
+	diffFiles    = "diff-files" // the index to the working tree
+	diffWorktree = "diff-index" // a commit to the working tree
+)
+
+// patchArgs are a patch read with command, one of those, and viewFlags.
+func patchArgs(command string, args ...string) []string {
+	return slices.Concat([]string{"--no-optional-locks", command, "--patch"}, viewFlags, args)
+}
+
+// emptyTree is what a diff is against before the first commit: the id of a
+// tree with nothing in it, which depends on the repository's object format.
+func emptyTree(ctx context.Context, dir string) string {
+	if out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--show-object-format"); err == nil && strings.TrimSpace(out) == "sha256" {
+		return "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+	}
+	return "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+}
+
+// lastCommit is what a diff since the last commit starts from: HEAD, or the
+// empty tree on a branch with no commits yet.
+func lastCommit(ctx context.Context, dir string, st proto.StatusResult) string {
+	if st.Head == "" {
+		return emptyTree(ctx, dir)
+	}
+	return "HEAD"
+}
+
+// withSource is the pathspecs of a change: its path and, for a rename, the
+// name it had, since git shows a rename as one only with both names.
+func withSource(c proto.Change) []string {
+	if c.From == "" {
+		return []string{literal(c.Path)}
+	}
+	return []string{literal(c.Path), literal(c.From)}
+}
 
 // Side is which two states of a path a diff compares.
 type Side int
@@ -72,20 +120,21 @@ func diffText(ctx context.Context, dir, path string, side Side) (string, error) 
 		text, err := gitx.Diff(dir, path)
 		return text, gitFailed(err)
 	}
-	args := append([]string(nil), diffArgs...)
-	switch {
-	case side == Staged:
-		args = append(args, "--cached")
-	case side == Unstaged:
-	case st.Head == "":
-		args = append(args, emptyTree)
+	var args []string
+	switch side {
+	case Staged:
+		args = patchArgs(diffCommits, "--cached") // reads no working tree: --cached
+	case Unstaged:
+		args = patchArgs(diffFiles)
 	default:
-		args = append(args, "HEAD")
+		args = patchArgs(diffWorktree, lastCommit(ctx, dir, st))
 	}
-	args = append(args, "--", literal(path))
+	args = append(args, "--")
 	// The index holds a rename under its new name only.
-	if c.From != "" && side != Unstaged {
-		args = append(args, literal(c.From))
+	if side == Unstaged {
+		args = append(args, literal(path))
+	} else {
+		args = append(args, withSource(c)...)
 	}
 	text, err := gitx.ReadOnlyCapped(ctx, dir, maxDiffRead, args...)
 	if errors.Is(err, gitx.ErrTooLarge) {

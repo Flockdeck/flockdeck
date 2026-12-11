@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -284,6 +285,7 @@ func revParse(ctx context.Context, dir string, env []string, rev string) (string
 // first set, so the old directories are in the second, which a path under them
 // meets.
 func changedPaths(ctx context.Context, dir string, env []string, from, to string) (paths, dirs []string, err error) {
+	// reads no working tree: from and to are both commits.
 	out, err := runEnvOut(ctx, dir, env, "diff", "--raw", "-z", "--no-abbrev", "--find-renames", "--no-ext-diff", "--no-textconv", from, to)
 	if err != nil {
 		return nil, nil, err
@@ -357,6 +359,96 @@ func MergeTree(ctx context.Context, dir string, s *Scratch, a, b string) (out st
 		return buf.String(), true, nil
 	}
 	return "", false, err
+}
+
+// MergedCommit is a commit in the scratch store of a and b merged, with both
+// as parents, for a later merge-tree against it: what the project would be
+// once b landed on a. ok is false, with no commit, when they conflict.
+func MergedCommit(ctx context.Context, dir string, s *Scratch, a, b string) (commit string, ok bool, err error) {
+	out, conflict, err := MergeTree(ctx, dir, s, a, b)
+	if err != nil || conflict {
+		return "", false, err
+	}
+	tree, _, _ := strings.Cut(out, "\x00")
+	if !startsWithTreeID(tree + "\x00") {
+		return "", false, fmt.Errorf("git merge-tree gave no tree: %q", out)
+	}
+	commit, err = runEnvOut(ctx, dir, s.env, "commit-tree", tree, "-p", a, "-p", b, "-m", "merge forecast")
+	if err != nil {
+		return "", false, err
+	}
+	return commit, true, nil
+}
+
+// ScratchBlobs reads the files at paths in tree, a tree merge-tree wrote
+// into the scratch store, each that is at most max bytes. It runs two git
+// processes whatever the number of paths: cat-file --batch-check for their
+// sizes, then cat-file --batch for those under max, so a file over it is
+// not read at all. A path the tree lacks, one that is not a file, or one
+// with a line break (which the batch input cannot hold) is left out.
+func ScratchBlobs(ctx context.Context, dir string, s *Scratch, tree string, paths []string, max int) (map[string]string, error) {
+	if !s.usable() {
+		return nil, errNoScratch
+	}
+	var asked []string
+	for _, p := range paths {
+		if !strings.ContainsAny(p, "\r\n") {
+			asked = append(asked, p)
+		}
+	}
+	out := map[string]string{}
+	if len(asked) == 0 {
+		return out, nil
+	}
+	specs := func(ps []string) *strings.Reader {
+		var b strings.Builder
+		for _, p := range ps {
+			b.WriteString(tree + ":" + p + "\n")
+		}
+		return strings.NewReader(b.String())
+	}
+	var sizes bytes.Buffer
+	if _, err := runToEnv(ctx, commandTimeout, dir, s.env, specs(asked), &sizes, "cat-file", "--batch-check"); err != nil {
+		return nil, err
+	}
+	// One line a spec, in order: "<id> <type> <size>", or "<spec> missing".
+	var read []string
+	for i, line := range strings.Split(strings.TrimSuffix(sizes.String(), "\n"), "\n") {
+		f := strings.Fields(line)
+		if i >= len(asked) || len(f) != 3 || f[1] != "blob" {
+			continue
+		}
+		if n, err := strconv.Atoi(f[2]); err == nil && n <= max {
+			read = append(read, asked[i])
+		}
+	}
+	if len(read) == 0 {
+		return out, nil
+	}
+	var blobs bytes.Buffer
+	if _, err := runToEnv(ctx, commandTimeout, dir, s.env, specs(read), &blobs, "cat-file", "--batch"); err != nil {
+		return nil, err
+	}
+	// Each is "<id> blob <size>\n", the bytes, then "\n".
+	rest := blobs.Bytes()
+	for _, p := range read {
+		header, after, ok := bytes.Cut(rest, []byte("\n"))
+		if !ok {
+			break
+		}
+		f := strings.Fields(string(header))
+		if len(f) != 3 || f[1] != "blob" {
+			rest = after
+			continue
+		}
+		n, err := strconv.Atoi(f[2])
+		if err != nil || n > len(after) {
+			break
+		}
+		out[p] = string(after[:n])
+		rest = bytes.TrimPrefix(after[n:], []byte("\n"))
+	}
+	return out, nil
 }
 
 // startsWithTreeID says whether out begins with a 40 or 64 digit hex object

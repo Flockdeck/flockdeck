@@ -61,8 +61,12 @@ test("Replace in files replaces the picked matches, and leaves a file changed si
   const first = view.root.querySelector(".replace-file .replace-match input") as HTMLInputElement;
   await settled(() => first.click());
   host.touch(p.id, "b.ts", "old, changed\n");
-  await settled(() => button(view.root, "Replace 2").click());
+  const replace = button(view.root, "Replace 2");
+  replace.focus();
+  await settled(() => replace.click());
   await until(() => !!view.root.querySelector(".replace-outcome"));
+  // The button went with the preview, and the focus went to what was done.
+  await until(() => document.activeElement === view.root.querySelector(".replace-outcome"));
 
   assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old x new\n");
   assert.equal(host.files.get(p.id)!.get("b.ts")!.text, "old, changed\n");
@@ -87,4 +91,11 @@ test("a preview is not replaced once the search has changed since", { timeout: 2
   assert.ok(!button(view.root, "Replace 1").disabled);
   await settled(() => type(view.root, "Replace with", "new"));
   assert.ok(button(view.root, "Replace 1").disabled);
+  // A new file mask is a new search too, and the preview reads only its files.
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => !button(view.root, "Replace 1").disabled);
+  await settled(() => type(view.root, "File mask, such as *.go, !vendor/ (! leaves files out)", "*.ts"));
+  assert.ok(button(view.root, "Replace 1").disabled);
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => host.calls.findLast((c) => c.method === "files.replacePreview")?.params.mask === "*.ts");
 });

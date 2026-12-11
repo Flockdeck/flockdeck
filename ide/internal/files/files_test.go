@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -361,15 +362,16 @@ func TestADamagedConfigIsSetAside(t *testing.T) {
 }
 
 // A closed project is kept so that opening its folder again gives it back.
-// Once it falls off the closed list it is forgotten, and whoever kept things
-// under its id is told.
+// Once it falls off the closed list it is forgotten, and each that kept
+// things under its id is told.
 func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
 	p, err := OpenProjects(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var forgotten []string
+	var forgotten, alsoTold []string
 	p.WhenForgotten(func(id string) { forgotten = append(forgotten, id) })
+	p.WhenForgotten(func(id string) { alsoTold = append(alsoTold, id) })
 	var first string
 	for i := range maxClosed + 1 {
 		dir := filepath.Join(t.TempDir(), fmt.Sprint("p", i))
@@ -392,6 +394,9 @@ func TestAProjectPastTheClosedListIsForgotten(t *testing.T) {
 	}
 	if len(forgotten) != 1 || forgotten[0] != first || p.Known(first) {
 		t.Errorf("forgotten %v, want %s", forgotten, first)
+	}
+	if !slices.Equal(alsoTold, forgotten) {
+		t.Errorf("the second to ask was told %v", alsoTold)
 	}
 }
 
@@ -506,6 +511,53 @@ func TestSearchByPatternAndWholeWord(t *testing.T) {
 	}
 	if _, err := find(Query{Text: "f(", Regex: true}); !strings.Contains(err.Error(), "missing closing )") {
 		t.Errorf("the parser's reason is not given: %v", err)
+	}
+}
+
+func TestAFileMaskChoosesTheFilesSearched(t *testing.T) {
+	dir := t.TempDir()
+	for _, p := range []string{"main.go", "cmd/run/run.go", "cmd/run/run_test.go", "vendor/x/x.go", "web/App.TSX", "README.md"} {
+		put(t, dir, p, "needle\n")
+	}
+	for _, c := range []struct {
+		mask string
+		want []string
+	}{
+		{"", []string{"README.md", "cmd/run/run.go", "cmd/run/run_test.go", "main.go", "vendor/x/x.go", "web/App.TSX"}},
+		{"*.go", []string{"cmd/run/run.go", "cmd/run/run_test.go", "main.go", "vendor/x/x.go"}},
+		{"*.go, !*_test.go, !vendor/", []string{"cmd/run/run.go", "main.go"}},
+		{"!vendor/**, !*.go", []string{"README.md", "web/App.TSX"}},
+		{"*.tsx, *.md", []string{"README.md", "web/App.TSX"}},
+		{"cmd/**/*.go", []string{"cmd/run/run.go", "cmd/run/run_test.go"}},
+		{"cmd/*.go", nil},
+		{"/main.go", []string{"main.go"}},
+		{"ma?n.go", []string{"main.go"}},
+		{" , ", []string{"README.md", "cmd/run/run.go", "cmd/run/run_test.go", "main.go", "vendor/x/x.go", "web/App.TSX"}},
+	} {
+		var out bytes.Buffer
+		if err := Search(context.Background(), dir, Query{Text: "needle", Mask: c.mask}, &out); err != nil {
+			t.Fatalf("%q: %v", c.mask, err)
+		}
+		var got []string
+		for _, h := range hits(t, out.Bytes()) {
+			got = append(got, strings.TrimSuffix(h, ":1:1"))
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%q: %v, want %v", c.mask, got, c.want)
+		}
+	}
+	// A replace previews only the files the mask takes.
+	p, err := PreviewReplace(context.Background(), dir, Replacement{Query: Query{Text: "needle", Mask: "README.md"}, With: "pin"})
+	if err != nil || len(p.Files) != 1 || p.Files[0].Path != "README.md" {
+		t.Errorf("preview %+v %v", p.Files, err)
+	}
+	for _, mask := range []string{strings.Repeat("a,", proto.MaxMaskGlobs) + "b", strings.Repeat("a", proto.MaxMaskBytes+1)} {
+		if err := Search(context.Background(), dir, Query{Text: "needle", Mask: mask}, io.Discard); err == nil {
+			t.Errorf("a mask of %d bytes was taken", len(mask))
+		} else {
+			wantCode(t, err, proto.CodeInvalid)
+		}
 	}
 }
 

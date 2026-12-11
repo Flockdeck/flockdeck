@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -32,11 +33,25 @@ const (
 // cannot land between them and have the save bring the file back.
 var writes sync.Mutex
 
+// NotUTF8 says whether a path from the window may stand for a name that is
+// not UTF-8. Names are sent as JSON text, where such bytes become U+FFFD, so
+// a path holding U+FFFD may name a different file from the one shown: when
+// both exist, an action would reach the wrong one. Such a path is refused.
+func NotUTF8(p string) bool {
+	return !utf8.ValidString(p) || strings.ContainsRune(p, utf8.RuneError)
+}
+
+// NotUTF8Message is what a refusal for NotUTF8 says.
+const NotUTF8Message = "this name has characters that are not UTF-8, so Flockdeck cannot tell it from another; rename it in a terminal"
+
 // Clean turns a client's path into a local one. The empty path is the checkout
 // itself.
 func Clean(p string) (string, error) {
 	if p == "" {
 		return ".", nil
+	}
+	if NotUTF8(p) {
+		return "", api.Errorf(proto.CodeInvalid, NotUTF8Message)
 	}
 	c := path.Clean(p)
 	if strings.Contains(p, `\`) || strings.ContainsRune(p, 0) || path.IsAbs(p) || !filepath.IsLocal(filepath.FromSlash(c)) {
@@ -203,7 +218,7 @@ func fsError(err error) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return api.Errorf(proto.CodeNotFound, "there is nothing at that path")
 	case errors.Is(err, fs.ErrExist):
-		return api.Errorf(proto.CodeConflict, "something with that name already exists")
+		return errExists
 	case errors.Is(err, fs.ErrPermission):
 		return api.Errorf(proto.CodeInvalid, "permission denied")
 	case strings.Contains(err.Error(), "escapes from parent"):
@@ -452,7 +467,7 @@ func Write(dir, p, expected string, data []byte) error {
 		case err != nil:
 			return err
 		case expected == "":
-			return api.Errorf(proto.CodeConflict, "something with that name already exists")
+			return errExists
 		default:
 			mode = fi.Mode().Perm()
 			now, err := readRegular(root, target)
@@ -548,7 +563,8 @@ func Create(dir, p string, kind proto.EntryKind, content []byte) error {
 	return api.Errorf(proto.CodeInvalid, "only a file or a folder can be created")
 }
 
-var errIntoItself = api.Errorf(proto.CodeInvalid, "a folder cannot be moved into itself")
+// errExists refuses a move or copy onto something already there.
+var errExists = api.Errorf(proto.CodeConflict, "something with that name already exists")
 
 // intoItself reports whether b is inside the folder a. The system's own answer
 // to moving one there is "The parameter is incorrect". Windows and macOS take
@@ -561,8 +577,12 @@ func intoItself(a, b string) bool {
 	return err == nil && rel != "." && filepath.IsLocal(rel)
 }
 
-// Rename moves a file or folder inside the checkout, never over another.
-func Rename(dir, from, to string) error {
+// betweenPaths runs act, under the write lock, on two checkout paths that
+// pass every check a move or copy needs: both clean and not protected, from
+// not holding the state directory, and to not inside from. The checks are
+// made again once links are resolved, since to may reach from through one.
+// verb ("moved", "copied") words the refusal.
+func betweenPaths(dir, from, to, verb string, act func(root *os.Root, a, b string) error) error {
 	a, err := cleanChange(from)
 	if err != nil {
 		return err
@@ -574,11 +594,12 @@ func Rename(dir, from, to string) error {
 	if err := refuse(dir, a, b); err != nil {
 		return err
 	}
+	intoErr := api.Errorf(proto.CodeInvalid, "a folder cannot be %s into itself", verb)
 	if holds(filepath.Join(dir, a)) {
 		return errProtected
 	}
 	if intoItself(a, b) {
-		return errIntoItself
+		return intoErr
 	}
 	writes.Lock()
 	defer writes.Unlock()
@@ -594,10 +615,16 @@ func Rename(dir, from, to string) error {
 		if holds(filepath.Join(dir, a)) {
 			return errProtected
 		}
-		// Asked again with the links resolved: b may reach a through one.
 		if intoItself(a, b) {
-			return errIntoItself
+			return intoErr
 		}
+		return act(root, a, b)
+	})
+}
+
+// Rename moves a file or folder inside the checkout, never over another.
+func Rename(dir, from, to string) error {
+	return betweenPaths(dir, from, to, "moved", func(root *os.Root, a, b string) error {
 		src, err := root.Lstat(a)
 		if err != nil {
 			return err
@@ -609,7 +636,7 @@ func Rename(dir, from, to string) error {
 			return err
 		// A change of case only, where the file system ignores case.
 		case !(strings.EqualFold(a, b) && os.SameFile(src, dst)):
-			return api.Errorf(proto.CodeConflict, "something with that name already exists")
+			return errExists
 		}
 		return root.Rename(a, b)
 	})

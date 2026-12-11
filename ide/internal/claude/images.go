@@ -1,145 +1,101 @@
 package claude
 
 import (
+	"context"
 	"io"
-	"net/http"
-	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/attach"
 	"github.com/jmwri/flockdeck/ide/internal/files"
-	"github.com/jmwri/flockdeck/ide/internal/id"
+	"github.com/jmwri/flockdeck/ide/internal/vcs"
 	"github.com/jmwri/flockdeck/ide/proto"
 )
 
-var imageTypes = map[string]string{
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
-}
-
-func (m *Manager) attachments() string { return filepath.Join(m.o.StateDir, "attachments") }
-
-// projectAttachments is where a project's uploads go, one folder per upload.
-// A session is given only its own project's folder. Folders made before there
-// was one per project sit straight under attachments(), named by 16 hex
-// digits, so the "p-" prefix keeps the two apart.
-func (m *Manager) projectAttachments(projectID string) string {
-	return filepath.Join(m.attachments(), "p-"+projectID)
-}
-
-// imagePath chooses where an upload will be: a new folder of the host's, so a
-// client's name for the file can neither escape nor overwrite.
-func (m *Manager) imagePath(p proto.AttachImageParams) (string, error) {
-	if p.Size <= 0 || p.Size > proto.MaxImageSize {
-		return "", api.Errorf(proto.CodeTooLarge, "an image is at most %d MB", proto.MaxImageSize>>20)
-	}
-	ext := strings.ToLower(filepath.Ext(p.Name))
-	if imageTypes[ext] == "" {
-		return "", api.Errorf(proto.CodeInvalid, "attach a PNG, JPEG, GIF or WebP image")
-	}
-	if !validID(p.ProjectID) {
+// home is the project's own checkout, where an image attached before a
+// session starts goes.
+func (m *Manager) home(projectID string) (string, error) {
+	if !validID(projectID) {
 		return "", api.Errorf(proto.CodeInvalid, "that is not a project")
 	}
-	if _, err := m.o.Projects.Get(p.ProjectID); err != nil {
+	if _, err := m.o.Projects.Get(projectID); err != nil {
 		return "", err
 	}
-	base := strings.Map(func(r rune) rune {
-		if r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
-			return r
-		}
-		return '-'
-	}, strings.TrimSuffix(p.Name, filepath.Ext(p.Name)))
-	base = base[:min(len(base), 40)]
-	return filepath.Join(m.projectAttachments(p.ProjectID), id.New(8), "image-"+base+ext), nil
+	return m.o.Projects.Checkout(proto.CheckoutParams{ProjectID: projectID})
 }
 
-// isAttachment says whether path is an upload a session of the project may be
-// given: one in the project's folder, or one from before there were folders
-// per project.
-func (m *Manager) isAttachment(projectID, path string) bool {
-	if path != filepath.Clean(path) {
-		return false
+// uploadCheckout is the checkout an upload goes in: the session's, or before
+// it starts the project's own.
+func (m *Manager) uploadCheckout(p proto.AttachImageParams) (string, error) {
+	home, err := m.home(p.ProjectID)
+	if err != nil || p.SessionID == "" {
+		return home, err
 	}
-	ok := false
-	if validID(projectID) {
-		rel, err := filepath.Rel(m.projectAttachments(projectID), path)
-		ok = err == nil && filepath.IsLocal(rel) && len(strings.Split(rel, string(filepath.Separator))) == 2
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(p.SessionID)
+	if err != nil {
+		return "", err
 	}
-	if !ok {
-		rel, err := filepath.Rel(m.attachments(), path)
-		parts := strings.Split(rel, string(filepath.Separator))
-		ok = err == nil && filepath.IsLocal(rel) && len(parts) == 2 && !strings.HasPrefix(parts[0], "p-")
+	if s.ProjectID != p.ProjectID {
+		return "", api.Errorf(proto.CodeInvalid, "that session is in another project")
 	}
-	if !ok {
-		return false
-	}
-	fi, err := os.Lstat(path)
-	return err == nil && fi.Mode().IsRegular()
+	return s.Checkout, nil
 }
 
-// keepAttachments is how long an upload is kept.
-const keepAttachments = 30 * 24 * time.Hour
+// imagePath chooses where an upload will be and in which checkout. Old
+// uploads of that checkout are deleted first.
+func (m *Manager) imagePath(p proto.AttachImageParams) (checkout, path string, err error) {
+	if err := attach.Check(p.Name, p.Size); err != nil {
+		return "", "", err
+	}
+	if checkout, err = m.uploadCheckout(p); err != nil {
+		return "", "", err
+	}
+	m.sweep(checkout, time.Now())
+	path, err = attach.Path(checkout, p.Name, p.Size)
+	return checkout, path, err
+}
 
-// sweepAttachments deletes the upload folders last changed more than
-// keepAttachments ago. It runs as the host starts, when no session is running
-// to name one. Claude keeps an image in its transcript once it has read it, so
-// a resumed conversation does not need the file.
+// isAttachment says whether path is an upload a session started in target
+// may be given: one of target's or of the project's own checkout.
+func (m *Manager) isAttachment(projectID, target, path string) bool {
+	home, err := m.home(projectID)
+	return err == nil && (attach.Is(home, path) || attach.Is(target, path))
+}
+
+func (m *Manager) sweep(checkout string, now time.Time) {
+	if err := attach.Sweep(context.Background(), checkout, now, vcs.TrackedUnder); err != nil {
+		m.o.Log.Printf("claude: removing an old upload: %v", err)
+	}
+}
+
+// sweepAttachments deletes old uploads in the checkouts of the sessions as
+// the host starts. Uploads went in the state directory before they went in
+// checkouts, one folder per project; those go as they reach the same age, and
+// the folders once empty.
 func (m *Manager) sweepAttachments(now time.Time) {
-	var uploads []string
-	top, _ := os.ReadDir(m.attachments())
-	for _, e := range top {
-		dir := filepath.Join(m.attachments(), e.Name())
-		if !e.IsDir() {
-			continue
-		}
-		if !strings.HasPrefix(e.Name(), "p-") {
-			uploads = append(uploads, dir) // from before folders per project
-			continue
-		}
-		inner, _ := os.ReadDir(dir)
-		for _, u := range inner {
-			if u.IsDir() {
-				uploads = append(uploads, filepath.Join(dir, u.Name()))
-			}
-		}
-	}
-	for _, dir := range uploads {
-		if now.Sub(lastChange(dir)) <= keepAttachments {
-			continue
-		}
-		if err := os.RemoveAll(dir); err != nil {
+	old := filepath.Join(m.o.StateDir, "attachments")
+	projects, _ := filepath.Glob(filepath.Join(old, "p-*"))
+	for _, dir := range append(projects, old) {
+		if err := attach.SweepFolder(dir, now); err != nil {
 			m.o.Log.Printf("claude: removing an old upload: %v", err)
 		}
 	}
-}
-
-// lastChange is the newest time of a folder and the files in it.
-func lastChange(dir string) time.Time {
-	var t time.Time
-	if fi, err := os.Stat(dir); err == nil {
-		t = fi.ModTime()
-	}
-	files, _ := os.ReadDir(dir)
-	for _, f := range files {
-		if fi, err := f.Info(); err == nil && fi.ModTime().After(t) {
-			t = fi.ModTime()
+	seen := map[string]bool{}
+	for _, s := range m.sessions {
+		if !seen[s.Checkout] && s.Checkout != "" {
+			seen[s.Checkout] = true
+			m.sweep(s.Checkout, now)
 		}
 	}
-	return t
 }
 
-func saveImage(r io.Reader, path string, size int64) error {
+func saveImage(r io.Reader, checkout, path string, size int64) error {
 	data, err := files.Receive(r, size)
 	if err != nil {
 		return err
 	}
-	kind := http.DetectContentType(data)
-	if kind != imageTypes[filepath.Ext(path)] {
-		return api.Errorf(proto.CodeInvalid, "that file is not the image its name says")
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o600)
+	return attach.Save(checkout, path, data)
 }

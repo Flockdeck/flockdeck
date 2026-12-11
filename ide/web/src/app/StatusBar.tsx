@@ -1,4 +1,6 @@
 // The line along the bottom of the window: what needs attention, and where the cursor is.
+import { useSelect } from "./store.ts";
+import { clashCount } from "../trees/forecast.ts";
 import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "./ctx.ts";
 import { isSmall } from "./layout.ts";
@@ -13,8 +15,24 @@ import { shared } from "../trees/model.ts";
 
 export function StatusBar() {
   const app = useApp();
-  const { conn, sessions = [], status, cursor, width, projectId, relayDown, layout } = useAppPick("conn", "sessions", "status", "cursor", "width", "projectId", "relayDown", "layout");
+  const { conn, width, projectId, relayDown, layout } = useAppPick("conn", "width", "projectId", "relayDown", "layout");
   const setup = setupStep(useContext(RemoteContext) !== undefined, layout);
+  // Counts, not the sessions or the status: most of their events change none.
+  const { queue, offscreenId, offscreenName, overlaps, working, conflicts } = useSelect(app.store, (st) => {
+    const sessions = st.sessions ?? [];
+    const queued = st.projectId ? waiting(sessions) : [];
+    const shown = app.visibleSessions();
+    const offscreen = queued.find((x) => !shown.includes(x.id));
+    return {
+      queue: queued.length,
+      offscreenId: offscreen?.id,
+      offscreenName: offscreen?.name,
+      overlaps: shared(sessions.filter((x) => x.projectId === st.projectId)).length,
+      working: sessions.filter((x) => x.state === "working").length,
+      conflicts: typeof st.status === "object" ? st.status.changes.filter((c) => c.conflict).length : 0,
+    };
+  });
+  const clashes = useSelect(app.forecast.store, (f) => (f.projectId === projectId ? clashCount(f.list) : 0));
   if (conn.status !== "connected") {
     const seen = conn.status === "disconnected" ? conn.lastSeen : undefined;
     return (
@@ -24,30 +42,30 @@ export function StatusBar() {
       </footer>
     );
   }
-  const queue = projectId ? waiting(sessions) : [];
-  const offscreen = queue.find((s) => !app.visibleSessions().includes(s.id));
-  const overlaps = shared(sessions.filter((s) => s.projectId === projectId)).length;
-  const working = sessions.filter((s) => s.state === "working").length;
-  const conflicts = typeof status === "object" ? status.changes.filter((c) => c.conflict).length : 0;
   const small = isSmall(width);
   const wide = width === "wide" || width === "full";
   return (
     <footer class="statusbar">
       {relayDown && <span class="is-bad">{relayDown === "refused" ? "Relay refused" : "Relay offline"}</span>}
       {setup && <span>{setup}</span>}
-      {offscreen && width !== "medium" && !small && (
-        <button type="button" class="status-item is-offscreen ellipsis" onClick={() => app.openSession(offscreen.id)}>
-          {offscreen.name} is waiting
+      {offscreenId && width !== "medium" && !small && (
+        <button type="button" class="status-item is-offscreen ellipsis" onClick={() => app.openSession(offscreenId)}>
+          {offscreenName} is waiting
         </button>
       )}
-      {queue.length > 0 && (
+      {queue > 0 && (
         <button type="button" class="status-item is-waiting" onClick={() => app.showTool("needs", false)}>
-          {plural(queue.length, "session")} waiting
+          {plural(queue, "session")} waiting
         </button>
       )}
       {overlaps > 0 && !small && (
         <button type="button" class="status-item is-waiting" onClick={() => app.open({ kind: "trees" })}>
           {plural(overlaps, "overlap warning")}
+        </button>
+      )}
+      {clashes > 0 && !small && (
+        <button type="button" class="status-item" title="Working trees whose work git predicts will conflict when merged. Opens Worktrees." onClick={() => app.open({ kind: "trees" })}>
+          {plural(clashes, "predicted conflict")}
         </button>
       )}
       {conflicts > 0 && (
@@ -61,13 +79,21 @@ export function StatusBar() {
       <LanguageStatus />
       <NotificationsButton />
       <DevicesButton />
-      {wide && app.activeTab()?.kind === "file" && cursor && (
-        <button type="button" class="status-item" onClick={() => app.store.set({ command: { chip: "Everything" } })}>
-          Ln {cursor.line}, Col {cursor.col}
-        </button>
-      )}
+      {wide && app.activeTab()?.kind === "file" && <Caret />}
       {wide && app.activeTab()?.kind === "file" && <span>UTF-8</span>}
       {!small && <span>{app.machine}</span>}
     </footer>
+  );
+}
+
+/** Where the caret is: apart, so that a caret move draws only this. */
+function Caret() {
+  const app = useApp();
+  const { cursor } = useAppPick("cursor");
+  if (!cursor) return null;
+  return (
+    <button type="button" class="status-item" onClick={() => app.store.set({ command: { chip: "Everything" } })}>
+      Ln {cursor.line}, Col {cursor.col}
+    </button>
   );
 }

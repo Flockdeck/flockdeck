@@ -59,6 +59,7 @@
 
 .branch-line .diff-text {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .branch-gap {
@@ -153,4 +154,68 @@
   flex-direction: row;
   align-items: center;
   gap: var(--s-6);
+}
+
+.conflict-regions .conflict-region {
+  display: grid;
+  gap: 2px;
+  margin-block: 6px;
+}
+.conflict-regions pre {
+  margin: 0;
+  padding: 4px 6px;
+  max-height: 10em;
+  overflow: auto;
+  white-space: pre-wrap;
+  background: var(--bg);
+}
+
+.diff-file-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.diff-file-head > .grow {
+  overflow-wrap: anywhere;
+}
+.review-viewed {
+  padding: 4px 8px;
+}
+.branch-hunk-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: 8px;
+}
+.diff-comment.is-sent {
+  border-left-color: var(--mu);
+}
+.diff-comment.is-resolved .diff-comment-body {
+  color: var(--mu);
+.branch-summary :is(h2, h3) {
+  margin-block: var(--s-6) 4px;
+  font-size: inherit;
+}
+.branch-summary-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.branch-summary-list li {
+  display: grid;
+}
+.diff-file-stat {
+  white-space: nowrap;
+}
+.review-cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-8);
+}
+.review-group {
+  margin: var(--s-8) var(--s-8) var(--s-4);
+  font-size: inherit;
 }

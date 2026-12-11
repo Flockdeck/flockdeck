@@ -4,43 +4,46 @@ import "./history.css";
 import { Banner, Button, Placeholder } from "../controls/index.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
+import { onFilesChanged } from "../compare/follow.ts";
 import { useLoad } from "../app/load.ts";
 import type { Tab } from "../app/layout.ts";
 import { Compare } from "../editor/views.ts";
 import { baseOf } from "../files/ops.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import type { HistoryEntry, HistoryFile } from "../../../proto/ts/proto.ts";
 import { authorLabel, entryLabel, readNow, readVersion, whenLabel } from "./model.ts";
 
 export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> }) {
   const app = useApp();
-  // A change on disk adds a version, so each read follows the file tree.
-  const { treeTick } = useAppPick("treeTick", "conn", "projectId");
+  useAppPick("projectId");
   const ref = app.fileRef(tab);
-  const list = useLoad(() => app.transport.call("history.list", ref), [tab.path, tab.checkout, treeTick]);
+  // A change on disk to the file adds a version and changes the text now.
+  const follow = (again: () => void) => [onFilesChanged(app.transport, ref.projectId, ref.checkout, again, [ref.path])];
+  const list = useLoad(() => app.transport.call("history.list", ref), [ref.projectId, tab.path, tab.checkout], { follow });
   const [chosen, setChosen] = useState<string>();
   const entries = list.value?.entries;
   const shown = entries?.find((e) => e.id === chosen) ?? entries?.[0];
   const texts = useLoad(
     async () => (shown ? Promise.all([readVersion(app.transport, ref, shown.id), readNow(app.transport, ref)]) : undefined),
-    [shown?.id, tab.path, tab.checkout, treeTick],
+    [shown?.id, ref.projectId, tab.path, tab.checkout],
+    { follow },
   );
 
   if (list.error) return <Banner tone="error" title="Cannot show the history">{list.error}</Banner>;
   if (!entries) return <Loading text="Loading history..." />;
   if (!entries.length || !shown) {
-    return <Placeholder>No versions of {baseOf(tab.path)} are kept yet. One is kept each time the file is opened, saved or changed.</Placeholder>;
+    return <Placeholder>No versions of {visible(baseOf(tab.path))} are kept yet. One is kept each time the file is opened, saved or changed.</Placeholder>;
   }
   const restore = (e: HistoryEntry) =>
     void app.attempt(async () => {
       await app.transport.call("history.restore", { ...ref, id: e.id });
-      app.say(`${baseOf(tab.path)} is back to the version of ${whenLabel(e.at)}. What it held before is kept in its history.`);
+      app.say(`${visible(baseOf(tab.path))} is back to the version of ${whenLabel(e.at)}. What it held before is kept in its history.`);
       setChosen(undefined);
       list.again();
     });
   return (
     <div class="history">
-      <ul class="history-list" aria-label={`Versions of ${baseOf(tab.path)}`}>
+      <ul class="history-list" aria-label={`Versions of ${visible(baseOf(tab.path))}`}>
         {entries.map((e) => (
           <li key={e.id}>
             <button type="button" class={"row list-row" + (e === shown ? " is-selected" : "")} aria-pressed={e === shown} onClick={() => setChosen(e.id)}>
@@ -74,8 +77,11 @@ export function FileHistory({ tab }: { tab: Extract<Tab, { kind: "history" }> })
 
 export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistory" }> }) {
   const app = useApp();
-  const { treeTick } = useAppPick("treeTick", "projectId");
-  const list = useLoad(() => app.transport.call("history.folder", app.fileRef(tab)), [tab.path, tab.checkout, treeTick]);
+  useAppPick("projectId");
+  const ref = app.fileRef(tab);
+  const list = useLoad(() => app.transport.call("history.folder", ref), [ref.projectId, tab.path, tab.checkout], {
+    follow: (again) => [onFilesChanged(app.transport, ref.projectId, ref.checkout, again, [ref.path])],
+  });
   const where = tab.path || "the project";
   if (list.error) return <Banner tone="error" title="Cannot show the history">{list.error}</Banner>;
   if (!list.value) return <Loading text="Loading history..." />;
@@ -84,7 +90,7 @@ export function FolderHistory({ tab }: { tab: Extract<Tab, { kind: "folderHistor
     <li key={f.latest.path}>
       <button type="button" class="row list-row" onClick={() => app.open({ kind: "history", path: f.latest.path, checkout: tab.checkout })}>
         <span class="list-title">
-          {f.latest.path}
+          {visible(f.latest.path)}
           {f.exists ? "" : " (deleted)"}
         </span>
         <span class="list-line">

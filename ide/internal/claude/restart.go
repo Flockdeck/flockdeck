@@ -1,0 +1,158 @@
+package claude
+
+import (
+	"context"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// startAgainWait is how long StartAgain waits for a session it started to
+// send its first hook before it starts the next. Each Claude takes memory as
+// it starts, so a host with many sessions does not start them all at once.
+const startAgainWait = 30 * time.Second
+
+// Quit is called as the host stops on purpose, from "Stop every session and
+// quit" or a signal, before its terminals close. The sessions end with it and
+// the next host starts none of them again; only a restart, for an update say,
+// brings them back.
+func (m *Manager) Quit() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stopping, m.quit = true, true
+	for _, s := range m.sessions {
+		s.resume = false
+	}
+	m.save()
+}
+
+// Stop is called as the host stops, before its terminals close. The sessions
+// whose processes end then stay saved as running.
+func (m *Manager) Stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stopping = true
+}
+
+// StartAgain starts the sessions that were running when the last host
+// stopped, each resuming its conversation, so that a helper comes back after
+// an update as it was and its parent can still message it. They start one at
+// a time: the next once the last has sent its first hook, or has ended, or
+// after m.again.
+func (m *Manager) StartAgain(ctx context.Context) {
+	for _, id := range m.toStartAgain() {
+		if ctx.Err() != nil {
+			return
+		}
+		begun, ended, ok := m.startAgain(ctx, id)
+		if !ok {
+			continue
+		}
+		timer := time.NewTimer(m.again)
+		select {
+		case <-begun:
+		case <-ended:
+		case <-timer.C:
+		case <-ctx.Done():
+		}
+		timer.Stop()
+	}
+}
+
+func (m *Manager) toStartAgain() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var ids []string
+	for _, s := range m.sessions {
+		if s.resume {
+			ids = append(ids, s.ID)
+		}
+	}
+	return ids
+}
+
+// startAgain starts one session again, and returns what closes once it has
+// begun or ended. It is false for a session not started: one the user ended
+// or started by hand meanwhile, one whose project or folder is gone, or one
+// that failed to start. Those are not tried again by a later host.
+func (m *Manager) startAgain(ctx context.Context, id string) (begun, ended <-chan struct{}, ok bool) {
+	s, old, err := m.claim(id)
+	if err != nil {
+		return nil, nil, false // ended, or being restarted by hand
+	}
+	why := ""
+	switch {
+	case old != nil:
+		// Started by hand meanwhile, so it runs already.
+	case !m.projectOpen(s.ProjectID):
+		why = "its project is not open"
+	case !isDir(s.Checkout):
+		why = "its folder is gone"
+	default:
+		if _, err := m.restart(ctx, s, nil, 0, 0); err != nil {
+			m.o.Log.Printf("claude: starting %s again after the host restarted: %v", s.Name, err)
+			m.keepStopped(s, false)
+			return nil, nil, false
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return s.begun, s.term.Done(), true
+	}
+	if why != "" {
+		m.o.Log.Printf("claude: not starting %s again after the host restarted: %s", s.Name, why)
+	}
+	m.keepStopped(s, true)
+	return nil, nil, false
+}
+
+// keepStopped saves s as not to be started again, and lets go of the claim
+// on it when claimed.
+func (m *Manager) keepStopped(s *session, claimed bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s.resume = false
+	if claimed {
+		s.busy = false
+	}
+	m.save()
+}
+
+func (m *Manager) projectOpen(id string) bool {
+	_, err := m.o.Projects.Get(id)
+	return err == nil
+}
+
+func isDir(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
+}
+
+// ForgetProject is told of a project that is gone for good: opening its
+// folder again makes a new project. Its sessions with no process are taken
+// off the list, and the others are no longer started again after a restart.
+func (m *Manager) ForgetProject(projectID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sessions = slices.DeleteFunc(m.sessions, func(s *session) bool {
+		if s.ProjectID != projectID {
+			return false
+		}
+		s.resume, s.projectGone = false, true
+		if s.busy || s.term != nil && s.State != proto.StateExited {
+			return false
+		}
+		m.removeSettings(s.ID)
+		return true
+	})
+	m.save()
+}
+
+// begin says the launch has sent a hook, so it has started.
+func (s *session) begin() {
+	if s.begun != nil {
+		close(s.begun)
+		s.begun = nil
+	}
+}

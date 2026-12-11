@@ -1,6 +1,7 @@
 // Overlap between sessions that share a folder, from the files each one's hooks
 // reported. Overlap between working trees comes from the host, from git.
-import { MaxIgnoredPaths, type IgnoredFiles, type Session, type Worktree } from "../../../proto/ts/proto.ts";
+import { MaxIgnoredPaths, type IgnoredFiles, type MergeOrder, type Overlap, type Session, type Worktree, type WorktreeList } from "../../../proto/ts/proto.ts";
+import { baseOf } from "../files/ops.ts";
 import { plural, sizeText, visible } from "../app/text.ts";
 import { checkoutName } from "../sessions/model.ts";
 
@@ -30,7 +31,7 @@ export function shared(sessions: Session[]): Shared[] {
 export function sharedText(s: Shared): string {
   const names = s.sessions.map((x) => x.name);
   const who = names.length === 2 ? `${names[0]} and ${names[1]} both` : `${names.length} sessions`;
-  const what = s.files.length === 1 ? s.files[0] : `${s.files.length} of the same files`;
+  const what = s.files.length === 1 ? visible(s.files[0]!) : `${s.files.length} of the same files`;
   return `${who} edited ${what}.`;
 }
 
@@ -40,6 +41,60 @@ export function stateText(w: Worktree): string {
   if (w.prunable) return "folder is gone";
   if (w.dirty) return `${w.dirty} changed`;
   return !w.main && w.merged ? "merged" : "clean";
+}
+
+/** How far behind the project folder a worktree may fall before it is called stale. */
+export const StaleBehind = 20;
+
+/** The project folder's branch, or its commit when it is on no branch. */
+const ontoText = (onto: string) => (onto ? visible(onto) : "the project folder's commit");
+
+/** How far a worktree's branch is behind the project folder's, "" when it is not. */
+export function behindText(w: Worktree, onto: string): string {
+  if (w.main || w.prunable || !w.behind) return "";
+  return `${plural(w.behind, "commit")} behind ${ontoText(onto)}${w.behind >= StaleBehind ? ", stale" : ""}`;
+}
+
+/**
+ * Where a worktree's branch stands for merging into the project's: whether it
+ * merges cleanly now, and which branches would then need a rebase. nameOf
+ * names a worktree by its path; "" when the branch was not compared.
+ */
+export function orderText(o: MergeOrder | undefined, nameOf: (path: string) => string, onto: string): string {
+  if (!o) return "";
+  if (!o.clean) return `conflicts with ${ontoText(onto)}: rebase it first`;
+  if (!o.breaks?.length) return "merges cleanly now";
+  const then = o.breaks.map((b) => `${visible(nameOf(b.path))} (${b.files.length === 1 ? visible(b.files[0]!) : plural(b.files.length, "file")})`);
+  return `merges cleanly now; then ${then.join(", ")} ${o.breaks.length === 1 ? "needs" : "need"} a rebase`;
+}
+
+/** Where the worktree at path stands in the merge order, if it was compared. */
+export const orderOf = (list: WorktreeList, path: string): MergeOrder | undefined => list.order?.find((o) => o.path === path);
+
+/** What the worktree at path shares with the other tree of an overlap: the files, and whether they will conflict. */
+export function overlapText(o: Overlap, path: string, nameOf: (path: string) => string): string {
+  const other = visible(nameOf(o.a === path ? o.b : o.a));
+  const files = o.conflicts ?? o.files;
+  const what = files.length === 1 ? visible(baseOf(files[0]!)) : `${files.length} files`;
+  return o.conflicts ? `will conflict with ${other} in ${what}` : `${what} shared with ${other}`;
+}
+
+/** The files sessions sharing the checkout have both edited, by name; "" for none. */
+export function sharedFilesText(overlaps: readonly Shared[], checkout: string): string {
+  const files = overlaps.find((s) => s.checkout === checkout)?.files ?? [];
+  return files.length ? `${files.map((f) => visible(baseOf(f))).join(", ")} shared` : "";
+}
+
+/**
+ * The branches that merge cleanly now and make no other conflict, so may land
+ * first, by path.
+ */
+export const landFirst = (order: readonly MergeOrder[]): string[] => order.filter((o) => o.clean && !o.breaks?.length).map((o) => o.path);
+
+/** Which branches may land first, said when more than one was compared; "" otherwise. */
+export function landFirstText(list: WorktreeList, nameOf: (path: string) => string): string {
+  const first = list.order && list.order.length > 1 ? landFirst(list.order) : [];
+  return first.length ? `Can land first, breaking no other branch: ${first.map((p) => visible(nameOf(p))).join(", ")}.` : "";
 }
 
 /** The names a new worktree's branch cannot take: every branch, not only those with a worktree. */

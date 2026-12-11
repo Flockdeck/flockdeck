@@ -7,8 +7,11 @@ import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { keptMessages, maxKeptMessage, recentByFirstLine, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
+import { commitBlocked } from "../src/changes/git.ts";
+import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, window } from "./dom.ts";
+import { measure, measureAsync } from "./renders.ts";
 
 after(() => window.happyDOM.close());
 
@@ -19,6 +22,21 @@ test("the menu offers one message for each first line, the newest", () => {
     ["Fix", "Fix\n\nnew"],
     ["Other", "Other"],
   ]);
+});
+
+test("Commit waits for a checked file and a message, except where the operation commits what is staged", () => {
+  const status = (more: Partial<StatusResult>): StatusResult => ({ checkout: { path: "/o", branch: "main", projectId: "p", dirty: true, ahead: 0, behind: 0 }, head: "c1", changes: [], ...more });
+  const cases: [string, StatusResult, { checked: number; amending: boolean; message: string }, string | undefined][] = [
+    ["a checked file and a message", status({ changes: [change] }), { checked: 1, amending: false, message: "m" }, undefined],
+    ["no file checked", status({ changes: [change] }), { checked: 0, amending: false, message: "m" }, "No file is checked"],
+    ["no message", status({ changes: [change] }), { checked: 1, amending: false, message: " " }, "Write a commit message"],
+    ["an amend of the message alone", status({}), { checked: 0, amending: true, message: "m" }, undefined],
+    ["a merge resolved to our side", status({ merging: true }), { checked: 0, amending: false, message: "m" }, undefined],
+    ["a cherry-pick resolved to our side", status({ operation: "cherry-pick" }), { checked: 0, amending: false, message: "m" }, undefined],
+    ["a merge with an unchecked file left", status({ merging: true, changes: [change] }), { checked: 0, amending: false, message: "m" }, "No file is checked"],
+    ["a rebase", status({ operation: "rebase", changes: [change] }), { checked: 1, amending: false, message: "m" }, "Continue the rebase instead"],
+  ];
+  for (const [name, s, o, want] of cases) assert.equal(commitBlocked(s, o), want, name);
 });
 
 test("a message used again moves to the top, and only the newest are kept, for each project", () => {
@@ -127,4 +145,25 @@ test("stored messages give at most the kept number, of a sane length, and damage
   storage.setItem("flockdeck.commitMessages.p", "{");
   assert.deepEqual(recentMessages(storage, "p"), []);
   assert.deepEqual(recentMessages(storage, "q"), []);
+});
+
+test("typing a commit message with 2000 changed files draws none of their rows, and a status read that keeps them draws none", { timeout: 60000 }, async (t) => {
+  const x = await fakeDesk();
+  t.after(x.done);
+  x.host.changes.set(x.p.id, Array.from({ length: 2000 }, (_, i) => ({ path: `src/f${i}.ts`, index: ".", worktree: "M", conflict: false })));
+  x.host.addSession(x.p.id, "Fixes", { filesTouched: ["src/f1.ts"] });
+  await x.app.refreshStatus();
+  const view = await mount(h(App.Provider, { value: x.app }, h(ChangesTool, {})));
+  t.after(() => view.unmount());
+  const box = view.root.querySelector<HTMLTextAreaElement>(".commit textarea")!;
+  const typing = await measure("20 keys in the commit message with 2000 changes", 20, (i) => {
+    box.value = "x".repeat(i + 1);
+    box.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  // Before, each key drew each row's checkbox and buttons: 80,000 renders.
+  assert.ok(!typing.by.has("ChangeRow"), `typing drew ${typing.by.get("ChangeRow")} rows`);
+  assert.ok((typing.by.get("Checkbox") ?? 0) <= 20, "only Amend's checkbox is drawn again");
+  const read = await measureAsync("a status read that changes nothing", () => x.app.refreshStatus());
+  assert.ok(read.get("ChangesTool"), "the status was read and shown");
+  assert.ok(!read.has("ChangeRow"), `a status read drew ${read.get("ChangeRow")} rows`);
 });

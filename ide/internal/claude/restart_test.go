@@ -1,0 +1,329 @@
+package claude
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/term"
+	"github.com/jmwri/flockdeck/ide/proto"
+)
+
+// reopen is the next host's manager on the same state, with terminals of its
+// own. It waits for no session to start unless a test says so.
+func (f *fixture) reopen(t *testing.T) (*Manager, *fakeTerms) {
+	t.Helper()
+	o := f.o
+	terms := &fakeTerms{}
+	o.Terminals = terms
+	m, err := New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.version.exe, m.version.stamp, m.version.version = f.version.exe, f.version.stamp, f.version.version
+	m.again = time.Millisecond
+	return m, terms
+}
+
+func (f *fixture) waitState(t *testing.T, id string, state proto.SessionState) {
+	t.Helper()
+	waitFor(t, "state "+string(state), func() bool { return f.get(t, id).State == state })
+}
+
+// sessionOf is a session of m.
+func sessionOf(t *testing.T, m *Manager, id string) proto.Session {
+	t.Helper()
+	for _, s := range m.List() {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("no session %s", id)
+	return proto.Session{}
+}
+
+// started sends m the first hook of a session's launch.
+func started(t *testing.T, m *Manager, id string) {
+	t.Helper()
+	e, err := parse([]byte(`{"hook_event_name":"SessionStart","source":"resume"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Apply(id, sessionOf(t, m, id).LaunchID, e)
+}
+
+func startedIDs(terms *fakeTerms) []string {
+	var ids []string
+	for _, t := range terms.started {
+		if i := slices.Index(t.spec.Argv, "--session-id"); i >= 0 {
+			ids = append(ids, t.spec.Argv[i+1])
+		}
+	}
+	return ids
+}
+
+// The sessions running when the host stops, for an update say, a finished
+// helper waiting at its prompt among them, are started again by the next
+// host. One whose process had ended on its own is not, and neither is one the
+// user ended.
+func TestRunningSessionsAreStartedAgainAfterTheHostRestarts(t *testing.T) {
+	f := newFixture(t)
+	lead := f.start(t, proto.SessionStartParams{Name: "lead"})
+	helper, err := f.StartHelper(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: "p"}, Name: "helper"}, lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := parse([]byte(`{"hook_event_name":"Stop","last_assistant_message":"done"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(helper.ID, helper.LaunchID, e)
+	quit := f.start(t, proto.SessionStartParams{Name: "quit"})
+	f.terms.started[2].Close()
+	f.waitState(t, quit.ID, proto.StateExited)
+	ended := f.start(t, proto.SessionStartParams{Name: "ended"})
+	if err := f.End(ended.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	f.Stop()
+	for _, term := range f.terms.started[:2] {
+		term.Close()
+	}
+	time.Sleep(100 * time.Millisecond)
+	if got := f.get(t, helper.ID).State; got == proto.StateExited {
+		t.Fatal("a process that ended with the host was marked exited")
+	}
+
+	again, terms := f.reopen(t)
+	again.StartAgain(context.Background())
+	if got := startedIDs(terms); !slices.Equal(got, []string{lead.ID, helper.ID}) {
+		t.Fatalf("started %v again, want %v", got, []string{lead.ID, helper.ID})
+	}
+	for _, s := range again.List() {
+		if s.ID == helper.ID && (s.ParentID != lead.ID || s.State != proto.StateStarting) {
+			t.Errorf("the helper came back as %+v", s)
+		}
+	}
+
+	// Once started again it is saved as running, and a host that stops now
+	// starts it once more; nothing is started twice.
+	again.StartAgain(context.Background())
+	if len(terms.started) != 2 {
+		t.Errorf("a second StartAgain started %d", len(terms.started)-2)
+	}
+	again.Stop()
+	third, terms3 := f.reopen(t)
+	third.StartAgain(context.Background())
+	if got := startedIDs(terms3); !slices.Equal(got, []string{lead.ID, helper.ID}) {
+		t.Errorf("the third host started %v", got)
+	}
+}
+
+// runAgain starts StartAgain on m in the background, and returns a wait for
+// it to finish, which fails the test if it is still waiting on a session.
+func runAgain(m *Manager) func(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.StartAgain(context.Background())
+	}()
+	return func(t *testing.T) {
+		t.Helper()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("StartAgain is still waiting for a session to start")
+		}
+	}
+}
+
+// Sessions are started again one at a time: the next once the last has sent
+// its first hook, so that many do not take memory at once.
+func TestStartAgainWaitsForEachSessionToStart(t *testing.T) {
+	f := newFixture(t)
+	a, b := f.start(t, proto.SessionStartParams{Name: "a"}), f.start(t, proto.SessionStartParams{Name: "b"})
+	f.Stop()
+	again, _ := f.reopen(t)
+	again.again = time.Hour
+	finish := runAgain(again)
+	waitFor(t, "a to start", func() bool { return sessionOf(t, again, a.ID).State == proto.StateStarting })
+	if got := sessionOf(t, again, b.ID).State; got != proto.StateUnknown {
+		t.Fatalf("b is %s before a has started", got)
+	}
+	started(t, again, a.ID)
+	waitFor(t, "b to start", func() bool { return sessionOf(t, again, b.ID).State == proto.StateStarting })
+	started(t, again, b.ID)
+	finish(t)
+}
+
+// A session the user starts by hand while the host is still starting others
+// is not started a second time.
+func TestASessionStartedByHandMeanwhileIsLeftRunning(t *testing.T) {
+	f := newFixture(t)
+	a, b := f.start(t, proto.SessionStartParams{Name: "a"}), f.start(t, proto.SessionStartParams{Name: "b"})
+	f.Stop()
+	again, terms := f.reopen(t)
+	again.again = time.Hour
+	finish := runAgain(again)
+	waitFor(t, "a to start", func() bool { return sessionOf(t, again, a.ID).State == proto.StateStarting })
+	if _, err := again.Restart(context.Background(), b.ID); err != nil {
+		t.Fatal(err)
+	}
+	started(t, again, a.ID)
+	finish(t)
+	n := 0
+	for _, id := range startedIDs(terms) {
+		if id == b.ID {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("b was started %d times", n)
+	}
+}
+
+// A session comes back in the permission mode it was last in, which the user
+// may have changed since it started.
+func TestASessionIsStartedAgainInTheModeItWasLastIn(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{PermissionMode: "bypassPermissions"})
+	e, err := parse([]byte(`{"hook_event_name":"UserPromptSubmit","permission_mode":"default"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Apply(s.ID, s.LaunchID, e)
+	f.Stop()
+	again, terms := f.reopen(t)
+	again.StartAgain(context.Background())
+	if len(terms.started) != 1 {
+		t.Fatalf("started %d", len(terms.started))
+	}
+	argv := terms.started[0].spec.Argv
+	if i := slices.Index(argv, "--permission-mode"); i < 0 || argv[i+1] != "default" {
+		t.Errorf("started again with %q", argv)
+	}
+}
+
+// projectRoots are open projects, each with its own folder.
+type projectRoots map[string]string
+
+func (p projectRoots) Get(id string) (proto.Project, error) {
+	root, ok := p[id]
+	if !ok {
+		return proto.Project{}, api.Errorf(proto.CodeNotFound, "that project is not open")
+	}
+	return proto.Project{ID: id, Root: root}, nil
+}
+
+func (p projectRoots) Checkout(c proto.CheckoutParams) (string, error) {
+	_, err := p.Get(c.ProjectID)
+	return p[c.ProjectID], err
+}
+
+// A session whose project was closed, whose folder is gone, or that fails to
+// start is not started again, then or by any later host.
+func TestASessionThatCannotRunIsNotStartedAgain(t *testing.T) {
+	f := newFixture(t)
+	projects := projectRoots{"open": t.TempDir(), "closed": t.TempDir(), "gone": t.TempDir(), "fails": t.TempDir()}
+	f.o.Projects = projects
+	ids := map[string]string{}
+	for project := range projects {
+		s, err := f.Start(context.Background(), proto.SessionStartParams{CheckoutParams: proto.CheckoutParams{ProjectID: project}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[project] = s.ID
+	}
+	f.Stop()
+	if err := os.RemoveAll(projects["gone"]); err != nil {
+		t.Fatal(err)
+	}
+	delete(projects, "closed")
+	again, terms := f.reopen(t)
+	again.o.Terminals = failingFor{terms, filepath.Clean(projects["fails"])}
+	again.StartAgain(context.Background())
+	if got := startedIDs(terms); !slices.Equal(got, []string{ids["open"]}) {
+		t.Fatalf("started %v, want only the open one", got)
+	}
+	third, terms3 := f.reopen(t)
+	third.StartAgain(context.Background())
+	if got := startedIDs(terms3); !slices.Equal(got, []string{ids["open"]}) {
+		t.Errorf("the third host started %v", got)
+	}
+}
+
+// failingFor refuses to start a terminal in one folder, as a missing claude
+// or a full machine would.
+type failingFor struct {
+	*fakeTerms
+	dir string
+}
+
+func (f failingFor) Start(s term.Spec) (Terminal, error) {
+	if filepath.Clean(s.Dir) == f.dir {
+		return nil, os.ErrPermission
+	}
+	return f.fakeTerms.Start(s)
+}
+
+// A session that was started again and then ended on its own stays stopped
+// when the host restarts after that.
+func TestASessionThatEndsAfterStartingAgainStaysStopped(t *testing.T) {
+	f := newFixture(t)
+	s := f.start(t, proto.SessionStartParams{})
+	f.Stop()
+	again, terms := f.reopen(t)
+	again.StartAgain(context.Background())
+	terms.started[0].Close()
+	waitFor(t, "the exit", func() bool { return sessionOf(t, again, s.ID).State == proto.StateExited })
+	third, terms3 := f.reopen(t)
+	third.StartAgain(context.Background())
+	if len(terms3.started) != 0 {
+		t.Errorf("started %v again", startedIDs(terms3))
+	}
+}
+
+// When its project is forgotten for good, a session with no process is taken
+// off the list, and one still running is not started again after a restart.
+func TestAForgottenProjectsSessionsGo(t *testing.T) {
+	f := newFixture(t)
+	running, exited := f.start(t, proto.SessionStartParams{Name: "running"}), f.start(t, proto.SessionStartParams{Name: "exited"})
+	f.terms.started[1].Close()
+	f.waitState(t, exited.ID, proto.StateExited)
+	f.ForgetProject("p")
+	if got := f.List(); len(got) != 1 || got[0].ID != running.ID {
+		t.Fatalf("sessions %+v", got)
+	}
+	f.Stop()
+	again, terms := f.reopen(t)
+	again.StartAgain(context.Background())
+	if len(terms.started) != 0 {
+		t.Errorf("started %v again", startedIDs(terms))
+	}
+}
+
+// "Stop every session and quit", or a signal, ends the sessions for good: the
+// next host starts none of them again, not even one resumed by a restart.
+func TestAQuitStartsNoSessionAgain(t *testing.T) {
+	f := newFixture(t)
+	lead := f.start(t, proto.SessionStartParams{Name: "lead"})
+	f.Stop()
+	f.terms.started[0].Close()
+	again, _ := f.reopen(t)
+	again.StartAgain(context.Background())
+	if sessionOf(t, again, lead.ID).State != proto.StateStarting {
+		t.Fatal("the restart did not start the session again")
+	}
+
+	again.Quit()
+	third, terms := f.reopen(t)
+	third.StartAgain(context.Background())
+	if got := startedIDs(terms); len(got) != 0 {
+		t.Fatalf("a quit host's next start started %v", got)
+	}
+}

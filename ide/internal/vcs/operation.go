@@ -6,6 +6,8 @@ package vcs
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +21,7 @@ var steps = map[proto.Operation]struct{ continued, abort []string }{
 	proto.OperationMerge:      {[]string{"merge", "--continue"}, []string{"merge", "--abort"}},
 	proto.OperationCherryPick: {[]string{"cherry-pick", "--continue"}, []string{"cherry-pick", "--abort"}},
 	proto.OperationRevert:     {[]string{"revert", "--continue"}, []string{"revert", "--abort"}},
-	proto.OperationRebase:     {[]string{"rebase", "--continue"}, []string{"rebase", "--abort"}},
+	proto.OperationRebase:     {withRebase([]string{"rebase", "--continue"}), []string{"rebase", "--abort"}},
 	// A bisect goes on by marking commits, and ends in Abort, by going back
 	// where it started.
 	proto.OperationBisect: {},
@@ -55,6 +57,31 @@ func gitPathExists(ctx context.Context, dir, name string) bool {
 	}
 	_, err = os.Stat(path)
 	return err == nil
+}
+
+// readGitFile reads a file git keeps for dir: a bisect's start point, a
+// prepared message, a todo list. Anything that writes .git can write these, so
+// a file over max bytes is refused whole rather than read in part, where a
+// check of it could miss what comes after the cut. A missing file's error
+// wraps fs.ErrNotExist.
+func readGitFile(ctx context.Context, dir, name string, max int) (string, error) {
+	path, err := gitPath(ctx, dir, name)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, int64(max)+1))
+	switch {
+	case err != nil:
+		return "", err
+	case len(b) > max:
+		return "", coded(proto.CodeConflict, fmt.Sprintf("git's %s is larger than Flockdeck reads; finish this in a terminal", name))
+	}
+	return string(b), nil
 }
 
 // gitPath is where git keeps name for dir, as an absolute path.
@@ -119,6 +146,11 @@ func mayConflict(ctx context.Context, dir string, args ...string) (proto.Operati
 // ahead of a git command.
 func withBase(args []string) []string {
 	return append([]string{"-c", "merge.conflictStyle=diff3"}, args...)
+}
+
+// withRebase puts gitx.RebaseConfig ahead of a rebase.
+func withRebase(args []string) []string {
+	return append(append([]string{}, gitx.RebaseConfig...), args...)
 }
 
 // Abort puts the checkout back as it was before the operation under way.
@@ -243,9 +275,20 @@ func Integrate(ctx context.Context, dir, branch string, rebase bool) (proto.Oper
 	case branch:
 		return none, coded(proto.CodeInvalid, "that is the branch checked out")
 	}
-	args := []string{"merge", "--no-edit", "--end-of-options", branch}
+	// Named in full: a tag of the same name would come before the branch.
+	ref := "refs/heads/" + branch
+	args := []string{"merge", "--no-edit", "--end-of-options", ref}
 	if rebase {
-		args = []string{"rebase", "--end-of-options", branch}
+		// rebase.autoStash would stash uncommitted work and put it back after,
+		// under an agent that may be editing it, so it is refused instead.
+		changed, err := gitx.ReadOnly(ctx, dir, "status", "--porcelain", "--untracked-files=no")
+		if err != nil {
+			return none, gitFailed(err)
+		}
+		if strings.TrimSpace(changed) != "" {
+			return none, coded(proto.CodeConflict, "commit or stash the changes in this checkout before rebasing it")
+		}
+		args = withRebase([]string{"rebase", "--no-autostash", "--end-of-options", ref})
 	}
 	return mayConflict(ctx, dir, args...)
 }
@@ -275,6 +318,7 @@ func Touched(ctx context.Context, dir string, span ...string) []string {
 	if len(span) == 0 {
 		return out
 	}
+	// reads no working tree: every caller passes commits.
 	args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)
 	names, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, append(args, "--")...)
 	if err != nil {

@@ -12,7 +12,8 @@ import { ignore } from "./ignore.ts";
 import { applyFilePatch } from "../changes/patch.ts";
 import { useApp } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
-import { useCurrent, useSelect } from "../app/store.ts";
+import { shallowEqual, useCurrent, useSelect } from "../app/store.ts";
+import { coalesce, followGap } from "../app/reads.ts";
 import { memo } from "../app/memo.ts";
 import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -23,7 +24,7 @@ import { moveEntry, unsavedUnder } from "./move.ts";
 import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 
 /** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
 const dragType = "application/x-flockdeck-path";
@@ -101,30 +102,46 @@ export function FileTree() {
   const shown = useRef<string | undefined>(undefined);
   const tree = useRef<HTMLDivElement>(null);
   useRoving(tree, ".tree-row");
-  const load = (dir: string) => {
-    if (!projectId) return;
-    app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
+  const load = (dir: string): Promise<void> => {
+    if (!projectId) return Promise.resolve();
+    return app.transport.call("files.tree", { projectId, checkout, path: dir }).then(
       (r) => {
         if (shown.current !== root) return;
-        setDirs((d) => ({ ...d, [dir]: r.entries }));
+        setDirs((d) => {
+          const was = d[dir];
+          const entries = sameEntries(Array.isArray(was) ? was : undefined, r.entries);
+          return entries === was ? d : { ...d, [dir]: entries };
+        });
         setTruncated((t) => {
+          if (t.has(dir) === !!r.truncated) return t;
           const next = new Set(t);
           if (r.truncated) next.add(dir);
           else next.delete(dir);
           return next;
         });
       },
-      (e: Error) => shown.current === root && setDirs((d) => ({ ...d, [dir]: { error: e.message } })),
+      (e: Error) => {
+        if (shown.current === root) setDirs((d) => ({ ...d, [dir]: { error: e.message } }));
+      },
     );
   };
+  // A burst of changes on disk reads the open folders once, not once a change.
+  const opened = useCurrent(open);
+  const reader = useCurrent(load);
+  const reloads = useRef<ReturnType<typeof coalesce>>(undefined);
   useEffect(() => {
-    if (shown.current === root) return open.forEach(load);
+    const events = coalesce(() => Promise.all([...opened.current].map((dir) => reader.current(dir))), followGap);
+    reloads.current = events;
+    return events.stop;
+  }, [root]);
+  useEffect(() => {
+    if (shown.current === root) return reloads.current?.soon();
     shown.current = root;
     setDirs({});
     setOpen(new Set([""]));
     setTruncated(new Set());
     setEdit(undefined);
-    load("");
+    void load("");
   }, [root, treeTick]);
 
   if (!project) return <ToolHeader title="Files" />;
@@ -179,7 +196,7 @@ export function FileTree() {
     app.store.set({
       dialog: {
         kind: "rename",
-        title: `Move ${baseOf(from)}`,
+        title: `Move ${visible(baseOf(from))}`,
         value: dirOf(from) || "/",
         label: "Folder, as a path from the top of the project (/ is the top)",
         action: "Move",
@@ -188,6 +205,7 @@ export function FileTree() {
           if ("error" in to) throw new Error(to.error);
           if (to.dir === dirOf(from)) return;
           if (!droppable(from, to.dir)) throw new Error("A folder cannot move into itself");
+          // not shown: a path to move to
           await move(from, join(to.dir, baseOf(from)));
           if (to.dir !== "" && !open.has(to.dir)) setOpen((o) => new Set(o).add(to.dir));
         },
@@ -196,6 +214,7 @@ export function FileTree() {
 
   // A copy beside the first, or in another folder; its name is free there.
   const copyTo = async (from: string, dir: string) => {
+    // not shown: a path to copy to
     const to = join(dir, copyName(baseOf(from), await namesIn(dir), dir === dirOf(from)));
     await app.transport.call("files.copy", { projectId: project!.id, checkout, path: from, to });
     if (dir !== "" && !open.has(dir)) setOpen((o) => new Set(o).add(dir));
@@ -212,6 +231,7 @@ export function FileTree() {
   };
   const drop = (from: string, dir: string) => {
     setDropAt(undefined);
+    // not shown: a path to move to
     if (droppable(from, dir)) void app.attempt(() => move(from, join(dir, baseOf(from))));
   };
 
@@ -322,11 +342,11 @@ export function FileTree() {
       separated: true,
       run: () => {
         setComparing({ root, path, dir });
-        app.say(`Selected ${path} for compare. Pick another ${dir ? "folder" : "file"}, then Compare with ${baseOf(path)}.`);
+        app.say(`Selected ${visible(path)} for compare. Pick another ${dir ? "folder" : "file"}, then Compare with ${visible(baseOf(path))}.`);
       },
     },
     ...(picked && picked.dir === dir && picked.path !== path
-      ? [{ label: `Compare with ${baseOf(picked.path)}`, run: () => app.open({ kind: dir ? "compareFolders" : "compareFiles", checkout, path: picked.path, with: path }) }]
+      ? [{ label: `Compare with ${visible(baseOf(picked.path))}`, run: () => app.open({ kind: dir ? "compareFolders" : "compareFiles", checkout, path: picked.path, with: path }) }]
       : []),
     ...(!dir ? [{ label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), checkout, path)) }] : []),
   ]);
@@ -350,7 +370,7 @@ export function FileTree() {
       { label: "New file from a template...", run: () => void app.attempt(() => fromTemplate(dir)), disabled },
       { label: "New folder...", run: () => create("dir", dir), disabled },
       ...(entry ? [{ label: "Copy", hint: mod + "+C", run: () => copy(path), disabled, separated: true }] : []),
-      { label: pasted ? `Paste ${baseOf(pasted)}` : "Paste", hint: mod + "+V", run: () => paste(dir), disabled: disabled || pasted === undefined, separated: !entry },
+      { label: pasted ? `Paste ${visible(baseOf(pasted))}` : "Paste", hint: mod + "+V", run: () => paste(dir), disabled: disabled || pasted === undefined, separated: !entry },
       ...(entry ? [{ label: "Duplicate", hint: mod + "+D", run: () => void app.attempt(() => copyTo(path, dirOf(path))), disabled }] : []),
       ...(entry
         ? [
@@ -381,6 +401,7 @@ export function FileTree() {
               label: "Download",
               disabled,
               run: () =>
+                // not shown: the downloaded file's name
                 void app.attempt(async () => saveToBrowser(baseOf(path), await download(app.transport, { projectId: project!.id, checkout, path }))),
             },
           ]
@@ -494,6 +515,20 @@ export function FileTree() {
       {menu.node}
     </>
   );
+}
+
+/**
+ * A folder's entries as read again, keeping the earlier objects of those that
+ * did not change, and the earlier list when none did: their rows are not drawn again.
+ */
+export function sameEntries(was: Entry[] | undefined, read: Entry[]): Entry[] {
+  if (!was) return read;
+  const old = new Map(was.map((e) => [e.name, e]));
+  const kept = read.map((e) => {
+    const o = old.get(e.name);
+    return o && shallowEqual(o, e) ? o : e;
+  });
+  return kept.length === was.length && kept.every((e, i) => e === was[i]) ? was : kept;
 }
 
 interface LineHandlers {

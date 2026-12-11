@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -97,6 +98,9 @@ func (l commitLayout) parse(out string, body bool) ([]proto.CommitInfo, []string
 // resolveCommit is the full id of the commit rev names. A rev that names no
 // commit is not found.
 func resolveCommit(ctx context.Context, dir, rev string) (string, error) {
+	if what := namesTwo(ctx, dir, rev); what != "" {
+		return "", coded(proto.CodeConflict, rev+" names "+what+"; pick it from a list, or name it in full")
+	}
 	out, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
 	id := strings.TrimSpace(out)
 	if err != nil || !commitID.MatchString(id) {
@@ -104,6 +108,45 @@ func resolveCommit(ctx context.Context, dir, rev string) (string, error) {
 	}
 	return id, nil
 }
+
+// namesTwo says what two things rev could name, or "" when it names at most
+// one. git picks between them by its own order, a tag before a branch and a
+// branch before a commit whose id starts with rev, so anything that can make
+// a ref, an agent included, could make a name the window sends lead
+// elsewhere: a branch named like a commit's short id, a tag named like a
+// branch. A full id, HEAD, a refs/ name and anything with git's revision
+// syntax name one thing and are not asked about.
+func namesTwo(ctx context.Context, dir, rev string) string {
+	if rev == "HEAD" || fullID.MatchString(rev) || strings.HasPrefix(rev, "refs/") || strings.ContainsAny(rev, "^~:@{}") {
+		return ""
+	}
+	// The refs git tries for a bare name, in its order.
+	candidates := []string{"refs/" + rev, "refs/tags/" + rev, "refs/heads/" + rev, "refs/remotes/" + rev, "refs/remotes/" + rev + "/HEAD"}
+	out, err := gitx.ReadOnly(ctx, dir, append([]string{"for-each-ref", "--format=%(refname)"}, candidates...)...)
+	if err != nil {
+		return ""
+	}
+	var found []string
+	for _, ref := range outputLines(out) {
+		if slices.Contains(candidates, ref) {
+			found = append(found, ref)
+		}
+	}
+	if shortID.MatchString(rev) {
+		// Any object at all whose id starts with rev, which git would take
+		// were there no ref of that name.
+		if objs, err := gitx.ReadOnly(ctx, dir, "rev-parse", "--disambiguate="+rev); err == nil && strings.TrimSpace(objs) != "" {
+			found = append(found, "a commit")
+		}
+	}
+	if len(found) < 2 {
+		return ""
+	}
+	return strings.Join(found[:2], " and ")
+}
+
+// shortID is a hex string git could read as the start of an object id.
+var shortID = regexp.MustCompile(`^[0-9a-f]{4,63}$`)
 
 // cursor is where a page of a log starts: the tip the first page was read
 // from, so that new commits do not shift the pages, and how many commits of
@@ -261,7 +304,7 @@ func Show(ctx context.Context, dir, rev string) (proto.CommitDetail, error) {
 	if res.CommitInfo, res.Body, err = commitWithMessage(ctx, dir, id); err != nil {
 		return res, err
 	}
-	res.Files, res.Truncated, err = changedBetween(ctx, dir, parentOf(res.CommitInfo), res.ID)
+	res.Files, res.Truncated, err = changedBetween(ctx, dir, parentOf(ctx, dir, res.CommitInfo), res.ID)
 	return res, err
 }
 
@@ -281,9 +324,9 @@ func commitWithMessage(ctx context.Context, dir, id string) (proto.CommitInfo, s
 
 // parentOf is what a commit is compared with: its first parent, or the empty
 // tree for a first commit.
-func parentOf(c proto.CommitInfo) string {
+func parentOf(ctx context.Context, dir string, c proto.CommitInfo) string {
 	if len(c.Parents) == 0 {
-		return emptyTree
+		return emptyTree(ctx, dir)
 	}
 	return c.Parents[0]
 }
@@ -292,14 +335,39 @@ func parentOf(c proto.CommitInfo) string {
 // commits, or with one, between it and the working tree, without the ones
 // the checkout's listings hide. The commits are full ids.
 func changedBetween(ctx context.Context, dir string, ids ...string) ([]proto.CommitFile, bool, error) {
-	args := []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-		"--ignore-submodules=dirty", "--find-renames", "--relative", "--name-status", "-z"}
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(append(args, ids...), "--")...)
-	cut := errors.Is(err, gitx.ErrTooLarge)
-	if err != nil && !cut {
-		return nil, false, gitFailed(err)
+	command := diffCommits // reads no working tree: with two ids, switched below for one
+	if len(ids) == 1 {
+		command = diffWorktree
+	}
+	read := func(format string) (string, bool, error) {
+		args := slices.Concat([]string{"--no-optional-locks", command}, viewFlags, []string{format, "-z"}, ids, []string{"--"})
+		out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, args...)
+		cut := errors.Is(err, gitx.ErrTooLarge)
+		if err != nil && !cut {
+			return "", false, gitFailed(err)
+		}
+		return out, cut, nil
+	}
+	out, cut, err := read("--name-status")
+	if err != nil {
+		return nil, false, err
 	}
 	list := parseNameStatus(out)
+	if command == diffWorktree {
+		// diff-index names a file whose stat data is stale as changed; its
+		// counts compare content, and leave such a file out.
+		counts, countsCut, err := read("--numstat")
+		if err != nil {
+			return nil, false, err
+		}
+		if !countsCut {
+			changed := map[string]bool{}
+			for _, p := range numstatPaths(counts) {
+				changed[p] = true
+			}
+			list = slices.DeleteFunc(list, func(f proto.CommitFile) bool { return !changed[f.Path] })
+		}
+	}
 	hidden := files.Shielded(dir)
 	kept := []proto.CommitFile{}
 	for _, f := range list {
@@ -360,7 +428,8 @@ func CommitDiff(ctx context.Context, dir, rev, path string) (proto.DiffResult, e
 	if !found {
 		return res, nil
 	}
-	args := append(append([]string(nil), diffArgs...), parentOf(d.CommitInfo), d.ID, "--", literal(path))
+	// reads no working tree: a commit and its parent.
+	args := patchArgs(diffCommits, parentOf(ctx, dir, d.CommitInfo), d.ID, "--", literal(path))
 	if from != "" {
 		args = append(args, literal(from))
 	}

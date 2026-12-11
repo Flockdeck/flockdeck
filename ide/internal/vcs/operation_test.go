@@ -232,3 +232,19 @@ func TestASmudgeFilterStopsEveryOtherWriteOfAFile(t *testing.T) {
 		t.Error("the file was written")
 	}
 }
+
+// A tag named like the branch comes before it in git's reading of a bare
+// name, so integrate names the branch in full: the merge and the rebase take
+// the branch, not an agent-made tag.
+func TestIntegrateTakesTheBranchNotATagOfItsName(t *testing.T) {
+	for _, rebase := range []bool{false, true} {
+		work, tip := diverged(t, "", "theirs\n")
+		git(t, work, "tag", "other", "HEAD")
+		if _, err := Integrate(ctx, work, "other", rebase); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(git(t, work, "rev-list", "HEAD"), tip) {
+			t.Errorf("rebase %v: the branch's commit %s is not in HEAD", rebase, tip)
+		}
+	}
+}

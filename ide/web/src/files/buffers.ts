@@ -4,6 +4,7 @@
 import { createStore, type Store } from "../app/store.ts";
 import { HostError, readAll, writeAll, type Transport } from "../net/transport.ts";
 import { utf8 } from "../net/frames.ts";
+import { visible } from "../app/text.ts";
 
 export interface FileRef {
   projectId: string;
@@ -36,6 +37,7 @@ export interface Buffer {
   revision: number;
 }
 
+// not shown: an id
 export const fileKey = (r: FileRef) => `${r.projectId}\n${r.checkout}\n${r.path}`;
 
 /** A line of a file the window holds, trimmed, to show beside its place; "" for a file it does not hold. */
@@ -101,6 +103,8 @@ export class Buffers {
 
   /** Reads a file that is not held yet. A held one is left as it is. */
   async open(ref: FileRef): Promise<void> {
+    // A file opened again at a path is not the one that moved from it.
+    this.#movedTo.delete(fileKey(ref));
     const key = fileKey(ref);
     const held = this.get(key);
     if (held && held.status !== "error") return;
@@ -118,7 +122,7 @@ export class Buffers {
       const revision = (was?.revision ?? 0) + (was?.status === "loading" ? 0 : 1);
       if (r.kind === "text") this.#patch(key, { status: "ready", text: r.text, saved: r.text, version: r.version, revision });
       else if (r.kind === "binary") this.#patch(key, { status: "binary" });
-      else this.#patch(key, { status: "error", error: `${ref.path} no longer exists` });
+      else this.#patch(key, { status: "error", error: `${visible(ref.path)} no longer exists` });
     } catch (e) {
       const err = e as HostError;
       this.#patch(key, err.code === "too_large" ? { status: "tooLarge" } : { status: "error", error: err.message });
@@ -133,6 +137,24 @@ export class Buffers {
   replace(key: string, text: string): void {
     const b = this.get(key);
     if (b?.status === "ready") this.#patch(key, { text, revision: b.revision + 1 });
+  }
+
+  // Where each file forgotten by a move went, for the editor still showing it.
+  readonly #movedTo = new Map<string, string>();
+
+  /** Forgets a file that moved to the file at key to: its editor's state, caret and undo go with it. */
+  moved(key: string, to: string): void {
+    const kept = this.editors.get(key);
+    this.forget(key);
+    if (kept) this.editors.set(to, kept);
+    this.#movedTo.set(key, to);
+  }
+
+  /** Where the file at key moved to, asked once by the editor that showed it as it closes. */
+  takeMove(key: string): string | undefined {
+    const to = this.#movedTo.get(key);
+    this.#movedTo.delete(key);
+    return to;
   }
 
   forget(key: string): void {
@@ -241,6 +263,7 @@ export class Buffers {
 
   /** The unsaved text of every changed file, for the clipboard. */
   unsavedText(): string {
+    // not shown: the clipboard has the files' text as it is
     return this.dirty().map((b) => `==> ${b.ref.path} <==\n${b.text}`).join("\n\n");
   }
 }

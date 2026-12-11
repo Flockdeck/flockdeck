@@ -1,6 +1,6 @@
 // What a session list says about sessions.
-import type { Session, SessionStats } from "../../../proto/ts/proto.ts";
-import { plural } from "../app/text.ts";
+import type { Session, SessionStats, WaitKind } from "../../../proto/ts/proto.ts";
+import { plural, visible } from "../app/text.ts";
 import { clock } from "../app/time.ts";
 
 export type Dot = "waiting" | "working" | "idle" | "finished" | "failed" | "unknown";
@@ -13,7 +13,7 @@ export function dot(s: Session): Dot {
 
 const time = (iso: string) => clock(new Date(iso));
 
-const kinds = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper" };
+const kinds: Record<WaitKind, string> = { permission: "permission", question: "question", plan: "plan", spawn: "start a helper", startup: "a startup prompt in its pane" };
 
 /** The state in words. The dot is never the only way it is told. */
 export function stateLine(s: Session): string {
@@ -41,18 +41,25 @@ export function processLine(s: SessionStats): string {
   return `${cpu}memory ${Math.round(s.memory / (1 << 20))} MB, ${plural(s.processes, "process", "processes")}`;
 }
 
-export const checkoutName = (s: Pick<Session, "checkout">) => s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+/** The heading of what a session did on its branch. */
+export const branchTitle = (s: Pick<Session, "name">) => `${s.name} on its branch`;
+
+export const checkoutName = (s: Pick<Session, "checkout">) => visible(s.checkout.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "");
 
 /** A file's breadcrumb. One from a worktree names it, so it does not read as the project folder's copy. */
 export function crumbPath(project: { name: string; root: string } | undefined, checkout: string, path: string): string {
   const worktree = checkout && checkout !== project?.root ? checkoutName({ checkout }) : undefined;
-  return [project?.name, worktree, ...path.split("/")].filter(Boolean).join(" / ");
+  return [project?.name, worktree, ...path.split("/").map(visible)].filter(Boolean).join(" / ");
 }
 
 /** Waiting sessions, the one that has waited longest first, as the phone's
  * Needs you lists them. */
 export const waiting = (sessions: Session[]) =>
   sessions.filter((s) => s.state === "waiting").sort((a, b) => a.stateSince.localeCompare(b.stateSince));
+
+/** What a notice says of a waiting session. */
+export const waitingText = (s: Session) =>
+  `${s.name} is waiting${s.waitingFor === "spawn" ? " to start a helper" : s.waitingFor === "startup" ? " on a startup prompt in its pane" : s.tool ? `: ${s.tool}` : ""}`;
 
 /** The waiting session one step on from the current one, going round. */
 export function nextWaiting(sessions: Session[], current: string | undefined, step: 1 | -1): Session | undefined {
@@ -75,6 +82,7 @@ export function needsLine(s: Session): string {
   if (s.waitingFor === "question") return "Asked a question";
   if (s.waitingFor === "plan") return "Wants a plan approved";
   if (s.waitingFor === "spawn") return "Wants to start a helper";
+  if (s.waitingFor === "startup") return "Asks something in its pane before it starts";
   if (s.waitingFor === "permission" && s.tool) return `Wants to use ${s.tool}`;
   return "Waiting";
 }

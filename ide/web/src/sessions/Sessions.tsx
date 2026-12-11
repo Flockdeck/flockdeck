@@ -10,21 +10,31 @@ import { ago, checkoutName, dot, needsLine, otherFolders, stateLine, waiting } f
 import { day } from "../app/time.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
+import { useCurrent, useSelect } from "../app/store.ts";
+import { memo } from "../app/memo.ts";
+import { clashText, sessionClashes } from "../trees/forecast.ts";
 
-function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => void; onMenu: (e: Event) => void }) {
+interface RowHandlers {
+  open(id: string): void;
+  menu(e: Event, s: Session): void;
+}
+
+/** A session's row. Drawn again only when its own props or its forecast change, not for another session's event. */
+const SessionRow = memo(function SessionRow(p: { session: Session; parent?: string; offline: boolean; selected?: boolean; on: { current: RowHandlers } }) {
   const app = useApp();
-  useAppPick("sessions", "conn");
   const s = p.session;
-  const parent = app.state.sessions?.find((x) => x.id === s.parentId);
-  const offline = app.state.conn.status !== "connected";
+  const clashes = useSelect(app.forecast.store, (f) => {
+    const found = sessionClashes(f, s);
+    return found.length ? clashText(found) : "";
+  });
   return (
     <button
       type="button"
       class={"row list-row session-row" + (p.selected ? " is-selected" : "")}
       data-key={s.id}
       aria-current={p.selected ? "true" : undefined}
-      onClick={p.onOpen}
-      onContextMenu={p.onMenu}
+      onClick={() => p.on.current.open(s.id)}
+      onContextMenu={(e) => p.on.current.menu(e, s)}
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
@@ -36,12 +46,26 @@ function SessionRow(p: { session: Session; selected?: boolean; onOpen: () => voi
       <span class="list-line">{checkoutName(s)}</span>
       <span class={s.state === "waiting" ? "list-line is-waiting" : s.state === "exited" ? "list-line is-bad" : "list-line"}>
         {stateLine(s)}
-        {parent ? `, started by ${parent.name}` : ""}
-        {offline ? " (last seen)" : ""}
+        {p.parent ? `, started by ${p.parent}` : ""}
+        {p.offline ? " (last seen)" : ""}
       </span>
+      {/* Quiet, and part of the row's name for a screen reader; a click opens
+          the Worktrees page, as the row's menu does from the keyboard. */}
+      {clashes && (
+        <span
+          class="list-line forecast-mark"
+          title={`${clashes} Opens Worktrees.`}
+          onClick={(e) => {
+            e.stopPropagation();
+            app.open({ kind: "trees" });
+          }}
+        >
+          {clashes}
+        </span>
+      )}
     </button>
   );
-}
+});
 
 function Earlier() {
   const app = useApp();
@@ -116,7 +140,7 @@ function useClosedProjects(wanted: boolean): Project[] | undefined {
 export function SessionsTool() {
   const keys = useKeys();
   const app = useApp();
-  const { sessions, projects: listed } = useAppPick("sessions", "projects", "conn", "projectId", "layout");
+  const { sessions, projects: listed, conn } = useAppPick("sessions", "projects", "conn", "projectId", "layout");
   const projects = listed ?? [];
   const [view, setView] = useState<"open" | "earlier">("open");
   const menu = useMenu();
@@ -127,8 +151,11 @@ export function SessionsTool() {
   const closed = useClosedProjects(others.length > 0);
   const list = useRef<HTMLDivElement>(null);
   useRoving(list, ".session-row");
+  const on = useCurrent<RowHandlers>({ open: (id) => app.openSession(id), menu: (e, s) => menu.open(e, sessionMenu(app, s)) });
+  const names = new Map((sessions ?? []).map((s) => [s.id, s.name]));
+  const offline = conn.status !== "connected";
   const row = (s: Session) => (
-    <SessionRow key={s.id} session={s} selected={s.id === currentId} onOpen={() => app.openSession(s.id)} onMenu={(e) => menu.open(e, sessionMenu(app, s))} />
+    <SessionRow key={s.id} session={s} parent={s.parentId ? names.get(s.parentId) : undefined} offline={offline} selected={s.id === currentId} on={on} />
   );
   return (
     <>

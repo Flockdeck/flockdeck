@@ -395,3 +395,32 @@ func TestADamagedChecksFileIsSetAside(t *testing.T) {
 	defer r.Close()
 	movedAside()
 }
+
+// A watcher may read the checks, so reading the checkout runs nothing the
+// repository's own config names: with a clean filter, git status would run it
+// on a file whose stat data is stale. The read is refused instead.
+func TestReadingTheCheckoutRunsNoCleanFilter(t *testing.T) {
+	ctx := context.Background()
+	r, err := Open(t.TempDir(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := repo(t, two)
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	write(t, dir, ".gitattributes", "*.txt filter=x\n")
+	write(t, dir, "a.txt", "one\n")
+	commit(t, dir, "filter")
+	git(t, dir, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "a.txt"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	_ = os.Remove(marker)
+
+	if _, err := r.Get(ctx, "p", dir); err == nil || !strings.Contains(err.Error(), "filter.x.clean") {
+		t.Errorf("the read was not refused: %v", err)
+	}
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("reading the checkout ran its clean filter")
+	}
+}

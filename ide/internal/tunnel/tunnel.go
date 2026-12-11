@@ -270,22 +270,9 @@ func (h *Host) setWaiting(w bool) {
 // control holds one control connection (section 8.2) and returns how long it
 // was up.
 func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.Duration, _ error) {
-	dctx, cancel := context.WithTimeout(ctx, requestTimeout)
-	ws, resp, err := h.dial(dctx, "host/control")
-	cancel()
+	ws, retryAfter, err := h.dialControl(ctx)
 	if err != nil {
-		if resp == nil {
-			// Settings shows what is returned, so Go's account of the dial goes
-			// to the log only.
-			if ctx.Err() == nil {
-				h.cfg.Log.Printf("tunnel: dialling the relay: %v", err)
-			}
-			return 0, 0, errors.New("the relay could not be reached")
-		}
-		if resp.StatusCode == http.StatusUnauthorized {
-			return 0, 0, ErrCredential
-		}
-		return 0, retryAfterOf(resp), fmt.Errorf("the relay answered %s", resp.Status)
+		return 0, retryAfter, err
 	}
 	defer ws.CloseNow()
 	ws.SetReadLimit(maxControlText)
@@ -296,24 +283,7 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 
 	cctx, stop := context.WithCancel(ctx)
 	defer stop()
-	go func() {
-		t := time.NewTicker(pingEvery)
-		defer t.Stop()
-		for {
-			select {
-			case <-cctx.Done():
-				return
-			case <-t.C:
-			}
-			pctx, cancel := context.WithTimeout(cctx, requestTimeout)
-			err := ws.Ping(pctx)
-			cancel()
-			if err != nil {
-				ws.CloseNow()
-				return
-			}
-		}
-	}()
+	go ping(cctx, ws)
 
 	for {
 		typ, data, err := ws.Read(cctx)
@@ -337,11 +307,7 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 		switch msg.Type {
 		case "open":
 			if !h.open(ctx, msg.Tunnel) {
-				reject, _ := json.Marshal(map[string]string{"type": "reject", "tunnel": msg.Tunnel})
-				wctx, cancel := context.WithTimeout(cctx, requestTimeout)
-				err := ws.Write(wctx, websocket.MessageText, reject)
-				cancel()
-				if err != nil {
+				if err := reject(cctx, ws, msg.Tunnel); err != nil {
 					return time.Since(started), 0, err
 				}
 			}
@@ -353,6 +319,58 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 			h.mu.Unlock()
 		}
 	}
+}
+
+// dialControl opens the control connection. A failure says what Settings
+// shows, with how long the relay asked to wait, if it did.
+func (h *Host) dialControl(ctx context.Context) (_ *websocket.Conn, retryAfter time.Duration, _ error) {
+	dctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	ws, resp, err := h.dial(dctx, "host/control")
+	if err == nil {
+		return ws, 0, nil
+	}
+	if resp == nil {
+		// Settings shows what is returned, so Go's account of the dial goes
+		// to the log only.
+		if ctx.Err() == nil {
+			h.cfg.Log.Printf("tunnel: dialling the relay: %v", err)
+		}
+		return nil, 0, errors.New("the relay could not be reached")
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, 0, ErrCredential
+	}
+	return nil, retryAfterOf(resp), fmt.Errorf("the relay answered %s", resp.Status)
+}
+
+// ping pings ws every pingEvery until ctx ends, and closes it when a pong is
+// late.
+func ping(ctx context.Context, ws *websocket.Conn) {
+	t := time.NewTicker(pingEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		pctx, cancel := context.WithTimeout(ctx, requestTimeout)
+		err := ws.Ping(pctx)
+		cancel()
+		if err != nil {
+			ws.CloseNow()
+			return
+		}
+	}
+}
+
+// reject tells the relay over ws that the tunnel it asked for is not taken.
+func reject(ctx context.Context, ws *websocket.Conn, tunnel string) error {
+	msg, _ := json.Marshal(map[string]string{"type": "reject", "tunnel": tunnel})
+	wctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	return ws.Write(wctx, websocket.MessageText, msg)
 }
 
 // The id goes into a request path.

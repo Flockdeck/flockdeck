@@ -78,6 +78,9 @@ const (
 	MaxSearchResults = 500
 	// MaxReplaceMatches is the most matches a replace preview lists.
 	MaxReplaceMatches = 1000
+	// MaxMaskGlobs and MaxMaskBytes bound a search's file mask.
+	MaxMaskGlobs = 32
+	MaxMaskBytes = 1000
 	// MaxNewFileContent bounds what a new file starts with.
 	MaxNewFileContent = 64 << 10
 	// MaxCopyFiles and MaxCopySize bound one copy: how many files and folders,

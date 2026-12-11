@@ -1,16 +1,18 @@
 // Replace in files: preview every match of a search in the checkout, pick
 // which to replace, then replace them in one step.
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { ReplacePreview, ReplacePreviewParams, ReplaceResult } from "../../../proto/ts/proto.ts";
 import { MaxReplaceMatches } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { Announce, Button, Checkbox, ErrorText, Input, Placeholder } from "../controls/index.ts";
+import { refocusWhenGone } from "../controls/opener.ts";
 import { fileKey, isDirty } from "../files/buffers.ts";
 import { picksOf, unsavedIn, type Unpicked } from "./picks.ts";
 import { MatchText } from "./MatchText.tsx";
+import { maskExample, useMask } from "./mask.ts";
 import "./replace.css";
 
 type Asked = Omit<ReplacePreviewParams, "projectId" | "checkout">;
@@ -40,6 +42,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const [caseSensitive, setCase] = useState(tab.caseSensitive ?? false);
   const [wholeWord, setWholeWord] = useState(tab.wholeWord ?? false);
   const [regex, setRegex] = useState(tab.regex ?? false);
+  const [mask, setMask] = useMask(projectId);
   const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
   const [result, setResult] = useState<Outcome>();
@@ -47,7 +50,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const { busy, error } = action;
 
   const at = { projectId: projectId!, checkout };
-  const asked: Asked = { query, replacement, caseSensitive, wholeWord, regex };
+  const asked: Asked = { query, replacement, caseSensitive, wholeWord, regex, mask };
   const stale = shown && JSON.stringify(shown.asked) !== JSON.stringify(asked);
   const unsaved = shown ? unsavedIn(shown.preview, (path) => {
     const b = app.buffers.get(fileKey({ ...at, path }));
@@ -65,12 +68,16 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
     }, "preview");
   };
 
+  const outcome = useRef<HTMLDivElement>(null);
   const replace = async () => {
     if (!shown || busy) return;
+    // The button goes with the preview: the focus moves to what was done.
+    const from = document.activeElement;
     await action.run(async () => {
       const done = await app.transport.call("files.replace", { ...at, ...shown.asked, files: picks });
       setResult({ ...done, unsaved: [...unsaved] });
       setShown(undefined);
+      if (from) refocusWhenGone(from, () => outcome.current);
     }, "replace");
   };
 
@@ -93,6 +100,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
       >
         <Input label="Find" value={query} onInput={setQuery} disabled={!!why} />
         <Input label={regex ? "Replace with ($1 is the first group)" : "Replace with"} value={replacement} onInput={setReplacement} disabled={!!why} />
+        <Input label={`File mask, such as ${maskExample} (! leaves files out)`} value={mask} onInput={setMask} disabled={!!why} />
         <div class="actions">
           <Checkbox label="Match case" checked={caseSensitive} onChange={setCase} />
           <Checkbox label="Whole word" checked={wholeWord} onChange={setWholeWord} />
@@ -105,7 +113,11 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
       </form>
       <Announce text={busy ? "" : saidText(shown, result)} />
       {error && <ErrorText>{error}</ErrorText>}
-      {result && <Done result={result} />}
+      {result && (
+        <div class="replace-outcome" ref={outcome} tabIndex={-1}>
+          <Done result={result} />
+        </div>
+      )}
       {shown && shown.preview.files.length === 0 && <Placeholder>No matches for "{shown.asked.query}".</Placeholder>}
       {shown && shown.preview.files.length > 0 && (
         <>
@@ -122,15 +134,16 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
           </div>
           {shown.preview.truncated && <p class="muted">Only the first {MaxReplaceMatches} matches are listed. Replace them, then preview again.</p>}
           {shown.preview.files.map((f) => {
+            // not shown: an id
             const keys = f.matches.map((_, i) => `${f.path}#${i}`);
             const held = unsaved.has(f.path);
             return (
               <section class="replace-file" key={f.path}>
-                <Checkbox label={f.path} checked={!held && keys.some((k) => !unpicked.has(k))} disabled={held} onChange={(on) => toggle(keys, on)} />
+                <Checkbox label={visible(f.path)} checked={!held && keys.some((k) => !unpicked.has(k))} disabled={held} onChange={(on) => toggle(keys, on)} />
                 {held && <span class="muted">Unsaved edits in the editor. Save or close it, then preview again.</span>}
                 {f.matches.map((m, i) => (
                   <div class="replace-match" key={i}>
-                    <Checkbox label={`Line ${m.line} of ${f.path}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
+                    <Checkbox label={`Line ${m.line} of ${visible(f.path)}`} hideLabel checked={!held && !unpicked.has(keys[i]!)} disabled={held} onChange={(on) => toggle([keys[i]!], on)} />
                     <MatchText m={m} />
                   </div>
                 ))}
@@ -146,7 +159,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
 /** What a replace did. A screen reader hears it from the page's Announce. */
 function Done({ result: r }: { result: Outcome }) {
   return (
-    <div class="replace-outcome">
+    <>
       <b>{replacedText(r)}</b>
       {r.refused.length > 0 && (
         <>
@@ -154,7 +167,7 @@ function Done({ result: r }: { result: Outcome }) {
           <ul>
             {r.refused.map((f) => (
               <li key={f.path}>
-                {f.path}: {f.reason}
+                {visible(f.path)}: {f.reason}
               </li>
             ))}
           </ul>
@@ -162,14 +175,14 @@ function Done({ result: r }: { result: Outcome }) {
       )}
       {r.unsaved.length > 0 && (
         <>
-          <span>Left alone, with unsaved edits in the editor:</span>
+          <span>Left as they were, with unsaved edits in the editor:</span>
           <ul>
             {r.unsaved.map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p}>{visible(p)}</li>
             ))}
           </ul>
         </>
       )}
-    </div>
+    </>
   );
 }

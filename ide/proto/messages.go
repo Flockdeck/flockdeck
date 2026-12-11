@@ -172,6 +172,12 @@ type SearchParams struct {
 	// between word boundaries (ASCII letters, digits and _).
 	Regex     bool `json:"regex,omitempty"`
 	WholeWord bool `json:"wholeWord,omitempty"`
+	// Mask is the files to look in, as comma-separated globs, those that
+	// start with ! leaving files out: "*.go, !vendor/". A glob without a / is
+	// matched against the file's name, one with it against the path from the
+	// checkout's root, and one that ends in / takes the folder. ** crosses
+	// folders. Up to MaxMaskGlobs globs in MaxMaskBytes.
+	Mask string `json:"mask,omitempty"`
 }
 
 // SearchHit is one matching line. Col is the 1-based column of the first match
@@ -696,6 +702,21 @@ type HunkParams struct {
 	Lines   []DiffLine `json:"lines,omitempty"`
 }
 
+// UndoHunkParams takes one hunk of a branch's committed work back out of the
+// file in its checkout, as an uncommitted change. The hunk is the Hunk-th of
+// Path's diff between Into and Commit (git diff Into...Commit), Path named as
+// that diff names it, from the top of the repository; its body,
+// its lines each with its " ", "-" or "+", is Lines: the host refuses if the
+// checkout's HEAD is not Commit, or the hunk is not that any more.
+type UndoHunkParams struct {
+	CheckoutParams
+	Path   string `json:"path"`
+	Into   string `json:"into"`
+	Commit string `json:"commit"`
+	Hunk   int    `json:"hunk"`
+	Lines  string `json:"lines"`
+}
+
 // DiffLine is one line of a diff: an added line by its number in the file as
 // changed, a removed one by its number in the file before.
 type DiffLine struct {
@@ -723,12 +744,17 @@ type LineRange struct {
 	Lines   []string `json:"lines"`
 }
 
-// ReviewComment is a draft comment on lines of a checkout's diff. The host
-// keeps it until it is sent to a session or deleted.
+// ReviewComment is a comment on lines of a checkout's diff, kept by the host
+// until it is deleted. A draft has no SentAt; a sent one names the session it
+// went to and when (RFC 3339), and Resolved once the user says it was dealt
+// with.
 type ReviewComment struct {
 	ID string `json:"id"`
 	LineRange
-	Body string `json:"body"`
+	Body     string `json:"body"`
+	SentTo   string `json:"sentTo,omitempty"`
+	SentAt   string `json:"sentAt,omitempty"`
+	Resolved bool   `json:"resolved,omitempty"`
 }
 
 // ReviewCommentList is a checkout's draft comments, oldest first.
@@ -750,7 +776,23 @@ type EditCommentParams struct {
 	Body string `json:"body"`
 }
 
-// DeleteCommentsParams deletes draft comments. An id already gone is ignored.
+// MarkSentParams marks drafts as sent to the session named To, now. An id
+// gone, or a comment already sent, is left as it is.
+type MarkSentParams struct {
+	CheckoutParams
+	IDs []string `json:"ids"`
+	To  string   `json:"to"`
+}
+
+// ResolveCommentsParams marks sent comments resolved, or open again. A draft
+// or an id gone is left as it is.
+type ResolveCommentsParams struct {
+	CheckoutParams
+	IDs      []string `json:"ids"`
+	Resolved bool     `json:"resolved"`
+}
+
+// DeleteCommentsParams deletes comments, drafts or sent. An id already gone is ignored.
 type DeleteCommentsParams struct {
 	CheckoutParams
 	IDs []string `json:"ids"`
@@ -1026,6 +1068,10 @@ type Worktree struct {
 	Merged   bool   `json:"merged,omitempty"`
 	Prunable bool   `json:"prunable,omitempty"`
 	Kept     string `json:"kept,omitempty"`
+	// Behind and Ahead count the commits of the project folder's HEAD that
+	// this tree's HEAD lacks, and its own that the project folder's lacks.
+	Behind int `json:"behind,omitempty"`
+	Ahead  int `json:"ahead,omitempty"`
 }
 
 // IgnoredFiles is what removing a working tree deletes that git does not
@@ -1052,6 +1098,24 @@ type Overlap struct {
 type WorktreeList struct {
 	Worktrees []Worktree `json:"worktrees"`
 	Overlaps  []Overlap  `json:"overlaps"`
+	// Order is the merge order: one entry per unmerged branch compared.
+	Order []MergeOrder `json:"order"`
+}
+
+// MergeOrder is how one worktree's branch stands for merging into the
+// project folder's commit: Clean when it merges without a conflict now, and
+// Breaks, the other worktrees that merge cleanly now but would conflict
+// once this one has landed, each with the files it would conflict in.
+type MergeOrder struct {
+	Path   string      `json:"path"`
+	Clean  bool        `json:"clean"`
+	Breaks []MergeHurt `json:"breaks,omitempty"`
+}
+
+// MergeHurt is a worktree a merge would make conflict, and in which files.
+type MergeHurt struct {
+	Path  string   `json:"path"`
+	Files []string `json:"files"`
 }
 
 // WorktreeCreateParams makes a working tree on a new branch.
@@ -1064,6 +1128,9 @@ type WorktreeCreateParams struct {
 type WorktreeRemoveParams struct {
 	ProjectID string `json:"projectId"`
 	Path      string `json:"path"`
+	// DeleteBranch deletes the tree's branch too, once the folder is
+	// removed, and only as merged.
+	DeleteBranch bool `json:"deleteBranch,omitempty"`
 }
 
 // PruneResult is how many records of missing folders were dropped.
@@ -1214,6 +1281,9 @@ type ConflictFile struct {
 	Path   string `json:"path"`
 	Ours   bool   `json:"ours"`
 	Theirs bool   `json:"theirs"`
+	// Submodule is set for a submodule moved to different commits, which
+	// has no text to merge: a side is taken whole.
+	Submodule bool `json:"submodule,omitempty"`
 }
 
 // ConflictList answers vcs.conflicts.
@@ -1234,6 +1304,36 @@ type RoleList struct {
 	Roles []AgentRole `json:"roles"`
 }
 
+// BranchSummary is what a checkout's branch holds that the project's own
+// checkout does not: its newest commits, newest first, and the files it
+// changed, with the lines added and removed. Total counts all its commits;
+// FilesCut is set when there were more than MaxSummaryFiles files.
+type BranchSummary struct {
+	Branch     string       `json:"branch"`
+	Commit     string       `json:"commit"`
+	Into       string       `json:"into"`
+	IntoCommit string       `json:"intoCommit"`
+	Total      int          `json:"total"`
+	Commits    []CommitInfo `json:"commits"`
+	Files      []FileStat   `json:"files"`
+	FilesCut   bool         `json:"filesCut,omitempty"`
+}
+
+// FileStat is the lines a change added to and removed from a file. A binary
+// file has neither.
+type FileStat struct {
+	Path    string `json:"path"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+	Binary  bool   `json:"binary,omitempty"`
+}
+
+// The most of a branch summary.
+const (
+	MaxSummaryCommits = 20
+	MaxSummaryFiles   = 200
+)
+
 // MergeState answers vcs.mergePreview: what merging a checkout's branch into
 // the project's own checkout would take, and why it may not yet be done.
 type MergeState struct {
@@ -1248,10 +1348,57 @@ type MergeState struct {
 	Removed    int    `json:"removed"`
 	Passed     int    `json:"passed"` // checks passed on Commit
 	Blocked    string `json:"blocked,omitempty"`
-	Diff       string `json:"diff"`
-	DiffCut    bool   `json:"diffCut,omitempty"`
+	// Diff is the patch of the branch's committed work against Into, for the
+	// files of DiffFiles whose hunks fit: every file is listed, with its
+	// counts, and Cut on those left out. DiffCut says the list stopped at
+	// MaxReviewFiles.
+	Diff      string       `json:"diff"`
+	DiffFiles []ReviewFile `json:"diffFiles"`
+	DiffCut   bool         `json:"diffCut,omitempty"`
+	// Uncommitted is the same for the checkout's work not committed yet: its
+	// tracked files against HEAD.
+	Uncommitted      string       `json:"uncommitted"`
+	UncommittedFiles []ReviewFile `json:"uncommittedFiles"`
+	UncommittedCut   bool         `json:"uncommittedCut,omitempty"`
+	// UncommittedHidden says why the uncommitted work is left out, when the
+	// checkout's config would run a program on a read of its files.
+	UncommittedHidden string `json:"uncommittedHidden,omitempty"`
 	// Conflicts are the files git cannot merge, found before merging.
 	Conflicts []string `json:"conflicts,omitempty"`
+	// Regions are where in those files the merge conflicts, as far as git
+	// wrote conflict markers: at most MaxConflictRegions of them.
+	Regions []ConflictRegion `json:"regions,omitempty"`
+}
+
+// ReviewFile is one file of a diff the review shows: its name as the diff
+// names it, from the top of the repository, and the name it had (From) when
+// renamed; Rel, its name from the checkout, or "" when it is outside it; its
+// lines added and removed, none for a Binary file; and Cut when its hunks are
+// not in the diff, which stops at a size.
+type ReviewFile struct {
+	Path    string `json:"path"`
+	From    string `json:"from,omitempty"`
+	Rel     string `json:"rel"`
+	Added   int    `json:"added"`
+	Removed int    `json:"removed"`
+	Binary  bool   `json:"binary,omitempty"`
+	Cut     bool   `json:"cut,omitempty"`
+}
+
+// MaxReviewFiles is the most files a review diff lists.
+const MaxReviewFiles = 1000
+
+// MaxConflictRegions is the most regions a merge preview gives.
+const MaxConflictRegions = 50
+
+// ConflictRegion is one place a merge conflicts: the file, the line of the
+// file on the branch merged into where it starts, and what that branch
+// (Ours) and the branch merged (Theirs) have there, cut at 2000 bytes.
+type ConflictRegion struct {
+	Path   string `json:"path"`
+	Line   int    `json:"line"`
+	Ours   string `json:"ours"`
+	Theirs string `json:"theirs"`
 }
 
 // MergeParams merges the commit the user was shown into the one shown.

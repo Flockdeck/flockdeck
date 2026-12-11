@@ -33,6 +33,7 @@ export function reason(s: Session, project: string, requests: readonly PendingRe
     if (s.waitingFor === "question") return "asked a question";
     if (s.waitingFor === "plan") return "plan ready";
     if (s.waitingFor === "spawn") return "wants to start a helper";
+    if (s.waitingFor === "startup") return "asks something before it starts";
     if (s.waitingFor !== "permission" || !s.tool) return "waiting";
     const asked = requests.find((r) => r.sessionId === s.id && r.outcome === "open" && r.toolName === s.tool);
     const path = (asked?.toolInput as { file_path?: unknown } | undefined)?.file_path;

@@ -16,6 +16,7 @@ export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
 export const MaxReplaceMatches = 1000;
+export const MaxMaskBytes = 1000;
 export const MaxNewFileContent = 65536;
 export const MaxCopyFiles = 10000;
 export const MaxCopySize = 209715200;
@@ -24,6 +25,8 @@ export const MaxCompareRead = 268435456;
 export const MaxLineLogCommits = 100;
 export const MaxIgnoredWalk = 20000;
 export const MaxIgnoredPaths = 5;
+export const MaxConflictRegions = 50;
+export const MaxReviewFiles = 1000;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -34,7 +37,7 @@ export const TokenFragment = "token";
 export type Code = "unauthorized" | "forbidden" | "conflict" | "not_found" | "invalid" | "too_large" | "git" | "claude" | "unavailable" | "internal";
 export type Role = "owner" | "watch";
 export type SessionState = "starting" | "working" | "waiting" | "idle" | "finished" | "unknown" | "exited";
-export type WaitKind = "permission" | "question" | "plan" | "spawn";
+export type WaitKind = "permission" | "question" | "plan" | "spawn" | "startup";
 export type Outcome = "open" | "sent" | "confirmed" | "deniedSent" | "answeredAtDesk" | "expired" | "timedOut" | "unused" | "unknown";
 export type Decision = "allow" | "deny" | "choice" | "approvePlan" | "dismiss";
 export type EntryKind = "file" | "dir" | "symlink";
@@ -179,6 +182,17 @@ export interface BranchRenameParams extends CheckoutParams {
   to: string;
 }
 
+export interface BranchSummary {
+  branch: string;
+  commit: string;
+  into: string;
+  intoCommit: string;
+  total: number;
+  commits: CommitInfo[];
+  files: FileStat[];
+  filesCut?: boolean;
+}
+
 export interface Change {
   path: string;
   from?: string;
@@ -284,10 +298,18 @@ export interface ConflictFile {
   path: string;
   ours: boolean;
   theirs: boolean;
+  submodule?: boolean;
 }
 
 export interface ConflictList {
   files: ConflictFile[];
+}
+
+export interface ConflictRegion {
+  path: string;
+  line: number;
+  ours: string;
+  theirs: string;
 }
 
 export interface CoverSpan {
@@ -576,6 +598,13 @@ export interface FileCoverage {
   covered: number;
   total: number;
   spans: CoverSpan[];
+}
+
+export interface FileStat {
+  path: string;
+  added: number;
+  removed: number;
+  binary?: boolean;
 }
 
 export interface FilesChanged extends CheckoutParams {
@@ -1028,6 +1057,22 @@ export interface LogTail {
   lines: string[];
 }
 
+export interface MarkSentParams extends CheckoutParams {
+  ids: string[];
+  to: string;
+}
+
+export interface MergeHurt {
+  path: string;
+  files: string[];
+}
+
+export interface MergeOrder {
+  path: string;
+  clean: boolean;
+  breaks?: MergeHurt[];
+}
+
 export interface MergeParams extends CheckoutParams {
   commit: string;
   intoCommit: string;
@@ -1051,8 +1096,14 @@ export interface MergeState {
   passed: number;
   blocked?: string;
   diff: string;
+  diffFiles: ReviewFile[];
   diffCut?: boolean;
+  uncommitted: string;
+  uncommittedFiles: ReviewFile[];
+  uncommittedCut?: boolean;
+  uncommittedHidden?: string;
   conflicts?: string[];
+  regions?: ConflictRegion[];
 }
 
 export interface ModelParams {
@@ -1344,6 +1395,11 @@ export interface ResetParams extends CheckoutParams {
   expectedHead: string;
 }
 
+export interface ResolveCommentsParams extends CheckoutParams {
+  ids: string[];
+  resolved: boolean;
+}
+
 export interface ResolveParams extends CheckoutParams {
   path: string;
   take?: string;
@@ -1377,10 +1433,23 @@ export interface ResultList {
 export interface ReviewComment extends LineRange {
   id: string;
   body: string;
+  sentTo?: string;
+  sentAt?: string;
+  resolved?: boolean;
 }
 
 export interface ReviewCommentList {
   comments: ReviewComment[];
+}
+
+export interface ReviewFile {
+  path: string;
+  from?: string;
+  rel: string;
+  added: number;
+  removed: number;
+  binary?: boolean;
+  cut?: boolean;
 }
 
 export interface RevokeResult {
@@ -1436,6 +1505,7 @@ export interface SearchParams extends CheckoutParams {
   caseSensitive: boolean;
   regex?: boolean;
   wholeWord?: boolean;
+  mask?: string;
 }
 
 export interface Session {
@@ -1773,6 +1843,14 @@ export interface TreeResult {
   truncated: boolean;
 }
 
+export interface UndoHunkParams extends CheckoutParams {
+  path: string;
+  into: string;
+  commit: string;
+  hunk: number;
+  lines: string;
+}
+
 export interface UpdateStatus {
   current: string;
   versions: string[];
@@ -1817,6 +1895,8 @@ export interface Worktree {
   merged?: boolean;
   prunable?: boolean;
   kept?: string;
+  behind?: number;
+  ahead?: number;
 }
 
 export interface WorktreeCreateParams {
@@ -1837,11 +1917,13 @@ export interface WorktreeDiffParams extends CheckoutParams {
 export interface WorktreeList {
   worktrees: Worktree[];
   overlaps: Overlap[];
+  order: MergeOrder[];
 }
 
 export interface WorktreeRemoveParams {
   projectId: string;
   path: string;
+  deleteBranch?: boolean;
 }
 
 export interface WriteParams extends PathParams {
@@ -1930,6 +2012,7 @@ export interface Methods {
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
   "vcs.worktreeDiff": { params: WorktreeDiffParams; result: WorktreeDiff };
+  "vcs.branchSummary": { params: CheckoutParams; result: BranchSummary };
   "vcs.patch": { params: PathsParams; result: DiffResult };
   "vcs.applyPatch": { params: ApplyPatchParams; result: ApplyPatchResult };
   "vcs.blame": { params: PathParams; result: BlameResult };
@@ -1939,6 +2022,7 @@ export interface Methods {
   "vcs.revert": { params: PathsParams; result: Empty };
   "vcs.unstage": { params: PathsParams; result: Empty };
   "vcs.hunk": { params: HunkParams; result: Empty };
+  "vcs.undoHunk": { params: UndoHunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
   "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
@@ -1982,6 +2066,8 @@ export interface Methods {
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
   "review.editComment": { params: EditCommentParams; result: ReviewCommentList };
   "review.deleteComments": { params: DeleteCommentsParams; result: ReviewCommentList };
+  "review.markSent": { params: MarkSentParams; result: ReviewCommentList };
+  "review.resolveComments": { params: ResolveCommentsParams; result: ReviewCommentList };
   "lsp.status": { params: CheckoutParams; result: LSPStatusResult };
   "lsp.sync": { params: LSPSyncParams; result: LSPSyncResult };
   "lsp.close": { params: PathParams; result: Empty };
@@ -2167,6 +2253,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.log": "watch",
   "vcs.show": "watch",
   "vcs.worktreeDiff": "watch",
+  "vcs.branchSummary": "watch",
   "vcs.patch": "watch",
   "vcs.applyPatch": "owner",
   "vcs.blame": "watch",
@@ -2176,6 +2263,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.revert": "owner",
   "vcs.unstage": "owner",
   "vcs.hunk": "owner",
+  "vcs.undoHunk": "owner",
   "vcs.commit": "owner",
   "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",
@@ -2219,6 +2307,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "review.addComment": "owner",
   "review.editComment": "owner",
   "review.deleteComments": "owner",
+  "review.markSent": "owner",
+  "review.resolveComments": "owner",
   "lsp.status": "watch",
   "lsp.sync": "owner",
   "lsp.close": "owner",

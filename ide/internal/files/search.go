@@ -119,19 +119,42 @@ type Query struct {
 	// Group, when not 0, is the group of a Regex whose start is a hit's
 	// column, in place of the start of the match.
 	Group int
+	// Mask is the files to look in, as proto.SearchParams has it.
+	Mask string
 }
 
 // QueryOf is the query a client asks for.
 func QueryOf(p proto.SearchParams) Query {
-	return Query{Text: p.Query, CaseSensitive: p.CaseSensitive, Regex: p.Regex, WholeWord: p.WholeWord}
+	return Query{Text: p.Query, CaseSensitive: p.CaseSensitive, Regex: p.Regex, WholeWord: p.WholeWord, Mask: p.Mask}
 }
 
 func isWordByte(b byte) bool {
 	return b == '_' || '0' <= b && b <= '9' || 'a' <= b && b <= 'z' || 'A' <= b && b <= 'Z'
 }
 
-// compile is the query as a pattern, or why it cannot be one.
-func compile(q Query) (*regexp.Regexp, error) {
+// search is a query made ready: the pattern, and the files it looks in.
+type search struct {
+	re   *regexp.Regexp
+	mask fileMask
+}
+
+// compile is the query made ready, or why it cannot be.
+func compile(q Query) (search, error) {
+	re, err := compilePattern(q)
+	if err != nil {
+		return search{}, err
+	}
+	mask, err := parseMask(q.Mask)
+	return search{re, mask}, err
+}
+
+// in is the files of dir a search reads, as eachTextFile takes them.
+func (s search) in(skip []func(string) bool) []func(string) bool {
+	return append(slices.Clip(skip), s.mask.leavesOut)
+}
+
+// compilePattern is the query's text as a pattern, or why it cannot be one.
+func compilePattern(q Query) (*regexp.Regexp, error) {
 	if err := checkQuery(q.Text); err != nil {
 		return nil, err
 	}
@@ -169,14 +192,15 @@ func compile(q Query) (*regexp.Regexp, error) {
 // MaxSearchResults. Binary files, links and files over the size limit are
 // skipped, as is what a skip reports. Cancelling ctx stops it.
 func Search(ctx context.Context, dir string, q Query, w io.Writer, skip ...func(rel string) bool) error {
-	re, err := compile(q)
+	s, err := compile(q)
 	if err != nil {
 		return err
 	}
+	re := s.re
 	found := 0
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	return eachTextFile(ctx, dir, skip, func(p string, data []byte) (bool, error) {
+	return eachTextFile(ctx, dir, s.in(skip), func(p string, data []byte) (bool, error) {
 		lines := bufio.NewScanner(bytes.NewReader(data))
 		lines.Buffer(nil, proto.MaxFileSize+1)
 		for n := 1; lines.Scan(); n++ {

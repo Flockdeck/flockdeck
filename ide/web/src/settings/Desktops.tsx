@@ -5,7 +5,7 @@ import { Button, ErrorText, Placeholder } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { refocusWhenGone } from "../app/dockfocus.ts";
+import { refocusWhenGone } from "../controls/opener.ts";
 import { sentence } from "../app/text.ts";
 import { RemoteConfirm } from "./RemoteConfirm.tsx";
 import { Row } from "./Row.tsx";

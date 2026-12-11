@@ -15,6 +15,7 @@ export interface Starter {
 
 /** A Go package name for the folder dir: its name in letters, digits and _, or main. */
 export function goPackage(dir: string): string {
+  // not shown: a name to derive an identifier from
   const name = baseOf(dir).toLowerCase().replace(/[^a-z0-9_]/g, "");
   return /^[a-z_]/.test(name) ? name : "main";
 }

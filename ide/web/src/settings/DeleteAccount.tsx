@@ -7,7 +7,7 @@ import type { RelayAccount } from "../../../proto/ts/proto.ts";
 import { Button, Dialog, ErrorText, Input } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
-import { refocusWhenGone } from "../app/dockfocus.ts";
+import { refocusWhenGone } from "../controls/opener.ts";
 import { opener } from "../controls/opener.ts";
 import { Row } from "./Row.tsx";
 import { confirmDelete, deleteAccountText, deleteReason } from "./model.ts";

@@ -8,10 +8,11 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { TerminalView } from "../term/TerminalView.tsx";
 import { attachToSession, end, rename, restart, resume, sendEscape, sessionMenu, whyNoAttach, whyNoEnd } from "./actions.ts";
-import { checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
+import { branchTitle, checkoutName, imageTypes, processLine, stateLine } from "./model.ts";
 import { useStats } from "./stats.ts";
 import { headLine, modelLine } from "../usage/model.ts";
 import { day } from "../app/time.ts";
+import { BranchSummaryView } from "../review/BranchSummary.tsx";
 
 function useSession(id: string): Session | undefined | null {
   const { sessions } = useAppPick("sessions");
@@ -187,6 +188,31 @@ export function SessionInfo({ sessionId }: { sessionId: string }) {
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+/** What the session did on its branch, with the branch's diff and merge a step away. */
+export function SessionBranch({ sessionId }: { sessionId: string }) {
+  const app = useApp();
+  const s = useSession(sessionId);
+  if (s === undefined) return <Loading text="Loading sessions..." />;
+  if (s === null) return <Placeholder>This session is gone.</Placeholder>;
+  // The diff and merge tabs are of the open project, which becomes the session's.
+  const go = (then: () => void) => () => app.toSessionFolder(s, then);
+  const links = [
+    // The diff and the merge read the merge preview, which is an owner's.
+    ...(app.watchOnly
+      ? []
+      : [
+          { label: "Branch diff", run: go(() => app.showReview(s.checkout)) },
+          { label: "Merge...", run: go(() => app.open({ kind: "merge", checkout: s.checkout })) },
+        ]),
+  ];
+  return (
+    <div class="page">
+      <h2 class="page-title">{branchTitle(s)}</h2>
+      <BranchSummaryView projectId={s.projectId} checkout={s.checkout} links={links} level={3} />
     </div>
   );
 }

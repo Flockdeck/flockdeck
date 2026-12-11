@@ -5,92 +5,141 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Change, DiffResult } from "../../../../proto/ts/proto.ts";
 import { Loading, StatusError } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { useLoad } from "../../app/load.ts";
-import { Button, Card, Checkbox, Placeholder } from "../../controls/index.ts";
+import { Button, Card, Checkbox, ErrorText, Placeholder } from "../../controls/index.ts";
 import { ProjectPick } from "../files/ProjectPick.tsx";
 import { MergeCard } from "../../review/merge/MergeCard.tsx";
+import { useChecks } from "../../review/use.ts";
+import { BranchDiff } from "../../review/Review.tsx";
 import "../../review/review.css";
 import { counts, diffLines } from "./diffLines.ts";
 import { checkoutName } from "../../sessions/model.ts";
-import { stateText } from "../../trees/model.ts";
-import { checksLine } from "./checksLine.ts";
-import { aheadBehind } from "../../app/text.ts";
+import { StaleBehind, behindText, landFirstText, orderOf, orderText, stateText } from "../../trees/model.ts";
+import { useTrees } from "../../trees/actions.ts";
+import { NewWorktree } from "../../trees/NewWorktree.tsx";
+import { checkCounts } from "../../review/model.ts";
+import { aheadBehind, visible } from "../../app/text.ts";
 import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
+import { OperationCard } from "../../changes/OperationCard.tsx";
+import { commitBlocked } from "../../changes/git.ts";
+import { underWay } from "../../gitlog/ops.ts";
+import { noProjectText } from "../start/rules.ts";
+import { Opener, useOpen } from "../../app/open.ts";
+import type { Tab } from "../../app/layout.ts";
+import { Histories, type HistoryView } from "../files/Histories.tsx";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
   const { status, statusError, projectId, conn } = useAppPick("status", "statusError", "projectId", "conn", "projects");
+  // Kept here, so that the diff is still open on coming back from a view.
+  const [diffOf, setDiffOf] = useState<string>();
+  const [shown, setShown] = useState<HistoryView>();
   useEffect(() => {
     if (conn.status === "connected") void app.refreshStatus();
   }, [projectId, conn.status]);
 
+  if (shown) {
+    const back = shown.kind === "conflict" ? "Back to Review" : "Back to the diff";
+    return <Histories first={shown} back={back} onClose={() => setShown(undefined)} onOpenFile={p.onOpen} />;
+  }
+  // A conflicted file, from its row or a merge card, and a file too large for
+  // the branch diff open here.
+  const opener = (t: Tab) => (t.kind === "conflict" || t.kind === "compareRef" ? setShown(t) : app.open(t));
+
   let body;
-  if (!app.project) body = <Placeholder>No project is open.</Placeholder>;
+  if (!app.project) body = <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>;
   else if (status === "nogit") body = <Placeholder>This folder is not a git repository</Placeholder>;
   else if (!status) body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={projectId} onOpen={p.onOpen} />;
   return (
-    <div class="phone-review">
-      <ProjectPick />
-      {typeof status === "object" && <StatusError />}
-      {body}
-      {typeof status === "object" && <Merges key={projectId} />}
-    </div>
+    <Opener.Provider value={opener}>
+      <div class="phone-review">
+        <ProjectPick />
+        {typeof status === "object" && <StatusError />}
+        {body}
+        {typeof status === "object" && <Merges key={projectId} diffOf={diffOf} setDiffOf={setDiffOf} />}
+      </div>
+    </Opener.Provider>
   );
 }
 
 /** A merge card for each working tree with a branch of its own to merge. */
-function Merges() {
+function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: (checkout: string | undefined) => void }) {
   const app = useApp();
-  const { projectId } = useAppPick("projectId", "conn");
+  const { projectId, sessions = [] } = useAppPick("projectId", "sessions", "conn");
+  const [error, setError] = useState<string>();
   // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
-  const checks = useLoad(
-    () => app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).catch(() => undefined),
-    [],
-    { follow: (again) => [app.transport.on("check.changed", (r) => r.projectId === projectId && again())] },
-  ).value;
-  // A merge, or a worktree made or removed, changes which branches are left to merge.
-  const trees =
-    useLoad(
-      () =>
-        app.transport.call("vcs.worktrees.list", { projectId: projectId! }).then(
-          (r) => r.worktrees.filter((w) => !w.main && !w.prunable && !w.merged),
-          () => [],
-        ),
-      [],
-      { skip, follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && again())] },
-    ).value ?? [];
-  const line = checksLine(checks);
+  const checks = useChecks("").value;
+  // The window's worktrees, read again as a merge, or a worktree made or
+  // removed, changes which branches are left to merge. The desk's actions
+  // and dialogs, the same code.
+  const read = useTrees(app, projectId, sessions, setError);
+  const act = skip ? undefined : read.act;
+  const trees = act?.list.worktrees.filter((w) => !w.main && !w.prunable) ?? [];
+  // A merged branch has nothing left to merge, but its worktree can be removed.
+  const merging = trees.filter((w) => !w.merged);
+  // The desk's count of the project's checks, quiet where it has none.
+  const line = checks?.present && checks.checks.length > 0 ? checkCounts(checks) : undefined;
   return (
     <>
       {(line || trees.length > 0) && <h2 class="phone-heading">Checks and merge</h2>}
       {line && (
         <div class="phone-summary">
-          <b>{line.title}</b>
-          {line.note && <span class="muted">{line.note}</span>}
+          <b>Checks:</b> {line}
         </div>
       )}
-      {trees.map((w) => (
-        <MergeCard key={w.path} checkout={w.path} />
+      {merging.map((w) => (
+        <Fragment key={w.path}>
+          <MergeCard checkout={w.path} />
+          {!skip && (
+            <div class="phone-actions">
+              <Button aria-expanded={diffOf === w.path} onClick={() => setDiffOf(diffOf === w.path ? undefined : w.path)}>
+                {diffOf === w.path ? "Hide the diff" : "Show the diff"}
+              </Button>
+            </div>
+          )}
+          {/* The desk's branch diff: viewed marks, comments and undo alike. */}
+          {diffOf === w.path && <BranchDiff checkout={w.path} />}
+        </Fragment>
       ))}
-      {trees.length > 0 && <h2 class="phone-heading">Worktrees</h2>}
-      {trees.map((w) => (
-        <div key={w.path} class="phone-summary">
-          <b>{checkoutName({ checkout: w.path })}</b>
-          <span class="muted">{stateText(w)}</span>
-        </div>
-      ))}
+      {act && <h2 class="phone-heading">Worktrees</h2>}
+      {act && landFirstText(act.list, act.nameOf) && <p class="muted">{landFirstText(act.list, act.nameOf)}</p>}
+      {act &&
+        trees.map((w) => {
+          const behind = behindText(w, act.projectBranch);
+          const order = orderOf(act.list, w.path);
+          return (
+            <div key={w.path} class="phone-summary phone-tree">
+              <b>{checkoutName({ checkout: w.path })}</b>
+              <span class="muted">{stateText(w)}</span>
+              {behind && <span class={w.behind! >= StaleBehind ? "is-waiting" : "muted"}>{behind}</span>}
+              {order && <span class={order.clean ? "muted" : "is-waiting"}>{orderText(order, act.nameOf, act.projectBranch)}</span>}
+              <div class="phone-actions">
+                {act.rebases(w) && (
+                  <Button disabledReason={act.rebaseBlocked(w)} onClick={() => act.rebase(w)}>
+                    Rebase onto {visible(act.onto)}
+                  </Button>
+                )}
+                <Button variant="danger" disabledReason={act.removeBlocked(w)} onClick={() => (setError(undefined), void act.remove(w))}>
+                  Remove...
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      {error && <ErrorText>{error}</ErrorText>}
+      {act && <NewWorktree act={act} class="phone-actions phone-new-tree" />}
     </>
   );
 }
 
 function Changes(p: { onOpen: (path: string) => void }) {
   const app = useApp();
-  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "conn");
+  const openTab = useOpen();
+  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout, amending } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "amending", "conn");
   const [shown, setShown] = useState<string>();
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   const s = typeof status === "object" ? status : undefined;
@@ -127,6 +176,9 @@ function Changes(p: { onOpen: (path: string) => void }) {
   const checked = s.changes.filter((c) => !unchecked.has(c.path));
   const { branch } = s.checkout;
   const position = aheadBehind(s.checkout);
+  const op = underWay(s);
+  // A merge resolved to our side lists no file and is still committed.
+  const committing = s.changes.length > 0 || (!!op && op !== "rebase" && op !== "bisect");
   const busy = (what: typeof gitBusy, label: string) => (gitBusy === what ? label : undefined);
   const other = (what: typeof gitBusy) => (app.whyReadOnly ?? (gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined));
 
@@ -145,10 +197,12 @@ function Changes(p: { onOpen: (path: string) => void }) {
   return (
     <CommentsProvider value={commenting}>
       <p class="muted">
-        {branch}, {position}
+        {visible(branch) || "Detached HEAD"}, {position}
       </p>
       <CommentsBar />
-      {s.changes.length === 0 && <Placeholder>Nothing to commit.</Placeholder>}
+      {/* The way out of a merge that stopped, and on with a rebase, as on the desk. */}
+      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} />}
+      {s.changes.length === 0 && !committing && <Placeholder>Nothing to commit.</Placeholder>}
       {s.changes.map((c) => {
         const diff = diffs[c.path];
         const fileLines = lines[c.path];
@@ -157,10 +211,10 @@ function Changes(p: { onOpen: (path: string) => void }) {
         return (
           <div key={c.path}>
             <div class="phone-change">
-              {!app.watchOnly && <Checkbox label={c.path} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
+              {!app.watchOnly && <Checkbox label={visible(c.path)} hideLabel checked={!unchecked.has(c.path)} onChange={(on) => toggle(c.path, on)} />}
               <button type="button" aria-expanded={open} onClick={() => setShown(open ? undefined : c.path)}>
                 <span class="phone-change-name">
-                  <b>{baseOf(c.path)}</b>
+                  <b>{visible(baseOf(c.path))}</b>
                   <span class={c.conflict ? "is-bad" : note ? "is-shared" : "muted"}>{note || (diff?.binary ? "binary" : fileLines && counts(fileLines))}</span>
                 </span>
               </button>
@@ -180,6 +234,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
                   {fileLines?.length === 0 && "No differences to show."}
                   {diff?.truncated && "\nDiff truncated."}
                 </pre>
+                {c.conflict && !app.watchOnly && <Button onClick={() => openTab({ kind: "conflict", path: c.path, checkout })}>Resolve conflict</Button>}
                 <Button variant="link" onClick={() => p.onOpen(c.path)}>
                   Open file
                 </Button>
@@ -208,7 +263,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
       )}
       {!app.watchOnly && (
         <>
-          {s.changes.length > 0 && (
+          {committing && (
             <textarea
               class="input"
               rows={1}
@@ -223,7 +278,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
             <Button
               variant="primary"
               busyLabel={busy("commit", "Committing...")}
-              disabledReason={other("commit") ?? (checked.length === 0 ? "No file is checked" : !commitMessage.trim() ? "Write a commit message" : undefined)}
+              disabledReason={other("commit") ?? commitBlocked(s, { checked: checked.length, amending: !!amending, message: commitMessage })}
               onClick={() => void app.commit(checked)}
             >
               Commit

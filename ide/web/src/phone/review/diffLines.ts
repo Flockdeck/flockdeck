@@ -15,7 +15,7 @@ export function diffLines(diff: string): SignedLine[] {
   for (const p of diffPieces(diff)) {
     if (p.kind === "hunk") out.push({ sign: "@", text: p.line });
     else if (p.kind === "-") out.push({ sign: "−", text: p.text, line: p.old, side: "old" });
-    else if (p.kind !== "file") out.push({ sign: p.kind, text: p.text, line: p.now, side: "new" });
+    else if (p.kind !== "file" && p.kind !== "index") out.push({ sign: p.kind, text: p.text, line: p.now, side: "new" });
   }
   return out;
 }

@@ -142,6 +142,36 @@ func TestAWrongTypeGivesWayToTheDefault(t *testing.T) {
 	}
 }
 
+// Settings written by a newer version, opened by this one: a shortcut for an
+// action it does not know, or a setting it does not have, used to reset every
+// changed shortcut, and the next change dropped what it did not know.
+func TestANewerVersionsSettingsAreKept(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"settings":{"shortcuts":{"files":"Alt+Shift+KeyF","later":"Alt+KeyN"},"later":{"on":true}}}`), 0o600)
+	s, _ := open(t, dir)
+	got, err := s.Get()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Shortcuts["files"] != "Alt+Shift+KeyF" {
+		t.Fatalf("the changed shortcut went: %+v", got.Shortcuts)
+	}
+	accent := "#b18cff"
+	if _, err := s.Set(proto.SettingsPatch{Accent: &accent}); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]string{"files": "Alt+Shift+KeyG"}
+	if _, err := s.Set(proto.SettingsPatch{Shortcuts: &keys}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "config.json"))
+	for _, want := range []string{`"later":{"on":true}`, `"later":"Alt+KeyN"`, `"files":"Alt+Shift+KeyG"`} {
+		if !strings.Contains(strings.Join(strings.Fields(string(raw)), ""), want) {
+			t.Errorf("config.json lost %s: %s", want, raw)
+		}
+	}
+}
+
 // Every shortcut the window lists can be changed: the host knows each action.
 func TestTheHostKnowsEveryShortcutTheWindowLists(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "settings", "model.ts"))

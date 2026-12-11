@@ -54,6 +54,9 @@ const (
 	WaitPlan       WaitKind = "plan"
 	// WaitSpawn is a session whose helper the user is asked to start.
 	WaitSpawn WaitKind = "spawn"
+	// WaitStartup is a session whose pane shows a question Claude asks
+	// before it starts, whether to trust the folder say.
+	WaitStartup WaitKind = "startup"
 )
 
 // Session is one Claude Code conversation the host runs.

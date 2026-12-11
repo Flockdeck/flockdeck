@@ -18,8 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
@@ -318,8 +320,8 @@ func TestToolsOverMCP(t *testing.T) {
 	srv := httptest.NewServer(team.Handler("secret"))
 	defer srv.Close()
 	run := func(token, launch, session string) []map[string]any {
-		t.Setenv(envToken, token)
-		t.Setenv(envLaunch, launch)
+		t.Setenv(api.EnvHelperToken, token)
+		t.Setenv(api.EnvLaunch, launch)
 		in := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
@@ -810,5 +812,69 @@ func TestASpawnsInputIsCheckedFirst(t *testing.T) {
 	}
 	if asked := f.askedOf(); len(asked) != 0 || len(f.started) != 0 {
 		t.Errorf("asked %v, started %v", asked, f.started)
+	}
+}
+
+// Listing a helper's commits checks no signatures: with log.showSignature
+// set, git would run the gpg.program the repository names on a signed one.
+func TestGitListsCommitsWithoutCheckingSignatures(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	gittest.Run(t, root, "commit", "-q", "--allow-empty", "-m", "init")
+	base := g.Head(context.Background(), root)
+	_, marker := gittest.SignedHead(t, root)
+	_, commits, _ := g.Changes(root, base)
+	if len(commits) != 1 || !strings.HasSuffix(commits[0], " signed") {
+		t.Fatalf("commits %q", commits)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("listing the commits ran the repository's gpg.program")
+	}
+}
+
+// Listing a helper's files leaves the index of its working tree alone: git
+// diff rewrites it on finding stale stat data, taking index.lock under the
+// helper's own git commands. A file whose content is unchanged is not listed.
+func TestGitListsFilesWithoutWritingTheIndex(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gittest.Run(t, root, "add", "-A")
+	gittest.Run(t, root, "commit", "-qm", "init")
+	base := g.Head(context.Background(), root)
+	// The same size as before, and with stat data as stale as b.txt's.
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("A.txt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unchanged := gitxtest.StaleStat(t, root, "a.txt", "b.txt")
+	_, _, files := g.Changes(root, base)
+	unchanged()
+	if !slices.Equal(files, []string{"a.txt"}) {
+		t.Errorf("files %q", files)
+	}
+}
+
+// A helper held at a question in its pane before it starts is reported as
+// that, not as starting, and wait returns for it as for one that needs the
+// user.
+func TestAHelperAtAStartupPromptIsReported(t *testing.T) {
+	team, _ := newTeam(t, t.TempDir(), true)
+	a := start(t, team, "a")
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateWaiting, WaitingFor: proto.WaitStartup}, "")
+	out, err := team.Wait(context.Background(), "lead", []string{a}, time.Minute)
+	if err != nil || !strings.Contains(out, "waiting on a startup prompt in its pane") {
+		t.Errorf("wait said %q %v", out, err)
+	}
+	out, err = team.Result("lead", a)
+	if err != nil || !strings.Contains(out, "waiting on a startup prompt in its pane") {
+		t.Errorf("result said %q %v", out, err)
+	}
+	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateIdle}, "")
+	if out, _ := team.Result("lead", a); strings.Contains(out, "startup prompt") {
+		t.Errorf("still reported at the prompt once started: %q", out)
 	}
 }

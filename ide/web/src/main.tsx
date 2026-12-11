@@ -10,7 +10,6 @@ import "./styles/controls.css";
 import "./styles/shell.css";
 import { Controller } from "./app/controller.ts";
 import { App } from "./app/ctx.ts";
-import { Shell } from "./app/Shell.tsx";
 import { ContextMenus } from "./app/contextmenu.tsx";
 import { Adaptive } from "./phone/app/Adaptive.tsx";
 import { createClient, type Connect } from "./net/client.ts";
@@ -48,7 +47,7 @@ if (relay) {
   }
   render(
     <App.Provider value={app}>
-      <Adaptive desk={() => <Shell />} />
+      <Adaptive />
       <ContextMenus say={(text) => app.say(text)} />
     </App.Provider>,
     document.getElementById("app")!,

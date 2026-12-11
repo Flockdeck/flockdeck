@@ -62,3 +62,22 @@ test("TODO from the search box puts the focus on the view's tab, after the searc
   await until(() => document.activeElement === tab());
   assert.equal(tab()?.textContent, "TODO");
 });
+
+test("the view catches up while files keep changing, without waiting for them to stop", { timeout: 20000 }, async (t) => {
+  const { host, p, app, done } = await fakeDesk();
+  t.after(done);
+  host.files.get(p.id)!.set("main.go", { text: "// TODO: one\n", version: 1 });
+  app.showDock("todo");
+  const view = await mount(h(App.Provider, { value: app }, h(ResultsDock, {})));
+  t.after(() => view.unmount());
+  await until(() => view.root.textContent!.includes("1 item in 1 file"));
+  host.files.get(p.id)!.set("main.go", { text: "// TODO: one\n// TODO: two\n", version: 2 });
+  // A session writes a log every 200 ms, faster than the view waits for quiet.
+  let seen = false;
+  for (let i = 0; i < 15 && !seen; i++) {
+    host.emit("files.changed", { projectId: p.id, checkout: "", paths: ["run.log"] });
+    await new Promise((r) => setTimeout(r, 200));
+    seen = view.root.textContent!.includes("2 items in 1 file");
+  }
+  assert.ok(seen, "the view still shows the items from before the writing began");
+});

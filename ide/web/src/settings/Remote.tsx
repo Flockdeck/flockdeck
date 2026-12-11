@@ -2,6 +2,7 @@
 // the account, its desktops and join codes. Billing opens from a link the host
 // asks the relay for, in the system browser at this computer.
 import { useEffect, useState } from "preact/hooks";
+import { pollWhileShown } from "../app/reads.ts";
 import type { RemoteState } from "../../../proto/ts/proto.ts";
 import { Banner, Button, Input, Placeholder, Switch, ErrorText } from "../controls/index.ts";
 import { useAction } from "../app/action.ts";
@@ -72,12 +73,12 @@ export function Remote() {
     window.addEventListener("focus", again);
     return () => window.removeEventListener("focus", again);
   }, []);
-  // While the relay waits for an email to be verified, look again until it is.
+  // While the relay waits for an email to be verified, look again until it
+  // is: while this page is shown, and at once on coming back from the email.
   const verifying = !!state?.verify;
   useEffect(() => {
     if (!verifying) return;
-    const t = setInterval(() => app.transport.call("remote.get", {}).then(take, () => {}), 2000);
-    return () => clearInterval(t);
+    return pollWhileShown(document, () => void app.transport.call("remote.get", {}).then(take, () => {}), 2000);
   }, [verifying]);
 
   if (!state) {

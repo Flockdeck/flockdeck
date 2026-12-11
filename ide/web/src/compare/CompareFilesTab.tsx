@@ -7,11 +7,13 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { tabId, type Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
-import { useStore } from "../app/store.ts";
+import { useHeld } from "../files/held.ts";
 import { Compare } from "../editor/views.ts";
 import { fileKey, isDirty, type Buffer } from "../files/buffers.ts";
 import { Changed, useBuffer } from "../files/FileTabs.tsx";
 import { clipboardOf, compareTwo, readWorking, type Side } from "./model.ts";
+import { onFilesChanged } from "./follow.ts";
+import { visible } from "../app/text.ts";
 
 /** What a held file shows as one side, or undefined while it is read. */
 function sideOf(b: Buffer | undefined): Side | undefined {
@@ -30,12 +32,14 @@ function sideOf(b: Buffer | undefined): Side | undefined {
 export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFiles" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { treeTick } = useAppPick("treeTick");
+  const { projectId } = useAppPick("projectId");
   const { key, buffer } = useBuffer(tab);
   // The right side is the editor's text where another tab has it open, else the disk's.
   const other = tab.with ? app.fileRef({ path: tab.with, checkout: tab.checkout }) : undefined;
-  const held = useStore(app.buffers.store).all[other ? fileKey(other) : ""];
-  const disk = useLoad(async () => (other && held?.status !== "ready" ? readWorking(app.transport, other) : undefined), [tab.with, held?.status === "ready", treeTick]);
+  const held = useHeld(other ? fileKey(other) : "");
+  const disk = useLoad(async () => (other && held?.status !== "ready" ? readWorking(app.transport, other) : undefined), [tab.with, held?.status === "ready"], {
+    follow: (again) => (tab.with ? [onFilesChanged(app.transport, projectId, tab.checkout, again, [tab.with])] : []),
+  });
   const pasted = tab.with ? undefined : clipboardOf(tabId(tab));
   const right: Side | undefined = !tab.with ? (pasted === undefined ? undefined : { kind: "text", text: pasted }) : held?.status === "ready" ? { kind: "text", text: held.text } : disk.value;
   const rightName = tab.with || "the clipboard";
@@ -51,7 +55,7 @@ export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFil
     <div class="file-tab">
       <div class="crumbs">
         <span>
-          Left: {tab.path}
+          Left: {visible(tab.path)}
           {dirty ? ", with unsaved changes" : ""}. Right: {rightName}, read only.{c.kind === "texts" && c.notes.length > 0 ? ` ${c.notes.join(" ")}` : ""}
         </span>
         <span class="grow" />

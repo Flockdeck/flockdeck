@@ -23,6 +23,8 @@ import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
+import { Search } from "../src/phone/files/Search.tsx";
+import { useState } from "preact/hooks";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
 
@@ -342,6 +344,7 @@ test("a row's second line says what the spec says (p-list)", () => {
   assert.equal(reason(s({ waitingFor: "permission", tool: "Edit" }), "orchard", asked), "wants to edit submit.ts");
   assert.equal(reason(s({ waitingFor: "plan" }), "orchard"), "plan ready");
   assert.equal(reason(s({ waitingFor: "spawn", tool: "mcp__flockdeck__spawn" }), "orchard"), "wants to start a helper");
+  assert.equal(reason(s({ waitingFor: "startup" }), "orchard"), "asks something before it starts");
   assert.equal(reason(s({ state: "working", tool: "Bash", background: 2 }), "orchard"), "Bash, 2 in background");
   assert.equal(reason(s({ state: "idle" }), "orchard"), "orchard");
   assert.equal(usageLine({ statusLine: true, windows: [{ name: "seven_day", percent: 61 }], sessions: [{ id: "a", costUsd: 3.05 }] }), "Weekly limit 61%. Session cost ~$3.05.");
@@ -415,4 +418,173 @@ test("the start options say what is set, and offer the modes but not bypassPermi
   assert.equal(optionsLine({ model: "", mode: "", effort: "" }), "defaults");
   assert.equal(optionsLine({ model: "opus", role: "reviewer", mode: "plan", effort: "max" }), "opus, reviewer, plan, max effort");
   assert.deepEqual(permissionModes.map((m) => m.value), ["", "default", "acceptEdits", "plan", "auto", "dontAsk"]);
+});
+
+test("the phone's worktrees say how far behind they are, rebase with the desk's two confirms, and remove a merged one with its branch", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", behind: 25, ahead: 2 }, { path: "/o-wt/done", branch: "done", merged: true });
+  host.branches.push("done");
+  host.addSession(p.id, "Moves", { state: "working", checkout: "/o-wt/moves" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  const row = (name: string) => [...view.root.querySelectorAll<HTMLElement>(".phone-tree")].find((r) => r.querySelector("b")!.textContent!.includes(name))!;
+  await until(() => !!row("moves") && !!row("done") && host.calls.some((c) => c.method === "vcs.branches"));
+  await settled();
+  assert.match(row("moves").textContent!, /25 commits behind main, stale/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone-tree .phone-actions button"), /min-height: var\(--target-phone\)/);
+
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await settled(() => button(row("moves"), "Rebase onto main").click());
+  await settled(() => button(dialog(), "Continue...").click());
+  await until(() => /while Moves is running/.test(dialog()?.textContent ?? ""));
+  await settled(() => button(dialog(), "Rebase anyway").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.integrate" && c.params.checkout === "/o-wt/moves"));
+
+  await settled(() => button(row("done"), "Remove...").click());
+  await until(() => /and branch done, which is merged/.test(dialog()?.textContent ?? ""));
+  await settled(() => button(dialog(), "Remove with branch").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.worktrees.remove"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.worktrees.remove")!.params.deleteBranch, true);
+});
+
+test("the phone says how each worktree merges, makes a worktree, and prunes a stale one", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 }, { path: "/o-wt/go\u202ene", branch: "gone", prunable: true });
+  host.order.push({ path: "/o-wt/moves", clean: false });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => !!view.root.querySelector(".phone-tree"));
+  assert.match(view.root.querySelector(".phone-tree")!.textContent!, /conflicts with main: rebase it first/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone-new-tree > *"), /min-height: var\(--target-phone\)/);
+
+  const field = view.root.querySelector<HTMLInputElement>("input[aria-label='New branch name']")!;
+  await settled(() => {
+    field.value = "docs";
+    field.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  await settled(() => button(view.root, "Create worktree").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.worktrees.create" && c.params.branch === "docs"));
+
+  await settled(() => button(view.root, "Prune 1 stale").click());
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  // A folder's name can hold any character: the dialog spells them out.
+  await until(() => (dialog()?.textContent ?? "").includes("/o-wt/go\\u{202e}ne"));
+  await settled(() => button(dialog(), "Prune").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.worktrees.prune"));
+});
+
+test("the phone shows a worktree's branch diff, and undoes a hunk of it as the desk does", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 });
+  host.merge = { ...host.merge, diff: "diff --git a/n.txt b/n.txt\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n" };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show the diff"));
+  await settled(() => button(view.root, "Show the diff").click());
+  await until(() => !!view.root.querySelector(".branch-hunk-bar button"));
+  await settled(() => view.root.querySelector<HTMLButtonElement>(".branch-hunk-bar button")!.click());
+  const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  await settled(() => button(dialog(), "Undo change").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.undoHunk"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.undoHunk")!.params.checkout, "/o-wt/moves");
+});
+
+test("the phone's branch diff has no link to the desk's checks tab", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 });
+  host.merge = { ...host.merge, diff: "diff --git a/n.txt b/n.txt\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\n" };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show the diff"));
+  await settled(() => button(view.root, "Show the diff").click());
+  await until(() => !!view.root.querySelector(".branch-hunk-bar button"));
+  // The checks are on the phone's Review already; the link opened desk tabs the phone does not show.
+  assert.equal([...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show checks"), false);
+});
+
+test("each Viewed box and Undo button of a branch diff says which file and lines it is for", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 });
+  host.merge = {
+    ...host.merge,
+    diff: "diff --git a/n.txt b/n.txt\n@@ -14,3 +14,3 @@\n 14\n-15\n+fifteen\n 16\ndiff --git a/m.txt b/m.txt\n@@ -1 +1 @@\n-a\n+b\n",
+  };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => [...view.root.querySelectorAll("button")].some((b) => b.textContent === "Show the diff"));
+  await settled(() => button(view.root, "Show the diff").click());
+  await until(() => view.root.querySelectorAll(".branch-hunk-bar button").length === 2);
+  const boxes = [...view.root.querySelectorAll<HTMLInputElement>(".diff-file-head input[type=checkbox]")].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(boxes, ["n.txt viewed", "m.txt viewed"]);
+  const undos = [...view.root.querySelectorAll(".branch-hunk-bar button")].map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(undos, ["Undo this change to n.txt, lines 14 to 16...", "Undo this change to m.txt, line 1..."]);
+});
+
+test("at 320px a branch diff wraps long names and lines, and its Viewed and Undo are a finger's size", () => {
+  assert.match(ruleOf("src/review/review.css", ".diff-file-head > .grow"), /overflow-wrap: anywhere/);
+  assert.match(ruleOf("src/review/review.css", ".branch-line .diff-text"), /overflow-wrap: anywhere/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone .branch-hunk-bar button"), /min-height: var\(--target-phone\)/);
+  assert.match(ruleOf("src/phone/review/review.css", ".phone .diff-file-head .check"), /min-height: var\(--target-phone\)/);
+});
+
+test("the merge card counts each check's outcome beside why the merge is blocked", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.worktrees.push({ path: "/o-wt/side", branch: "side", ahead: 1 });
+  const run = (name: string, exit: number) => ({ projectId: "p", commit: host.merge.commit, name, command: "x", exit, startedAt: "", logFile: name });
+  host.checks = { present: true, allowed: true, commit: host.merge.commit, dirty: false, checks: [{ name: "test", command: "x" }, { name: "lint", command: "y" }], runs: [run("test", 0), run("lint", 1)] };
+  host.merge = { ...host.merge, blocked: "lint failed." };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await until(() => /Checks: 1 passed, 1 failed/.test(view.root.textContent!));
+  assert.match(view.root.textContent!, /Blocked: lint failed\./);
+});
+
+test("the phone's search reads the project's file names again after changes on disk only when a search needs them", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "x\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: p.id });
+  let type: (q: string) => void = () => {};
+  function Field() {
+    const [query, setQuery] = useState("");
+    type = setQuery;
+    return h(Search, { query, onQuery: setQuery, onOpen: () => {} });
+  }
+  const view = await mount(h(App.Provider, { value: app }, h(Field, null)));
+  t.after(() => view.unmount());
+  const reads = () => host.calls.filter((c) => c.method === "files.names").length;
+  await until(() => reads() === 1);
+  for (let i = 0; i < 20; i++) host.touch(p.id, `new${i}.ts`, "x\n");
+  await new Promise((r) => setTimeout(r, 300));
+  await settled();
+  assert.equal(reads(), 1, "with no search, changes on disk read no names");
+  await settled(() => type("new1"));
+  await until(() => view.root.textContent!.includes("new19.ts"));
+  assert.equal(reads(), 2, "a search reads them once");
 });

@@ -2,8 +2,13 @@ package vcs
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -216,5 +221,183 @@ func ApplyHunk(ctx context.Context, dir string, p proto.HunkParams) error {
 	if prefix != "" {
 		args = append(args, "--directory="+strings.TrimSuffix(prefix, "/"))
 	}
-	return gitFailed(gitx.WriteIndex(dir, patch, append(args, "--whitespace=nowarn", "-")...))
+	return applyChanging(ctx, dir, p.Path, patch, append(args, "--whitespace=nowarn", "-")...)
+}
+
+// applyChanging runs git apply with args on patch in dir, and fails unless the
+// file at rel, or its entry in the index, changed: git exits 0 for a patch
+// whose paths it passed over, as it does those outside the folder it runs in.
+func applyChanging(ctx context.Context, dir, rel, patch string, args ...string) error {
+	before, err := fileState(ctx, dir, rel)
+	if err != nil {
+		return err
+	}
+	if err := gitx.WriteIndex(dir, patch, args...); err != nil {
+		return gitFailed(err)
+	}
+	after, err := fileState(ctx, dir, rel)
+	if err != nil {
+		return err
+	}
+	if after == before {
+		return coded(proto.CodeConflict, "git changed nothing in "+rel+". Look at the diff again.")
+	}
+	return nil
+}
+
+// fileState is what the file at rel holds and its entry in the index, to tell
+// whether a command changed either.
+func fileState(ctx context.Context, dir, rel string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		data = nil
+	case err != nil:
+		return "", err
+	}
+	entry, err := gitx.ReadOnly(ctx, dir, "ls-files", "--stage", "--", literal(rel))
+	if err != nil {
+		return "", gitFailed(err)
+	}
+	sum := sha256.Sum256(data)
+	return fmt.Sprintf("%t %x %s", data != nil, sum, entry), nil
+}
+
+// UndoHunk takes one hunk of a branch's committed work back out of the file in
+// its checkout, as a change the agent working there sees in git status: what
+// reviewing an agent's branch rejects. It is refused unless the checkout is
+// still at the commit whose diff was shown and the hunk is still the one
+// shown, and while the file has a change of its own, which the undo would mix
+// with. The hunk must come out cleanly, asked of git before the file is
+// written.
+func UndoHunk(ctx context.Context, dir string, p proto.UndoHunkParams) error {
+	if err := checkPath(p.Path); err != nil {
+		return err
+	}
+	// The branch diff names files from the top of the repository, as git
+	// apply reads them; the checks name them from the checkout.
+	prefix, err := repo(ctx, dir)
+	if err != nil {
+		return err
+	}
+	rel, inside := strings.CutPrefix(p.Path, prefix)
+	if !inside {
+		return coded(proto.CodeInvalid, p.Path+" is outside the checkout")
+	}
+	if err := visible(dir, rel); err != nil {
+		return err
+	}
+	// In full: a short id could be read as a branch of that name.
+	if !fullCommitID.MatchString(p.Into) || !fullCommitID.MatchString(p.Commit) {
+		return coded(proto.CodeInvalid, "name the commits by their full ids")
+	}
+	if err := startsOperation(ctx, dir); err != nil {
+		return err
+	}
+	again := coded(proto.CodeConflict, p.Path+" changed since its diff was shown. Look at the diff again.")
+	head, err := line(ctx, dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return err
+	}
+	if head != p.Commit {
+		return again
+	}
+	st, err := Status(ctx, "", dir)
+	if err != nil {
+		return err
+	}
+	if _, ok := find(st.Changes, rel); ok {
+		return coded(proto.CodeConflict, p.Path+" has changes that are not committed; commit or revert them first")
+	}
+	span := p.Into + "..." + head
+	// A renamed file's diff pairs it with its old name, as the preview shows
+	// it, so both are asked for.
+	paths, err := withOldName(ctx, dir, span, p.Path)
+	if err != nil {
+		return err
+	}
+	text, cut, err := branchDiff(ctx, dir, span, proto.MaxPatch, paths...)
+	if err != nil {
+		return err
+	}
+	if cut {
+		return coded(proto.CodeTooLarge, "the diff of "+p.Path+" is too large to take apart")
+	}
+	patch, ok := hunkPatch(text, p.Hunk)
+	if !ok || hunkBody(patch) != p.Lines {
+		return again
+	}
+	// Reversed, a rename's patch would move the file back too: only the
+	// lines are undone, in the file at its new name.
+	if patch, ok = atNewName(patch); !ok {
+		return again
+	}
+	if err := noLinkOrModule(ctx, dir, patch); err != nil {
+		return err
+	}
+	if err := gitx.WriteIndex(dir, patch, "apply", "--reverse", "--check", "--whitespace=nowarn"); err != nil {
+		return coded(proto.CodeConflict, "that change does not come out of "+p.Path+" cleanly: "+gitx.ErrorOutput(err))
+	}
+	return applyChanging(ctx, dir, rel, patch, "apply", "--reverse", "--whitespace=nowarn")
+}
+
+// fullCommitID is a whole SHA-1 or SHA-256 commit id, which git reads as an
+// object before any ref of the same name.
+var fullCommitID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+
+// hunkBody is the lines of a one-hunk patch after its "@@" heading, without
+// git's "\\ No newline" notes: what the window shows of the hunk.
+func hunkBody(patch string) string {
+	_, body, _ := strings.Cut(patch, "\n@@")
+	_, body, _ = strings.Cut(body, "\n")
+	var keep []string
+	for l := range strings.SplitSeq(strings.TrimSuffix(body, "\n"), "\n") {
+		if !strings.HasPrefix(l, "\\") {
+			keep = append(keep, strings.TrimSuffix(l, "\r"))
+		}
+	}
+	return strings.Join(keep, "\n")
+}
+
+// withOldName is path, and the name it had before span if span renamed or
+// copied it there, found as branchDiff finds renames.
+func withOldName(ctx context.Context, dir, span, path string) ([]string, error) {
+	// reads no working tree: span is a range of commits.
+	args := append(append([]string{}, branchDiffArgs...), "--name-status", "-z", span, "--")
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, args...)
+	if err != nil && !errors.Is(err, gitx.ErrTooLarge) {
+		return nil, gitFailed(err)
+	}
+	for _, f := range parseNameStatus(out) {
+		if f.Path == path && f.From != "" {
+			return []string{f.From, path}, nil
+		}
+	}
+	return []string{path}, nil
+}
+
+// atNewName is a one-file patch with a rename's or copy's heading made a
+// change to the file at its new name: git's own "+++" name for both sides,
+// with the rename, copy, similarity and index lines left out. Any other
+// patch is as it was. It is false when the heading has no "+++" line.
+func atNewName(patch string) (string, bool) {
+	head, rest, ok := strings.Cut(patch, "\n@@")
+	if !ok {
+		return "", false
+	}
+	if !strings.Contains(head, "\nrename from ") && !strings.Contains(head, "\ncopy from ") {
+		return patch, true
+	}
+	var plus string
+	for l := range strings.SplitSeq(head, "\n") {
+		if strings.HasPrefix(l, "+++ ") {
+			plus = l
+		}
+	}
+	name := strings.TrimPrefix(plus, "+++ ")
+	if plus == "" || !strings.Contains(name, "b/") {
+		return "", false
+	}
+	old := strings.Replace(name, "b/", "a/", 1)
+	return "diff --git " + old + " " + name + "\n--- " + old + "\n" + plus + "\n@@" + rest, true
 }

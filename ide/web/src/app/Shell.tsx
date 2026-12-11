@@ -23,8 +23,8 @@ import { checkoutName } from "../sessions/model.ts";
 import { SpawnAsk } from "../team/SpawnAsk.tsx";
 import { UsageButton } from "../usage/Usage.tsx";
 import { Dock } from "../term/TerminalView.tsx";
-import { plural } from "./text.ts";
-import { useStore } from "./store.ts";
+import { plural, visible } from "./text.ts";
+import { useSelect, useStore } from "./store.ts";
 
 // The smallest the dock can be dragged to, in px, and the largest share of the window's height.
 const minDock = 96;
@@ -88,12 +88,14 @@ function useShortcuts() {
 
 function Toolbar() {
   const app = useApp();
-  const { projects = [], status, projectId } = useAppPick("projects", "status", "projectId", "conn", "sessions");
+  // Not the sessions or the whole status, which change with every event: the
+  // menus read the sessions when they open.
+  const { projects = [], projectId } = useAppPick("projects", "projectId", "conn");
+  const branch = useSelect(app.store, (s) => (typeof s.status === "object" ? s.status.checkout.branch : undefined));
   const menu = useMenu();
   const project = app.project;
   const keys = useKeys();
-  const git = typeof status === "object" ? status : undefined;
-  const projectMenu: MenuItem[] = [
+  const projectMenu = (): MenuItem[] => [
     ...projects.map((p) => {
       const n = (app.state.sessions ?? []).filter((s) => s.projectId === p.id && s.state !== "exited").length;
       const hint = p.id === projectId ? "current" : n ? plural(n, "session") : undefined;
@@ -104,7 +106,7 @@ function Toolbar() {
     { label: "Claude and API keys...", run: () => app.openSettings("claude") },
   ];
   const branchMenu = () =>
-    git
+    branch !== undefined
       ? [
           { label: `${app.project?.name} (project folder)`, run: () => app.setCheckout("") },
           { label: "Worktrees...", run: () => app.open({ kind: "trees" }) },
@@ -119,16 +121,18 @@ function Toolbar() {
       <Logo />
       <h1 class="sr">Flockdeck</h1>
       {project && (
-        <span onClickCapture={(e) => menu.open(e, projectMenu)}>
-          <Chip>
-            <b>{project.name}</b> ▾
+        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, projectMenu())}>
+          <Chip title={project.name}>
+            <b class="ellipsis">{project.name}</b> ▾
           </Chip>
         </span>
       )}
       {!project && <Chip>No project</Chip>}
-      {git && (
-        <span onClickCapture={(e) => menu.open(e, branchMenu())}>
-          <Chip>{git.checkout.branch} ▾</Chip>
+      {branch !== undefined && (
+        <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, branchMenu())}>
+          <Chip title={visible(branch)}>
+            <span class="ellipsis">{visible(branch)}</span> ▾
+          </Chip>
         </span>
       )}
       <span class="grow" />
@@ -140,7 +144,7 @@ function Toolbar() {
       {project && <UsageButton />}
       <RemoteChip />
       {project && (
-        <Chip disabled={app.readOnly} onClick={() => app.open({ kind: "newSession" })}>
+        <Chip disabledReason={app.whyReadOnly} onClick={() => app.open({ kind: "newSession" })}>
           + New session
         </Chip>
       )}

@@ -6,6 +6,260 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+## v1.0.11 (11 December 2026)
+
+Features:
+
+- The phone resolves a conflicted merge: Resolve conflict on a conflicted
+  file in Review, or the merge that stopped, lists each conflict's sides
+  one under another to keep yours, theirs or both, and keeps the desk's
+  choices for a deleted, binary or submodule file.
+
+- The phone compares a file with a branch, from Compare with branch... on
+  the file and from a branch diff's file too large to show: the working
+  copy in one column, with the branch's lines struck through where they
+  differ.
+
+- "What it did on its branch", in a session's menu, and Branch beside a
+  session on the phone, show the session's branch: its newest commits,
+  each file it changed with the lines added and removed, and how the
+  checks went on its head, with the branch diff and the merge a step
+  away. A Watch device can see it too.
+- On the phone, Review lists every worktree with how far its branch is
+  behind the project's, marked stale at 20 commits, and whether it merges
+  cleanly now, with the branches that can land first. It can rebase a worktree onto the project's branch, remove
+  it, a merged one with its branch, make a new one and prune stale
+  entries, with the desk's confirmations and its note on ignored files.
+- Search, Replace in files and the phone's Files search take a file mask:
+  globs separated by commas, such as `*.go, !vendor/`, where ! leaves
+  files out. A glob without a / matches file names, one with it the path
+  from the checkout's root, and ** crosses folders. Each project keeps its
+  mask in the window.
+- A session whose working tree git predicts will conflict with another
+  session's, or with the project folder's branch, says so on its row in
+  the session list and on the phone, naming each and how many files. A
+  click on it, or Show the conflict forecast in the row's menu, opens
+  Worktrees, and the status bar counts the predicted conflicts. The
+  window reads the forecast once for all of them, again after a git
+  change and at most every 10 seconds while files change.
+- The Worktrees page says how many commits each worktree's branch is
+  behind the project's, and marks one 20 or more behind as stale. A row
+  can rebase its branch onto the project's. With a session running in
+  the worktree, that takes a second confirmation.
+- Removing a merged worktree deletes its branch in the same step, and the
+  dialog still names the ignored files that go with it. "Remove, keep
+  branch" leaves the branch.
+- The Worktrees page gives each branch's place in the merge order:
+  whether it merges into the project's branch cleanly now, and which
+  other branches would need a rebase once it lands, with the files. It
+  names the branches that can land first without breaking another.
+- Before a merge, the merge card lists where it would conflict: each
+  region's file and line, with what each branch has there, not only the
+  file names.
+- Each file of a branch's diff can be marked viewed, which folds it away
+  and counts it in "N of M files viewed". The mark stays on this device
+  and goes once the agent changes the file again.
+- A hunk of an agent's committed work can be undone from its branch's
+  diff, on the desk or the phone: it is taken back out of the file in the
+  agent's worktree, as an uncommitted change the agent sees, after a
+  confirmation. The phone's merge cards show the branch's diff.
+- Review comments sent to a session are kept on their lines, saying which
+  session they went to and when, and can be marked resolved or reopened.
+  Only drafts are sent; a sent comment is no longer edited.
+- The branch diff in review shows the agent's work not committed yet, in
+  its own group. A large diff is cut file by file: every file is listed
+  with its counts, and those too large to show open in Compare.
+
+Fixes:
+
+- The phone starts with less to download: the desktop window's code is
+  no longer part of the first file, so a phone fetches 86 KB compressed
+  before its first screen instead of 119 KB.
+
+- The window keeps up while a session writes many files. The file tree
+  reads its open folders once for a burst of changes instead of once for
+  each, and draws again only the rows that changed; a file's history
+  reads again only when that file changes; and the phone's search reads
+  the project's file names only when a search needs them.
+
+- With many sessions running, a session's event redraws its own row in
+  Sessions and the counts that changed, not every row, the tool buttons,
+  the toolbar and the Changes list.
+
+- Typing redraws less with many tabs open: a keystroke no longer draws
+  every tab of every editor group again, only when a file becomes saved
+  or unsaved.
+
+- A minimised window stops asking the host for its sessions' memory and
+  processor use every two seconds, and asks again when it is shown.
+
+- Typing a commit message keeps up with thousands of changed files. Each
+  key drew every file's row again; now no row is drawn for a key, or for
+  a status read that leaves the row as it was.
+
+- Sessions and helpers running when the host restarts, for an update say,
+  are started again when it is back, each resuming its conversation, so a
+  manager can still message its helpers. Before, they came back with no
+  process until each was resumed by hand. They start one at a time, each
+  in the permission mode it was last in. A session whose process had
+  ended on its own stays stopped, and so does one whose project is closed
+  or whose folder is gone. Stop every session and quit, or a signal such
+  as Ctrl+C, stops them for good: the next start brings none back.
+- Helpers and sessions no longer wait at Claude Code's "is this a folder
+  you trust?" question when they start. Attached images are kept in the
+  session's own checkout, under `.flockdeck/attachments`, which a
+  `.gitignore` inside it keeps out of git, and no other folder is added.
+  A session or helper started on a new branch gets copies of the images
+  its prompt or task names, in its worktree.
+- A session whose pane shows a question from Claude before it starts,
+  whether to trust the folder say, is shown as waiting on a startup
+  prompt instead of starting. A parent's wait and result tools say its
+  helper is "waiting on a startup prompt in its pane".
+- Staging, unstaging or reverting tens of thousands of changed files at
+  once no longer keeps the host busy for seconds to match them up.
+- Blame works in a repository of SHA-256 objects. It read only 40
+  character commit ids, and showed no commits there.
+- In a repository of SHA-256 objects, the first commit opens with its
+  files, and a file's diff or patch before the first commit shows. git
+  refused the SHA-1 empty tree they were compared with.
+- On Windows, a file whose path is longer than 260 characters shows in
+  Changes and can be committed. git skipped it without saying so.
+- A rename that changes only the case of a name (a.txt to A.txt) can be
+  committed on Windows and macOS. git refused it as an alias of the old
+  name. It is committed with everything staged, and anything else staged
+  has to be chosen too.
+- A commit made during a bisect takes only the files chosen. It was
+  treated as finishing a merge, and refused while another file was staged.
+- A submodule that both sides of a merge moved to different commits can
+  be resolved in the window, by keeping your commit or theirs. Its
+  conflict tab said only that the file could not be opened.
+- An action on a file whose name is not UTF-8 is refused with a message,
+  instead of reaching a different file. Such a name reaches the window
+  with U+FFFD in place of its bad bytes, which names another file, and an
+  action on it reached that file when one existed. A review comment on
+  such a file is refused too, since its path is quoted to the session.
+- A key typed in a file's tab just after an edit to the file in another
+  view, such as a comparison beside it, is kept. The tab could put back
+  the text from before the key, and then switch between the two texts
+  without end.
+- A file moved or renamed while open keeps its caret and undo history in
+  the tab that follows it.
+- A rebase is refused while the checkout has uncommitted changes, even
+  where rebase.autoStash is set. git stashed them and put them back after,
+  under an agent that might be editing them.
+- Replace in files with a pattern that also matches nothing at some
+  places, such as \bx* at each word's edge, replaces the matches the
+  preview listed. It refused the file, saying a picked match was not in it.
+- Settings saved by a newer version are kept when an older one opens
+  them. A shortcut for an action the older one does not have reset every
+  changed shortcut to its default, and the next change in Settings
+  dropped what the older version did not know.
+- TODO keeps up while a session writes files without pause. Each change
+  put the next search off again, so a log written every few hundred
+  milliseconds kept the list as it was until the writing stopped.
+- With several sessions waiting, answering the one the notice names brings
+  back a notice for one still waiting. The window shows one notice at a
+  time, so the earlier ones were lost.
+- Settings refuses an app shortcut that an editor key already has, such as
+  Ctrl+B, saying "Go to definition, in the editor, uses that one." Inside
+  a file the editor's key comes first, so the shortcut did nothing there.
+- A rebase started from Flockdeck moves only the branch rebased. A
+  repository that set rebase.updateRefs had git move every other branch
+  pointing into the rebased commits too, a copy kept as a backup among
+  them.
+- A conflict region whose side is one long line, as in a minified file, is
+  cut at 2000 bytes like any other. The cut was checked before a line was
+  added, so the whole line was kept.
+- The text of each side of a conflict region shows its control and
+  bidirectional characters spelled out, as file names do, so a branch's
+  file cannot hide or reorder what a merge preview shows.
+- The merge card, on the computer and the phone, counts the checks that
+  passed, failed, are running and have not run, and says when they ran on
+  another commit than the head. It showed only the first reason a merge
+  was blocked. The confirmation's Checks line counts them the same way.
+- Worktrees shows a file's name with control and direction characters
+  made visible in the Overlap and Merge columns and in a shared folder's
+  warning, as elsewhere. They were shown as they are, so a name could
+  read as another.
+- With the project folder on no branch, Worktrees says a worktree is
+  behind, or conflicts with, "the project folder's commit". It read
+  "3 commits behind " and "conflicts with : rebase it first".
+- The bisect card's buttons wait for a mark to finish. On a slow
+  connection a second press of Good or Bad marked the next commit too.
+- The git log keeps to its filter when Load more was pressed just before
+  the filter changed, or a git change read the log again. The older page
+  came back after and replaced the list with the unfiltered commits.
+- Stash this file... names the file in its dialog and in what it says
+  after. It said "1 checked file", though the file need not be checked.
+- A comparison of a file or the working tree with a branch is read again
+  when a commit moves that branch, in any of the project's checkouts. It
+  kept showing the branch as it was when the tab opened.
+- File and folder names, branch, remote and worktree names, commit
+  subjects and authors show control and direction characters spelled
+  out everywhere in the window: tab titles, dialogs, the file lists of
+  changes, commits, search, replace, bookmarks and TODO, the merge and
+  conflict views, blame and the command box. In some of these places a
+  name could read as another.
+- With many sessions committing at once, the window asks the host far
+  less: views that show the same merge or checks read them once, a burst
+  of git changes is read once more rather than once each, and a merge card
+  scrolled out of view waits until it is shown.
+- The dialog for pruning stale worktrees spells out control and direction
+  characters in the folder names it lists, as the rest of the window does.
+- A commit's short id has the same length everywhere: the merge card,
+  its confirmation and the checks name a commit as the git log does.
+- The phone's review counts the project's checks as the desk does, by
+  check rather than by run, so the two always agree.
+- The branch pick in the git log and the comparisons lists a branch made
+  while it is open, without opening it again.
+- A branch, tag or commit name that git could read as two things, such as
+  a branch named like a commit's short id, or a tag and a branch with one
+  name, is refused with both readings named. Show, compare, the log,
+  branching, tagging and bisect acted on whichever git took first, which
+  anything that can make a ref could choose.
+- Merging or rebasing onto a branch takes the branch even where a tag has
+  its name. The tag was merged or rebased onto instead.
+- A remote branch can be checked out when a tag has the same name as it.
+  git refused the name as ambiguous.
+- Copy refuses a folder that holds Flockdeck's state folder when a link
+  leads to it, as Rename does.
+- Continuing a rebase whose todo list is larger than 16 MB is refused, with
+  a message to finish it in a terminal. The list was read in part, so a
+  command after the cut was not checked.
+- When a confirmation's action removes the button that opened it, as
+  removing a worktree or pruning stale entries does, the focus goes to the
+  nearest control still there instead of the top of the page.
+- Removing a worktree, making one and pruning stale entries say so when
+  done, which a screen reader reads out.
+- The phone's Files search shows file names with control and direction
+  characters spelled out, as its text results do.
+- Control and direction characters are spelled out in five more places:
+  the overlap note in Changes, the branches an amend replaces, the branch
+  line of the phone's Review, the files Replace in files left alone, and
+  the worktree a helper asks to start in.
+- The phone's Review shows a merge, cherry-pick, revert or rebase under
+  way, with Abort and, for a rebase, Continue, as Changes does on the
+  computer. A merge whose conflicts were all resolved to your side can be
+  committed from the phone; it had no message box with nothing listed.
+- The phone's Start opens a folder when no project is open on the machine.
+  It said so and offered nothing to do about it.
+- A Watch device's first screen says no project is open and how to become
+  an owner, in place of a folder field it could not use. "+ New session"
+  says why it is disabled there, and Open says to enter a path while the
+  field is empty. The field empties once the folder is open.
+- A long project or branch name in the toolbar is cut short, with the whole
+  name in its tooltip, so the search field keeps its place.
+- With no project open, the phone's Review and Files say to open one in
+  Start.
+- After Replace in files, the focus goes to what was replaced. The Replace
+  button goes with the preview, and the focus was left on the page.
+- Enter in the new branch name makes the worktree, on Worktrees and on the
+  phone's Review, as Create worktree does.
+- When no role can start helpers, Start a team says to tick "Can start
+  helpers" on a role under Roles.
+
 ## v1.0.10 (11 December 2026)
 
 Security fixes:

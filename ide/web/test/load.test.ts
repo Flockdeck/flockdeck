@@ -7,6 +7,7 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { useLoad, type Loaded, type LoadOptions } from "../src/app/load.ts";
+import { pollWhileShown, type ShownPage } from "../src/app/reads.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { HostError } from "../src/net/transport.ts";
@@ -72,4 +73,34 @@ test("a skipped view reads nothing", async (t) => {
   t.after(v.close);
   assert.equal(reads, 0);
   assert.equal(v.seen().value, undefined);
+});
+
+test("a poll reads nothing while the page is hidden, and reads at once when it is shown again", () => {
+  const listeners = new Set<() => void>();
+  const page: ShownPage & { show(state: string): void } = {
+    visibilityState: "visible",
+    addEventListener: (_, l) => void listeners.add(l),
+    removeEventListener: (_, l) => void listeners.delete(l),
+    show(state) {
+      this.visibilityState = state;
+      listeners.forEach((l) => l());
+    },
+  };
+  let ticks: (() => void) | undefined;
+  const timer = (_ms: number, tick: () => void) => {
+    ticks = tick;
+    return () => void (ticks = undefined);
+  };
+  let reads = 0;
+  const stop = pollWhileShown(page, () => reads++, 2000, timer);
+  assert.equal(reads, 1, "reads at once");
+  ticks?.();
+  assert.equal(reads, 2);
+  page.show("hidden");
+  assert.equal(ticks, undefined, "hidden, the timer is stopped");
+  page.show("visible");
+  assert.equal(reads, 3, "shown again, reads at once");
+  stop();
+  assert.equal(ticks, undefined);
+  assert.equal(listeners.size, 0, "stopping lets go of the page");
 });

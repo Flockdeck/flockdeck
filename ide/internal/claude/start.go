@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/attach"
 	"github.com/jmwri/flockdeck/ide/internal/id"
 	"github.com/jmwri/flockdeck/ide/internal/spawn"
 	"github.com/jmwri/flockdeck/ide/internal/term"
@@ -115,36 +117,21 @@ func (m *Manager) writeSettings(id string, cards, spawns bool) error {
 
 // launch is one command line of claude.
 type launch struct {
-	id      string
-	project string
-	resume  string // conversation to resume, or empty for a new one
-	fork    bool   // resume a copy, whose id is id
-	model   string
-	mode    string
-	effort  string
-	prompt  string
-	images  []string
-	role    string
+	id     string
+	resume string // conversation to resume, or empty for a new one
+	fork   bool   // resume a copy, whose id is id
+	model  string
+	mode   string
+	effort string
+	prompt string
+	images []string
+	role   string
 }
 
 // args is the only builder of claude's arguments, so the preview shows what is
 // run.
 func (m *Manager) args(l launch) []string {
 	var args []string
-	// Claude may read the project's uploads without asking, including those
-	// attached after the start or a restart, and no other project's.
-	dirs := []string{m.projectAttachments(l.project)}
-	for _, image := range l.images {
-		// One from before there were folders per project.
-		if dir := filepath.Dir(image); !slices.Contains(dirs, dir) && filepath.Dir(dir) == m.attachments() {
-			dirs = append(dirs, dir)
-		}
-	}
-	if validID(l.project) {
-		for _, dir := range dirs {
-			args = append(args, "--add-dir", dir)
-		}
-	}
 	switch {
 	case l.resume != "" && l.fork:
 		// The copy takes the session's id, so the host knows it from the start.
@@ -200,9 +187,15 @@ func (m *Manager) check(p proto.SessionStartParams) error {
 	if p.Name != "" && p.Name != shorten(p.Name) {
 		return api.Errorf(proto.CodeInvalid, "a name is 1 to %d characters on one line", maxName)
 	}
-	for _, image := range p.Images {
-		if !m.isAttachment(p.ProjectID, image) {
-			return api.Errorf(proto.CodeInvalid, "attach images before starting")
+	if len(p.Images) > 0 {
+		target, err := m.o.Projects.Checkout(p.CheckoutParams)
+		if err != nil {
+			return err
+		}
+		for _, image := range p.Images {
+			if !m.isAttachment(p.ProjectID, target, image) {
+				return api.Errorf(proto.CodeInvalid, "attach images before starting")
+			}
 		}
 	}
 	return nil
@@ -224,7 +217,7 @@ func (m *Manager) Preview(p proto.SessionStartParams) (proto.SessionPreview, err
 	if err != nil {
 		return proto.SessionPreview{}, err
 	}
-	l := launch{id: "<new>", project: p.ProjectID, role: p.RoleID, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}
+	l := launch{id: "<new>", role: p.RoleID, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}
 	var res proto.SessionPreview
 	// What Start would refuse for the Claude Code found, said before it is
 	// asked to. Its version is looked up once and then kept.
@@ -286,13 +279,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	}
 	cards := m.offersCards()
 	role, _ := m.role(s.RoleID)
-	l.role, l.project = s.RoleID, s.ProjectID
-	if validID(s.ProjectID) {
-		// --add-dir of a folder that is not there stops claude.
-		if err := os.MkdirAll(m.projectAttachments(s.ProjectID), 0o700); err != nil {
-			return err
-		}
-	}
+	l.role = s.RoleID
 	if err := m.writeSettings(s.ID, cards, role.MaySpawn); err != nil {
 		return err
 	}
@@ -317,10 +304,11 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 		return &proto.Error{Code: proto.CodeClaude, Message: "Claude could not be started", Detail: err.Error()}
 	}
 	s.term, s.TermID, s.PID, s.LaunchID = t, t.ID(), t.PID(), launchID
-	s.Mode = "" // what the new launch is in is not known until it says
+	s.Mode = l.mode // until the launch says otherwise
+	s.begun = make(chan struct{})
 	s.ExitCode, s.Tool, s.Background = nil, "", 0
 	s.agents, s.shells, s.stopped = nil, 0, false
-	s.cards = cards
+	s.cards, s.resume = cards, false
 	m.closeRequests(s.ID, proto.OutcomeExpired)
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)
@@ -353,10 +341,24 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	if err != nil {
 		return none, err
 	}
+	// Uploads are read where the session runs: those of the project's own
+	// checkout, the one asked for or the parent's are copied into a new
+	// worktree.
+	from := []string{dir}
+	if home, err := m.home(p.ProjectID); err == nil {
+		from = append(from, home)
+	}
+	if parent, ok := m.checkoutOf(parentID); ok {
+		from = append(from, parent)
+	}
 	if p.NewBranch != "" {
 		if dir, err = vcs.NewWorktree(ctx, dir, p.NewBranch); err != nil {
 			return none, err
 		}
+	}
+	if p.Prompt, p.Images, err = attach.Carry(from, dir, p.Prompt, p.Images); err != nil {
+		err = &proto.Error{Code: proto.CodeClaude, Message: "the attached images could not be copied to the session's folder", Detail: err.Error()}
+		return none, keptWorktree(err, p.NewBranch, dir)
 	}
 	id := newID()
 	s := &session{Session: proto.Session{
@@ -381,18 +383,36 @@ func (m *Manager) start(ctx context.Context, p proto.SessionStartParams, parentI
 	err = m.run(s, exe, launch{id: id, model: p.Model, mode: p.PermissionMode, effort: p.Effort, prompt: p.Prompt, images: p.Images}, p.Cols, p.Rows)
 	if err != nil {
 		m.removeSettings(id)
-		if p.NewBranch != "" {
-			var e *proto.Error
-			if errors.As(err, &e) {
-				e.Detail += "\nThe worktree was kept at " + dir
-			}
-		}
-		return none, err
+		return none, keptWorktree(err, p.NewBranch, dir)
 	}
 	m.sessions = append(m.sessions, s)
 	m.save()
 	m.changed(s)
 	return s.view(), nil
+}
+
+// keptWorktree adds to a start's error that the worktree made for its new
+// branch, if there is one, was kept.
+func keptWorktree(err error, branch, dir string) error {
+	var e *proto.Error
+	if branch != "" && errors.As(err, &e) {
+		e.Detail += "\nThe worktree was kept at " + dir
+	}
+	return err
+}
+
+// checkoutOf is the checkout of a session, if there is one with that id.
+func (m *Manager) checkoutOf(id string) (string, bool) {
+	if id == "" {
+		return "", false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, err := m.find(id)
+	if err != nil {
+		return "", false
+	}
+	return s.Checkout, true
 }
 
 // restart gives a claimed session a new process, resuming its conversation if
@@ -414,7 +434,9 @@ func (m *Manager) restart(ctx context.Context, s *session, old Terminal, cols, r
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	defer func() { s.busy = false }()
-	l := launch{id: s.ID, model: s.Model, mode: s.PermissionMode, effort: s.Effort}
+	// In the mode it was last in, which the user may have changed since the
+	// start: dropped from bypassPermissions, say.
+	l := launch{id: s.ID, model: s.Model, mode: cmp.Or(s.Mode, s.PermissionMode), effort: s.Effort}
 	switch {
 	case transcriptPath(s.Checkout, s.ConversationID) != "":
 		l.resume = s.ConversationID

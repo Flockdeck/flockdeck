@@ -17,10 +17,11 @@ export function Switch(p: Props & { saving?: boolean; hideLabel?: boolean }) {
   );
 }
 
-export function Checkbox(p: Props & { hideLabel?: boolean }) {
+/** name, when set, is what the box is called in place of its label, as one of many alike: "a.ts viewed". */
+export function Checkbox(p: Props & { hideLabel?: boolean; name?: string }) {
   return (
     <label class="check">
-      <input type="checkbox" checked={p.checked} disabled={p.disabled} onChange={change(p)} />
+      <input type="checkbox" checked={p.checked} disabled={p.disabled} aria-label={p.name} onChange={change(p)} />
       <span class={p.hideLabel ? "sr" : undefined}>{p.label}</span>
     </label>
   );

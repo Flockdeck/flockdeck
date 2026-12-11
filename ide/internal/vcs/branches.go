@@ -6,6 +6,7 @@ package vcs
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -149,7 +150,9 @@ func Switch(ctx context.Context, dir, name string, remote bool) error {
 	if !hasRef(ctx, dir, "refs/remotes/"+name) {
 		return coded(proto.CodeNotFound, "there is no remote branch "+name)
 	}
-	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--track", "--end-of-options", name))
+	// Named in full: git refuses a bare name a tag also has, and the local
+	// branch's name is still taken from the remote one's.
+	return gitFailed(gitx.WriteIndex(dir, "", "switch", "--track", "--end-of-options", "refs/remotes/"+name))
 }
 
 // CreateBranch makes local branch name at the commit from names, or at HEAD
@@ -227,7 +230,11 @@ func DeleteBranch(ctx context.Context, dir, name string, force bool) (proto.Bran
 	err = gitx.WriteIndex(dir, "", "branch", flag, "--end-of-options", name)
 	if err != nil && !force {
 		// Checked out was refused above, so what is left is git's merged check.
-		return gone, &proto.Error{Code: proto.CodeConflict, Message: name + " has commits that are not merged", Detail: gitFailed(err).(*proto.Error).Detail}
+		refusal := &proto.Error{Code: proto.CodeConflict, Message: name + " has commits that are not merged"}
+		if pe, ok := errors.AsType[*proto.Error](gitFailed(err)); ok {
+			refusal.Detail = pe.Detail
+		}
+		return gone, refusal
 	}
 	return gone, gitFailed(err)
 }

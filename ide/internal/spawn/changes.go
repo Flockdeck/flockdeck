@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -66,16 +67,27 @@ func (Git) Changes(dir, base string) (branch string, commits, files []string) {
 		branch = l[0]
 	}
 	if base != "" {
-		commits = append(commits, split("\n", true, "log", "--format=%h %s", base+"..HEAD", "--")...)
-		// --no-renames: a moved or replaced file is listed under the name it
-		// left as well, so a deletion is not hidden from the reviewer.
-		diff := []string{"diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", base}
-		// Comparing the working tree runs the clean filter the repository's own
-		// configuration names. While it names one, only the commits are compared.
+		commits = append(commits, split("\n", true, "log", "--no-show-signature", "--format=%h %s", base+"..HEAD", "--")...)
+		// diff-index compares base with the working tree without writing the
+		// index, which git diff rewrites on finding stale stat data, taking
+		// index.lock under the helper's own git commands. Comparing the working
+		// tree runs the clean filter the repository's own configuration names:
+		// while it names one, only the commits are compared.
+		against := []string{"diff-index", base}
 		if gitx.UnsafeReadConfig(ctx, dir) != nil {
-			diff = append(diff, "HEAD")
+			against = []string{"diff", base, "HEAD"} // reads no working tree: two commits
 		}
-		files = append(files, split("\x00", false, append(diff, "--")...)...)
+		// --numstat compares content, where --name-only also lists a file whose
+		// stat data alone is stale. --no-renames: a moved or replaced file is
+		// listed under the name it left as well, so a deletion is not hidden
+		// from the reviewer.
+		diff := slices.Concat([]string{"-c", "diff.relative=false", against[0], "--numstat", "--no-renames",
+			"--no-ext-diff", "--no-textconv", "-z"}, against[1:], []string{"--"})
+		for _, line := range split("\x00", false, diff...) {
+			if path, ok := numstatPath(line); ok {
+				files = append(files, path)
+			}
+		}
 	}
 	files = append(files, split("\x00", false, "ls-files", "--others", "--exclude-standard", "-z")...)
 	return branch, commits, files
@@ -140,4 +152,11 @@ func (Git) Hash(dir, name string) string {
 		return ""
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// numstatPath is the path of one entry of git's --numstat -z without renames:
+// lines added, lines removed, then the path, separated by tabs.
+func numstatPath(entry string) (string, bool) {
+	parts := strings.SplitN(entry, "\t", 3)
+	return parts[len(parts)-1], len(parts) == 3 && parts[2] != ""
 }

@@ -31,7 +31,7 @@
 // this program, the primary or the standby, before anything in the file is
 // trusted. The SHA-256 of each archive is written into the scripts, which
 // check the archive they download against it (see bake), and shown beside
-// each file the download section lists (see ide.go).
+// each file the download section lists (see release.go).
 package main
 
 import (

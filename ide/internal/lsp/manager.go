@@ -20,9 +20,9 @@ import (
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
-	"github.com/jmwri/flockdeck/ide/internal/claude"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/procstat"
 	"github.com/jmwri/flockdeck/internal/proctree"
 	"github.com/jmwri/flockdeck/internal/sysproc"
 )
@@ -137,7 +137,7 @@ func New(opts Options) *Manager {
 		opts.MaxMemory = 2 << 30
 	}
 	if opts.Memory == nil {
-		opts.Memory = claude.TreeMemory
+		opts.Memory = procstat.TreeMemory
 	}
 	if opts.Program == nil {
 		opts.Program = func(name, dir string) (string, []string, bool) {

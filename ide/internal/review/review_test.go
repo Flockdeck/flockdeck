@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"errors"
 	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
@@ -222,4 +224,19 @@ func TestADamagedDraftsFileIsSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	movedAside()
+}
+
+// A comment's path is quoted to the session that fixes it. One with U+FFFD,
+// or that is not UTF-8, may stand for another file of the same look, which
+// the session could then change; it is refused as the file methods refuse it.
+func TestACommentOnANameThatMayNotBeUTF8IsRefused(t *testing.T) {
+	d := open(t, t.TempDir())
+	for _, p := range []string{"caf�.txt", "caf\xe9.txt"} {
+		at := proto.LineRange{Path: p, Side: proto.SideNew, Line: 1, EndLine: 1, Lines: []string{"a"}}
+		_, err := d.Add("/work/a", at, "x")
+		var pe *proto.Error
+		if !errors.As(err, &pe) || pe.Message != files.NotUTF8Message {
+			t.Errorf("%q: %v", p, err)
+		}
+	}
 }

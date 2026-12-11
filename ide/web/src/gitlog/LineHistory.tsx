@@ -39,7 +39,7 @@ export function LineHistoryTab({ tab }: { tab: Extract<Tab, { kind: "lineHistory
     () => app.transport.call("vcs.lineLog", { projectId: projectId!, checkout: tab.checkout, path: tab.path, start: tab.start, end: tab.end }),
     [tab.path, tab.checkout, tab.start, tab.end],
   );
-  const what = `${linesLabel(tab.start, tab.end)} of ${baseOf(tab.path)}`;
+  const what = `${linesLabel(tab.start, tab.end)} of ${visible(baseOf(tab.path))}`;
   if (log.error) return <Banner tone="error" title={`Cannot show the history of ${what}`}>{log.error}</Banner>;
   if (!log.value) return <Loading text="Reading the history..." />;
   const { commits, truncated } = log.value;

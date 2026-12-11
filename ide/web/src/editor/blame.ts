@@ -3,8 +3,9 @@
 import { StateEffect, StateField, type ChangeDesc, type Text } from "@codemirror/state";
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
 import type { BlameResult, CommitInfo } from "../../../proto/ts/proto.ts";
-import { whenText } from "../gitlog/model.ts";
+import { shortId, whenText } from "../gitlog/model.ts";
 import { lineDiff } from "./linediff.ts";
+import { visible } from "../app/text.ts";
 
 /** For each line, the index of its commit, or null when it is not committed. */
 type LineCommits = readonly (number | null)[];
@@ -109,7 +110,7 @@ export function annotation(blame: Blame, line: number): { text: string; title: s
   if (line > 1 && blame.lines[line - 2] === here) return undefined;
   const c = commitAt(blame, line);
   if (!c) return { text: "Not committed", title: "Not committed", committed: false };
-  return { text: `${whenText(c.date)} ${c.author}`, title: `${c.subject}\n${c.author}, ${c.id.slice(0, 8)}`, committed: true };
+  return { text: `${whenText(c.date)} ${visible(c.author)}`, title: `${visible(c.subject)}\n${visible(c.author)}, ${shortId(c.id)}`, committed: true };
 }
 
 /** The gutter, which shows blameField. open is given the commit of a line that is clicked. */

@@ -3,13 +3,23 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type BranchSummary, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type Overlap, type MergeOrder, type IgnoredFiles, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction, type BisectState, type ReviewFile
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
 import { HostError } from "./transport.ts";
 import { FakeDebug } from "./fakedebug.ts";
 import { FakeTests } from "./faketests.ts";
+import { branchFiles } from "../review/model.ts";
+
+/** The files of a diff, with their counts, none cut. */
+const listed = (diff: string): ReviewFile[] =>
+  branchFiles(diff).map((f) => ({
+    path: f.path,
+    rel: f.path,
+    added: f.lines.filter((l) => l?.sign === "+").length,
+    removed: f.lines.filter((l) => l?.sign === "-").length,
+  }));
 
 interface FakeFile {
   text: string;
@@ -57,12 +67,28 @@ export class FakeHost {
   /** What vcs.worktrees.ignored answers. */
   ignored: IgnoredFiles = { count: 0, bytes: 0, paths: [] };
   worktrees: Worktree[] = [{ path: "/work/orchard", branch: "main", main: true, kept: "the project folder" }];
+  /** What vcs.worktrees.list says two trees share, and git predicts will conflict. */
+  overlaps: Overlap[] = [];
+  /** What vcs.worktrees.list gives as the merge order. */
+  order: MergeOrder[] = [];
   usage: Usage = { statusLine: false, windows: [], sessions: [] };
   requests: PendingRequest[] = [];
   keys: Key[] = [];
   checks: ChecksState = { present: false, allowed: false, commit: "3f9c1a2", dirty: false, checks: [], runs: [] };
   roles: AgentRole[] = [{ id: "worker", name: "worker", maySpawn: false, briefing: "One task." }];
-  merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "" };
+  summary: BranchSummary = {
+    branch: "side",
+    commit: "3f9c1a2",
+    into: "main",
+    intoCommit: "9b01e44",
+    total: 2,
+    commits: [
+      { id: "3f9c1a2", parents: ["1"], author: "Claude", email: "", date: "2026-03-01T10:00:00Z", subject: "Return the failing field" },
+      { id: "1", parents: ["9b01e44"], author: "Claude", email: "", date: "2026-03-01T09:00:00Z", subject: "Read the field" },
+    ],
+    files: [{ path: "src/field.ts", added: 12, removed: 3 }],
+  };
+  merge: MergeState = { branch: "side", commit: "3f9c1a2", subject: "Return the failing field", into: "main", intoCommit: "9b01e44", commits: 3, files: 4, added: 61, removed: 12, passed: 2, diff: "", diffFiles: [], uncommitted: "", uncommittedFiles: [] };
   team: TeamState = { helpers: [], pending: [] };
   devices: Device[] = [];
   push: PushStatus = { key: "", self: "", devices: [] };
@@ -142,6 +168,8 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** The conflicted paths that are submodules. */
+  submodules = new Set<string>();
   /** What vcs.worktreeDiff lists. */
   worktreeFiles: { path: string; from?: string; status: string }[] = [];
   /** Files an operation stops on, as conflicts. */
@@ -241,6 +269,13 @@ export class FakeHost {
   /** Drops every connection. */
   disconnect(): void {
     for (const link of [...this.#links]) this.#drop(link);
+  }
+
+  /** Stops an operation on stopOn: those files become the project's conflicts. */
+  #stop(projectId: string) {
+    const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
+    this.changes.set(projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
+    return files;
   }
 
   connect: Connect = (handlers) => {
@@ -1057,9 +1092,7 @@ export class FakeHost {
         if (method === "vcs.pull" && mode && this.stopOn.length > 0) {
           if (mode === "rebase") this.operation = "rebase";
           else this.merging = "Merge branch 'main' of origin";
-          const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
-          this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
-          return { output: "", conflicts: files };
+          return { output: "", conflicts: this.#stop(p.projectId) };
         }
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
@@ -1072,10 +1105,19 @@ export class FakeHost {
         this.ahead = 0;
         return { output: "" };
       case "vcs.mergePreview":
-        return this.merge;
+        // A test that gives only the diff text has its files listed from it, as the host lists them.
+        return {
+          ...this.merge,
+          diffFiles: this.merge.diffFiles.length ? this.merge.diffFiles : listed(this.merge.diff),
+          uncommittedFiles: this.merge.uncommittedFiles.length ? this.merge.uncommittedFiles : listed(this.merge.uncommitted),
+        };
+      case "vcs.undoHunk":
+        return {};
       case "review.comments":
       case "review.addComment":
       case "review.editComment":
+      case "review.markSent":
+      case "review.resolveComments":
       case "review.deleteComments": {
         const checkout = p.checkout ?? "";
         if (method === "review.addComment") {
@@ -1083,8 +1125,13 @@ export class FakeHost {
           this.comments.push({ ...c, id: "rc" + this.#nextId++, checkout });
         } else if (method === "review.editComment") {
           const c = this.comments.find((x) => x.id === p.id && x.checkout === checkout);
-          if (!c) throw new HostError("not_found", "that comment was sent or deleted");
+          if (!c) throw new HostError("not_found", "that comment was deleted");
+          if (c.sentAt) throw new HostError("conflict", "that comment was sent, so it is no longer a draft");
           c.body = p.body;
+        } else if (method === "review.markSent") {
+          for (const c of this.comments) if (c.checkout === checkout && p.ids.includes(c.id) && !c.sentAt) Object.assign(c, { sentTo: p.to, sentAt: new Date().toISOString() });
+        } else if (method === "review.resolveComments") {
+          for (const c of this.comments) if (c.checkout === checkout && p.ids.includes(c.id) && c.sentAt) c.resolved = p.resolved;
         } else if (method === "review.deleteComments") {
           this.comments = this.comments.filter((x) => x.checkout !== checkout || !p.ids.includes(x.id));
         }
@@ -1094,6 +1141,10 @@ export class FakeHost {
       case "vcs.merge":
         if (p.commit !== this.merge.commit || p.intoCommit !== this.merge.intoCommit) throw new HostError("conflict", "a branch moved since you were asked; look again");
         if (this.merge.blocked) throw new HostError("conflict", this.merge.blocked);
+        if (this.stopOn.length > 0) {
+          this.merging = "Merge branch '" + this.merge.branch + "'";
+          return { conflicts: this.#stop(p.projectId) };
+        }
         return { commit: "9b01e44" };
       case "vcs.abort":
         this.merging = undefined;
@@ -1152,9 +1203,7 @@ export class FakeHost {
         if (this.stopOn.length === 0) return {};
         this.operation = method === "vcs.cherryPick" ? "cherry-pick" : method === "vcs.revertCommit" ? "revert" : (method === "vcs.integrate" && p.rebase) || method === "vcs.rebase" ? "rebase" : undefined;
         if (method === "vcs.integrate" && !p.rebase) this.merging = "Merge branch '" + p.branch + "'";
-        const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
-        this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
-        return { conflicts: files };
+        return { conflicts: this.#stop(p.projectId) };
       }
       case "vcs.patch":
         return { diff: "diff --git a/" + p.paths.join(" ") + "\n", binary: false, truncated: false };
@@ -1170,6 +1219,8 @@ export class FakeHost {
         this.bisect = { ...this.bisect, remaining: Math.max(0, this.bisect.remaining - 2) };
         if (this.bisect.remaining === 0) this.bisect.firstBad = this.bisect.current;
         return this.bisect;
+      case "vcs.branchSummary":
+        return this.summary;
       case "vcs.worktreeDiff":
         return { commit: "c".repeat(40), files: this.worktreeFiles };
       case "vcs.stashes":
@@ -1186,7 +1237,9 @@ export class FakeHost {
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
         return {};
       case "vcs.conflicts":
-        return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };
+        return {
+          files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true, ...(this.submodules.has(c.path) ? { submodule: true } : {}) })),
+        };
       case "vcs.resolve":
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).map((c) => (c.path === p.path ? { ...c, conflict: false, index: "M", worktree: "." } : c)));
         return {};
@@ -1194,7 +1247,7 @@ export class FakeHost {
         if (this.notGit) throw new HostError("git", "fatal: not a git repository");
         return { current: this.branch, branches: this.branches };
       case "vcs.worktrees.list":
-        return { worktrees: this.worktrees, overlaps: [] };
+        return { worktrees: this.worktrees, overlaps: this.overlaps, order: this.order };
       case "vcs.worktrees.create": {
         const w = { path: `/work/${p.branch}`, branch: p.branch, merged: true };
         this.worktrees.push(w);
@@ -1202,9 +1255,12 @@ export class FakeHost {
       }
       case "vcs.worktrees.ignored":
         return this.ignored;
-      case "vcs.worktrees.remove":
+      case "vcs.worktrees.remove": {
+        const gone = this.worktrees.find((w) => w.path === p.path);
         this.worktrees = this.worktrees.filter((w) => w.path !== p.path);
+        if (p.deleteBranch && gone) this.branches = this.branches.filter((b) => b !== gone.branch);
         return {};
+      }
       case "vcs.worktrees.prune": {
         const before = this.worktrees.length;
         this.worktrees = this.worktrees.filter((w) => !w.prunable);

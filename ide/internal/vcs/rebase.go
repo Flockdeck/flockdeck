@@ -84,7 +84,7 @@ func Rebase(ctx context.Context, dir string, p proto.RebaseParams) (proto.Operat
 		return none, err
 	}
 	// A full id, after --end-of-options.
-	args := withBase([]string{"rebase", "--interactive", "--no-autosquash", "--empty=keep", "--end-of-options", onto})
+	args := withBase(withRebase([]string{"rebase", "--interactive", "--no-autosquash", "--empty=keep", "--end-of-options", onto}))
 	return stopped(ctx, dir, gitx.WriteIndexWithTodo(dir, todo, args...))
 }
 
@@ -248,29 +248,21 @@ func checkStrategy(ctx context.Context, dir string, op proto.Operation) error {
 	var saved []string
 	switch op {
 	case proto.OperationRebase:
-		path, err := gitPath(ctx, dir, "rebase-merge/strategy")
-		if err != nil {
-			return err
-		}
-		b, err := os.ReadFile(path)
+		text, err := readGitFile(ctx, dir, "rebase-merge/strategy", maxSequencerFile)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if s := strings.TrimSpace(string(b)); s != "" {
+		if s := strings.TrimSpace(text); s != "" {
 			saved = append(saved, s)
 		}
 	case proto.OperationCherryPick, proto.OperationRevert:
-		path, err := gitPath(ctx, dir, "sequencer/opts")
-		if err != nil {
-			return err
-		}
-		b, err := os.ReadFile(path)
+		text, err := readGitFile(ctx, dir, "sequencer/opts", maxSequencerFile)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		// Read by hand, so a value written in a way this does not follow
 		// (quoted, continued) is refused rather than missed.
-		for _, m := range strategyKey.FindAllStringSubmatch(string(b), -1) {
+		for _, m := range strategyKey.FindAllStringSubmatch(text, -1) {
 			saved = append(saved, m[1])
 		}
 	}
@@ -281,6 +273,10 @@ func checkStrategy(ctx context.Context, dir string, op proto.Operation) error {
 	}
 	return nil
 }
+
+// maxSequencerFile is the largest todo list or option file read: a rebase of
+// some hundred thousand commits.
+const maxSequencerFile = 16 << 20
 
 // strategyKey finds a strategy setting anywhere in sequencer/opts.
 var strategyKey = regexp.MustCompile(`(?im)\bstrategy[ \t]*=[ \t]*([^\r\n]*)`)
@@ -303,11 +299,7 @@ func checkTodo(ctx context.Context, dir string, op proto.Operation) error {
 	if !ok {
 		return nil
 	}
-	path, err := gitPath(ctx, dir, name)
-	if err != nil {
-		return err
-	}
-	b, err := os.ReadFile(path)
+	text, err := readGitFile(ctx, dir, name, maxSequencerFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -318,7 +310,7 @@ func checkTodo(ctx context.Context, dir string, op proto.Operation) error {
 	if err != nil {
 		return err
 	}
-	for _, l := range outputLines(string(b)) {
+	for _, l := range outputLines(text) {
 		l = strings.TrimSpace(l)
 		f := strings.Fields(l)
 		if len(f) == 0 || (f[0] != "exec" && f[0] != "x") {

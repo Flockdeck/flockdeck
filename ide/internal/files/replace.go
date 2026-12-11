@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -32,13 +31,13 @@ const (
 )
 
 type replacer struct {
-	re    *regexp.Regexp
+	search
 	with  []byte
 	regex bool
 }
 
 func newReplacer(r Replacement) (*replacer, error) {
-	re, err := compile(r.Query)
+	s, err := compile(r.Query)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +48,7 @@ func newReplacer(r Replacement) (*replacer, error) {
 	if r.Regex {
 		with = groupsTemplate(with)
 	}
-	return &replacer{re: re, with: []byte(with), regex: r.Regex}, nil
+	return &replacer{search: s, with: []byte(with), regex: r.Regex}, nil
 }
 
 // groupsTemplate reads $1 as group 1 followed by what comes after, as
@@ -80,16 +79,21 @@ func groupsTemplate(s string) string {
 	return b.String()
 }
 
+// lineMatches is how many matches of a line are looked at, empty or not: a
+// long line of one-letter matches would otherwise take hundreds of MB. It is
+// the same for a preview and a replace, so that both number a line's matches
+// alike; a number that depended on how many are still wanted would miss a
+// match behind empty ones, as a pattern such as \bx* finds at each word's edge.
+const lineMatches = 2*proto.MaxReplaceMatches + 1
+
 // spans is the first limit matches in line that have some text, each as the
-// indexes of the match and its groups. Only what is asked for is found: a long
-// line of one-letter matches would otherwise take hundreds of MB. Empty
-// matches never come two in a row, so twice the limit is enough to ask for.
+// indexes of the match and its groups.
 func (x *replacer) spans(line []byte, limit int) [][]int {
 	if limit <= 0 {
 		return nil
 	}
 	var out [][]int
-	for _, m := range x.re.FindAllSubmatchIndex(line, 2*limit+1) {
+	for _, m := range x.re.FindAllSubmatchIndex(line, lineMatches) {
 		if m[1] > m[0] && len(out) < limit {
 			out = append(out, m)
 		}
@@ -145,7 +149,7 @@ func PreviewReplace(ctx context.Context, dir string, r Replacement) (proto.Repla
 	}
 	total := 0
 	var tooLarge error
-	err = eachTextFile(ctx, dir, nil, func(p string, data []byte) (bool, error) {
+	err = eachTextFile(ctx, dir, x.in(nil), func(p string, data []byte) (bool, error) {
 		f := proto.ReplaceFile{Path: p, Version: Version(data)}
 		n := 0
 		eachLine(data, func(line, _ []byte) {

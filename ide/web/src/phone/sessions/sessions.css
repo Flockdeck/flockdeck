@@ -56,3 +56,23 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.phone-row-pair {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--ln);
+}
+.phone-row-pair > .phone-row {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+.phone-row-side {
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 var(--s-12);
+  border: 0;
+  border-left: 1px solid var(--ln);
+  background: none;
+  color: var(--lk);
+  font: inherit;
+}

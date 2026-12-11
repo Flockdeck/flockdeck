@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -21,8 +22,14 @@ import (
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
+// gitlink is the mode of a submodule in the index.
+const gitlink = "160000"
+
+// fullID is a whole object id, SHA-1 or SHA-256, as update-index takes one.
+var fullID = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
+
 // stages is the index stages of each unmerged path under spec: 2 is ours and 3
-// theirs.
+// theirs. A stage of a submodule is given as gitlink+":"+stage.
 func stages(ctx context.Context, dir string, spec ...string) (map[string][]string, error) {
 	if _, err := repo(ctx, dir); err != nil {
 		return nil, err
@@ -36,10 +43,41 @@ func stages(ctx context.Context, dir string, spec ...string) (map[string][]strin
 		meta, path, ok := strings.Cut(entry, "\t")
 		f := strings.Fields(meta)
 		if ok && len(f) == 3 {
-			found[path] = append(found[path], f[2])
+			stage := f[2]
+			if f[0] == gitlink {
+				stage = gitlink + ":" + stage
+			}
+			found[path] = append(found[path], stage)
 		}
 	}
 	return found, nil
+}
+
+// takeSubmodule stages one side's commit of a conflicted submodule. A
+// checkout of the side would leave the submodule's folder where it was, and
+// git add would then stage the commit checked out there, which after a merge
+// is ours; with submodule.recurse set, the checkout would also run git inside
+// the submodule, under its own config. So the side's commit is written to the
+// index, and nothing is checked out or run in the submodule.
+func takeSubmodule(ctx context.Context, dir, path, stage string) error {
+	out, err := gitx.ReadOnly(ctx, dir, "ls-files", "-u", "-z", "--", literal(path))
+	if err != nil {
+		return gitFailed(err)
+	}
+	for entry := range strings.SplitSeq(out, "\x00") {
+		meta, p, ok := strings.Cut(entry, "\t")
+		f := strings.Fields(meta)
+		if !ok || p != path || len(f) != 3 || f[0] != gitlink || f[2] != stage || !fullID.MatchString(f[1]) {
+			continue
+		}
+		return gitFailed(gitx.WriteIndex(dir, "", "update-index", "--cacheinfo", gitlink+","+f[1]+","+path))
+	}
+	return coded(proto.CodeConflict, path+" has no merge conflict any more")
+}
+
+// hasStage says whether stage is among s, a submodule's too.
+func hasStage(s []string, stage string) bool {
+	return slices.Contains(s, stage) || slices.Contains(s, gitlink+":"+stage)
 }
 
 // Conflicts lists the files with an unresolved merge.
@@ -54,7 +92,12 @@ func Conflicts(ctx context.Context, dir string) (proto.ConflictList, error) {
 		if hidden(path) {
 			continue
 		}
-		list.Files = append(list.Files, proto.ConflictFile{Path: path, Ours: slices.Contains(s, "2"), Theirs: slices.Contains(s, "3")})
+		list.Files = append(list.Files, proto.ConflictFile{
+			Path:      path,
+			Ours:      hasStage(s, "2"),
+			Theirs:    hasStage(s, "3"),
+			Submodule: slices.ContainsFunc(s, func(x string) bool { return strings.HasPrefix(x, gitlink+":") }),
+		})
 	}
 	slices.SortFunc(list.Files, func(a, b proto.ConflictFile) int { return strings.Compare(a.Path, b.Path) })
 	return list, nil
@@ -130,8 +173,12 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 			return coded(proto.CodeConflict, path+" still has conflict markers")
 		}
 	case "ours", "theirs":
-		if !slices.Contains(sides, map[string]string{"ours": "2", "theirs": "3"}[take]) {
+		stage := map[string]string{"ours": "2", "theirs": "3"}[take]
+		if !hasStage(sides, stage) {
 			return coded(proto.CodeConflict, "that side deleted "+path)
+		}
+		if slices.Contains(sides, gitlink+":"+stage) {
+			return takeSubmodule(ctx, dir, path, stage)
 		}
 		if err := writesFiles(ctx, dir); err != nil {
 			return err

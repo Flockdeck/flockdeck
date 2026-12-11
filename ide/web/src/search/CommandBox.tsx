@@ -2,18 +2,21 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "../../../proto/ts/proto.ts";
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { splitRight } from "../app/layout.ts";
-import { focusResultsSoon, refocus } from "../app/dockfocus.ts";
+import { focusResultsSoon } from "../app/dockfocus.ts";
+import { refocus } from "../controls/opener.ts";
 import { bindingOf, changedOn, comboLabel, type Shortcut, shortcutList } from "../settings/model.ts";
 import { pages } from "../settings/pages.tsx";
 import { sessionMenu } from "../sessions/actions.ts";
 import { dot, stateLine, waiting } from "../sessions/model.ts";
 import { heldTerminal, matchText } from "../term/held.ts";
 import { chips, lineQuery, lists, sections, textSearch, type Chip, type SearchState } from "./search.ts";
+import { useMask } from "./mask.ts";
+import { MaskField } from "./MaskField.tsx";
 import { useStore } from "../app/store.ts";
 import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
@@ -138,6 +141,7 @@ export function CommandBox() {
   const [caseSensitive, setCase] = useState(false);
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
+  const [mask, setMask] = useMask(projectId);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState<SearchState>("done");
   const field = useRef<HTMLInputElement>(null);
@@ -169,7 +173,7 @@ export function CommandBox() {
     if (!text || !projectId || !query) return;
     let search: { cancel(): void } | undefined;
     const t = setTimeout(() => {
-      search = textSearch(app.transport, { projectId, checkout, query, caseSensitive, regex, wholeWord }, (h, state) => {
+      search = textSearch(app.transport, { projectId, checkout, query, caseSensitive, regex, wholeWord, mask }, (h, state) => {
         setHits(h);
         setSearching(state);
       });
@@ -179,7 +183,7 @@ export function CommandBox() {
       clearTimeout(t);
       search?.cancel();
     };
-  }, [text, query, caseSensitive, regex, wholeWord, projectId, checkout]);
+  }, [text, query, caseSensitive, regex, wholeWord, mask, projectId, checkout]);
 
   // Symbols are asked for under their own filter, which can start a server,
   // and under Everything once a server of the checkout runs.
@@ -223,17 +227,17 @@ export function CommandBox() {
     const go = lineQuery(query);
     const tab = app.activeTab();
     if (go !== undefined && tab?.kind === "file") {
-      return [{ kind: "Line", label: `Go to line ${go}`, detail: tab.path, run: () => app.open({ ...tab, line: go }) }];
+      return [{ kind: "Line", label: `Go to line ${go}`, detail: visible(tab.path), run: () => app.open({ ...tab, line: go }) }];
     }
     if (chip === "Symbols") return symbolRows(symbols);
     if (text) {
-      return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${h.path}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col) }));
+      return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${visible(h.path)}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col) }));
     }
     if (chip === "Recent files" || chip === "Recent locations" || chip === "Bookmarks") return listRows(chip);
     const sessionRows = (list: typeof sessions): Row[] =>
       list.map((s) => ({ kind: "Session", label: s.name, detail: stateLine(s), run: () => app.openSession(s.id) }));
     const fileRows = (list: string[]): Row[] =>
-      list.map((p) => ({ kind: "File", label: baseOf(p), detail: dirOf(p), run: () => app.openFile(p) }));
+      list.map((p) => ({ kind: "File", label: visible(baseOf(p)), detail: visible(dirOf(p)), run: () => app.openFile(p) }));
     const ordered = [...waiting(sessions), ...sessions.filter((s) => dot(s) !== "waiting")];
     if (query === "" && chip === "Everything") {
       const recent = app.state.layout.groups.flatMap((g) => g.tabs).flatMap((t) => (t.kind === "file" ? [t.path] : []));
@@ -255,19 +259,20 @@ export function CommandBox() {
       // The file on screen is not listed, so Enter goes back to the one before.
       const tab = app.activeTab();
       const files = nav.files.filter((f) => tab?.kind !== "file" || !sameFile(f, tab));
-      const rows = (l: FilePlace[]) => l.map((f): Row => ({ kind: "File", label: baseOf(f.path), detail: dirOf(f.path), run: () => app.open({ kind: "file", path: f.path, checkout: f.checkout }) }));
+      const rows = (l: FilePlace[]) => l.map((f): Row => ({ kind: "File", label: visible(baseOf(f.path)), detail: visible(dirOf(f.path)), run: () => app.open({ kind: "file", path: f.path, checkout: f.checkout }) }));
       return sections<Row>(query, [{ items: files, text: (f: FilePlace) => f.path, rows, limit: 50 }]);
     }
     const places = which === "Bookmarks" ? nav.bookmarks : nav.locations;
     const rows = (l: Place[]) =>
       l.map((p): Row => ({
         kind: "Line",
-        label: `${p.mnemonic ? `${p.mnemonic}  ` : ""}${baseOf(p.path)}:${p.line}`,
-        detail: lineText(p) || dirOf(p.path),
+        label: `${p.mnemonic ? `${p.mnemonic}  ` : ""}${visible(baseOf(p.path))}:${p.line}`,
+        detail: lineText(p) || visible(dirOf(p.path)),
         run: () => app.open({ kind: "file", checkout: p.checkout, path: p.path, line: p.line, col: p.col }),
       }));
     // A bookmark's mnemonic typed alone puts it first, for Enter to go to.
     const named = which === "Bookmarks" ? markNamed(places, query) : undefined;
+    // not shown: the text a query is matched against
     const rest = sections<Row>(query, [{ items: places.filter((p) => p !== named), text: (p: Place) => `${p.path}:${p.line} ${lineText(p)}`, rows, limit: 50 }]);
     return named ? [...rows([named]), ...rest] : rest;
   }
@@ -340,6 +345,7 @@ export function CommandBox() {
                 <input type="checkbox" checked={regex} onChange={(e) => setRegex(e.currentTarget.checked)} />
                 <span>Regex</span>
               </label>
+              <MaskField class="input command-mask" mask={mask} onMask={setMask} />
               {!app.readOnly && (
                 <Button small variant="link" onClick={() => (close(), app.open({ kind: "replace", query, caseSensitive, wholeWord, regex }))}>
                   Replace...

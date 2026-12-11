@@ -5,6 +5,7 @@ import { Splitter } from "./bits.tsx";
 import { useApp, useAppPick, useKeys } from "./ctx.ts";
 import { toggleDockWithFocus } from "./dockfocus.ts";
 import { isSmall } from "./layout.ts";
+import { useSelect } from "./store.ts";
 import { ChangesTool } from "../changes/Changes.tsx";
 import { FileTree } from "../files/Tree.tsx";
 import { NeedsYou, SessionsTool } from "../sessions/Sessions.tsx";
@@ -18,8 +19,9 @@ const toolWidths = { medium: 220, review: 300, sessions: 320, other: 262 };
 
 export function Stripe() {
   const app = useApp();
-  const { tool, sessions = [], dockOpen, dockView, projectId } = useAppPick("tool", "sessions", "dockOpen", "dockView", "projectId", "layout");
-  const count = projectId ? waiting(sessions).length : 0;
+  const { tool, dockOpen, dockView } = useAppPick("tool", "dockOpen", "dockView", "layout");
+  // The count, not the sessions: most session events leave it as it was.
+  const count = useSelect(app.store, (s) => (s.projectId ? waiting(s.sessions ?? []).length : 0));
   const keys = useKeys();
   const front = app.activeTab()?.kind;
   return (

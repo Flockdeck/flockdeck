@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { Controller } from "../src/app/controller.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { conflictWarning, reviewTitle, selfMerge } from "../src/review/model.ts";
+import { conflictWarning, regionsTitle, reviewTitle, selfMerge } from "../src/review/model.ts";
 import type { MergeState } from "../../proto/ts/proto.ts";
 
 const state = (patch: Partial<MergeState>) => ({ branch: "side", into: "main", ...patch }) as MergeState;
@@ -57,4 +57,46 @@ test("a merge resolved to our side, with nothing changed, can be committed", asy
   assert.ok(sent.includes("vcs.commit"));
   app.dispose();
   app.transport.close();
+});
+
+test("a merge preview lists where it would conflict, with what each branch has there", async (t) => {
+  const regions = [
+    { path: "ten.txt", line: 3, ours: "three on main\n", theirs: "three on the side\n" },
+    { path: "ten.txt", line: 8, ours: "eight on main\n", theirs: "" },
+    { path: "b.txt", line: 1, ours: "b\n", theirs: "B\n" },
+  ];
+  assert.equal(regionsTitle(state({ regions })), "Where it conflicts: 3 regions in 2 files");
+  assert.equal(regionsTitle(state({ regions: regions.slice(0, 1) })), "Where it conflicts: 1 region");
+
+  const { mount, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { ConflictRegions } = await import("../src/review/merge/Regions.tsx");
+  const view = await mount(h(ConflictRegions, { merge: state({ regions }) }));
+  t.after(async () => {
+    await view.unmount();
+    window.happyDOM.close();
+  });
+  const shown = [...view.root.querySelectorAll(".conflict-region")].map((e) => e.textContent);
+  assert.deepEqual(shown, [
+    "ten.txt, line 3main hasthree on main\nside hasthree on the side\n",
+    "ten.txt, line 8main haseight on main\nside has(nothing)",
+    "b.txt, line 1main hasb\nside hasB\n",
+  ]);
+  const empty = await mount(h(ConflictRegions, { merge: state({}) }));
+  assert.equal(empty.root.textContent, "");
+  await empty.unmount();
+});
+
+test("a conflict region's text shows its control and bidi characters spelled out", async (t) => {
+  const { mount, window } = await import("./dom.ts");
+  const { h } = await import("preact");
+  const { ConflictRegions } = await import("../src/review/merge/Regions.tsx");
+  const regions = [{ path: "a.ts", line: 1, ours: "ok \u202Ereversed\n", theirs: "bell\u0007\n" }];
+  const view = await mount(h(ConflictRegions, { merge: state({ regions }) }));
+  t.after(async () => {
+    await view.unmount();
+    window.happyDOM.close();
+  });
+  const pres = [...view.root.querySelectorAll(".conflict-region pre")].map((p) => p.textContent);
+  assert.deepEqual(pres, ["ok \\u{202e}reversed\n", "bell\\u{7}\n"]);
 });

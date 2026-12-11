@@ -28,21 +28,44 @@ func selected(ctx context.Context, dir string, paths []string) (proto.StatusResu
 	if err != nil {
 		return st, nil, err
 	}
+	changes, err := pick(st.Changes, paths)
+	return st, changes, err
+}
+
+// pick is the changes paths name, in their order. The old name of a chosen
+// rename comes with that change and is not a change of its own. Each lookup
+// is in a map: a whole change set can be tens of thousands of files.
+func pick(all []proto.Change, paths []string) ([]proto.Change, error) {
+	// A path can be listed twice, as a delete staged and the file again
+	// untracked; the first is the one meant, as status orders them.
+	byPath := make(map[string]proto.Change, len(all))
+	for _, c := range all {
+		if _, ok := byPath[c.Path]; !ok {
+			byPath[c.Path] = c
+		}
+	}
+	chosen := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		chosen[p] = true
+	}
+	renamedFrom := map[string]bool{}
+	for _, c := range all {
+		if c.From != "" && chosen[c.Path] {
+			renamedFrom[c.From] = true
+		}
+	}
 	changes := make([]proto.Change, 0, len(paths))
 	for _, p := range paths {
-		// The old name of a chosen rename comes with that change.
-		if slices.ContainsFunc(st.Changes, func(c proto.Change) bool { return c.From == p && slices.Contains(paths, c.Path) }) {
-			if _, ok := find(st.Changes, p); !ok {
-				continue
-			}
-		}
-		c, ok := find(st.Changes, p)
-		if !ok {
-			return st, nil, coded(proto.CodeConflict, p+" has no changes any more")
+		c, ok := byPath[p]
+		switch {
+		case !ok && renamedFrom[p]:
+			continue
+		case !ok:
+			return nil, coded(proto.CodeConflict, p+" has no changes any more")
 		}
 		changes = append(changes, c)
 	}
-	return st, changes, nil
+	return changes, nil
 }
 
 // specs is the paths of the changes, a rename's old name included, as git reads
@@ -167,8 +190,9 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if op == proto.OperationRebase {
 		return res, coded(proto.CodeConflict, "a rebase is under way: continue it, and it commits")
 	}
-	// git commits a stopped merge or cherry-pick whole.
-	whole := op != ""
+	// git commits a stopped merge, cherry-pick or revert whole. A bisect
+	// stops nothing, and a commit then is like any other.
+	whole := op == proto.OperationMerge || op == proto.OperationCherryPick || op == proto.OperationRevert
 	if len(paths) == 0 && (amend || whole) {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.
@@ -182,24 +206,29 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if expectedHead != "" && expectedHead != st.Head {
 		return res, coded(proto.CodeConflict, "the branch has a new commit since the changes were listed")
 	}
-	for _, c := range st.Changes {
-		if len(paths) == 0 && c.Conflict {
-			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
+	if len(paths) == 0 {
+		if err := unresolved(st.Changes); err != nil {
+			return res, err
 		}
 	}
-	for _, c := range changes {
-		if c.Conflict {
-			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
-		}
+	if err := unresolved(changes); err != nil {
+		return res, err
 	}
-	if whole {
+	// git commit --only refuses a rename that changes only the case of a
+	// name, as an alias of the old one, so such a commit is of the index.
+	caseOnly := slices.ContainsFunc(changes, func(c proto.Change) bool {
+		return c.From != "" && c.From != c.Path && strings.EqualFold(c.From, c.Path)
+	})
+	if whole || caseOnly {
 		// git commits a merge whole: it refuses a list of paths. So nothing
 		// staged may be left out of the list. This is asked before anything is
 		// staged, so that a refusal leaves the index as it was.
-		for _, c := range st.Changes {
-			if staged(c) && !slices.Contains(paths, c.Path) {
-				return res, coded(proto.CodeConflict, "a "+string(op)+" is committed whole: select "+c.Path+" too")
-			}
+		why := "a " + string(op) + " is committed whole"
+		if !whole {
+			why = "a rename of only the case of a name is committed with everything staged"
+		}
+		if err := stagedLeftOut(st.Changes, paths, why); err != nil {
+			return res, err
 		}
 	}
 	if err := stage(dir, changes); err != nil {
@@ -212,23 +241,9 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, err
 	}
 	defer os.Remove(file)
-	all := func(proto.Change, string) bool { return true }
-	args := []string{"commit", "--only", "-F", file}
-	if amend {
-		args = append(args, "--amend")
-	}
+	stdin, args := commitArgs(file, changes, amend, whole, caseOnly)
 	committing(dir)
-	switch {
-	case whole:
-		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
-	case len(changes) == 0:
-		// An amend of the message alone: --only with no paths keeps the
-		// commit's files and leaves whatever is staged out.
-		err = gitx.WriteIndex(dir, "", args...)
-	default:
-		err = gitx.WriteIndex(dir, specs(changes, all), onStdin(args...)...)
-	}
-	if err != nil {
+	if err := gitx.WriteIndex(dir, stdin, args...); err != nil {
 		// git answers this with the whole of git status, which can read as if
 		// there were something to commit: a file listed as changed may differ
 		// only in what git normalizes away, such as line endings.
@@ -246,6 +261,51 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 		return res, amendedExpected(ctx, dir, res.Commit, expectedHead)
 	}
 	return res, nil
+}
+
+// unresolved refuses a commit of changes that hold a merge conflict.
+func unresolved(changes []proto.Change) error {
+	for _, c := range changes {
+		if c.Conflict {
+			return coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
+		}
+	}
+	return nil
+}
+
+// stagedLeftOut refuses a commit that git makes of the whole index when
+// something staged is not among paths; why says why it is made whole.
+func stagedLeftOut(changes []proto.Change, paths []string, why string) error {
+	for _, c := range changes {
+		if staged(c) && !slices.Contains(paths, c.Path) {
+			return coded(proto.CodeConflict, why+": select "+c.Path+" too, or unstage it")
+		}
+	}
+	return nil
+}
+
+// commitArgs is how git commit is run: the pathspecs it reads on stdin, if
+// any, and its arguments. A stopped merge, cherry-pick or revert is committed
+// whole and is never amended; a rename of only a name's case is committed
+// from the index; an amend of the message alone is --only with no paths,
+// which keeps the commit's files and leaves whatever is staged out; anything
+// else is --only the changes.
+func commitArgs(file string, changes []proto.Change, amend, whole, caseOnly bool) (stdin string, args []string) {
+	if whole {
+		return "", []string{"commit", "-F", file}
+	}
+	args = []string{"commit", "-F", file}
+	if !caseOnly {
+		args = append(args, "--only")
+	}
+	if amend {
+		args = append(args, "--amend")
+	}
+	if caseOnly || len(changes) == 0 {
+		return "", args
+	}
+	all := func(proto.Change, string) bool { return true }
+	return specs(changes, all), onStdin(args...)
 }
 
 // committing is called just before git commit runs, for a test to move the
@@ -283,6 +343,7 @@ func amendedExpected(ctx context.Context, dir, commit, expected string) error {
 // nothingStaged reports whether none of the changes differs from HEAD in the
 // index. It is false when git cannot say.
 func nothingStaged(ctx context.Context, dir string, changes []proto.Change) bool {
+	// reads no working tree: --cached.
 	out, err := gitx.ReadOnly(ctx, dir, "diff", "--cached", "--name-only", "--no-renames", "--relative", "-z", "HEAD")
 	if err != nil {
 		return false

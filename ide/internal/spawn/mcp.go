@@ -9,23 +9,14 @@ import (
 	"flag"
 	"io"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
-	"github.com/jmwri/flockdeck/ide/internal/id"
 )
 
 // Path is where the host serves the tools.
 const Path = "/spawn"
-
-// The environment `flockdeck mcp` inherits from its session. The names are
-// those the hooks use.
-const (
-	envToken  = "FLOCKDECK_HOOK_TOKEN"
-	envLaunch = "FLOCKDECK_LAUNCH"
-)
 
 type call struct {
 	Tool      string          `json:"tool"`
@@ -45,7 +36,7 @@ func (t *Team) Handler(token string) http.Handler {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		parent, err := t.sessions.Caller(r.URL.Query().Get("session"), r.Header.Get("Flockdeck-Launch"))
+		parent, err := t.sessions.Caller(r.URL.Query().Get("session"), r.Header.Get(api.LaunchHeader))
 		if err != nil || !t.MaySpawn(parent.RoleID) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
@@ -116,12 +107,10 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	if fs.Parse(args) != nil {
 		return 2
 	}
-	// The token must not leave this computer, and the session goes into the
-	// URL's query as it is.
-	if !api.LoopbackEndpoint(*endpoint) || !id.Valid(*session) {
+	host, ok := api.ToHost(*endpoint, *session)
+	if !ok {
 		return 2
 	}
-	url := *endpoint + "?session=" + *session
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
@@ -193,7 +182,7 @@ func RunMCP(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 			go func(id json.RawMessage, c call) {
 				defer calls.Done()
 				defer stop()
-				out := forward(callCtx, url, c)
+				out := forward(callCtx, host, c)
 				mu.Lock()
 				delete(cancels, string(id))
 				mu.Unlock()
@@ -238,7 +227,7 @@ func readLine(r *bufio.Reader, limit int) ([]byte, error) {
 	}
 }
 
-func forward(ctx context.Context, url string, c call) reply {
+func forward(ctx context.Context, host api.HostTarget, c call) reply {
 	failed := reply{Text: "Flockdeck could not be reached", IsError: true}
 	if len(c.Arguments) == 0 {
 		c.Arguments = json.RawMessage("{}")
@@ -247,15 +236,7 @@ func forward(ctx context.Context, url string, c call) reply {
 	if err != nil {
 		return failed
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return failed
-	}
-	req.Header.Set("Authorization", "Bearer "+os.Getenv(envToken))
-	req.Header.Set("Flockdeck-Launch", os.Getenv(envLaunch))
-	// No proxy.
-	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
-	res, err := client.Do(req)
+	res, err := host.Post(ctx, "", body)
 	if err != nil {
 		return failed
 	}

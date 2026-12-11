@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jmwri/flockdeck/internal/siteout"
 )
 
 // generate writes the site into a temporary directory and returns every page
@@ -66,7 +68,7 @@ func servedAs(t *testing.T, dir, plain string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rel = filepath.ToSlash(rel); hashedName.MatchString(rel) {
+		if rel = filepath.ToSlash(rel); siteout.HashedName.MatchString(rel) {
 			found = append(found, rel)
 		}
 	}
@@ -320,12 +322,12 @@ func TestEveryPageHasTheFooter(t *testing.T) {
 // /latest/ on dl.flockdeck.ai, one for each platform a release is built for,
 // with what the install section calls each one.
 var latestArchives = map[string]string{
-	"flockdeck_windows_amd64.zip":   "Windows (x64)",
-	"flockdeck_windows_arm64.zip":   "Windows (Arm)",
-	"flockdeck_darwin_arm64.tar.gz": "macOS (Apple silicon)",
-	"flockdeck_darwin_amd64.tar.gz": "macOS (Intel)",
-	"flockdeck_linux_amd64.tar.gz":  "Linux (x64)",
-	"flockdeck_linux_arm64.tar.gz":  "Linux (Arm)",
+	"flockdeck_windows_amd64.zip":  "Windows (x64)",
+	"flockdeck_windows_arm64.zip":  "Windows (Arm)",
+	"flockdeck_darwin_arm64.zip":   "macOS (Apple silicon)",
+	"flockdeck_darwin_amd64.zip":   "macOS (Intel)",
+	"flockdeck_linux_amd64.tar.gz": "Linux (x64)",
+	"flockdeck_linux_arm64.tar.gz": "Linux (Arm)",
 
 	// The formats beside the archives: the Windows installer, one file for
 	// both architectures, and the Linux packages.
@@ -357,8 +359,10 @@ func TestDownloadButtonsNameTheLatestArchives(t *testing.T) {
 		t.Fatalf("scripts/publish-downloads.sh no longer uploads the archives as %s; bring latestArchives and the buttons into line with what it does", upload)
 	}
 	for _, p := range licencePlatforms {
+		// macOS has a zip made to download by hand beside the updater's
+		// tar.gz (ide/build/pack), and the page offers that.
 		ext := ".tar.gz"
-		if p.OS == "windows" {
+		if p.OS == "windows" || p.OS == "darwin" {
 			ext = ".zip"
 		}
 		if _, ok := latestArchives["flockdeck_"+p.OS+"_"+p.Arch+ext]; !ok {
@@ -431,8 +435,8 @@ func TestInstallSectionOffersEveryFormat(t *testing.T) {
 	for _, want := range []string{
 		"with no administrator prompt",
 		`%LOCALAPPDATA%\Programs\Flockdeck IDE`,
-		"sudo apt install ./flockdeck_<version>_linux_amd64.deb",
-		"sudo dnf install ./flockdeck_<version>_linux_amd64.rpm",
+		"sudo apt install ./flockdeck_linux_amd64.deb",
+		"sudo dnf install ./flockdeck_linux_amd64.rpm",
 		"GTK 4 and WebKitGTK",
 		"compare it with that release's checksums.txt, which the checksums.txt.sig beside it signs",
 		"The install scripts above leave no download mark",

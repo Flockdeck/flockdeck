@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Loading } from "../../app/bits.tsx";
 import { useApp, useAppPick } from "../../app/ctx.ts";
-import { useStore } from "../../app/store.ts";
+import { useHeld } from "../../files/held.ts";
 import { Banner, Button, Placeholder } from "../../controls/index.ts";
 import { CodeEditor, Compare } from "../../editor/views.ts";
 import { fileKey, isDirty } from "../../files/buffers.ts";
@@ -11,12 +11,15 @@ import { Changed } from "../../files/FileTabs.tsx";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 import { Histories, type HistoryView } from "./Histories.tsx";
 
+// The views the file's head opens, in the order of its buttons.
+const looks: HistoryView["kind"][] = ["history", "gitLog", "compareRef"];
+
 export function File(p: { path: string; line?: number | undefined; onOpenFile: (path: string) => void }) {
   const app = useApp();
   const { conn, projectId } = useAppPick("conn", "projectId");
   const ref = app.fileRef({ path: p.path, checkout: "" });
   const key = fileKey(ref);
-  const buffer = useStore(app.buffers.store).all[key];
+  const buffer = useHeld(key);
   const [comparing, setComparing] = useState(false);
   const [looking, setLooking] = useState<HistoryView>();
   const connected = conn.status === "connected";
@@ -25,7 +28,7 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
   const opened = useRef<HistoryView["kind"]>(undefined);
   useEffect(() => {
     if (looking || !opened.current) return;
-    head.current?.querySelectorAll("button")[opened.current === "history" ? 0 : 1]?.focus();
+    head.current?.querySelectorAll("button")[looks.indexOf(opened.current)]?.focus();
     opened.current = undefined;
   }, [looking]);
   const look = (view: HistoryView) => {
@@ -52,6 +55,9 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
       </Button>
       <Button small onClick={() => look({ kind: "gitLog", path: p.path, checkout: "" })}>
         Git history
+      </Button>
+      <Button small onClick={() => look({ kind: "compareRef", path: p.path, checkout: "" })}>
+        Compare with branch...
       </Button>
     </div>
   );

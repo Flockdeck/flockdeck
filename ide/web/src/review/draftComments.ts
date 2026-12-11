@@ -1,7 +1,19 @@
-// Draft comments on a diff: where each one shows, and the prompt that sends
-// them all to a session.
+// Comments on a diff: where each one shows, the prompt that sends the drafts
+// to a session, and what a sent one says of its sending.
 import type { DiffSide, LineRange, ReviewComment, Session } from "../../../proto/ts/proto.ts";
 import { sameCheckout } from "./model.ts";
+import { clock, day } from "../app/time.ts";
+import { visible } from "../app/text.ts";
+
+/** Whether a comment is still a draft: not sent to a session yet. */
+export const isDraft = (c: ReviewComment) => !c.sentAt;
+
+/** "Sent to Moves at 14:05", with the day when it was not today. */
+export function sentText(c: ReviewComment, now = new Date()): string {
+  const at = new Date(c.sentAt!);
+  const when = at.toDateString() === now.toDateString() ? clock(at) : `${day(at)}, ${clock(at)}`;
+  return `Sent to ${visible(c.sentTo ?? "")} at ${when}${c.resolved ? ", resolved" : ""}`;
+}
 
 /** A line a diff view shows, as a comment names it. */
 export interface DiffLineAt {
@@ -11,6 +23,7 @@ export interface DiffLineAt {
   text: string;
 }
 
+// not shown: an id
 export const lineKey = (at: { path: string; side: DiffSide; line: number }) => `${at.side}:${at.line}:${at.path}`;
 
 /** The text of each line shown, by lineKey. */
@@ -61,6 +74,7 @@ export function placeComments(comments: ReviewComment[], lines: DiffLineAt[]): {
 
 /** "src/a.ts:12" or "src/a.ts:3-5", and what kind of lines they are. */
 export function commentPlace(c: LineRange): string {
+  // not shown: the session is sent the path as it is; the page shows it through visible()
   const lines = c.line === c.endLine ? `${c.path}:${c.line}` : `${c.path}:${c.line}-${c.endLine}`;
   return c.side === "old" ? `${lines} (${c.line === c.endLine ? "a removed line" : "removed lines"})` : lines;
 }

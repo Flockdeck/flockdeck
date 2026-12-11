@@ -1,8 +1,11 @@
 // Resolve a merge conflict in the merge editor: yours, the result and theirs
-// side by side, with the block's original above when git wrote it.
+// side by side, with the block's original above when git wrote it. The phone,
+// too narrow for three panes, lists the blocks one under another, each with
+// Keep; editing the result by hand is left to a computer.
+import { Fragment } from "preact";
 import { useMemo, useState } from "preact/hooks";
 import { Announce, Banner, Button, Placeholder } from "../controls/index.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { useAction } from "../app/action.ts";
 import { Loading } from "../app/bits.tsx";
 import { useApp, useAppPick } from "../app/ctx.ts";
@@ -19,9 +22,10 @@ import { baseOf } from "../files/ops.ts";
 
 const tookText: Record<Kept, string> = { ours: "Took yours", theirs: "Took theirs", both: "Kept both", base: "Kept the original" };
 
-export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }) {
+/** onResolved, when given, is told once the file is resolved: the phone goes back then. */
+export function ConflictTab({ tab, onResolved }: { tab: Extract<Tab, { kind: "conflict" }>; onResolved?: () => void }) {
   const app = useApp();
-  const { projectId, status } = useAppPick("projectId", "status", "conn", "layout");
+  const { projectId, status, width } = useAppPick("projectId", "status", "conn", "layout", "width");
   const ref = app.fileRef(tab);
   const key = fileKey(ref);
   // This file's buffer alone: the store changes with every edit to any file.
@@ -39,8 +43,9 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   // Read again with git status: an aborted merge leaves nothing to resolve.
   const conflict = useLoad(
     async () => {
-      void app.buffers.open(ref);
       const r = await app.transport.call("vcs.conflicts", params);
+      // A submodule is a folder, with no text to open.
+      if (!r.files.some((f) => f.path === tab.path && f.submodule)) void app.buffers.open(ref);
       return r.files.find((f) => f.path === tab.path) ?? "none";
     },
     [key, status],
@@ -60,6 +65,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       app.setLayout(closeTab(app.state.layout, tabId(tab)));
       app.store.set({ tool: "changes" });
       await app.refreshStatus();
+      onResolved?.();
     });
 
   // Taking one side whole drops the other's changes, those git merged without a
@@ -68,7 +74,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: side === "ours" ? `Take your ${baseOf(tab.path)} whole?` : `Take their ${baseOf(tab.path)} whole?`,
+        title: side === "ours" ? `Take your ${visible(baseOf(tab.path))} whole?` : `Take their ${visible(baseOf(tab.path))} whole?`,
         text: `The file becomes ${side === "ours" ? "yours" : "theirs"} as it was before, and the conflict is resolved. ${side === "ours" ? "Their" : "Your"} changes to it are dropped, including those git merged without a conflict, and so are edits made here.`,
         action: side === "ours" ? "Take yours" : "Take theirs",
         busy: "Resolving...",
@@ -81,7 +87,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: `Delete ${tab.path}?`,
+        title: `Delete ${visible(tab.path)}?`,
         text: "Deletes the file, with changes from both sides, and resolves the conflict.",
         action: "Delete the file",
         busy: "Deleting...",
@@ -102,11 +108,11 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
   // Reading and resolving conflicts are the Owner's.
   if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
   if (!file) return failed || <Loading text="Opening..." />;
-  if (file === "none") return <Placeholder>{tab.path} has no merge conflict.</Placeholder>;
+  if (file === "none") return <Placeholder>{visible(tab.path)} has no merge conflict.</Placeholder>;
 
   const n = Math.min(at, Math.max(0, found.length - 1));
   const hunk = found[n];
-  const whole = !file.ours || !file.theirs || buffer?.status === "binary" || buffer?.status === "tooLarge";
+  const whole = !file.ours || !file.theirs || file.submodule || buffer?.status === "binary" || buffer?.status === "tooLarge";
   const busy = saving.busy ? "Saving..." : undefined;
   const unsure = hunk?.ambiguous ? "A line of ======= makes the sides unclear: edit the result by hand" : undefined;
 
@@ -115,9 +121,11 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       <div class="file-tab">
         {failed}
         <div class="centre">
-          <b>{tab.path}</b>
+          <b>{visible(tab.path)}</b>
           <span>
-            {!file.ours ? "You deleted this file and they changed it." : !file.theirs ? "They deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
+            {file.submodule
+              ? "Both sides moved this submodule, to different commits. Keep one side's commit."
+              : !file.ours ? "You deleted this file and they changed it." : !file.theirs ? "They deleted this file and you changed it." : buffer?.status === "tooLarge" ? "Both sides changed a file too large to show." : "Both sides changed a file that is not text."}
           </span>
           <div class="actions">
             {file.ours && (
@@ -130,9 +138,11 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
                 Keep theirs
               </Button>
             )}
-            <Button variant="danger" disabledReason={why ?? busy} onClick={remove}>
-              Delete the file
-            </Button>
+            {!file.submodule && (
+              <Button variant="danger" disabledReason={why ?? busy} onClick={remove}>
+                Delete the file
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -156,12 +166,60 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
     setGo((g) => g + 1);
   };
   const names: [string, string] = [sideName(found[0], "ours"), sideName(found[0], "theirs")];
+  const wholeButtons = (
+    <>
+      <Button small disabledReason={why ?? busy} onClick={() => takeWhole("ours")}>
+        Take yours whole...
+      </Button>
+      <Button small disabledReason={why ?? busy} onClick={() => takeWhole("theirs")}>
+        Take theirs whole...
+      </Button>
+    </>
+  );
+  const apply = (
+    <Button small variant="primary" disabledReason={why ?? busy ?? (hasMarkers(text) ? "Conflict markers remain" : undefined)} onClick={() => void done("")}>
+      Apply
+    </Button>
+  );
+
+  if (width === "phone") {
+    return (
+      <div class="file-tab conflict-phone">
+        <Banner tone="error" title="Merge conflict">
+          <span>
+            {visible(baseOf(tab.path))} changed on both sides. {found.length ? `${plural(found.length, "conflict")} left.` : "No markers are left."}
+          </span>
+          {wholeButtons}
+        </Banner>
+        {failed}
+        {found.map((h, i) =>
+          h.ambiguous ? (
+            <Placeholder key={i}>Conflict {i + 1}: a line of ======= makes the sides unclear. Resolve it on a computer.</Placeholder>
+          ) : (
+            <Fragment key={i}>
+              <BlockColumns hunk={h} n={i} take={(side) => takeIn(i, side)} why={why} />
+              {h.base === undefined && (
+                <Button small label={`Keep both for block ${i + 1}`} disabledReason={why} onClick={() => takeIn(i, "both")}>
+                  Keep both
+                </Button>
+              )}
+            </Fragment>
+          ),
+        )}
+        <Announce text={said} />
+        <div class="conflict-bar">
+          <span class="grow muted">To edit the result by hand, resolve it on a computer.</span>
+          {apply}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div class="file-tab merge-editor">
       <Banner tone="error" title="Merge conflict">
         <span>
-          {baseOf(tab.path)} changed on both sides.{hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
+          {visible(baseOf(tab.path))} changed on both sides.{hunk ? ` Conflict ${n + 1} of ${found.length}.` : " No markers are left."}
         </span>
         {found.length > 1 && (
           <>
@@ -187,12 +245,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
             </Button>
           </>
         )}
-        <Button small disabledReason={why ?? busy} onClick={() => takeWhole("ours")}>
-          Take yours whole...
-        </Button>
-        <Button small disabledReason={why ?? busy} onClick={() => takeWhole("theirs")}>
-          Take theirs whole...
-        </Button>
+        {wholeButtons}
       </Banner>
       {failed}
       {hunk?.base !== undefined && <BlockColumns hunk={hunk} n={n} take={(side) => takeIn(n, side)} why={why ?? unsure} />}
@@ -211,14 +264,7 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
       <Announce text={said} />
       <div class="conflict-bar">
         <span class="grow muted">{hunk ? "The gutter beside each conflict takes yours (»), both (+) or theirs («)." : "No conflict markers are left."}</span>
-        <Button
-          small
-          variant="primary"
-          disabledReason={why ?? busy ?? (hasMarkers(text) ? "Conflict markers remain" : undefined)}
-          onClick={() => void done("")}
-        >
-          Apply
-        </Button>
+        {apply}
       </div>
     </div>
   );
