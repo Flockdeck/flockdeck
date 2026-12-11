@@ -42,14 +42,16 @@ function focusAfterHunk(box: HTMLElement, n: number): void {
 export function DiffTab({ tab }: { tab: Extract<Tab, { kind: "diff" }> }) {
   const app = useApp();
   const open = useOpen();
-  const { status, projectId, conn } = useAppPick("status", "projectId", "conn");
+  const { projectId, conn } = useAppPick("status", "repoStatus", "repo", "repos", "projectId", "conn");
+  // In a folder of repositories, the status of the repository the diff is of.
+  const status = app.statusOf(tab.checkout);
   const [diff, setDiff] = useState<DiffResult | { error: string }>();
   const [picked, setPicked] = useState<DiffSide>();
   // Changed lines picked for their hunk's action, until the diff changes.
   const [pickedLines, setPickedLines] = useState<ReadonlySet<string>>(new Set());
   // A commit's diff has no sides. An uncommitted one shows what is not staged,
   // or what is, as picked.
-  const change = !tab.commit && typeof status === "object" ? status.changes.find((c) => c.path === tab.path) : undefined;
+  const change = !tab.commit ? status?.changes.find((c) => c.path === tab.path) : undefined;
   const sides = change ? sidesOf(change) : [];
   const side = picked && sides.includes(picked) ? picked : sides[0];
   useEffect(() => {

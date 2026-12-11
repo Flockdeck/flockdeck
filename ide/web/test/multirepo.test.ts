@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
+import { DiffTab } from "../src/changes/DiffTab.tsx";
 import { NewWorktree } from "../src/trees/NewWorktree.tsx";
 import { NewSession } from "../src/sessions/new/NewSession.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
@@ -399,4 +400,22 @@ test("a commit that fails in one repository says which repositories it went to, 
   assert.equal(x.host.calls.filter((c) => c.method === "vcs.commit").length, 2);
   assert.equal(x.app.state.commitMessage, "Both");
   assert.equal(x.app.state.gitError, "Committed to api.\nweb: this folder is not a git repository");
+});
+
+test("a diff of a repository's file takes its sides from that repository's status, not from the one git works on", { timeout: 20000 }, async (t) => {
+  const x = await folderOfRepos();
+  t.after(x.done);
+  x.host.repoChanges.set("/o/api", [{ path: "README.md", index: "M", worktree: ".", conflict: false }]);
+  x.host.repoChanges.set("/o/web", [{ path: "README.md", index: ".", worktree: "M", conflict: false }]);
+  x.app.setRepo("web");
+  const stop = x.app.showAllRepos();
+  t.after(stop);
+  await until(() => Object.values(x.app.state.repoStatus).filter((r) => r.status && !r.reading).length === 3);
+  await x.app.refreshStatus();
+  const from = x.host.calls.length;
+  const view = await mount(h(App.Provider, { value: x.app }, h(DiffTab, { tab: { kind: "diff", path: "README.md", checkout: "/o/api" } })));
+  t.after(() => view.unmount());
+  await until(() => x.host.calls.slice(from).some((c) => c.method === "vcs.diff"));
+  const asked = x.host.calls.slice(from).filter((c) => c.method === "vcs.diff").at(-1)!.params as { checkout: string; staged: boolean; unstaged: boolean };
+  assert.deepEqual([asked.checkout, asked.staged, asked.unstaged], ["/o/api", true, false], "api's README.md has only staged changes");
 });

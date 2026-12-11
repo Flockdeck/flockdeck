@@ -633,6 +633,18 @@ export class Controller {
     return r ? repoFolder(root, r.path) : "";
   }
 
+  /**
+   * The status of checkout, as a view of it reads its changes: the status git
+   * works on, or in a folder of several repositories, the status Changes read
+   * of the repository at checkout when that is another.
+   */
+  statusOf(checkout: string): StatusResult | undefined {
+    const { repos, repoStatus, status } = this.state;
+    const r = severalRepos(repos) ? repoAtFolder(repos, this.project?.root ?? "", checkout) : undefined;
+    if (r && checkout !== this.gitCheckout()) return repoStatus[r.path]?.status;
+    return typeof status === "object" ? status : undefined;
+  }
+
   /** Where git finds path of checkout, as a file's history and blame ask it; none for a file in no repository. */
   gitFile(checkout: string, path: string): GitFile | undefined {
     return gitFile(this.state.repos, this.project?.root ?? "", checkout, path);
