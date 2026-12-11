@@ -6,6 +6,7 @@ import { useApp } from "../app/ctx.ts";
 import { Button, ErrorText } from "../controls/index.ts";
 import { branchError } from "../sessions/model.ts";
 import { takenBranches } from "./model.ts";
+import { visible } from "../app/text.ts";
 import type { TreeActions } from "./actions.ts";
 
 export function NewWorktree(p: { act: TreeActions; class?: string }) {
@@ -20,6 +21,7 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
     await action.run(async () => {
       await app.transport.call("vcs.worktrees.create", { projectId: p.act.projectId, branch });
       setBranch("");
+      app.say(`Made a worktree on the new branch ${visible(branch)}.`);
     });
     await app.forecast.load(p.act.projectId);
   };

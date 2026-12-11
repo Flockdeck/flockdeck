@@ -41,3 +41,19 @@ test("removing a worktree from its row's button gives the focus to the next cont
   await until(() => doc.activeElement !== doc.body);
   assert.ok(row("next")!.contains(doc.activeElement), "the focus went to the next row");
 });
+
+test("removing a worktree and making one say so when done", { timeout: 20000 }, async (t) => {
+  const { app, view, row, dialog } = await treesPage(t);
+  const said = () => (app.state.toast as { text?: string } | undefined)?.text ?? "";
+  await settled(() => button(row("moves")!, "Remove").click());
+  await until(() => !!dialog());
+  await settled(() => button(dialog()!, "Remove with branch").click());
+  await until(() => said() === "Removed moves and its branch moves.");
+  const field = view.root.querySelector<HTMLInputElement>("input[aria-label='New branch name']")!;
+  await settled(() => {
+    field.value = "docs";
+    field.dispatchEvent(new (view.root.ownerDocument.defaultView as unknown as typeof globalThis).Event("input", { bubbles: true }));
+  });
+  await settled(() => button(view.root, "Create worktree").click());
+  await until(() => said() === "Made a worktree on the new branch docs.");
+});

@@ -198,7 +198,12 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
     });
   };
   const sent = !isDraft(x);
-  const resolve = (resolved: boolean) => void app.attempt(() => app.transport.call("review.resolveComments", { ...at, ids: [x.id], resolved }));
+  // The button keeps the focus as its name changes, which a screen reader does not read out.
+  const resolve = async (resolved: boolean) => {
+    if (await app.attempt(() => app.transport.call("review.resolveComments", { ...at, ids: [x.id], resolved }))) {
+      app.say(`${resolved ? "Resolved" : "Reopened"} the comment on ${place}.`);
+    }
+  };
   return (
     <div class={"diff-comment" + (outdated ? " is-outdated" : "") + (sent ? " is-sent" : "") + (x.resolved ? " is-resolved" : "")} data-comment={x.id} ref={box}>
       {outdated && (
@@ -212,7 +217,7 @@ function Shown({ comment: x, outdated }: { comment: ReviewComment; outdated?: bo
         <div class="actions">
           {/* Sent, it is the session's to answer: it is resolved, not edited. */}
           {sent ? (
-            <Button small variant="link" label={`${x.resolved ? "Reopen" : "Resolve"} the comment on ${place}`} onClick={() => resolve(!x.resolved)}>
+            <Button small variant="link" label={`${x.resolved ? "Reopen" : "Resolve"} the comment on ${place}`} onClick={() => void resolve(!x.resolved)}>
               {x.resolved ? "Reopen" : "Resolve"}
             </Button>
           ) : (

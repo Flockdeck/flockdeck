@@ -175,6 +175,8 @@ Fixes:
 - When a confirmation's action removes the button that opened it, as
   removing a worktree or pruning stale entries does, the focus goes to the
   nearest control still there instead of the top of the page.
+- Removing a worktree, making one and pruning stale entries say so when
+  done, which a screen reader reads out.
 
 ## v1.0.10 (11 December 2026)
 
