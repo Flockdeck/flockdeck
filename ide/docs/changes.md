@@ -149,6 +149,9 @@ Fixes:
 - A line the tests did not run has a dashed coverage bar, so it is told
   from a covered line by more than its colour, and the Tests view's status
   says the run's coverage once it ends, for a screen reader.
+- The Bookmarks view is one Tab stop: Up and Down move through the
+  bookmarks, Enter goes to one and Delete removes it. A screen reader hears
+  "line" before each line number.
 
 ## v1.0.9 (11 December 2026)
 

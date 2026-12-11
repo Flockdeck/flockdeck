@@ -198,9 +198,17 @@ test("the Bookmarks view lists the bookmarks by file and line, goes to one, and 
   const view = await mount(h(App.Provider, { value: app }, h(BookmarksView, {})));
   t.after(() => view.unmount());
   const groups = () => [...view.root.querySelectorAll<HTMLElement>("[role=group]")].map((g) => [g.getAttribute("aria-label"), [...g.querySelectorAll(".lsp-row")].map((r) => r.textContent)]);
-  assert.deepEqual(groups(), [["a.txt", ["2"]], ["b.txt", ["1uno", "2 3tres"]]]);
+  assert.deepEqual(groups(), [["a.txt", ["line 2"]], ["b.txt", ["line 1uno", "2 line 3tres"]]]);
   await settled(() => (view.root.querySelectorAll<HTMLButtonElement>(".lsp-row")[2]!).click());
   assert.deepEqual(app.activeTab(), { kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
   await settled(() => view.root.querySelector<HTMLButtonElement>('[aria-label="Remove the bookmark on line 2 of a.txt"]')!.click());
-  assert.deepEqual(groups(), [["b.txt", ["1uno", "2 3tres"]]]);
+  assert.deepEqual(groups(), [["b.txt", ["line 1uno", "2 line 3tres"]]]);
+  // One Tab stop; Down moves and Delete removes from the keyboard.
+  const rows = () => [...view.root.querySelectorAll<HTMLButtonElement>(".bookmark-item")];
+  assert.deepEqual(rows().map((r) => r.tabIndex), [0, -1]);
+  rows()[0]!.focus();
+  await settled(() => rows()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })));
+  assert.equal(document.activeElement, rows()[1]);
+  await settled(() => rows()[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
+  assert.deepEqual(groups(), [["b.txt", ["line 1uno"]]]);
 });
