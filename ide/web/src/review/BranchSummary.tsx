@@ -12,7 +12,9 @@ import "./review.css";
 
 export type SummaryLink = { label: string; run: () => void };
 
-export function BranchSummaryView(p: { projectId: string; checkout: string; links: SummaryLink[] }) {
+/** level is that of its section headings: one below the page's title. */
+export function BranchSummaryView(p: { projectId: string; checkout: string; links: SummaryLink[]; level: 2 | 3 }) {
+  const H = p.level === 2 ? "h2" : "h3";
   const { value: s, error } = useBranchSummary(p.checkout, { project: p.projectId });
   const checks = useChecks(p.checkout, { project: p.projectId }).value;
   if (!s) return error ? <ErrorText>{error}</ErrorText> : <Loading text="Reading the branch..." />;
@@ -21,7 +23,7 @@ export function BranchSummaryView(p: { projectId: string; checkout: string; link
   return (
     <div class="branch-summary">
       <p>{branchLine(s)}.</p>
-      <h3>Commits</h3>
+      <H>Commits</H>
       <ol class="branch-summary-list">
         {s.commits.map((c) => (
           <li key={c.id}>
@@ -33,7 +35,7 @@ export function BranchSummaryView(p: { projectId: string; checkout: string; link
         ))}
       </ol>
       {earlier > 0 && <p class="muted">and {plural(earlier, "earlier commit")}</p>}
-      <h3>Files</h3>
+      <H>Files</H>
       <dl class="facts">
         {s.files.map((f) => (
           <Fragment key={f.path}>
@@ -43,7 +45,7 @@ export function BranchSummaryView(p: { projectId: string; checkout: string; link
         ))}
       </dl>
       {s.filesCut && <p class="muted">The first {s.files.length} files are listed.</p>}
-      <h3>Checks</h3>
+      <H>Checks</H>
       <p>{checks ? mergeChecksText(checks, s.commit) : "..."}</p>
       <div class="actions">
         {p.links.map((l) => (

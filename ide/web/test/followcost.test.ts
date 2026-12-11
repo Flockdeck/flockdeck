@@ -41,7 +41,7 @@ async function busyWindow(t: { after(f: () => unknown): void }) {
       h(MergeTab, { checkout: a! }),
       h(BranchDiff, { checkout: a! }),
       h(MergeCard, { checkout: b! }),
-      h(BranchSummaryView, { projectId: p.id, checkout: a!, links: [] }),
+      h(BranchSummaryView, { projectId: p.id, checkout: a!, links: [], level: 3 }),
       h(CompareRefTab, { tab: { kind: "compareRef", checkout: "", path: "a.ts", ref: "s0" } }),
       h(CompareTreeTab, { tab: { kind: "compareTree", checkout: "", ref: "s0" } }),
       h(Dialogs, {}),

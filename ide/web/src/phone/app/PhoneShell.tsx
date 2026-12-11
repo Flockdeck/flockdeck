@@ -165,7 +165,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   else if (branchOf)
     body = (
       <div class="phone-page">
-        <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
+        <BranchSummaryView projectId={branchOf.projectId} checkout={branchOf.checkout} level={2} links={[{ label: "Review", run: () => review(branchOf) }, { label: "Back to sessions", run: () => nav.set({ screen: undefined }) }]} />
       </div>
     );
   else if (tab === "sessions") body = <Roster onOpen={openSession} onBranch={showBranch} onStart={() => nav.set({ tab: "start" })} />;

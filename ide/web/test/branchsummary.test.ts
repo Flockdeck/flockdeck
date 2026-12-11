@@ -54,6 +54,8 @@ test("on the phone, a session row's Branch shows the same summary, and Review go
   await settled(() => (view.root.querySelector('[aria-label="What Fixes did on its branch"]') as HTMLButtonElement).click());
   await until(() => /2 commits on side/.test(view.root.textContent!));
   assert.equal(view.root.querySelector("h1")?.textContent, "Fixes on its branch");
+  // Its sections are the next level down from the screen's title, with none skipped.
+  assert.deepEqual([...view.root.querySelectorAll(".branch-summary h2")].map((e) => e.textContent), ["Commits", "Files", "Checks"]);
   await settled(() => button(view.root, "Review").click());
   await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Review");
   assert.equal(app.state.checkout, checkout);
@@ -67,7 +69,7 @@ test("a summary of a session in another project reads again when that project's 
   t.after(() => app.dispose());
   await until(() => !!app.state.projects);
   app.store.set({ projectId: open.id });
-  const view = await mount(h(App.Provider, { value: app }, h(BranchSummaryView, { projectId: other.id, checkout: "/work/grove-wt/side", links: [] })));
+  const view = await mount(h(App.Provider, { value: app }, h(BranchSummaryView, { projectId: other.id, checkout: "/work/grove-wt/side", links: [], level: 3 })));
   t.after(() => view.unmount());
   const reads = () => host.calls.filter((c) => c.method === "vcs.branchSummary").length;
   await until(() => reads() === 1);
