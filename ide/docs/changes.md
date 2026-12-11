@@ -29,6 +29,8 @@ Fixes:
   size, with its text fitted to the wrong number of columns.
 - On the phone, what you type while a prompt is being sent stays in the
   field. Only the prompt that was sent is taken out of it.
+- A device on a slow connection that falls far behind no longer holds up
+  the host while it is disconnected.
 - Typing in the merge editor's result no longer changes every line
   ending of a file written with CRLF, or a lone CR, to LF when it is
   saved.
