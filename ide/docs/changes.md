@@ -72,6 +72,9 @@ Features:
 
 Fixes:
 
+- The command box lists the files of a large checkout faster, and so do
+  search, status and the other lists that leave out Flockdeck's own
+  folder: 20,000 files took 2.6 s on Windows and now take 0.33 s.
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

@@ -117,13 +117,29 @@ func under(at string, dir os.FileInfo) bool {
 }
 
 // shield is Protected for many paths of one checkout, looking at each folder
-// once.
+// once. A listing asks about thousands of files, and an Lstat of each took
+// 2.5 s for 20,000 on Windows, so a folder asked about twice is read whole,
+// once, for which of its entries are folders or links. A plain folder inside
+// the checkout is hidden when the folder above it is, or when it is the state
+// directory itself: resolving its whole path again for each of 400 folders
+// took most of another second.
 type shield struct {
 	root string
+	// state is the state directory, once looked up.
+	state     os.FileInfo
+	stateRead bool
+	// seen holds whether a folder is hidden.
 	seen map[string]bool
+	// leads holds, for a folder read whole, its entries that are folders or
+	// links, by folded name.
+	leads map[string]map[string]bool
+	// asked counts the entries of a folder not yet read whole.
+	asked map[string]int
 }
 
-func newShield(root string) *shield { return &shield{root: root, seen: map[string]bool{}} }
+func newShield(root string) *shield {
+	return &shield{root: root, seen: map[string]bool{}, leads: map[string]map[string]bool{}, asked: map[string]int{}}
+}
 
 // hides takes a path relative to the checkout.
 func (s *shield) hides(rel string) bool {
@@ -132,17 +148,88 @@ func (s *shield) hides(rel string) bool {
 	}
 	full := filepath.Join(s.root, filepath.FromSlash(rel))
 	parent := filepath.Dir(full)
-	hidden, ok := s.seen[parent]
-	if !ok {
-		hidden = Protected(parent)
-		s.seen[parent] = hidden
-	}
-	if hidden {
+	if s.folderHidden(parent) {
 		return true
 	}
 	// Only a folder or a link can still be, or lead into, the directory.
+	return s.leadsOn(parent, full) && isProtected(full)
+}
+
+// folderHidden is Protected for a folder of the checkout, or above it.
+func (s *shield) folderHidden(dir string) bool {
+	if hidden, ok := s.seen[dir]; ok {
+		return hidden
+	}
+	hidden := false
+	up := filepath.Dir(dir)
+	fi, err := os.Lstat(dir)
+	switch {
+	case up == dir || !s.holds(up) || err != nil || !fi.Mode().IsDir():
+		// Above the checkout, gone, or a link: its whole path is resolved.
+		hidden = isProtected(dir)
+	default:
+		hidden = s.folderHidden(up) || s.isState(dir)
+	}
+	s.seen[dir] = hidden
+	return hidden
+}
+
+// holds says whether dir is the checkout or a folder in it, by name.
+func (s *shield) holds(dir string) bool {
+	rel, err := filepath.Rel(s.root, dir)
+	return err == nil && (rel == "." || filepath.IsLocal(rel))
+}
+
+// isState says whether dir is the state directory.
+func (s *shield) isState(dir string) bool {
+	if !s.stateRead {
+		s.stateRead = true
+		if at := protected.Load(); at != nil {
+			s.state, _ = os.Stat(*at)
+		}
+	}
+	fi, err := os.Stat(dir)
+	return s.state != nil && err == nil && os.SameFile(fi, s.state)
+}
+
+// leadsOn says whether full, an entry of parent, is a folder or a link.
+func (s *shield) leadsOn(parent, full string) bool {
+	leads, read := s.leads[parent]
+	if !read && s.asked[parent] > 0 {
+		leads, read = folderLeads(parent), true
+		s.leads[parent] = leads
+		delete(s.asked, parent)
+	}
+	if read {
+		return leads[foldName(filepath.Base(full))]
+	}
+	s.asked[parent]++
 	fi, err := os.Lstat(full)
-	return err == nil && fi.Mode()&(fs.ModeDir|fs.ModeSymlink|fs.ModeIrregular) != 0 && Protected(full)
+	return err == nil && leadsOut(fi.Mode())
+}
+
+// folderLeads is the entries of dir that are folders or links, by folded
+// name.
+func folderLeads(dir string) map[string]bool {
+	list, _ := os.ReadDir(dir)
+	out := map[string]bool{}
+	for _, d := range list {
+		if leadsOut(d.Type()) {
+			out[foldName(d.Name())] = true
+		}
+	}
+	return out
+}
+
+func leadsOut(m fs.FileMode) bool { return m&(fs.ModeDir|fs.ModeSymlink|fs.ModeIrregular) != 0 }
+
+// foldName is a name as this system compares it: Windows and macOS treat
+// names that differ only in letter case as one.
+func foldName(name string) string {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		return strings.ToLower(name)
+	}
+	return name
 }
 
 // Shielded returns the test of whether a checkout-relative path is refused.

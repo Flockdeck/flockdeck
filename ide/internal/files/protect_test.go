@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -223,5 +224,61 @@ func TestAWatchedLinkPointedAtTheStateDirectoryReportsNothing(t *testing.T) {
 		if strings.HasPrefix(p, "l/") {
 			t.Fatalf("reported %q from the state directory", p)
 		}
+	}
+}
+
+// A link to the state directory is left out of a listing, whether it is the
+// first entry of its folder asked about, or one of many after the folder has
+// been read whole.
+func TestAListingLeavesOutLinksToTheStateDirectory(t *testing.T) {
+	root, state := t.TempDir(), t.TempDir()
+	Protect(state)
+	defer Protect(filepath.Join(root, "nothing"))
+	if err := os.Mkdir(filepath.Join(root, "many"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"b.txt", "many/a.txt", "many/b.txt", "many/c.txt"} {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(name)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linkDir(t, state, filepath.Join(root, "alink"))
+	linkDir(t, state, filepath.Join(root, "many", "zlink"))
+	names, err := Names(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(names.Paths, " "); got != "b.txt many/a.txt many/b.txt many/c.txt" {
+		t.Errorf("listed %q", got)
+	}
+}
+
+// A listing resolves the whole path of the checkout once, and of no plain
+// folder in it: for 20,000 files in 400 folders that took most of a second.
+func TestAListingResolvesOnlyTheCheckout(t *testing.T) {
+	root := t.TempDir()
+	for d := range 20 {
+		dir := filepath.Join(root, "pkg"+strconv.Itoa(d), "inner")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for f := range 5 {
+			if err := os.WriteFile(filepath.Join(dir, strconv.Itoa(f)+".go"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	Protect(t.TempDir())
+	defer Protect(filepath.Join(root, "nothing"))
+	calls := 0
+	isProtected = func(path string) bool { calls++; return Protected(path) }
+	defer func() { isProtected = Protected }()
+	names, err := Names(context.Background(), root)
+	if err != nil || len(names.Paths) != 100 {
+		t.Fatalf("%d %v", len(names.Paths), err)
+	}
+	// One for the checkout in refuse, one for its top folder in the shield.
+	if calls > 2 {
+		t.Errorf("resolved %d whole paths", calls)
 	}
 }
