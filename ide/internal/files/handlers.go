@@ -204,7 +204,21 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		if err != nil {
 			return proto.ReplaceResult{}, err
 		}
-		return Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
+		// Local history keeps each file before and after, as a save does.
+		var picked []string
+		for _, f := range q.Files {
+			if _, err := cleanChange(f.Path); err == nil {
+				picked = append(picked, path.Clean(f.Path))
+			}
+		}
+		h.RecordAll(dir, picked, proto.HistoryAuthor{})
+		res, err := Replace(ctx, dir, ReplacementOf(q.ReplacePreviewParams), q.Files)
+		var replaced []string
+		for _, f := range res.Replaced {
+			replaced = append(replaced, path.Clean(f.Path))
+		}
+		h.RecordAll(dir, replaced, proto.HistoryAuthor{Kind: proto.AuthorYou})
+		return res, err
 	}))
 
 	srv.Handle("files.watch", api.Func(func(_ context.Context, c *api.Conn, q proto.CheckoutParams) (proto.Empty, error) {

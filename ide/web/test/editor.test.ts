@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditorState, type Extension } from "@codemirror/state";
-import { eolOf, newEndings } from "../src/editor/CodeEditor.tsx";
+import { newEndings } from "../src/editor/CodeEditor.tsx";
+import { eolOf } from "../src/app/text.ts";
 import { loadSyntax, syntax, syntaxOf } from "../src/editor/syntax.ts";
 
 test("text that comes back with other line endings gets a new editor state", () => {

@@ -180,3 +180,25 @@ test("a file that became binary is not shown as deleted", async () => {
   assert.notEqual(x.app.buffers.get(key)!.disk?.version, "");
   x.done();
 });
+
+test("a read that ends short of the size the host gave is not opened, so it cannot be saved over the file", async () => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.txt": "the whole file\n" });
+  const t = createClient(host.connect);
+  await new Promise<void>((r) => t.watchState((s) => s.status === "connected" && r()));
+  // The stream carries less than the answer said, as a cut-short read would.
+  const short = Object.create(t) as typeof t;
+  short.call = (async (method: string, params: never) => {
+    const r = (await t.call(method as never, params)) as { size?: number };
+    return method === "files.read" ? { ...r, size: r.size! + 4 } : r;
+  }) as typeof t.call;
+  const buffers = new Buffers(short);
+  const ref = { projectId: p.id, checkout: "", path: "a.txt" };
+  await buffers.open(ref);
+  const b = buffers.get(fileKey(ref))!;
+  assert.equal(b.status, "error");
+  assert.match(b.error!, /cut short/);
+  assert.equal(await buffers.save(fileKey(ref)), false);
+  assert.equal(host.files.get(p.id)!.get("a.txt")!.text, "the whole file\n");
+  t.close();
+});

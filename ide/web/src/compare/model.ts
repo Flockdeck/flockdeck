@@ -32,7 +32,7 @@ export async function readAtRef(transport: Transport, file: FileRef, ref: string
 export async function readWorking(transport: Transport, file: FileRef): Promise<Side> {
   try {
     const r = await transport.call("files.read", file);
-    return textSide(await readAll(transport.stream(r.stream)));
+    return textSide(await readAll(transport.stream(r.stream), r.size));
   } catch (e) {
     if (e instanceof HostError && e.code === "not_found") return { kind: "missing" };
     throw e;

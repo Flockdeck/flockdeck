@@ -264,7 +264,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `history.read` | Watch | One version, as a stream like `files.read`'s |
 | `history.restore` | Owner | Keeps the file as it is, then writes the version back |
 | `files.replacePreview` | Owner | Every match of a search, up to 1000, with what each becomes, and the version of each file |
-| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason |
+| `files.replace` | Owner | Replaces the matches picked from a preview. A file that changed since the preview is left as it was and listed with the reason. Local history keeps each file picked before, and each file changed after |
 | `term.open` | Owner | |
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |

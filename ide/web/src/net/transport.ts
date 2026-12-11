@@ -56,12 +56,17 @@ export interface Transport {
   close(): void;
 }
 
-/** Reads a whole stream into one buffer. */
-export async function readAll(stream: HostStream): Promise<Uint8Array<ArrayBuffer>> {
+/**
+ * Reads a whole stream into one buffer. With size, the length the host said it
+ * sends, a stream that ends short or long is refused: a file read cut short
+ * would be saved over the whole one.
+ */
+export async function readAll(stream: HostStream, size?: number): Promise<Uint8Array<ArrayBuffer>> {
   const chunks: Uint8Array[] = [];
   stream.onData((c) => void chunks.push(c.slice()));
   await stream.done;
   const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  if (size !== undefined && out.length !== size) throw new HostError("unavailable", "The file was cut short on the way. Open it again.");
   let at = 0;
   for (const c of chunks) {
     out.set(c, at);

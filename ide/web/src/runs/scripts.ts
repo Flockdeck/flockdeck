@@ -75,7 +75,7 @@ export async function loadScriptOffers(transport: Transport, ref: { projectId: s
   if (!pkg || pkg.size > maxPackageJson) return [];
   try {
     const r = await transport.call("files.read", { ...ref, path: "package.json" });
-    const text = asText(await readAll(transport.stream(r.stream)));
+    const text = asText(await readAll(transport.stream(r.stream), r.size));
     return text === undefined ? [] : scriptOffers(text, managerOf(top.entries.map((e) => e.name)), runs);
   } catch (e) {
     if (e instanceof HostError && e.code === "not_found") return [];

@@ -2,6 +2,7 @@ import "./dom.ts";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { h } from "preact";
+import { EditorView } from "@codemirror/view";
 import { alignedLine, hasMarkers, hunks, keep, panes, sideName } from "../src/conflict/model.ts";
 import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
@@ -173,4 +174,31 @@ test("a side's name from the marker line shows its hidden characters spelled out
   assert.equal(sideName(h, "ours"), "main\\u{202e}");
   assert.equal(sideName(h, "theirs"), "feature");
   assert.equal(sideName(undefined, "theirs"), "theirs");
+});
+
+test("typing in the merge editor's result keeps the file's line endings", { timeout: 20000 }, async (t) => {
+  const file = "a\r\n<<<<<<< HEAD\r\nmine\r\n=======\r\ntheirs\r\n>>>>>>> other\r\nlone\rcr and\nlf\r\n";
+  const { app, view } = await conflictTab(t, file);
+  const mid = EditorView.findFromDOM(view.root.querySelectorAll<HTMLElement>(".merge-pane .cm-editor")[1]!)!;
+  mid.dispatch({ changes: { from: 0, insert: "Z" }, userEvent: "input.type" });
+  assert.equal(bufferText(app), "Z" + file, "only the character typed changes");
+});
+
+test("in a file of mixed line endings the panes line up with the model's blocks", () => {
+  const text = "a\r\nstray\nb\r\n<<<<<<< HEAD\r\nmine\r\n=======\r\ntheirs\nmore\r\n>>>>>>> other\r\nlone\rcr\r\nend\r\n";
+  const p = panes(text);
+  assert.equal(p.eol, "\r\n");
+  const lines = (s: string) => s.split(p.eol);
+  for (const s of p.segments) {
+    const block = s.block === undefined ? undefined : hunks(text)[s.block]!;
+    const mine = lines(p.left).slice(s.left.start - 1, s.left.start - 1 + s.left.count).join(p.eol);
+    const theirs = lines(p.right).slice(s.right.start - 1, s.right.start - 1 + s.right.count).join(p.eol);
+    if (block) {
+      assert.equal(mine + p.eol, block.ours, "yours lines up with the block");
+      assert.equal(theirs + p.eol, block.theirs, "theirs lines up with the block");
+      assert.equal(lines(text)[s.mid.start - 1], "<<<<<<< HEAD", "the block starts on its marker in the result");
+    }
+  }
+  const last = p.segments.at(-1)!;
+  assert.equal(last.mid.start + last.mid.count - 1, lines(text).length - 1, "the result's lines are counted as its editor splits them");
 });

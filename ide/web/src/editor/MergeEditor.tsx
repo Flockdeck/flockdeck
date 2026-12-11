@@ -157,8 +157,10 @@ export function MergeEditor(props: MergeEditorProps) {
     const mac = isMac();
     const keys = editorKeys({ nextConflict: step(1), previousConflict: step(-1) }, mac);
     const first = latest.current;
+    // Every pane splits lines as the model does, on the result's own line
+    // ending, which typing in the result keeps.
     const make = (pane: Pane, doc: string, extensions: Extension[]) =>
-      new EditorView({ doc, extensions: [keys, marks.current[pane].of([]), currents.current[pane].of([]), ...extensions], parent: host.current!.querySelector(`[data-pane=${pane}]`)! });
+      new EditorView({ doc, extensions: [keys, EditorState.lineSeparator.of(laid.current.eol), marks.current[pane].of([]), currents.current[pane].of([]), ...extensions], parent: host.current!.querySelector(`[data-pane=${pane}]`)! });
     shown.current = { left: laid.current.left, mid: first.text, right: laid.current.right };
     const v: Record<Pane, EditorView> = {
       left: make("left", laid.current.left, readOnlyText(first.path, `Yours, ${first.names[0]}`)),
@@ -173,7 +175,7 @@ export function MergeEditor(props: MergeEditorProps) {
         EditorView.contentAttributes.of({ "aria-label": "Result" }),
         EditorView.updateListener.of((u) => {
           if (quiet.current) return;
-          if (u.docChanged) latest.current.onChange((shown.current.mid = u.state.doc.toString()));
+          if (u.docChanged) latest.current.onChange((shown.current.mid = u.state.sliceDoc()));
           else if (u.selectionSet) {
             const block = blockAt(laid.current, "mid", u.state.doc.lineAt(u.state.selection.main.head).number);
             if (block !== undefined && block !== latest.current.current) latest.current.onCurrent(block);
