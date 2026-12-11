@@ -117,3 +117,23 @@ func TestErrorsNameTheCommandNotItsArguments(t *testing.T) {
 		}
 	}
 }
+
+// git started here has no terminal, so an editor it opened would wait until
+// the deadline. One named by this process's environment or by the repository
+// is never used.
+func TestGitNeverOpensAnEditor(t *testing.T) {
+	if !gitAvailable() {
+		t.Skip("git is not installed")
+	}
+	t.Setenv("GIT_EDITOR", "vi")
+	dir := t.TempDir()
+	if _, err := run(dir, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(dir, "config", "core.editor", "vi"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := run(dir, "var", "GIT_EDITOR"); err != nil || strings.TrimSpace(got) != ":" {
+		t.Errorf("git's editor is %q (%v), want :", got, err)
+	}
+}
