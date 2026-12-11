@@ -6,6 +6,8 @@ interface Hunk {
   end: number;
   ours: string;
   theirs: string;
+  /** What both sides started from, when git wrote it (diff3 style). */
+  base?: string;
   /** What git named each side. */
   oursName: string;
   theirsName: string;
@@ -40,6 +42,7 @@ export function hunks(text: string): Hunk[] {
       end: offsets[end]! + lines[end]!.length,
       ours: body.slice(0, base >= 0 ? base : sep).join(""),
       theirs: body.slice(sep + 1).join(""),
+      ...(base >= 0 ? { base: body.slice(base + 1, sep).join("") } : {}),
       oursName: lines[i]!.slice(7).trim(),
       theirsName: lines[end]!.slice(7).trim(),
       line: i + 1,
@@ -53,8 +56,11 @@ export function hunks(text: string): Hunk[] {
 /** Whether any marker is left, complete block or not. */
 export const hasMarkers = (text: string): boolean => text.split("\n").some((l) => marker(l, "<<<<<<<") || marker(l, "|||||||") || marker(l, ">>>>>>>"));
 
-export function keep(text: string, h: Hunk, side: "ours" | "theirs" | "both"): string {
-  if (h.ambiguous) return text;
-  const kept = side === "ours" ? h.ours : side === "theirs" ? h.theirs : h.ours + h.theirs;
+/** Which lines of a block to keep: one side, what both started from, or both sides. */
+export type Kept = "ours" | "base" | "theirs" | "both";
+
+export function keep(text: string, h: Hunk, side: Kept): string {
+  if (h.ambiguous || (side === "base" && h.base === undefined)) return text;
+  const kept = side === "ours" ? h.ours : side === "theirs" ? h.theirs : side === "base" ? h.base! : h.ours + h.theirs;
   return text.slice(0, h.start) + kept + text.slice(h.end);
 }
