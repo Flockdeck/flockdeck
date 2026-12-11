@@ -131,3 +131,20 @@ func TestBlameRefusesAFileTooLargeToRead(t *testing.T) {
 	_, err := Blame(ctx, work, "big.txt")
 	code(t, err, proto.CodeTooLarge)
 }
+
+// A repository of SHA-256 objects names commits with 64 hex characters.
+func TestBlameReadsSHA256Ids(t *testing.T) {
+	work := t.TempDir()
+	git(t, work, "init", "--object-format=sha256", "--initial-branch=main")
+	setup(t, work)
+	write(t, work, "a.txt", "one\n")
+	id := commitAll(t, work, "first")
+	write(t, work, "a.txt", "one\ntwo\n")
+	b, err := Blame(ctx, work, "a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Commits) != 1 || b.Commits[0].ID != id || len(b.Ranges) != 2 || b.Ranges[0].Line != 1 || b.Ranges[0].Commit != 0 || b.Ranges[1].Commit != -1 {
+		t.Fatalf("%+v", b)
+	}
+}

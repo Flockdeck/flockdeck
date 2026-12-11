@@ -21,8 +21,11 @@ import (
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
+// gitlink is the mode of a submodule in the index.
+const gitlink = "160000"
+
 // stages is the index stages of each unmerged path under spec: 2 is ours and 3
-// theirs.
+// theirs. A stage of a submodule is given as gitlink+":"+stage.
 func stages(ctx context.Context, dir string, spec ...string) (map[string][]string, error) {
 	if _, err := repo(ctx, dir); err != nil {
 		return nil, err
@@ -36,10 +39,19 @@ func stages(ctx context.Context, dir string, spec ...string) (map[string][]strin
 		meta, path, ok := strings.Cut(entry, "\t")
 		f := strings.Fields(meta)
 		if ok && len(f) == 3 {
-			found[path] = append(found[path], f[2])
+			stage := f[2]
+			if f[0] == gitlink {
+				stage = gitlink + ":" + stage
+			}
+			found[path] = append(found[path], stage)
 		}
 	}
 	return found, nil
+}
+
+// hasStage says whether stage is among s, a submodule's too.
+func hasStage(s []string, stage string) bool {
+	return slices.Contains(s, stage) || slices.Contains(s, gitlink+":"+stage)
 }
 
 // Conflicts lists the files with an unresolved merge.
@@ -54,7 +66,12 @@ func Conflicts(ctx context.Context, dir string) (proto.ConflictList, error) {
 		if hidden(path) {
 			continue
 		}
-		list.Files = append(list.Files, proto.ConflictFile{Path: path, Ours: slices.Contains(s, "2"), Theirs: slices.Contains(s, "3")})
+		list.Files = append(list.Files, proto.ConflictFile{
+			Path:      path,
+			Ours:      hasStage(s, "2"),
+			Theirs:    hasStage(s, "3"),
+			Submodule: slices.ContainsFunc(s, func(x string) bool { return strings.HasPrefix(x, gitlink+":") }),
+		})
 	}
 	slices.SortFunc(list.Files, func(a, b proto.ConflictFile) int { return strings.Compare(a.Path, b.Path) })
 	return list, nil
@@ -130,7 +147,7 @@ func Resolve(ctx context.Context, dir, path, take string) error {
 			return coded(proto.CodeConflict, path+" still has conflict markers")
 		}
 	case "ours", "theirs":
-		if !slices.Contains(sides, map[string]string{"ours": "2", "theirs": "3"}[take]) {
+		if !hasStage(sides, map[string]string{"ours": "2", "theirs": "3"}[take]) {
 			return coded(proto.CodeConflict, "that side deleted "+path)
 		}
 		if err := writesFiles(ctx, dir); err != nil {

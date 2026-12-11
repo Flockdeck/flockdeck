@@ -284,6 +284,7 @@ export interface ConflictFile {
   path: string;
   ours: boolean;
   theirs: boolean;
+  submodule?: boolean;
 }
 
 export interface ConflictList {

@@ -190,8 +190,9 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	if op == proto.OperationRebase {
 		return res, coded(proto.CodeConflict, "a rebase is under way: continue it, and it commits")
 	}
-	// git commits a stopped merge or cherry-pick whole.
-	whole := op != ""
+	// git commits a stopped merge, cherry-pick or revert whole. A bisect
+	// stops nothing, and a commit then is like any other.
+	whole := op == proto.OperationMerge || op == proto.OperationCherryPick || op == proto.OperationRevert
 	if len(paths) == 0 && (amend || whole) {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.
@@ -215,13 +216,22 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 			return res, coded(proto.CodeGit, c.Path+" has an unresolved merge conflict")
 		}
 	}
-	if whole {
+	// git commit --only refuses a rename that changes only the case of a
+	// name, as an alias of the old one, so such a commit is of the index.
+	caseOnly := slices.ContainsFunc(changes, func(c proto.Change) bool {
+		return c.From != "" && c.From != c.Path && strings.EqualFold(c.From, c.Path)
+	})
+	if whole || caseOnly {
 		// git commits a merge whole: it refuses a list of paths. So nothing
 		// staged may be left out of the list. This is asked before anything is
 		// staged, so that a refusal leaves the index as it was.
+		why := "a " + string(op) + " is committed whole"
+		if !whole {
+			why = "a rename of only the case of a name is committed with everything staged"
+		}
 		for _, c := range st.Changes {
 			if staged(c) && !slices.Contains(paths, c.Path) {
-				return res, coded(proto.CodeConflict, "a "+string(op)+" is committed whole: select "+c.Path+" too")
+				return res, coded(proto.CodeConflict, why+": select "+c.Path+" too, or unstage it")
 			}
 		}
 	}
@@ -244,6 +254,12 @@ func commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	switch {
 	case whole:
 		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
+	case caseOnly:
+		index := []string{"commit", "-F", file}
+		if amend {
+			index = append(index, "--amend")
+		}
+		err = gitx.WriteIndex(dir, "", index...)
 	case len(changes) == 0:
 		// An amend of the message alone: --only with no paths keeps the
 		// commit's files and leaves whatever is staged out.

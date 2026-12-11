@@ -30,7 +30,7 @@ func Patch(ctx context.Context, dir string, paths []string) (proto.DiffResult, e
 	}
 	args := append([]string(nil), diffArgs...)
 	if st.Head == "" {
-		args = append(args, emptyTree)
+		args = append(args, emptyTree(ctx, dir))
 	} else {
 		args = append(args, "HEAD")
 	}

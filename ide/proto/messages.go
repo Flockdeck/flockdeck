@@ -1214,6 +1214,9 @@ type ConflictFile struct {
 	Path   string `json:"path"`
 	Ours   bool   `json:"ours"`
 	Theirs bool   `json:"theirs"`
+	// Submodule is set for a submodule moved to different commits, which
+	// has no text to merge: a side is taken whole.
+	Submodule bool `json:"submodule,omitempty"`
 }
 
 // ConflictList answers vcs.conflicts.

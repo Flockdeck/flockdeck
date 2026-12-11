@@ -142,6 +142,8 @@ export class FakeHost {
   unmerged = new Set<string>();
   remoteBranches: string[] = [];
   stashList: { id: string; message: string; date: string }[] = [];
+  /** The conflicted paths that are submodules. */
+  submodules = new Set<string>();
   /** What vcs.worktreeDiff lists. */
   worktreeFiles: { path: string; from?: string; status: string }[] = [];
   /** Files an operation stops on, as conflicts. */
@@ -1186,7 +1188,9 @@ export class FakeHost {
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
         return {};
       case "vcs.conflicts":
-        return { files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true })) };
+        return {
+          files: (this.changes.get(p.projectId) ?? []).filter((c) => c.conflict).map((c) => ({ path: c.path, ours: true, theirs: true, ...(this.submodules.has(c.path) ? { submodule: true } : {}) })),
+        };
       case "vcs.resolve":
         this.changes.set(p.projectId, (this.changes.get(p.projectId) ?? []).map((c) => (c.path === p.path ? { ...c, conflict: false, index: "M", worktree: "." } : c)));
         return {};

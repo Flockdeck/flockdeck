@@ -11,7 +11,23 @@ Flockdeck/flockdeck.
 Fixes:
 
 - Staging, unstaging or reverting tens of thousands of changed files at
-  once no longer takes the host minutes of CPU to match them up.
+  once no longer keeps the host busy for seconds to match them up.
+- Blame works in a repository of SHA-256 objects. It read only 40
+  character commit ids, and showed no commits there.
+- In a repository of SHA-256 objects, the first commit opens with its
+  files, and a file's diff or patch before the first commit shows. git
+  refused the SHA-1 empty tree they were compared with.
+- On Windows, a file whose path is longer than 260 characters shows in
+  Changes and can be committed. git skipped it without saying so.
+- A rename that changes only the case of a name (a.txt to A.txt) can be
+  committed on Windows and macOS. git refused it as an alias of the old
+  name. It is committed with everything staged, and anything else staged
+  has to be chosen too.
+- A commit made during a bisect takes only the files chosen. It was
+  treated as finishing a merge, and refused while another file was staged.
+- A submodule that both sides of a merge moved to different commits can
+  be resolved in the window, by keeping your commit or theirs. Its
+  conflict tab said only that the file could not be opened.
 
 ## v1.0.10 (11 December 2026)
 

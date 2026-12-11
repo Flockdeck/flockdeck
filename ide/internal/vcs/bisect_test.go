@@ -127,3 +127,24 @@ func TestEndingABisectDoesNotTakeItsStartPointOnTrust(t *testing.T) {
 		t.Fatal("the bisect did not go back to its start commit", err)
 	}
 }
+
+// A commit made while a bisect is under way takes the files chosen, as any
+// commit does; only a merge, cherry-pick or revert is committed whole.
+func TestACommitDuringABisectTakesOnlyTheFilesChosen(t *testing.T) {
+	work, _ := repos(t)
+	first := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "a.txt", "two\n")
+	commitAll(t, work, "two")
+	if _, err := BisectStart(ctx, work, "", first); err != nil {
+		t.Fatal(err)
+	}
+	write(t, work, "a.txt", "fix\n")
+	write(t, work, "old name.txt", "staged, not chosen\n")
+	git(t, work, "add", "old name.txt")
+	if _, err := Commit(ctx, work, []string{"a.txt"}, "a fix to test", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "diff", "--name-only", "HEAD~1", "HEAD"); got != "a.txt" {
+		t.Fatalf("the commit has %q", got)
+	}
+}

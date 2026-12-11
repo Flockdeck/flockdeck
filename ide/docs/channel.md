@@ -341,7 +341,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.worktrees.prune` | Owner | |
 | `vcs.mergePreview` | Owner | |
 | `vcs.merge` | Owner | |
-| `vcs.conflicts` | Owner | |
+| `vcs.conflicts` | Owner | The paths with an unresolved merge, which sides have them, and `submodule` for a submodule both sides moved, which is resolved by taking a side |
 | `vcs.resolve` | Owner | |
 | `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told), or ends a bisect, going back to where it started. That start point is read from git's file and must be a branch that exists or a commit; otherwise the end is refused with `conflict` |
 | `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own, and always for a bisect, which goes on by marking commits |
