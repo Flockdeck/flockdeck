@@ -114,8 +114,12 @@ test("a comment written on a range of a diff is kept by the host and sent to the
   assert.deepEqual(host.comments[0]!.lines, ["one", "TWO", "three"]);
   assert.ok(view.root.querySelector(".diff-comment-body")?.textContent === "Keep the case of these.");
 
-  await settled(() => button(view.root, "Send to Moves").click());
+  const send = button(view.root, "Send to Moves");
+  send.focus();
+  await settled(() => send.click());
   await until(() => host.comments[0]?.sentTo === "Moves");
+  // The button goes with the last draft; the focus stays with the comments.
+  await until(() => !send.isConnected && !!document.activeElement?.closest(".comments-bar"));
   const input = host.terminals.get(s.termId!)!.input;
   assert.equal(
     input,

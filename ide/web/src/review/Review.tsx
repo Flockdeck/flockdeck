@@ -12,7 +12,8 @@ import { useChecks, useMerge } from "./use.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "./Comments.tsx";
 import type { DiffLineAt } from "./draftComments.ts";
 import { isViewed, readViewed, setViewed, viewedKey } from "./viewed.ts";
-import { askUndoHunk, hunksOf } from "./undo.ts";
+import { askUndoHunk, hunksOf, where } from "./undo.ts";
+import { visible } from "../app/text.ts";
 import "./review.css";
 import { useContext } from "preact/hooks";
 import { RemoteContext } from "../devices/Remote.tsx";
@@ -131,7 +132,7 @@ function Checks({ checkout }: { checkout: string }) {
 /** The branch against what it merges into. */
 export function BranchDiff({ checkout }: { checkout: string }) {
   const app = useApp();
-  const { tool, projectId } = useAppPick("tool", "projectId", "conn");
+  const { tool, projectId, width } = useAppPick("tool", "projectId", "conn", "width");
   const { value: merge, error } = useMerge(checkout);
   const key = viewedKey(projectId ?? "", checkout);
   const [marks, setMarks] = useState(() => ({ key, marks: readViewed(app.storage, key) }));
@@ -148,7 +149,8 @@ export function BranchDiff({ checkout }: { checkout: string }) {
   return (
     <CommentsProvider value={commenting}>
       <div class="diff">
-        {tool !== "review" && (
+        {/* The phone shows this diff on its Review, under the checks. */}
+        {tool !== "review" && width !== "phone" && (
           <div class="crumbs">
             <span class="grow" />
             <Button small variant="link" onClick={() => app.showReview(checkout)}>
@@ -176,6 +178,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                     <span class="grow">{visible(f.path)}</span>
                     <Checkbox
                       label="Viewed"
+                      name={`${visible(f.path)} viewed`}
                       checked={isViewed(viewed, f)}
                       onChange={(on) => {
                         const r = setViewed(app.storage, key, viewed, f, on);
@@ -195,7 +198,7 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                     <Fragment key={i}>
                       {hunk && f.path && !app.whyReadOnly && (
                         <div class="branch-hunk-bar">
-                          <Button small variant="link" onClick={() => askUndoHunk(app, projectId!, checkout, merge, f.path, hunk)}>
+                          <Button small variant="link" label={`Undo this change to ${visible(f.path)}, ${where(hunk)}...`} onClick={() => askUndoHunk(app, projectId!, checkout, merge, f.path, hunk)}>
                             Undo this change...
                           </Button>
                         </div>
