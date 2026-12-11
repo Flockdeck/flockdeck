@@ -1,4 +1,5 @@
 import type { Delays } from "../client.ts";
+import { loaderPath, wasmPath } from "./channelfiles.ts";
 // The channel of ide/internal/secure, built to WebAssembly by ide/wasm. The
 // types follow ide/wasm/doc.go.
 export type Bytes = Uint8Array<ArrayBuffer>;
@@ -64,7 +65,7 @@ let loading: Promise<Secure> | undefined;
 /** How the page's own files are fetched; tests give their own. */
 export interface PageFiles {
   script(src: string): Promise<void>;
-  wasm(): Promise<Response>;
+  wasm(src: string): Promise<Response>;
 }
 
 const pageFiles: PageFiles = {
@@ -76,18 +77,19 @@ const pageFiles: PageFiles = {
       script.onerror = () => reject(new Error("wasm_exec.js did not load"));
       document.head.append(script);
     }),
-  wasm: () => fetch("/secure.wasm"),
+  wasm: (src) => fetch(src),
 };
 
 /**
  * Loads wasm_exec.js and secure.wasm from this origin, once. Both are asked
- * for at once: on a phone each is a round trip before anything shows.
+ * for at once: on a phone each is a round trip before anything shows. The
+ * remote build's page has already started both (channelPreloads).
  */
 export function loadSecure(files: PageFiles = pageFiles): Promise<Secure> {
   loading ??= (async () => {
-    const fetching = files.wasm();
+    const fetching = files.wasm(wasmPath);
     fetching.catch(() => {}); // seen below, once the script is in
-    await files.script("/wasm_exec.js");
+    await files.script(loaderPath);
     const go = new globalThis.Go();
     const ready = new Promise<void>((r) => (globalThis.flockdeckSecureReady = r));
     const response = await fetching;

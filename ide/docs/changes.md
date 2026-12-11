@@ -113,6 +113,10 @@ Fixes:
   link with 150 ms round trips; it now reads eight at a time and takes
   0.3 s. On the desk, the merge card is read with the checks instead of
   after them.
+- The remote client shows sooner on a phone's first visit. The page now
+  starts downloading the channel's 1.8 MB module as it opens, instead of
+  two scripts later, which saves two round trips, 0.3 s on a link with
+  150 ms round trips.
 
 ## v1.0.11 (11 December 2026)
 
