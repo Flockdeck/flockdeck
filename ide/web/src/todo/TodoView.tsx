@@ -12,29 +12,60 @@ import { byFile } from "../files/byfile.ts";
 // Changes on disk come in bursts, as when a branch is checked out.
 const settle = 500;
 
+/**
+ * Runs a search at once, and again settle after a change. Changes that come
+ * while it waits or searches do not put it off, so files that never stop
+ * changing, such as a log a session writes, still let the view catch up.
+ */
+function searchAgain(start: (done: () => void) => { cancel(): void }) {
+  let search: { cancel(): void } | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stale = false;
+  const run = () => {
+    timer = undefined;
+    stale = false;
+    search = start(() => {
+      search = undefined;
+      if (stale) changed();
+    });
+  };
+  const changed = () => {
+    if (search) stale = true;
+    else timer ??= setTimeout(run, settle);
+  };
+  run();
+  return {
+    changed,
+    stop() {
+      clearTimeout(timer);
+      search?.cancel();
+    },
+  };
+}
+
 export function TodoView() {
   const app = useApp();
   const { projectId = "", checkout, treeTick } = useAppPick("projectId", "checkout", "treeTick");
   const [found, setFound] = useState<{ hits: SearchHit[]; state: SearchState }>({ hits: [], state: "running" });
-  // The first search runs at once and the ones after a change wait for quiet.
-  const [first, setFirst] = useState(true);
   // What the view last said: a search after a change on disk that finds the same says nothing.
   const said = useRef("");
+  const changed = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     if (!projectId) return;
-    let search: { cancel(): void } | undefined;
-    const timer = setTimeout(
-      () => {
-        setFirst(false);
-        search = todoSearch(app.transport, { projectId, checkout }, (hits, state) => setFound((f) => (state === "running" && f.state !== "running" ? f : { hits, state })));
-      },
-      first ? 0 : settle,
+    const again = searchAgain((done) =>
+      todoSearch(app.transport, { projectId, checkout }, (hits, state) => {
+        setFound((f) => (state === "running" && f.state !== "running" ? f : { hits, state }));
+        if (state !== "running") done();
+      }),
     );
-    return () => {
-      clearTimeout(timer);
-      search?.cancel();
-    };
-  }, [projectId, checkout, treeTick]);
+    changed.current = again.changed;
+    return again.stop;
+  }, [projectId, checkout]);
+  const ticks = useRef(treeTick);
+  useEffect(() => {
+    if (ticks.current !== treeTick) changed.current?.();
+    ticks.current = treeTick;
+  }, [treeTick]);
   if (!projectId) return <Placeholder>Open a project to see its TODO items.</Placeholder>;
   const { hits, state } = found;
   const files = byFile(hits);

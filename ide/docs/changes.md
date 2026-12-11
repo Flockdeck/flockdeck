@@ -54,6 +54,9 @@ Fixes:
   them. A shortcut for an action the older one does not have reset every
   changed shortcut to its default, and the next change in Settings
   dropped what the older version did not know.
+- TODO keeps up while a session writes files without pause. Each change
+  put the next search off again, so a log written every few hundred
+  milliseconds kept the list as it was until the writing stopped.
 
 ## v1.0.10 (11 December 2026)
 
