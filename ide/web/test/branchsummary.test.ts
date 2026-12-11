@@ -9,6 +9,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
 import { sessionMenu } from "../src/sessions/actions.ts";
+import { BranchSummaryView } from "../src/review/BranchSummary.tsx";
 import { button, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
@@ -56,4 +57,21 @@ test("on the phone, a session row's Branch shows the same summary, and Review go
   await settled(() => button(view.root, "Review").click());
   await until(() => view.root.querySelector('.phone-tabs [aria-current="page"]')?.textContent === "Review");
   assert.equal(app.state.checkout, checkout);
+});
+
+test("a summary of a session in another project reads again when that project's own branch moves", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const open = host.addProject("orchard", "/work/orchard");
+  const other = host.addProject("grove", "/work/grove");
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => !!app.state.projects);
+  app.store.set({ projectId: open.id });
+  const view = await mount(h(App.Provider, { value: app }, h(BranchSummaryView, { projectId: other.id, checkout: "/work/grove-wt/side", links: [] })));
+  t.after(() => view.unmount());
+  const reads = () => host.calls.filter((c) => c.method === "vcs.branchSummary").length;
+  await until(() => reads() === 1);
+  // A commit on grove's own branch, named by its folder: what the branch merges into moved.
+  host.emit("vcs.changed", { projectId: other.id, checkout: "/work/grove" });
+  await until(() => reads() === 2);
 });

@@ -21,7 +21,8 @@ function useReview<T>(checkout: string, skip: boolean, name: string, read: (at: 
     share: `${name}\n${projectId}\n${checkout}`,
     paused,
     follow: (again) => {
-      const root = () => app.project?.root ?? "";
+      // The root of the project read, which need not be the one open.
+      const root = () => app.state.projects?.find((p) => p.id === projectId)?.root ?? "";
       // A commit in this checkout, or a change to the branch it merges into,
       // makes earlier results old. A session may commit with git itself, which
       // the host does not report, so its turn ending reads again too.
