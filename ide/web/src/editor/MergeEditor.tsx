@@ -11,6 +11,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { look } from "./CodeEditor.tsx";
 import { editorKeys } from "./keys.ts";
 import { highlight, readOnlyText } from "./readonly.ts";
+import { syncText } from "./buffertext.ts";
 import { syntaxOf } from "./syntax.ts";
 import { isMac } from "../app/ctx.ts";
 import { alignedLine, panes, type Pane, type Panes } from "../conflict/model.ts";
@@ -231,7 +232,7 @@ export function MergeEditor(props: MergeEditorProps) {
     for (const pane of allPanes) {
       if (texts[pane] === shown.current[pane]) continue;
       const view = v[pane];
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: texts[pane] } });
+      if (!syncText(view, texts[pane])) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: view.state.toText(texts[pane]) } });
       shown.current[pane] = texts[pane];
     }
     quiet.current = false;

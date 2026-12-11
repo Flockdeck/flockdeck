@@ -255,6 +255,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `files.create` | Owner | A file may start with `content`, at most 64 KB; local history keeps it |
 | `files.rename` | Owner | Local history keeps each file moved, up to 2000 of a folder, before and after |
 | `files.copy` | Owner | Copies a file or folder to `to`, where nothing is. Git's own folders inside are left out, and a link or special file refuses the copy. At most 10000 files and folders and 200 MB; local history keeps each file copied |
+| `files.compareFolders` | Owner | The files that differ between the folders at `path` and `to`: added, removed, changed, or unchecked when the 256 MB read for files of one size is spent. Git's own folders are left out, links and special files are counted, and each folder holds at most 10000 files. A link on the way to either folder is refused if it leads into git's own folder or the state directory. At most 5000 files are listed, fewer for long paths, with `truncated` set |
 | `files.delete` | Owner | Local history keeps each file first, up to 2000 of a folder |
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |
@@ -317,6 +318,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
 | `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
+| `vcs.lineLog` | Watch | `git log -L` on lines `start` to `end` of the file on disk, placed in the last commit through the uncommitted diff (`start` and `end` in the answer; `uncommitted` counts the lines with no history, and with only those there are no commits; `renamedFrom` is the name in the last commit of a file whose rename is not committed, which -L follows): up to 100 commits, newest first, each with the diff of those lines. Refused, as blame is, when the repository's config names a program reading would run; no textconv or external diff runs; refused after 10 seconds or past 4 MB |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
 | `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |

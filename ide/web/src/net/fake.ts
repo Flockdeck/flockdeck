@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type FolderEntry, type LineLogResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -78,6 +78,9 @@ export class FakeHost {
   commitFiles = new Map<string, CommitFile[]>();
   /** What vcs.blame answers, by path. */
   blames = new Map<string, BlameResult>();
+  /** What vcs.lineLog answers for a path, and the lines last asked for. */
+  lineLogs = new Map<string, LineLogResult>();
+  lineLogAsked: { start: number; end: number } | undefined;
   /** The person's live templates. */
   templates: LiveTemplate[] = [];
   /** Run configurations, by project. */
@@ -674,6 +677,19 @@ export class FakeHost {
         for (const k of under) files.set(p.to + k.slice(p.path.length), { ...files.get(k)!, version: 1 });
         return {};
       }
+      case "files.compareFolders": {
+        const files = this.#project(p.projectId);
+        const under = (dir: string) =>
+          new Map([...files].filter(([k]) => !k.endsWith("/") && (dir === "" || k.startsWith(dir + "/"))).map(([k, f]) => [dir === "" ? k : k.slice(dir.length + 1), f.text]));
+        const [left, right] = [under(p.path), under(p.to)];
+        const entries: FolderEntry[] = [];
+        for (const [k, text] of left) {
+          if (!right.has(k)) entries.push({ path: k, state: "removed" });
+          else if (right.get(k) !== text) entries.push({ path: k, state: "changed" });
+        }
+        for (const k of right.keys()) if (!left.has(k)) entries.push({ path: k, state: "added" });
+        return { entries: entries.sort((a, b) => (a.path < b.path ? -1 : 1)) };
+      }
       case "lsp.willMove": {
         if (this.moveEdits instanceof Error) throw this.moveEdits;
         return this.moveEdits ?? { title: "", files: [] };
@@ -964,6 +980,9 @@ export class FakeHost {
         return {};
       case "vcs.blame":
         return this.blames.get(p.path) ?? { commits: [], ranges: [] };
+      case "vcs.lineLog":
+        this.lineLogAsked = { start: p.start, end: p.end };
+        return this.lineLogs.get(p.path) ?? { commits: [] };
       case "vcs.fileAt": {
         const files = this.atRef.get(p.ref);
         if (!files) throw new HostError("not_found", `no commit called ${p.ref}`);

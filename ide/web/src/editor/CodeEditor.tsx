@@ -1,7 +1,6 @@
 // CodeMirror, kept in step with a buffer. The buffer is the truth: the editor
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
-import { eolOf } from "../app/text.ts";
 import { useEffect, useRef } from "preact/hooks";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
@@ -31,7 +30,8 @@ import { allOccurrences, carets, dropOccurrence, nextOccurrence } from "./carets
 import { editorKeys } from "./keys.ts";
 import { foldEnclosing } from "./folding.ts";
 import { extendSelection, growing, shrinkSelection } from "./grow.ts";
-import { duplicate } from "./lines.ts";
+import { duplicate, selectedLines } from "./lines.ts";
+import { bufferText, syncText } from "./buffertext.ts";
 import { stickyLines } from "./sticky.ts";
 import { formatCode } from "./lsp/format.ts";
 import { loadSyntax, syntax, syntaxOf } from "./syntax.ts";
@@ -128,7 +128,8 @@ interface CodeEditorProps {
   coverage?: readonly CoverSpan[] | undefined;
   intelligence?: Intelligence | undefined;
   /** What the context menu offers for the file, after the editing items. */
-  fileItems?: (() => MenuItem[]) | undefined;
+  /** The menu's items for the file, given the lines the selection covers. */
+  fileItems?: ((lines: { start: number; end: number }) => MenuItem[]) | undefined;
   /** The annotate gutter, shown while this is set. */
   annotate?: Annotate | undefined;
   /** The functions and types the cursor is in, outermost first. */
@@ -182,16 +183,12 @@ const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
 const stickyOn = (on: boolean) => (on ? stickyLines : []);
 
-/** Whether text from outside needs a new editor state: one line separator is set per state. */
-export const newEndings = (state: EditorState, text: string) => state.facet(EditorState.lineSeparator) !== eolOf(text);
-
 function create(box: Box, markers: boolean, stuck: boolean): EditorState {
   const p = box.current;
   return EditorState.create({
     doc: p.text,
     extensions: [
-      // Keep the file's line endings.
-      EditorState.lineSeparator.of(eolOf(p.text)),
+      bufferText(p.text, (text) => box.current.onChange(text)),
       // Breakpoints left of the line numbers, as in JetBrains editors.
       debugMarks.of(p.breakpoints ? breakpointGutter((line) => box.current.onBreakpointMenu?.(line)) : []),
       stoppedField,
@@ -239,7 +236,6 @@ function create(box: Box, markers: boolean, stuck: boolean): EditorState {
       EditorView.contentAttributes.of({ "aria-label": p.path }),
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) box.current.onChange(u.state.sliceDoc());
         if (u.docChanged) {
           const was = bookmarkLines(u.startState);
           const now = bookmarkLines(u.state);
@@ -296,11 +292,9 @@ export function CodeEditor(props: CodeEditorProps) {
 
   useEffect(() => {
     const v = view.current!;
-    if (v.state.sliceDoc() === props.text) return;
     // A file whose line endings changed on disk (a checkout with autocrlf, a
     // tool that rewrote it) would keep the old ones and show stray \r.
-    if (newEndings(v.state, props.text)) return v.setState(create(latest.current, markers, stuck));
-    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: v.state.toText(props.text) }, annotations: fromOutside.of(true) });
+    if (!syncText(v, props.text, fromOutside.of(true))) v.setState(create(latest.current, markers, stuck));
   }, [props.revision]);
 
   useEffect(() => {
@@ -398,7 +392,7 @@ export function CodeEditor(props: CodeEditorProps) {
     const c = pointed ? undefined : v.coordsAtPos(pos);
     const p = latest.current.current;
     const blamed = p.annotate && commitAt(v.state.field(blameField), v.state.doc.lineAt(pos).number);
-    const file = [...(p.fileItems?.() ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
+    const file = [...(p.fileItems?.(selectedLines(v.state)) ?? []), ...(blamed ? [{ label: `Show commit ${blamed.id.slice(0, 8)}`, run: () => p.annotate?.open(blamed) }] : [])];
     menu.open(e, editorItems(v, pos, p.intelligence, (t) => app.say(t), file), c ? { x: c.left, y: c.bottom } : undefined);
   };
   return (

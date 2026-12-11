@@ -48,6 +48,16 @@ Fixes:
 - New file from a template, in the file tree's menu: a Go file with its
   package named for the folder, a Go test file, a TypeScript module, or one
   of your live templates.
+- Compare two files side by side: Select for compare in the file tree's
+  menu, then Compare with it on another file. The file on the left can be
+  changed and saved there, as in its own tab; the right side is read only. Compare with clipboard, in
+  the tree and the editor, puts a file beside the text on the clipboard.
+- Compare two folders the same way: a list of the files added, removed and
+  changed, by folder, where a changed file opens beside its namesake.
+- Show history for the selected lines, in the editor's menu, lists each
+  commit that changed them, newest first, with what it did to those lines.
+  Uncommitted changes above them are allowed for, and lines that are not
+  committed yet are said to have no history.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
 - Run configurations lists the checkout's package.json scripts, each added

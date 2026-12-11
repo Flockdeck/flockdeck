@@ -1,0 +1,79 @@
+// Two files of a checkout side by side, or a file beside the clipboard's
+// text. The file on the left is the editor's: it can be changed there and
+// saved, as in its own tab. The right side is read only.
+import { Banner, Button, Placeholder } from "../controls/index.ts";
+import { Loading } from "../app/bits.tsx";
+import { useApp, useAppPick } from "../app/ctx.ts";
+import { tabId, type Tab } from "../app/layout.ts";
+import { useLoad } from "../app/load.ts";
+import { useOpen } from "../app/open.ts";
+import { useStore } from "../app/store.ts";
+import { Compare } from "../editor/views.ts";
+import { fileKey, isDirty, type Buffer } from "../files/buffers.ts";
+import { Changed, useBuffer } from "../files/FileTabs.tsx";
+import { clipboardOf, compareTwo, readWorking, type Side } from "./model.ts";
+
+/** What a held file shows as one side, or undefined while it is read. */
+function sideOf(b: Buffer | undefined): Side | undefined {
+  switch (b?.status) {
+    case "ready":
+      return { kind: "text", text: b.text };
+    case "binary":
+    case "tooLarge":
+      return { kind: "binary" };
+    case "error":
+      return { kind: "missing" };
+  }
+  return undefined;
+}
+
+export function CompareFilesTab({ tab }: { tab: Extract<Tab, { kind: "compareFiles" }> }) {
+  const app = useApp();
+  const open = useOpen();
+  const { treeTick } = useAppPick("treeTick");
+  const { key, buffer } = useBuffer(tab);
+  // The right side is the editor's text where another tab has it open, else the disk's.
+  const other = tab.with ? app.fileRef({ path: tab.with, checkout: tab.checkout }) : undefined;
+  const held = useStore(app.buffers.store).all[other ? fileKey(other) : ""];
+  const disk = useLoad(async () => (other && held?.status !== "ready" ? readWorking(app.transport, other) : undefined), [tab.with, held?.status === "ready", treeTick]);
+  const pasted = tab.with ? undefined : clipboardOf(tabId(tab));
+  const right: Side | undefined = !tab.with ? (pasted === undefined ? undefined : { kind: "text", text: pasted }) : held?.status === "ready" ? { kind: "text", text: held.text } : disk.value;
+  const rightName = tab.with || "the clipboard";
+
+  if (!tab.with && pasted === undefined) return <Placeholder>The clipboard's text is kept only while the window is open. Compare with the clipboard again.</Placeholder>;
+  if (disk.error) return <Banner tone="error" title="Cannot compare">{disk.error}</Banner>;
+  const left = sideOf(buffer);
+  if (!left || !right) return <Loading text="Opening..." />;
+  const c = compareTwo({ name: tab.path, side: left }, { name: rightName, side: right });
+  const dirty = !!buffer && isDirty(buffer);
+  const editable = buffer?.status === "ready" && !app.readOnly;
+  return (
+    <div class="file-tab">
+      <div class="crumbs">
+        <span>
+          Left: {tab.path}
+          {dirty ? ", with unsaved changes" : ""}. Right: {rightName}, read only.{c.kind === "texts" && c.notes.length > 0 ? ` ${c.notes.join(" ")}` : ""}
+        </span>
+        <span class="grow" />
+        {dirty && (
+          <Button small disabledReason={app.whyReadOnly} busyLabel={buffer.saving ? "Saving..." : undefined} onClick={() => void app.buffers.save(key)}>
+            Save
+          </Button>
+        )}
+        {tab.with && (
+          <Button small variant="link" label={`Open ${tab.with}`} onClick={() => open({ kind: "file", path: tab.with, checkout: tab.checkout })}>
+            Open {tab.with}
+          </Button>
+        )}
+      </div>
+      {/* The file changed on disk while it had unsaved text here: which to keep is asked, as in its own tab. */}
+      {buffer?.disk && <Changed tabKey={key} buffer={buffer} tab={tab} />}
+      {buffer?.saveError && <Banner tone="error" title="Not saved">{buffer.saveError}</Banner>}
+      {c.kind === "note" ? (
+        <Placeholder>{c.note}</Placeholder>
+      ) : (
+        <Compare path={tab.path} left={c.left} right={c.right} names={[tab.path, `${rightName}, read only`]} edit={editable ? (text) => app.buffers.edit(key, text) : undefined} />
+      )}
+    </div>
+  );
+}

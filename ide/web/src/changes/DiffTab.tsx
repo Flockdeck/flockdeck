@@ -8,8 +8,9 @@ import { useOpen } from "../app/open.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { diffLine, hunkActions, lineKey, pickedByHunk, revertKept, sideBySide, sidesOf, type Cell, type DiffSide, type Row } from "./diff.ts";
-import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../review/Comments.tsx";
+import { CommentsBar, CommentsProvider, LineComments, useCommenting } from "../review/Comments.tsx";
 import type { DiffLineAt } from "../review/draftComments.ts";
+import { Half, type Pick } from "./DiffRows.tsx";
 
 import { shortId } from "../gitlog/model.ts";
 import { plural } from "../app/text.ts";
@@ -19,37 +20,6 @@ const cellAt = (path: string, cell: Cell | undefined, sign: "-" | "+"): DiffLine
   cell && (sign === "+" || cell.changed) ? { path, side: sign === "+" ? "new" : "old", line: cell.line, text: cell.text } : undefined;
 
 const rowLines = (path: string, rows: Row[]) => rows.flatMap((r) => [cellAt(path, r.left, "-"), cellAt(path, r.right, "+")].filter((x) => x !== undefined));
-
-/** A changed line that can be picked for its hunk's action: whether it is, and how to change that. */
-interface Pick {
-  on: boolean;
-  toggle: () => void;
-}
-
-function Half({ cell, sign, at, pick }: { cell: Cell | undefined; sign: "-" | "+"; at?: DiffLineAt; pick?: Pick }) {
-  const kind = !cell ? " is-none" : !cell.changed ? "" : sign === "+" ? " is-added" : " is-removed";
-  const mark = cell?.changed ? (sign === "+" ? "+" : "−") : "";
-  return (
-    <>
-      {at ? <LineNumber at={at} class={"diff-num" + kind} /> : <span class={"diff-num" + kind}>{cell?.line}</span>}
-      {pick && cell ? (
-        <button
-          type="button"
-          class={"diff-sign diff-pick" + kind + (pick.on ? " is-on" : "")}
-          aria-pressed={pick.on}
-          aria-label={`${sign === "+" ? "Added" : "Removed"} line ${cell.line}`}
-          title="Pick this line for the hunk's action"
-          onClick={pick.toggle}
-        >
-          {pick.on ? "✓" : mark}
-        </button>
-      ) : (
-        <span class={"diff-sign" + kind}>{mark}</span>
-      )}
-      <span class={"diff-text" + kind}>{cell?.text}</span>
-    </>
-  );
-}
 
 const hunkLabel: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert..." };
 const hunkVerb: Record<HunkAction, string> = { stage: "Stage", unstage: "Unstage", revert: "Revert" };

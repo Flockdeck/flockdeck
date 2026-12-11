@@ -19,6 +19,9 @@ export const MaxReplaceMatches = 1000;
 export const MaxNewFileContent = 65536;
 export const MaxCopyFiles = 10000;
 export const MaxCopySize = 209715200;
+export const MaxCompareFiles = 10000;
+export const MaxCompareRead = 268435456;
+export const MaxLineLogCommits = 100;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -37,6 +40,7 @@ export type DiffSide = "new" | "old";
 export type LSPState = "missing" | "starting" | "running" | "stopped" | "failed";
 export type NoticeKind = "offline" | "updateReady";
 export type HunkAction = "stage" | "unstage" | "revert";
+export type FolderState = "added" | "removed" | "changed" | "unchecked";
 export type Operation = "merge" | "cherry-pick" | "revert" | "rebase";
 export type ResetMode = "soft" | "mixed";
 export type PullMode = "merge" | "rebase";
@@ -541,6 +545,17 @@ export interface FilesChanged extends CheckoutParams {
   paths: string[];
 }
 
+export interface FolderDiff {
+  entries: FolderEntry[];
+  skipped?: number;
+  truncated?: boolean;
+}
+
+export interface FolderEntry {
+  path: string;
+  state: FolderState;
+}
+
 export interface GitOutput {
   output: string;
 }
@@ -894,6 +909,24 @@ export interface LSPWorkspaceSymbolsParams extends CheckoutParams {
 export interface LastCommit extends CommitInfo {
   message: string;
   pushed: string[];
+}
+
+export interface LineChange extends CommitInfo {
+  diff: string;
+}
+
+export interface LineLogParams extends PathParams {
+  start: number;
+  end: number;
+}
+
+export interface LineLogResult {
+  start?: number;
+  end?: number;
+  uncommitted?: number;
+  renamedFrom?: string;
+  commits: LineChange[];
+  truncated?: boolean;
 }
 
 export interface LineRange {
@@ -1761,6 +1794,7 @@ export interface Methods {
   "files.create": { params: CreateParams; result: Empty };
   "files.rename": { params: MoveParams; result: Empty };
   "files.copy": { params: MoveParams; result: Empty };
+  "files.compareFolders": { params: MoveParams; result: FolderDiff };
   "files.delete": { params: PathParams; result: Empty };
   "files.download": { params: PathParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
@@ -1822,6 +1856,7 @@ export interface Methods {
   "vcs.log": { params: LogParams; result: LogResult };
   "vcs.show": { params: ShowParams; result: CommitDetail };
   "vcs.blame": { params: PathParams; result: BlameResult };
+  "vcs.lineLog": { params: LineLogParams; result: LineLogResult };
   "vcs.fileAt": { params: FileAtParams; result: FileAtResult };
   "vcs.stage": { params: PathsParams; result: Empty };
   "vcs.revert": { params: PathsParams; result: Empty };
@@ -1986,6 +2021,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.create": "owner",
   "files.rename": "owner",
   "files.copy": "owner",
+  "files.compareFolders": "owner",
   "files.delete": "owner",
   "files.download": "owner",
   "files.reveal": "owner",
@@ -2047,6 +2083,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.log": "watch",
   "vcs.show": "watch",
   "vcs.blame": "watch",
+  "vcs.lineLog": "watch",
   "vcs.fileAt": "watch",
   "vcs.stage": "owner",
   "vcs.revert": "owner",

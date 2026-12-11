@@ -129,6 +129,39 @@ type MoveParams struct {
 	To string `json:"to"`
 }
 
+// FolderState is how a file of one compared folder stands in the other.
+type FolderState string
+
+// Folder states. Unchecked is a file of the same size in both that was not
+// read, the comparison having read its limit.
+const (
+	FolderAdded     FolderState = "added"
+	FolderRemoved   FolderState = "removed"
+	FolderChanged   FolderState = "changed"
+	FolderUnchecked FolderState = "unchecked"
+)
+
+// FolderDiff is how the folder at To differs from the one at Path, by the
+// files under them, sorted by path. A file only under Path is removed, one
+// only under To is added. Files the same in both are not listed.
+type FolderDiff struct {
+	Entries []FolderEntry `json:"entries"`
+	// Skipped counts the links and special files left out.
+	Skipped int `json:"skipped,omitempty"`
+	// Truncated is set when more files differ than are listed: at most
+	// MaxFolderDiffEntries, and fewer for long paths.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// MaxFolderDiffEntries is the most files a folder comparison lists.
+const MaxFolderDiffEntries = 5000
+
+// FolderEntry is a file that differs, by its path under each folder.
+type FolderEntry struct {
+	Path  string      `json:"path"`
+	State FolderState `json:"state"`
+}
+
 // SearchParams searches file contents. Results arrive on the returned stream as
 // one SearchHit of JSON per line; resetting the stream cancels the search.
 type SearchParams struct {
@@ -489,6 +522,37 @@ type CommitFile struct {
 	Path   string `json:"path"`
 	From   string `json:"from,omitempty"`
 	Status string `json:"status"`
+}
+
+// LineLogParams asks for the history of lines Start to End of a file, counted
+// from 1 in the file as it is on disk.
+type LineLogParams struct {
+	PathParams
+	Start int `json:"start"`
+	End   int `json:"end"`
+}
+
+// LineLogResult is the commits that changed the lines, newest first, each
+// with its diff of just those lines. The lines are followed from where the
+// last commit has them, Start to End; Uncommitted counts the lines asked for
+// that are not committed, which have no history. With every line uncommitted,
+// Start and End are 0 and there are no commits.
+type LineLogResult struct {
+	Start       int          `json:"start,omitempty"`
+	End         int          `json:"end,omitempty"`
+	Uncommitted int          `json:"uncommitted,omitempty"`
+	// RenamedFrom is the file's name in the last commit, when it was
+	// renamed since and the rename is not committed.
+	RenamedFrom string `json:"renamedFrom,omitempty"`
+	Commits     []LineChange `json:"commits"`
+	// Truncated is set when there were more commits, or more text, than sent.
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// LineChange is a commit and what it did to the lines.
+type LineChange struct {
+	CommitInfo
+	Diff string `json:"diff"`
 }
 
 // BlameResult says which commit last changed each line of a file as it is on

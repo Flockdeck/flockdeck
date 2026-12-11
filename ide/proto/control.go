@@ -85,6 +85,12 @@ const (
 	MaxCopyFiles   = 10000
 	MaxCopySize    = 200 << 20
 	TermReplaySize = 512 << 10
+	// MaxCompareFiles bounds the files of each folder of a folder comparison,
+	// and MaxCompareRead the bytes read to tell files of one size apart.
+	MaxCompareFiles = 10000
+	MaxCompareRead  = 256 << 20
+	// MaxLineLogCommits is the most commits a line history lists.
+	MaxLineLogCommits = 100
 )
 
 // Empty is the params or result of a method that has none.

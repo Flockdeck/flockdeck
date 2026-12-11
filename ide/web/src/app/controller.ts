@@ -23,10 +23,11 @@ import { Nav } from "../nav/nav.ts";
 import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
+import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
@@ -639,8 +640,10 @@ export class Controller {
     const at = find(this.state.layout, id);
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
+    const held = this.#heldOnlyBy(tab);
     const shut = () => {
-      this.#forgetFile(tab);
+      if (held) this.buffers.forget(held);
+      dropClipboard(id);
       const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
       if (signinTerm) {
         this.store.set({ signinTerm: undefined });
@@ -649,17 +652,28 @@ export class Controller {
       }
       this.setLayout(closeTab(this.state.layout, id));
     };
-    if (tab.kind === "file" || tab.kind === "conflict") {
-      const key = fileKey(this.fileRef(tab));
-      const b = this.buffers.get(key);
-      if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [key], then: shut } });
-    }
+    const b = held && this.buffers.get(held);
+    if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [held!], then: shut } });
     shut();
   }
 
-  // The text of a file tab, saved or not, is let go with the tab.
+  /**
+   * The buffer of the file tab holds, if no other tab holds it too. The text
+   * of a file, saved or not, is let go with the last tab that shows it.
+   */
+  #heldOnlyBy(tab: Tab): string | undefined {
+    const file = heldFile(tab);
+    if (!file) return undefined;
+    const key = fileKey(this.fileRef(file));
+    const id = tabId(tab);
+    const others = this.state.layout.groups.some((g) => g.tabs.some((t) => tabId(t) !== id && heldFile(t) && fileKey(this.fileRef(heldFile(t)!)) === key));
+    return others ? undefined : key;
+  }
+
+  // The text of a file whose path is gone is let go with every tab of it.
   #forgetFile(tab: Tab): void {
-    if (tab.kind === "file" || tab.kind === "conflict") this.buffers.forget(fileKey(this.fileRef(tab)));
+    const file = heldFile(tab);
+    if (file) this.buffers.forget(fileKey(this.fileRef(file)));
   }
 
   activeTab(): Tab | undefined {
@@ -715,6 +729,20 @@ export class Controller {
     const open = new Set(layout.groups.flatMap((g) => g.tabs.map(tabId)));
     for (const t of layout.groups.flatMap((g) => g.tabs)) {
       // What a commit changed stays as it was.
+      // A comparison of what moved has nothing left to compare.
+      if ((t.kind === "compareFiles" || t.kind === "compareFolders") && t.checkout === checkout && (within(t.path, path) || (t.with !== "" && within(t.with, path)))) {
+        dropClipboard(tabId(t));
+        if (t.kind === "compareFiles" && within(t.path, path)) this.#forgetFile(t);
+        // The left file is still there, and its unsaved text stays in reach in its own tab.
+        const b = t.kind === "compareFiles" && !within(t.path, path) ? this.buffers.get(fileKey(this.fileRef(t))) : undefined;
+        const own: Tab = { kind: "file", path: t.path, checkout };
+        if (b && isDirty(b) && !open.has(tabId(own))) {
+          const id = tabId(t);
+          layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? own : x)) })) };
+          open.add(tabId(own));
+        } else layout = closeTab(layout, tabId(t));
+        continue;
+      }
       const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
       if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
       this.#forgetFile(t);

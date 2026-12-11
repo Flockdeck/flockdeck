@@ -25,6 +25,12 @@ export type Tab =
   /** The file at a branch or commit beside the working copy. No ref until one is picked. */
   | { kind: "compareRef"; path: string; checkout: string; ref?: string }
   | { kind: "fileAt"; path: string; checkout: string; ref: string }
+  /** Two files of a checkout, or with "" the file beside the clipboard's text. */
+  | { kind: "compareFiles"; path: string; checkout: string; with: string }
+  /** How the folder with differs from the folder at path. */
+  | { kind: "compareFolders"; path: string; checkout: string; with: string }
+  /** The commits that changed lines start to end of a file, as last committed. */
+  | { kind: "lineHistory"; path: string; checkout: string; start: number; end: number }
   | { kind: "conflict"; path: string; checkout: string }
   | { kind: "history"; path: string; checkout: string }
   | { kind: "folderHistory"; path: string; checkout: string }
@@ -64,6 +70,11 @@ export function tabId(t: Tab): string {
       return `${t.kind}:${t.checkout}:${t.commit}`;
     case "fileAt":
       return `${t.kind}:${t.checkout}:${t.path}@${t.ref}`;
+    case "compareFiles":
+    case "compareFolders":
+      return `${t.kind}:${t.checkout}:${t.path}:${t.with}`;
+    case "lineHistory":
+      return `${t.kind}:${t.checkout}:${t.path}:${t.start}-${t.end}`;
     case "review":
     case "merge":
     case "stashes":
@@ -77,6 +88,10 @@ export function tabId(t: Tab): string {
 }
 
 export const activeTab = (g: Group): Tab | undefined => g.tabs[g.active];
+
+/** The file a tab holds open to change: a file's, a conflict's, or the left of a file comparison. */
+export const heldFile = (t: Tab): { path: string; checkout: string } | undefined =>
+  t.kind === "file" || t.kind === "conflict" || t.kind === "compareFiles" ? { path: t.path, checkout: t.checkout } : undefined;
 
 export function find(l: Layout, id: string): { group: number; index: number } | undefined {
   for (let group = 0; group < l.groups.length; group++) {

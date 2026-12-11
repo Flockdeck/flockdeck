@@ -9,7 +9,7 @@ import { fileKey, isDirty } from "../files/buffers.ts";
 import { baseOf } from "../files/ops.ts";
 import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
-import { fileHistoryItems, gitLogTitle, shortId } from "../gitlog/model.ts";
+import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
@@ -35,6 +35,14 @@ function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: b
       return { title: `${baseOf(tab.path)} vs ${tab.ref ? refLabel(tab.ref) : "branch"}` };
     case "fileAt":
       return { title: `${baseOf(tab.path)} at ${shortId(tab.ref)}` };
+    case "compareFiles": {
+      const b = app.buffers.get(fileKey(app.fileRef(tab)));
+      return { title: `${baseOf(tab.path)}${b && isDirty(b) ? " •" : ""} vs ${tab.with ? baseOf(tab.with) : "clipboard"}` };
+    }
+    case "compareFolders":
+      return { title: `${baseOf(tab.path) || "Project"} vs ${baseOf(tab.with) || "project"}` };
+    case "lineHistory":
+      return { title: `${baseOf(tab.path)} ${linesLabel(tab.start, tab.end)} history` };
     case "history":
       return { title: baseOf(tab.path) + " history" };
     case "folderHistory":
