@@ -1,4 +1,4 @@
-package claude
+package procstat
 
 import (
 	"syscall"
@@ -19,26 +19,26 @@ type memoryCounters struct {
 	Rest           [6]uintptr
 }
 
-func procMetrics(pid int) (procMetric, bool) {
+func Read(pid int) (Metric, bool) {
 	const queryLimitedInformation = 0x1000
 	h, err := syscall.OpenProcess(queryLimitedInformation, false, uint32(pid))
 	if err != nil {
-		return procMetric{}, false
+		return Metric{}, false
 	}
 	defer syscall.CloseHandle(h)
 	var creation, exit, kernel, user syscall.Filetime
 	if err := syscall.GetProcessTimes(h, &creation, &exit, &kernel, &user); err != nil {
-		return procMetric{}, false
+		return Metric{}, false
 	}
-	m := procMetric{
+	m := Metric{
 		// A file time counts hundreds of nanoseconds.
-		cpu:     time.Duration(proctree.FiletimeTicks(kernel)+proctree.FiletimeTicks(user)) * 100,
-		started: uint64(proctree.FiletimeTicks(creation)),
+		CPU:     time.Duration(proctree.FiletimeTicks(kernel)+proctree.FiletimeTicks(user)) * 100,
+		Started: uint64(proctree.FiletimeTicks(creation)),
 	}
 	c := memoryCounters{}
 	c.CB = uint32(unsafe.Sizeof(c))
 	if r, _, _ := procMemoryInfo.Call(uintptr(h), uintptr(unsafe.Pointer(&c)), uintptr(c.CB)); r != 0 {
-		m.rss = uint64(c.WorkingSet)
+		m.RSS = uint64(c.WorkingSet)
 	}
 	return m, true
 }
