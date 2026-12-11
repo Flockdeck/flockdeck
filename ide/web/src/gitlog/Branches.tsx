@@ -13,6 +13,7 @@ import { branchActions, type Picked } from "./branchops.ts";
 import { visible } from "../app/text.ts";
 import { shortId } from "./model.ts";
 import { tagActions } from "./tagops.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 export function BranchesDialog({ close }: { close: () => void }) {
   const app = useApp();
@@ -37,9 +38,9 @@ export function BranchesDialog({ close }: { close: () => void }) {
           {picked && (
             <div class="branch-actions" role="group" aria-label={`Actions for ${visible(picked.name)}`}>
               {actions.map((a) => (
-                <Button key={a.label} small variant={a.danger ? "danger" : undefined} disabledReason={app.whyReadOnly ?? (action.busy ? "Working..." : undefined)} onClick={() => void action.run(a.run)}>
+                <OwnerButton key={a.label} small variant={a.danger ? "danger" : undefined} disabledReason={action.busy ? "Working..." : undefined} onClick={() => void action.run(a.run)}>
                   {a.label}
-                </Button>
+                </OwnerButton>
               ))}
             </div>
           )}

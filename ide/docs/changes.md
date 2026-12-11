@@ -78,6 +78,11 @@ Features:
 
 Fixes:
 
+- A Watch device no longer sees actions it cannot take, such as Fetch,
+  Commit, Revert, Rename and New session, in buttons or menus. Checkboxes
+  and switches, which also show a setting, stay and are disabled. Wherever
+  it is told what it cannot do, it reads "Only an owner device can do
+  this".
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

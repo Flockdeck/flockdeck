@@ -9,7 +9,7 @@ import { upload } from "../../sessions/actions.ts";
 import { branchError, efforts, imageTypes, models, permissionModes, termSize } from "../../sessions/model.ts";
 import { optionsLine, startBlocked, suggestBranch } from "./rules.ts";
 import { withDetail } from "../../app/text.ts";
-import { raiseText } from "../../devices/model.ts";
+import { raiseText, ownerOnly } from "../../devices/model.ts";
 import { day } from "../../app/time.ts";
 import { OpenFolder } from "../../projects/ProjectsTab.tsx";
 
@@ -20,7 +20,7 @@ export function Start(p: { onStarted: (sessionId: string) => void }) {
   if (app.watchOnly)
     return (
       <div class="phone-page">
-        <p>This device can only watch.</p>
+        <p>{ownerOnly}.</p>
         <p class="muted">{raiseText(app.machine)}</p>
       </div>
     );

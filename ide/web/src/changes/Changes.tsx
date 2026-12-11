@@ -23,6 +23,7 @@ import { ignore } from "../files/ignore.ts";
 import { BisectCard } from "../gitlog/Bisect.tsx";
 import { applyClipboardPatch, copyPatch } from "./patch.ts";
 import type { Controller } from "../app/controller.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
@@ -107,22 +108,22 @@ export function ChangesTool() {
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
     ...(c.index === "?" ? [] : [gitLogItem((t) => app.open(t), checkout, c.path)]),
-    ...(canUnstage(c) ? [{ label: "Unstage", disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
-    { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
+    ...(canUnstage(c) ? [{ label: "Unstage", owner: true, disabled: !!why, separated: true, run: () => void app.unstage(c) }] : []),
+    { label: "Revert...", owner: true, disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
     // The checked files, when this is one of several.
-    ...(checked.length > 1 && !off.has(c.path) ? [{ label: `Revert ${checked.length} checked files...`, disabled: !!why, danger: true, run: () => revert(checked) }] : []),
+    ...(checked.length > 1 && !off.has(c.path) ? [{ label: `Revert ${checked.length} checked files...`, owner: true, disabled: !!why, danger: true, run: () => revert(checked) }] : []),
     // Only tracked changes are stashed, so an untracked file is not offered.
     ...(c.index !== "?"
       ? [
           {
             label: toStash(c).length > 1 ? `Stash ${toStash(c).length} checked files...` : "Stash this file...",
-            disabled: !!why || !!op,
+            owner: true, disabled: !!why || !!op,
             run: () => stash(app, base, toStash(c)),
           },
         ]
       : []),
     ...(c.index === "?"
-      ? [{ label: "Add to .gitignore", disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
+      ? [{ label: "Add to .gitignore", owner: true, disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
       : []),
     ...(c.index !== "?" ? [{ label: toStash(c).length > 1 ? `Copy ${toStash(c).length} checked files as a patch` : "Copy as patch", run: () => void app.attempt(() => copyPatch(app, base, toStash(c))) }] : []),
     copyItem("Copy path", c.path, (t) => app.say(t)),
@@ -147,19 +148,18 @@ export function ChangesTool() {
             <b role="alert">Push rejected</b>
             {/fetch first|non-fast-forward/.test(pushRejected) && <span>The remote has commits you do not have.</span>}
             <pre class="output">{pushRejected.replace(/^git push failed\n/, "")}</pre>
-            <Button
+            <OwnerButton
               small
-              disabledReason={why}
               busyLabel={busy === "pull" || busy === "push" ? "Working..." : undefined}
               onClick={() =>
                 void app.pullThenPush()
               }
             >
               Pull, then push
-            </Button>
-            <Button small disabledReason={why} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
+            </OwnerButton>
+            <OwnerButton small onClick={() => app.store.set({ dialog: { kind: "push" } })}>
               Push...
-            </Button>
+            </OwnerButton>
           </Card>
         )}
         {op === "bisect" ? <BisectCard base={base} revision={status} /> : op && <OperationCard op={op} branch={branch} base={base} />}
@@ -170,7 +170,7 @@ export function ChangesTool() {
               label={visible(c.path)}
               hideLabel
               checked={!off.has(c.path)}
-              disabled={app.readOnly}
+              disabledReason={app.whyReadOnly}
               onChange={(on) => {
                 const next = new Set(off);
                 if (on) next.delete(c.path);
@@ -197,13 +197,13 @@ export function ChangesTool() {
               </span>
             </div>
             {canUnstage(c) && (
-              <Button small variant="link" disabledReason={why} onClick={() => void app.unstage(c)}>
+              <OwnerButton small variant="link" onClick={() => void app.unstage(c)}>
                 Unstage
-              </Button>
+              </OwnerButton>
             )}
-            <Button small variant="link" disabledReason={why} onClick={() => revert([c])}>
+            <OwnerButton small variant="link" onClick={() => revert([c])}>
               Revert
-            </Button>
+            </OwnerButton>
           </div>
         ))}
       </div>
@@ -227,7 +227,7 @@ export function ChangesTool() {
           <Checkbox
             label="Amend last commit"
             checked={!!amending}
-            disabled={app.readOnly || !!op || !status.head}
+            disabledReason={app.whyReadOnly} disabled={!!op || !status.head}
             onChange={(on) => void app.amend(on)}
           />
           <button
@@ -252,20 +252,20 @@ export function ChangesTool() {
           >
             Recent messages
           </button>
-          <Button
+          <OwnerButton
             small
             variant="link"
-            disabledReason={app.whyReadOnly ?? (op ? "Finish or abort the operation in progress first" : !status.head ? "Nothing is committed yet" : undefined)}
+            disabledReason={op ? "Finish or abort the operation in progress first" : !status.head ? "Nothing is committed yet" : undefined}
             onClick={() => void undoLastCommit(app, { projectId: projectId!, checkout }, setMessage).catch((e) => app.store.set({ gitError: (e as Error).message }))}
           >
             Undo last commit...
-          </Button>
+          </OwnerButton>
           <Button small variant="link" disabledReason={!status.head ? "Nothing is committed yet" : undefined} onClick={() => void app.open({ kind: "compareTree", checkout })}>
             Compare with branch...
           </Button>
-          <Button small variant="link" disabledReason={why ?? (op ? "Finish or abort the operation in progress first" : undefined)} onClick={() => void app.attempt(() => applyClipboardPatch(app, base))}>
+          <OwnerButton small variant="link" disabledReason={op ? "Finish or abort the operation in progress first" : undefined} onClick={() => void app.attempt(() => applyClipboardPatch(app, base))}>
             Apply patch from clipboard...
-          </Button>
+          </OwnerButton>
         </div>
         {amending && <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"}>{amendText(amending)}</span>}
         <Announce text={amending ? amendText(amending) : ""} />
@@ -276,14 +276,14 @@ export function ChangesTool() {
           </pre>
         )}
         <div class="actions">
-          <Button
+          <OwnerButton
             variant="primary"
             busyLabel={busy === "commit" ? (amending ? "Amending..." : "Committing...") : undefined}
-            disabledReason={why ?? commitBlocked(status, { checked: checked.length, amending: !!amending, message })}
+            disabledReason={commitBlocked(status, { checked: checked.length, amending: !!amending, message })}
             onClick={() => void commit()}
           >
             {amending ? (checked.length > 0 ? `Amend with ${checked.length}` : "Amend") : `Commit ${checked.length}`}
-          </Button>
+          </OwnerButton>
           <Button onClick={() => app.showReview(checkout)}>Review</Button>
           <Button onClick={() => app.open({ kind: "gitLog", checkout })}>Git log</Button>
         </div>
@@ -302,22 +302,22 @@ export function ChangesTool() {
         <div class="actions">
           {!app.readOnly && (
             <>
-              <Button disabledReason={why ?? (op ? "Finish what is under way first" : changes.length === 0 ? "No changes to stash" : undefined)} onClick={() => stash(app, base)}>
+              <OwnerButton disabledReason={op ? "Finish what is under way first" : changes.length === 0 ? "No changes to stash" : undefined} onClick={() => stash(app, base)}>
                 Stash...
-              </Button>
+              </OwnerButton>
               <Button onClick={() => app.open({ kind: "stashes", checkout })}>Stashes</Button>
             </>
           )}
-          <Button disabledReason={why} busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
+          <OwnerButton busyLabel={busy === "fetch" ? "Fetching..." : undefined} onClick={() => void app.git("fetch")}>
             Fetch
-          </Button>
-          <Button disabledReason={why} busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
+          </OwnerButton>
+          <OwnerButton busyLabel={busy === "pull" ? "Pulling..." : undefined} onClick={() => void app.git("pull")}>
             Pull
-          </Button>
+          </OwnerButton>
           <PullModeNote />
-          <Button disabledReason={why} busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
+          <OwnerButton busyLabel={busy === "push" ? "Pushing..." : undefined} onClick={() => app.store.set({ dialog: { kind: "push" } })}>
             Push...
-          </Button>
+          </OwnerButton>
         </div>
       </div>
     </>

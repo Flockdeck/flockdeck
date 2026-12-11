@@ -1,4 +1,5 @@
 // Window state and the actions that change it.
+import { ownerOnly } from "../devices/model.ts";
 import type { EditsDialog } from "../editor/lsp/Preview.tsx";
 import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, Settings, SettingsPatch, StatusResult, Terminal, Usage } from "../../../proto/ts/proto.ts";
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
@@ -288,7 +289,7 @@ export class Controller {
 
   /** Why a button that changes something is disabled, or nothing. */
   get whyReadOnly(): string | undefined {
-    if (this.watchOnly) return "This device can only watch";
+    if (this.watchOnly) return ownerOnly;
     return this.readOnly ? "Not connected" : undefined;
   }
 

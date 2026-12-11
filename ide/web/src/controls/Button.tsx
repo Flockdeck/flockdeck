@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 
-interface ButtonProps {
+export interface ButtonProps {
   variant?: "primary" | "secondary" | "danger" | "primary-danger" | "link";
   small?: boolean;
   /** Why the button cannot be used. Setting it disables the button. */

@@ -74,12 +74,12 @@ test("a watch-only device is told so, and how to become an owner, and is not sen
   app.store.set({ projects: host.projects, projectId: project.id });
   assert.ok(app.watchOnly);
   const draw = (node: any) => render(h(App.Provider, { value: app }, node));
-  assert.match(draw(h(NewSession, { checkout: undefined })), /This device can only watch\./);
-  assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /This device can only watch\./);
+  assert.match(draw(h(NewSession, { checkout: undefined })), /Only an owner device can do this\./);
+  assert.match(draw(h(ConflictTab, { tab: { kind: "conflict", checkout: "", path: "a.txt" } as any })), /Only an owner device can do this\./);
   assert.equal(draw(h(UpdateRow, {})), "");
   assert.match(draw(h(Start, { onStarted: () => {} })), /make it an owner: on .+, open Settings, then Devices, and choose Make owner\./);
   const cards = draw(h(Cards, { session: s, onTerminal: () => {}, onBack: () => {} }));
-  assert.match(cards, /can only watch, so it cannot answer/);
+  assert.match(cards, /Only an owner device can do this\./);
   assert.doesNotMatch(cards, /answer it there|use the terminal/);
   app.dispose();
 });

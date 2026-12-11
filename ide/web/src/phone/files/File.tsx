@@ -10,6 +10,7 @@ import { fileKey, isDirty } from "../../files/buffers.ts";
 import { Changed } from "../../files/FileTabs.tsx";
 import { MaxFileSize } from "../../../../proto/ts/proto.ts";
 import { Histories, type HistoryView } from "./Histories.tsx";
+import { OwnerButton } from "../../app/owner.tsx";
 
 // The views the file's head opens, in the order of its buttons.
 const looks: HistoryView["kind"][] = ["history", "gitLog", "compareRef"];
@@ -100,14 +101,14 @@ export function File(p: { path: string; line?: number | undefined; onOpenFile: (
       )}
       {!app.watchOnly && (
         <div class="phone-file-foot">
-          <Button
+          <OwnerButton
             variant="primary"
             busyLabel={buffer.saving ? "Saving..." : undefined}
-            disabledReason={app.whyReadOnly ?? (buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed")}
+            disabledReason={buffer.disk ? "Choose what to keep first" : isDirty(buffer) ? undefined : "Nothing has changed"}
             onClick={() => void app.save(key)}
           >
             Save
-          </Button>
+          </OwnerButton>
           <span class="muted">You are warned if the file changed on disk.</span>
         </div>
       )}

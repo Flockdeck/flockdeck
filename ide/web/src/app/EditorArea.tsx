@@ -17,6 +17,7 @@ import { TeamTab } from "../team/TeamTab.tsx";
 // Review is also a tool window, so its code is there from the start.
 import { BranchDiff, MergeTab } from "../review/Review.tsx";
 import { CommitTab, CompareFilesTab, CompareFoldersTab, CompareRefTab, CompareTreeTab, ConflictTab, LineHistoryTab, FileAtTab, DiffTab, FileHistory, FolderHistory, GitLogTab, LogTab, ReplaceTab, RunsTab, SettingsTab, StashesTab } from "./views.ts";
+import { OwnerButton } from "./owner.tsx";
 
 // The narrowest an editor group can be dragged to, in px.
 const minGroup = 360;
@@ -96,13 +97,12 @@ function NoSessions() {
       <b>{none ? `No sessions in ${app.project?.name}` : "No tab is open"}</b>
       <span class="muted">Start Claude, resume an earlier conversation, or open a file.</span>
       <div class="actions">
-        <Button
+        <OwnerButton
           variant="primary"
-          disabledReason={app.whyReadOnly}
           onClick={() => app.open({ kind: "newSession" })}
         >
           New session
-        </Button>
+        </OwnerButton>
         <Button onClick={() => app.showTool("sessions", false)}>Resume</Button>
         <Button onClick={() => app.store.set({ command: { chip: "Files" } })}>Go to file {keys("commandBox")}</Button>
       </div>

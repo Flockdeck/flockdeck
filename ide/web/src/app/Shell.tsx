@@ -141,7 +141,7 @@ function Toolbar() {
       <span class="grow" />
       {project && <UsageButton />}
       <RemoteChip />
-      {project && (
+      {project && !app.watchOnly && (
         <Chip disabledReason={app.whyReadOnly} onClick={() => app.open({ kind: "newSession" })}>
           + New session
         </Chip>

@@ -5,7 +5,7 @@ import { Button, Placeholder, ErrorText } from "../controls/index.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
 import { DeviceDialog, useDevices, type Asked } from "../devices/Devices.tsx";
-import { deviceName, who } from "../devices/model.ts";
+import { deviceName, who, ownerOnly } from "../devices/model.ts";
 import { saveToBrowser } from "../files/download.ts";
 import { readAll } from "../net/transport.ts";
 import { actions, matches, revocable, whatText, whenText } from "./audit.ts";
@@ -25,7 +25,7 @@ export function AuditLog() {
     { skip: app.watchOnly },
   );
 
-  if (app.watchOnly) return <p class="muted">This device can only watch.</p>;
+  if (app.watchOnly) return <p class="muted">{ownerOnly}.</p>;
 
   const download = () =>
     void app.attempt(async () => {

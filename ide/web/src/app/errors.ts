@@ -1,4 +1,5 @@
 import type { ConnectionState, HostError } from "../net/transport.ts";
+import { ownerOnly } from "../devices/model.ts";
 
 /** A call failed because the host is gone. The disconnected dialog says so, so nothing else should. */
 export const saidByDialog = (err: HostError, conn: ConnectionState): boolean => err.code === "unavailable" && conn.status !== "connected";
@@ -10,7 +11,7 @@ export const saidByDialog = (err: HostError, conn: ConnectionState): boolean => 
  */
 export function errorText(e: unknown, machine: string): string {
   const { code, message, detail } = e as Partial<HostError> & Error;
-  if (code === "forbidden") return "This device can only watch";
+  if (code === "forbidden") return ownerOnly;
   if (code === "internal") return `Something went wrong on ${machine}${detail ? ` (${detail})` : ""}`;
   return message;
 }

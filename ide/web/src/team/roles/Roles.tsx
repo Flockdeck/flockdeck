@@ -6,6 +6,7 @@ import { useAction } from "../../app/action.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { useLoad } from "../../app/load.ts";
 import { modelOptions } from "../../sessions/model.ts";
+import { OwnerButton } from "../../app/owner.tsx";
 
 const blank: AgentRole = { id: "", name: "", maySpawn: false, briefing: "" };
 
@@ -65,7 +66,6 @@ export function Roles() {
   const list = useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles), [], { skip: app.watchOnly });
   const roles = list.value;
   const [editing, setEditing] = useState<AgentRole>();
-  const why = app.whyReadOnly;
   if (app.watchOnly) return null;
   return (
     <>
@@ -94,9 +94,9 @@ export function Roles() {
                   {r.briefing.split("\n")[0]}
                 </td>
                 <td class="table-actions">
-                  <Button small disabledReason={why} onClick={() => setEditing(r)}>
+                  <OwnerButton small onClick={() => setEditing(r)}>
                     Edit
-                  </Button>
+                  </OwnerButton>
                 </td>
               </tr>
             ))}
@@ -104,9 +104,9 @@ export function Roles() {
         </table>
       )}
       <div class="actions">
-        <Button disabledReason={why} onClick={() => setEditing(blank)}>
+        <OwnerButton onClick={() => setEditing(blank)}>
           New role
-        </Button>
+        </OwnerButton>
       </div>
       {editing && (
         <RoleDialog

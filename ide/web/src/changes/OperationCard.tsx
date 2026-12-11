@@ -3,13 +3,13 @@
 import type { Operation } from "../../../proto/ts/proto.ts";
 import { useAction } from "../app/action.ts";
 import { useApp } from "../app/ctx.ts";
-import { Button, Card } from "../controls/index.ts";
+import { Card } from "../controls/index.ts";
 import { operate, operationText } from "../gitlog/ops.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 /** The merge, cherry-pick, revert or rebase under way, with its way out and, for a rebase, its way on. */
 export function OperationCard({ op, branch, base }: { op: Operation; branch: string; base: { projectId: string; checkout: string } }) {
   const app = useApp();
-  const why = app.whyReadOnly;
   const { title, text } = operationText(op, branch);
   const what = title.split(" ")[0]!.toLowerCase();
   const abort = () =>
@@ -33,13 +33,13 @@ export function OperationCard({ op, branch, base }: { op: Operation; branch: str
       <b>{title}</b>
       <span>{text}</span>
       {op === "rebase" && (
-        <Button small disabledReason={why} busyLabel={action.busy ? "Continuing..." : undefined} onClick={() => void action.run(() => operate(app, base.checkout, () => app.transport.call("vcs.continue", base), "The rebase is done."))}>
+        <OwnerButton small busyLabel={action.busy ? "Continuing..." : undefined} onClick={() => void action.run(() => operate(app, base.checkout, () => app.transport.call("vcs.continue", base), "The rebase is done."))}>
           Continue rebase
-        </Button>
+        </OwnerButton>
       )}
-      <Button small disabledReason={why} onClick={abort}>
+      <OwnerButton small onClick={abort}>
         Abort {what}
-      </Button>
+      </OwnerButton>
       {action.error && <pre class="output is-bad" role="alert">{action.error}</pre>}
     </Card>
   );

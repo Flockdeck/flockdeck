@@ -10,6 +10,7 @@ import { HostError } from "../net/transport.ts";
 import { operate } from "./ops.ts";
 import { shortId } from "./model.ts";
 import { actionLabels, moved, planOf, planProblem, stepsOf, type PlannedStep } from "./rebaseplan.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 export interface RebaseSpec {
   checkout: string;
@@ -99,9 +100,9 @@ export function RebaseDialog({ spec, close }: { spec: RebaseSpec; close: () => v
       actions={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" disabledReason={app.whyReadOnly ?? problem} busyLabel={run.busy ? "Rebasing..." : undefined} onClick={() => void go()}>
+          <OwnerButton variant="primary" disabledReason={problem} busyLabel={run.busy ? "Rebasing..." : undefined} onClick={() => void go()}>
             Rebase
-          </Button>
+          </OwnerButton>
         </>
       }
     >

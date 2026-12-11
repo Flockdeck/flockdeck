@@ -2,6 +2,8 @@ interface Props {
   label: string;
   checked: boolean;
   disabled?: boolean;
+  /** Why it cannot be changed. Setting it disables it; it still shows its state. */
+  disabledReason?: string | undefined;
   onChange?: (checked: boolean) => void;
 }
 
@@ -10,8 +12,8 @@ const change = (p: Props) => (e: Event) => p.onChange?.((e.currentTarget as HTML
 /** A setting that applies at once. Set saving until the change is stored. */
 export function Switch(p: Props & { saving?: boolean; hideLabel?: boolean }) {
   return (
-    <label class="switch">
-      <input type="checkbox" role="switch" checked={p.checked} disabled={p.disabled || p.saving} onChange={change(p)} />
+    <label class="switch" title={p.disabledReason}>
+      <input type="checkbox" role="switch" checked={p.checked} disabled={p.disabled || p.disabledReason !== undefined || p.saving} onChange={change(p)} />
       <span class={p.hideLabel ? "sr" : undefined}>{p.saving ? "Saving..." : p.label}</span>
     </label>
   );
@@ -20,8 +22,8 @@ export function Switch(p: Props & { saving?: boolean; hideLabel?: boolean }) {
 /** name, when set, is what the box is called in place of its label, as one of many alike: "a.ts viewed". */
 export function Checkbox(p: Props & { hideLabel?: boolean; name?: string }) {
   return (
-    <label class="check">
-      <input type="checkbox" checked={p.checked} disabled={p.disabled} aria-label={p.name} onChange={change(p)} />
+    <label class="check" title={p.disabledReason}>
+      <input type="checkbox" checked={p.checked} disabled={p.disabled || p.disabledReason !== undefined} aria-label={p.name} onChange={change(p)} />
       <span class={p.hideLabel ? "sr" : undefined}>{p.label}</span>
     </label>
   );

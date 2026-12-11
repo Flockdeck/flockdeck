@@ -8,6 +8,7 @@ import { branchError } from "../sessions/model.ts";
 import { takenBranches } from "./model.ts";
 import { visible } from "../app/text.ts";
 import type { TreeActions } from "./actions.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 export function NewWorktree(p: { act: TreeActions; class?: string }) {
   const app = useApp();
@@ -43,9 +44,9 @@ export function NewWorktree(p: { act: TreeActions; class?: string }) {
           {action.busy ? "Creating..." : "Create worktree"}
         </Button>
         {stale.length > 0 && (
-          <Button disabledReason={why} onClick={p.act.prune}>
+          <OwnerButton onClick={p.act.prune}>
             Prune {stale.length} stale
-          </Button>
+          </OwnerButton>
         )}
       </form>
       {problem && <ErrorText>{problem}</ErrorText>}

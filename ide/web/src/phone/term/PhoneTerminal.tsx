@@ -11,6 +11,7 @@ import { sizedElsewhereText } from "../../term/fit.ts";
 import "../cards/cards.css";
 import { openCount } from "../cards/model.ts";
 import { Controls, Latest } from "./Controls.tsx";
+import { OwnerButton } from "../../app/owner.tsx";
 
 export function PhoneTerminal(p: { session: Session }) {
   const app = useApp();
@@ -78,13 +79,13 @@ export function PhoneTerminal(p: { session: Session }) {
       )}
       {!app.watchOnly && (
         <div class="phone-term-tools">
-          <Button variant="link" disabledReason={app.whyReadOnly} onClick={() => rename(app, p.session)}>
+          <OwnerButton variant="link" onClick={() => rename(app, p.session)}>
             Rename
-          </Button>
+          </OwnerButton>
           {!whyNoEnd(p.session) && (
-            <Button variant="link" disabledReason={app.whyReadOnly} onClick={() => end(app, p.session)}>
+            <OwnerButton variant="link" onClick={() => end(app, p.session)}>
               End session
-            </Button>
+            </OwnerButton>
           )}
         </div>
       )}

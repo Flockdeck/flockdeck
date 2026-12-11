@@ -9,6 +9,8 @@ import { useTrees } from "./actions.ts";
 import { NewWorktree } from "./NewWorktree.tsx";
 import { StaleBehind, behindText, landFirstText, orderOf, orderText, overlapText, shared, sharedFilesText, sharedText, sharedTitle, stateText } from "./model.ts";
 import { visible } from "../app/text.ts";
+import { OwnerButton } from "../app/owner.tsx";
+import { ownerOnly } from "../devices/model.ts";
 
 export function Trees() {
   const app = useApp();
@@ -21,7 +23,7 @@ export function Trees() {
   const trees = useTrees(app, projectId, sessions, (m) => action.setError(m));
 
   const overlaps = shared(sessions.filter((s) => s.projectId === projectId));
-  if (app.watchOnly) return <Placeholder>This device can only watch.</Placeholder>;
+  if (app.watchOnly) return <Placeholder>{ownerOnly}.</Placeholder>;
   const { list, act } = trees;
   if (!list || !act) return trees.error ? <div class="page field-error">{trees.error}</div> : <Loading text="Loading worktrees..." />;
   const error = action.error ?? trees.error;
@@ -33,7 +35,7 @@ export function Trees() {
   const review = (w: Worktree) => (app.setCheckout(w.path), app.showReview(w.path));
   const changes = (w: Worktree) => (app.setCheckout(w.path), app.showTool("changes"));
   const rowItems = (w: Worktree): MenuItem[] => [
-    ...(opensSession(w) ? [{ label: "Open session", disabled: !!why, run: () => openSession(w) }] : []),
+    ...(opensSession(w) ? [{ label: "Open session", owner: true, disabled: !!why, run: () => openSession(w) }] : []),
     ...(isBranch(w)
       ? [
           { label: "Review", run: () => review(w) },
@@ -56,9 +58,9 @@ export function Trees() {
             <Button small onClick={() => app.open({ kind: "diff", path: s.files[0]!, checkout: s.checkout === app.project?.root ? "" : s.checkout })}>
               Show the diff
             </Button>
-            <Button small disabledReason={why} onClick={() => app.open({ kind: "newSession" })}>
+            <OwnerButton small onClick={() => app.open({ kind: "newSession" })}>
               Give one its own worktree
-            </Button>
+            </OwnerButton>
           </div>
         </Card>
       ))}
@@ -104,9 +106,9 @@ export function Trees() {
                 <td class={order?.clean === false ? "is-waiting" : undefined}>{orderText(order, nameOf, projectBranch)}</td>
                 <td class="table-actions">
                   {opensSession(w) && (
-                    <Button small disabledReason={why} onClick={() => openSession(w)}>
+                    <OwnerButton small onClick={() => openSession(w)}>
                       Open session
-                    </Button>
+                    </OwnerButton>
                   )}
                   {isBranch(w) && (
                     <>

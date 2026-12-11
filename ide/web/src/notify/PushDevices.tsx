@@ -89,9 +89,11 @@ export function PushDevices() {
                     </td>
                   ))}
                   <td>
-                    <Button small disabledReason={may ? undefined : "This device can only watch"} onClick={() => void run(() => app.transport.call("push.test", { id: d.id }), "Test sent.")}>
-                      Send test
-                    </Button>
+                    {may && (
+                      <Button small onClick={() => void run(() => app.transport.call("push.test", { id: d.id }), "Test sent.")}>
+                        Send test
+                      </Button>
+                    )}
                   </td>
                 </tr>
               );

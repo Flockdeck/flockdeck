@@ -18,6 +18,7 @@ import { NotificationsDialog } from "../notify/Notifications.tsx";
 import { plural, visible } from "./text.ts";
 import { BranchesDialog, NewFromTemplateDialog, NewTagDialog, PullChoiceDialog, PushDialog, RebaseDialog } from "./views.ts";
 import { EditsPreview } from "../editor/lsp/Preview.tsx";
+import { OwnerButton } from "./owner.tsx";
 
 function Confirm({ d, close }: { d: Extract<DialogSpec, { kind: "confirm" }>; close: () => void }) {
   const action = useAction();
@@ -132,14 +133,13 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
       onCancel={close}
       actions={
         <>
-          <Button
+          <OwnerButton
             variant="primary"
             busyLabel={busy ? "Saving..." : undefined}
-            disabledReason={app.whyReadOnly}
             onClick={() => void save()}
           >
             Save
-          </Button>
+          </OwnerButton>
           <Button variant="danger" onClick={done}>
             Don't save
           </Button>

@@ -42,7 +42,7 @@ test("an action is busy until it ends, worked or not, and its error clears when 
   assert.equal(v.seen().busy, true);
   await settled(() => failing.reject(new HostError("forbidden", "role watch may not call vcs.commit")));
   assert.equal(await ran, false);
-  assert.deepEqual([v.seen().busy, v.seen().error], [undefined, "This device can only watch"]);
+  assert.deepEqual([v.seen().busy, v.seen().error], [undefined, "Only an owner device can do this"]);
 
   const working = deferred<void>();
   await settled(() => {

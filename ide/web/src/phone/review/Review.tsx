@@ -29,6 +29,7 @@ import { noProjectText } from "../start/rules.ts";
 import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
+import { OwnerButton } from "../../app/owner.tsx";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
@@ -247,13 +248,12 @@ function Changes(p: { onOpen: (path: string) => void }) {
         <Card tone="error">
           <b role="alert">Push rejected</b>
           <pre class="output">{pushRejected}</pre>
-          <Button
-            disabledReason={app.whyReadOnly}
+          <OwnerButton
             busyLabel={gitBusy === "pull" ? "Pulling..." : gitBusy === "push" ? "Pushing..." : undefined}
             onClick={() => void app.pullThenPush()}
           >
             Pull, then push
-          </Button>
+          </OwnerButton>
         </Card>
       )}
       {gitError && (

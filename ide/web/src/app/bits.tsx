@@ -35,6 +35,8 @@ export interface MenuItem {
   /** A line is drawn above it. */
   separated?: boolean;
   danger?: boolean;
+  /** Only an Owner can use it: a Watch device's menu leaves it out. */
+  owner?: boolean;
 }
 
 interface MenuAt {
@@ -111,8 +113,11 @@ export function menuPlace(e: Event, anchor?: Element): { x: number; y: number } 
 }
 
 export function useMenu() {
+  // A menu drawn outside the window, as in a test, has no controller.
+  const app: { watchOnly: boolean } | null = useApp();
   const [at, setAt] = useState<MenuAt>();
-  const show = (place: { x: number; y: number }, items: MenuItem[]) => setAt({ ...place, items, n: ++opened });
+  const show = (place: { x: number; y: number }, items: MenuItem[]) =>
+    setAt({ ...place, items: app?.watchOnly ? items.filter((i) => !i.owner) : items, n: ++opened });
   return {
     /** Shows items at a place, for a caller that has already handled the event. */
     show,

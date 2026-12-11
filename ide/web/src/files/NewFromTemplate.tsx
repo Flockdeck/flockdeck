@@ -6,6 +6,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import { useStore } from "../app/store.ts";
 import { fileName, goPackage, starters } from "./newfile.ts";
 import { join, nameError } from "./ops.ts";
+import { OwnerButton } from "../app/owner.tsx";
 
 export interface NewFromTemplateSpec {
   checkout: string;
@@ -40,9 +41,9 @@ export function NewFromTemplateDialog({ spec, close }: { spec: NewFromTemplateSp
       actions={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button variant="primary" disabledReason={app.whyReadOnly ?? problem} busyLabel={run.busy ? "Creating..." : undefined} onClick={() => void create()}>
+          <OwnerButton variant="primary" disabledReason={problem} busyLabel={run.busy ? "Creating..." : undefined} onClick={() => void create()}>
             Create
-          </Button>
+          </OwnerButton>
         </>
       }
     >
