@@ -8,6 +8,7 @@ import { Button, Placeholder, TreeRow, ErrorText } from "../controls/index.ts";
 import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bits.tsx";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { compareWithClipboard } from "../compare/model.ts";
+import { ignore } from "./ignore.ts";
 import { useApp } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
 import { useCurrent, useSelect } from "../app/store.ts";
@@ -321,6 +322,7 @@ export function FileTree() {
             { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled, separated: true },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
             copyItem("Copy path", path, (t) => app.say(t)),
+            { label: "Add to .gitignore", disabled, run: () => void app.attempt(() => ignore(app, { projectId: project!.id, checkout }, path, entry.kind === "dir")) },
           ]
         : []),
       ...(entry ? compareItems(path, entry.kind === "dir") : []),

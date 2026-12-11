@@ -59,6 +59,10 @@ Fixes:
 - The git log can be narrowed by author, message text and path, as plain
   text in any case, and a folder's menu in the file tree has Show git
   history for the commits that changed anything under it.
+- Add to .gitignore, in the file tree's menu and on an untracked file in
+  Changes, adds a line that matches only that file or folder to the
+  checkout's .gitignore, making it if needed. It is saved as a save is, so
+  local history keeps the file before and after.
 - The phone's Review has Push..., which opens the same Push dialog as the
   computer, with the force push with lease after an amend or rebase.
 - Run configurations lists the checkout's package.json scripts, each added

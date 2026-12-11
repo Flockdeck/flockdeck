@@ -11,6 +11,8 @@ import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
+import { ignorePath, ignoreLine, withIgnored } from "../src/files/ignore.ts";
+import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { button, mount, settled, until, window } from "./dom.ts";
@@ -83,4 +85,39 @@ test("the git log is filtered by author, message and path, and a filtered log of
   await settled(() => log.root.querySelectorAll(".change")[1]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   const items = [...log.root.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
   assert.ok(!items.includes("Reset branch to here..."), "the first commit of a filtered log need not be HEAD");
+});
+
+test("an ignore line matches only its path: anchored, glob characters and trailing spaces escaped", () => {
+  assert.equal(ignoreLine("build/out.log", false), "/build/out.log");
+  assert.equal(ignoreLine("dist", true), "/dist/");
+  assert.equal(ignoreLine("tmp/", false), "/tmp/", "an untracked folder as status names it");
+  assert.equal(ignoreLine("a*b?[c].txt", false), "/a\\*b\\?\\[c\\].txt");
+  assert.equal(ignoreLine("!important", false), "/!important", "the slash keeps a ! from negating");
+  assert.equal(ignoreLine("#notes", false), "/#notes", "or a # from commenting");
+  assert.equal(ignoreLine("back\\slash", false), "/back\\\\slash");
+  assert.equal(ignoreLine("odd ", false), "/odd\\ ");
+});
+
+test("a line goes at the end in the file's own line ending, once", () => {
+  assert.equal(withIgnored("", "/a"), "/a\n");
+  assert.equal(withIgnored("x\r\ny", "/a"), "x\r\ny\r\n/a\r\n", "a missing last newline is added first");
+  assert.equal(withIgnored("x\n", "/a"), "x\n/a\n");
+  assert.equal(withIgnored("x\r\n/a\r\n", "/a"), undefined);
+});
+
+test("ignoring writes .gitignore as a save does, makes it if missing, and never writes over unsaved edits", { timeout: 20000 }, async (t) => {
+  const { host, app, projectId } = await setup(t, { "a.txt": "a\n", "b.txt": "b\n" });
+  const at = { projectId, checkout: "" };
+  const file = () => host.files.get(projectId)!.get(".gitignore")?.text;
+  assert.equal(await ignorePath(app, at, "a.txt", false), true);
+  assert.equal(file(), "/a.txt\n");
+  assert.equal(await ignorePath(app, at, "b.txt", false), true);
+  assert.equal(file(), "/a.txt\n/b.txt\n");
+  assert.equal(await ignorePath(app, at, "b.txt", false), false, "already there");
+  assert.equal(app.buffers.get(fileKey({ ...at, path: ".gitignore" })), undefined, "a buffer read only for this is let go");
+  const ref = { ...at, path: ".gitignore" };
+  await app.buffers.open(ref);
+  app.buffers.edit(fileKey(ref), "mine\n");
+  await assert.rejects(ignorePath(app, at, "c.txt", false), /unsaved changes/);
+  assert.equal(file(), "/a.txt\n/b.txt\n");
 });

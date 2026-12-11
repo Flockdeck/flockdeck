@@ -19,6 +19,7 @@ import { operate, operationText, underWay } from "../gitlog/ops.ts";
 import { committedWhole } from "./git.ts";
 import { setPullMode } from "./pullmode.ts";
 import { undoLastCommit } from "../gitlog/branchops.ts";
+import { ignore } from "../files/ignore.ts";
 import type { Operation } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 
@@ -108,6 +109,9 @@ export function ChangesTool() {
     { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
     // The checked files, when this is one of several.
     ...(checked.length > 1 && !off.has(c.path) ? [{ label: `Revert ${checked.length} checked files...`, disabled: !!why, danger: true, run: () => revert(checked) }] : []),
+    ...(c.index === "?"
+      ? [{ label: "Add to .gitignore", disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
+      : []),
     copyItem("Copy path", c.path, (t) => app.say(t)),
   ];
 
