@@ -33,6 +33,31 @@ Security fixes:
   project on the host, so every device pulls the same way, and Changes
   says which it is, with Ask again. A pull that stops for conflicts shows
   the operation card.
+- Undo last commit, in Changes and on the newest commit in the git log,
+  takes the commit off the branch with its changes left staged and its
+  message back in the box. A merge or the first commit is refused.
+- The git log can be narrowed by author, message text and path, as plain
+  text in any case, and a folder's menu in the file tree has Show git
+  history for the commits that changed anything under it.
+- Compare with branch, in Changes, and Compare with the working tree, on a
+  commit of the git log, list the tracked files that differ between it and
+  the working tree. Each opens beside the working copy.
+- Bisect from here as good, on a commit of the git log, starts a bisect
+  with the newest commit as bad. Changes shows the commit to test and how
+  many are left, marks it good, bad or skip, names the first bad commit,
+  and ends the bisect. Commits are only marked by hand.
+- Copy as patch, on a file in Changes, copies the changes to it or the
+  checked files. Apply patch from clipboard, in Changes, and Apply patch on
+  a .patch or .diff file in the tree, say which files a patch changes and
+  apply it once confirmed. A patch with links or submodules, or paths
+  outside the checkout or through a link, is refused.
+- Stash this file, or the checked files, from a file's menu in Changes. A
+  stash can be applied to a new branch made at the commit it was made on,
+  from Stashes, where it applies without conflicts.
+- Add to .gitignore, in the file tree's menu and on an untracked file in
+  Changes, adds a line that matches only that file or folder to the
+  checkout's .gitignore, making it if needed. It is saved as a save is, so
+  local history keeps the file before and after.
 - Moving or renaming a file or folder asks the running language servers
   for the edits the move needs, such as imports, and shows them first, as
   a rename does. The edits are saved, so local history keeps each file

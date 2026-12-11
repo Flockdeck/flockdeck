@@ -410,7 +410,8 @@ type StatusResult struct {
 	// MergeMessage is the message git prepared for the merge under way.
 	MergeMessage string `json:"mergeMessage,omitempty"`
 	// Operation is the git operation under way that stopped part way: a
-	// merge, a cherry-pick, a revert or a rebase. Only an Owner is told.
+	// merge, a cherry-pick, a revert or a rebase, or a bisect. Only an
+	// Owner is told.
 	Operation Operation `json:"operation,omitempty"`
 }
 
@@ -422,7 +423,48 @@ const (
 	OperationCherryPick Operation = "cherry-pick"
 	OperationRevert     Operation = "revert"
 	OperationRebase     Operation = "rebase"
+	// OperationBisect goes on by marking commits, never by vcs.continue;
+	// vcs.abort ends it.
+	OperationBisect Operation = "bisect"
 )
+
+// BisectStartParams starts a bisect between Bad, a commit with the fault
+// (HEAD when empty), and Good, one without it.
+type BisectStartParams struct {
+	CheckoutParams
+	Bad  string `json:"bad,omitempty"`
+	Good string `json:"good"`
+}
+
+// BisectMark is what the commit checked out by a bisect is marked.
+type BisectMark string
+
+const (
+	BisectGood BisectMark = "good"
+	BisectBad  BisectMark = "bad"
+	BisectSkip BisectMark = "skip"
+)
+
+// BisectMarkParams marks the commit the bisect checked out.
+type BisectMarkParams struct {
+	CheckoutParams
+	Mark BisectMark `json:"mark"`
+}
+
+// BisectState is the bisect under way: the commit checked out to test, the
+// commits marked, how many are left to look at, and, once found, the first
+// bad one. Terms are the words for bad and good, when not those; such a
+// bisect is shown but not marked here.
+type BisectState struct {
+	Active    bool     `json:"active"`
+	Current   string   `json:"current,omitempty"`
+	Bad       string   `json:"bad,omitempty"`
+	Good      []string `json:"good"`
+	Skipped   []string `json:"skipped"`
+	Remaining int      `json:"remaining"`
+	FirstBad  string   `json:"firstBad,omitempty"`
+	Terms     []string `json:"terms,omitempty"`
+}
 
 // ResetMode is what a reset leaves of the commits it takes off the branch:
 // their changes staged (soft) or in the working tree only (mixed). The
@@ -464,7 +506,14 @@ type LogParams struct {
 	Path   string `json:"path,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
 	Cursor string `json:"cursor,omitempty"`
+	// Author and Text keep only the commits whose author, or whose message,
+	// holds them, in any case, as plain text. Each is at most MaxLogFilter.
+	Author string `json:"author,omitempty"`
+	Text   string `json:"text,omitempty"`
 }
+
+// MaxLogFilter is the longest a log's author or text filter may be.
+const MaxLogFilter = 200
 
 // Log page sizes.
 const (
@@ -495,6 +544,40 @@ type LogResult struct {
 type ShowParams struct {
 	CheckoutParams
 	Commit string `json:"commit"`
+}
+
+// WorktreeDiffParams asks which tracked files of the working tree differ from
+// Ref, a branch, tag or commit of at most MaxRefName bytes.
+type WorktreeDiffParams struct {
+	CheckoutParams
+	Ref string `json:"ref"`
+}
+
+// ApplyPatchParams applies Patch, at most MaxPatch bytes, to the working
+// tree. With Check it is only checked, and nothing is written.
+type ApplyPatchParams struct {
+	CheckoutParams
+	Patch string `json:"patch"`
+	Check bool   `json:"check,omitempty"`
+}
+
+// MaxPatch is the largest patch applied.
+const MaxPatch = 512 << 10
+
+// ApplyPatchResult is the files the patch changes, under the checkout.
+type ApplyPatchResult struct {
+	Files []string `json:"files"`
+}
+
+// MaxRefName is the longest ref name taken.
+const MaxRefName = 255
+
+// WorktreeDiff is the files that differ, with Commit the id Ref named. Each
+// is compared with vcs.fileAt at Commit and the file on disk.
+type WorktreeDiff struct {
+	Commit    string       `json:"commit"`
+	Files     []CommitFile `json:"files"`
+	Truncated bool         `json:"truncated,omitempty"`
 }
 
 // FileAtParams reads a file as a branch or commit has it. Path is the file's
@@ -1347,6 +1430,19 @@ type StashParams struct {
 	CheckoutParams
 	Message   string `json:"message,omitempty"`
 	Untracked bool   `json:"untracked,omitempty"`
+	// Paths stashes only these files, at most MaxStashPaths; none is every change.
+	Paths []string `json:"paths,omitempty"`
+}
+
+// MaxStashPaths is the most files one stash names.
+const MaxStashPaths = 1000
+
+// StashBranchParams makes branch Name at the commit stash ID was made on,
+// checks it out and applies the stash there, dropping it if it applies.
+type StashBranchParams struct {
+	CheckoutParams
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // StashIDParams names a stash. Keep applies it and keeps it in the list;

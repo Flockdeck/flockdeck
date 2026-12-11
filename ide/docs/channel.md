@@ -315,8 +315,11 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `requests.answer` | Owner | |
 | `vcs.status` | Watch | |
 | `vcs.diff` | Watch | With `commit`, what that commit changed in the path |
-| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so |
+| `vcs.log` | Watch | Paged: `next` is the cursor for the page after. A commit's `session` names the session that made it, when the host saw it do so. `author` and `text` keep commits whose author or message holds them, as plain text in any case: one line of at most 200 bytes each. A `path` that is a folder is not followed through renames |
 | `vcs.show` | Watch | A commit's message and changed files, with `session` as in `vcs.log` |
+| `vcs.worktreeDiff` | Watch | The tracked files under the checkout that differ between `ref` (a branch, tag or commit, at most 255 bytes, no control characters) and the working tree, with `commit` the id it named. Untracked files are not listed. At most 2000 files, with `truncated` past that |
+| `vcs.patch` | Watch | The diff of `paths` (1 to 1000) since the last commit, as `git apply` takes it, in a `DiffResult`. Untracked files are not in it |
+| `vcs.applyPatch` | Owner | Applies `patch` (at most 512 KB) to the working tree, all of it or none, and lists the files it changes; with `check` only checks. Refused with `invalid` before git writes when the patch makes or changes a link or submodule, names a path outside the checkout, in `.git` or in the state directory, or reaches a path through a link on disk; with `conflict` when it does not apply. Local history keeps each file first |
 | `vcs.fileAt` | Watch | A file as a branch or commit has it, to compare with the working copy. `path` is its name now; a rename in the index is followed, and `path` in the result is the name at the commit. The bytes come on `stream`, at most `MaxFileSize`, as git stores them: no textconv driver or filter runs. `missing` says the commit has no such file |
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.lineLog` | Watch | `git log -L` on lines `start` to `end` of the file on disk, placed in the last commit through the uncommitted diff (`start` and `end` in the answer; `uncommitted` counts the lines with no history, and with only those there are no commits; `renamedFrom` is the name in the last commit of a file whose rename is not committed, which -L follows): up to 100 commits, newest first, each with the diff of those lines. Refused, as blame is, when the repository's config names a program reading would run; no textconv or external diff runs; refused after 10 seconds or past 4 MB |
@@ -340,8 +343,11 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.merge` | Owner | |
 | `vcs.conflicts` | Owner | |
 | `vcs.resolve` | Owner | |
-| `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told) |
-| `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own |
+| `vcs.abort` | Owner | Abandons the merge, cherry-pick or rebase under way (`operation` in `vcs.status`, which only an Owner is told), or ends a bisect, going back to where it started |
+| `vcs.continue` | Owner | Goes on with the operation under way once nothing is left to resolve; a rebase may stop again, with `conflicts`. Refused with `conflict` when git's saved todo list has an `exec` line the host did not write, or the saved merge strategy is not one of git's own, and always for a bisect, which goes on by marking commits |
+| `vcs.bisect` | Owner | The bisect under way: the commit checked out (`current`), `bad`, `good` and `skipped`, how many commits are `remaining`, and once found `firstBad`. `terms` holds the words for bad and good when the bisect uses others; it is read from git's own files, shown and never replayed |
+| `vcs.bisectStart` | Owner | Starts a bisect between `bad` (HEAD when empty) and `good`, each resolved to a commit first, `good` before `bad`, and checks out the first commit to test. Refused while another operation is under way |
+| `vcs.bisectMark` | Owner | Marks the commit checked out `good`, `bad` or `skip`, and git checks out the next. Refused when no bisect is under way, when it has found the first bad commit, or when it uses its own terms. A command is never run to mark commits (no `bisect run`) |
 | `vcs.refs` | Owner | Local branches, with `merged` (HEAD holds all its commits), `upstream` and the `worktree` of another checkout that has it, remote-tracking branches, and `tags`, newest first, with the commit each names |
 | `vcs.switch` | Owner | Checks out a local branch, or with `remote` a remote-tracking one as a new local branch that tracks it. Changes in the working tree are carried across; git refuses when one would be written over |
 | `vcs.branchCreate` | Owner | At `from` (a commit or branch) or HEAD; with `switch` it is checked out |
@@ -356,8 +362,9 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
 | `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
-| `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too. Refused with `conflict` when there is nothing to stash |
+| `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too, or with `paths` (at most 1000, each inside the checkout) only those files' changes. Refused with `conflict` when there is nothing to stash |
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
+| `vcs.stashBranch` | Owner | Makes branch `name` at the commit stash `id` was made on, checks it out and applies the stash there, dropping it if it applied. Local history keeps the files it may write over |
 | `vcs.stashDrop` | Owner | |
 | `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |

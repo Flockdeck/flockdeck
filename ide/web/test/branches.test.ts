@@ -179,7 +179,7 @@ test("commits are reordered, reworded and dropped in the rebase dialog, and push
   const field = <T extends HTMLElement>(label: string) => {
     const l = [...dialog(view.root).querySelectorAll("label")].find((x) => x.textContent === label);
     assert.ok(l, "no field " + label);
-    return document.getElementById(l.htmlFor) as T;
+    return dialog(view.root).querySelector(`[id="${l.htmlFor}"]`) as T;
   };
   const choose = (label: string, value: string) =>
     settled(() => {
@@ -279,7 +279,7 @@ test("tags label their commits in the git log, are made from it, and are pushed 
   const fill = (label: string, value: string) =>
     settled(() => {
       const l = [...dialog(view.root).querySelectorAll("label")].find((x) => x.textContent === label)!;
-      const el = document.getElementById(l.htmlFor) as HTMLInputElement;
+      const el = dialog(view.root).querySelector(`[id="${l.htmlFor}"]`) as HTMLInputElement;
       el.value = value;
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });

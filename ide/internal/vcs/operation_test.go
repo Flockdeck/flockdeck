@@ -159,7 +159,7 @@ func TestNothingThatWritesFilesRunsTheRepositorysCleanFilter(t *testing.T) {
 		"switch -c":   CreateBranch(ctx, work, "new", tip, true),
 		"cherry-pick": func() error { _, err := CherryPick(ctx, work, tip); return err }(),
 		"merge":       func() error { _, err := Integrate(ctx, work, "other", false); return err }(),
-		"stash":       Stash(ctx, work, "", false),
+		"stash":       Stash(ctx, work, "", false, nil),
 		"unstash":     func() error { _, err := Unstash(ctx, work, stashID, true); return err }(),
 		"abort":       Abort(ctx, work),
 		"continue":    func() error { _, err := Continue(ctx, work); return err }(),

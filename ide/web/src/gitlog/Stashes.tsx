@@ -23,6 +23,19 @@ export function StashesTab({ checkout }: { checkout: string }) {
   const why = app.whyReadOnly ?? (action.busy ? "Working..." : undefined);
   const unstash = (s: Stash, keep: boolean) =>
     action.run(() => operate(app, checkout, () => app.transport.call("vcs.unstash", { ...base, id: s.id, keep }), keep ? "Applied the stash." : "Brought the stash back and dropped it."));
+  // On the commit it was made on, the stash applies without conflicts.
+  const toBranch = (s: Stash) =>
+    app.store.set({
+      dialog: {
+        kind: "rename",
+        title: `New branch from the stash ${visible(s.message)}`,
+        value: "",
+        label: "Branch name",
+        action: "Create",
+        run: (name) =>
+          operate(app, checkout, () => app.transport.call("vcs.stashBranch", { ...base, id: s.id, name }), `Checked out the new branch ${visible(name)} with the stash applied.`),
+      },
+    });
   const drop = (s: Stash) =>
     app.store.set({
       dialog: {
@@ -52,6 +65,9 @@ export function StashesTab({ checkout }: { checkout: string }) {
             </Button>
             <Button small variant="link" label={`Apply ${visible(s.message)}`} disabledReason={why} onClick={() => void unstash(s, true)}>
               Apply
+            </Button>
+            <Button small variant="link" label={`Apply ${visible(s.message)} to a new branch`} disabledReason={why} onClick={() => toBranch(s)}>
+              To branch...
             </Button>
             <Button small variant="link" label={`Drop ${visible(s.message)}`} disabledReason={why} onClick={() => drop(s)}>
               Drop
