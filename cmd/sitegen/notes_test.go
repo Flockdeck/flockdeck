@@ -217,6 +217,7 @@ func TestNotesThatAreNotFitToPublishStopTheBuild(t *testing.T) {
 		"# Flockdeck v1.0.0\n\nAn update from Flockdeck 0.9.\n",
 		"# Flockdeck v1.0.0\n\nAs the earlier Flockdeck did.\n",
 		"# Flockdeck v1.0.0\n\nThe old app's folder is read.\n",
+		"# Flockdeck v1.0.0\n\nSupport for the app before Flockdeck 1.0 is gone.\n",
 	} {
 		dir := writeNotes(t, map[string]string{"v1.0.0.md": bad})
 		if _, err := loadNotes(dir, "v1.0.0", fakeDates{"v1.0.0": "2026-12-09"}); err == nil {
@@ -252,5 +253,22 @@ func TestReleaseNotesAreFitToPublish(t *testing.T) {
 	}
 	if n == 0 {
 		t.Error("no release notes were checked")
+	}
+}
+
+// A version with a tag but no notes, as v1.0.4 was, is left out, and the
+// releases either side of it are listed.
+func TestATagWithNoNotesIsNotListed(t *testing.T) {
+	dir := writeNotes(t, map[string]string{
+		"v1.0.3.md": "# Flockdeck v1.0.3\n\nBilling.\n",
+		"v1.0.5.md": "# Flockdeck v1.0.5\n\nEditing.\n",
+	})
+	dates := fakeDates{"v1.0.3": "2026-12-10", "v1.0.4": "2026-12-10", "v1.0.5": "2026-12-10"}
+	got, err := loadNotes(dir, "v1.0.5", dates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Version != "v1.0.5" || got[1].Version != "v1.0.3" {
+		t.Errorf("listed %+v, want v1.0.5 then v1.0.3", got)
 	}
 }
