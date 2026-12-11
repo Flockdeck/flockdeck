@@ -311,6 +311,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 	s.State, s.StateSince, s.WaitingFor = proto.StateStarting, now(), ""
 	go m.watch(s, t)
 	go m.watchScreen(s, launchID, t)
+	go m.watchStartup(s, launchID, t)
 	return nil
 }
 

@@ -32,6 +32,8 @@ test("waiting sessions are walked oldest first, round and back", () => {
   assert.equal(stateLine(asking), "waiting: start a helper");
   assert.equal(needsLine(asking), "Wants to start a helper");
   assert.equal(nextWaiting([asking], undefined, 1)?.id, "a");
+  // One held at a question in its pane before it starts.
+  assert.equal(needsLine(s("a", "waiting", "", { waitingFor: "startup" })), "Asks something in its pane before it starts");
 });
 
 test("ending a session closes its tabs, and a folder outside git is said to be one", async () => {
