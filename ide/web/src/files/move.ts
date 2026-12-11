@@ -7,11 +7,33 @@ import type { LSPAction } from "../../../proto/ts/proto.ts";
 import type { Controller } from "../app/controller.ts";
 import { plural } from "../app/text.ts";
 import type { FileRef } from "./buffers.ts";
-import { within } from "./ops.ts";
+import { baseOf, dirOf, join, nameError, within } from "./ops.ts";
 
 export type Place = Omit<FileRef, "path">;
 
 export type MoveWindow = Pick<Controller, "transport" | "lsp" | "buffers" | "store" | "pathMoved" | "say">;
+
+/**
+ * Asks for a new name for a file, then moves it in its folder as the file
+ * tree does. A refusal stays in the dialog.
+ */
+export function askRenameFile(w: MoveWindow, place: Place, path: string): void {
+  const name = baseOf(path);
+  w.store.set({
+    dialog: {
+      kind: "rename",
+      title: `Rename ${name}`,
+      value: name,
+      label: "File name",
+      run: async (to) => {
+        if (to === name) return;
+        const problem = nameError(to, []);
+        if (problem) throw new Error(problem);
+        await moveEntry(w, place, path, join(dirOf(path), to), () => undefined);
+      },
+    },
+  });
+}
 
 /** The files under path, in the checkout, with edits not saved yet. */
 export const unsavedUnder = (w: Pick<Controller, "buffers">, checkout: string, path: string) =>

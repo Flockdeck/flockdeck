@@ -556,6 +556,11 @@ export interface FolderEntry {
   state: FolderState;
 }
 
+export interface FormatOnSaveParams {
+  projectId: string;
+  on: boolean;
+}
+
 export interface GitOutput {
   output: string;
 }
@@ -701,6 +706,7 @@ export interface KeySetParams {
 
 export interface LSPAction {
   title: string;
+  kind?: string;
   files: LSPFileEdit[];
 }
 
@@ -845,6 +851,10 @@ export interface LSPRenameParams extends LSPPositionParams {
 
 export interface LSPRestartParams extends CheckoutParams {
   language: string;
+}
+
+export interface LSPSelectionRanges {
+  ranges: LSPRange[];
 }
 
 export interface LSPServer extends CheckoutParams {
@@ -1061,6 +1071,7 @@ export interface Project {
   model?: string;
   spawnUnasked?: boolean;
   pullMode?: PullMode;
+  formatOnSave?: boolean;
 }
 
 export interface ProjectList {
@@ -1784,6 +1795,7 @@ export interface Methods {
   "projects.close": { params: IDParams; result: Empty };
   "projects.closed": { params: Empty; result: ProjectList };
   "projects.setPullMode": { params: PullModeParams; result: Project };
+  "projects.setFormatOnSave": { params: FormatOnSaveParams; result: Project };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -1919,6 +1931,7 @@ export interface Methods {
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
   "lsp.format": { params: LSPFormatParams; result: LSPEdits };
   "lsp.folds": { params: PathParams; result: LSPFolds };
+  "lsp.selectionRanges": { params: LSPPositionParams; result: LSPSelectionRanges };
   "lsp.symbols": { params: PathParams; result: LSPDocumentSymbols };
   "lsp.workspaceSymbols": { params: LSPWorkspaceSymbolsParams; result: LSPWorkspaceSymbols };
   "lsp.restart": { params: LSPRestartParams; result: Empty };
@@ -2011,6 +2024,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.close": "owner",
   "projects.closed": "owner",
   "projects.setPullMode": "owner",
+  "projects.setFormatOnSave": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",
@@ -2146,6 +2160,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.completion": "owner",
   "lsp.format": "owner",
   "lsp.folds": "owner",
+  "lsp.selectionRanges": "owner",
   "lsp.symbols": "owner",
   "lsp.workspaceSymbols": "owner",
   "lsp.restart": "owner",

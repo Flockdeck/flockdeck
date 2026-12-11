@@ -22,6 +22,7 @@ var Methods = []Method{
 	owner("projects.close", IDParams{}, Empty{}),
 	owner("projects.closed", Empty{}, ProjectList{}),
 	owner("projects.setPullMode", PullModeParams{}, Project{}),
+	owner("projects.setFormatOnSave", FormatOnSaveParams{}, Project{}),
 
 	watch("files.tree", PathParams{}, TreeResult{}),
 	watch("files.read", PathParams{}, ReadResult{}),
@@ -166,6 +167,7 @@ var Methods = []Method{
 	owner("lsp.completion", LSPPositionParams{}, LSPCompletion{}),
 	owner("lsp.format", LSPFormatParams{}, LSPEdits{}),
 	owner("lsp.folds", PathParams{}, LSPFolds{}),
+	owner("lsp.selectionRanges", LSPPositionParams{}, LSPSelectionRanges{}),
 	owner("lsp.symbols", PathParams{}, LSPDocumentSymbols{}),
 	owner("lsp.workspaceSymbols", LSPWorkspaceSymbolsParams{}, LSPWorkspaceSymbols{}),
 	owner("lsp.restart", LSPRestartParams{}, Empty{}),

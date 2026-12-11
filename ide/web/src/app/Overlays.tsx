@@ -117,7 +117,7 @@ function Unsaved({ d, close }: { d: Extract<DialogSpec, { kind: "unsaved" }>; cl
   const save = async () => {
     setBusy(true);
     for (const key of d.keys) {
-      if (!(await app.buffers.save(key))) {
+      if (!(await app.save(key))) {
         const b = app.buffers.get(key);
         setError(b?.disk ? `${b.ref.path} changed on disk. Open it and choose which version to keep.` : (b?.saveError ?? "Not saved"));
         setBusy(false);

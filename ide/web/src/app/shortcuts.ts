@@ -7,6 +7,7 @@ export type Action =
   | { type: "commandBox"; chip: "Everything" | "Symbols" | "Recent files" | "Recent locations" | "Bookmarks" }
   | { type: "go"; step: 1 | -1 }
   | { type: "toggleBookmark" }
+  | { type: "mnemonicBookmark" }
   | { type: "tool"; tool: "files" | "sessions" | "changes" | "worktrees" | "team" | "structure" }
   | { type: "dock" }
   | { type: "problems" }
@@ -55,6 +56,8 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
         return { type: "go", step: 1 };
       case "toggleBookmark":
         return { type: "toggleBookmark" };
+      case "mnemonicBookmark":
+        return { type: "mnemonicBookmark" };
       case "save":
         return focus === "editor" ? { type: "save" } : undefined;
       case "dock":

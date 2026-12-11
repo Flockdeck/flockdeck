@@ -75,6 +75,25 @@ Fixes:
   each package's and file's share of statements covered. vitest uses the
   coverage provider installed in the project. "Show coverage in the
   editor" in the Tests view hides the marks.
+- Optimize imports, Ctrl+Alt+O (Ctrl+Shift+O on a Mac) or in the
+  editor's menu, sorts the file's imports and drops unused ones, as its
+  language server does. It is left unsaved, like a quick fix.
+- Format on save, a setting kept for each project on the host: saving a
+  changed file reformats it through its language server first. A file
+  its server cannot format is saved as it is, and the reason is said.
+- Rename file... on an editor tab's menu renames the file in its folder,
+  with the language servers' edits for it shown first, as the file tree
+  does. The tab follows the file.
+- Bookmarks take a mnemonic, a digit or letter, with Bookmark the line with
+  a mnemonic (Alt+Shift+F2, Cmd+Option+F2 on a Mac). The gutter shows it
+  in place of the dot, it moves with its line, and typing it in Bookmarks
+  puts that bookmark first, for Enter to go to.
+- A Bookmarks view in the dock, beside TODO, lists the project's bookmarks
+  by file and line, with their mnemonics and the text of each line in an
+  open file. A row goes to its line, and Remove takes the bookmark off.
+- Extend selection steps through the pieces of code the file's language
+  server names, where it names any, and through the syntax tree's
+  otherwise.
 
 ## v1.0.8 (11 December 2026)
 

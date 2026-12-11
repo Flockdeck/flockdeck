@@ -10,6 +10,7 @@ import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { FileTree } from "../src/files/Tree.tsx";
+import { tabMenu } from "../src/app/TabStrip.tsx";
 import { copyName, droppable, treeCopyKey } from "../src/files/ops.ts";
 import { fileName, goPackage, starters } from "../src/files/newfile.ts";
 import { templateText } from "../src/templates/model.ts";
@@ -162,6 +163,32 @@ test("a move whose edits are refused asks before moving without them, and a drag
   await drag(await row(view.root, "main.ts"), await row(view.root, "b.ts"));
   await until(() => file("lib/main.ts") !== undefined);
   assert.equal(dialog(view.root), null, "with no edits to make, the move is made at once");
+});
+
+test("Rename file on an editor tab moves the file in its folder, with the server's edits, and the tab follows", { timeout: 20000 }, async (t) => {
+  const { host, app, view, file } = await setup(t);
+  app.open({ kind: "file", path: "lib/b.ts", checkout: "" });
+  host.moveEdits = {
+    title: "Move lib/b.ts to lib/c.ts",
+    files: [{ path: "main.ts", edits: [{ range: { start: { line: 0, character: 8 }, end: { line: 0, character: 15 } }, newText: "./lib/c" }] }],
+  };
+  const tab = app.activeTab()!;
+  await settled(() => tabMenu(app, tab, [tab]).find((m) => m.label === "Rename file...")!.run());
+  const field = dialog(view.root).querySelector<HTMLInputElement>("input")!;
+  assert.equal(field.value, "b.ts");
+  field.value = "c/d.ts";
+  await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(dialog(view.root), "Rename").click());
+  assert.ok(dialog(view.root).textContent!.includes("A name cannot contain / or \\"), "a name, not a path");
+  field.value = "c.ts";
+  await settled(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+  await settled(() => button(dialog(view.root), "Rename").click());
+  await until(() => !!dialog(view.root)?.textContent?.includes("Move lib/b.ts to lib/c.ts"));
+  await settled(() => button(dialog(view.root), "Move").click());
+  await until(() => file("lib/c.ts") !== undefined);
+  assert.equal(file("main.ts"), "import './lib/c'\n");
+  assert.equal(file("lib/b.ts"), undefined);
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "lib/c.ts", checkout: "" });
 });
 
 test("New file from a template makes a Go test file in the folder, with its package", { timeout: 20000 }, async (t) => {

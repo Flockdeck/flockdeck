@@ -1064,6 +1064,12 @@ type PullModeParams struct {
 	Mode      PullMode `json:"mode,omitempty"`
 }
 
+// FormatOnSaveParams sets a project's FormatOnSave.
+type FormatOnSaveParams struct {
+	ProjectID string `json:"projectId"`
+	On        bool   `json:"on"`
+}
+
 // SpawnAskParams sets whether a project's spawns ask the user.
 type SpawnAskParams struct {
 	ProjectID string `json:"projectId"`

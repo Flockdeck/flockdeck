@@ -93,9 +93,10 @@ func main() {
 			Item struct {
 				Name string `json:"name"`
 			} `json:"item"`
-			NewName  string `json:"newName"`
-			Position pos    `json:"position"`
-			Context  struct {
+			NewName   string `json:"newName"`
+			Position  pos    `json:"position"`
+			Positions []pos  `json:"positions"`
+			Context   struct {
 				Only []string `json:"only"`
 			} `json:"context"`
 			Files []struct {
@@ -151,7 +152,7 @@ func main() {
 			send(message{ID: json.RawMessage(`"cfg"`), Method: "workspace/configuration", Params: items})
 		case "initialize":
 			root = p.RootURI
-			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "documentSymbolProvider": true,
+			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "selectionRangeProvider": true, "documentSymbolProvider": true,
 				"renameProvider": map[string]any{"prepareProvider": true}, "signatureHelpProvider": map[string]any{"triggerCharacters": []string{"("}}, "inlayHintProvider": true,
 				"implementationProvider": true, "typeDefinitionProvider": true, "callHierarchyProvider": true, "typeHierarchyProvider": true,
 				"workspace": map[string]any{"fileOperations": map[string]any{"willRename": map[string]any{}, "didRename": map[string]any{}}}}
@@ -226,7 +227,7 @@ func main() {
 				return map[string]any{"changes": map[string]any{u: []any{map[string]any{"range": line(0), "newText": "fixed"}}}}
 			}
 			actions := []any{
-				map[string]any{"title": "Fix it", "edit": edit(uri)},
+				map[string]any{"title": "Fix it", "kind": "quickfix", "edit": edit(uri)},
 				map[string]any{"title": "Fix outside", "edit": edit("file:///elsewhere/lib.go")},
 				map[string]any{"title": "Run something", "command": "fake.run"},
 				map[string]any{"title": "Carried", "command": "_typescript.applyWorkspaceEdit", "arguments": []any{edit(uri)}},
@@ -300,6 +301,15 @@ func main() {
 			reply([]any{map[string]any{"range": line(0), "newText": fmt.Sprintf("tab=%d spaces=%v", p.Options.TabSize, p.Options.InsertSpaces)}})
 		case "textDocument/rangeFormatting":
 			reply([]any{map[string]any{"range": p.Range, "newText": fmt.Sprintf("lines %d-%d", p.Range.Start.Line, p.Range.End.Line)}})
+		case "textDocument/selectionRange":
+			// The character, its line's start, the same again and one that
+			// does not hold it, then the file's first lines.
+			at := p.Positions[0]
+			reply([]any{map[string]any{"range": rng{at, pos{at.Line, at.Character + 1}}, "parent": map[string]any{
+				"range": rng{pos{at.Line, 0}, pos{at.Line, 4}}, "parent": map[string]any{
+					"range": rng{pos{at.Line, 0}, pos{at.Line, 4}}, "parent": map[string]any{
+						"range": rng{pos{at.Line + 5, 0}, pos{at.Line + 6, 0}}, "parent": map[string]any{
+							"range": rng{pos{0, 0}, pos{at.Line + 1, 0}}}}}}}})
 		case "textDocument/foldingRange":
 			// The second is one line, which folds nothing.
 			reply([]any{

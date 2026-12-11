@@ -82,7 +82,7 @@ export interface State {
   toolWidth: number | undefined;
   dockOpen: boolean;
   /** What the dock shows. */
-  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "debug" | "tests";
+  dockView: "terminal" | "usages" | "hierarchy" | "problems" | "todo" | "bookmarks" | "debug" | "tests";
   dockHeight: number;
   dockTerms: Terminal[];
   /** The terminal of the Sign in to Claude tab. */
@@ -293,6 +293,39 @@ export class Controller {
 
   get project(): Project | undefined {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
+  }
+
+  /**
+   * Saves a file the user asked to save. In a project that formats on save,
+   * a file with changes is reformatted first; one its server cannot format
+   * is saved as it is, and why is said.
+   */
+  async save(key: string): Promise<boolean> {
+    const b = this.buffers.get(key);
+    if (b && isDirty(b) && this.state.projects?.find((p) => p.id === b.ref.projectId)?.formatOnSave) {
+      try {
+        await this.lsp.formatBuffer(b.ref);
+      } catch (e) {
+        this.say(`Not formatted: ${errorText(e, this.machine)}`);
+      }
+    }
+    return this.buffers.save(key);
+  }
+
+  /** Asks for a mnemonic, a digit or letter, for a bookmark on the caret's line. */
+  askBookmarkMnemonic(): void {
+    const here = this.nav.mnemonicHere();
+    if (!here) return this.say("Put the caret on a line of a file to bookmark it.");
+    this.store.set({
+      dialog: {
+        kind: "rename",
+        title: `Bookmark line ${here.place.line} with a mnemonic`,
+        value: here.mnemonic ?? "",
+        label: "Digit or letter",
+        action: "Bookmark",
+        run: async (m) => this.nav.setMnemonic(here.place, m),
+      },
+    });
   }
 
   /** Puts a project the host changed in the list in place of its old self. */

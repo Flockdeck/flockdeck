@@ -17,7 +17,7 @@ import { download, saveToBrowser } from "./download.ts";
 import { baseOf } from "./ops.ts";
 import { fileHistoryItems, lineHistoryItem } from "../gitlog/model.ts";
 import { compareWithClipboard } from "../compare/model.ts";
-import { bookmarkLinesOf } from "../nav/places.ts";
+import { bookmarksOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
 import { spansIn, testActions } from "../testing/tests.ts";
@@ -157,6 +157,15 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
       await app.attempt(async () => void (edits = await app.lsp.format(ref, options, range)));
       return edits;
     },
+    async selectionRanges(at) {
+      // Like folds: without a server the syntax tree's pieces, and nothing is said.
+      try {
+        const ranges = await app.lsp.selectionRanges(ref, at);
+        return ranges.length ? ranges : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     async folds() {
       // Like hover: without a server the syntax folds, and nothing is said.
       try {
@@ -180,6 +189,13 @@ function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
     },
     apply(action) {
       void app.attempt(() => applyAction(app, ref, action));
+    },
+    organizeImports(end) {
+      void app.attempt(async () => {
+        const action = await app.lsp.organizeImports(ref, end);
+        if (!action) return app.say("Nothing to change in the imports.");
+        await applyAction(app, ref, action);
+      });
     },
     async signature(at) {
       // Like hover: a server that cannot answer shows nothing, and says nothing.
@@ -316,7 +332,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
   const marks = useStore(app.nav.store).bookmarks;
   const debugging = useStore(app.debug.store);
   const { mine: templates } = useStore(app.templates.store);
-  const bookmarks = useMemo(() => bookmarkLinesOf(marks, tab), [marks, tab.checkout, tab.path]);
+  const bookmarks = useMemo(() => bookmarksOf(marks, tab), [marks, tab.checkout, tab.path]);
   const [symbols, setSymbols] = useState<Crumb[]>([]);
   const changed = useChangedLines(tab, buffer?.revision);
   const coverage = useSelect(app.tests.store, (s) => (app.watchOnly ? undefined : spansIn(s, tab.checkout, tab.path)));
@@ -359,7 +375,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
         {buffer.saveError && (
           <Banner tone="error" title="Not saved">
             <span>{buffer.saveError}</span>
-            <Button small onClick={() => void app.buffers.save(key)}>
+            <Button small onClick={() => void app.save(key)}>
               Retry
             </Button>
           </Banner>

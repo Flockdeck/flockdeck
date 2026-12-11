@@ -277,22 +277,30 @@ test("the editor menu keeps the file's line endings, offers code intelligence on
     hierarchy: (at: LSPPosition, kind: string) => void asked.push([kind, at, ""]),
     usages: (at: LSPPosition, word: string) => void asked.push(["usages", at, word]),
     rename: (at: LSPPosition, word: string) => void asked.push(["rename", at, word]),
+    organizeImports: (end: LSPPosition) => void asked.push(["imports", end, ""]),
   };
   const served = editorItems(editor(), 5, on, say);
-  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Go to type definition", "Go to implementations", "Find usages", "Call hierarchy", "Type hierarchy", "Rename...", "Reformat code"]);
+  assert.deepEqual(served.slice(4).map((i) => i.label), ["Go to definition", "Go to type definition", "Go to implementations", "Find usages", "Call hierarchy", "Type hierarchy", "Rename...", "Reformat code", "Optimize imports"]);
   const blank = new EditorView({ state: EditorState.create({ doc: "  " }), parent: document.body });
   t.after(() => blank.destroy());
-  assert.deepEqual(editorItems(blank, 1, on, say).slice(4).map((i) => i.label), ["Reformat code"], "no word at the place");
+  assert.deepEqual(editorItems(blank, 1, on, say).slice(4).map((i) => i.label), ["Reformat code", "Optimize imports"], "no word at the place");
   one(served, "Go to definition").run();
   one(served, "Go to implementations").run();
   one(served, "Call hierarchy").run();
-  assert.deepEqual(asked, [["definitions", { line: 1, character: 1 }, "two"], ["implementations", { line: 1, character: 1 }, "two"], ["calls", { line: 1, character: 1 }, ""]]);
+  one(served, "Optimize imports").run();
+  assert.deepEqual(asked, [
+    ["definitions", { line: 1, character: 1 }, "two"],
+    ["implementations", { line: 1, character: 1 }, "two"],
+    ["calls", { line: 1, character: 1 }, ""],
+    ["imports", { line: 1, character: 3 }, ""],
+  ]);
 
   const locked = editorItems(editor(true), 5, on, say);
   assert.equal(one(locked, "Cut").disabled, true, "a read-only editor can cut");
   assert.equal(one(locked, "Paste").disabled, true, "a read-only editor can paste");
   assert.equal(one(locked, "Rename...").disabled, true, "a read-only editor can rename");
   assert.equal(one(locked, "Reformat code").disabled, true, "a read-only editor can reformat");
+  assert.equal(one(locked, "Optimize imports").disabled, true, "a read-only editor can tidy its imports");
   assert.equal(one(locked, "Copy").disabled, false);
   assert.deepEqual(said, []);
 

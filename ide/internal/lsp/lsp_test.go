@@ -220,7 +220,7 @@ func TestAnswersFromTheServer(t *testing.T) {
 		t.Fatal(refs, err)
 	}
 	actions, err := r.m.CodeActions(ctx, proto.LSPRangeParams{PathParams: in("main.go")})
-	if err != nil || len(actions.Actions) != 3 || actions.Actions[0].Title != "Fix it" || actions.Actions[1].Title != "Carried" || actions.Actions[2].Title != "Extract" {
+	if err != nil || len(actions.Actions) != 3 || actions.Actions[0].Title != "Fix it" || actions.Actions[0].Kind != "quickfix" || actions.Actions[1].Kind != "" || actions.Actions[1].Title != "Carried" || actions.Actions[2].Title != "Extract" {
 		t.Fatalf("actions: %+v %v", actions, err)
 	}
 
@@ -656,6 +656,27 @@ func TestAServerThatCannotFormatSaysSo(t *testing.T) {
 	}
 	if _, err := r.m.Hierarchy(context.Background(), proto.LSPHierarchyParams{LSPPositionParams: at("main.go"), Kind: proto.LSPCallers}); !strings.Contains(fmt.Sprint(err), "does not show call hierarchies") {
 		t.Errorf("calls: %v", err)
+	}
+}
+
+func TestSelectionRangesGrowFromThePlace(t *testing.T) {
+	r := newRig(t, Options{})
+	r.sync("main.go", "a\nbcdef\n")
+	q := at("main.go")
+	q.LSPPosition = proto.LSPPosition{Line: 1, Character: 2}
+	got, err := r.m.SelectionRanges(context.Background(), q)
+	span := func(a, b, c, d int) proto.LSPRange {
+		return proto.LSPRange{Start: proto.LSPPosition{Line: a, Character: b}, End: proto.LSPPosition{Line: c, Character: d}}
+	}
+	want := []proto.LSPRange{span(1, 2, 1, 3), span(1, 0, 1, 4), span(0, 0, 2, 0)}
+	if err != nil || fmt.Sprint(got.Ranges) != fmt.Sprint(want) {
+		t.Fatalf("ranges %v %v, want %v", got.Ranges, err, want)
+	}
+
+	plain := plainRig(t)
+	plain.sync("main.go", "a\n")
+	if got, err := plain.m.SelectionRanges(context.Background(), at("main.go")); err != nil || len(got.Ranges) != 0 {
+		t.Fatalf("a server that offers none: %v %v", got, err)
 	}
 }
 
@@ -1107,5 +1128,7 @@ func TestAMoveAsksForTheImportEditsAndIsToldAfter(t *testing.T) {
 	if err := r.m.Moved(ctx, move("lib/main.go")); err != nil {
 		t.Fatal(err)
 	}
-	until(t, "the server to hear of the move", func() bool { return strings.Contains(r.hover("main.go"), "main.go>"+toURI(filepath.Join(r.dir, "lib", "main.go"))) })
+	until(t, "the server to hear of the move", func() bool {
+		return strings.Contains(r.hover("main.go"), "main.go>"+toURI(filepath.Join(r.dir, "lib", "main.go")))
+	})
 }

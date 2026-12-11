@@ -274,6 +274,12 @@ func (p *Projects) SetPullMode(id string, mode proto.PullMode) (proto.Project, e
 	return p.update(id, func(x *proto.Project) { x.PullMode = mode })
 }
 
+// SetFormatOnSave keeps whether the window reformats a project's files as
+// they are saved.
+func (p *Projects) SetFormatOnSave(id string, on bool) (proto.Project, error) {
+	return p.update(id, func(x *proto.Project) { x.FormatOnSave = on })
+}
+
 // PullMode is the project's kept pull mode, or none for an unknown project.
 func (p *Projects) PullMode(id string) proto.PullMode {
 	project, err := p.Get(id)

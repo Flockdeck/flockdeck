@@ -65,13 +65,14 @@ function useShortcuts() {
       else if (action.type === "evaluate") app.debug.askEvaluate(window.getSelection()?.toString() ?? "");
       else if (action.type === "go") app.nav.go(action.step);
       else if (action.type === "toggleBookmark") app.nav.toggleBookmark();
+      else if (action.type === "mnemonicBookmark") app.askBookmarkMnemonic();
       else if (action.type === "replace") {
         if (!app.readOnly) app.open({ kind: "replace" });
       }
       else if (action.type === "save") {
         const tab = app.activeTab();
         // A conflict is saved by its own buttons, which also mark it resolved.
-        if (tab?.kind === "file" || tab?.kind === "compareFiles") void app.buffers.save(fileKey(app.fileRef(tab)));
+        if (tab?.kind === "file" || tab?.kind === "compareFiles") void app.save(fileKey(app.fileRef(tab)));
       } else if (action.tool === "worktrees") worktreesShortcut(app);
       else toolShortcut(app, action.tool);
     };

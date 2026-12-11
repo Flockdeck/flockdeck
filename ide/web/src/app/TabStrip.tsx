@@ -11,6 +11,7 @@ import { sessionMenu } from "../sessions/actions.ts";
 import { reviewTitle } from "../review/model.ts";
 import { fileHistoryItems, gitLogTitle, linesLabel, shortId } from "../gitlog/model.ts";
 import { refLabel } from "../compare/model.ts";
+import { askRenameFile } from "../files/move.ts";
 
 function useTabTitle(tab: Tab): { title: string; waiting?: boolean; conflict?: boolean } {
   const app = useApp();
@@ -99,7 +100,12 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
       run: () => app.split(id),
       disabled: app.state.layout.groups.length >= groupsAllowed(app.state.width) || !holder || holder.tabs.length < 2,
     },
-    ...(tab.kind === "file" ? fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true) : []),
+    ...(tab.kind === "file"
+      ? [
+          { label: "Rename file...", separated: true, disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
+          ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true),
+        ]
+      : []),
     ...(s ? sessionMenu(app, s) : []),
   ];
 }
