@@ -9,7 +9,7 @@ import { widthClass } from "../app/layout.ts";
 import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
-import { limitText } from "../devices/model.ts";
+import { unreachableText } from "../devices/model.ts";
 import { createClient } from "../net/client.ts";
 import { retryOnReturn } from "../net/wake.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
@@ -346,15 +346,11 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
   const stop = is === "host_key";
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
-    : is === "version"
-      ? ["Update this page to continue", "Still retrying."]
-      : is === "refused"
-        ? [`${name} refused this device`, "If this device was revoked, pair it again. Still retrying."]
-        : is === "pending"
-          ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
-          : is === "limit"
-            ? [`Cannot reach ${name}`, `${limitText} Trying again.`]
-            : [conn.status === "disconnected" ? "Machine unreachable" : `Connecting to ${name}...`, ""];
+    : is === "pending"
+      ? [`Waiting to be verified on ${name}`, "Run flockdeck remote verify there."]
+      : is || conn.status === "disconnected"
+        ? unreachableText(name, undefined, is)
+        : [`Connecting to ${name}...`, ""];
   const ask = asking && (
     <Dialog
       title={asking.title}
@@ -380,8 +376,8 @@ function Connected({ remote, machine, onLeave, onSwitch }: { remote: Remote; mac
       <div class="remote-actions">
         {!stop && conn.status === "disconnected" && <Button onClick={() => live.app.transport.retryNow()}>Retry</Button>}
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
-        {stop && (
-          // Its stored keys name a machine that has changed.
+        {(stop || is === "refused") && (
+          // Its stored keys name a machine that has changed, or it turned this device away.
           <Button variant="danger" onClick={forget}>
             Forget this machine
           </Button>

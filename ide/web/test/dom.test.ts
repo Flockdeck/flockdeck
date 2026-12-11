@@ -360,7 +360,7 @@ test("a tap that opens the remote page goes to its machine, or the only one, and
   t.after(() => one.unmount());
   // The machine's screen, once its first dial has failed.
   await until(() => [...one.root.querySelectorAll("button")].some((b) => b.textContent === "Back"));
-  assert.notEqual(heading(one.root), "Flockdeck");
+  assert.equal(heading(one.root), "Cannot reach jim-pc", "the machine is named, as the phone names it");
   await settled(() => button(one.root, "Back").click());
   assert.equal(heading(one.root), "Flockdeck", "Back shows the list, and does not open the machine again");
   const two = await mount(h(RemoteRoot, { remote: remote([machine("a", "jim-pc"), machine("b", "studio")]), incoming: incomingLinks(undefined), tap: {} }));

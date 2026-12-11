@@ -2,7 +2,7 @@
 import { button, clipboard, mount, settled, until, window } from "./dom.ts";
 import { after, test } from "node:test";
 import { h } from "preact";
-import { unreachableText } from "../src/phone/app/Offline.tsx";
+import { unreachableText } from "../src/devices/model.ts";
 import { reason, usageLine } from "../src/phone/sessions/groups.ts";
 import { cardPositions } from "../src/phone/cards/model.ts";
 import { shortChoice } from "../src/phone/term/keys.ts";

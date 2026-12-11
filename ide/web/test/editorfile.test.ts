@@ -29,11 +29,13 @@ async function open(t: { after(f: () => unknown): void }, files: Record<string, 
   return { app, host, view };
 }
 
-test("the fold markers beside the line numbers follow the setting", { timeout: 20000 }, async (t) => {
+test("the fold markers and the sticky lines follow their settings", { timeout: 20000 }, async (t) => {
   const { app, view } = await open(t, { "a.ts": "function a() {\n  one;\n}\n" }, "a.ts");
   assert.ok(view.root.querySelector(".cm-foldGutter"), "no fold markers by default");
-  await settled(() => app.saveSettings({ editor: { foldGutter: false, inlayHints: false } }));
+  assert.ok(view.root.querySelector(".cm-sticky"), "no sticky lines by default");
+  await settled(() => app.saveSettings({ editor: { foldGutter: false, inlayHints: false, stickyLines: false } }));
   assert.equal(view.root.querySelector(".cm-foldGutter"), null, "the fold markers stayed after they were turned off");
+  assert.equal(view.root.querySelector(".cm-sticky"), null, "the sticky lines stayed after they were turned off");
 });
 
 test("Reformat code makes the server's edits in the buffer and leaves it unsaved", { timeout: 20000 }, async (t) => {
@@ -126,10 +128,10 @@ test("inlay hints are off by default, and show once turned on", { timeout: 20000
   await settled();
   assert.deepEqual(hints(), []);
   assert.equal(host.hintsAsked, 0, "nothing is asked of the server while they are off");
-  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: true } }));
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: true, stickyLines: true } }));
   await until(() => hints().length === 1);
   assert.deepEqual(hints(), [": number"]);
-  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: false } }));
+  await settled(() => app.saveSettings({ editor: { foldGutter: true, inlayHints: false, stickyLines: true } }));
   await until(() => hints().length === 0);
 });
 
@@ -142,4 +144,16 @@ test("Alt+Enter on a problem offers the server's fixes, and one is made in the b
   await until(() => !!view.root.querySelector(".lsp-fixes button"));
   await settled(() => view.root.querySelector<HTMLElement>(".lsp-fixes button")!.click());
   await until(() => app.buffers.get(fileKey(app.fileRef({ path: "a.ts", checkout: "" })))!.text === "let a = ok;\n");
+});
+
+test("the breadcrumb names the function the cursor is in, and a click on it goes to its name", { timeout: 20000 }, async (t) => {
+  const { app, view } = await open(t, { "a.ts": "class A {\n  run() {\n    one;\n  }\n}\n" }, "a.ts");
+  const editor = EditorView.findFromDOM(view.root.querySelector<HTMLElement>(".cm-editor")!)!;
+  await settled(() => editor.dispatch({ selection: { anchor: editor.state.doc.line(3).from + 4 } }));
+  const crumbs = [...view.root.querySelectorAll<HTMLButtonElement>(".crumbs button")];
+  assert.deepEqual(crumbs.map((b) => b.textContent), ["A", "run"]);
+  const opened: unknown[] = [];
+  app.open = ((tab: unknown) => void opened.push(tab)) as typeof app.open;
+  crumbs[1]!.click();
+  assert.deepEqual(opened, [{ kind: "file", path: "a.ts", checkout: "", line: 2, col: 3 }]);
 });

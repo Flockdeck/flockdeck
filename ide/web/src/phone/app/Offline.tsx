@@ -1,24 +1,8 @@
 import { useContext, useRef } from "preact/hooks";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { Button } from "../../controls/index.ts";
-import { limitText, refusedText, versionText } from "../../devices/model.ts";
+import { unreachableText } from "../../devices/model.ts";
 import { RemoteContext } from "../../devices/Remote.tsx";
-import type { Trouble } from "../../net/remote/connect.ts";
-import { clock } from "../../app/time.ts";
-
-const lastSeenLine = (seen: Date | undefined) =>
-  (seen ? `Last seen ${clock(seen)}. ` : "") +
-  "Check that it is on and online.";
-
-/** The title and line of the unreachable screen. A device the machine turned
- * away is most likely revoked, so saying the machine may be off would send its
- * user looking in the wrong place. */
-export function unreachableText(machine: string, seen: Date | undefined, trouble: Trouble): [string, string] {
-  if (trouble === "refused") return [`${machine} refused this device`, `${refusedText(machine)} Still retrying.`];
-  if (trouble === "version") return ["Update this page to continue", versionText(machine)];
-  if (trouble === "limit") return [`Cannot reach ${machine}`, `${limitText} Trying again.`];
-  return [`Cannot reach ${machine}`, lastSeenLine(seen)];
-}
 
 /** A remote window can always go back to its machines, whatever this one does. */
 function Elsewhere() {

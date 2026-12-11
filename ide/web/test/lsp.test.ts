@@ -7,7 +7,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { Buffers, fileKey } from "../src/files/buffers.ts";
 import { applyEdits, editMatches, errorCounts, languageName, Lsp } from "../src/editor/lsp/model.ts";
-import { plain, symbolAt } from "../src/editor/lsp/extension.ts";
+import { plain, symbolsAt } from "../src/editor/lsp/extension.ts";
 import { offsetIn, posAt } from "../src/editor/lsp/places.ts";
 import type { Transport } from "../src/net/transport.ts";
 
@@ -22,12 +22,12 @@ test("edits are applied against the text as it was, keeping its line ends", () =
   assert.equal(applyEdits("ab\ncd", [edit(0, 9, 0, 9, "!"), edit(9, 0, 9, 0, "?")]), "ab!\ncd?");
 });
 
-test("the breadcrumb names the function the cursor is in", () => {
+test("the breadcrumb names the functions the cursor is in, and where each name is", () => {
   const ts = EditorState.create({ doc: "class A { run() { return 1; } }\nexport function submit() { x }", extensions: javascript({ typescript: true }) });
-  assert.equal(symbolAt(ts, 20), "A › run");
-  assert.equal(symbolAt(ts, ts.doc.length - 2), "submit");
+  assert.deepEqual(symbolsAt(ts, 20), [{ name: "A", line: 1, col: 7 }, { name: "run", line: 1, col: 11 }]);
+  assert.deepEqual(symbolsAt(ts, ts.doc.length - 2), [{ name: "submit", line: 2, col: 17 }]);
   const g = EditorState.create({ doc: "package p\n\nfunc (s *S) Run() {\n\tx()\n}\n", extensions: go() });
-  assert.equal(symbolAt(g, g.doc.toString().indexOf("x()")), "Run");
+  assert.deepEqual(symbolsAt(g, g.doc.toString().indexOf("x()")).map((c) => c.name), ["Run"]);
 });
 
 const until = async (what: () => boolean) => {

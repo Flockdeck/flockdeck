@@ -8,6 +8,12 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+- In the editor: sticky lines keep the first lines of the blocks you scroll
+  into at the top (a setting under Editor), each name in the breadcrumb goes
+  to it, Ctrl+D duplicates, Alt+Shift+Up and Down move the line, and
+  Alt+Shift+Right and Left extend and shrink the selection.
+- A window that cannot reach its machine names the machine, on the desk and
+  on the pairing screen.
 - Branches: the branch name at the foot of Changes opens a Branches popup.
   Pick a local or remote branch to check it out, start a new branch from it,
   merge it into the branch checked out, rebase onto it, rename it or delete
