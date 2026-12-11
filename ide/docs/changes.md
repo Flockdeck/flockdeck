@@ -6,7 +6,7 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## Unreleased
+## v1.0.10 (11 December 2026)
 
 Security fixes:
 
@@ -146,6 +146,13 @@ Fixes:
 - Deleting a branch says the commit it was at, and how to make it again
   there: "Deleted idea at abc1234. git branch idea abc1234 restores it."
   The audit log keeps it too.
+
+## v1.0.9 (11 December 2026)
+
+- A file of 64 KiB to 256 KiB could open with only its first 64 KiB when
+  the machine's answer arrived all at once, and saving it then would have
+  cut the file short. Reading a file, a diff side, a download or a local
+  history version now waits for all of it.
 
 ## v1.0.8 (11 December 2026)
 
