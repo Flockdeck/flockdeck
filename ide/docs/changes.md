@@ -89,6 +89,8 @@ Fixes:
   resolved to your side, says Commit, not Commit 0.
 - The phone's status line says "this computer" for a page opened on the
   host's own computer. It said "local network".
+- Start a team no longer shows "No role can start helpers" for a moment
+  while the roles are read.
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

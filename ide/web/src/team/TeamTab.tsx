@@ -51,10 +51,12 @@ function useNodes() {
   const app = useApp();
   const { sessions = [], projectId } = useAppPick("sessions", "projectId", "conn");
   const team = useTeam();
-  const roles = useRoles([team], app.watchOnly);
+  const read = useRoles([team], app.watchOnly);
+  // Until the roles are read, none is known to start helpers, nor known not to.
+  const roles = read ?? [];
   const nodes = projectId ? tree(sessions, team?.helpers ?? [], projectId) : [];
   const roleName = (id: string | undefined) => roles.find((r) => r.id === id)?.name;
-  return { team, roles, nodes, roleName, projectId, sessions };
+  return { team, roles, rolesRead: read !== undefined, nodes, roleName, projectId, sessions };
 }
 
 /** The dot of a node, in the shapes the session list uses. */
@@ -118,7 +120,7 @@ export function TeamTool() {
 export function TeamTab() {
   const app = useApp();
   useAppPick("conn");
-  const { team, roles, nodes, roleName, projectId, sessions } = useNodes();
+  const { team, roles, rolesRead, nodes, roleName, projectId, sessions } = useNodes();
   const [picked, setPicked] = useState<string>();
   const [task, setTask] = useState("");
   const starting = useAction();
@@ -186,14 +188,14 @@ export function TeamTab() {
             <div class="actions">
               <OwnerButton
                 variant="primary"
-                disabledReason={starting.busy ? "Starting..." : !manager ? noManagerText : !task.trim() ? "Describe the work" : undefined}
+                disabledReason={starting.busy ? "Starting..." : !rolesRead ? "Reading roles..." : !manager ? noManagerText : !task.trim() ? "Describe the work" : undefined}
                 onClick={start}
               >
                 {starting.busy ? "Starting..." : "Start manager session"}
               </OwnerButton>
             </div>
             {/* What to change is named, not only that nothing can start. */}
-            {!manager && !why && <span class="muted">{noManagerText}</span>}
+            {rolesRead && !manager && !why && <span class="muted">{noManagerText}</span>}
             {starting.error && <ErrorText>{starting.error}</ErrorText>}
           </div>
         )}

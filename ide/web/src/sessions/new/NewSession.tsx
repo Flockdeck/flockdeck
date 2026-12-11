@@ -19,7 +19,7 @@ export function NewSession(p: { checkout?: string | undefined }) {
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [roleId, setRole] = useState("");
-  const roles = useRoles([], app.readOnly);
+  const roles = useRoles([], app.readOnly) ?? [];
   const [mode, setMode] = useState("");
   const [effort, setEffort] = useState("");
   const [prompt, setPrompt] = useState("");

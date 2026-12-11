@@ -184,6 +184,15 @@ export class FakeHost {
   notGit = false;
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
+  /** Methods whose calls wait for release(), as a slow host's would. */
+  holding = new Set<string>();
+  #held: (() => void)[] = [];
+
+  /** Answers the calls held so far, and holds no more. */
+  release(): void {
+    this.holding.clear();
+    for (const answer of this.#held.splice(0)) answer();
+  }
   /** What a window last said it shows, by push.showing. */
   showing: string[] | undefined;
   /** Methods that fail with unavailable, as a host that is busy or going away. */
@@ -344,6 +353,7 @@ export class FakeHost {
     if (!f) return this.#drop(link);
     if (f.type === FrameControl) {
       const { id, method, params } = JSON.parse(text(f.payload));
+      if (this.holding.has(method)) return void this.#held.push(() => this.#receive(link, bytes));
       this.calls.push({ method, params });
       try {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");

@@ -38,8 +38,8 @@ export function useTeam(): TeamState | undefined {
   return team;
 }
 
-/** The roles a new session may take; none when they cannot be read. */
-export function useRoles(deps: unknown[] = [], skip = false): AgentRole[] {
+/** The roles a new session may take: none when they cannot be read, undefined until the read is answered. */
+export function useRoles(deps: unknown[] = [], skip = false): AgentRole[] | undefined {
   const app = useApp();
-  return useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles, () => []), deps, { skip }).value ?? [];
+  return useLoad(() => app.transport.call("team.roles.list", {}).then((r) => r.roles, () => []), deps, { skip }).value;
 }
