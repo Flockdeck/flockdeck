@@ -3,7 +3,9 @@ import { MaxSearchResults, type CheckoutParams, type SearchHit, type SearchParam
 import type { HostStream, Transport } from "../net/transport.ts";
 
 export const chips = ["Everything", "Files", "Symbols", "Sessions", "Actions", "Text in files"] as const;
-export type Chip = (typeof chips)[number];
+/** Lists a key opens the box on. The filters show one only while it is open. */
+export const lists = ["Recent files", "Recent locations", "Bookmarks"] as const;
+export type Chip = (typeof chips)[number] | (typeof lists)[number];
 
 /** Lower is better; undefined does not match. Letters must appear in order. */
 function score(query: string, text: string): number | undefined {

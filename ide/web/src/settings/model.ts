@@ -22,7 +22,8 @@ export const accents = [
 
 export type Shortcut =
   | "commandBox" | "goToSymbol" | "files" | "sessions" | "changes" | "worktrees" | "team" | "structure"
-  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun";
+  | "dock" | "waitingNext" | "waitingPrev" | "save" | "replace" | "rerun"
+  | "back" | "forward" | "recentFiles" | "recentLocations" | "toggleBookmark" | "bookmarks";
 
 export type Bindings = Partial<Record<Shortcut, string>>;
 
@@ -43,6 +44,12 @@ export const shortcutList: { id: Shortcut; label: string; keys: string; terminal
   { id: "save", label: "Save", keys: "Mod+KeyS", terminal: false },
   { id: "replace", label: "Replace in files", keys: "Mod+Shift+KeyH", terminal: false },
   { id: "rerun", label: "Run the last configuration again", keys: "Alt+F10", terminal: true },
+  { id: "back", label: "Back", keys: "Alt+Minus", terminal: false },
+  { id: "forward", label: "Forward", keys: "Alt+Equal", terminal: false },
+  { id: "recentFiles", label: "Recent files", keys: "Mod+KeyE", terminal: false },
+  { id: "recentLocations", label: "Recent locations", keys: "Mod+Shift+KeyE", terminal: false },
+  { id: "toggleBookmark", label: "Bookmark the line", keys: "Mod+F2", terminal: false },
+  { id: "bookmarks", label: "Bookmarks", keys: "Mod+Shift+F2", terminal: false },
 ];
 
 export const bindingOf = (id: Shortcut, changed: Bindings): string =>
@@ -69,7 +76,7 @@ export function pressedCombo(e: Pressed, mac: boolean): string | undefined {
 
 /** The combo a key press is, or undefined for a press that cannot be a shortcut. */
 export function comboOf(e: Pressed, mac: boolean): string | undefined {
-  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2]))$/.test(e.code)) return undefined;
+  if (!/^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Minus|Equal)$/.test(e.code)) return undefined;
   const mod = mac ? e.metaKey : e.ctrlKey;
   if (mod === e.altKey) return undefined;
   return pressedCombo(e, mac);
@@ -104,7 +111,7 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; also?:
 
 export const editorKey = (id: EditorKey) => editorKeyList.find((k) => k.id === id)!.keys;
 
-const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Digit\d)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+const browser = /^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Digit\d|Minus|Equal)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 

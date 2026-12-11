@@ -85,6 +85,13 @@ func TestBadPatchesChangeNothing(t *testing.T) {
 	if got, err := s.Set(proto.SettingsPatch{Todo: &[]string{"TODO", "NOTE"}}); err != nil || !slices.Equal(got.Todo, []string{"TODO", "NOTE"}) {
 		t.Errorf("TODO words not set: %v %v", got.Todo, err)
 	}
+	// Back and Forward default to Alt+Minus and Alt+Equal; those keys can be given.
+	if got, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{"back": "Alt+Shift+Minus", "forward": "Alt+Shift+Equal"}}); err != nil || got.Shortcuts["back"] != "Alt+Shift+Minus" {
+		t.Errorf("minus and equal refused: %+v %v", got.Shortcuts, err)
+	}
+	if _, err := s.Set(proto.SettingsPatch{Shortcuts: &map[string]string{}}); err != nil {
+		t.Fatal(err)
+	}
 	week := proto.HistorySettings{KeepDays: 7, MaxMB: 64}
 	if got, err := s.Set(proto.SettingsPatch{History: &week}); err != nil || got.History != week {
 		t.Errorf("local history limits not set: %+v %v", got.History, err)

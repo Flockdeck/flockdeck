@@ -1,0 +1,133 @@
+// Navigation: Back and Forward through the places the caret jumped from, the
+// files and places seen last, and bookmarks.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { h } from "preact";
+import { App } from "../src/app/ctx.ts";
+import { Controller } from "../src/app/controller.ts";
+import { CommandBox } from "../src/search/CommandBox.tsx";
+import { memoryStorage } from "../src/app/storage.ts";
+import { actionFor } from "../src/app/shortcuts.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { jumped, maxPlaces, parsePlaces, step, toggled, emptyTrail, type Place } from "../src/nav/places.ts";
+import { refused } from "../src/settings/model.ts";
+import { settle } from "./fakedesk.ts";
+import { mount, settled, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const at = (path: string, line: number, col = 1): Place => ({ checkout: "", path, line, col });
+
+test("the trail keeps one place per line, steps both ways and forgets Forward on a new jump", () => {
+  let t = jumped(jumped(jumped(emptyTrail(), at("a", 1)), at("a", 1)), at("b", 2));
+  assert.deepEqual(t.back, [at("a", 1), at("b", 2)]);
+  const back = step(t, at("c", 3), -1)!;
+  assert.deepEqual(back.to, at("b", 2));
+  assert.deepEqual(back.trail.forward, [at("c", 3)]);
+  const fwd = step(back.trail, at("b", 2), 1)!;
+  assert.deepEqual(fwd.to, at("c", 3));
+  // Back from the line a place is on passes it over.
+  assert.deepEqual(step(t, at("b", 2, 9), -1)!.to, at("a", 1));
+  assert.equal(step(emptyTrail(), at("a", 1), -1), undefined);
+  t = jumped(back.trail, at("d", 4));
+  assert.deepEqual(t.forward, []);
+  for (let i = 0; i < 2 * maxPlaces; i++) t = jumped(t, at("f", i + 1));
+  assert.equal(t.back.length, maxPlaces);
+});
+
+test("a bookmark goes on a line and comes off it, and damaged storage gives nothing", () => {
+  const marks = toggled(toggled([], at("a", 3, 7)), at("b", 1));
+  assert.deepEqual(marks, [at("a", 3), at("b", 1)]);
+  assert.deepEqual(toggled(marks, at("a", 3, 2)), [at("b", 1)]);
+  assert.deepEqual(parsePlaces("{", true), []);
+  assert.deepEqual(parsePlaces('[{"checkout":"","path":"a","line":0,"col":1},{"checkout":"","path":"b","line":2,"col":1},{"path":3}]', true), [at("b", 2)]);
+});
+
+test("the keys are Alt and Ctrl ones the browser does not keep, and they can be rebound", () => {
+  const key = (code: string, mods: { alt?: boolean; ctrl?: boolean; shift?: boolean }) =>
+    actionFor({ code, key: "", altKey: !!mods.alt, ctrlKey: !!mods.ctrl, metaKey: false, shiftKey: !!mods.shift }, "editor", false);
+  assert.deepEqual(key("Minus", { alt: true }), { type: "go", step: -1 });
+  assert.deepEqual(key("Equal", { alt: true }), { type: "go", step: 1 });
+  assert.deepEqual(key("KeyE", { ctrl: true }), { type: "commandBox", chip: "Recent files" });
+  assert.deepEqual(key("F2", { ctrl: true }), { type: "toggleBookmark" });
+  // Browser zoom stays the browser's.
+  assert.equal(refused("back", "Mod+Minus"), "The browser uses that one.");
+  assert.equal(refused("back", "Alt+Shift+Minus"), undefined);
+  assert.deepEqual(actionFor({ code: "KeyH", key: "h", altKey: true, ctrlKey: false, metaKey: false, shiftKey: true }, "other", false, { back: "Alt+Shift+KeyH" }), { type: "go", step: -1 });
+});
+
+async function desk(storage = memoryStorage()) {
+  const host = new FakeHost();
+  host.addProject("orchard", "/o", { "a.txt": "one\ntwo\n", "b.txt": "uno\ndos\ntres\n", "c.txt": "x\n" });
+  const app = new Controller(createClient(host.connect), storage);
+  await settle();
+  return { app, storage, done: () => app.dispose() };
+}
+
+test("Back and Forward return to where the caret was before a jump", async (t) => {
+  const { app, done } = await desk();
+  t.after(done);
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  app.store.set({ cursor: { line: 2, col: 3 } });
+  // Go to definition, a search result or a TODO item: a file at a line.
+  app.open({ kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
+  app.store.set({ cursor: { line: 3, col: 1 } });
+  app.nav.go(-1);
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "a.txt", checkout: "", line: 2, col: 3 });
+  app.store.set({ cursor: { line: 2, col: 3 } });
+  app.nav.go(1);
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "b.txt", checkout: "", line: 3, col: 1 });
+  // Moving within a line is no jump.
+  app.store.set({ cursor: { line: 3, col: 1 } });
+  app.open({ kind: "file", path: "b.txt", checkout: "", line: 3, col: 4 });
+  assert.equal(app.nav.store.get().trail.back.length, 1);
+});
+
+test("recent files, recent places and bookmarks are kept for the project across a reload", async (t) => {
+  const storage = memoryStorage();
+  const first = await desk(storage);
+  const { app } = first;
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  app.open({ kind: "file", path: "b.txt", checkout: "" });
+  app.store.set({ cursor: { line: 2, col: 1 } });
+  app.nav.toggleBookmark();
+  app.open({ kind: "file", path: "c.txt", checkout: "", line: 1, col: 1 });
+  const { files, locations, bookmarks } = app.nav.store.get();
+  assert.deepEqual(files.map((f) => f.path), ["c.txt", "b.txt", "a.txt"]);
+  assert.deepEqual(locations.map((p) => `${p.path}:${p.line}`), ["c.txt:1", "b.txt:2", "a.txt:1"]);
+  assert.deepEqual(bookmarks, [at("b.txt", 2)]);
+  first.done();
+
+  const again = await desk(storage);
+  t.after(again.done);
+  assert.deepEqual(again.app.nav.store.get().bookmarks, [at("b.txt", 2)]);
+  assert.equal(again.app.nav.store.get().files[0]?.path, "c.txt");
+  // Nothing on screen to bookmark.
+  again.app.setLayout({ groups: [{ tabs: [], active: 0 }], focused: 0, ratios: [1] });
+  again.app.nav.toggleBookmark();
+  assert.match(again.app.state.toast!.text, /Put the caret on a line/);
+});
+
+test("Recent files lists the files before the one on screen, and Bookmarks the lines with their text", { timeout: 20000 }, async (t) => {
+  const { app, done } = await desk();
+  t.after(done);
+  await app.buffers.open({ projectId: app.state.projectId!, checkout: "", path: "b.txt" });
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  app.open({ kind: "file", path: "b.txt", checkout: "" });
+  app.store.set({ cursor: { line: 3, col: 1 } });
+  app.nav.toggleBookmark();
+  app.store.set({ command: { chip: "Recent files" } });
+  let view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  const rows = () => [...view.root.querySelectorAll(".command-row")].map((r) => r.textContent ?? "");
+  assert.deepEqual(rows(), ["Filea.txt"]);
+  await settled(() => (view.root.querySelector(".command-row") as HTMLButtonElement).click());
+  assert.deepEqual(app.activeTab(), { kind: "file", path: "a.txt", checkout: "" });
+  await view.unmount();
+
+  app.store.set({ command: { chip: "Bookmarks" } });
+  view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  assert.deepEqual(rows(), ["Lineb.txt:3tres"]);
+});

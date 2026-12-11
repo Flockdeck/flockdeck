@@ -12,6 +12,8 @@ import { Requests } from "../sessions/requests.ts";
 import { Git, noCommit, type GitAction } from "../changes/git.ts";
 import { Shells } from "../term/shells.ts";
 import { Runs, type LastRun } from "../runs/runs.ts";
+import { Nav } from "../nav/nav.ts";
+import type { Place } from "../nav/places.ts";
 import { createStore, type Store } from "./store.ts";
 import { followFavicon } from "./favicon.ts";
 import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
@@ -128,6 +130,7 @@ export class Controller {
   readonly #settings: HostSettings;
   readonly #shells: Shells;
   readonly runs: Runs;
+  readonly nav: Nav;
 
   constructor(transport: Transport, storage: Storage = memoryStorage(), px = 1440) {
     this.transport = transport;
@@ -155,6 +158,7 @@ export class Controller {
     this.#requests = new Requests({ store, transport, failed });
     this.#settings = new HostSettings({ store, transport, attempt, failed, say });
     this.#shells = new Shells({ store, transport, readOnly, attempt, dropTerminal: (id) => this.#dropTerminal(id) });
+    this.nav = new Nav({ storage, here: () => this.#here(), show: (p) => this.setLayout(openTab(this.state.layout, { kind: "file", ...p }, groupsAllowed(this.state.width))), say });
     this.runs = new Runs({
       store, transport, readOnly, attempt, say,
       showDock: () => (this.store.set({ dockView: "terminal" }), this.setSizes({ dockOpen: true })),
@@ -184,7 +188,7 @@ export class Controller {
       transport.on("vcs.changed", (e) => e.projectId === this.state.projectId && this.#git.refreshStatusSoon()),
       transport.on("runs.changed", (e) => e.projectId === this.state.projectId && void this.runs.load(e.projectId)),
     );
-    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store));
+    this.#offs.push(this.#closeSettledCompares(), followFavicon(this.store), this.#followFiles());
     if (transport.state.status === "connected") this.#connection(transport.state);
   }
 
@@ -346,6 +350,8 @@ export class Controller {
 
   #enter(id: string | undefined): void {
     const layout = id ? parseLayout(this.storage.getItem(layoutKey(id))) : emptyLayout();
+    // First, so the files of the new layout count for its own project.
+    this.nav.enter(id);
     // The checkout Review shows is a folder of the project that was open.
     this.store.set({ projectId: id, checkout: "", reviewCheckout: "", layout, status: undefined, ...noCommit(), dockTerms: [], dockActive: undefined });
     if (id) this.storage.setItem("flockdeck.project", id);
@@ -467,6 +473,7 @@ export class Controller {
   }
 
   open(tab: Tab): void {
+    if (tab.kind === "file") this.nav.opening(this.#here(), tab);
     this.setLayout(openTab(this.state.layout, tab, groupsAllowed(this.state.width)));
     if (this.state.width === "narrow") this.store.set({ tool: undefined });
   }
@@ -480,6 +487,22 @@ export class Controller {
       const t = await this.transport.call("term.open", { projectId: "", checkout: "", ...termSize });
       this.store.set({ signinTerm: t.id });
       await this.transport.call("term.input", { id: t.id, data: signInCommand + "\r" });
+    });
+  }
+
+  /** Where the caret is in the file tab on screen. */
+  #here(): Place | undefined {
+    const tab = this.activeTab();
+    if (tab?.kind !== "file") return undefined;
+    const at = this.state.cursor ?? { line: tab.line ?? 1, col: tab.col ?? 1 };
+    return { checkout: tab.checkout, path: tab.path, line: at.line, col: at.col };
+  }
+
+  /** The file on screen is the one seen last, however it came there. */
+  #followFiles(): () => void {
+    return this.store.subscribe(() => {
+      const tab = this.activeTab();
+      if (tab?.kind === "file") this.nav.visited(tab);
     });
   }
 
