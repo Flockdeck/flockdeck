@@ -17,18 +17,12 @@ import { Logo } from "../../controls/Icon.tsx";
 import { branchTitle, checkoutName } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
-import { More } from "../more/More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
 import { lazy } from "../../app/lazy.tsx";
-import { Start } from "../start/Start.tsx";
-import { File } from "../files/File.tsx";
-import { Search } from "../files/Search.tsx";
-import { Review } from "../review/Review.tsx";
 import { Cards } from "../cards/Cards.tsx";
 import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
-import { BranchSummaryView } from "../../review/BranchSummary.tsx";
 import type { Session } from "../../../../proto/ts/proto.ts";
 import { baseOf } from "../../files/ops.ts";
 import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
@@ -42,6 +36,14 @@ interface PhoneProps {
 }
 
 // A session's terminal loads its code, with xterm.js, the first time one opens.
+// The sessions tab is where the phone starts; the others load their code
+// the first time they are shown.
+const Start = lazy(() => import("../start/Start.tsx").then((m) => m.Start));
+const Search = lazy(() => import("../files/Search.tsx").then((m) => m.Search));
+const File = lazy(() => import("../files/File.tsx").then((m) => m.File), "Opening...");
+const Review = lazy(() => import("../review/Review.tsx").then((m) => m.Review));
+const More = lazy(() => import("../more/More.tsx").then((m) => m.More));
+const BranchSummaryView = lazy(() => import("../../review/BranchSummary.tsx").then((m) => m.BranchSummaryView));
 const PhoneTerminal = lazy(() => import("../term/PhoneTerminal.tsx").then((m) => m.PhoneTerminal), "Loading terminal...");
 
 export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {

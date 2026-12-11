@@ -73,8 +73,9 @@ Features:
 Fixes:
 
 - The phone starts with less to download: the desktop window's code is
-  no longer part of the first file, so a phone fetches 86 KB compressed
-  before its first screen instead of 119 KB.
+  no longer part of the first files, and the phone's Start, Review, Files
+  and More tabs load when first shown, so a phone fetches 62 KB
+  compressed before its first screen instead of 119 KB.
 
 - The window keeps up while a session writes many files. The file tree
   reads its open folders once for a burst of changes instead of once for

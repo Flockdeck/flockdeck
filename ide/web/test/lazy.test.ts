@@ -71,3 +71,11 @@ test("the start of the app, local or remote, does not carry the desktop window",
     assert.ok(!start.has("src/phone/app/PhoneShell.tsx"), "the phone's window loads when it first shows");
   }
 });
+
+test("the phone starts with its sessions tab, and loads the other tabs when first shown", () => {
+  const start = staticImports("src/phone/app/PhoneShell.tsx");
+  assert.ok(start.has("src/phone/sessions/Roster.tsx"), "the walk reaches the sessions tab");
+  for (const later of ["src/phone/start/Start.tsx", "src/phone/review/Review.tsx", "src/phone/files/File.tsx", "src/phone/files/Search.tsx", "src/phone/more/More.tsx", "src/review/BranchSummary.tsx"]) {
+    assert.ok(!start.has(later), `${later} loads when first shown`);
+  }
+});
