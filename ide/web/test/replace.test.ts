@@ -127,3 +127,28 @@ test("Undo replace puts back each file still as the replace left it, and says wh
   assert.equal(view.root.textContent!.includes("Undo replace"), false, "a replace is undone once");
   await until(() => document.activeElement === view.root.querySelector(".replace-outcome"));
 });
+
+test("a replace writes where its preview was made, though the window moved to another project since", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.ts": "old\n" });
+  const q = host.addProject("grove", "/work/grove", { "a.ts": "old\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  app.switchProject(p.id);
+  await settled();
+  const view = await mount(h(App.Provider, { value: app }, h(ReplaceTab, { tab: { kind: "replace", query: "old" } })));
+  t.after(() => view.unmount());
+  await settled(() => type(view.root, "Replace with", "new"));
+  await settled(() => button(view.root, "Preview").click());
+  await until(() => view.root.textContent!.includes("1 match in 1 file"));
+  app.switchProject(q.id);
+  await settled();
+  await settled(() => button(view.root, "Replace 1").click());
+  await until(() => view.root.textContent!.includes("Undo replace"));
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "new\n");
+  assert.equal(host.files.get(q.id)!.get("a.ts")!.text, "old\n");
+  await settled(() => button(view.root, "Undo replace").click());
+  await until(() => /Put back 1 file\./.test(view.root.textContent!));
+  assert.equal(host.files.get(p.id)!.get("a.ts")!.text, "old\n");
+});

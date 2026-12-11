@@ -19,7 +19,9 @@ import { OwnerButton } from "../app/owner.tsx";
 
 type Asked = Omit<ReplacePreviewParams, "projectId" | "checkout">;
 /** What a replace did, and what undoing it did once asked. */
-type Outcome = ReplaceResult & { unsaved: string[]; undone?: Undone };
+type Outcome = ReplaceResult & { unsaved: string[]; undone?: Undone; at: At };
+/** The project and checkout a preview was made in, which its replace and undo keep to. */
+type At = { projectId: string; checkout: string };
 
 const foundText = (p: ReplacePreview) =>
   `${plural(p.files.reduce((n, f) => n + f.matches.length, 0), "match", "matches")} in ${plural(p.files.length, "file")}`;
@@ -50,17 +52,17 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
   const [wholeWord, setWholeWord] = useState(tab.wholeWord ?? false);
   const [regex, setRegex] = useState(tab.regex ?? false);
   const [mask, setMask] = useMask(projectId);
-  const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview }>();
+  const [shown, setShown] = useState<{ asked: Asked; preview: ReplacePreview; at: At }>();
   const [unpicked, setUnpicked] = useState<Unpicked>(new Set());
   const [result, setResult] = useState<Outcome>();
   const action = useAction<"preview" | "replace" | "undo">();
   const { busy, error } = action;
 
-  const at = { projectId: projectId!, checkout };
+  const at: At = { projectId: projectId!, checkout };
   const asked: Asked = { query, replacement, caseSensitive, wholeWord, regex, mask };
   const stale = shown && JSON.stringify(shown.asked) !== JSON.stringify(asked);
   const unsaved = shown ? unsavedIn(shown.preview, (path) => {
-    const b = app.buffers.get(fileKey({ ...at, path }));
+    const b = app.buffers.get(fileKey({ ...shown.at, path }));
     return !!b && isDirty(b);
   }) : new Set<string>();
   const picks = shown ? picksOf(shown.preview, unpicked, unsaved) : [];
@@ -70,7 +72,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
     if (!query || busy) return;
     setResult(undefined);
     await action.run(async () => {
-      setShown({ asked, preview: await app.transport.call("files.replacePreview", { ...at, ...asked }) });
+      setShown({ asked, at, preview: await app.transport.call("files.replacePreview", { ...at, ...asked }) });
       setUnpicked(new Set());
     }, "preview");
   };
@@ -81,8 +83,9 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
     // The button goes with the preview: the focus moves to what was done.
     const from = document.activeElement;
     await action.run(async () => {
-      const done = await app.transport.call("files.replace", { ...at, ...shown.asked, files: picks });
-      setResult({ ...done, unsaved: [...unsaved] });
+      // Where the preview was made, though the window may have moved since.
+      const done = await app.transport.call("files.replace", { ...shown.at, ...shown.asked, files: picks });
+      setResult({ ...done, unsaved: [...unsaved], at: shown.at });
       setShown(undefined);
       if (from) refocusWhenGone(from, () => outcome.current);
     }, "replace");
@@ -92,7 +95,7 @@ export function ReplaceTab({ tab }: { tab: Extract<Tab, { kind: "replace" }> }) 
     if (!result || result.undone || busy) return;
     const from = document.activeElement;
     await action.run(async () => {
-      const undone = await undoReplace(app.transport, at, result.replaced);
+      const undone = await undoReplace(app.transport, result.at, result.replaced);
       setResult({ ...result, undone });
       // The button goes once it has done its work.
       if (from) refocusWhenGone(from, () => outcome.current);
