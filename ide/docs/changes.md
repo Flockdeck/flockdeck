@@ -93,6 +93,10 @@ Fixes:
 - A minimised window stops asking the host for its sessions' memory and
   processor use every two seconds, and asks again when it is shown.
 
+- Typing a commit message keeps up with thousands of changed files. Each
+  key drew every file's row again; now no row is drawn for a key, or for
+  a status read that leaves the row as it was.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no
