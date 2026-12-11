@@ -201,8 +201,13 @@ export function SessionBranch({ sessionId }: { sessionId: string }) {
   // The diff and merge tabs are of the open project, which becomes the session's.
   const go = (then: () => void) => () => app.toSessionFolder(s, then);
   const links = [
-    { label: "Branch diff", run: go(() => app.showReview(s.checkout)) },
-    ...(app.watchOnly ? [] : [{ label: "Merge...", run: go(() => app.open({ kind: "merge", checkout: s.checkout })) }]),
+    // The diff and the merge read the merge preview, which is an owner's.
+    ...(app.watchOnly
+      ? []
+      : [
+          { label: "Branch diff", run: go(() => app.showReview(s.checkout)) },
+          { label: "Merge...", run: go(() => app.open({ kind: "merge", checkout: s.checkout })) },
+        ]),
   ];
   return (
     <div class="page">
