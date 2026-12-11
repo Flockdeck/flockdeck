@@ -5,6 +5,7 @@ import { createStore, type Store } from "../../app/store.ts";
 import type { LineChange } from "../../search/picks.ts";
 import { fileKey, isDirty, type Buffers, type FileRef } from "../../files/buffers.ts";
 import type { Transport } from "../../net/transport.ts";
+import { indentOf } from "../indent.ts";
 
 interface FileProblems {
   ref: FileRef;
@@ -274,6 +275,19 @@ export class Lsp {
   async format(ref: FileRef, options: { tabSize: number; insertSpaces: boolean }, range?: LSPRange): Promise<LSPTextEdit[]> {
     await this.flush(fileKey(ref));
     return (await this.#transport.call("lsp.format", { ...ref, ...options, ...(range ? { range } : {}) })).edits;
+  }
+
+  /**
+   * Reformats an open file's text as its server would, in the indent the
+   * file uses. Text typed while the server worked is left as it is.
+   */
+  async formatBuffer(ref: FileRef): Promise<void> {
+    const key = fileKey(ref);
+    const text = this.#buffers.get(key)?.text;
+    if (text === undefined) return;
+    const indent = indentOf(text);
+    const edits = await this.format(ref, indent === "\t" ? { tabSize: 4, insertSpaces: false } : { tabSize: indent.length, insertSpaces: true });
+    if (edits.length && this.#buffers.get(key)?.text === text) this.#buffers.replace(key, applyEdits(text, edits));
   }
 
   /** The lines the file's server says can be folded. */

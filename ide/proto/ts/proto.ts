@@ -541,6 +541,11 @@ export interface FilesChanged extends CheckoutParams {
   paths: string[];
 }
 
+export interface FormatOnSaveParams {
+  projectId: string;
+  on: boolean;
+}
+
 export interface GitOutput {
   output: string;
 }
@@ -1029,6 +1034,7 @@ export interface Project {
   model?: string;
   spawnUnasked?: boolean;
   pullMode?: PullMode;
+  formatOnSave?: boolean;
 }
 
 export interface ProjectList {
@@ -1752,6 +1758,7 @@ export interface Methods {
   "projects.close": { params: IDParams; result: Empty };
   "projects.closed": { params: Empty; result: ProjectList };
   "projects.setPullMode": { params: PullModeParams; result: Project };
+  "projects.setFormatOnSave": { params: FormatOnSaveParams; result: Project };
   "files.tree": { params: PathParams; result: TreeResult };
   "files.read": { params: PathParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
@@ -1977,6 +1984,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "projects.close": "owner",
   "projects.closed": "owner",
   "projects.setPullMode": "owner",
+  "projects.setFormatOnSave": "owner",
   "files.tree": "watch",
   "files.read": "watch",
   "files.search": "watch",

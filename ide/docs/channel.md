@@ -245,6 +245,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `projects.close` | Owner | |
 | `projects.closed` | Owner | Projects taken off the list, newest last. Their sessions can still be running; `projects.open` on a root brings the project back with its id |
 | `projects.setPullMode` | Owner | Keeps `merge` or `rebase` as how the project pulls a branch that has moved on as well as fallen behind, or with none forgets it. Kept in the host's project list, never in the repository; `vcs.pull` with no `mode` uses it |
+| `projects.setFormatOnSave` | Owner | Keeps whether the window reformats a changed file through its language server before saving it. Kept in the host's project list |
 | `files.tree` | Watch | |
 | `files.read` | Watch | |
 | `files.search` | Watch | |

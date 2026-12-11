@@ -364,7 +364,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
         {buffer.saveError && (
           <Banner tone="error" title="Not saved">
             <span>{buffer.saveError}</span>
-            <Button small onClick={() => void app.buffers.save(key)}>
+            <Button small onClick={() => void app.save(key)}>
               Retry
             </Button>
           </Banner>

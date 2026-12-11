@@ -180,3 +180,22 @@ test("a file that became binary is not shown as deleted", async () => {
   assert.notEqual(x.app.buffers.get(key)!.disk?.version, "");
   x.done();
 });
+
+test("a project that formats on save reformats a changed file before it is written; otherwise it is written as typed", async () => {
+  const x = await fakeDesk();
+  x.host.touch(x.p.id, "b.ts", "let a = 1;\n");
+  const key = fileKey({ projectId: x.p.id, checkout: "", path: "b.ts" });
+  await x.app.buffers.open({ projectId: x.p.id, checkout: "", path: "b.ts" });
+  const disk = () => x.host.files.get(x.p.id)!.get("b.ts")!.text;
+
+  x.app.buffers.edit(key, "let a = 2;   \n");
+  assert.ok(await x.app.save(key));
+  assert.equal(disk(), "let a = 2;   \n", "formatted with the setting off");
+
+  x.app.replaceProject(await x.app.transport.call("projects.setFormatOnSave", { projectId: x.p.id, on: true }));
+  x.app.buffers.edit(key, "let a = 3;   \n");
+  assert.ok(await x.app.save(key));
+  assert.equal(disk(), "let a = 3;\n");
+  assert.equal(x.app.buffers.get(key)!.text, "let a = 3;\n", "the editor shows what was written");
+  x.done();
+});

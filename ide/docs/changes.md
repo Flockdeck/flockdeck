@@ -55,6 +55,9 @@ Security fixes:
 - Optimize imports, Ctrl+Alt+O (Ctrl+Shift+O on a Mac) or in the
   editor's menu, sorts the file's imports and drops unused ones, as its
   language server does. It is left unsaved, like a quick fix.
+- Format on save, a setting kept for each project on the host: saving a
+  changed file reformats it through its language server first. A file
+  its server cannot format is saved as it is, and the reason is said.
 
 ## v1.0.8 (11 December 2026)
 

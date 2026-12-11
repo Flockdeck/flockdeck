@@ -105,7 +105,8 @@ function TodoSetting() {
 
 export function General() {
   const app = useApp();
-  const { settings } = useAppPick("settings", "conn");
+  const { settings } = useAppPick("settings", "conn", "projects", "projectId");
+  const project = app.project;
   const [recording, setRecording] = useState<Shortcut>();
   const t = settings.terminal;
   const h = settings.history;
@@ -176,6 +177,14 @@ export function General() {
         disabled={readOnly}
         onChange={(inlayHints) => void app.saveSettings({ editor: { ...settings.editor, inlayHints } })}
       />
+      {project && (
+        <Switch
+          label={`Reformat files in ${project.name} as they are saved, through the language server`}
+          checked={!!project.formatOnSave}
+          disabled={readOnly}
+          onChange={(on) => void app.attempt(async () => app.replaceProject(await app.transport.call("projects.setFormatOnSave", { projectId: project.id, on })))}
+        />
+      )}
 
       <h3>Terminal</h3>
       <Fixed label="Font" value="Red Hat Mono" />

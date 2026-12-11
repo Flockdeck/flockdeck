@@ -294,6 +294,23 @@ export class Controller {
     return this.state.projects?.find((p) => p.id === this.state.projectId);
   }
 
+  /**
+   * Saves a file the user asked to save. In a project that formats on save,
+   * a file with changes is reformatted first; one its server cannot format
+   * is saved as it is, and why is said.
+   */
+  async save(key: string): Promise<boolean> {
+    const b = this.buffers.get(key);
+    if (b && isDirty(b) && this.state.projects?.find((p) => p.id === b.ref.projectId)?.formatOnSave) {
+      try {
+        await this.lsp.formatBuffer(b.ref);
+      } catch (e) {
+        this.say(`Not formatted: ${errorText(e, this.machine)}`);
+      }
+    }
+    return this.buffers.save(key);
+  }
+
   /** Puts a project the host changed in the list in place of its old self. */
   replaceProject(changed: Project): void {
     this.store.set((s) => ({ projects: s.projects?.map((x) => (x.id === changed.id ? changed : x)) }));

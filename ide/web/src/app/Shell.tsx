@@ -70,7 +70,7 @@ function useShortcuts() {
       }
       else if (action.type === "save") {
         const tab = app.activeTab();
-        if (tab?.kind === "file") void app.buffers.save(fileKey(app.fileRef(tab)));
+        if (tab?.kind === "file") void app.save(fileKey(app.fileRef(tab)));
       } else if (action.tool === "worktrees") worktreesShortcut(app);
       else toolShortcut(app, action.tool);
     };
