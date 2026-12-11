@@ -119,12 +119,15 @@ test("the card counter counts only the cards still open", () => {
   assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
 });
 
-test("a phone that the machine refused says to pair again if revoked, not that the machine is off", () => {
+test("a phone that the machine refused says to pair again if revoked, one on another version to reload, not that the machine is off", () => {
   const seen = new Date(2026, 11, 8, 19, 51);
-  const [title, text] = unreachableText("jim-pc", seen, true);
+  const [title, text] = unreachableText("jim-pc", seen, "refused");
   assert.equal(title, "jim-pc refused this device");
-  assert.equal(text, "If this device was revoked, pair it again. Still retrying.");
-  const [offTitle, offText] = unreachableText("jim-pc", seen, false);
+  assert.equal(text, "jim-pc refused this device. If it was revoked, forget jim-pc here and pair it again. Still retrying.");
+  const [versionTitle, versionLine] = unreachableText("jim-pc", seen, "version");
+  assert.equal(versionTitle, "Update this page to continue");
+  assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);
+  const [offTitle, offText] = unreachableText("jim-pc", seen, "unreachable");
   assert.equal(offTitle, "Cannot reach jim-pc");
   assert.match(offText, /^Last seen .*\. Check that it is on and online\.$/);
 });

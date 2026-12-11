@@ -10,6 +10,8 @@ import { App } from "../src/app/ctx.ts";
 import { Toast } from "../src/app/Overlays.tsx";
 import { EditorArea } from "../src/app/EditorArea.tsx";
 import { PhoneShell } from "../src/phone/app/PhoneShell.tsx";
+import { RemoteContext } from "../src/devices/Remote.tsx";
+import type { Trouble } from "../src/net/remote/connect.ts";
 import { tapMessage } from "../src/phone/app/pushTap.ts";
 import { UsageButton } from "../src/usage/Usage.tsx";
 import { Dialog, Tab as TabControl } from "../src/controls/index.ts";
@@ -309,6 +311,31 @@ test("a push tap opens the one waiting session once the sessions load, and only 
   await settled(() => host.setSession(s.id, { tool: "Edit" }));
   await settled();
   assert.notEqual(title(), "Prunes");
+});
+
+test("a phone that cannot reach its machine can go back to its machines, and forget one that refused it", { timeout: 20000 }, async (t) => {
+  window.happyDOM.setURL("http://localhost/phone");
+  const host = new FakeHost();
+  host.addProject("orchard", "/work/orchard");
+  const app = new Controller(createClient(host.connect, { backoff: [600] }), memoryStorage(), 400);
+  t.after(() => (app.dispose(), app.transport.close()));
+  const did: string[] = [];
+  const remote = (trouble: Trouble) => ({ leave: () => did.push("leave"), forget: () => did.push("forget"), trouble });
+  const shell = (trouble: Trouble) => h(App.Provider, { value: app }, h(RemoteContext.Provider, { value: remote(trouble) }, h(PhoneShell, { onFullIde: () => {} })));
+  const away = await mount(shell("unreachable"));
+  await until(() => app.state.conn.status === "connected");
+  host.down = true;
+  host.disconnect();
+  await until(() => !!away.root.querySelector(".phone-lost"));
+  const named = (root: HTMLElement, label: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === label);
+  assert.ok(!named(away.root, "Forget this machine"), "a machine that is only away is not offered to forget");
+  await settled(() => named(away.root, "Choose another machine")!.click());
+  await away.unmount();
+  const refused = await mount(shell("refused"));
+  t.after(() => refused.unmount());
+  assert.match(refused.root.querySelector(".phone-lost h2")!.textContent!, /refused this device/);
+  await settled(() => named(refused.root, "Forget this machine")!.click());
+  assert.deepEqual(did, ["leave", "forget"]);
 });
 
 test("a push tap with more than one session waiting shows the Sessions tab", { timeout: 20000 }, async (t) => {

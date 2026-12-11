@@ -1,6 +1,7 @@
 // The device list's rules, apart from how it is drawn.
 import type { Device, DeviceNotice } from "../../../proto/ts/proto.ts";
 import { cleanName } from "../net/remote/text.ts";
+import type { Trouble } from "../net/remote/connect.ts";
 import { type Storage, readStrings } from "../app/storage.ts";
 
 /** Names were chosen by whoever paired, so they are cleaned before showing. */
@@ -39,14 +40,23 @@ export function inDesktopWindow(search = globalThis.location?.search ?? ""): boo
  * What the lost-connection dialog says while it retries (ide/docs/channel.md section 4.8). quit is
  * set when this window quit the host, which stopped every session with it.
  */
-export function lostText(machine: string, refused: boolean, attempt: number | undefined, quit = false, inWindow = false): string {
+/** Either side may be the older one: a page reload fixes the page, an update the machine. */
+export const versionText = (machine: string) =>
+  `This page and ${machine} run different versions of Flockdeck. Reload the page. If that does not help, update Flockdeck on ${machine}.`;
+
+/** What a device the machine turned away can do about it. */
+export const refusedText = (machine: string) =>
+  `${machine} refused this device. If it was revoked, forget ${machine} here and pair it again.`;
+
+export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
+  if (trouble === "version") return versionText(machine);
   const why = quit
     ? inWindow
       ? // The window starts the host when it opens, and leaves a host quit on purpose stopped until then.
         "Flockdeck was quit, and its sessions were stopped. To use it again, close this window and open Flockdeck."
       : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
-    : refused
-      ? `${machine} refused this device. If it was revoked, pair it again.`
+    : trouble === "refused"
+      ? refusedText(machine)
       : "Your sessions are still running there.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }

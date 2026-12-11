@@ -14,6 +14,7 @@ import { Shell } from "./app/Shell.tsx";
 import { ContextMenus } from "./app/contextmenu.tsx";
 import { Adaptive } from "./phone/app/Adaptive.tsx";
 import { createClient, type Connect } from "./net/client.ts";
+import { retryOnReturn } from "./net/wake.ts";
 import { takeToken, webSocketConnect } from "./net/socket.ts";
 
 async function connection(): Promise<Connect> {
@@ -36,6 +37,7 @@ if (relay) {
   void import("./pair/preview.tsx").then((m) => m.previewPairing(preview, document.getElementById("app")!));
 } else void connection().then((connect) => {
   const app = new Controller(createClient(connect), localStorage, innerWidth);
+  retryOnReturn(window, () => app.transport.retryNow());
   // A new address typed into this tab changes only the fragment: no reload.
   addEventListener("hashchange", () => {
     takeToken();

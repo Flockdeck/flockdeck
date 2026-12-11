@@ -10,6 +10,7 @@ import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { createClient } from "../net/client.ts";
+import { retryOnReturn } from "../net/wake.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
@@ -248,13 +249,14 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     );
     return { trouble, app: new Controller(transport, localStorage, innerWidth) };
   }, [machine.id]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const stop = retryOnReturn(window, () => live.app.transport.retryNow());
+    return () => {
+      stop();
       live.app.dispose();
       live.app.transport.close();
-    },
-    [live],
-  );
+    };
+  }, [live]);
   const grant = useMemo(() => granting(remote.secure, remote.vault, machine), [machine.id]);
   const { is } = useStore(live.trouble);
   const { conn, everConnected } = useSelect(live.app.store, (s) => ({ conn: s.conn, everConnected: s.everConnected }));
@@ -264,6 +266,8 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     else setAsking({ title: "Leave this machine?", text: "Unsaved text will be lost.", action: "Leave", run: onLeave });
   };
   const name = machine.name;
+  const forget = () =>
+    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void remote.vault.forget(machine.id).then(onLeave) });
   const stop = is === "host_key";
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
@@ -301,12 +305,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
         {stop && (
           // Its stored keys name a machine that has changed.
-          <Button
-            variant="danger"
-            onClick={() =>
-              setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void remote.vault.forget(machine.id).then(leave) })
-            }
-          >
+          <Button variant="danger" onClick={forget}>
             Forget this machine
           </Button>
         )}
@@ -325,7 +324,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     );
   return (
     <App.Provider value={live.app}>
-      <RemoteContext.Provider value={{ leave, refused: is === "refused", granting: grant }}>
+      <RemoteContext.Provider value={{ leave, forget, trouble: is, granting: grant }}>
         <Adaptive desk={() => <Shell />} />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}

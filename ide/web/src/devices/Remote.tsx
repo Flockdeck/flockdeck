@@ -3,6 +3,7 @@ import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { Banner, Button, Chip } from "../controls/index.ts";
+import type { Trouble } from "../net/remote/connect.ts";
 import type { Granting } from "../net/remote/grant.ts";
 
 export const sealedText =
@@ -11,8 +12,10 @@ export const sealedText =
 interface RemoteInfo {
   /** Back to the list of machines. */
   leave(): void;
-  /** The machine refused the last attempt to reconnect. */
-  refused: boolean;
+  /** Asks, then deletes this machine's keys here and goes back to the list. */
+  forget(): void;
+  /** What the last attempt to reconnect ran into. */
+  trouble: Trouble;
   /** Grants need this device's passkey and keys. */
   granting?: Granting;
 }
