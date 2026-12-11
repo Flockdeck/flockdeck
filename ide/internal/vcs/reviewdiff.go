@@ -105,21 +105,32 @@ func parseNumstat(out string, cut bool) []proto.ReviewFile {
 // with the same "diff --git" line, and is one here. Cut, the last may be
 // partial and is left out.
 func fileChunks(text string, cut bool) []string {
-	var chunks []string
-	var heads []string
-	for _, piece := range strings.SplitAfter(text, "\n") {
-		if strings.HasPrefix(piece, "diff --git ") {
-			if n := len(heads); n > 0 && heads[n-1] == piece {
-				chunks[n-1] += piece
-				continue
+	// Where each file's patch starts: the start of each "diff --git" line
+	// not the same as the one before. Each chunk is a slice of text, with
+	// nothing copied.
+	var starts []int
+	prev := ""
+	for at := 0; at < len(text); {
+		end := strings.IndexByte(text[at:], '\n') + 1
+		if end == 0 {
+			end = len(text) - at
+		}
+		line := text[at : at+end]
+		if strings.HasPrefix(line, "diff --git ") {
+			if line != prev {
+				starts = append(starts, at)
 			}
-			chunks = append(chunks, piece)
-			heads = append(heads, piece)
-			continue
+			prev = line
 		}
-		if len(chunks) > 0 {
-			chunks[len(chunks)-1] += piece
+		at += end
+	}
+	chunks := make([]string, len(starts))
+	for k, start := range starts {
+		end := len(text)
+		if k+1 < len(starts) {
+			end = starts[k+1]
 		}
+		chunks[k] = text[start:end]
 	}
 	if cut && len(chunks) > 0 {
 		chunks = chunks[:len(chunks)-1]

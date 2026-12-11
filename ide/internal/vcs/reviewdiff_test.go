@@ -176,3 +176,15 @@ func TestThePreviewDoesNotWriteTheAgentsIndex(t *testing.T) {
 		t.Fatalf("an unchanged file is listed: %+v", s.UncommittedFiles)
 	}
 }
+
+// A file's patch is a slice of the diff, not built up line by line: a long
+// patch of short lines costs no copy of each line.
+func TestChunksAreSlicesOfThePatch(t *testing.T) {
+	text := "diff --git a/m b/m\n@@ -1,25000 +1,25000 @@\n" + strings.Repeat("+x\n", 25000) + "diff --git a/n b/n\n@@ -1 +1 @@\n-p\n+q\n"
+	if n := testing.AllocsPerRun(5, func() { fileChunks(text, false) }); n > 4 {
+		t.Fatalf("%v allocations", n)
+	}
+	if c := fileChunks(text, false); len(c) != 2 || c[0]+c[1] != text {
+		t.Fatal("the chunks are not the patch")
+	}
+}
