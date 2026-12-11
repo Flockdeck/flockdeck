@@ -81,6 +81,7 @@ type child struct {
 type ask struct {
 	proto.SpawnRequest
 	answer chan bool
+	closed bool // no answer is taken any more; guarded by Team.mu
 }
 
 // Team holds the helpers.
@@ -101,6 +102,7 @@ type Team struct {
 	moved    chan struct{}  // closed and replaced when a child changes
 	now      func() time.Time
 	askFor   time.Duration
+	timedOut func()         // if set, called when a question times out; for a test
 	bg       sync.WaitGroup // answers being stored
 }
 
@@ -471,16 +473,45 @@ func (t *Team) approve(ctx context.Context, parent proto.Session, a SpawnArgs) e
 	}()
 	timer := time.NewTimer(t.askFor)
 	defer timer.Stop()
+	refused := errors.New("the user refused to start this helper")
 	select {
 	case yes := <-q.answer:
 		if yes {
 			return nil
 		}
-		return errors.New("the user refused to start this helper")
+		return refused
 	case <-timer.C:
-		return errors.New("nobody answered, so the helper was refused")
+		if t.timedOut != nil {
+			t.timedOut()
+		}
+		yes, answered := t.close(q)
+		switch {
+		case !answered:
+			return errors.New("nobody answered, so the helper was refused")
+		case yes:
+			return nil
+		}
+		return refused
 	case <-ctx.Done():
+		// The session that asked has gone, so nothing is started whatever
+		// the answer.
+		t.close(q)
 		return ctx.Err()
+	}
+}
+
+// close stops q taking answers, and returns the one given before it did, if
+// any. Approve answers only a question that is not closed, under the same
+// lock, so an answer it accepted is never one nobody reads.
+func (t *Team) close(q *ask) (yes, answered bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	q.closed = true
+	select {
+	case yes = <-q.answer:
+		return yes, true
+	default:
+		return false, false
 	}
 }
 
@@ -489,7 +520,7 @@ func (t *Team) Approve(id string, allow bool) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for _, q := range t.asks {
-		if q.ID == id {
+		if q.ID == id && !q.closed {
 			select {
 			case q.answer <- allow:
 				return nil

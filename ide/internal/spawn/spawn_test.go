@@ -175,6 +175,30 @@ func TestOnlySpawningRolesAndAFewAtOnce(t *testing.T) {
 	}
 }
 
+// An answer that comes as the question times out either counts or is refused:
+// it is never accepted, and recorded as allowed, for a helper that was not
+// started.
+func TestAnAnswerAtTheTimeoutIsNeverAcceptedAndIgnored(t *testing.T) {
+	team, f := newTeam(t, t.TempDir(), false)
+	team.askFor = time.Millisecond
+	var approved error
+	team.timedOut = func() {
+		p := team.Tree().Pending
+		if len(p) != 1 {
+			t.Fatalf("pending %+v", p)
+		}
+		approved = team.Approve(p[0].ID, true)
+	}
+	_, err := team.Spawn(context.Background(), lead, SpawnArgs{Task: "x"})
+	started := len(f.started) == 1
+	if approved == nil && !started {
+		t.Errorf("Approve succeeded but the helper was refused: %v", err)
+	}
+	if approved != nil && started {
+		t.Errorf("the helper started though Approve said %v", approved)
+	}
+}
+
 func TestASpawnAsksFirst(t *testing.T) {
 	team, f := newTeam(t, t.TempDir(), false)
 	answer := func(allow bool) {
