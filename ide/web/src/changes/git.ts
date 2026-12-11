@@ -1,11 +1,12 @@
 // The checkout's git status, and the git actions run on it.
-import type { Change, StatusResult } from "../../../proto/ts/proto.ts";
+import type { Change, PullMode, StatusResult } from "../../../proto/ts/proto.ts";
 import type { HostError, Transport } from "../net/transport.ts";
 import type { State } from "../app/controller.ts";
 import type { Store } from "../app/store.ts";
 import { saidByDialog } from "../app/errors.ts";
-import { tabId } from "../app/layout.ts";
-import { withDetail } from "../app/text.ts";
+import { tabId, type Tab } from "../app/layout.ts";
+import { plural, withDetail } from "../app/text.ts";
+import { pullModeOf } from "./pullmode.ts";
 import type { Storage } from "../app/storage.ts";
 import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
@@ -18,11 +19,12 @@ export const committedWhole = (s: StatusResult): boolean => {
 
 export type GitAction = "fetch" | "pull" | "push";
 
-/** How a push goes: confirm repeats a settings risk the host asked about; lease and noUpstream are vcs.push's. */
-export interface PushOptions {
+/** How a push or pull goes: confirm repeats a settings risk the host asked about; lease and noUpstream are vcs.push's, mode is vcs.pull's. */
+export interface GitOptions {
   confirm?: string;
   lease?: string;
   noUpstream?: boolean;
+  mode?: PullMode;
 }
 
 // Changes that arrive together are read once.
@@ -41,6 +43,7 @@ export interface GitWindow {
   say(text: string): void;
   /** Closes the tab if it is open, without asking. */
   closeTab(id: string): void;
+  open(tab: Tab): void;
 }
 
 export class Git {
@@ -100,7 +103,7 @@ export class Git {
   }
 
   /** Fetches, pulls or pushes the checkout, and says whether it did. */
-  async run(what: GitAction, push: PushOptions = {}): Promise<boolean> {
+  async run(what: GitAction, opts: GitOptions = {}): Promise<boolean> {
     const { store, transport } = this.#w;
     const { projectId, checkout, gitBusy } = store.get();
     if (!projectId || gitBusy) return false;
@@ -109,7 +112,16 @@ export class Git {
     store.set({ gitBusy: what, gitError: undefined });
     let done = false;
     try {
-      await transport.call(`vcs.${what}`, what === "push" ? { ...base, ...push } : base);
+      if (what === "pull") {
+        // A way chosen before goes with every pull; it fast-forwards when it can.
+        const mode = opts.mode ?? pullModeOf(this.#w.storage, projectId);
+        const res = await transport.call("vcs.pull", { ...base, ...(mode ? { mode } : {}) });
+        const conflicts = res.conflicts ?? [];
+        if (conflicts.length > 0 && here()) {
+          this.#w.open({ kind: "conflict", path: conflicts[0]!.path, checkout: base.checkout });
+          this.#w.say(`The pull stopped with ${plural(conflicts.length, "conflict")} to resolve.`);
+        }
+      } else await transport.call(`vcs.${what}`, what === "push" ? { ...base, ...opts } : base);
       done = true;
       if (what !== "fetch" && here()) store.set({ pushRejected: undefined });
     } catch (e) {
@@ -127,11 +139,12 @@ export class Git {
             busy: "Pushing...",
             danger: true,
             run: async () => {
-              if (here()) await this.run("push", { ...push, confirm: risk });
+              if (here()) await this.run("push", { ...opts, confirm: risk });
             },
           },
         });
-      } else if (what === "push" && err.code === "git") store.set({ pushRejected: text });
+      } else if (what === "pull" && err.code === "conflict" && err.detail === "diverged") store.set({ dialog: { kind: "pullChoice", text: err.message } });
+      else if (what === "push" && err.code === "git") store.set({ pushRejected: text });
       else store.set({ gitError: text });
     }
     store.set({ gitBusy: undefined });

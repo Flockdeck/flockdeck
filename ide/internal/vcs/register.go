@@ -236,7 +236,10 @@ func Register(srv *api.Server, resolve resolver, h History) {
 			return PlanPush(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.fetch", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Fetch))
-	handle(srv, resolve, h, "vcs.pull", byName[proto.CheckoutParams], target[proto.CheckoutParams], output(Pull))
+	handle(srv, resolve, h, "vcs.pull", byName[proto.PullParams], target[proto.PullParams],
+		func(ctx context.Context, dir string, p proto.PullParams) (proto.PullResult, error) {
+			return Pull(ctx, dir, p.Mode)
+		})
 	handle(srv, resolve, h, "vcs.push", byName[proto.PushParams], target[proto.PushParams],
 		func(ctx context.Context, dir string, p proto.PushParams) (proto.GitOutput, error) {
 			return Push(ctx, dir, p)
@@ -317,6 +320,18 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 		target[proto.BranchDeleteParams],
 		func(ctx context.Context, dir string, p proto.BranchDeleteParams) (proto.Empty, error) {
 			return empty(DeleteBranch(ctx, dir, p.Name, p.Force))
+		})
+	handle(srv, resolve, h, "vcs.tagCreate", noFiles[proto.TagCreateParams], target[proto.TagCreateParams],
+		func(ctx context.Context, dir string, p proto.TagCreateParams) (proto.Empty, error) {
+			return empty(CreateTag(ctx, dir, p))
+		})
+	handle(srv, resolve, h, "vcs.tagPush", noFiles[proto.TagParams], target[proto.TagParams],
+		func(ctx context.Context, dir string, p proto.TagParams) (proto.GitOutput, error) {
+			return PushTag(ctx, dir, p.Name)
+		})
+	handle(srv, resolve, h, "vcs.tagDelete", noFiles[proto.TagDeleteParams], target[proto.TagDeleteParams],
+		func(ctx context.Context, dir string, p proto.TagDeleteParams) (proto.GitOutput, error) {
+			return DeleteTag(ctx, dir, p.Name, p.Remote)
 		})
 	handle(srv, resolve, h, "vcs.cherryPick",
 		func(ctx context.Context, dir string, p proto.ShowParams) []string {

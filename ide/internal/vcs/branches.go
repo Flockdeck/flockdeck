@@ -17,7 +17,12 @@ import (
 // "refs/remotes/"). check-ref-format does most of it; a leading dash would be
 // read as a flag, and "@" alone or "HEAD" as HEAD, which it allows.
 func branchName(ctx context.Context, dir, kind, name string) error {
-	bad := coded(proto.CodeInvalid, "that is not a branch name")
+	return checkRefName(ctx, dir, kind, name, "that is not a branch name")
+}
+
+// checkRefName is branchName for any kind of ref, refused with message.
+func checkRefName(ctx context.Context, dir, kind, name, message string) error {
+	bad := coded(proto.CodeInvalid, message)
 	if name == "" || name == "@" || name == "HEAD" || name[0] == '-' {
 		return bad
 	}
@@ -76,7 +81,7 @@ func outputLines(out string) []string {
 // Refs lists the branches: local ones most recently used first, with whether
 // HEAD holds all their commits, and the remote-tracking ones by name.
 func Refs(ctx context.Context, dir string) (proto.RefList, error) {
-	res := proto.RefList{Local: []proto.LocalBranch{}, Remote: []string{}}
+	res := proto.RefList{Local: []proto.LocalBranch{}, Remote: []string{}, Tags: []proto.Tag{}}
 	if _, err := repo(ctx, dir); err != nil {
 		return res, err
 	}
@@ -110,7 +115,8 @@ func Refs(ctx context.Context, dir string) (proto.RefList, error) {
 		}
 	}
 	res.Current = gitx.CurrentBranch(dir)
-	return res, nil
+	res.Tags, res.MoreTags, err = tags(ctx, dir)
+	return res, err
 }
 
 // writesFiles checks what every command that writes the working tree needs:

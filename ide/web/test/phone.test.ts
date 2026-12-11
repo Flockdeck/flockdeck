@@ -21,6 +21,8 @@ import { Controls, Latest } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { PhoneTerminal } from "../src/phone/term/PhoneTerminal.tsx";
 import { App } from "../src/app/ctx.ts";
+import { Dialogs } from "../src/app/Overlays.tsx";
+import { Review } from "../src/phone/review/Review.tsx";
 import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
 
@@ -274,6 +276,28 @@ test("the phone commits what is checked and keeps a rejected push", async () => 
   assert.match(app.state.pushRejected!, /fetch first/);
   app.dispose();
   app.transport.close();
+});
+
+test("the phone's Push opens the push plan, and after an amend offers only force with lease", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "a" });
+  host.changes.set(p.id, [{ path: "a.ts", index: " ", worktree: "M", conflict: false }]);
+  const old = "c".repeat(40);
+  const info = (id: string, subject: string) => ({ id, parents: [], author: "Ada", email: "ada@example.com", date: "2026-03-01T10:00:00Z", subject });
+  host.pushPlan = { branch: "main", remote: "origin", target: "main", commits: [info("d".repeat(40), "Fix, amended")], replaced: [info(old, "Fix")], lease: old };
+  const app = new Controller(createClient(host.connect), memoryStorage(), 390);
+  t.after(() => app.dispose());
+  await until(() => typeof app.state.status === "object");
+  const view = await mount(h(App.Provider, { value: app }, [h(Review, { onOpen: () => undefined }), h(Dialogs, {})]));
+  t.after(() => view.unmount());
+  await settled(() => button(view.root, "Push...").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("As of the last fetch"));
+  const d = view.root.querySelector<HTMLElement>('[role="dialog"]')!;
+  assert.ok(d.textContent!.includes("This replaces commits on origin/main"));
+  assert.ok(![...d.querySelectorAll("button")].some((b) => b.textContent === "Push"), "a plain push is not offered");
+  await settled(() => button(d, "Force push with lease").click());
+  await until(() => host.calls.some((c) => c.method === "vcs.push"));
+  assert.equal(host.calls.find((c) => c.method === "vcs.push")!.params.lease, old);
 });
 
 test("a row's second line says what the spec says (p-list)", () => {

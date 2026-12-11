@@ -6,6 +6,18 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
+## Unreleased
+
+- Tags: the git log shows them beside their commits and makes a
+  lightweight or annotated tag from a commit's menu, and Branches lists
+  them, to push or delete. Deleting a tag on the remote asks twice.
+- Pull asks whether to merge or rebase when the branch has moved on as
+  well as fallen behind, with Fetch only beside, and remembers the answer
+  for the project. A pull that stops for conflicts shows the operation
+  card.
+- The phone's Review has Push..., which opens the same Push dialog as the
+  computer, with the force push with lease after an amend or rebase.
+
 ## v1.0.8 (11 December 2026)
 
 Security fixes:

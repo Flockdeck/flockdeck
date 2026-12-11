@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -121,6 +121,9 @@ export class FakeHost {
   operation: "cherry-pick" | "revert" | "rebase" | undefined;
   /** Where vcs.reset last moved the branch, and how. */
   resetTo: { commit: string; mode: string } | undefined;
+  tags: Tag[] = [];
+  /** The branch has moved on as well: a pull without a mode is refused. */
+  diverged = false;
   /** Whole commit messages by id, for vcs.show; the subject otherwise. */
   bodies = new Map<string, string>();
   pushPlan: PushPlan = { branch: "main", remote: "origin", target: "main", commits: [], replaced: [] };
@@ -983,6 +986,14 @@ export class FakeHost {
       case "vcs.fetch":
       case "vcs.pull":
         if (method === "vcs.pull" && this.pullError) throw new HostError("git", "git pull failed", this.pullError);
+        if (method === "vcs.pull" && this.diverged && !p.mode) throw new HostError("conflict", "this branch and origin/main have both moved on", "diverged");
+        if (method === "vcs.pull" && p.mode && this.stopOn.length > 0) {
+          if (p.mode === "rebase") this.operation = "rebase";
+          else this.merging = "Merge branch 'main' of origin";
+          const files = this.stopOn.map((path) => ({ path, ours: true, theirs: true }));
+          this.changes.set(p.projectId, files.map((f) => ({ path: f.path, index: "U", worktree: "U", conflict: true })));
+          return { output: "", conflicts: files };
+        }
         if (method === "vcs.pull") this.behind = 0;
         return { output: "Already up to date." };
       case "vcs.pushPlan":
@@ -1028,6 +1039,7 @@ export class FakeHost {
           current: this.branch,
           local: this.branches.map((name) => ({ name, merged: !this.unmerged.has(name) })),
           remote: this.remoteBranches,
+          tags: this.tags,
         };
       case "vcs.switch": {
         const name = p.remote ? p.branch.slice(p.branch.indexOf("/") + 1) : p.branch;
@@ -1045,6 +1057,15 @@ export class FakeHost {
         this.branches = this.branches.map((b) => (b === p.name ? p.to : b));
         if (this.branch === p.name) this.branch = p.to;
         return {};
+      case "vcs.tagCreate":
+        if (this.tags.some((t) => t.name === p.name)) throw new HostError("invalid", "a tag with this name already exists");
+        this.tags = [{ name: p.name, commit: p.commit, ...(p.message ? { annotated: true, subject: p.message.split("\n")[0] } : {}) }, ...this.tags];
+        return {};
+      case "vcs.tagPush":
+        return { output: "" };
+      case "vcs.tagDelete":
+        this.tags = this.tags.filter((t) => t.name !== p.name);
+        return { output: "" };
       case "vcs.branchDelete":
         if (this.unmerged.has(p.name) && !p.force) throw new HostError("conflict", p.name + " has commits that are not merged");
         this.branches = this.branches.filter((b) => b !== p.name);

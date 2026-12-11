@@ -12,6 +12,7 @@ import { plural, visible } from "../app/text.ts";
 import { BranchPick } from "./BranchPick.tsx";
 import { cherryPick, newBranch, resetTo, revertCommit } from "./branchops.ts";
 import { rebaseRange } from "./rebaseplan.ts";
+import { tagsByCommit } from "./tagops.ts";
 import { errorText } from "../app/errors.ts";
 import { byline, logHeading, shortId } from "./model.ts";
 
@@ -38,9 +39,11 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
   });
   const ask = (cursor?: string) =>
     app.transport.call("vcs.log", { projectId: projectId!, checkout: tab.checkout, ref: tab.ref, path: tab.path, cursor });
-  const log = useLoad(() => ask(), [tab.checkout, tab.ref, tab.path], {
-    follow: (again) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())],
-  });
+  const follow = (again: () => void) => [app.transport.on("vcs.changed", (e) => e.projectId === projectId && e.checkout === tab.checkout && again())];
+  const log = useLoad(() => ask(), [tab.checkout, tab.ref, tab.path], { follow });
+  // Tags label the commits they name. A Watch device is not sent the refs.
+  const refs = useLoad(() => (app.readOnly ? Promise.resolve(undefined) : app.transport.call("vcs.refs", { projectId: projectId!, checkout: tab.checkout })), [tab.checkout], { follow });
+  const tagged = tagsByCommit(refs.value?.tags ?? []);
 
   if (log.error) return <Banner tone="error" title="Cannot show the git log">{log.error}</Banner>;
   const page = log.value;
@@ -70,6 +73,7 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
       ? []
       : [
           { label: "New branch from here...", separated: true, run: () => newBranch(app, base, c.id, shortId(c.id)) },
+          { label: "New tag here...", run: () => app.store.set({ dialog: { kind: "newTag", checkout: base.checkout, commit: c.id } }) },
           { label: "Cherry-pick", run: () => void cherryPick(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) },
           ...(c.parents.length > 1 ? [] : [{ label: "Revert commit", run: () => void revertCommit(app, base, c.id).catch((e) => app.say(errorText(e, app.machine))) }]),
           // Only the checkout's own log starts at HEAD, which the reset must still be at.
@@ -93,6 +97,11 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
               <button type="button" class="change-path" title={visible(c.subject)} data-commit={c.id} onClick={() => show(c)}>
                 {visible(c.subject)}
               </button>
+              {tagged.get(c.id)?.map((t) => (
+                <span key={t} class="tag-label" title={`Tag ${visible(t)}`}>
+                  {visible(t)}
+                </span>
+              ))}
               <span class="list-line">
                 {byline(c)} · <span title={c.id}>{shortId(c.id)}</span>
               </span>

@@ -12,6 +12,8 @@ import { visible } from "../app/text.ts";
 export interface Picked {
   name: string;
   remote: boolean;
+  /** A tag rather than a branch. */
+  tag?: boolean;
 }
 
 /** What the branch actions need from the window. */

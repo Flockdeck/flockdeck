@@ -263,6 +263,76 @@ test("the Push dialog lists what goes, and replaces rewritten commits only with 
   assert.equal(button(dialog(view.root), "Push").disabled, true);
 });
 
+test("tags label their commits in the git log, are made from it, and are pushed and deleted from the popup", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  host.tags = [{ name: "v1", commit: id }, { name: "v0", commit: id, annotated: true, subject: "First cut" }];
+  const log = await mount(h(App.Provider, { value: app }, h(GitLogTab, { tab: { kind: "gitLog", checkout: "" } })));
+  t.after(() => log.unmount());
+  await until(() => log.root.querySelectorAll(".tag-label").length === 2);
+  assert.deepEqual([...log.root.querySelectorAll(".tag-label")].map((e) => e.textContent), ["v1", "v0"]);
+
+  await settled(() => log.root.querySelector(".change")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  await settled(() => [...log.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent === "New tag here...")!.click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("New tag on"));
+  const fill = (label: string, value: string) =>
+    settled(() => {
+      const l = [...dialog(view.root).querySelectorAll("label")].find((x) => x.textContent === label)!;
+      const el = document.getElementById(l.htmlFor) as HTMLInputElement;
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await fill("Tag name", "v2");
+  await fill("Message (makes an annotated tag)", "Release two");
+  await settled(() => button(dialog(view.root), "Create").click());
+  assert.deepEqual(sent(host, "vcs.tagCreate").map((p) => [p.name, p.commit, p.message]), [["v2", id, "Release two"]]);
+
+  await openBranches(view);
+  assert.ok(dialog(view.root).textContent!.includes("First cut"));
+  await settled(() => button(dialog(view.root), "v1").click());
+  await settled(() => button(dialog(view.root), "Push tag").click());
+  assert.deepEqual(sent(host, "vcs.tagPush").map((p) => p.name), ["v1"]);
+  await settled(() => button(dialog(view.root), "Delete...").click());
+  await settled(() => button(dialog(view.root), "Delete here and on the remote...").click());
+  assert.equal(sent(host, "vcs.tagDelete").length, 0, "the first answer deletes nothing on the remote");
+  assert.ok(dialog(view.root).textContent!.includes("Delete v1 on the remote too?"));
+  await settled(() => button(dialog(view.root), "Delete on the remote").click());
+  assert.deepEqual(sent(host, "vcs.tagDelete").map((p) => [p.name, p.remote]), [["v1", true]]);
+
+  await openBranches(view);
+  await settled(() => button(dialog(view.root), "v0").click());
+  await settled(() => button(dialog(view.root), "Delete...").click());
+  await settled(() => button(dialog(view.root), "Delete").click());
+  assert.deepEqual(sent(host, "vcs.tagDelete").at(-1)!.remote, undefined);
+});
+
+test("a pull that cannot fast-forward asks merge or rebase, remembers it for the project, and a stop shows the card", { timeout: 20000 }, async (t) => {
+  const { host, app, view } = await setup(t);
+  host.diverged = true;
+  host.stopOn = ["a.txt"];
+  await settled(() => button(view.root, "Pull").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Merge or rebase?"));
+  await settled(() => button(dialog(view.root), "Rebase").click());
+  await until(() => view.root.textContent!.includes("Rebase in progress"));
+  assert.deepEqual(sent(host, "vcs.pull").map((p) => p.mode), [undefined, "rebase"]);
+  assert.ok(app.state.layout.groups.some((g) => g.tabs.some((x) => x.kind === "conflict" && x.path === "a.txt")));
+  await settled(() => button(view.root, "Abort rebase").click());
+  await settled(() => button(dialog(view.root), "Abort rebase").click());
+
+  host.stopOn = [];
+  await until(() => view.root.textContent!.includes("Pull rebases here."));
+  await settled(() => button(view.root, "Pull").click());
+  assert.deepEqual(sent(host, "vcs.pull").at(-1)!.mode, "rebase", "asked once, then remembered");
+  assert.equal(view.root.querySelector('[role="dialog"]'), null);
+
+  await settled(() => button(view.root, "Ask again").click());
+  assert.ok(!view.root.textContent!.includes("Pull rebases here."));
+  await settled(() => button(view.root, "Pull").click());
+  await until(() => !!view.root.querySelector('[role="dialog"]')?.textContent?.includes("Merge or rebase?"));
+  await settled(() => button(dialog(view.root), "Fetch only").click());
+  assert.equal(sent(host, "vcs.fetch").length, 1);
+  assert.deepEqual(sent(host, "vcs.pull").map((p) => p.mode), [undefined, "rebase", "rebase", undefined]);
+});
+
 test("only a straight line of ordinary commits from HEAD is offered for a rebase", () => {
   const c = (id: string, ...parents: string[]) => ({ id, parents, author: "", email: "", date: "", subject: id });
   assert.deepEqual(rebaseRange([c("b", "a"), c("a", "o"), c("o")], "o")?.map((x) => x.id), ["b", "a"]);
