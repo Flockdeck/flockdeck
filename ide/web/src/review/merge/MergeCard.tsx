@@ -5,6 +5,7 @@ import { RemoteContext } from "../../devices/Remote.tsx";
 import { Button, Card, Placeholder, ErrorText } from "../../controls/index.ts";
 import { useApp, useAppPick } from "../../app/ctx.ts";
 import { refocus } from "../../controls/opener.ts";
+import { useOpen } from "../../app/open.ts";
 import { conflictWarning, mergeChecksText, mergeFacts, selfMerge } from "../model.ts";
 import { useChecks, useMerge } from "../use.ts";
 import { useOnScreen } from "../../app/onscreen.ts";
@@ -16,6 +17,7 @@ import { shortId } from "../../gitlog/model.ts";
 
 export function MergeCard({ checkout }: { checkout: string }) {
   const app = useApp();
+  const open = useOpen();
   const { projectId, dialog } = useAppPick("projectId", "dialog", "conn", "width");
   const card = useRef<HTMLDivElement>(null);
   // A card scrolled away, as on the phone's list of them, reads once shown.
@@ -67,11 +69,8 @@ export function MergeCard({ checkout }: { checkout: string }) {
           const conflict = result.conflicts?.[0];
           if (conflict) {
             setDone(`The merge has ${plural(result.conflicts!.length, "conflicting file")}. Resolve ${result.conflicts!.length === 1 ? "it" : "them"} in the project folder, then commit.`);
-            // The phone has no editor for it.
-            if (app.state.width !== "phone") {
-              app.setCheckout("");
-              app.open({ kind: "conflict", path: conflict.path, checkout: "" });
-            }
+            app.setCheckout("");
+            open({ kind: "conflict", path: conflict.path, checkout: "" });
           } else setDone(`Merged as ${shortId(result.commit!)}.`);
         },
       },

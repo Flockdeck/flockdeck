@@ -35,6 +35,21 @@
   grid-template-columns: 1fr 1fr 1fr;
 }
 
+/* On the phone each block's sides stack, and each side's lines wrap. */
+.conflict-phone {
+  overflow: auto;
+}
+.conflict-phone .conflict-sides,
+.conflict-phone .conflict-sides.is-three {
+  grid-template-columns: 1fr;
+}
+.conflict-phone .conflict-side pre {
+  height: auto;
+  max-height: 40vh;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* What both sides started from: not a change, so not marked as one. */
 .conflict-lines.is-base > div {
   background: none;
