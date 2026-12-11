@@ -13,7 +13,9 @@ import { h } from "preact";
 import { App } from "../src/app/ctx.ts";
 import { actionFor, type Key } from "../src/app/shortcuts.ts";
 import { DockArea, PaneLayer } from "../src/dock/Panes.tsx";
-import { mount, settled, until, window } from "./dom.ts";
+import { reference } from "../src/files/ops.ts";
+import { CommandBox } from "../src/search/CommandBox.tsx";
+import { clipboard, mount, settled, until, window } from "./dom.ts";
 
 after(() => window.happyDOM.close());
 
@@ -105,4 +107,28 @@ test("Select in Files opens the file's folders in Files and selects its row; Alt
   await until(() => (document.activeElement as HTMLElement | null)?.dataset?.path === "src/deep/b.ts");
   const rows = [...view.root.querySelectorAll<HTMLElement>(".tree-row")].map((r) => r.dataset.path);
   assert.deepEqual(rows, ["", "src", "src/deep", "src/deep/b.ts", "a.ts"], "the project, then the folders opened down to the file");
+});
+
+test("Copy reference copies path:line, or the lines selected, and Copy path the path", { timeout: 20000 }, async (t) => {
+  assert.equal(reference("src/a.ts", 12), "src/a.ts:12");
+  assert.equal(reference("src/a.ts", 3, 5), "src/a.ts:3-5");
+  const written = clipboard(t, async () => "");
+  const { app } = await desk(t);
+  await settled(() => app.openFile("b.ts"));
+  app.store.set({ cursor: { line: 1, col: 1 }, command: { chip: "Actions" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  const input = view.root.querySelector<HTMLInputElement>("input[role=combobox]")!;
+  await settled(() => {
+    input.value = "copy reference";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  });
+  const row = [...view.root.querySelectorAll<HTMLButtonElement>(".command-row")].find((r) => r.textContent?.includes("Copy reference"))!;
+  await settled(() => row.click());
+  await until(() => written.length > 0);
+  assert.deepEqual(written, ["b.ts:1"]);
+  const copyPath = tabMenu(app, file("b.ts"), app.state.layout.groups[0]!.tabs).find((i) => i.label === "Copy path")!;
+  await settled(() => copyPath.run());
+  await until(() => written.length > 1);
+  assert.equal(written[1], "b.ts");
 });

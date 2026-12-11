@@ -1,7 +1,7 @@
 // The tabs of an editor group, their titles and their context menu.
 import { useEffect, useRef } from "preact/hooks";
 import { Tab as TabControl } from "../controls/index.ts";
-import { useMenu, type MenuItem } from "./bits.tsx";
+import { copyItem, useMenu, type MenuItem } from "./bits.tsx";
 import type { Controller } from "./controller.ts";
 import { useApp, useAppPick } from "./ctx.ts";
 import { groupsAllowed, isPinned, tabId, tabsToClose, type Tab } from "./layout.ts";
@@ -113,6 +113,7 @@ export function tabMenu(app: Controller, tab: Tab, strip: readonly Tab[]): MenuI
     ...(tab.kind === "file"
       ? [
           { label: "Select in Files", separated: true, run: () => app.selectInFiles(tab) },
+          { ...copyItem("Copy path", tab.path, (t) => app.say(t)), separated: false },
           { label: "Rename file...", disabled: app.readOnly || !app.state.projectId, run: () => askRenameFile(app, { projectId: app.state.projectId!, checkout: tab.checkout }, tab.path) },
           ...fileHistoryItems((t) => app.open(t), tab.checkout, tab.path, true),
         ]

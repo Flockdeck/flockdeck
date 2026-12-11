@@ -55,3 +55,6 @@ export function treeCopyKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey"
 
 /** Where a row dragged from from may be dropped into the folder to: not where it is, nor inside itself. */
 export const droppable = (from: string, to: string) => from !== "" && to !== dirOf(from) && !within(to, from);
+
+/** A place in a file as Copy reference writes it: path:line, or path:first-last for several lines. */
+export const reference = (path: string, start: number, end = start): string => (end > start ? `${path}:${start}-${end}` : `${path}:${start}`);

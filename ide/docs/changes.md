@@ -10,6 +10,10 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Copy reference, in the editor's menu and in Search, copies the file's
+  path and the caret's line (src/app.ts:12), or the lines selected
+  (src/app.ts:3-5). Copy path is in the editor's and a file tab's menus
+  and in Search.
 - Select in Files (Alt+F1, Cmd+Option+F1 on a Mac), in the editor's and a
   file tab's menus and in Search, shows the file in Files with its
   folders opened and its row selected.

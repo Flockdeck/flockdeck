@@ -4,7 +4,7 @@ import { MaxSearchResults, type LSPSymbol, type SearchHit, type Session } from "
 import { Announce, Button, Placeholder, Segmented, trapTab } from "../controls/index.ts";
 import { plural, visible } from "../app/text.ts";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
-import { ToolHeader } from "../app/bits.tsx";
+import { copyOrSay, ToolHeader } from "../app/bits.tsx";
 import { useLoad } from "../app/load.ts";
 import type { Controller } from "../app/controller.ts";
 import { tabId } from "../app/layout.ts";
@@ -22,7 +22,7 @@ import { MaskField } from "./MaskField.tsx";
 import { useStore } from "../app/store.ts";
 import { heldLine } from "../files/buffers.ts";
 import { markNamed, sameFile, type FilePlace, type Place } from "../nav/places.ts";
-import { baseOf, dirOf } from "../files/ops.ts";
+import { baseOf, dirOf, reference } from "../files/ops.ts";
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { paneIds, paneNames, places, samePlace } from "../dock/model.ts";
 import { moveAndFocus } from "../dock/Options.tsx";
@@ -82,7 +82,12 @@ function actions(app: Controller): Row[] {
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
   if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
   const shownFile = app.activeTab();
-  if (shownFile?.kind === "file") add(label("selectInFiles"), () => app.selectInFiles(shownFile), keys("selectInFiles"));
+  if (shownFile?.kind === "file") {
+    add(label("selectInFiles"), () => app.selectInFiles(shownFile), keys("selectInFiles"));
+    const line = app.state.cursor?.line ?? 1;
+    add("Copy reference", () => void copyOrSay(reference(shownFile.path, line), (t) => app.say(t)), "path:line");
+    add("Copy path", () => void copyOrSay(shownFile.path, (t) => app.say(t)));
+  }
   const id = app.activeTabId();
   const tab = app.activeTab();
   const strip = app.state.layout.groups.find((g) => g.tabs.some((t) => tabId(t) === id))?.tabs ?? [];
