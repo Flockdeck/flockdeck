@@ -6,7 +6,7 @@ and are GitHub pre-releases. The lists follow the merged pull requests
 in each release's notes, in plain words. Numbers are pull requests in
 Flockdeck/flockdeck.
 
-## Unreleased
+## v1.0.6 (11 December 2026)
 
 - On a Mac, Option with a key types a character, so no shortcut uses Option
   alone there any more. Files, Sessions, Changes, Worktrees and Team are
