@@ -106,6 +106,11 @@ An idle host does less:
 - Language servers are told of changes on disk less often while nothing
   changes, down to every 5 minutes. A request still checks the disk first.
 
+Security fixes:
+
+- A status line set by a project's own `.claude` settings is no longer run
+  by Flockdeck; only the user's own is.
+
 ## v1.0.5 (10 December 2026)
 
 v1.0.4 was tagged without the security fixes below and never released. This is that release with them.

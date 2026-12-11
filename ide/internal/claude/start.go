@@ -69,7 +69,7 @@ func (m *Manager) writeMCP(id string) error {
 // writeSettings writes the file passed with --settings. Its hooks hold no
 // secret: a command line can be read by other users, so the token is in the
 // environment.
-func (m *Manager) writeSettings(id, dir string, cards, spawns bool) error {
+func (m *Manager) writeSettings(id string, cards, spawns bool) error {
 	type hook struct {
 		Type    string   `json:"type"`
 		Command string   `json:"command"`
@@ -100,7 +100,7 @@ func (m *Manager) writeSettings(id, dir string, cards, spawns bool) error {
 	}
 	settings := map[string]any{"hooks": hooks, "permissions": permissions}
 	if m.o.Status != nil && m.o.Status.Enabled() {
-		settings["statusLine"] = m.statusLineSetting(id, dir)
+		settings["statusLine"] = m.statusLineSetting(id)
 	}
 	b, err := json.MarshalIndent(settings, "", "  ")
 	if err != nil {
@@ -293,7 +293,7 @@ func (m *Manager) run(s *session, exe string, l launch, cols, rows int) error {
 			return err
 		}
 	}
-	if err := m.writeSettings(s.ID, s.Checkout, cards, role.MaySpawn); err != nil {
+	if err := m.writeSettings(s.ID, cards, role.MaySpawn); err != nil {
 		return err
 	}
 	if role.MaySpawn {

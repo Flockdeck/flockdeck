@@ -2,7 +2,10 @@ package api
 
 import (
 	"crypto/subtle"
+	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -14,7 +17,20 @@ func HasBearer(r *http.Request, token string) bool {
 }
 
 // LoopbackEndpoint reports whether a URL handed to a child process points at
-// this computer, so that its token goes nowhere else.
-func LoopbackEndpoint(url string) bool {
-	return strings.HasPrefix(url, "http://127.0.0.1:") || strings.HasPrefix(url, "http://[::1]:")
+// this computer, so that its token goes nowhere else. It is read the way the
+// HTTP client will read it: a prefix check passed
+// "http://127.0.0.1:1@evil.example/", whose host is evil.example. The callers
+// add the query themselves, so the URL may not carry one.
+func LoopbackEndpoint(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.Opaque != "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return false
+	}
+	host, port := u.Hostname(), u.Port()
+	if host != "127.0.0.1" && host != "::1" {
+		return false
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n > 0 && n <= 65535 && u.Host == net.JoinHostPort(host, port)
 }

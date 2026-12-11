@@ -86,6 +86,48 @@ func TestSnapshotWritesNothingIntoAGitDirWithASplitIndex(t *testing.T) {
 	}
 }
 
+// A torn index cannot hide a submodule whose configuration would run a
+// program. git ls-files does not check the index's checksum, and given one cut
+// short it listed what was left, junk included, or refused, depending on the
+// bytes at the cut. The snapshot reads the index it will use instead, here one
+// built from HEAD, which holds the submodule whatever the cut, so every cut is
+// refused and nothing runs.
+func TestATornIndexCannotHideASubmodule(t *testing.T) {
+	t.Parallel()
+	leaf := newRepo(t) // with a committed README.md
+	outer := newRepo(t)
+	file := []string{"-c", "protocol.file.allow=always"}
+	if out, err := exec.Command("git", append(append([]string{"-C", outer}, file...), "submodule", "add", "-q", "--", filepath.ToSlash(leaf), "sub")...).CombinedOutput(); err != nil {
+		t.Skipf("submodules are not usable here: %v: %s", err, out)
+	}
+	gitRun(t, outer, "commit", "-q", "-m", "add the submodule")
+	sub := filepath.Join(outer, "sub")
+	m := marker(t)
+	gitRun(t, sub, "config", "filter.evil.clean", "touch "+m+" && cat")
+	writeIn(t, sub, ".gitattributes", "* filter=evil\n")
+	writeIn(t, sub, "README.md", "hello and a good deal more\n")
+
+	gitRun(t, outer, "config", "core.splitIndex", "true")
+	writeIn(t, outer, "fresh.txt", "new\n")
+	gitRun(t, outer, "update-index", "--split-index")
+	full, err := os.ReadFile(realIndex(t, outer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cut := range []int{len(full) / 2, len(full) / 3, 2 * len(full) / 3, len(full) - 21, 40} {
+		if err := os.WriteFile(realIndex(t, outer), full[:cut], 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := snapOf(t, outer, outer, true)
+		if unsafe := (*UnsafeReadConfigError)(nil); !errors.As(err, &unsafe) {
+			t.Errorf("cut at %d of %d: %v, want the submodule's config refused", cut, len(full), err)
+		}
+		if _, err := os.Stat(m); err == nil {
+			t.Fatalf("cut at %d of %d: the submodule's clean filter ran", cut, len(full))
+		}
+	}
+}
+
 // index.skipHash writes an index whose checksum is zeros. It is copied and read
 // rather than sent to the fallback every refresh.
 func TestAnIndexWithSkipHashIsSeeded(t *testing.T) {

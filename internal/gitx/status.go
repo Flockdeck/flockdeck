@@ -266,12 +266,15 @@ func submoduleWork(dir string, paths ...string) []string {
 // that looks inside submodules goes on into theirs, so each initialised submodule is
 // searched in turn, to a depth of maxSubmoduleDepth; deeper is refused.
 func submoduleConfigUnsafe(dir string, paths []string) bool {
-	return submodulesUnsafe(dir, paths, 0)
+	return submodulesUnsafe(dir, nil, paths, 0)
 }
 
 const maxSubmoduleDepth = 4
 
-func submodulesUnsafe(dir string, paths []string, depth int) bool {
+// submodulesUnsafe is submoduleConfigUnsafe for the index env names (nil for
+// the checkout's own), at depth levels down. A submodule's own submodules are
+// listed from its own index.
+func submodulesUnsafe(dir string, env, paths []string, depth int) bool {
 	args := []string{"ls-files", "--stage", "-z"}
 	if len(paths) > 0 {
 		args = append(args, "--")
@@ -279,28 +282,41 @@ func submodulesUnsafe(dir string, paths []string, depth int) bool {
 			args = append(args, pathspec(p))
 		}
 	}
-	out, err := run(dir, args...)
-	if err != nil {
+	var out bytes.Buffer
+	if _, err := runToEnv(context.Background(), commandTimeout, dir, env, nil, &out, args...); err != nil {
 		return true
 	}
-	for _, rec := range strings.Split(out, "\x00") {
-		mode, rest, ok := strings.Cut(rec, " ")
-		if !ok || mode != "160000" {
-			continue
-		}
-		_, path, ok := strings.Cut(rest, "\t")
-		if !ok {
-			continue
-		}
-		sub := filepath.Join(dir, filepath.FromSlash(path))
-		if _, serr := os.Stat(filepath.Join(sub, ".git")); serr != nil {
-			continue // not initialised: nothing to run
-		}
-		if depth >= maxSubmoduleDepth || UnsafeReadConfig(context.Background(), sub) != nil || submodulesUnsafe(sub, nil, depth+1) {
+	for _, path := range gitlinks(out.String()) {
+		if submoduleUnsafe(dir, path, depth) {
 			return true
 		}
 	}
 	return false
+}
+
+// submoduleUnsafe says whether the submodule at path in dir, depth levels down,
+// is initialised and has configuration, its own or a submodule's, that would
+// run a program.
+func submoduleUnsafe(dir, path string, depth int) bool {
+	sub := filepath.Join(dir, filepath.FromSlash(path))
+	if _, err := os.Stat(filepath.Join(sub, ".git")); err != nil {
+		return false // not initialised: nothing to run
+	}
+	return depth >= maxSubmoduleDepth || UnsafeReadConfig(context.Background(), sub) != nil || submodulesUnsafe(sub, nil, nil, depth+1)
+}
+
+// gitlinks are the paths of the submodule entries (mode 160000) in the output
+// of git ls-files --stage -z.
+func gitlinks(lsFiles string) []string {
+	var paths []string
+	for _, rec := range strings.Split(lsFiles, "\x00") {
+		if mode, rest, ok := strings.Cut(rec, " "); ok && mode == "160000" {
+			if _, p, ok := strings.Cut(rest, "\t"); ok {
+				paths = append(paths, p)
+			}
+		}
+	}
+	return paths
 }
 
 // Branch is a local branch and where it stands against its upstream.
