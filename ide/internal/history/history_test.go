@@ -528,3 +528,25 @@ func TestARestoreWhileAVersionLeavesALaterWriteAlone(t *testing.T) {
 		t.Errorf("an unknown while version: %v", err)
 	}
 }
+
+// Keeping records the bytes it is given and names their version: the same
+// bytes again are the version already kept, and a file history does not keep
+// has none.
+func TestKeepingNamesTheVersionOfTheBytesGiven(t *testing.T) {
+	f := newFixture(t)
+	keep := f.Keeping(dir, []string{"a.go", "bin.dat"})
+	before := keep("a.go", []byte("before"), nobody)
+	if again := keep("a.go", []byte("before"), you); again != before || before == "" {
+		t.Errorf("the same bytes were kept as %q, then %q", before, again)
+	}
+	after := keep("a.go", []byte("after"), you)
+	if _, data, err := f.Content(dir, "a.go", after); err != nil || string(data) != "after" || after == before {
+		t.Errorf("version %q holds %q, %v", after, data, err)
+	}
+	if id := keep("b.go", []byte("not asked for"), you); id != "" {
+		t.Errorf("a file not named was kept as %q", id)
+	}
+	if id := keep("bin.dat", []byte{0, 1, 2}, you); id != "" {
+		t.Errorf("a binary file was kept as %q", id)
+	}
+}
