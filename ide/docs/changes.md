@@ -19,6 +19,8 @@ Fixes:
 - Pasting more than about 1 MB into a terminal no longer drops the
   connection to the host. The terminal says the paste is too large to send
   at once, and the connection stays up.
+- A terminal no longer shows some of its output twice after the
+  connection to the host is replaced while output is arriving.
 - Typing in the merge editor's result no longer changes every line
   ending of a file written with CRLF, or a lone CR, to LF when it is
   saved.
