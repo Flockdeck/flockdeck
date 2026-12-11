@@ -71,11 +71,12 @@ func TestNodeTestsAreReadFromTheirJUnitReport(t *testing.T) {
 		t.Errorf("the run's own output %q", out.Text)
 	}
 
-	// A rerun of one test runs its file, with a pattern of its name.
+	// A rerun of one test runs its file, with a pattern of its suites' names
+	// and its own: "refuses junk" alone would also run one of another suite.
 	if _, err := f.r.Start(ctx, proto.TestStartParams{ID: "n", Command: "node --test --test-reporter spec", Only: []proto.TestPick{{Package: "test/math.test.js", Test: "parse > refuses junk"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"--test", "--test-name-pattern=^(?:refuses junk)$", "--test-reporter=junit", "--test-reporter-destination=stdout", "test/math.test.js"}; !reflect.DeepEqual(f.goTest.asked[1], want) {
+	if want := []string{"--test", "--test-name-pattern=^(?:parse refuses junk)$", "--test-reporter=junit", "--test-reporter-destination=stdout", "test/math.test.js"}; !reflect.DeepEqual(f.goTest.asked[1], want) {
 		t.Errorf("reran %q", f.goTest.asked[1])
 	}
 }
@@ -191,7 +192,7 @@ func TestATestNamedByTheEditorRunsBeforeAnyRunListedIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.until(t, proto.TestDone)
-	if want := []string{"--test", `--test-name-pattern=^(?:adds \(a \+ b\))$`, "--test-reporter=junit", "--test-reporter-destination=stdout", "test/math.test.js"}; !reflect.DeepEqual(f.goTest.asked[0], want) {
+	if want := []string{"--test", `--test-name-pattern=^(?:math adds \(a \+ b\))$`, "--test-reporter=junit", "--test-reporter-destination=stdout", "test/math.test.js"}; !reflect.DeepEqual(f.goTest.asked[0], want) {
 		t.Errorf("ran %q", f.goTest.asked[0])
 	}
 	if _, err := f.r.Start(ctx, proto.TestStartParams{ID: "v", Command: "npx vitest", Only: []proto.TestPick{pick}}); err != nil {
@@ -238,7 +239,7 @@ func TestANamedTestsPatternMatchesOnlyItsName(t *testing.T) {
 		}
 		f.until(t, proto.TestDone)
 	}
-	if want := []string{"--test", `--test-name-pattern=^(?:a\.\*)$`, "--test-reporter=junit", "--test-reporter-destination=stdout", "a.test.js"}; !reflect.DeepEqual(f.goTest.asked[0], want) {
+	if want := []string{"--test", `--test-name-pattern=^(?:-r=evil a\.\*)$`, "--test-reporter=junit", "--test-reporter-destination=stdout", "a.test.js"}; !reflect.DeepEqual(f.goTest.asked[0], want) {
 		t.Errorf("node ran %q", f.goTest.asked[0])
 	}
 	if want := []string{script, "run", "--reporter=json", `--testNamePattern=^(?:-r=evil a\.\*)$`, "a.test.js"}; !reflect.DeepEqual(f.goTest.asked[1], want) {
