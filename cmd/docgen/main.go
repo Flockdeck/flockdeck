@@ -27,9 +27,10 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	gmhtml "github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
 )
 
-//go:embed assets/*.tmpl assets/docs.css
+//go:embed assets/*.tmpl assets/docs.css assets/search.js
 var assets embed.FS
 
 const (
@@ -147,11 +148,7 @@ func run(out, contentDir, ideDir, url, repo string) error {
 		return fmt.Errorf("load self-hosting pages: %w", err)
 	}
 
-	sections := []struct {
-		dir   string
-		title string
-		pages []docPage
-	}{
+	sections := []indexedSection{
 		{"ide", ideTitle, idePages},
 		{"self-hosting", selfHostTitle, selfPages},
 	}
@@ -161,7 +158,11 @@ func run(out, contentDir, ideDir, url, repo string) error {
 	}
 	s := site{URL: strings.TrimRight(url, "/"), Repo: strings.TrimRight(repo, "/")}
 
-	st, err := staticFiles()
+	index, err := searchIndex(sections)
+	if err != nil {
+		return fmt.Errorf("build the search index: %w", err)
+	}
+	st, err := staticFiles(index)
 	if err != nil {
 		return err
 	}
@@ -298,9 +299,11 @@ func render(layout *template.Template, name string, data page) ([]byte, error) {
 
 // docPage is one page, in the shape the templates need: a slug for its address, a title for the nav and
 // <title>, a one-line summary for its meta description, and its body already
-// rendered to HTML.
+// rendered to HTML. parts are its words under each heading, for the search
+// index.
 type docPage struct {
 	slug, title, summary, html string
+	parts                      []part
 }
 
 // pageMD renders every page: plain Markdown, with tables and fenced code blocks.
@@ -352,12 +355,16 @@ func loadSection(dir, listName string, order []string) ([]docPage, error) {
 		if title == "" {
 			return nil, fmt.Errorf("%s.md: no top-level heading", slug)
 		}
+		// Parsed once, so the search index's anchors are the ids the page's
+		// headings were rendered with.
+		src = siteout.LF(src)
+		doc := pageMD.Parser().Parse(text.NewReader(src))
 		var b bytes.Buffer
-		if err := pageMD.Convert(siteout.LF(src), &b); err != nil {
+		if err := pageMD.Renderer().Render(&b, src, doc); err != nil {
 			return nil, fmt.Errorf("render %s.md: %w", slug, err)
 		}
 		html := links.ReplaceAllString(b.String(), `href="$1.html$2"`)
-		out = append(out, docPage{slug: slug, title: title, summary: summary, html: ledeParagraph(html)})
+		out = append(out, docPage{slug: slug, title: title, summary: summary, html: ledeParagraph(html), parts: pageParts(doc, src)})
 	}
 	return out, nil
 }

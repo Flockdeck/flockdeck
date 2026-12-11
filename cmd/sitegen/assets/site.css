@@ -676,6 +676,9 @@ pre.has-copy { padding-right: 5.5rem; }
 .prose li::marker { color: var(--faint); }
 .prose hr { border: 0; border-top: 1px solid var(--edge-soft); margin: 2rem 0; }
 
+/* The Releases page: each release's date and files under its heading. */
+.release-meta { font-family: var(--mono); font-size: .8125rem; color: var(--muted); margin: -0.25rem 0 1.5rem; }
+
 /* A licence text, folded under the component it belongs to, and Flockdeck's
    own, which is short enough to show. They wrap rather than scroll sideways:
    the lines are prose that happens to be set in a fixed width. */
