@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Tabs can be pinned, from their menu or Search. A pinned tab comes first
+  in its group, has no close button, and stays when the others close. A
+  tab's menu, and Search, also have Close all, Close tabs to the right and
+  Close unmodified tabs. Closing several tabs asks once about those with
+  unsaved changes.
 - The session header's "Press Esc" is now "Interrupt". Its tooltip says
   it sends Esc to Claude, which stops its turn.
 - A file path in a terminal, such as src/app.ts:12:5, opens in the

@@ -28,7 +28,7 @@ import { createStore, type Store } from "./store.ts";
 import { defaultPanes, hide, hideArea, isShown, moveTo, paneIds, parsePanes, serialPanes, setFloat, setRatio, setSize, show, type Area, type PaneId, type Panes, type Place as PanePlace, type Rect } from "../dock/model.ts";
 import { paneOfTab, paneTab } from "../dock/tabs.ts";
 import { followFavicon } from "./favicon.ts";
-import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, splitRight, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
+import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed, heldFile, landTab, openTab, parseLayout, pinTab, splitRight, tabId, widthClass, type Viewport, type Layout, type Tab, type Width, isSmall } from "./layout.ts";
 import { plural, visible, withDetail } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
@@ -1080,24 +1080,51 @@ export class Controller {
 
   /** Closes a tab, asking first if it holds unsaved text. A session keeps running. */
   close(id: string): void {
+    this.closeTabs([id]);
+  }
+
+  /** Closes tabs, asking once about those that hold unsaved text and closing the rest at once. */
+  closeTabs(ids: readonly string[]): void {
+    const asks: { id: string; key: string }[] = [];
+    for (const id of ids) {
+      const held = this.#tabHeld(id);
+      const b = held && this.buffers.get(held);
+      if (b && isDirty(b)) asks.push({ id, key: held! });
+      else this.#shut(id);
+    }
+    if (asks.length) this.store.set({ dialog: { kind: "unsaved", keys: asks.map((a) => a.key), then: () => asks.forEach((a) => this.#shut(a.id)) } });
+  }
+
+  /** Whether a tab holds text not yet saved. */
+  unsaved(tab: Tab): boolean {
+    const held = this.#heldOnlyBy(tab);
+    const b = held && this.buffers.get(held);
+    return !!b && isDirty(b);
+  }
+
+  pinTab(id: string, on: boolean): void {
+    this.setLayout(pinTab(this.state.layout, id, on));
+  }
+
+  #tabHeld(id: string): string | undefined {
+    const at = find(this.state.layout, id);
+    return at && this.#heldOnlyBy(this.state.layout.groups[at.group]!.tabs[at.index]!);
+  }
+
+  #shut(id: string): void {
     const at = find(this.state.layout, id);
     if (!at) return;
     const tab = this.state.layout.groups[at.group]!.tabs[at.index]!;
     const held = this.#heldOnlyBy(tab);
-    const shut = () => {
-      if (held) this.buffers.forget(held);
-      dropClipboard(id);
-      const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
-      if (signinTerm) {
-        this.store.set({ signinTerm: undefined });
-        this.#dropTerminal(signinTerm);
-        void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
-      }
-      this.setLayout(closeTab(this.state.layout, id));
-    };
-    const b = held && this.buffers.get(held);
-    if (b && isDirty(b)) return this.store.set({ dialog: { kind: "unsaved", keys: [held!], then: shut } });
-    shut();
+    if (held) this.buffers.forget(held);
+    dropClipboard(id);
+    const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
+    if (signinTerm) {
+      this.store.set({ signinTerm: undefined });
+      this.#dropTerminal(signinTerm);
+      void this.attempt(() => this.transport.call("term.close", { id: signinTerm }));
+    }
+    this.setLayout(closeTab(this.state.layout, id));
   }
 
   /**

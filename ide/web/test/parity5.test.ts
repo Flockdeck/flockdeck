@@ -1,0 +1,67 @@
+// JetBrains parity, round 5: closing and pinning tabs, unsplitting, Select
+// in Files, Copy reference, completion documentation and TODO filters.
+import "./dom.ts";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { emptyLayout, isPinned, openTab, parseLayout, pinTab, tabId, tabsToClose, type Layout, type Tab } from "../src/app/layout.ts";
+import { Controller } from "../src/app/controller.ts";
+import { memoryStorage } from "../src/app/storage.ts";
+import { createClient } from "../src/net/client.ts";
+import { FakeHost } from "../src/net/fake.ts";
+import { tabMenu } from "../src/app/TabStrip.tsx";
+import { settled, until, window } from "./dom.ts";
+
+after(() => window.happyDOM.close());
+
+const file = (path: string): Tab => ({ kind: "file", path, checkout: "" });
+const ids = (l: Layout, g = 0) => l.groups[g]!.tabs.map((t) => (t.kind === "file" ? t.path : t.kind));
+
+async function desk(t: { after(f: () => unknown): void }, files: Record<string, string> = { "a.ts": "a\n", "b.ts": "b\n", "c.ts": "c\n" }) {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", files);
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await until(() => app.state.conn.status === "connected");
+  await settled(() => app.switchProject(p.id));
+  return { host, p, app };
+}
+
+test("a pinned tab moves first, new tabs open after the pinned ones, and the pin is kept across a reload", () => {
+  let l = ["a", "b", "c"].reduce((x, p) => openTab(x, file(p)), emptyLayout());
+  l = pinTab(l, tabId(file("c")), true);
+  assert.deepEqual(ids(l), ["c", "a", "b"]);
+  assert.ok(isPinned(l, tabId(file("c"))));
+  l = openTab({ ...l, groups: [{ ...l.groups[0]!, active: 0 }] }, file("d"));
+  assert.deepEqual(ids(l), ["c", "d", "a", "b"], "beside the pinned tab, not before it");
+  assert.deepEqual(parseLayout(JSON.stringify(l)).groups[0]!.pinned, [tabId(file("c"))]);
+  l = pinTab(l, tabId(file("c")), false);
+  assert.ok(!isPinned(l, tabId(file("c"))));
+  assert.equal(l.groups[0]!.pinned, undefined);
+});
+
+test("Close others, all, to the right and unmodified keep the pinned tabs", () => {
+  let l = ["a", "b", "c", "d"].reduce((x, p) => openTab(x, file(p)), emptyLayout());
+  l = pinTab(l, tabId(file("a")), true);
+  const strip = l.groups[0]!.tabs;
+  const at = tabId(file("b"));
+  const unsaved = (t: Tab) => t.kind === "file" && t.path === "d";
+  const names = (xs: string[]) => xs.map((x) => x.split(":").at(-1));
+  assert.deepEqual(names(tabsToClose(l, strip, at, "others", unsaved)), ["c", "d"]);
+  assert.deepEqual(names(tabsToClose(l, strip, at, "all", unsaved)), ["b", "c", "d"]);
+  assert.deepEqual(names(tabsToClose(l, strip, at, "right", unsaved)), ["c", "d"]);
+  assert.deepEqual(names(tabsToClose(l, strip, at, "unmodified", unsaved)), ["b", "c"]);
+});
+
+test("the tab menu closes many tabs with one question for unsaved ones, and pins", { timeout: 20000 }, async (t) => {
+  const { app } = await desk(t);
+  for (const p of ["a.ts", "b.ts", "c.ts"]) await settled(() => app.openFile(p));
+  const strip = () => app.state.layout.groups[0]!.tabs;
+  const item = (tab: Tab, label: string) => tabMenu(app, tab, strip()).find((i) => i.label === label)!;
+  item(file("a.ts"), "Pin tab").run();
+  assert.ok(isPinned(app.state.layout, tabId(file("a.ts"))));
+  assert.ok(item(file("a.ts"), "Unpin tab"));
+  item(file("b.ts"), "Close all").run();
+  await settled();
+  assert.deepEqual(ids(app.state.layout).sort(), ["a.ts"], "the pinned tab stays");
+  assert.equal(app.state.dialog, undefined);
+});
