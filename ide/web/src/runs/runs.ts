@@ -1,6 +1,6 @@
 // Run configurations: a project's named commands, each run in a shell of the
 // dock. The host keeps them; the window remembers which it ran last.
-import type { RunConfig } from "../../../proto/ts/proto.ts";
+import type { RunConfig, Terminal } from "../../../proto/ts/proto.ts";
 import type { Transport } from "../net/transport.ts";
 import type { State } from "../app/controller.ts";
 import type { Store } from "../app/store.ts";
@@ -22,8 +22,8 @@ export interface RunsWindow {
   attempt(action: () => Promise<unknown>): Promise<boolean>;
   /** Shows the dock's terminals. */
   showDock(): void;
-  /** Tells the terminal views that this terminal is closed. */
-  dropTerminal(id: string): void;
+  /** Puts a terminal in the dock, in place of earlier if that is there. */
+  dockTerminal(t: Terminal, earlier: string | undefined): void;
   /** Opens the list of configurations, to see one that changed before it runs. */
   showList(): void;
   say(text: string): void;
@@ -79,12 +79,8 @@ export class Runs {
     await this.#w.attempt(async () => {
       try {
         const t = await transport.call("runs.start", { projectId, checkout, id: run.id, command: run.command, cols: termSize.cols, rows: 8, replace: earlier });
-        store.set((s) => ({
-          dockTerms: [...s.dockTerms.filter((x) => x.id !== earlier), t],
-          dockActive: t.id,
-          lastRun: { projectId, id: run.id, command: run.command, termId: t.id },
-        }));
-        if (earlier) this.#w.dropTerminal(earlier);
+        this.#w.dockTerminal(t, earlier);
+        store.set({ lastRun: { projectId, id: run.id, command: run.command, termId: t.id } });
         this.#w.showDock();
       } catch (e) {
         // Another window changed or deleted it: show what it is now.

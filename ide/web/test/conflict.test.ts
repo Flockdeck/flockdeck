@@ -137,11 +137,11 @@ test("the merge editor shows yours, the result and theirs, and the gutter takes 
   assert.equal(bufferText(app), "a\ntheirs\nb\nm2\nt2\nc\n");
 });
 
-test("F7 and Shift+F7 go to the next and previous conflict, and Apply resolves once no marker is left", { timeout: 20000 }, async (t) => {
+test("Ctrl+F7 and Ctrl+Shift+F7 go to the next and previous conflict, and Apply resolves once no marker is left", { timeout: 20000 }, async (t) => {
   const { host, app, view } = await conflictTab(t, two);
   const mid = view.root.querySelectorAll<HTMLElement>(".merge-pane .cm-content")[1]!;
   const press = (shift: boolean) => {
-    const e = new KeyboardEvent("keydown", { key: "F7", code: "F7", shiftKey: shift, bubbles: true, cancelable: true });
+    const e = new KeyboardEvent("keydown", { key: "F7", code: "F7", ctrlKey: true, shiftKey: shift, bubbles: true, cancelable: true });
     // As a browser reports it: happy-dom has AltGraph for every key.
     Object.defineProperty(e, "getModifierState", { value: () => false });
     return settled(() => mid.dispatchEvent(e));

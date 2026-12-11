@@ -12,6 +12,7 @@ import { MergeEditor } from "../editor/views.ts";
 import { fileKey } from "../files/buffers.ts";
 import { hasMarkers, hunks, keep, type Kept } from "./model.ts";
 import { BlockColumns } from "./BlockColumns.tsx";
+import { comboLabel, editorKey, onMac } from "../settings/model.ts";
 import "./conflict.css";
 import { baseOf } from "../files/ops.ts";
 
@@ -151,10 +152,10 @@ export function ConflictTab({ tab }: { tab: Extract<Tab, { kind: "conflict" }> }
         </span>
         {found.length > 1 && (
           <>
-            <Button small label="Previous conflict (Shift+F7)" onClick={() => show(n === 0 ? found.length - 1 : n - 1)}>
+            <Button small label={`Previous conflict (${comboLabel(editorKey("previousConflict"), onMac())})`} onClick={() => show(n === 0 ? found.length - 1 : n - 1)}>
               Previous
             </Button>
-            <Button small label="Next conflict (F7)" onClick={() => show(n === found.length - 1 ? 0 : n + 1)}>
+            <Button small label={`Next conflict (${comboLabel(editorKey("nextConflict"), onMac())})`} onClick={() => show(n === found.length - 1 ? 0 : n + 1)}>
               Next
             </Button>
           </>

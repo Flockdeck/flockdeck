@@ -13,6 +13,7 @@ import { StatusBar } from "./StatusBar.tsx";
 import { Stripe, ToolWindow } from "./ToolWindow.tsx";
 import { fileKey } from "../files/buffers.ts";
 import { ResultsDock } from "../editor/lsp/Results.tsx";
+import { DebugDock, DebugKeys } from "../debug/DebugDock.tsx";
 import { FirstOpen } from "../projects/ProjectsTab.tsx";
 import { CommandBox } from "../search/CommandBox.tsx";
 import { Offline } from "../devices/Offline.tsx";
@@ -216,7 +217,7 @@ export function Shell() {
           </div>
           {dockOpen && (
             <div class="dock-wrap" style={{ height: `${dockHeight}px` }}>
-              {dockView === "terminal" ? <Dock>{handle}</Dock> : <ResultsDock>{handle}</ResultsDock>}
+              {dockView === "terminal" ? <Dock>{handle}</Dock> : dockView === "debug" ? <DebugDock>{handle}</DebugDock> : <ResultsDock>{handle}</ResultsDock>}
             </div>
           )}
         </div>
@@ -228,6 +229,7 @@ export function Shell() {
       <Dialogs />
       <Disconnected />
       <Toast />
+      <DebugKeys />
     </div>
   );
 }

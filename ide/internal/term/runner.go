@@ -9,15 +9,22 @@ type Runner struct{ M *Manager }
 // and types command into it with Enter. The shell stays when the command
 // ends, so its output can be read and the command run again.
 func (r Runner) Run(project, dir, title, command string, cols, rows int) (proto.Terminal, error) {
+	t, _, err := r.Launch(project, dir, title, command, cols, rows)
+	return t, err
+}
+
+// Launch is Run, and also gives the shell's process id, under which the
+// command's processes run.
+func (r Runner) Launch(project, dir, title, command string, cols, rows int) (proto.Terminal, int, error) {
 	t, err := r.M.Start(Spec{Dir: dir, Cols: cols, Rows: rows, Project: project, Title: title})
 	if err != nil {
-		return proto.Terminal{}, err
+		return proto.Terminal{}, 0, err
 	}
 	if err := t.Input([]byte(command + "\r")); err != nil {
 		t.Close()
-		return proto.Terminal{}, err
+		return proto.Terminal{}, 0, err
 	}
-	return t.Info(), nil
+	return t.Info(), t.PID(), nil
 }
 
 // Close ends a shell of the project. A terminal that is gone, or is not one

@@ -2,7 +2,8 @@
 // conflict block. The result is the file with git's markers, and is edited;
 // yours and theirs are the result with each block still marked taken as one
 // side. The gutter beside each block takes yours, theirs or both into the
-// result, and F7 and Shift+F7 go to the next and previous block.
+// result, and Ctrl+F7 and Ctrl+Shift+F7 (Cmd on a Mac) go to the next and
+// previous block.
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Compartment, EditorState, RangeSetBuilder, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, drawSelection, gutter, keymap, lineNumbers, type Command } from "@codemirror/view";
@@ -30,7 +31,7 @@ export interface MergeEditorProps {
   readOnly: boolean;
   onChange: (text: string) => void;
   onTake: (block: number, side: Take) => void;
-  /** The caret moved into another block, or F7 moved it there. */
+  /** The caret moved into another block, or a key moved it there. */
   onCurrent: (block: number) => void;
 }
 
