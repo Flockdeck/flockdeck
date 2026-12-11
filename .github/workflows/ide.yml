@@ -48,7 +48,7 @@ jobs:
         run: |
           test -z "$(gofmt -l cmd ide internal)"
           go vet ./...
-          go test ./...
+          go test -timeout 20m ./...
           go build ./ide/cmd/flockdeck
       - name: Desktop window and release archives
         run: |
@@ -88,18 +88,19 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-      # Windows runs this in 11 to 23 minutes. internal/gitx is the longest
-      # package at 6 to 7 minutes, with no single slow test: it starts git
-      # hundreds of times. go test stops a package at 10 minutes by default,
-      # which leaves gitx little room on a slow runner, so each package gets 15
-      # and a hang ends in a stack dump of the stuck test. The step limit is
-      # below the job's, so a hang is reported by the step and not as a job
-      # timeout.
+      # Windows runs this in 11 to 23 minutes. ide/internal/vcs and
+      # internal/gitx are the longest packages, with no single slow test: they
+      # start git hundreds of times. vcs took 10 to 11 minutes on a desktop
+      # with nothing else running. go test stops a package at 10 minutes by
+      # default and dumps the stacks of whatever test is running then, which
+      # read as a hang in that test, so each package gets 20. The step limit
+      # is below the job's, so a real hang is reported by the step and not as
+      # a job timeout.
       - name: Host
         timeout-minutes: 25
         run: |
           go vet ./...
-          go test -timeout 15m ./...
+          go test -timeout 20m ./...
           go build ./ide/cmd/flockdeck
       - name: Desktop window and release archives
         shell: bash
