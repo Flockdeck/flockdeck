@@ -182,4 +182,93 @@ func TestOnlyThisComputerTurnsEmailPairingOn(t *testing.T) {
 	if len(entries) != 2 {
 		t.Errorf("audited %+v, want the change off and the change on", entries)
 	}
+	refused, _ := f.s.audit.List(Filter{Action: ActionRefused, Limit: 10})
+	outcomes := map[string]bool{}
+	for _, e := range refused {
+		if e.Target == ActionEmailPairing {
+			outcomes[e.DeviceID+" "+e.Outcome] = true
+		}
+	}
+	for _, want := range []string{watch + " not_owner", owner + " local_only", watch + " local_only"} {
+		if !outcomes[want] {
+			t.Errorf("no refusal audited for %q in %+v", want, refused)
+		}
+	}
+}
+
+// emailPaired pairs a device by email and returns its id.
+func (f *fixture) emailPaired(dev *secure.Identity) string {
+	f.t.Helper()
+	p := f.dialEmailPair(dev, dev.Fingerprint())
+	if p.c == nil {
+		f.t.Fatalf("the pairing was refused: %v", <-p.refused)
+	}
+	p.send(f.t, emailRequest("phone"))
+	if p.reply() != "pending" || p.reply() != "verified" {
+		f.t.Fatal("not paired")
+	}
+	list, _ := f.s.List()
+	for _, d := range list {
+		if d.AddedBy == Email {
+			return d.ID
+		}
+	}
+	f.t.Fatal("not listed")
+	return ""
+}
+
+// A device paired by email becomes an Owner only at this computer, with the
+// fingerprint of the code compared there. No Owner device can raise it, with
+// or without a passkey grant. Once it has been, it is like any other device.
+func TestAnEmailPairedDeviceBecomesOwnerOnlyWithItsCodeComparedHere(t *testing.T) {
+	f := setup(t)
+	_, owner := f.device("laptop", proto.RoleOwner)
+	dev := identity(t)
+	id := f.emailPaired(dev)
+	needs := func() bool {
+		list, _ := f.s.List()
+		for _, d := range list {
+			if d.ID == id {
+				return d.NeedsCode
+			}
+		}
+		return false
+	}
+	if !needs() {
+		t.Fatal("a device paired by email is not listed as needing its code compared")
+	}
+
+	if err := f.s.SetRole(id, proto.RoleOwner, owner, ""); !errors.Is(err, ErrOwnerAtComputer) {
+		t.Errorf("an Owner device raising it: %v, want ErrOwnerAtComputer", err)
+	}
+	if _, err := f.s.newChallenge(nil, owner, methodSetRole, id, proto.RoleOwner); !errors.Is(err, ErrOwnerAtComputer) {
+		t.Errorf("a passkey grant to raise it: %v, want ErrOwnerAtComputer", err)
+	}
+	other := identity(t).Fingerprint()
+	for name, fp := range map[string]string{"no code": "", "another device's code": b64.EncodeToString(other[:])} {
+		if err := f.s.SetRole(id, proto.RoleOwner, Shell, fp); !errors.Is(err, ErrCodeUnchecked) {
+			t.Errorf("this computer with %s: %v, want ErrCodeUnchecked", name, err)
+		}
+	}
+	if list, _ := f.s.List(); list[len(list)-1].Role != proto.RoleWatch {
+		t.Fatal("raised without its code")
+	}
+
+	fp := dev.Fingerprint()
+	if err := f.s.SetRole(id, proto.RoleOwner, Shell, b64.EncodeToString(fp[:])); err != nil {
+		t.Fatalf("this computer with the device's code: %v", err)
+	}
+	if needs() {
+		t.Error("still listed as needing its code compared")
+	}
+	if _, _, role, err := f.connect(dev); err != nil || role != proto.RoleOwner {
+		t.Fatalf("connecting afterwards: role %q, %v", role, err)
+	}
+	// Compared once, it is lowered and raised as any other device is.
+	if err := f.s.SetRole(id, proto.RoleWatch, owner, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.SetRole(id, proto.RoleOwner, owner, ""); err != nil {
+		t.Errorf("an Owner device raising it again: %v", err)
+	}
 }

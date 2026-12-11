@@ -125,7 +125,7 @@ func (g *grants) owner(name string, withPasskey bool) *granter {
 	if _, err := g.s.Verify(context.Background(), b64.EncodeToString(fp[:]), true, Shell); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := g.s.SetRole(d.id, proto.RoleOwner, Shell); err != nil {
+	if err := g.s.SetRole(d.id, proto.RoleOwner, Shell, ""); err != nil {
 		g.t.Fatal(err)
 	}
 	d.conn = g.connect(g.s.Context(context.Background(), d.identity.Public()))
@@ -397,7 +397,7 @@ func TestGrantByADemotedCaller(t *testing.T) {
 	g.owner("Desk", true)
 	id, fp := g.watcher()
 	proof := g.prove(boss, "devices.setRole", id, proto.RoleOwner, fp, forge{})
-	if err := g.s.SetRole(boss.id, proto.RoleWatch, Shell); err != nil {
+	if err := g.s.SetRole(boss.id, proto.RoleWatch, Shell, ""); err != nil {
 		t.Fatal(err)
 	}
 	e := boss.conn.Call("devices.setRole", proto.SetRoleParams{ID: id, Role: proto.RoleOwner, Grant: proof}, nil)
@@ -445,7 +445,7 @@ func TestGrantWithAnRS256Passkey(t *testing.T) {
 	if _, err := g.s.Verify(context.Background(), b64.EncodeToString(fp[:]), true, Shell); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.s.SetRole(boss.id, proto.RoleOwner, Shell); err != nil {
+	if err := g.s.SetRole(boss.id, proto.RoleOwner, Shell, ""); err != nil {
 		t.Fatal(err)
 	}
 	boss.conn = g.connect(g.s.Context(context.Background(), boss.identity.Public()))

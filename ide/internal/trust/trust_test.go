@@ -236,7 +236,7 @@ func (f *fixture) device(name string, role proto.Role) (*secure.Identity, string
 	if _, err := f.s.Verify(context.Background(), d.Fingerprint, true, Shell); err != nil {
 		f.t.Fatal(err)
 	}
-	if err := f.s.SetRole(d.ID, role, Shell); err != nil {
+	if err := f.s.SetRole(d.ID, role, Shell, ""); err != nil {
 		f.t.Fatal(err)
 	}
 	return p.dev, d.ID
@@ -569,7 +569,7 @@ func TestDemotionCancelsTheOwnersLink(t *testing.T) {
 	if _, err := f.s.StartPairing(context.Background(), "https://app.example", f.id.Fingerprint(), owner); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.SetRole(owner, proto.RoleWatch, Shell); err != nil {
+	if err := f.s.SetRole(owner, proto.RoleWatch, Shell, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, open := f.s.Pairing(); open {
@@ -590,7 +590,7 @@ func TestRevokeAndRoleRaceAConnect(t *testing.T) {
 			if i%2 == 0 {
 				_, _ = f.s.Revoke(id, Shell)
 			} else {
-				_ = f.s.SetRole(id, proto.RoleWatch, Shell)
+				_ = f.s.SetRole(id, proto.RoleWatch, Shell, "")
 			}
 		}()
 		dc, _, role, err := f.connect(dev)
@@ -804,7 +804,7 @@ func TestARaiseThatCannotBeSavedKeepsTheNotices(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(path, "x"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.SetRole(id, proto.RoleOwner, Shell); err == nil {
+	if err := f.s.SetRole(id, proto.RoleOwner, Shell, ""); err == nil {
 		t.Fatal("raised though nothing was saved")
 	}
 	f.s.mu.Lock()

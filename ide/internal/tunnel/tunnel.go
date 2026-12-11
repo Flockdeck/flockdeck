@@ -339,7 +339,10 @@ func (h *Host) control(ctx context.Context) (up time.Duration, retryAfter time.D
 			if msg.EmailPair != nil {
 				stated = statedKey(msg.EmailPair.Fingerprint)
 			}
-			if (msg.EmailPair != nil && (stated == nil || h.cfg.EmailPair == nil)) || !h.open(ctx, msg.Tunnel, stated) {
+			// A machine with the setting off never dials one, whatever the
+			// relay last heard.
+			emailOff := h.cfg.EmailPair == nil || (h.cfg.EmailPairing != nil && !h.cfg.EmailPairing())
+			if (msg.EmailPair != nil && (stated == nil || emailOff)) || !h.open(ctx, msg.Tunnel, stated) {
 				if err := reject(cctx, ws, msg.Tunnel); err != nil {
 					return time.Since(started), 0, err
 				}
@@ -453,6 +456,9 @@ func (h *Host) sendEmailPairing(ctx context.Context, ws *websocket.Conn) {
 		err := ws.Write(wctx, websocket.MessageText, msg)
 		cancel()
 		if err != nil {
+			// The relay may hold the old setting: the control ends, and the
+			// next one sends it on connecting.
+			_ = ws.Close(websocket.StatusGoingAway, "the email pairing setting could not be sent")
 			return
 		}
 	}
