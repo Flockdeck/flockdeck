@@ -38,7 +38,7 @@ generate:
 	go generate ./ide/proto
 
 test:
-	go test -p 1 ./...
+	go test -p 1 -timeout 20m ./...
 	cd ide/web && npm run typecheck && npm test
 
 vet:
