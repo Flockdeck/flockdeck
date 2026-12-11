@@ -32,7 +32,7 @@ import { within } from "../files/ops.ts";
 import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 import { forgetViewed } from "../review/viewed.ts";
-import { RepoReads, type RepoChange, type RepoRead } from "../repos/reads.ts";
+import { RepoReads, wantsRead, type RepoChange, type RepoRead } from "../repos/reads.ts";
 import { rememberMessage } from "../changes/messages.ts";
 import { chosenRepo, gitFile, projectFile, repoAtFolder, repoFolder, repoOfPath, severalRepos, type GitFile } from "../repos/repos.ts";
 
@@ -607,6 +607,10 @@ export class Controller {
       const { repos } = await this.transport.call("vcs.repos", { projectId });
       if (this.state.projectId !== projectId) return false;
       this.store.set({ repos });
+      this.repoReads.keep(repos);
+      // A repository picked that is gone leaves every repository shown.
+      const { changesRepo } = this.state;
+      if (changesRepo !== undefined && !repos.some((r) => r.path === changesRepo)) this.setChangesRepo(undefined);
       if (this.#showingAll > 0) this.repoReads.all();
       return severalRepos(repos);
     } catch {
@@ -694,8 +698,7 @@ export class Controller {
     const opening = collapsedRepos.delete(repo);
     if (!opening) collapsedRepos.add(repo);
     this.store.set({ collapsedRepos });
-    const known = this.state.repoStatus[repo];
-    if (opening && (!known || known.stale)) this.repoReads.read(repo);
+    if (opening && wantsRead(this.state.repoStatus[repo])) this.repoReads.read(repo);
   }
 
   /**

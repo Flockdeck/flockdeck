@@ -24,6 +24,20 @@ type RepoPart struct {
 // folder of its own, and not inside another repository. Each part keeps the
 // order its paths came in.
 func SplitByRepo(root string, rels []string) []RepoPart {
+	return splitBy(root, rels, func(fi os.FileInfo) bool { return fi.IsDir() })
+}
+
+// SplitByCheckout is SplitByRepo with every working tree inside root taken
+// as one of its own, as git takes it: a linked worktree, whose .git is a
+// file, as well as a repository. A worktree made beside a repository of the
+// folder is inside the folder, and git answers for its files only there.
+func SplitByCheckout(root string, rels []string) []RepoPart {
+	return splitBy(root, rels, func(os.FileInfo) bool { return true })
+}
+
+// splitBy is SplitByRepo where a folder is the top of a checkout when counts
+// takes the .git it holds.
+func splitBy(root string, rels []string, counts func(git os.FileInfo) bool) []RepoPart {
 	repoOf := map[string]string{} // folder to the repository holding it
 	var holder func(dir string) string
 	holder = func(dir string) string {
@@ -35,7 +49,7 @@ func SplitByRepo(root string, rels []string) []RepoPart {
 		}
 		r := holder(path.Dir(dir))
 		if r == "" {
-			if fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(dir), ".git")); err == nil && fi.IsDir() {
+			if fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(dir), ".git")); err == nil && counts(fi) {
 				r = dir
 			}
 		}
