@@ -411,3 +411,53 @@ func TestBroadcastReachesGreetedConnectionsOnly(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+// A handler that panics is answered with an internal error, which keeps the
+// panic's text to the log, and the connection goes on answering.
+func TestAPanickingHandlerIsAnsweredAndTheConnectionLives(t *testing.T) {
+	s := New(Options{Machine: "m"})
+	s.Handle("projects.list", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) {
+		panic("secret detail")
+	}))
+	s.Handle("projects.closed", Func(func(context.Context, *Conn, proto.Empty) (proto.ProjectList, error) {
+		return proto.ProjectList{}, nil
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	r := c.call("projects.list", nil)
+	if code(r) != proto.CodeInternal || strings.Contains(r.Error.Message+r.Error.Detail, "secret") {
+		t.Errorf("the panic was answered with %+v", r.Error)
+	}
+	if r := c.call("projects.closed", nil); r.Error != nil {
+		t.Errorf("the next call: %+v", r.Error)
+	}
+}
+
+// A handler that opens a stream and then fails never runs it, and what the
+// stream held is let go: the client was never told of it.
+func TestAStreamOfAFailedRequestIsReleased(t *testing.T) {
+	s := New(Options{Machine: "m"})
+	ran, released := make(chan struct{}, 1), make(chan struct{}, 1)
+	s.Handle("files.read", Func(func(ctx context.Context, c *Conn, _ proto.Empty) (proto.Empty, error) {
+		_, err := c.Stream(ctx, func(*Stream) error { ran <- struct{}{}; return nil }, func() { released <- struct{}{} })
+		if err != nil {
+			return proto.Empty{}, err
+		}
+		return proto.Empty{}, Errorf(proto.CodeInvalid, "changed my mind")
+	}))
+	c, _ := connect(t, s, proto.RoleOwner)
+	c.hello()
+	if got := code(c.call("files.read", nil)); got != proto.CodeInvalid {
+		t.Fatalf("answered %q", got)
+	}
+	select {
+	case <-released:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream was not released")
+	}
+	select {
+	case <-ran:
+		t.Error("the stream of a failed request ran")
+	default:
+	}
+}
