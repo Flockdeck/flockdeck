@@ -6,7 +6,7 @@ import { Loading, ToolHeader } from "../app/bits.tsx";
 import { plural } from "../app/text.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { useLoad } from "../app/load.ts";
-import { useSelect } from "../app/store.ts";
+import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
@@ -92,8 +92,7 @@ function FileStructure(p: { file: FileRef; caret: { line: number; character: num
 
   // The rows' handlers, the same object across redraws so that a row whose
   // own props did not change is not drawn again: a caret move changes two.
-  const on = useRef<RowHandlers>({ go, toggle, keyDown });
-  on.current = { go, toggle, keyDown };
+  const on = useCurrent<RowHandlers>({ go, toggle, keyDown });
 
   const filterKey = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown") {

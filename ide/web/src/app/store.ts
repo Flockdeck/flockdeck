@@ -51,11 +51,9 @@ export function shallowEqual(a: unknown, b: unknown): boolean {
  */
 export function useSelect<T extends object, R>(store: Store<T>, select: (state: T) => R): R {
   const [, setTick] = useState(0);
-  const latest = useRef(select);
-  latest.current = select;
+  const latest = useCurrent(select);
   const value = select(store.get());
-  const shown = useRef(value);
-  shown.current = value;
+  const shown = useCurrent(value);
   useLayoutEffect(() => {
     const check = () => {
       if (!shallowEqual(latest.current(store.get()), shown.current)) setTick((n) => n + 1);
@@ -65,4 +63,14 @@ export function useSelect<T extends object, R>(store: Store<T>, select: (state: 
     return off;
   }, [store]);
   return value;
+}
+
+/**
+ * A ref that holds this render's value, for handlers and effects made once
+ * that must use the latest one, and for props that stay the same object.
+ */
+export function useCurrent<T>(value: T): { readonly current: T } {
+  const ref = useRef(value);
+  ref.current = value;
+  return ref;
 }

@@ -1,7 +1,8 @@
 // The desktop window, or the phone companion on a narrow screen. The phone's
 // code loads only when a phone shows it.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { useCurrent } from "../../app/store.ts";
 import { useAppPick } from "../../app/ctx.ts";
 import { lazy } from "../../app/lazy.tsx";
 import { answerAsks, takePushTap } from "./pushTap.ts";
@@ -17,8 +18,7 @@ export function Adaptive(p: { desk: () => ComponentChildren }) {
   const [fromPush] = useState(() => !!globalThis.location && takePushTap(location, (url) => history.replaceState(null, "", url)));
   // Chosen once on a narrow screen, the desktop client stays.
   const phone = width === "phone" && !full;
-  const isPhone = useRef(phone);
-  isPhone.current = phone;
+  const isPhone = useCurrent(phone);
   useEffect(() => answerAsks(() => isPhone.current), []);
   return phone ? <PhoneShell onFullIde={() => setFull(true)} fromPush={fromPush} /> : <>{p.desk()}</>;
 }

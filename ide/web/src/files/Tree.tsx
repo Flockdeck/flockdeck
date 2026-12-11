@@ -8,13 +8,12 @@ import { Loading, ToolHeader, copyItem, useMenu, type MenuItem } from "../app/bi
 import { fileHistoryItems } from "../gitlog/model.ts";
 import { useApp } from "../app/ctx.ts";
 import { tabId } from "../app/layout.ts";
-import { useSelect } from "../app/store.ts";
+import { useCurrent, useSelect } from "../app/store.ts";
 import { memo } from "../app/memo.ts";
-import type { Buffer } from "./buffers.ts";
 import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
-import { isDirty } from "./buffers.ts";
+import { unsavedPaths } from "./buffers.ts";
 import { baseOf, dirOf, join, nameError, renamedIn, treeKey, within } from "./ops.ts";
 import { arrowFocus } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
@@ -72,7 +71,7 @@ export function FileTree() {
     status: s.status,
     projects: s.projects,
   }));
-  const unsaved = useSelect(app.buffers.store, (b) => unsavedIn(b.all, projectId, checkout));
+  const unsaved = useSelect(app.buffers.store, (b) => unsavedPaths(b.all, projectId, checkout));
   const [open, setOpen] = useState<Set<string>>(new Set([""]));
   const [dirs, setDirs] = useState<Record<string, Entry[] | { error: string }>>({});
   const [truncated, setTruncated] = useState<Set<string>>(new Set());
@@ -255,8 +254,7 @@ export function FileTree() {
 
   // The rows' handlers, one object across redraws, so that a row whose own
   // props are the same is not drawn again.
-  const on = useRef<LineHandlers>({} as LineHandlers);
-  on.current = {
+  const on = useCurrent<LineHandlers>({
     keyDown,
     menu: (e, path, entry) => menu.open(e, items(path, entry)),
     choose: (path, isDir) => {
@@ -264,7 +262,7 @@ export function FileTree() {
       if (isDir) toggle(path);
       else app.openFile(path);
     },
-  };
+  });
 
   const rows = (dir: string, depth: number): ComponentChildren => {
     const entries = dirs[dir];
@@ -333,14 +331,6 @@ export function FileTree() {
       {menu.node}
     </>
   );
-}
-
-/** The checkout's files with unsaved edits, sorted, so that the same list is equal. */
-function unsavedIn(all: Record<string, Buffer>, projectId: string | undefined, checkout: string): string[] {
-  return Object.values(all)
-    .filter((b) => b.ref.projectId === projectId && b.ref.checkout === checkout && isDirty(b))
-    .map((b) => b.ref.path)
-    .sort();
 }
 
 interface LineHandlers {
