@@ -78,7 +78,13 @@ const (
 	MaxSearchResults = 500
 	// MaxReplaceMatches is the most matches a replace preview lists.
 	MaxReplaceMatches = 1000
-	TermReplaySize    = 512 << 10
+	// MaxNewFileContent bounds what a new file starts with.
+	MaxNewFileContent = 64 << 10
+	// MaxCopyFiles and MaxCopySize bound one copy: how many files and folders,
+	// and their bytes all told.
+	MaxCopyFiles   = 10000
+	MaxCopySize    = 200 << 20
+	TermReplaySize = 512 << 10
 )
 
 // Empty is the params or result of a method that has none.

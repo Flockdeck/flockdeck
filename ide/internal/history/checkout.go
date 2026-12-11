@@ -91,7 +91,7 @@ func (Checkouts) Write(dir, rel, expected string, data []byte) error {
 		parts := strings.Split(folder, "/")
 		for i := range parts {
 			// One that is there already is refused, and left as it is.
-			_ = files.Create(dir, strings.Join(parts[:i+1], "/"), proto.KindDir)
+			_ = files.Create(dir, strings.Join(parts[:i+1], "/"), proto.KindDir, nil)
 		}
 	}
 	return files.Write(dir, rel, expected, data)

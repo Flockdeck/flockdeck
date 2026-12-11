@@ -1,5 +1,6 @@
-// The file tree and its menu (new file, new folder, rename, delete). Folders
-// are read when they are opened and again when files change.
+// The file tree and its menu (new file, from a template, new folder, rename,
+// copy, paste, duplicate, delete), and dragging a row to another folder to
+// move it. Folders are read when they are opened and again when files change.
 import type { ComponentChildren } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import type { Change, Entry } from "../../../proto/ts/proto.ts";
@@ -14,10 +15,15 @@ import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { unsavedPaths } from "./buffers.ts";
-import { baseOf, dirOf, join, nameError, renamedIn, within } from "./ops.ts";
+import { baseOf, copyName, dirOf, droppable, join, nameError, renamedIn, treeCopyKey } from "./ops.ts";
+import { moveEntry, unsavedUnder } from "./move.ts";
+import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
 import { useRoving } from "../app/roving.ts";
 import { plural } from "../app/text.ts";
+
+/** What a row being dragged carries, so a drop from outside the tree is not taken for one. */
+const dragType = "application/x-flockdeck-path";
 
 // The two letter tag of a script file.
 const tag = (name: string) => (/\.[cm]?tsx?$/.test(name) ? "TS" : /\.([cm]?jsx?|json)$/.test(name) ? "JS" : "");
@@ -77,6 +83,9 @@ export function FileTree() {
   const [truncated, setTruncated] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string>();
   const [edit, setEdit] = useState<Edit>();
+  // What Copy took, in the checkout it was taken in.
+  const [copied, setCopied] = useState<{ root: string; path: string }>();
+  const [dropAt, setDropAt] = useState<string>();
   const menu = useMenu();
   // Away from the machine a file can be taken as a download.
   const remote = useContext(RemoteContext);
@@ -131,7 +140,58 @@ export function FileTree() {
     return Array.isArray(e) ? e.map((x) => x.name) : [];
   };
 
-  const unsavedUnder = (path: string) => app.buffers.dirty().filter((b) => b.ref.checkout === checkout && within(b.ref.path, path));
+  // A folder's names: as listed if it was read, otherwise read now.
+  const namesIn = async (dir: string): Promise<string[]> => {
+    const listed = dirs[dir];
+    if (Array.isArray(listed)) return listed.map((x) => x.name);
+    return (await app.transport.call("files.tree", { projectId: project!.id, checkout, path: dir })).entries.map((x) => x.name);
+  };
+
+  const moved = (from: string, to: string) => () => {
+    setOpen((o) => renamedIn(o, from, to));
+    load(dirOf(from));
+    if (dirOf(to) !== dirOf(from)) load(dirOf(to));
+    setSelected(to);
+  };
+  const move = (from: string, to: string) => moveEntry(app, { projectId: project!.id, checkout }, from, to, moved(from, to));
+
+  // A copy beside the first, or in another folder; its name is free there.
+  const copyTo = async (from: string, dir: string) => {
+    const to = join(dir, copyName(baseOf(from), await namesIn(dir), dir === dirOf(from)));
+    await app.transport.call("files.copy", { projectId: project!.id, checkout, path: from, to });
+    if (dir !== "" && !open.has(dir)) setOpen((o) => new Set(o).add(dir));
+    load(dir);
+    setSelected(to);
+  };
+  const copy = (path: string) => {
+    setCopied({ root, path });
+    app.say(`Copied ${path}. Paste puts a copy in the folder chosen.`);
+  };
+  const pasted = copied?.root === root ? copied.path : undefined;
+  const paste = (dir: string) => {
+    if (pasted !== undefined) void app.attempt(() => copyTo(pasted, dir));
+  };
+  const drop = (from: string, dir: string) => {
+    setDropAt(undefined);
+    if (droppable(from, dir)) void app.attempt(() => move(from, join(dir, baseOf(from))));
+  };
+
+  const fromTemplate = async (dir: string) => {
+    const taken = await namesIn(dir);
+    app.store.set({
+      dialog: {
+        kind: "newFromTemplate",
+        checkout,
+        dir,
+        taken,
+        created: (path) => {
+          if (dir !== "" && !open.has(dir)) setOpen((o) => new Set(o).add(dir));
+          load(dir);
+          app.openFile(path);
+        },
+      },
+    });
+  };
 
   const done = async (name?: string): Promise<string | undefined> => {
     if (!edit || name === undefined) {
@@ -141,12 +201,8 @@ export function FileTree() {
     const base = { projectId: project.id, checkout };
     try {
       if (edit.kind === "rename") {
-        if (unsavedUnder(edit.path).length > 0) return "Save the unsaved changes first";
-        const to = join(dirOf(edit.path), name);
-        await app.transport.call("files.rename", { ...base, path: edit.path, to });
-        app.pathMoved(checkout, edit.path, to);
-        setOpen((o) => renamedIn(o, edit.path, to));
-        load(dirOf(edit.path));
+        // The language servers' edits, if any, are shown first; the row closes meanwhile.
+        await move(edit.path, join(dirOf(edit.path), name));
       } else {
         const path = join(edit.dir, name);
         await app.transport.call("files.create", { ...base, path, kind: edit.kind });
@@ -161,7 +217,7 @@ export function FileTree() {
   };
 
   const remove = (path: string, isDir: boolean) => {
-    const held = unsavedUnder(path).length;
+    const held = unsavedUnder(app, checkout, path).length;
     const inside = dirs[path];
     const folder = Array.isArray(inside) ? `The folder and the ${plural(inside.length, "item")} in it are` : "The folder and everything in it is";
     app.store.set({
@@ -189,9 +245,19 @@ export function FileTree() {
     setEdit({ kind, dir });
   };
 
-  // Arrows move between rows, Right and Left open and close folders, F2 renames, Delete deletes.
+  // Arrows move between rows, Right and Left open and close folders, F2 renames, Delete deletes,
+  // and Ctrl+C, Ctrl+V and Ctrl+D copy, paste and duplicate.
   const keyDown = (e: KeyboardEvent, path: string, entry: Entry | undefined) => {
     const dir = !entry || entry.kind === "dir";
+    const clip = treeCopyKey(e, isMac());
+    if (clip) {
+      e.preventDefault();
+      if (app.readOnly) return;
+      if (clip === "paste") paste(dir ? path : dirOf(path));
+      else if (entry && clip === "copy") copy(path);
+      else if (entry) void app.attempt(() => copyTo(path, dirOf(path)));
+      return;
+    }
     const move = treeKey(e.key, { dir, expanded: open.has(path) });
     if (!move) return;
     const row = e.currentTarget as HTMLElement;
@@ -208,6 +274,7 @@ export function FileTree() {
     else remove(path, entry.kind === "dir");
   };
 
+  const mod = isMac() ? "Cmd" : "Ctrl";
   const items = (path: string, entry: Entry | undefined): MenuItem[] => {
     const dir = !entry ? "" : entry.kind === "dir" ? path : dirOf(path);
     const disabled = app.readOnly;
@@ -225,10 +292,14 @@ export function FileTree() {
           ]
         : []),
       { label: "New file...", run: () => create("file", dir), disabled, separated: !!entry && entry.kind !== "dir" },
+      { label: "New file from a template...", run: () => void app.attempt(() => fromTemplate(dir)), disabled },
       { label: "New folder...", run: () => create("dir", dir), disabled },
+      ...(entry ? [{ label: "Copy", hint: mod + "+C", run: () => copy(path), disabled, separated: true }] : []),
+      { label: pasted ? `Paste ${baseOf(pasted)}` : "Paste", hint: mod + "+V", run: () => paste(dir), disabled: disabled || pasted === undefined, separated: !entry },
+      ...(entry ? [{ label: "Duplicate", hint: mod + "+D", run: () => void app.attempt(() => copyTo(path, dirOf(path))), disabled }] : []),
       ...(entry
         ? [
-            { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled },
+            { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled, separated: true },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
             copyItem("Copy path", path, (t) => app.say(t)),
           ]
@@ -262,6 +333,24 @@ export function FileTree() {
       if (isDir) toggle(path);
       else app.openFile(path);
     },
+    dragStart: (e, path) => {
+      if (app.readOnly || !e.dataTransfer) return e.preventDefault();
+      e.dataTransfer.setData(dragType, path);
+      e.dataTransfer.effectAllowed = "move";
+    },
+    dragOver: (e, dir) => {
+      if (app.readOnly || !e.dataTransfer?.types.includes(dragType)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      setDropAt(dir);
+    },
+    drop: (e, dir) => {
+      const from = e.dataTransfer?.getData(dragType);
+      if (!from) return;
+      e.preventDefault();
+      drop(from, dir);
+    },
+    dragEnd: () => setDropAt(undefined),
   });
 
   const rows = (dir: string, depth: number): ComponentChildren => {
@@ -291,6 +380,7 @@ export function FileTree() {
                 mark={mark ? changeWord(mark) : undefined}
                 conflict={!!mark?.conflict}
                 unsaved={unsaved.includes(path)}
+                dropping={dropAt === (isDir ? path : dir)}
                 on={on}
               />
               {expanded && rows(path, depth + 1)}
@@ -310,12 +400,20 @@ export function FileTree() {
         </Button>
       </ToolHeader>
       <div class="tool-body" role="tree" aria-label="Files" ref={tree} onContextMenu={(e) => menu.open(e, items("", undefined))}>
-        <TreeRow depth={0} expanded={open.has("")} path="" onKeyDown={(e) => keyDown(e, "", undefined)} onClick={() => toggle("")}>
-          <span class="twist" aria-hidden="true">
-            {open.has("") ? "▾" : "▸"}
-          </span>
-          <span class="tree-name">{project.name}</span>
-        </TreeRow>
+        <div
+          role="none"
+          class={dropAt === "" ? "tree-drop" : undefined}
+          onDragOver={(e) => on.current.dragOver(e, "")}
+          onDragLeave={() => setDropAt(undefined)}
+          onDrop={(e) => on.current.drop(e, "")}
+        >
+          <TreeRow depth={0} expanded={open.has("")} path="" onKeyDown={(e) => keyDown(e, "", undefined)} onClick={() => toggle("")}>
+            <span class="twist" aria-hidden="true">
+              {open.has("") ? "▾" : "▸"}
+            </span>
+            <span class="tree-name">{project.name}</span>
+          </TreeRow>
+        </div>
         {open.has("") && rows("", 1)}
         {projects
           .filter((p) => p.id !== project.id)
@@ -337,6 +435,11 @@ interface LineHandlers {
   keyDown(e: KeyboardEvent, path: string, entry: Entry | undefined): void;
   menu(e: MouseEvent, path: string, entry: Entry): void;
   choose(path: string, isDir: boolean): void;
+  dragStart(e: DragEvent, path: string): void;
+  /** Over a row: dir is the folder a drop there goes into. */
+  dragOver(e: DragEvent, dir: string): void;
+  drop(e: DragEvent, dir: string): void;
+  dragEnd(): void;
 }
 
 /** A file or folder's row. Drawn again only when its own props change. */
@@ -350,10 +453,22 @@ const FileLine = memo(function FileLine(p: {
   mark: string | undefined;
   conflict: boolean;
   unsaved: boolean;
+  /** A dragged row would be dropped into this row's folder. */
+  dropping: boolean;
   on: { current: LineHandlers };
 }) {
+  const into = p.isDir ? p.path : dirOf(p.path);
   return (
-    <div role="none" onContextMenu={(e) => p.on.current.menu(e, p.path, p.entry)}>
+    <div
+      role="none"
+      class={p.dropping ? "tree-drop" : undefined}
+      draggable
+      onContextMenu={(e) => p.on.current.menu(e, p.path, p.entry)}
+      onDragStart={(e) => p.on.current.dragStart(e, p.path)}
+      onDragOver={(e) => p.on.current.dragOver(e, into)}
+      onDrop={(e) => p.on.current.drop(e, into)}
+      onDragEnd={() => p.on.current.dragEnd()}
+    >
       <TreeRow
         depth={p.depth}
         selected={p.selected}

@@ -26,8 +26,8 @@ func TestChangesCannotReachGitThroughAFolderLink(t *testing.T) {
 	for _, link := range []string{"g", "gg"} {
 		hook := link + "/hooks/pre-commit"
 		wantCode(t, Write(dir, hook, "", []byte("x")), proto.CodeInvalid)
-		wantCode(t, Create(dir, hook, proto.KindFile), proto.CodeInvalid)
-		wantCode(t, Create(dir, link+"/d", proto.KindDir), proto.CodeInvalid)
+		wantCode(t, Create(dir, hook, proto.KindFile, nil), proto.CodeInvalid)
+		wantCode(t, Create(dir, link+"/d", proto.KindDir, nil), proto.CodeInvalid)
 		wantCode(t, Rename(dir, "plain.txt", hook), proto.CodeInvalid)
 		wantCode(t, Rename(dir, link+"/hooks/keep", "taken"), proto.CodeInvalid)
 		wantCode(t, Delete(dir, link+"/hooks/keep"), proto.CodeInvalid)

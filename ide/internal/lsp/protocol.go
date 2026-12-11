@@ -53,6 +53,7 @@ type workspaceEdit struct {
 type capabilities struct {
 	formatting, rangeFormatting, folding, symbols, prepareRename, signatureHelp, inlayHints bool
 	implementation, typeDefinition, callHierarchy, typeHierarchy                            bool
+	willRename, didRename                                                                   bool
 }
 
 func (c *capabilities) UnmarshalJSON(b []byte) error {
@@ -68,6 +69,12 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		TypeDefinition  json.RawMessage `json:"typeDefinitionProvider"`
 		CallHierarchy   json.RawMessage `json:"callHierarchyProvider"`
 		TypeHierarchy   json.RawMessage `json:"typeHierarchyProvider"`
+		Workspace       struct {
+			FileOperations struct {
+				WillRename json.RawMessage `json:"willRename"`
+				DidRename  json.RawMessage `json:"didRename"`
+			} `json:"fileOperations"`
+		} `json:"workspace"`
 	}
 	if err := json.Unmarshal(b, &raw); err != nil {
 		return err
@@ -87,6 +94,7 @@ func (c *capabilities) UnmarshalJSON(b []byte) error {
 		prepareRename: rename.Prepare, signatureHelp: offered(raw.SignatureHelp), inlayHints: offered(raw.InlayHints),
 		implementation: offered(raw.Implementation), typeDefinition: offered(raw.TypeDefinition),
 		callHierarchy: offered(raw.CallHierarchy), typeHierarchy: offered(raw.TypeHierarchy),
+		willRename: offered(raw.Workspace.FileOperations.WillRename), didRename: offered(raw.Workspace.FileOperations.DidRename),
 	}
 	return nil
 }
@@ -153,7 +161,9 @@ func initParams(s *server, program string) any {
 				"workspaceFolders":      true,
 				"didChangeWatchedFiles": map[string]any{"dynamicRegistration": true},
 				"workspaceEdit":         map[string]any{"documentChanges": true},
-				"symbol":                map[string]any{},
+				// A move in the file tree asks for the import edits first.
+				"fileOperations": map[string]any{"willRename": true, "didRename": true},
+				"symbol":         map[string]any{},
 			},
 		},
 	}

@@ -62,6 +62,12 @@ func Register(srv *api.Server, m *Manager) {
 	srv.Handle("lsp.rename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPRenameParams) (proto.LSPAction, error) {
 		return m.Rename(ctx, q)
 	}))
+	srv.Handle("lsp.willMove", api.Func(func(ctx context.Context, _ *api.Conn, q proto.MoveParams) (proto.LSPAction, error) {
+		return m.WillMove(ctx, q)
+	}))
+	srv.Handle("lsp.moved", api.Func(func(ctx context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
+		return proto.Empty{}, m.Moved(ctx, q)
+	}))
 	srv.Handle("lsp.prepareRename", api.Func(func(ctx context.Context, _ *api.Conn, q proto.LSPPositionParams) (proto.LSPPrepareRename, error) {
 		return m.PrepareRename(ctx, q)
 	}))

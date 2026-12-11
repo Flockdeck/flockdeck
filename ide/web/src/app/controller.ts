@@ -5,6 +5,7 @@ import { browserNotifier, readSettings, writeSettings, type Notifier, type Notif
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
 import type { NewTagSpec } from "../gitlog/NewTag.tsx";
+import type { NewFromTemplateSpec } from "../files/NewFromTemplate.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
@@ -47,6 +48,7 @@ export type DialogSpec =
   | { kind: "push" }
   | { kind: "pullChoice"; text: string }
   | ({ kind: "newTag" } & NewTagSpec)
+  | ({ kind: "newFromTemplate" } & NewFromTemplateSpec)
   | ({ kind: "rebase" } & RebaseSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
@@ -725,6 +727,10 @@ export class Controller {
       } else layout = closeTab(layout, tabId(t));
     }
     this.setLayout(layout);
+    // Files read for edits that no tab shows, such as a move's import edits.
+    for (const b of Object.values(this.buffers.store.get().all)) {
+      if (b.ref.projectId === this.state.projectId && b.ref.checkout === checkout && within(b.ref.path, path)) this.buffers.forget(fileKey(b.ref));
+    }
   }
 
   /**

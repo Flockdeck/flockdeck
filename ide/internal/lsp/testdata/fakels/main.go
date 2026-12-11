@@ -56,6 +56,7 @@ func main() {
 	root := ""
 	changed := []string{}
 	config := ""
+	moved := ""
 	for {
 		length := 0
 		for {
@@ -97,6 +98,10 @@ func main() {
 			Context  struct {
 				Only []string `json:"only"`
 			} `json:"context"`
+			Files []struct {
+				OldURI string `json:"oldUri"`
+				NewURI string `json:"newUri"`
+			} `json:"files"`
 			Query   string `json:"query"`
 			Range   rng    `json:"range"`
 			Options struct {
@@ -148,7 +153,8 @@ func main() {
 			root = p.RootURI
 			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "documentSymbolProvider": true,
 				"renameProvider": map[string]any{"prepareProvider": true}, "signatureHelpProvider": map[string]any{"triggerCharacters": []string{"("}}, "inlayHintProvider": true,
-				"implementationProvider": true, "typeDefinitionProvider": true, "callHierarchyProvider": true, "typeHierarchyProvider": true}
+				"implementationProvider": true, "typeDefinitionProvider": true, "callHierarchyProvider": true, "typeHierarchyProvider": true,
+				"workspace": map[string]any{"fileOperations": map[string]any{"willRename": map[string]any{}, "didRename": map[string]any{}}}}
 			if len(os.Args) > 1 && os.Args[1] == "-plain" {
 				caps = map[string]any{"documentFormattingProvider": false}
 			}
@@ -166,7 +172,27 @@ func main() {
 		case "textDocument/hover":
 			// What it holds, so a test can see what it was told.
 			reply(map[string]any{"contents": map[string]any{"kind": "markdown",
-				"value": fmt.Sprintf("open=%d text=%s changed=%s config=%s", len(docs), docs[uri], strings.Join(changed, ","), config)}})
+				"value": fmt.Sprintf("open=%d text=%s changed=%s config=%s moved=%s", len(docs), docs[uri], strings.Join(changed, ","), config, moved)}})
+		case "workspace/didRenameFiles":
+			moved = p.Files[0].OldURI + ">" + p.Files[0].NewURI
+		case "workspace/willRenameFiles":
+			// A move to "none" needs no edits; one to "far" edits outside the
+			// checkout; one to "new" makes a file. Others edit the moved file
+			// and other.go.
+			to := p.Files[0].NewURI
+			switch {
+			case strings.HasSuffix(to, "/none.go"):
+				reply(nil)
+			case strings.HasSuffix(to, "/far.go"):
+				reply(map[string]any{"changes": map[string]any{"file:///elsewhere/lib.go": []any{map[string]any{"range": line(0), "newText": "x"}}}})
+			case strings.HasSuffix(to, "/new.go"):
+				reply(map[string]any{"documentChanges": []any{map[string]any{"kind": "create", "uri": to}}})
+			default:
+				reply(map[string]any{"changes": map[string]any{
+					p.Files[0].OldURI:  []any{map[string]any{"range": line(0), "newText": "moved"}},
+					root + "/other.go": []any{map[string]any{"range": line(0), "newText": "import moved"}},
+				}})
+			}
 		case "textDocument/definition":
 			reply([]any{
 				map[string]any{"uri": uri, "range": line(1)},

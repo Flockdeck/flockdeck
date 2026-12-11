@@ -80,7 +80,7 @@ func TestTheStateDirectoryIsRefused(t *testing.T) {
 	if err := Rename(root, "config", "elsewhere"); err == nil {
 		t.Error("moved the folder above")
 	}
-	if err := Create(root, "config/flockdeck-ide/new", proto.KindFile); err == nil {
+	if err := Create(root, "config/flockdeck-ide/new", proto.KindFile, nil); err == nil {
 		t.Error("created a file in it")
 	}
 	names, err := Names(context.Background(), root)

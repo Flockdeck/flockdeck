@@ -297,6 +297,20 @@ export class Lsp {
     return this.#transport.call("lsp.rename", { ...(await this.#at(ref, p)), newName });
   }
 
+  /**
+   * The edits, such as imports, that the running servers make for moving
+   * from to to, to the files as they are before the move. None when no
+   * server offers them.
+   */
+  async willMove(place: Omit<FileRef, "path">, from: string, to: string): Promise<LSPAction> {
+    return this.#transport.call("lsp.willMove", { ...place, path: from, to });
+  }
+
+  /** Tells the running servers that from moved to to. */
+  async moved(place: Omit<FileRef, "path">, from: string, to: string): Promise<void> {
+    await this.#transport.call("lsp.moved", { ...place, path: from, to });
+  }
+
   /** A file's structure: its symbols, by what holds what. */
   async structure(ref: FileRef) {
     await this.flush(fileKey(ref));

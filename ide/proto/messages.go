@@ -115,13 +115,15 @@ type StreamResult struct {
 	Stream uint32 `json:"stream"`
 }
 
-// CreateParams makes a file or folder.
+// CreateParams makes a file or folder. A file starts with Content, at most
+// MaxNewFileContent bytes.
 type CreateParams struct {
 	PathParams
-	Kind EntryKind `json:"kind"`
+	Kind    EntryKind `json:"kind"`
+	Content string    `json:"content,omitempty"`
 }
 
-// MoveParams renames or moves a path within one checkout.
+// MoveParams renames, moves or copies a path within one checkout.
 type MoveParams struct {
 	PathParams
 	To string `json:"to"`

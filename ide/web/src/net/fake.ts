@@ -3,7 +3,7 @@
 import { defaults } from "../settings/model.ts";
 import {
   FrameClose, FrameControl, FrameData, FrameReset, FrameWindow, Major, MaxData, Minor, StreamWindow, methodRoles,
-  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag
+  type AuditEntry, type ReviewComment, type Change, type HistoryAuthor, type HistoryEntry, type HistoryFile, type Desktop, type Device, type Entry, type Events, type PendingRequest, type Key, type Project, type ChecksState, type AgentRole, type MergeState, type RunConfig, type RemoteState, type Role, type Settings, type TeamState, type Session, type Terminal, type Usage, type Worktree, type LSPServer, type PushStatus, type CommitInfo, type CommitFile, type BlameResult, type LSPDocumentSymbol, type LSPSymbol, type LSPRange, type PushPlan, type LiveTemplate, type Tag, type LSPAction
 } from "../../../proto/ts/proto.ts";
 import type { Connect, SocketHandlers } from "./client.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame } from "./frames.ts";
@@ -161,6 +161,8 @@ export class FakeHost {
   /** What sessions.preview says a start would be refused for, if anything. */
   previewNote: string | undefined;
   lspState: LSPServer["state"] = "running";
+  /** What lsp.willMove answers, or a refusal it throws; none by default. */
+  moveEdits: LSPAction | Error | undefined;
   /** How many times inlay hints were asked for. */
   hintsAsked = 0;
 
@@ -661,9 +663,23 @@ export class FakeHost {
       case "files.create": {
         const files = this.#project(p.projectId);
         if (files.has(p.path) || files.has(p.path + "/")) throw new HostError("invalid", "That name exists");
-        files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: "", version: 1 });
+        files.set(p.kind === "dir" ? p.path + "/" : p.path, { text: p.content ?? "", version: 1 });
         return {};
       }
+      case "files.copy": {
+        const files = this.#project(p.projectId);
+        const under = [...files.keys()].filter((k) => k === p.path || k.startsWith(p.path + "/"));
+        if (under.length === 0) throw new HostError("not_found", `${p.path} is gone`);
+        if (files.has(p.to) || files.has(p.to + "/")) throw new HostError("conflict", "something with that name already exists");
+        for (const k of under) files.set(p.to + k.slice(p.path.length), { ...files.get(k)!, version: 1 });
+        return {};
+      }
+      case "lsp.willMove": {
+        if (this.moveEdits instanceof Error) throw this.moveEdits;
+        return this.moveEdits ?? { title: "", files: [] };
+      }
+      case "lsp.moved":
+        return {};
       case "files.rename":
       case "files.delete": {
         const files = this.#project(p.projectId);

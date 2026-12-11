@@ -17,13 +17,19 @@ var readFile = Read
 // replaces them, after a save, and whenever the watcher sees them change.
 type History interface {
 	Record(dir, rel string, by proto.HistoryAuthor)
+	RecordAll(dir string, rels []string, by proto.HistoryAuthor)
 	Changed(dir string, rels []string)
 }
 
 type noHistory struct{}
 
-func (noHistory) Record(string, string, proto.HistoryAuthor) {}
-func (noHistory) Changed(string, []string)                   {}
+func (noHistory) Record(string, string, proto.HistoryAuthor)      {}
+func (noHistory) RecordAll(string, []string, proto.HistoryAuthor) {}
+func (noHistory) Changed(string, []string)                        {}
+
+// maxKept bounds how many files of a folder local history keeps before it is
+// moved or deleted, or after it is copied.
+const maxKept = 2000
 
 // Register adds the projects and files methods to srv. The returned watcher
 // reports files.changed once its Run is called. h may be nil.
@@ -208,28 +214,45 @@ func Register(srv *api.Server, p *Projects, h History) *Watcher {
 		}
 		return proto.Empty{}, err
 	}))
+	// keep has local history keep the files at a path, so that a move,
+	// delete or copy of a folder can be undone file by file.
+	keep := func(dir, at string, by proto.HistoryAuthor) { h.RecordAll(dir, Under(dir, at, maxKept), by) }
+	you := proto.HistoryAuthor{Kind: proto.AuthorYou}
 	srv.Handle("files.create", api.Func(func(_ context.Context, _ *api.Conn, q proto.CreateParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err == nil {
-			err = Create(dir, q.Path, q.Kind)
+			err = Create(dir, q.Path, q.Kind, []byte(q.Content))
+		}
+		if err == nil && q.Content != "" {
+			h.Record(dir, path.Clean(q.Path), you)
 		}
 		return proto.Empty{}, err
 	}))
 	srv.Handle("files.rename", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err == nil {
-			h.Record(dir, path.Clean(q.Path), proto.HistoryAuthor{})
+			keep(dir, q.Path, proto.HistoryAuthor{})
 			err = Rename(dir, q.Path, q.To)
 		}
 		if err == nil {
-			h.Record(dir, path.Clean(q.To), proto.HistoryAuthor{Kind: proto.AuthorYou})
+			keep(dir, q.To, you)
+		}
+		return proto.Empty{}, err
+	}))
+	srv.Handle("files.copy", api.Func(func(_ context.Context, _ *api.Conn, q proto.MoveParams) (proto.Empty, error) {
+		dir, err := p.Checkout(q.CheckoutParams)
+		if err == nil {
+			err = Copy(dir, q.Path, q.To)
+		}
+		if err == nil {
+			keep(dir, q.To, you)
 		}
 		return proto.Empty{}, err
 	}))
 	srv.Handle("files.delete", api.Func(func(_ context.Context, _ *api.Conn, q proto.PathParams) (proto.Empty, error) {
 		dir, err := p.Checkout(q.CheckoutParams)
 		if err == nil {
-			h.Record(dir, path.Clean(q.Path), proto.HistoryAuthor{})
+			keep(dir, q.Path, proto.HistoryAuthor{})
 			err = Delete(dir, q.Path)
 		}
 		return proto.Empty{}, err

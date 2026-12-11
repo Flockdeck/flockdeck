@@ -16,6 +16,9 @@ export const MaxLSPText = 393216;
 export const MaxImageSize = 10485760;
 export const MaxSearchResults = 500;
 export const MaxReplaceMatches = 1000;
+export const MaxNewFileContent = 65536;
+export const MaxCopyFiles = 10000;
+export const MaxCopySize = 209715200;
 export const TermReplaySize = 524288;
 
 export const WSPath = "/ws";
@@ -260,6 +263,7 @@ export interface Coverage {
 
 export interface CreateParams extends PathParams {
   kind: EntryKind;
+  content?: string;
 }
 
 export interface DebugBreakpoint {
@@ -1756,6 +1760,7 @@ export interface Methods {
   "files.watch": { params: CheckoutParams; result: Empty };
   "files.create": { params: CreateParams; result: Empty };
   "files.rename": { params: MoveParams; result: Empty };
+  "files.copy": { params: MoveParams; result: Empty };
   "files.delete": { params: PathParams; result: Empty };
   "files.download": { params: PathParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
@@ -1872,6 +1877,8 @@ export interface Methods {
   "lsp.codeActions": { params: LSPRangeParams; result: LSPActions };
   "lsp.prepareRename": { params: LSPPositionParams; result: LSPPrepareRename };
   "lsp.rename": { params: LSPRenameParams; result: LSPAction };
+  "lsp.willMove": { params: MoveParams; result: LSPAction };
+  "lsp.moved": { params: MoveParams; result: Empty };
   "lsp.signatureHelp": { params: LSPPositionParams; result: LSPSignatureHelp };
   "lsp.inlayHints": { params: LSPRangeParams; result: LSPInlayHints };
   "lsp.completion": { params: LSPPositionParams; result: LSPCompletion };
@@ -1978,6 +1985,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.watch": "owner",
   "files.create": "owner",
   "files.rename": "owner",
+  "files.copy": "owner",
   "files.delete": "owner",
   "files.download": "owner",
   "files.reveal": "owner",
@@ -2094,6 +2102,8 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "lsp.codeActions": "owner",
   "lsp.prepareRename": "owner",
   "lsp.rename": "owner",
+  "lsp.willMove": "owner",
+  "lsp.moved": "owner",
   "lsp.signatureHelp": "owner",
   "lsp.inlayHints": "owner",
   "lsp.completion": "owner",
