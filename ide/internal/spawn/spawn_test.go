@@ -21,6 +21,7 @@ import (
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx/gitxtest"
 	"github.com/jmwri/flockdeck/internal/testiso"
 )
 
@@ -811,5 +812,48 @@ func TestASpawnsInputIsCheckedFirst(t *testing.T) {
 	}
 	if asked := f.askedOf(); len(asked) != 0 || len(f.started) != 0 {
 		t.Errorf("asked %v, started %v", asked, f.started)
+	}
+}
+
+// Listing a helper's commits checks no signatures: with log.showSignature
+// set, git would run the gpg.program the repository names on a signed one.
+func TestGitListsCommitsWithoutCheckingSignatures(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	gittest.Run(t, root, "commit", "-q", "--allow-empty", "-m", "init")
+	base := g.Head(context.Background(), root)
+	_, marker := gittest.SignedHead(t, root)
+	_, commits, _ := g.Changes(root, base)
+	if len(commits) != 1 || !strings.HasSuffix(commits[0], " signed") {
+		t.Fatalf("commits %q", commits)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("listing the commits ran the repository's gpg.program")
+	}
+}
+
+// Listing a helper's files leaves the index of its working tree alone: git
+// diff rewrites it on finding stale stat data, taking index.lock under the
+// helper's own git commands. A file whose content is unchanged is not listed.
+func TestGitListsFilesWithoutWritingTheIndex(t *testing.T) {
+	root, g := t.TempDir(), Git{}
+	gittest.Run(t, root, "init", "-q", "-b", "main")
+	for _, name := range []string{"a.txt", "b.txt"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gittest.Run(t, root, "add", "-A")
+	gittest.Run(t, root, "commit", "-qm", "init")
+	base := g.Head(context.Background(), root)
+	// The same size as before, and with stat data as stale as b.txt's.
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("A.txt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unchanged := gitxtest.StaleStat(t, root, "a.txt", "b.txt")
+	_, _, files := g.Changes(root, base)
+	unchanged()
+	if !slices.Equal(files, []string{"a.txt"}) {
+		t.Errorf("files %q", files)
 	}
 }

@@ -117,26 +117,9 @@ func TestCheckoutsReadTheReflog(t *testing.T) {
 // would run the gpg.program the repository names on each signed commit.
 func TestTheReflogRunsNoSignatureProgram(t *testing.T) {
 	repo := t.TempDir()
-	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
-	program := filepath.Join(t.TempDir(), "gpg.sh")
-	if err := os.WriteFile(program, []byte("#!/bin/sh\necho ran >> '"+marker+"'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	gittest.Run(t, repo, "init", "-q")
 	gittest.Run(t, repo, "commit", "-q", "--allow-empty", "-m", "one")
-	tree := gittest.Run(t, repo, "rev-parse", "HEAD^{tree}")
-	signed := "tree " + tree + "\n" +
-		"author A <a@example.com> 1700000000 +0000\n" +
-		"committer A <a@example.com> 1700000000 +0000\n" +
-		"gpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\nsigned\n"
-	object := filepath.Join(t.TempDir(), "commit")
-	if err := os.WriteFile(object, []byte(signed), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	id := gittest.Run(t, repo, "hash-object", "-t", "commit", "-w", object)
-	gittest.Run(t, repo, "update-ref", "-m", "move", "HEAD", id)
-	gittest.Run(t, repo, "config", "log.showSignature", "true")
-	gittest.Run(t, repo, "config", "gpg.program", filepath.ToSlash(program))
+	id, marker := gittest.SignedHead(t, repo)
 	moves, err := Checkouts{}.Moves(repo, time.Now().Add(-time.Hour))
 	if err != nil || len(moves) == 0 || moves[0].Commit != id {
 		t.Fatalf("moves %+v, %v", moves, err)

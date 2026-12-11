@@ -18,7 +18,7 @@ import (
 func TestEveryCallThatComparesTheWorkingTreeIsAccountedFor(t *testing.T) {
 	words := []string{"status", "diff", "add", "update-index", "stash", "diff-files", "diff-index", "ls-files", "--modified"}
 	want := map[string]map[string]int{
-		"changes.go":       {"status": 1, "diff": 1, "ls-files": 1},
+		"changes.go":       {"status": 1, "diff": 1, "diff-index": 1, "ls-files": 1},
 		"snapshot.go":      {"diff": 1},
 		"snapshotadd.go":   {"add": 2, "update-index": 1, "diff-index": 1, "ls-files": 3, "--modified": 1},
 		"snapshotindex.go": {"ls-files": 1},

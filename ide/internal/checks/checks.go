@@ -180,6 +180,11 @@ func (Git) Head(ctx context.Context, dir string) (commit string, dirty bool, err
 	if err != nil {
 		return "", false, &proto.Error{Code: proto.CodeGit, Message: "this folder has no commit to check", Detail: gitx.ErrorOutput(err)}
 	}
+	// status compares the working tree, which runs what the repository's own
+	// config names, and a watcher may ask: such a checkout is not read.
+	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
+		return "", false, &proto.Error{Code: proto.CodeGit, Message: "this checkout is not read: " + err.Error()}
+	}
 	status, err := gitx.ReadOnly(ctx, dir, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return "", false, &proto.Error{Code: proto.CodeGit, Message: "git status failed", Detail: gitx.ErrorOutput(err)}

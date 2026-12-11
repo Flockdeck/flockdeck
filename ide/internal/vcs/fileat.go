@@ -90,6 +90,7 @@ func blobAt(ctx context.Context, dir, id, path string) (string, int64, error) {
 // rename of a file there. The index is compared, not the files on disk, so no
 // filter runs.
 func renamedFrom(ctx context.Context, dir, id, path string) (string, error) {
+	// reads no working tree: --cached.
 	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, "--no-optional-locks", "diff", "--cached", "--no-color", "--no-ext-diff",
 		"--no-textconv", "--find-renames", "--relative", "--name-status", "-z", "--diff-filter=R", id, "--")
 	if err != nil && !errors.Is(err, gitx.ErrTooLarge) {
