@@ -47,6 +47,9 @@ Fixes:
   without end.
 - A file moved or renamed while open keeps its caret and undo history in
   the tab that follows it.
+- Replace in files with a pattern that also matches nothing at some
+  places, such as \bx* at each word's edge, replaces the matches the
+  preview listed. It refused the file, saying a picked match was not in it.
 
 ## v1.0.10 (11 December 2026)
 

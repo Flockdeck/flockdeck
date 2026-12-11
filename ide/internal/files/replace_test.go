@@ -117,6 +117,29 @@ func TestRegexGroupsAreFilledIn(t *testing.T) {
 	}
 }
 
+// A regex that matches nothing at some places, such as each word's edge,
+// finds empty matches there before a real one. A match the preview found is
+// still found when it is replaced.
+func TestAMatchAfterEmptyMatchesIsReplaced(t *testing.T) {
+	dir := t.TempDir()
+	writeFiles(t, dir, map[string]string{"a.txt": "a,b,c,d,x\n"})
+	r := Replacement{Query: Query{Text: `\bx*`, CaseSensitive: true, Regex: true}, With: "y"}
+	p := preview(t, dir, r)
+	if len(p.Files) != 1 || len(p.Files[0].Matches) != 1 || p.Files[0].Matches[0].Col != 9 {
+		t.Fatalf("preview %+v", p.Files)
+	}
+	res, err := Replace(context.Background(), dir, r, pickAll(p))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Refused) != 0 {
+		t.Fatalf("refused %+v", res.Refused)
+	}
+	if got := onDisk(t, dir, "a.txt"); got != "a,b,c,d,y\n" {
+		t.Fatalf("a.txt is %q", got)
+	}
+}
+
 // A file changed between the preview and the replace is left as it is, and
 // said; the other files are still replaced.
 func TestAFileChangedSinceThePreviewIsLeftAlone(t *testing.T) {
