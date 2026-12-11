@@ -354,8 +354,9 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `vcs.reset` | Owner | Moves the branch back to a commit HEAD holds, `soft` or `mixed`; the working tree is not changed. Refused when HEAD is not `expectedHead` |
 | `vcs.integrate` | Owner | Merges a local branch into the checkout's branch, or with `rebase` replays the checkout's commits onto it. Stops with `conflicts` |
 | `vcs.stashes` | Owner | Newest first. A stash is named by its commit `id` |
-| `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too. Refused with `conflict` when there is nothing to stash |
+| `vcs.stash` | Owner | The checkout's changes, with `untracked` its untracked files too, or with `paths` (at most 1000, each inside the checkout) only those files' changes. Refused with `conflict` when there is nothing to stash |
 | `vcs.unstash` | Owner | Applies a stash; it is dropped unless `keep`, and only when it applied without `conflicts` |
+| `vcs.stashBranch` | Owner | Makes branch `name` at the commit stash `id` was made on, checks it out and applies the stash there, dropping it if it applied. Local history keeps the files it may write over |
 | `vcs.stashDrop` | Owner | |
 | `review.comments` | Owner | The checkout's draft review comments. The host keeps them in `reviews.json`, so every device sees the same drafts |
 | `review.addComment` | Owner | Every change to the drafts sends `review.changed` with the checkout's folder |

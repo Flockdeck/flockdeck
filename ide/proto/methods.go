@@ -140,6 +140,7 @@ var Methods = []Method{
 	owner("vcs.stashes", CheckoutParams{}, StashList{}),
 	owner("vcs.stash", StashParams{}, Empty{}),
 	owner("vcs.unstash", StashIDParams{}, OperationResult{}),
+	owner("vcs.stashBranch", StashBranchParams{}, OperationResult{}),
 	owner("vcs.stashDrop", StashIDParams{}, Empty{}),
 
 	owner("review.comments", CheckoutParams{}, ReviewCommentList{}),

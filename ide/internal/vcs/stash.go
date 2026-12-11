@@ -51,13 +51,24 @@ func stashRef(ctx context.Context, dir, id string) (string, error) {
 }
 
 // Stash puts the changes under the checkout aside, and with untracked its
-// untracked files too, leaving it as the last commit has it.
-func Stash(ctx context.Context, dir, message string, untracked bool) error {
+// untracked files too, leaving it as the last commit has it. With paths, only
+// the changes to those files are put aside.
+func Stash(ctx context.Context, dir, message string, untracked bool, paths []string) error {
 	if err := startsOperation(ctx, dir); err != nil {
 		return err
 	}
 	if strings.ContainsFunc(message, func(r rune) bool { return r < ' ' }) {
 		return coded(proto.CodeInvalid, "a stash message is one line")
+	}
+	if len(paths) > proto.MaxStashPaths {
+		return coded(proto.CodeTooLarge, "a stash names at most "+strconv.Itoa(proto.MaxStashPaths)+" files")
+	}
+	picked := map[string]bool{}
+	for _, p := range paths {
+		if err := visible(dir, p); err != nil {
+			return err
+		}
+		picked[p] = true
 	}
 	st, err := Status(ctx, "", dir)
 	if err != nil {
@@ -65,7 +76,9 @@ func Stash(ctx context.Context, dir, message string, untracked bool) error {
 	}
 	some := false
 	for _, c := range st.Changes {
-		some = some || untracked || c.Index != "?"
+		if len(picked) == 0 || picked[c.Path] {
+			some = some || untracked || c.Index != "?"
+		}
 	}
 	// git says so and succeeds, which would read as a stash made.
 	if !some {
@@ -79,7 +92,34 @@ func Stash(ctx context.Context, dir, message string, untracked bool) error {
 		args = append(args, "--message", message)
 	}
 	// "." is the checkout, which may be a subfolder of its repository.
-	return gitFailed(gitx.WriteIndex(dir, "", append(args, "--", ".")...))
+	specs := []string{"."}
+	if len(paths) > 0 {
+		specs = nil
+		for _, p := range paths {
+			specs = append(specs, literal(p))
+		}
+	}
+	return gitFailed(gitx.WriteIndex(dir, "", append(append(args, "--"), specs...)...))
+}
+
+// StashBranch makes branch name at the commit stash id was made on, checks it
+// out, and applies the stash there, which then cannot conflict with later
+// commits. The stash is dropped once it applies.
+func StashBranch(ctx context.Context, dir, id, name string) (proto.OperationResult, error) {
+	var none proto.OperationResult
+	if err := startsOperation(ctx, dir); err != nil {
+		return none, err
+	}
+	if err := branchName(ctx, dir, "refs/heads/", name); err != nil {
+		return none, err
+	}
+	// git drops the stash afterwards, which it can only do by its place in
+	// the list, asked for straight before; the name cannot start with "-".
+	ref, err := stashRef(ctx, dir, id)
+	if err != nil {
+		return none, err
+	}
+	return mayConflict(ctx, dir, "stash", "branch", name, ref)
 }
 
 // Unstash applies stash id to the working tree. Unless keep is set it is

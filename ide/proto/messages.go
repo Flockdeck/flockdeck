@@ -545,12 +545,12 @@ type LineLogParams struct {
 // that are not committed, which have no history. With every line uncommitted,
 // Start and End are 0 and there are no commits.
 type LineLogResult struct {
-	Start       int          `json:"start,omitempty"`
-	End         int          `json:"end,omitempty"`
-	Uncommitted int          `json:"uncommitted,omitempty"`
+	Start       int `json:"start,omitempty"`
+	End         int `json:"end,omitempty"`
+	Uncommitted int `json:"uncommitted,omitempty"`
 	// RenamedFrom is the file's name in the last commit, when it was
 	// renamed since and the rename is not committed.
-	RenamedFrom string `json:"renamedFrom,omitempty"`
+	RenamedFrom string       `json:"renamedFrom,omitempty"`
 	Commits     []LineChange `json:"commits"`
 	// Truncated is set when there were more commits, or more text, than sent.
 	Truncated bool `json:"truncated,omitempty"`
@@ -1330,6 +1330,19 @@ type StashParams struct {
 	CheckoutParams
 	Message   string `json:"message,omitempty"`
 	Untracked bool   `json:"untracked,omitempty"`
+	// Paths stashes only these files, at most MaxStashPaths; none is every change.
+	Paths []string `json:"paths,omitempty"`
+}
+
+// MaxStashPaths is the most files one stash names.
+const MaxStashPaths = 1000
+
+// StashBranchParams makes branch Name at the commit stash ID was made on,
+// checks it out and applies the stash there, dropping it if it applies.
+type StashBranchParams struct {
+	CheckoutParams
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // StashIDParams names a stash. Keep applies it and keeps it in the list;

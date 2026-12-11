@@ -59,6 +59,9 @@ Fixes:
 - The git log can be narrowed by author, message text and path, as plain
   text in any case, and a folder's menu in the file tree has Show git
   history for the commits that changed anything under it.
+- Stash this file, or the checked files, from a file's menu in Changes. A
+  stash can be applied to a new branch made at the commit it was made on,
+  from Stashes, where it applies without conflicts.
 - Add to .gitignore, in the file tree's menu and on an untracked file in
   Changes, adds a line that matches only that file or folder to the
   checkout's .gitignore, making it if needed. It is saved as a save is, so

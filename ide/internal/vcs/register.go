@@ -410,7 +410,16 @@ func registerBranches(srv *api.Server, resolve resolver, h GitRuns) {
 	handle(srv, resolve, h, "vcs.stash", changed[proto.StashParams],
 		target[proto.StashParams],
 		func(ctx context.Context, dir string, p proto.StashParams) (proto.Empty, error) {
-			return empty(Stash(ctx, dir, p.Message, p.Untracked))
+			return empty(Stash(ctx, dir, p.Message, p.Untracked, p.Paths))
+		})
+	handle(srv, resolve, h, "vcs.stashBranch",
+		// The checkout moves to the stash's own commit, then the stash applies.
+		func(ctx context.Context, dir string, p proto.StashBranchParams) []string {
+			return append(Touched(ctx, dir, "HEAD", p.ID+"^1"), Touched(ctx, dir, p.ID+"^1", p.ID)...)
+		},
+		target[proto.StashBranchParams],
+		func(ctx context.Context, dir string, p proto.StashBranchParams) (proto.OperationResult, error) {
+			return StashBranch(ctx, dir, p.ID, p.Name)
 		})
 	handle(srv, resolve, h, "vcs.unstash",
 		func(ctx context.Context, dir string, p proto.StashIDParams) []string {

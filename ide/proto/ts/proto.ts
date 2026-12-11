@@ -1522,6 +1522,11 @@ export interface Stash {
   date: string;
 }
 
+export interface StashBranchParams extends CheckoutParams {
+  id: string;
+  name: string;
+}
+
 export interface StashIDParams extends CheckoutParams {
   id: string;
   keep?: boolean;
@@ -1534,6 +1539,7 @@ export interface StashList {
 export interface StashParams extends CheckoutParams {
   message?: string;
   untracked?: boolean;
+  paths?: string[];
 }
 
 export interface StatusResult {
@@ -1897,6 +1903,7 @@ export interface Methods {
   "vcs.stashes": { params: CheckoutParams; result: StashList };
   "vcs.stash": { params: StashParams; result: Empty };
   "vcs.unstash": { params: StashIDParams; result: OperationResult };
+  "vcs.stashBranch": { params: StashBranchParams; result: OperationResult };
   "vcs.stashDrop": { params: StashIDParams; result: Empty };
   "review.comments": { params: CheckoutParams; result: ReviewCommentList };
   "review.addComment": { params: AddCommentParams; result: ReviewCommentList };
@@ -2124,6 +2131,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.stashes": "owner",
   "vcs.stash": "owner",
   "vcs.unstash": "owner",
+  "vcs.stashBranch": "owner",
   "vcs.stashDrop": "owner",
   "review.comments": "owner",
   "review.addComment": "owner",

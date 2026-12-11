@@ -11,6 +11,7 @@ import { App } from "../src/app/ctx.ts";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { GitLogTab } from "../src/gitlog/GitLog.tsx";
+import { StashesTab } from "../src/gitlog/Stashes.tsx";
 import { ignorePath, ignoreLine, withIgnored } from "../src/files/ignore.ts";
 import { fileKey } from "../src/files/buffers.ts";
 import { createClient } from "../src/net/client.ts";
@@ -120,4 +121,53 @@ test("ignoring writes .gitignore as a save does, makes it if missing, and never 
   app.buffers.edit(fileKey(ref), "mine\n");
   await assert.rejects(ignorePath(app, at, "c.txt", false), /unsaved changes/);
   assert.equal(file(), "/a.txt\n/b.txt\n");
+});
+
+test("only the checked files are stashed, and never an untracked one", { timeout: 20000 }, async (t) => {
+  const { host, app, view, projectId } = await setup(t);
+  host.changes.set(projectId, [
+    { path: "a.txt", index: ".", worktree: "M", conflict: false },
+    { path: "b.txt", index: ".", worktree: "M", conflict: false },
+    { path: "new.txt", index: "?", worktree: "?", conflict: false },
+  ]);
+  await app.refreshStatus();
+  await settled();
+  const row = (path: string) => [...view.root.querySelectorAll<HTMLElement>(".change")].find((r) => r.textContent?.includes(path))!;
+  const menu = async (path: string) => {
+    await settled(() => row(path).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    return [...view.root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  };
+  assert.ok(!(await menu("new.txt")).some((b) => b.textContent?.startsWith("Stash")), "untracked files are not stashed");
+  await settled(() => (document.activeElement as HTMLElement | null)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  assert.ok((await menu("a.txt")).some((b) => b.textContent === "Stash 2 checked files..."), "the untracked one is not counted");
+  await settled(() => (document.activeElement as HTMLElement | null)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await settled(() => row("b.txt").querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
+  const item = (await menu("a.txt")).find((b) => b.textContent === "Stash this file...")!;
+  await settled(() => item.click());
+  assert.match(dialog(view.root).textContent!, /Stash the changes to 1 checked file/);
+  const message = dialog(view.root).querySelector<HTMLInputElement>("input")!;
+  await settled(() => {
+    message.value = "just a";
+    message.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settled(() => button(dialog(view.root), "Stash").click());
+  assert.deepEqual(sent(host, "vcs.stash").map((p) => p.paths), [["a.txt"]]);
+  const st = app.state.status;
+  assert.deepEqual(st && st !== "nogit" ? st.changes.map((c) => c.path) : st, ["b.txt", "new.txt"]);
+});
+
+test("a stash is applied to a new branch made where it was made", { timeout: 20000 }, async (t) => {
+  const { host, app, projectId } = await setup(t);
+  host.stashList = [{ id: "s1", message: "On main: wip", date: "2026-03-01T10:00:00Z" }];
+  const tab = await mount(h(App.Provider, { value: app }, [h(StashesTab, { checkout: "" }), h(Dialogs, {})]));
+  t.after(() => tab.unmount());
+  await until(() => !!tab.root.querySelector(".change"));
+  await settled(() => button(tab.root, "To branch...").click());
+  const input = dialog(tab.root).querySelector<HTMLInputElement>("input")!;
+  await settled(() => {
+    input.value = "from-stash";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settled(() => button(dialog(tab.root), "Create").click());
+  assert.deepEqual(sent(host, "vcs.stashBranch"), [{ projectId, checkout: "", id: "s1", name: "from-stash" }]);
 });

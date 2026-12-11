@@ -101,6 +101,8 @@ export function ChangesTool() {
   const op = underWay(status);
   const position = aheadBehind(status.checkout);
 
+  // The tracked files a stash from c's menu takes: the checked ones, when c is one.
+  const toStash = (c: Change) => (checked.length > 1 && !off.has(c.path) ? checked : [c]).filter((x) => x.index !== "?").map((x) => x.path);
   const items = (c: Change): MenuItem[] => [
     { label: c.conflict ? "Resolve conflict" : "Show diff", run: () => app.open({ kind: c.conflict ? "conflict" : "diff", path: c.path, checkout }) },
     { label: "Open file", run: () => app.open({ kind: "file", path: c.path, checkout }) },
@@ -109,6 +111,16 @@ export function ChangesTool() {
     { label: "Revert...", disabled: !!why, danger: true, separated: !canUnstage(c), run: () => revert([c]) },
     // The checked files, when this is one of several.
     ...(checked.length > 1 && !off.has(c.path) ? [{ label: `Revert ${checked.length} checked files...`, disabled: !!why, danger: true, run: () => revert(checked) }] : []),
+    // Only tracked changes are stashed, so an untracked file is not offered.
+    ...(c.index !== "?"
+      ? [
+          {
+            label: toStash(c).length > 1 ? `Stash ${toStash(c).length} checked files...` : "Stash this file...",
+            disabled: !!why || !!op,
+            run: () => stash(app, base, toStash(c)),
+          },
+        ]
+      : []),
     ...(c.index === "?"
       ? [{ label: "Add to .gitignore", disabled: !!why, run: () => void app.attempt(() => ignore(app, { projectId: projectId!, checkout }, c.path, c.path.endsWith("/"))) }]
       : []),
@@ -323,18 +335,19 @@ export function ChangesTool() {
 
 type Base = { projectId: string; checkout: string };
 
-/** Asks for a message and puts the checkout's tracked changes aside. */
-function stash(app: Controller, base: Base): void {
+/** Asks for a message and puts the checkout's tracked changes aside: all of them, or only those of paths. */
+function stash(app: Controller, base: Base, paths?: string[]): void {
+  const some = paths ? `${paths.length} checked ${paths.length === 1 ? "file" : "files"}` : "";
   app.store.set({
     dialog: {
       kind: "rename",
-      title: "Stash the changes",
+      title: paths ? `Stash the changes to ${some}` : "Stash the changes",
       value: "",
       label: "Message",
       action: "Stash",
       run: async (message) => {
-        await app.transport.call("vcs.stash", { ...base, message });
-        app.say("Stashed the changes.");
+        await app.transport.call("vcs.stash", { ...base, message, ...(paths ? { paths } : {}) });
+        app.say(paths ? `Stashed the changes to ${some}.` : "Stashed the changes.");
         await app.refreshStatus();
       },
     },

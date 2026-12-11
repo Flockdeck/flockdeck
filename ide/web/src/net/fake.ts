@@ -1138,7 +1138,11 @@ export class FakeHost {
         return { stashes: this.stashList };
       case "vcs.stash":
         this.stashList.unshift({ id: "s" + this.#nextId++, message: "On " + this.branch + ": " + (p.message || "WIP"), date: "2026-03-01T10:00:00Z" });
-        this.changes.set(p.projectId, []);
+        this.changes.set(p.projectId, p.paths ? (this.changes.get(p.projectId) ?? []).filter((c) => !p.paths!.includes(c.path)) : []);
+        return {};
+      case "vcs.stashBranch":
+        this.stashList = this.stashList.filter((s) => s.id !== p.id);
+        this.branch = p.name;
         return {};
       case "vcs.stashDrop":
         this.stashList = this.stashList.filter((s) => s.id !== p.id);
