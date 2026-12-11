@@ -109,3 +109,17 @@ func TestAMalformedStatedKeyIsRejected(t *testing.T) {
 	f.relay.tell(`{"type":"open","tunnel":"bad1","emailPair":{"fingerprint":"short"}}`)
 	eventually(t, "the reject", f.relay.heard(`{"tunnel":"bad1","type":"reject"}`))
 }
+
+// A machine with the setting off rejects a device the relay states, though the
+// relay may not yet have heard the setting changed.
+func TestAHostWithEmailPairingOffRejectsAStatedDevice(t *testing.T) {
+	f, on, handed := emailFixture(t)
+	on.Store(false)
+	f.relay.tell(`{"type":"open","tunnel":"off1","emailPair":{"fingerprint":"` + statedOf(newIdentity(t)) + `"}}`)
+	eventually(t, "the reject", f.relay.heard(`{"tunnel":"off1","type":"reject"}`))
+	select {
+	case <-handed:
+		t.Error("handed over")
+	default:
+	}
+}

@@ -22,6 +22,7 @@ import { Controls } from "../src/phone/term/Controls.tsx";
 import { FakeTerm } from "../src/phone/term/fake.ts";
 import { Cards } from "../src/phone/cards/Cards.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
+import type { Device } from "../../proto/ts/proto.ts";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));
 
@@ -143,4 +144,20 @@ test("the new session form offers an effort, and Session info says the one a ses
   const info = draw(h(SessionInfo, { sessionId: s.id }));
   assert.match(info, /xhigh \(set at start\)/);
   app.dispose();
+});
+
+test("a device paired by email is made an Owner by comparing codes, and only at the computer", async () => {
+  const { DeviceActions } = await import("../src/devices/Devices.tsx");
+  const { RemoteContext } = await import("../src/devices/Remote.tsx");
+  const { ownerAtComputer } = await import("../src/devices/model.ts");
+  const device: Device = { id: "d1", name: "phone", role: "watch", addedBy: "email", addedAt: "", safetyCode: [], fingerprint: "f", needsCode: true };
+  const here = render(h(DeviceActions, { device, onAsk: () => {} }));
+  assert.match(here, /Compare codes, then make Owner/);
+  assert.doesNotMatch(here, /disabled/);
+  const remoteInfo = { machineId: "m", leave: () => {}, forget: () => {}, trouble: undefined };
+  const there = render(h(RemoteContext.Provider, { value: remoteInfo }, h(DeviceActions, { device, onAsk: () => {} })));
+  assert.match(there, /disabled/);
+  assert.ok(there.includes(ownerAtComputer));
+  const linked = render(h(DeviceActions, { device: { ...device, addedBy: "shell", needsCode: false }, onAsk: () => {} }));
+  assert.match(linked, /Make owner/);
 });

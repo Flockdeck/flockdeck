@@ -107,3 +107,32 @@ func TestAPairingLinkIsNotGivenToAnIDETerminal(t *testing.T) {
 		t.Errorf("a console's pid: link %v, %v", r.Link, err)
 	}
 }
+
+// Pairing by email is turned on only by a command whose process is known and
+// runs outside the IDE's terminals, and a refusal is audited. Turning it off
+// needs neither.
+func TestEmailPairingIsNotTurnedOnFromAnIDETerminal(t *testing.T) {
+	f := setup(t)
+	const inTerminal = 7
+	c := &Control{
+		Store: f.s, Remote: fakeRemote{},
+		Identity:   func() (*secure.Identity, error) { return f.id, nil },
+		InTerminal: func(pid int) bool { return pid == inTerminal },
+	}
+	ctx := context.Background()
+	if _, err := c.Do(ctx, "email-pairing", Request{EmailPairing: "off"}); err != nil || f.s.EmailPairing() {
+		t.Fatalf("turning it off: %v", err)
+	}
+	for _, pid := range []int{0, -1, inTerminal} {
+		if _, err := c.Do(ctx, "email-pairing", Request{EmailPairing: "on", PID: pid}); !errors.Is(err, ErrEmailOnInTerminal) || f.s.EmailPairing() {
+			t.Errorf("pid %d: %v, on %v", pid, err, f.s.EmailPairing())
+		}
+	}
+	refused, _ := f.s.audit.List(Filter{Action: ActionRefused, Limit: 10})
+	if len(refused) == 0 || refused[0].Target != ActionEmailPairing || refused[0].Outcome != "ide_terminal" {
+		t.Errorf("audited %+v, want the refusal", refused)
+	}
+	if _, err := c.Do(ctx, "email-pairing", Request{EmailPairing: "on", PID: inTerminal + 1}); err != nil || !f.s.EmailPairing() {
+		t.Errorf("a console's pid: %v", err)
+	}
+}

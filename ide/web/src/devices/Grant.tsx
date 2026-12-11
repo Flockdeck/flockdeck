@@ -10,7 +10,7 @@ import { Button, Checkbox, Dialog, ErrorText } from "../controls/index.ts";
 import type { Target } from "../net/remote/grant.ts";
 import { SafetyCode } from "./Code.tsx";
 import { QRCode } from "./QRCode.tsx";
-import { grantReady, deviceName, timeLeft } from "./model.ts";
+import { compareThenOwner, grantReady, deviceName, timeLeft } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 import { copy } from "../app/bits.tsx";
 
@@ -60,7 +60,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
         return;
       }
       if (ask.kind === "verify") await app.transport.call("devices.verify", { fingerprint: target!.fingerprint, yes: true, ...extra });
-      else await app.transport.call("devices.setRole", { id: ask.device.id, role: "owner", ...extra });
+      // The fingerprint of the code compared: a device paired by email needs it.
+      else await app.transport.call("devices.setRole", { id: ask.device.id, role: "owner", fingerprint: target!.fingerprint, ...extra });
       onClose();
     });
 
@@ -113,7 +114,8 @@ export function Grant({ ask, onClose }: { ask: GrantAsk; onClose: () => void }) 
   }
 
   const name = device ? deviceName(device) : "";
-  const title = ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : `Make "${name}" an owner?`;
+  const title =
+    ask.kind === "link" ? "Pair a new device?" : ask.kind === "verify" ? `Verify "${name}"?` : device?.needsCode ? compareThenOwner : `Make "${name}" an owner?`;
   const action = ask.kind === "link" ? "Make link" : ask.kind === "verify" ? "Verify" : "Grant access";
   return (
     <Dialog

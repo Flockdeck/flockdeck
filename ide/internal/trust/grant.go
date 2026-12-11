@@ -91,6 +91,10 @@ func (s *Store) newChallenge(conn *api.Conn, by, method, targetID string, role p
 		if role != proto.RoleOwner && role != proto.RoleWatch || method == methodVerify && role != proto.RoleWatch {
 			return none, api.Errorf(proto.CodeInvalid, "that role cannot be given here")
 		}
+		// Its code is compared at the computer, which needs no grant.
+		if method == methodSetRole && role == proto.RoleOwner && !d.codeChecked() {
+			return none, ErrOwnerAtComputer
+		}
 		fp := d.keys().Fingerprint()
 		c.target = fp[:]
 	default:
@@ -356,6 +360,6 @@ func RegisterGrants(srv *api.Server, s *Store, o GrantOptions) {
 				return proto.Empty{}, err
 			}
 		}
-		return proto.Empty{}, grantError(s.SetRole(p.ID, p.Role, by))
+		return proto.Empty{}, grantError(s.SetRole(p.ID, p.Role, by, p.Fingerprint))
 	}))
 }

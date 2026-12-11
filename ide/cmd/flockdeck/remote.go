@@ -103,7 +103,7 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	seenSet := op == "notices" && *seen
 	originSet := op == "enable" && *origin != ""
 	emailOn := op == "email-pairing" && len(rest) == 1 && strings.EqualFold(rest[0], "on")
-	if err := refuseHere(op, seenSet || originSet || emailOn); err != nil {
+	if err := refuseHere(op, seenSet || originSet || emailOn, emailOn); err != nil {
 		return fail(err)
 	}
 	terminal := isTerminal(stdin)
@@ -131,8 +131,10 @@ func remote(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 // refuseHere keeps the commands that grant access out of Claude Code and the
 // pairing link out of IDE terminals. This stops accidents. It is not a security
 // boundary (ide/docs/channel.md, section 6.5). grants is set for a flag that
-// makes an otherwise harmless command grant something.
-func refuseHere(op string, grants bool) error {
+// makes an otherwise harmless command grant something. opens is set for one
+// that lets devices in without a code compared, which IDE terminals are kept
+// from as the pairing link is.
+func refuseHere(op string, grants, opens bool) error {
 	if op == "pair" || op == "verify" || op == "role" || op == "remove" || op == "delete-account" || grants {
 		for _, name := range claudeMarkers {
 			if os.Getenv(name) != "" {
@@ -140,8 +142,13 @@ func refuseHere(op string, grants bool) error {
 			}
 		}
 	}
-	if op == "pair" && os.Getenv(term.Marker) != "" {
-		return trust.ErrLinkInTerminal
+	if os.Getenv(term.Marker) != "" {
+		switch {
+		case op == "pair":
+			return trust.ErrLinkInTerminal
+		case opens:
+			return trust.ErrEmailOnInTerminal
+		}
 	}
 	return nil
 }
@@ -204,7 +211,7 @@ func (c *remoteCmd) emailPairing(ctx context.Context, to string) error {
 	if to != "" && to != "on" && to != "off" {
 		return errors.New("email-pairing takes on or off")
 	}
-	r, err := c.do(ctx, "email-pairing", trust.Request{EmailPairing: to})
+	r, err := c.do(ctx, "email-pairing", trust.Request{EmailPairing: to, PID: os.Getpid()})
 	if err != nil {
 		return err
 	}
