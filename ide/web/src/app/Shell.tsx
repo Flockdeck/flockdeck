@@ -122,7 +122,7 @@ function Toolbar() {
       <h1 class="sr">Flockdeck</h1>
       {project && (
         <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, projectMenu())}>
-          <Chip title={project.name}>
+          <Chip title={project.name} label={`Project ${project.name}`} menu>
             <b class="ellipsis">{project.name}</b> ▾
           </Chip>
         </span>
@@ -130,7 +130,7 @@ function Toolbar() {
       {!project && <Chip>No project</Chip>}
       {branch !== undefined && (
         <span class="toolbar-pick" onClickCapture={(e) => menu.open(e, branchMenu())}>
-          <Chip title={visible(branch)}>
+          <Chip title={visible(branch)} label={`Branch ${visible(branch)}`} menu>
             <span class="ellipsis">{visible(branch)}</span> ▾
           </Chip>
         </span>

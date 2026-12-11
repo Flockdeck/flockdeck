@@ -118,6 +118,10 @@ function tabStep(key: string, i: number, n: number): number | undefined {
  */
 export function Tab(p: {
   title: string;
+  /** What tells the tab from another of the same title, such as a file's folder. */
+  hint?: string;
+  /** The tab's full name, such as a file's path, shown on hover. */
+  tooltip?: string;
   selected: boolean;
   /** Whether the tab's editor group has the focus. */
   focusedGroup?: boolean;
@@ -155,9 +159,15 @@ export function Tab(p: {
         }}
       >
         {p.waiting && <span class="tab-dot" aria-hidden="true" />}
-        <span class="tab-title" title={p.title}>
+        <span class="tab-title" title={p.tooltip ?? p.title}>
           {p.title}
         </span>
+        {p.hint && (
+          <>
+            <span class="sr">, </span>
+            <span class="tab-hint">{p.hint}</span>
+          </>
+        )}
         {p.waiting && (
           <>
             <span class="sr">, </span>

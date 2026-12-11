@@ -16,6 +16,7 @@ import { watchTouch } from "./touch.ts";
 import { cleanPastes } from "./paste.ts";
 import { all, type Held, type Inner } from "./held.ts";
 import { fitFont } from "./fit.ts";
+import { watchLinks } from "./links.ts";
 
 // Read at each search, as the accent is a setting. --bl holds the chosen one.
 const decorations = (accent: string): ISearchOptions["decorations"] => ({
@@ -54,6 +55,8 @@ function make(app: Controller, id: string, background: "--tty" | "--ed", lineHei
   const search = new SearchAddon();
   term.loadAddon(fit);
   term.loadAddon(search);
+  // Disposed with the terminal.
+  term.options.linkHandler = watchLinks(term, isMac()).handler;
 
   const errors = new Set<(m: string | undefined) => void>();
   let error: string | undefined;

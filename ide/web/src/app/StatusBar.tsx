@@ -12,6 +12,7 @@ import { LanguageStatus } from "../editor/lsp/Results.tsx";
 import { NotificationsButton } from "../notify/Notifications.tsx";
 import { waiting } from "../sessions/model.ts";
 import { shared } from "../trees/model.ts";
+import { goToLine } from "../search/CommandBox.tsx";
 
 export function StatusBar() {
   const app = useApp();
@@ -87,7 +88,7 @@ export function StatusBar() {
       <LanguageStatus />
       <NotificationsButton />
       <DevicesButton />
-      {wide && app.activeTab()?.kind === "file" && <Caret />}
+      {!small && app.activeTab()?.kind === "file" && <Caret />}
       {wide && app.activeTab()?.kind === "file" && <span>UTF-8</span>}
       {!small && <span>{app.machine}</span>}
     </footer>
@@ -100,7 +101,7 @@ function Caret() {
   const { cursor } = useAppPick("cursor");
   if (!cursor) return null;
   return (
-    <button type="button" class="status-item" onClick={() => app.store.set({ command: { chip: "Everything" } })}>
+    <button type="button" class="status-item" title="Go to line" onClick={() => goToLine(app)}>
       Ln {cursor.line}, Col {cursor.col}
     </button>
   );

@@ -35,6 +35,9 @@ interface Row {
   run: () => void;
 }
 
+/** Search, opened to take a line number of the file on screen. */
+export const goToLine = (app: Controller) => app.store.set({ command: { chip: "Everything", query: ":" } });
+
 function actions(app: Controller): Row[] {
   const out: Row[] = [];
   const add = (label: string, run: () => void, detail = "") => out.push({ kind: "Action", label, detail, run });
@@ -76,6 +79,7 @@ function actions(app: Controller): Row[] {
   add("Previous waiting session", () => app.nextWaiting(-1), keys("waitingPrev"));
   add(label("settings"), () => app.openSettings(), keys("settings"));
   for (const page of pages) add(`Settings: ${page.label}`, () => app.openSettings(page.id));
+  if (app.activeTab()?.kind === "file") add("Go to line", () => goToLine(app));
   const id = app.activeTabId();
   if (id) add("Split right", () => app.setLayout(splitRight(app.state.layout, id)));
   const tab = app.activeTab();
@@ -166,6 +170,14 @@ function Search({ docked }: { docked: boolean }) {
   const [regex, setRegex] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [mask, setMask] = useMask(projectId, command?.mask);
+  // An action can open the search again as it closes, as Go to line and
+  // Find in files do: what it asks for replaces what was typed.
+  useEffect(() => {
+    if (!command) return;
+    setChip(command.chip as Chip);
+    if (command.query !== undefined) setQuery(command.query);
+    setAt(0);
+  }, [command]);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState<SearchState>("done");
   const field = useRef<HTMLInputElement>(null);
@@ -254,6 +266,8 @@ function Search({ docked }: { docked: boolean }) {
     if (go !== undefined && tab?.kind === "file") {
       return [{ kind: "Line", label: `Go to line ${go}`, detail: visible(tab.path), run: () => app.open({ ...tab, line: go }) }];
     }
+    // A colon alone waits for the line number.
+    if (query === ":" && tab?.kind === "file") return [];
     if (chip === "Symbols") return symbolRows(symbols);
     if (text) {
       return hits.map((h) => ({ kind: "Text", label: h.text.trim(), detail: `${visible(h.path)}:${h.line}`, run: () => app.openFile(h.path, h.line, h.col) }));
@@ -334,6 +348,7 @@ function Search({ docked }: { docked: boolean }) {
   else if (text && hits.length >= MaxSearchResults) note = `More than ${MaxSearchResults} results. Narrow the search.`;
   else if (list.length === 0 && !query && chip === "Bookmarks") note = `No bookmarks. ${comboLabel(bindingOf("toggleBookmark", changedOn(app.state.settings)), isMac())} bookmarks the caret's line.`;
   else if (list.length === 0 && !query && (chip === "Recent files" || chip === "Recent locations")) note = "Nothing yet. Files and places you open are listed here.";
+  else if (list.length === 0 && query === ":" && app.activeTab()?.kind === "file") note = "Type a line number, then press Enter.";
   else if (list.length === 0 && (query || !text)) note = query ? `No matches for "${query}".` : "No matches";
 
   const body = (

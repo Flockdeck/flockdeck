@@ -1,8 +1,15 @@
 .settings { display: flex; height: 100%; min-height: 0; background: var(--ed); }
-.settings-nav {
-  flex: 0 0 220px; display: flex; flex-direction: column; overflow: auto;
-  background: var(--bg); border-right: 1px solid var(--ln); padding: var(--s-8) 0;
+.settings-side {
+  flex: 0 0 220px; display: flex; flex-direction: column; min-height: 0;
+  background: var(--bg); border-right: 1px solid var(--ln);
 }
+.settings-find { margin: var(--s-8) var(--s-8) 0; }
+.settings-nav {
+  flex: 1; display: flex; flex-direction: column; overflow: auto; padding: var(--s-8) 0;
+}
+.settings-nav button { display: flex; flex-direction: column; align-items: flex-start; }
+.settings-matched { color: var(--mu); font-size: var(--fs-2); }
+.settings-none { margin: var(--s-4) var(--s-16); }
 .settings-nav button {
   min-height: 28px; margin: 0 var(--s-8); padding: var(--s-4) var(--s-8); border: 0; border-radius: var(--r);
   background: none; color: var(--tx); font: inherit; text-align: left;
@@ -58,12 +65,14 @@
 .settings-pick { display: none; margin: var(--s-8) var(--s-12) 0; }
 @container (max-width: 640px) {
   .settings { flex-direction: column; }
+  .settings-side { flex: none; border-right: 0; }
   .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
   .settings-nav { display: none; }
   .settings-body { padding: var(--s-12); }
 }
 @media (max-width: 1099px) {
   .settings { flex-direction: column; }
+  .settings-side { flex: none; border-right: 0; }
   .settings-pick { display: block; margin: var(--s-8) var(--s-12) 0; }
   .settings-nav { display: none; }
 }

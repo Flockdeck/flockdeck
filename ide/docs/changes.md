@@ -10,6 +10,15 @@ Flockdeck/flockdeck.
 
 Features:
 
+- Web addresses in a terminal open in a new browser tab with Ctrl+click
+  (Cmd+click on a Mac), and so do links a program writes as links.
+- Go to line: the line and column in the status bar, and "Go to line" in
+  Search, open Search with a colon typed, ready for the line number. The
+  status bar shows the caret's line and column in a 1280 px window too.
+- Settings has a search, which narrows its sections to those with a
+  matching setting and names the settings that match.
+- Two open files with the same name show their folders in their tabs, and
+  a file tab shows its path on hover.
 - Panes move. Files, Sessions, Changes, Review, Structure, Team, the
   terminal, Problems, Tests, Debug, Settings, Worktrees and Run
   configurations can each sit at the left, right or bottom, in the
@@ -164,6 +173,12 @@ Features:
 
 Fixes:
 
+- An action in Search that opens Search again, such as Find in files,
+  now shows its own filter and query in place of what was typed.
+- A screen reader hears a session's state as it changes, such as when it
+  starts waiting, and the project and branch pickers in the toolbar say
+  what they are and that they open a menu.
+- A session that ended with no terminal offers Resume once, not twice.
 - On the phone, a notice is as wide as the screen and sits just above the
   tab bar, within the thumb's reach. At 320 px it was cut off.
 - On an iPhone, the screen keyboard no longer hides the field being typed
