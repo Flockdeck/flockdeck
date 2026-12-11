@@ -1,6 +1,7 @@
 // CodeMirror, kept in step with a buffer. The buffer is the truth: the editor
 // writes to it as the user types, and is replaced only when the buffer's text
 // was changed from outside it.
+import { eolOf } from "../app/text.ts";
 import { useEffect, useRef } from "preact/hooks";
 import { isMac, useApp, useAppPick } from "../app/ctx.ts";
 import { useMenu, type MenuItem } from "../app/bits.tsx";
@@ -181,9 +182,6 @@ const testsIn = (box: Box) =>
 const foldMarkers = (on: boolean) => (on ? foldGutter() : []);
 const sticky = new Compartment();
 const stickyOn = (on: boolean) => (on ? stickyLines : []);
-
-/** The line ending a text is written with, which the editor keeps. */
-export const eolOf = (text: string) => (text.includes("\r\n") ? "\r\n" : "\n");
 
 /** Whether text from outside needs a new editor state: one line separator is set per state. */
 export const newEndings = (state: EditorState, text: string) => state.facet(EditorState.lineSeparator) !== eolOf(text);

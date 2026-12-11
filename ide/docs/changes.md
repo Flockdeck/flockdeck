@@ -19,6 +19,8 @@ Fixes:
 - Typing in the merge editor's result no longer changes every line
   ending of a file written with CRLF, or a lone CR, to LF when it is
   saved.
+- The merge editor lines up yours, the result and theirs in a file
+  with both CRLF and LF line endings.
 
 - Tags: the git log shows them beside their commits and makes a
   lightweight or annotated tag from a commit's menu, and Branches lists
