@@ -2,13 +2,26 @@ package vcs
 
 import (
 	"context"
+	"path/filepath"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 type resolver = func(proto.CheckoutParams) (string, error)
+
+// Main is the main working tree of the repository that from, the folder p
+// names, belongs to: the checkout its branches merge into. In a project that
+// is one repository, that is the project folder.
+func Main(resolve resolver, p proto.CheckoutParams, from string) (string, error) {
+	common, err := gitx.CommonDir(from)
+	if err != nil || filepath.Base(common) != ".git" {
+		return resolve(proto.CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo})
+	}
+	return resolve(proto.CheckoutParams{ProjectID: p.ProjectID, Repo: p.Repo, Checkout: filepath.Dir(common)})
+}
 
 // GitRuns keeps files as they are before git changes them, and takes what
 // changes in the checkout while git runs, and just after, to be git's work.
@@ -231,7 +244,7 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 		if err != nil {
 			return proto.BranchSummary{}, err
 		}
-		into, err := resolve(proto.CheckoutParams{ProjectID: p.ProjectID})
+		into, err := Main(resolve, p, from)
 		if err != nil {
 			return proto.BranchSummary{}, err
 		}
@@ -337,9 +350,8 @@ func Register(srv *api.Server, resolve resolver, h History, modes PullModes, rec
 			return proto.Empty{}, Resolve(ctx, dir, p.Path, p.Take)
 		})
 	registerBranches(srv, resolve, h, record)
-	handle(srv, resolve, h, "vcs.branches", nil,
-		func(p proto.ProjectParams) proto.CheckoutParams { return proto.CheckoutParams{ProjectID: p.ProjectID} },
-		func(ctx context.Context, dir string, _ proto.ProjectParams) (proto.BranchList, error) {
+	handle(srv, resolve, h, "vcs.branches", nil, proto.RepoParams.Checkout,
+		func(ctx context.Context, dir string, _ proto.RepoParams) (proto.BranchList, error) {
 			return Branches(ctx, dir)
 		})
 }

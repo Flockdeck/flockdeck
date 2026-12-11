@@ -138,7 +138,7 @@ func TestRefWatcherSeesACommitMadeOutside(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	w := NewRefWatcher(func(projectID string) { got = append(got, projectID) })
+	w := NewRefWatcher(func(r proto.CheckoutParams) { got = append(got, r.ProjectID) }, func(string) {})
 	w.Track("p1", work)
 	w.Track("p1", work) // a second look changes nothing
 	w.Poll()
@@ -190,7 +190,7 @@ func TestRefWatcherDropsAClosedProject(t *testing.T) {
 	work, _ := repos(t)
 	var got []string
 	open := true
-	w := NewRefWatcher(func(projectID string) { got = append(got, projectID) })
+	w := NewRefWatcher(func(r proto.CheckoutParams) { got = append(got, r.ProjectID) }, func(string) {})
 	w.live = func(string) bool { return open }
 	w.Track("p1", work)
 	open = false

@@ -102,7 +102,7 @@ func RegisterMerge(srv *api.Server, r *Runner, resolve func(proto.CheckoutParams
 		if from, err = resolve(p); err != nil {
 			return "", "", err
 		}
-		into, err = resolve(proto.CheckoutParams{ProjectID: p.ProjectID})
+		into, err = vcs.Main(resolve, p, from)
 		return from, into, err
 	}
 	srv.Handle("vcs.mergePreview", api.Func(func(ctx context.Context, _ *api.Conn, p proto.MergePreviewParams) (proto.MergeState, error) {
@@ -125,7 +125,12 @@ func RegisterMerge(srv *api.Server, r *Runner, resolve func(proto.CheckoutParams
 			return res, err
 		}
 		record(ctx, "merge", p.Commit+" into "+into)
-		srv.Broadcast("vcs.changed", proto.CheckoutParams{ProjectID: p.ProjectID})
+		// The project folder's own checkout is named by no path, as clients name it.
+		changed := proto.CheckoutParams{ProjectID: p.ProjectID, Checkout: into}
+		if root, err := resolve(proto.CheckoutParams{ProjectID: p.ProjectID}); err == nil && root == into {
+			changed.Checkout = ""
+		}
+		srv.Broadcast("vcs.changed", changed)
 		return res, nil
 	}))
 }

@@ -44,6 +44,10 @@
 // client with another major protocol version is refused with CodeInvalid and
 // shows "Update this page".
 //
+// A project folder is one repository or holds several. CheckoutParams.Repo
+// names the repository a request acts on, as a path in the project folder;
+// vcs.repos lists them, and empty means the folder's own.
+//
 // Times are RFC 3339 strings in UTC. A list with nothing in it is sent as [],
 // never null.
 package proto

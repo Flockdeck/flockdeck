@@ -2,7 +2,6 @@ package checks
 
 import (
 	"context"
-	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/api/apitest"
@@ -313,8 +314,11 @@ func TestTheMergeGate(t *testing.T) {
 	// merged into, and told again once the merge is in.
 	srv := api.New(api.Options{})
 	h := &mergeHistory{}
+	// As the host's: the project folder by no path or its own, the worktree by its.
 	RegisterMerge(srv, r, func(p proto.CheckoutParams) (string, error) {
-		if p.Checkout != "" {
+		x, err := os.Stat(p.Checkout)
+		y, _ := os.Stat(main)
+		if p.Checkout != "" && (err != nil || !os.SameFile(x, y)) {
 			return side, nil
 		}
 		return main, nil

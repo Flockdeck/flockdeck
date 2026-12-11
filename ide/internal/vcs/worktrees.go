@@ -374,17 +374,25 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 	if record == nil {
 		record = func(context.Context, string, string) {}
 	}
-	root := func(projectID string) (string, error) { return resolve(proto.CheckoutParams{ProjectID: projectID}) }
-	changed := func(projectID string) { srv.Broadcast("vcs.changed", proto.CheckoutParams{ProjectID: projectID}) }
-	refs := NewRefWatcher(changed)
+	root := func(p proto.RepoParams) (string, error) { return resolve(p.Checkout()) }
+	changed := func(p proto.RepoParams) { srv.Broadcast("vcs.changed", p.Checkout()) }
+	refs := NewRefWatcher(func(c proto.CheckoutParams) { srv.Broadcast("vcs.changed", c) }, func(projectID string) { srv.Broadcast("vcs.repos", proto.ProjectParams{ProjectID: projectID}) })
 	// A closed project stops being polled and reported.
 	refs.live = func(projectID string) bool {
-		_, err := root(projectID)
+		_, err := root(proto.RepoParams{ProjectID: projectID})
 		return err == nil
 	}
-	srv.Handle("vcs.worktrees.list", api.Func(func(ctx context.Context, _ *api.Conn, p proto.ProjectParams) (proto.WorktreeList, error) {
+	srv.Handle("vcs.repos", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.RepoList, error) {
+		dir, err := root(proto.RepoParams{ProjectID: p.ProjectID})
+		if err != nil {
+			return proto.RepoList{}, err
+		}
+		repos := refs.Track(p.ProjectID, dir)
+		return proto.RepoList{Repos: repos}, nil
+	}))
+	srv.Handle("vcs.worktrees.list", api.Func(func(ctx context.Context, _ *api.Conn, p proto.RepoParams) (proto.WorktreeList, error) {
 		var none proto.WorktreeList
-		dir, err := root(p.ProjectID)
+		dir, err := root(p)
 		if err != nil {
 			return none, err
 		}
@@ -392,13 +400,18 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if err != nil {
 			return none, err
 		}
-		refs.Track(p.ProjectID, dir)
+		if top, err := root(proto.RepoParams{ProjectID: p.ProjectID}); err == nil {
+			refs.Track(p.ProjectID, top)
+		}
+		for i := range trees {
+			trees[i].Repo = p.Repo
+		}
 		overlaps, order := Forecast(ctx, dir, trees)
 		return proto.WorktreeList{Worktrees: trees, Overlaps: overlaps, Order: order}, nil
 	}))
 	srv.Handle("vcs.worktrees.create", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeCreateParams) (proto.Worktree, error) {
 		var none proto.Worktree
-		dir, err := root(p.ProjectID)
+		dir, err := root(p.RepoParams)
 		if err != nil {
 			return none, err
 		}
@@ -406,18 +419,18 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if err != nil {
 			return none, err
 		}
-		changed(p.ProjectID)
+		changed(p.RepoParams)
 		if _, err := os.Stat(path); err != nil {
 			return none, gitFailed(err)
 		}
-		return proto.Worktree{Path: filepath.Clean(path), Branch: p.Branch}, nil
+		return proto.Worktree{Path: filepath.Clean(path), Branch: p.Branch, Repo: p.Repo}, nil
 	}))
 	srv.Handle("vcs.worktrees.remove", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeRemoveParams) (proto.Empty, error) {
-		dir, err := root(p.ProjectID)
+		dir, err := root(p.RepoParams)
 		if err != nil {
 			return proto.Empty{}, err
 		}
-		defer changed(p.ProjectID)
+		defer changed(p.RepoParams)
 		branch, gone, err := RemoveWorktree(context.WithoutCancel(ctx), dir, p.Path, used, p.DeleteBranch)
 		if err == nil && branch != "" {
 			record(ctx, "delete branch", branch+" at "+gone.Commit+" in "+dir)
@@ -429,14 +442,14 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		return proto.Empty{}, err
 	}))
 	srv.Handle("vcs.worktrees.ignored", api.Func(func(ctx context.Context, _ *api.Conn, p proto.WorktreeRemoveParams) (proto.IgnoredFiles, error) {
-		dir, err := root(p.ProjectID)
+		dir, err := root(p.RepoParams)
 		if err != nil {
 			return proto.IgnoredFiles{}, err
 		}
 		return IgnoredIn(ctx, dir, p.Path)
 	}))
-	srv.Handle("vcs.worktrees.prune", api.Func(func(_ context.Context, _ *api.Conn, p proto.ProjectParams) (proto.PruneResult, error) {
-		dir, err := root(p.ProjectID)
+	srv.Handle("vcs.worktrees.prune", api.Func(func(_ context.Context, _ *api.Conn, p proto.RepoParams) (proto.PruneResult, error) {
+		dir, err := root(p)
 		if err != nil {
 			return proto.PruneResult{}, err
 		}
@@ -444,7 +457,7 @@ func RegisterWorktrees(srv *api.Server, resolve resolver, used InUse, removals *
 		if err != nil {
 			return proto.PruneResult{}, gitFailed(err)
 		}
-		changed(p.ProjectID)
+		changed(p)
 		return proto.PruneResult{Pruned: n}, nil
 	}))
 	return refs
