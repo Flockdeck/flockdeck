@@ -59,9 +59,10 @@ export const lineHistoryItem = (open: (t: Tab) => void, checkout: string, path: 
 });
 
 /** What a line history says of the lines it followed. */
-export function lineHistoryNote(asked: { path: string; start: number; end: number }, res: Pick<LineLogResult, "start" | "end" | "uncommitted" | "commits">): string {
+export function lineHistoryNote(asked: { path: string; start: number; end: number }, res: Pick<LineLogResult, "start" | "end" | "uncommitted" | "renamedFrom" | "commits">): string {
   const what = `${linesLabel(asked.start, asked.end)} of ${baseOf(asked.path)}`;
   const notes = [`The commits that changed ${what}, newest first: ${plural(res.commits.length, "commit")}.`];
+  if (res.renamedFrom) notes.push(`The last commit has the file as ${visible(res.renamedFrom)}; the rename is not committed.`);
   if (res.start && (res.start !== asked.start || res.end !== asked.end)) notes.push(`The last commit has them as ${linesLabel(res.start, res.end ?? res.start)}.`);
   const n = res.uncommitted ?? 0;
   if (n) notes.push(`${n} of the lines ${n === 1 ? "is" : "are"} not committed, and ${n === 1 ? "has" : "have"} no history.`);

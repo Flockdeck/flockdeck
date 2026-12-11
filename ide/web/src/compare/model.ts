@@ -95,6 +95,9 @@ const clipboards = new Map<string, string>();
 /** Keeps the clipboard's text for the comparison tab with id. */
 export const keepClipboard = (id: string, text: string): void => void clipboards.set(id, text);
 
+/** Lets go of the clipboard's text of the comparison tab with id, when it closes. */
+export const dropClipboard = (id: string): void => void clipboards.delete(id);
+
 /** The clipboard's text kept for the comparison tab with id. */
 export const clipboardOf = (id: string): string | undefined => clipboards.get(id);
 

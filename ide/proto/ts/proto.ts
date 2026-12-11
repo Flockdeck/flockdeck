@@ -924,6 +924,7 @@ export interface LineLogResult {
   start?: number;
   end?: number;
   uncommitted?: number;
+  renamedFrom?: string;
   commits: LineChange[];
   truncated?: boolean;
 }

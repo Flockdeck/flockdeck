@@ -111,3 +111,16 @@ func TestLineLogFollowsLinesBelowUncommittedEdits(t *testing.T) {
 		t.Errorf("only uncommitted lines: %+v, %v", got, err)
 	}
 }
+
+// A rename not yet committed is followed under the name the last commit has.
+func TestLineLogFollowsAnUncommittedRename(t *testing.T) {
+	work, _ := repos(t)
+	git(t, work, "mv", "old name.txt", "new.txt")
+	got, err := LineLog(ctx, work, proto.LineLogParams{PathParams: proto.PathParams{Path: "new.txt"}, Start: 2, End: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.RenamedFrom != "old name.txt" || got.Start != 2 || len(got.Commits) != 1 || got.Commits[0].Subject != "first" {
+		t.Errorf("renamed: %+v", got)
+	}
+}

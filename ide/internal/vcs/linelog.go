@@ -38,6 +38,16 @@ func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.Line
 		return res, err
 	}
 	res.Start, res.End, res.Uncommitted = committedLines(changes, p.Start, p.End)
+	// The last commit has a file renamed since under its old name.
+	if st, err := Status(ctx, "", dir); err == nil {
+		if c, ok := find(st.Changes, p.Path); ok {
+			res.RenamedFrom = c.From
+		}
+	}
+	at := p.Path
+	if res.RenamedFrom != "" {
+		at = res.RenamedFrom
+	}
 	if res.Start == 0 {
 		return res, nil // every line asked for is uncommitted
 	}
@@ -50,7 +60,7 @@ func LineLog(ctx context.Context, dir string, p proto.LineLogParams) (proto.Line
 	layout := newCommitLayout()
 	args := append(append([]string(nil), logArgs...), layout.format(false), "--no-ext-diff", "--no-textconv",
 		"-n", strconv.Itoa(proto.MaxLineLogCommits+1),
-		"-L", strconv.Itoa(res.Start)+","+strconv.Itoa(res.End)+":"+p.Path, // -L reads a name, not a pathspec
+		"-L", strconv.Itoa(res.Start)+","+strconv.Itoa(res.End)+":"+at, // -L reads a name, not a pathspec
 		head, "--")
 	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLineLogRead, args...)
 	switch {

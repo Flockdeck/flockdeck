@@ -27,6 +27,7 @@ import { activeTab, clamp, closeTab, emptyLayout, find, focusTab, groupsAllowed,
 import { plural } from "./text.ts";
 import { errorText, saidByDialog } from "./errors.ts";
 import { within } from "../files/ops.ts";
+import { dropClipboard } from "../compare/model.ts";
 import { memoryStorage, parseJSON, type Storage } from "./storage.ts";
 
 export type Tool = "files" | "sessions" | "needs" | "changes" | "team" | "review" | "structure";
@@ -642,6 +643,7 @@ export class Controller {
     const held = this.#heldOnlyBy(tab);
     const shut = () => {
       if (held) this.buffers.forget(held);
+      dropClipboard(id);
       const signinTerm = tab.kind === "signin" ? this.state.signinTerm : undefined;
       if (signinTerm) {
         this.store.set({ signinTerm: undefined });
@@ -729,8 +731,16 @@ export class Controller {
       // What a commit changed stays as it was.
       // A comparison of what moved has nothing left to compare.
       if ((t.kind === "compareFiles" || t.kind === "compareFolders") && t.checkout === checkout && (within(t.path, path) || (t.with !== "" && within(t.with, path)))) {
-        if (within(t.path, path)) this.#forgetFile(t);
-        layout = closeTab(layout, tabId(t));
+        dropClipboard(tabId(t));
+        if (t.kind === "compareFiles" && within(t.path, path)) this.#forgetFile(t);
+        // The left file is still there, and its unsaved text stays in reach in its own tab.
+        const b = t.kind === "compareFiles" && !within(t.path, path) ? this.buffers.get(fileKey(this.fileRef(t))) : undefined;
+        const own: Tab = { kind: "file", path: t.path, checkout };
+        if (b && isDirty(b) && !open.has(tabId(own))) {
+          const id = tabId(t);
+          layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? own : x)) })) };
+          open.add(tabId(own));
+        } else layout = closeTab(layout, tabId(t));
         continue;
       }
       const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";

@@ -64,6 +64,7 @@ test("a line history says where the last commit has the lines, and which have no
     lineHistoryNote(asked, { start: 2, end: 3, uncommitted: 1, commits: [] }),
     "The commits that changed lines 4-6 of a.go, newest first: 0 commits. The last commit has them as lines 2-3. 1 of the lines is not committed, and has no history.",
   );
+  assert.match(lineHistoryNote(asked, { start: 4, end: 6, renamedFrom: "src/old.go", commits: [] }), /The last commit has the file as src\/old\.go; the rename is not committed\./);
 });
 
 test("a folder comparison's files, by folder, each opening beside its namesake or alone", () => {
@@ -248,4 +249,24 @@ test("a comparison asks which to keep when its file changes on disk under unsave
   host.touch(app.state.projectId!, "a.txt", "theirs\n");
   await settled(() => app.buffers.changedOnDisk(key));
   assert.match(shown(), /The file changed while you had unsaved edits\./);
+});
+
+test("closing a clipboard comparison lets its text go", { timeout: 20000 }, async (t) => {
+  const { app, view, shown } = await setup(t, { "a.txt": "one\n" });
+  await settled(() => compareWithClipboard((tab) => app.open(tab), "", "a.txt", async () => "pasted\n"));
+  await until(() => !!view.root.querySelector(".cm-mergeView"));
+  const tab: Tab = { kind: "compareFiles", checkout: "", path: "a.txt", with: "" };
+  await settled(() => app.close(tabIdOf(tab)));
+  await settled(() => app.open(tab));
+  assert.match(shown(), /kept only while the window is open/);
+});
+
+test("when the right file goes, unsaved text on the left stays open in its own tab", { timeout: 20000 }, async (t) => {
+  const { app, view } = await setup(t, { "a.txt": "one\n", "b.txt": "two\n" });
+  await settled(() => app.open({ kind: "compareFiles", checkout: "", path: "a.txt", with: "b.txt" }));
+  await until(() => sides(view.root).length === 2);
+  await settled(() => EditorView.findFromDOM(sides(view.root)[0]!)!.dispatch({ changes: { from: 0, insert: "x" } }));
+  await settled(() => app.pathMoved("", "b.txt"));
+  assert.deepEqual(app.activeTab(), { kind: "file", checkout: "", path: "a.txt" });
+  assert.equal(app.buffers.get(fileKey(app.fileRef({ path: "a.txt", checkout: "" })))?.text, "xone\n");
 });
