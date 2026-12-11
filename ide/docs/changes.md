@@ -8,6 +8,12 @@ Flockdeck/flockdeck.
 
 ## Unreleased
 
+Security fixes:
+
+- A pull that only fast-forwards no longer runs a checkout filter that
+  the repository's own git configuration names. It is refused as a merge
+  or rebase pull is.
+
 - Tags: the git log shows them beside their commits and makes a
   lightweight or annotated tag from a commit's menu, and Branches lists
   them, to push or delete. Deleting a tag on the remote asks twice.

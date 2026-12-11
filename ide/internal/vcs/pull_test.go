@@ -79,13 +79,24 @@ func TestAPullThatConflictsStops(t *testing.T) {
 	code(t, err, proto.CodeConflict)
 }
 
-func TestAPullThatMergesPassesTheWriteGate(t *testing.T) {
-	work, remote := repos(t)
-	diverge(t, work, remote, "theirs.txt", "mine.txt")
-	git(t, work, "config", "filter.x.smudge", "cat")
-	_, err := Pull(ctx, work, proto.PullMerge)
-	code(t, err, proto.CodeGit)
-	if parents := strings.Fields(git(t, work, "rev-list", "--parents", "-n", "1", "HEAD")); len(parents) != 2 {
-		t.Errorf("HEAD moved: %v", parents)
+// Every pull, a fast-forward too, is refused where the repository's own
+// settings name a filter git would run as it writes the files.
+func TestEveryPullPassesTheWriteGate(t *testing.T) {
+	for _, mode := range []proto.PullMode{"", proto.PullMerge, proto.PullRebase} {
+		t.Run(string(mode)+"pull", func(t *testing.T) {
+			work, remote := repos(t)
+			diverge(t, work, remote, "theirs.txt", "mine.txt")
+			if mode == "" {
+				// Behind only, so a fast-forward would move HEAD.
+				git(t, work, "reset", "-q", "--hard", "HEAD~1")
+			}
+			before := git(t, work, "rev-parse", "HEAD")
+			git(t, work, "config", "filter.x.smudge", "cat")
+			_, err := Pull(ctx, work, mode)
+			code(t, err, proto.CodeGit)
+			if after := git(t, work, "rev-parse", "HEAD"); after != before {
+				t.Errorf("HEAD moved from %s to %s", before, after)
+			}
+		})
 	}
 }

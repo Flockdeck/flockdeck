@@ -31,12 +31,13 @@ func Fetch(ctx context.Context, dir string) (proto.GitOutput, error) {
 // Pull fast-forwards the branch from its upstream.
 func Pull(ctx context.Context, dir string, mode proto.PullMode) (proto.PullResult, error) {
 	var res proto.PullResult
-	if mode == "" {
-		if _, err := repo(ctx, dir); err != nil {
-			return res, err
-		}
-	} else if err := startsOperation(ctx, dir); err != nil {
-		// A merge or rebase writes files git may run a filter on.
+	// Every pull writes files git may run a filter on; a merge or rebase also
+	// starts an operation, so none may be under way.
+	check := writesFiles
+	if mode != "" {
+		check = startsOperation
+	}
+	if err := check(ctx, dir); err != nil {
 		return res, err
 	}
 	out, err := gitx.Pull(dir, gitx.PullMode(mode))
