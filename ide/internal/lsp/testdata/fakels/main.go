@@ -3,8 +3,9 @@
 // one holding "show" is formatted to "text=" and its text, and formatting a
 // document that is not open fails. One holding "flat" has its symbols as a
 // list, as older servers give them. With -plain it offers no formatting,
-// folding or document symbols. Once initialized it asks
-// for its python and basedpyright settings, and hover says what it was told.
+// folding or document symbols, and takes no change to its workspace folders.
+// Once initialized it asks for its python and basedpyright settings, and
+// hover says what it was told.
 package main
 
 import (
@@ -56,6 +57,7 @@ func main() {
 	root := ""
 	changed := []string{}
 	config := ""
+	folders := []string{} // the names of its workspace folders
 	moved := ""
 	for {
 		length := 0
@@ -78,7 +80,15 @@ func main() {
 		var m message
 		_ = json.Unmarshal(body, &m)
 		var p struct {
-			RootURI      string `json:"rootUri"`
+			RootURI          string `json:"rootUri"`
+			WorkspaceFolders []struct {
+				Name string `json:"name"`
+			} `json:"workspaceFolders"`
+			Event struct {
+				Added, Removed []struct {
+					Name string `json:"name"`
+				}
+			} `json:"event"`
 			TextDocument struct {
 				URI  string `json:"uri"`
 				Text string `json:"text"`
@@ -152,10 +162,14 @@ func main() {
 			send(message{ID: json.RawMessage(`"cfg"`), Method: "workspace/configuration", Params: items})
 		case "initialize":
 			root = p.RootURI
+			for _, f := range p.WorkspaceFolders {
+				folders = append(folders, f.Name)
+			}
 			caps := map[string]any{"documentFormattingProvider": true, "documentRangeFormattingProvider": map[string]any{}, "foldingRangeProvider": true, "selectionRangeProvider": true, "documentSymbolProvider": true,
 				"renameProvider": map[string]any{"prepareProvider": true}, "signatureHelpProvider": map[string]any{"triggerCharacters": []string{"("}}, "inlayHintProvider": true,
 				"implementationProvider": true, "typeDefinitionProvider": true, "callHierarchyProvider": true, "typeHierarchyProvider": true,
-				"workspace": map[string]any{"fileOperations": map[string]any{"willRename": map[string]any{}, "didRename": map[string]any{}}}}
+				"workspace": map[string]any{"fileOperations": map[string]any{"willRename": map[string]any{}, "didRename": map[string]any{}},
+					"workspaceFolders": map[string]any{"supported": true, "changeNotifications": true}}}
 			if len(os.Args) > 1 && os.Args[1] == "-plain" {
 				caps = map[string]any{"documentFormattingProvider": false}
 			}
@@ -166,6 +180,13 @@ func main() {
 			published(p.ContentChanges[0].Text)
 		case "textDocument/didClose":
 			delete(docs, uri)
+		case "workspace/didChangeWorkspaceFolders":
+			for _, f := range p.Event.Removed {
+				folders = slices.DeleteFunc(folders, func(n string) bool { return n == f.Name })
+			}
+			for _, f := range p.Event.Added {
+				folders = append(folders, f.Name)
+			}
 		case "workspace/didChangeWatchedFiles":
 			for _, c := range p.Changes {
 				changed = append(changed, fmt.Sprintf("%d %s", c.Type, c.URI[strings.LastIndex(c.URI, "/")+1:]))
@@ -173,7 +194,7 @@ func main() {
 		case "textDocument/hover":
 			// What it holds, so a test can see what it was told.
 			reply(map[string]any{"contents": map[string]any{"kind": "markdown",
-				"value": fmt.Sprintf("open=%d text=%s changed=%s config=%s moved=%s", len(docs), docs[uri], strings.Join(changed, ","), config, moved)}})
+				"value": fmt.Sprintf("open=%d text=%s changed=%s config=%s moved=%s folders=%s", len(docs), docs[uri], strings.Join(changed, ","), config, moved, strings.Join(folders, ","))}})
 		case "workspace/didRenameFiles":
 			moved = p.Files[0].OldURI + ">" + p.Files[0].NewURI
 		case "workspace/willRenameFiles":
