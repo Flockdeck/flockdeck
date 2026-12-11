@@ -125,3 +125,68 @@ func TestAHunkPatchKeepsItsFileHeadingAndNoNewlineMarker(t *testing.T) {
 		t.Error("a patch was made of a binary diff")
 	}
 }
+
+func lineHunk(t *testing.T, dir, path string, action proto.HunkAction, side Side, lines ...proto.DiffLine) error {
+	t.Helper()
+	return ApplyHunk(ctx, dir, proto.HunkParams{PathParams: proto.PathParams{Path: path}, Action: action, Version: diffOf(t, dir, path, side).Version, Lines: lines})
+}
+
+var (
+	old = func(n int) proto.DiffLine { return proto.DiffLine{Side: proto.SideOld, Line: n} }
+	now = func(n int) proto.DiffLine { return proto.DiffLine{Side: proto.SideNew, Line: n} }
+)
+
+// Picked lines of a hunk are staged, unstaged or reverted, and the rest stay
+// as they were, each in its row.
+func TestPickedLinesOfAHunkAreStagedUnstagedAndReverted(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "f.txt", "a\nb\nc\n")
+	commitAll(t, work, "abc")
+	write(t, work, "f.txt", "A\nB\nc\nd\n")
+
+	if err := lineHunk(t, work, "f.txt", proto.HunkStage, Unstaged, old(1), now(1), now(4)); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "show", ":f.txt"); got != "A\nb\nc\nd" {
+		t.Fatalf("staged %q", got)
+	}
+	if err := lineHunk(t, work, "f.txt", proto.HunkUnstage, Staged, now(4)); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "show", ":f.txt"); got != "A\nb\nc" {
+		t.Fatalf("after unstaging d, staged %q", got)
+	}
+	// Not staged now: b to B, and d.
+	if err := lineHunk(t, work, "f.txt", proto.HunkRevert, Unstaged, old(2), now(2)); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, work, "f.txt"); got != "A\nb\nc\nd\n" {
+		t.Errorf("after reverting B the file is %q", got)
+	}
+}
+
+func TestALineThatIsNotAChangeOfTheHunkIsRefused(t *testing.T) {
+	work, _ := repos(t)
+	twoHunks(t, work, "f.txt")
+	for _, l := range []proto.DiffLine{now(2), now(20), old(5)} {
+		code(t, lineHunk(t, work, "f.txt", proto.HunkStage, Unstaged, l), proto.CodeInvalid)
+	}
+	if d := diffOf(t, work, "f.txt", Staged).Diff; d != "" {
+		t.Errorf("staged:\n%s", d)
+	}
+}
+
+// The last line, which has no newline, keeps its marker when it is kept as
+// context and loses it when it is left out.
+func TestALineWithNoNewlineIsPickedOrLeftWithItsMarker(t *testing.T) {
+	work, _ := repos(t)
+	write(t, work, "f.txt", "a\nb")
+	commitAll(t, work, "no newline")
+	write(t, work, "f.txt", "A\nB")
+	if err := lineHunk(t, work, "f.txt", proto.HunkStage, Unstaged, old(1), now(1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, work, "cat-file", "blob", ":f.txt"); got != "A\nb" {
+		t.Errorf("staged %q", got)
+	}
+}

@@ -292,7 +292,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `vcs.blame` | Watch | The commit that last changed each line; refused after 10 seconds |
 | `vcs.stage` | Owner | |
 | `vcs.unstage` | Owner | |
-| `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed |
+| `vcs.hunk` | Owner | Refused with `conflict` when the diff's `version` has changed. With `lines`, only those added and removed lines of the hunk |
 | `vcs.revert` | Owner | |
 | `vcs.commit` | Owner | With `amend`, replaces the last commit, which must be `expectedHead`, with one that has the message and also the paths; with no paths only the message changes. A merge in progress is refused |
 | `vcs.lastCommit` | Owner | The last commit with its whole message, and `pushed`: the remote-tracking branches that already have it, which an amend would make need a force push |

@@ -304,6 +304,11 @@ export interface DeviceNotice {
   at: string;
 }
 
+export interface DiffLine {
+  side: DiffSide;
+  line: number;
+}
+
 export interface DiffParams extends PathParams {
   staged: boolean;
   unstaged?: boolean;
@@ -469,6 +474,7 @@ export interface HunkParams extends PathParams {
   action: HunkAction;
   hunk: number;
   version: string;
+  lines?: DiffLine[];
 }
 
 export interface IDParams {

@@ -533,12 +533,21 @@ const (
 
 // HunkParams stages, unstages or reverts one hunk of a path's diff: Hunk counts
 // the diff's "@@" headings from 0, and Version is the diff's, refused with a
-// conflict when the diff has changed since.
+// conflict when the diff has changed since. With Lines, only those added and
+// removed lines of the hunk are acted on, and the rest are left as they are.
 type HunkParams struct {
 	PathParams
 	Action  HunkAction `json:"action"`
 	Hunk    int        `json:"hunk"`
 	Version string     `json:"version"`
+	Lines   []DiffLine `json:"lines,omitempty"`
+}
+
+// DiffLine is one line of a diff: an added line by its number in the file as
+// changed, a removed one by its number in the file before.
+type DiffLine struct {
+	Side DiffSide `json:"side"`
+	Line int      `json:"line"`
 }
 
 // DiffSide says which file of a diff a line number counts in: the file as
