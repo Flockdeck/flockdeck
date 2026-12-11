@@ -149,6 +149,20 @@ Fixes:
   scrolled out of view waits until it is shown.
 - The dialog for pruning stale worktrees spells out control and direction
   characters in the folder names it lists, as the rest of the window does.
+- A branch, tag or commit name that git could read as two things, such as
+  a branch named like a commit's short id, or a tag and a branch with one
+  name, is refused with both readings named. Show, compare, the log,
+  branching, tagging and bisect acted on whichever git took first, which
+  anything that can make a ref could choose.
+- Merging or rebasing onto a branch takes the branch even where a tag has
+  its name. The tag was merged or rebased onto instead.
+- A remote branch can be checked out when a tag has the same name as it.
+  git refused the name as ambiguous.
+- Copy refuses a folder that holds Flockdeck's state folder when a link
+  leads to it, as Rename does.
+- Continuing a rebase whose todo list is larger than 16 MB is refused, with
+  a message to finish it in a terminal. The list was read in part, so a
+  command after the cut was not checked.
 
 ## v1.0.10 (11 December 2026)
 
