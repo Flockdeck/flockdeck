@@ -10,6 +10,11 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The phone resolves a conflicted merge: Resolve conflict on a conflicted
+  file in Review, or the merge that stopped, lists each conflict's sides
+  one under another to keep yours, theirs or both, and keeps the desk's
+  choices for a deleted, binary or submodule file.
+
 - "What it did on its branch", in a session's menu, and Branch beside a
   session on the phone, show the session's branch: its newest commits,
   each file it changed with the lines added and removed, and how the
