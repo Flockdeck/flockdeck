@@ -69,10 +69,12 @@ Features:
 - The branch diff in review shows the agent's work not committed yet, in
   its own group. A large diff is cut file by file: every file is listed
   with its counts, and those too large to show open in Compare.
-
 - Replace in files has Undo replace. It puts each file back as local
   history kept it just before the replace, and leaves alone a file written
   since, saying so.
+- The Projects tab lists the ten projects closed most recently, with
+  Reopen, and the notice after Close has Undo. Reopening a folder brings
+  back its sessions.
 
 Fixes:
 

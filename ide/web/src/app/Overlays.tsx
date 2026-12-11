@@ -321,6 +321,11 @@ export function Toast({ onOpen }: { onOpen?: (sessionId: string) => void } = {})
               Open
             </Button>
           )}
+          {toast.action && (
+            <Button small onClick={() => (toast.action!.run(), close())}>
+              {toast.action.label}
+            </Button>
+          )}
         </div>
       )}
     </div>

@@ -8,7 +8,7 @@ import { App } from "../src/app/ctx.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
-import { FirstOpen, ProjectsTab } from "../src/projects/ProjectsTab.tsx";
+import { FirstOpen, ProjectsTab, shownClosed } from "../src/projects/ProjectsTab.tsx";
 import { Start } from "../src/phone/start/Start.tsx";
 import { Review } from "../src/phone/review/Review.tsx";
 import type { ComponentChildren } from "preact";
@@ -67,4 +67,24 @@ test("with no project, the phone's Review points an owner to Start and tells a w
   const watcher = await screen(t, h(Review, { onOpen: () => undefined }), "watch", 320);
   assert.match(watcher.root.textContent!, /No project is open\./);
   assert.doesNotMatch(watcher.root.textContent!, /Start/);
+});
+
+test("a closed project is listed under Recently closed, newest first and at most ten, and Reopen or the notice's Undo brings it back", { timeout: 20000 }, async (t) => {
+  const { host, app, root } = await screen(t, h(ProjectsTab, {}));
+  for (let i = 0; i < 12; i++) host.addProject(`p${i}`, `/work/p${i}`);
+  // Opening one that is already open reads the list again.
+  await settled(() => app.openProject("/work/p0"));
+  for (const x of host.projects.slice(0, 11)) await app.closeProject(x.id);
+  await until(() => root.querySelector(".recently-closed td")?.textContent === "p10");
+  assert.equal(root.querySelectorAll(".recently-closed tr").length, shownClosed);
+
+  // The notice of the last close undoes it.
+  const toast = app.state.toast!;
+  assert.equal(toast.text, "Closed p10.");
+  await settled(() => toast.action!.run());
+  await until(() => host.projects.some((x) => x.name === "p10"));
+  await until(() => root.querySelector(".recently-closed td")!.textContent === "p9");
+
+  await settled(() => button(root, "Reopen").click());
+  await until(() => host.projects.some((x) => x.name === "p9"));
 });

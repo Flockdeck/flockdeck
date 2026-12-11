@@ -40,6 +40,8 @@ export interface Toast {
   sessionId?: string;
   /** A notice about a session's state, which goes once the state does. */
   waiting?: boolean;
+  /** A button on the notice, such as Undo. Pressing it closes the notice. */
+  action?: { label: string; run: () => void };
 }
 
 export type DialogSpec =
@@ -873,11 +875,14 @@ export class Controller {
       const listed = (this.state.sessions ?? []).filter((s) => s.projectId === id);
       const sessions = listed.filter((s) => s.termId && s.state !== "exited");
       const { terminals } = await this.transport.call("term.list", { projectId: id });
+      const closing = this.state.projects?.find((p) => p.id === id);
       const remove = async () => {
         await this.transport.call("projects.close", { id });
         const { projects } = await this.transport.call("projects.list", {});
         this.store.set({ projects });
         if (this.state.projectId === id) this.#leaveFor(projects[0]?.id);
+        // Its folder opens again with the same id, which brings back its sessions.
+        if (closing) this.say(`Closed ${closing.name}.`, { label: "Undo", run: () => void this.reopenProject(closing) });
       };
       const end = async () => {
         // Stopped sessions are ended too, or they stay listed under Other
@@ -917,8 +922,8 @@ export class Controller {
   /* Tool window, dock and overlays */
 
   /** A notice from the app itself. */
-  say(text: string): void {
-    this.store.set({ toast: { title: "Flockdeck", text } });
+  say(text: string, action?: Toast["action"]): void {
+    this.store.set({ toast: { title: "Flockdeck", text, ...(action && { action }) } });
   }
 
   /** Closes this dialog, and not one that has since taken its place. */

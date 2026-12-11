@@ -1,6 +1,7 @@
 // Open a folder, switch, rename and close.
 import { useState } from "preact/hooks";
-import { Button, Input } from "../controls/index.ts";
+import { Button, ErrorText, Input } from "../controls/index.ts";
+import { useLoad } from "../app/load.ts";
 import { useAction } from "../app/action.ts";
 import { useApp, useAppPick } from "../app/ctx.ts";
 import { copyItem, useMenu } from "../app/bits.tsx";
@@ -47,6 +48,54 @@ function SessionCount({ sessions }: { sessions: Session[] }) {
         </>
       )}
     </>
+  );
+}
+
+/** How many recently closed projects the tab offers to reopen. */
+export const shownClosed = 10;
+
+/** The projects closed most recently, newest first, each with Reopen. The host keeps more. */
+function RecentlyClosed() {
+  const app = useApp();
+  const { projects } = useAppPick("projects", "conn");
+  const opening = useAction<string>();
+  // Read again as the list changes: a close adds one, an open takes one away.
+  const closed = useLoad(() => app.transport.call("projects.closed", {}).then((r) => r.projects), [projects], { skip: app.watchOnly });
+  const recent = [...(closed.value ?? [])].reverse().slice(0, shownClosed);
+  if (app.watchOnly || recent.length === 0) return null;
+  return (
+    <section class="recently-closed">
+      <h3>Recently closed</h3>
+      {opening.error && <ErrorText>{opening.error}</ErrorText>}
+      <table class="table">
+        <tbody>
+          {recent.map((x) => (
+            <tr key={x.id}>
+              <td>{x.name}</td>
+              <td>
+                <code>{visible(x.root)}</code>
+              </td>
+              <td class="table-actions">
+                <Button
+                  small
+                  label={`Reopen ${x.name}`}
+                  disabledReason={app.whyReadOnly}
+                  busyLabel={opening.busy === x.id ? "Opening..." : undefined}
+                  onClick={() =>
+                    void opening.run(async () => {
+                      const failed = await app.openProject(x.root);
+                      if (failed) throw new Error(failed);
+                    }, x.id)
+                  }
+                >
+                  Reopen
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 
@@ -109,6 +158,7 @@ export function ProjectsTab() {
           ))}
         </tbody>
       </table>
+      <RecentlyClosed />
     </div>
   );
 }
