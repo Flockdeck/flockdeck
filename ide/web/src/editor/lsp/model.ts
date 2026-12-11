@@ -278,23 +278,35 @@ export class Lsp {
    * made after those changed is refused rather than put in the wrong place.
    */
   async actions(ref: FileRef, from: LSPPosition, to: LSPPosition): Promise<LSPAction[]> {
-    const text = await this.#synced(fileKey(ref));
+    const texts = await this.#texts(ref);
     const list = (await this.#transport.call("lsp.codeActions", { ...ref, range: { start: from, end: to } })).actions;
-    for (const a of list) this.#askedAbout(ref, a, text);
+    for (const a of list) this.#asked.set(a, texts);
     return list;
   }
 
-  /** Keeps the texts an action's edits are about: the file asked about, and any other open one. */
-  #askedAbout(ref: FileRef, action: LSPAction, text: string): void {
-    const texts = new Map<string, string>([[ref.path, text]]);
-    for (const f of action.files) {
-      const other = this.#buffers.get(fileKey({ ...ref, path: f.path }))?.text;
-      if (f.path !== ref.path && other !== undefined) texts.set(f.path, other);
-    }
-    this.#asked.set(action, texts);
+  /**
+   * The texts the server holds now, before a question whose answer may edit
+   * them: the file asked about, which must be the one it holds, and every
+   * other open file of its checkout, each given to it first. null is a file
+   * the server may hold an older text of, which an answer must not edit.
+   */
+  async #texts(ref: FileRef): Promise<ReadonlyMap<string, string | null>> {
+    const others = Object.values(this.#buffers.store.get().all).filter(
+      (b) => b.status === "ready" && b.ref.projectId === ref.projectId && b.ref.checkout === ref.checkout && b.ref.path !== ref.path,
+    );
+    const [text, ...held] = await Promise.all([
+      this.#synced(fileKey(ref)),
+      ...others.map(async (b) => {
+        const text = b.text;
+        const held = !hasServer(b.ref.path) || (await this.flush(fileKey(b.ref)));
+        return [b.ref.path, held ? text : null] as const;
+      }),
+    ]);
+    return new Map([[ref.path, text as string], ...(held as (readonly [string, string | null])[])]);
   }
 
-  #asked = new WeakMap<LSPAction, Map<string, string>>();
+  /** Each action's texts as they were asked about, so one made after they changed is refused. */
+  #asked = new WeakMap<LSPAction, ReadonlyMap<string, string | null>>();
 
   /** The server's tidying of a file's imports, or undefined when it has none to make. */
   async organizeImports(ref: FileRef, end: LSPPosition): Promise<LSPAction | undefined> {
@@ -353,9 +365,9 @@ export class Lsp {
 
   /** The edits that rename what is at a place, for apply. */
   async rename(ref: FileRef, p: LSPPosition, newName: string): Promise<LSPAction> {
-    const text = await this.#synced(fileKey(ref));
+    const texts = await this.#texts(ref);
     const action = await this.#transport.call("lsp.rename", { ...ref, line: p.line, character: p.character, newName });
-    this.#askedAbout(ref, action, text);
+    this.#asked.set(action, texts);
     return action;
   }
 
@@ -410,6 +422,7 @@ export class Lsp {
       const b = this.#buffers.get(fileKey(t.ref));
       if (b?.status !== "ready" || b.disk) throw new Error(`${t.ref.path} cannot be edited now`);
       const was = this.#asked.get(action)?.get(t.ref.path);
+      if (was === null) throw new Error(`the language server did not have ${t.ref.path} as it is open here. Ask again`);
       if (was !== undefined && b.text !== was) throw new Error(`${t.ref.path} changed since this was offered. Ask again`);
     }
     return targets;
