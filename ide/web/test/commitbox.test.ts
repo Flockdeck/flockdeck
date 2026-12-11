@@ -7,6 +7,8 @@ import { App } from "../src/app/ctx.ts";
 import { ChangesTool } from "../src/changes/Changes.tsx";
 import { keptMessages, maxKeptMessage, recentByFirstLine, recentMessages, rememberMessage } from "../src/changes/messages.ts";
 import { memoryStorage } from "../src/app/storage.ts";
+import { commitBlocked } from "../src/changes/git.ts";
+import type { StatusResult } from "../../proto/ts/proto.ts";
 import { fakeDesk } from "./fakedesk.ts";
 import { button, mount, settled, window } from "./dom.ts";
 
@@ -19,6 +21,21 @@ test("the menu offers one message for each first line, the newest", () => {
     ["Fix", "Fix\n\nnew"],
     ["Other", "Other"],
   ]);
+});
+
+test("Commit waits for a checked file and a message, except where the operation commits what is staged", () => {
+  const status = (more: Partial<StatusResult>): StatusResult => ({ checkout: { path: "/o", branch: "main", projectId: "p", dirty: true, ahead: 0, behind: 0 }, head: "c1", changes: [], ...more });
+  const cases: [string, StatusResult, { checked: number; amending: boolean; message: string }, string | undefined][] = [
+    ["a checked file and a message", status({ changes: [change] }), { checked: 1, amending: false, message: "m" }, undefined],
+    ["no file checked", status({ changes: [change] }), { checked: 0, amending: false, message: "m" }, "No file is checked"],
+    ["no message", status({ changes: [change] }), { checked: 1, amending: false, message: " " }, "Write a commit message"],
+    ["an amend of the message alone", status({}), { checked: 0, amending: true, message: "m" }, undefined],
+    ["a merge resolved to our side", status({ merging: true }), { checked: 0, amending: false, message: "m" }, undefined],
+    ["a cherry-pick resolved to our side", status({ operation: "cherry-pick" }), { checked: 0, amending: false, message: "m" }, undefined],
+    ["a merge with an unchecked file left", status({ merging: true, changes: [change] }), { checked: 0, amending: false, message: "m" }, "No file is checked"],
+    ["a rebase", status({ operation: "rebase", changes: [change] }), { checked: 1, amending: false, message: "m" }, "Continue the rebase instead"],
+  ];
+  for (const [name, s, o, want] of cases) assert.equal(commitBlocked(s, o), want, name);
 });
 
 test("a message used again moves to the top, and only the newest are kept, for each project", () => {

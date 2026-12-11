@@ -11,10 +11,22 @@ import { rememberMessage } from "./messages.ts";
 import { underWay } from "../gitlog/ops.ts";
 
 /** Whether the operation under way is finished by a commit, which takes everything staged: a merge, cherry-pick or revert. */
-export const committedWhole = (s: StatusResult): boolean => {
+const committedWhole = (s: StatusResult): boolean => {
   const op = underWay(s);
   return op === "merge" || op === "cherry-pick" || op === "revert";
 };
+
+/**
+ * Why Commit cannot be pressed now, or undefined. A merge or cherry-pick
+ * resolved to our side changes nothing and is still committed, and an amend
+ * may change only the message.
+ */
+export function commitBlocked(s: StatusResult, o: { checked: number; amending: boolean; message: string }): string | undefined {
+  if (underWay(s) === "rebase") return "Continue the rebase instead";
+  if (o.checked === 0 && !o.amending && !(committedWhole(s) && s.changes.length === 0)) return "No file is checked";
+  if (!o.message.trim()) return "Write a commit message";
+  return undefined;
+}
 
 export type GitAction = "fetch" | "pull" | "push";
 
@@ -195,10 +207,8 @@ export class Git {
   async commit(checked: Change[]): Promise<void> {
     const { store, transport, storage } = this.#w;
     const { projectId, checkout, commitMessage: message, status, gitBusy, amending } = store.get();
-    if (!projectId || typeof status !== "object" || this.#w.readOnly() || gitBusy || !message.trim()) return;
-    // A merge or cherry-pick resolved to our side changes nothing and is still
-    // committed, and an amend may change only the message.
-    if (checked.length === 0 && !amending && !(committedWhole(status) && status.changes.length === 0)) return;
+    if (!projectId || typeof status !== "object" || this.#w.readOnly() || gitBusy) return;
+    if (commitBlocked(status, { checked: checked.length, amending: !!amending, message })) return;
     const here = this.#here();
     store.set({ gitBusy: "commit", gitError: undefined });
     try {

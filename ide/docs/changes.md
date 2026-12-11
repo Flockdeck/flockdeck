@@ -209,6 +209,10 @@ Fixes:
   the overlap note in Changes, the branches an amend replaces, the branch
   line of the phone's Review, the files Replace in files left alone, and
   the worktree a helper asks to start in.
+- The phone's Review shows a merge, cherry-pick, revert or rebase under
+  way, with Abort and, for a rebase, Continue, as Changes does on the
+  computer. A merge whose conflicts were all resolved to your side can be
+  committed from the phone; it had no message box with nothing listed.
 
 ## v1.0.10 (11 December 2026)
 

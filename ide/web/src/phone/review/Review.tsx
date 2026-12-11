@@ -22,6 +22,9 @@ import { baseOf } from "../../files/ops.ts";
 import { CommentsBar, CommentsProvider, LineComments, LineNumber, useCommenting } from "../../review/Comments.tsx";
 import type { DiffLineAt } from "../../review/draftComments.ts";
 import { PullModeNote } from "../../changes/PullModeNote.tsx";
+import { OperationCard } from "../../changes/OperationCard.tsx";
+import { commitBlocked } from "../../changes/git.ts";
+import { underWay } from "../../gitlog/ops.ts";
 import { Opener, useOpen } from "../../app/open.ts";
 import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
@@ -135,7 +138,7 @@ function Merges({ diffOf, setDiffOf }: { diffOf: string | undefined; setDiffOf: 
 function Changes(p: { onOpen: (path: string) => void }) {
   const app = useApp();
   const openTab = useOpen();
-  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "conn");
+  const { status, sessions = [], pushRejected, unchecked, commitMessage, gitBusy, gitError, projectId, checkout, amending } = useAppPick("status", "sessions", "pushRejected", "unchecked", "commitMessage", "gitBusy", "gitError", "projectId", "checkout", "amending", "conn");
   const [shown, setShown] = useState<string>();
   const [diffs, setDiffs] = useState<Record<string, DiffResult>>({});
   const s = typeof status === "object" ? status : undefined;
@@ -172,6 +175,9 @@ function Changes(p: { onOpen: (path: string) => void }) {
   const checked = s.changes.filter((c) => !unchecked.has(c.path));
   const { branch } = s.checkout;
   const position = aheadBehind(s.checkout);
+  const op = underWay(s);
+  // A merge resolved to our side lists no file and is still committed.
+  const committing = s.changes.length > 0 || (!!op && op !== "rebase" && op !== "bisect");
   const busy = (what: typeof gitBusy, label: string) => (gitBusy === what ? label : undefined);
   const other = (what: typeof gitBusy) => (app.whyReadOnly ?? (gitBusy && gitBusy !== what ? "Wait for git to finish" : undefined));
 
@@ -193,7 +199,9 @@ function Changes(p: { onOpen: (path: string) => void }) {
         {visible(branch) || "Detached HEAD"}, {position}
       </p>
       <CommentsBar />
-      {s.changes.length === 0 && <Placeholder>Nothing to commit.</Placeholder>}
+      {/* The way out of a merge that stopped, and on with a rebase, as on the desk. */}
+      {op && op !== "bisect" && <OperationCard op={op} branch={visible(branch)} base={{ projectId: projectId!, checkout }} />}
+      {s.changes.length === 0 && !committing && <Placeholder>Nothing to commit.</Placeholder>}
       {s.changes.map((c) => {
         const diff = diffs[c.path];
         const fileLines = lines[c.path];
@@ -254,7 +262,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
       )}
       {!app.watchOnly && (
         <>
-          {s.changes.length > 0 && (
+          {committing && (
             <textarea
               class="input"
               rows={1}
@@ -269,7 +277,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
             <Button
               variant="primary"
               busyLabel={busy("commit", "Committing...")}
-              disabledReason={other("commit") ?? (checked.length === 0 ? "No file is checked" : !commitMessage.trim() ? "Write a commit message" : undefined)}
+              disabledReason={other("commit") ?? commitBlocked(s, { checked: checked.length, amending: !!amending, message: commitMessage })}
               onClick={() => void app.commit(checked)}
             >
               Commit
