@@ -16,7 +16,7 @@ import { changeWord } from "../changes/diff.ts";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { download, saveToBrowser } from "./download.ts";
 import { unsavedPaths } from "./buffers.ts";
-import { baseOf, copyName, dirOf, droppable, join, nameError, renamedIn, treeCopyKey } from "./ops.ts";
+import { baseOf, copyName, dirOf, droppable, folderPath, join, nameError, renamedIn, treeCopyKey } from "./ops.ts";
 import { moveEntry, unsavedUnder } from "./move.ts";
 import { isMac } from "../app/ctx.ts";
 import { arrowFocus, treeKey } from "../app/arrows.ts";
@@ -157,6 +157,26 @@ export function FileTree() {
     setSelected(to);
   };
   const move = (from: string, to: string) => moveEntry(app, { projectId: project!.id, checkout }, from, to, moved(from, to));
+
+  // Moves into a folder typed as a path, as a drag onto it does.
+  const askMoveTo = (from: string) =>
+    app.store.set({
+      dialog: {
+        kind: "rename",
+        title: `Move ${baseOf(from)}`,
+        value: dirOf(from) || "/",
+        label: "To the folder, from the top of the project (/ is the top)",
+        action: "Move",
+        run: async (text) => {
+          const to = folderPath(text);
+          if ("error" in to) throw new Error(to.error);
+          if (to.dir === dirOf(from)) return;
+          if (!droppable(from, to.dir)) throw new Error("A folder cannot move into itself");
+          await move(from, join(to.dir, baseOf(from)));
+          if (to.dir !== "" && !open.has(to.dir)) setOpen((o) => new Set(o).add(to.dir));
+        },
+      },
+    });
 
   // A copy beside the first, or in another folder; its name is free there.
   const copyTo = async (from: string, dir: string) => {
@@ -319,6 +339,8 @@ export function FileTree() {
       ...(entry
         ? [
             { label: "Rename...", run: () => setEdit({ kind: "rename", path }), disabled, separated: true },
+            // What a drag does, for a touch screen, where rows are not dragged.
+            { label: "Move to...", run: () => askMoveTo(path), disabled },
             { label: "Delete...", run: () => remove(path, entry.kind === "dir"), disabled, danger: true },
             copyItem("Copy path", path, (t) => app.say(t)),
           ]
