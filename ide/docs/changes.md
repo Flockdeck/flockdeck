@@ -205,6 +205,10 @@ Fixes:
   done, which a screen reader reads out.
 - The phone's Files search shows file names with control and direction
   characters spelled out, as its text results do.
+- Control and direction characters are spelled out in five more places:
+  the overlap note in Changes, the branches an amend replaces, the branch
+  line of the phone's Review, the files Replace in files left alone, and
+  the worktree a helper asks to start in.
 
 ## v1.0.10 (11 December 2026)
 

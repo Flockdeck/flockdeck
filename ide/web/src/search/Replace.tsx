@@ -166,10 +166,10 @@ function Done({ result: r }: { result: Outcome }) {
       )}
       {r.unsaved.length > 0 && (
         <>
-          <span>Left alone, with unsaved edits in the editor:</span>
+          <span>Left as they were, with unsaved edits in the editor:</span>
           <ul>
             {r.unsaved.map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p}>{visible(p)}</li>
             ))}
           </ul>
         </>

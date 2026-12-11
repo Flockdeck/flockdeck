@@ -28,7 +28,7 @@ import type { Controller } from "../app/controller.ts";
 /** What an amend replaces, and what pushing it then meets. */
 const amendText = (last: LastCommit) =>
   last.pushed.length > 0
-    ? `Replaces "${visible(last.subject)}", which is already on ${last.pushed.join(", ")}. A plain push is then refused there; Push... offers to replace it with force with lease.`
+    ? `Replaces "${visible(last.subject)}", which is already on ${last.pushed.map(visible).join(", ")}. A plain push is then refused there; Push... offers to replace it with force with lease.`
     : `Replaces "${visible(last.subject)}".`;
 
 export function ChangesTool() {
@@ -137,7 +137,7 @@ export function ChangesTool() {
         <StatusError />
         {shared(sessions.filter((s) => s.projectId === base.projectId && s.checkout === status.checkout.path)).map((s) => (
           <Card key={s.checkout}>
-            <b class="is-waiting">Overlap: {s.files.map(baseOf).join(", ")}</b>
+            <b class="is-waiting">Overlap: {s.files.map((f) => visible(baseOf(f))).join(", ")}</b>
             <span>
               {s.sessions.length === 2 ? "Two" : s.sessions.length} sessions edited {s.files.length === 1 ? "it" : "them"} in {checkoutName(s)}.
             </span>

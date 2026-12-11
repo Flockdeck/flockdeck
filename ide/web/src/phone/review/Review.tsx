@@ -190,7 +190,7 @@ function Changes(p: { onOpen: (path: string) => void }) {
   return (
     <CommentsProvider value={commenting}>
       <p class="muted">
-        {branch}, {position}
+        {visible(branch) || "Detached HEAD"}, {position}
       </p>
       <CommentsBar />
       {s.changes.length === 0 && <Placeholder>Nothing to commit.</Placeholder>}
