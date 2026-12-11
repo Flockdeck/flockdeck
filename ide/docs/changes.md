@@ -56,6 +56,12 @@ Fixes:
   link with 150 ms round trips the project's changes show 0.5 s after
   opening instead of 2.2 s. A reconnect reads everything again the same
   way.
+- After a relay restart, the phone, the remote client and the host come
+  back sooner and not all at once. Each waited exactly one second before
+  its first retry, then doubled the wait; the first retry now comes
+  after half a second to a second, and the wait grows by half each time,
+  so after a 3 second outage a device is back 0.8 s after the relay on
+  average instead of 2.3 s.
 
 ## v1.0.11 (11 December 2026)
 

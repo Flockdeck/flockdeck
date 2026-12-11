@@ -210,7 +210,7 @@ After admission:
 
 A connection lasts at most one hour or 1 GiB (both directions added). The host enforces this by closing. The device replaces the connection early, at 55 minutes or 900 MiB: it opens a new one, waits for `ready`, stops sending new requests on the old one, waits up to 30 seconds for its outstanding replies, and closes it. Terminals are attached again on the new connection and replayed. A file transfer cut by the change starts again.
 
-After a connection drops or fails, the device retries with exponential backoff from 1 second to 60 seconds, with jitter. The delay returns to 1 second only after a connection has stayed `ready` for 60 seconds.
+After a connection drops or fails, the device retries with backoff: the step starts at 1 second and grows by half after each try, up to 60 seconds, and each delay is between half the step and all of it, so the first retry comes after 0.5 to 1 second. The step returns to 1 second only after a connection has stayed `ready` for 60 seconds. The host retries its relay connection the same way.
 
 ### 4.8 Versions and failures
 

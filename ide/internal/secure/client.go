@@ -156,12 +156,15 @@ const (
 	backoffSettled = time.Minute
 )
 
-// Delay is how long to wait before the next try, with jitter: between half
-// the current step and all of it, and never under a second.
+// Delay is how long to wait before the next try: between half the current
+// step and all of it, so that the devices and hosts a relay restart cut off
+// do not all come back in the same instant. The step starts at a second and
+// grows by half each time, so a relay back after a few seconds is found soon
+// after.
 func (b *Backoff) Delay() time.Duration {
 	step := max(b.next, backoffMin)
-	b.next = min(step*2, backoffMax)
-	return max(step/2+rand.N(step/2+1), backoffMin)
+	b.next = min(step*3/2, backoffMax)
+	return step/2 + rand.N(step/2+1)
 }
 
 // Ended is told how long a connection stayed ready.
