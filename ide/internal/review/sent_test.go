@@ -88,6 +88,16 @@ func TestResolvedCommentsMakeRoom(t *testing.T) {
 	}
 }
 
+// No checkout holds more comments than maxPerCheckout, so no call names more.
+func TestTooManyIDsAreRefused(t *testing.T) {
+	d := open(t, t.TempDir())
+	ids := make([]string, maxPerCheckout+1)
+	_, err := d.MarkSent("/work/a", ids, "Moves")
+	code(t, err, proto.CodeInvalid)
+	_, err = d.Resolve("/work/a", ids, true)
+	code(t, err, proto.CodeInvalid)
+}
+
 func editErr(d *Drafts, id string) error {
 	_, err := d.Edit("/work/a", id, "changed")
 	return err

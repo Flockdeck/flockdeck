@@ -190,8 +190,12 @@ func (d *Drafts) Resolve(dir string, ids []string, resolved bool) (proto.ReviewC
 }
 
 // change applies f to the comments ids on the checkout at dir, and keeps the
-// list if f changed any.
+// list if f changed any. No checkout holds more than maxPerCheckout, so more
+// ids than that are refused.
 func (d *Drafts) change(dir string, ids []string, f func(*proto.ReviewComment) bool) (proto.ReviewCommentList, error) {
+	if len(ids) > maxPerCheckout {
+		return proto.ReviewCommentList{}, api.Errorf(proto.CodeInvalid, "at most %d comments at once", maxPerCheckout)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	list := slices.Clone(d.list)
