@@ -67,7 +67,7 @@ test("a go test configuration runs into a tree, and a failure's file opens at it
   assert.deepEqual(nodes.map((n) => n.getAttribute("tabindex")).filter((x) => x === "0").length, 1);
   nodes[1]!.focus();
   await settled(() => nodes[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })));
-  assert.equal(document.activeElement, nodes[2]);
+  assert.ok(document.activeElement === nodes[2], "Down did not move to the next test");
   await settled(() => (view.root.querySelectorAll<HTMLButtonElement>("[aria-label=Tests] li button")[4]!).click());
   await until(() => !!view.root.querySelector("[aria-label=Output] a"));
   const link = view.root.querySelector<HTMLAnchorElement>("[aria-label=Output] a")!;

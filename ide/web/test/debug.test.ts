@@ -152,7 +152,7 @@ test("the Debug view lists frames and opens variables one level, and an array a 
   await until(() => text().includes("[99]"));
   assert.equal(row("items").getAttribute("aria-expanded"), "true");
   await key(row("[0]"), "ArrowLeft");
-  assert.equal(document.activeElement, row("items"));
+  assert.ok(document.activeElement === row("items"), "Left did not go to the item above");
   assert.equal(view.root.querySelectorAll(".debug-frames [tabindex='0']").length, 1, "the frames are one Tab stop");
   assert.ok(!text().includes("[100]"));
   const more = [...view.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.startsWith("Show 100 more of 250"))!;

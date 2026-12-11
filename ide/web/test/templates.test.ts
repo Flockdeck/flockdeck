@@ -73,8 +73,10 @@ test("a template added in Settings is kept on the host and comes before the edit
   const page = await mount(h(App.Provider, { value: app }, h(TemplatesSettings, {})));
   t.after(() => page.unmount());
   const button = (text: string) => [...page.root.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === text)!;
+  button("New template").focus();
   await settled(() => button("New template").click());
   const field = (label: string) => page.root.querySelector<HTMLInputElement>(`#${[...page.root.querySelectorAll("label")].find((l) => l.textContent === label)!.getAttribute("for")!.replace(/:/g, "\\:")}`)!;
+  assert.ok(document.activeElement === field("Abbreviation"), "the form did not take the focus");
   const fill = (label: string, value: string) => settled(() => {
     field(label).value = value;
     field(label).dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
@@ -91,6 +93,12 @@ test("a template added in Settings is kept on the host and comes before the edit
   await until(() => host.templates.length === 1);
   assert.deepEqual(host.templates, [{ abbr: "iferr", language: "go", body: "if err != nil {\n\tpanic(${1:err})\n}" }]);
   await until(() => app.templates.store.get().mine.length === 1 && !!page.root.querySelector("table code"));
+  await until(() => document.activeElement === button("New template"));
+  // Removed, the focus goes back to New template, and the removal is said.
+  await settled(() => button("Remove").click());
+  await until(() => document.activeElement === button("New template"));
+  assert.equal(page.root.querySelector("[role=status]")!.textContent, "Removed iferr.");
+  await settled(() => app.templates.save([{ abbr: "iferr", language: "go", body: "if err != nil {\n\tpanic(${1:err})\n}" }]));
   const { editor, type, tab } = await editorOf(t, app, "main.go");
   await settled(() => editor.dispatch({ selection: { anchor: 26 } }));
   await type("iferr");

@@ -57,9 +57,9 @@ test("problems are listed by file, with the severities shown picked, and a click
   await key(file, "ArrowRight");
   assert.equal(rows().length, 3);
   await key(file, "ArrowDown");
-  assert.equal(document.activeElement, view.root.querySelector(".problems .lsp-row"));
+  assert.ok(document.activeElement === view.root.querySelector(".problems .lsp-row"), "Down did not go to the first problem");
   await key(document.activeElement!, "ArrowLeft");
-  assert.equal(document.activeElement, file, "Left on a problem goes to its file");
+  assert.ok(document.activeElement === file, "Left on a problem goes to its file");
   const opened: unknown[] = [];
   const realOpen = app.open.bind(app);
   app.open = ((tab: Parameters<Controller["open"]>[0]) => (opened.push(tab), realOpen(tab))) as typeof app.open;

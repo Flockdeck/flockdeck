@@ -54,6 +54,9 @@ class TakeMarker extends GutterMarker {
     b.textContent = this.sign;
     b.title = this.label;
     b.setAttribute("aria-label", this.label);
+    // The gutter is hidden from screen readers, so its buttons are not Tab
+    // stops either: the banner above has the same for the current block.
+    b.tabIndex = -1;
     // The editor would take the press as a click in its text.
     b.addEventListener("mousedown", (e) => e.preventDefault());
     b.addEventListener("click", () => this.run());
