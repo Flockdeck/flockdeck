@@ -72,6 +72,10 @@ Features:
 
 Fixes:
 
+- The phone starts with less to download: the desktop window's code is
+  no longer part of the first file, so a phone fetches 86 KB compressed
+  before its first screen instead of 119 KB.
+
 - Sessions and helpers running when the host restarts, for an update say,
   are started again when it is back, each resuming its conversation, so a
   manager can still message its helpers. Before, they came back with no

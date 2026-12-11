@@ -5,7 +5,6 @@ import { render } from "preact";
 import "../devices/devices.css";
 import { App } from "../app/ctx.ts";
 import type { Controller } from "../app/controller.ts";
-import { Shell } from "../app/Shell.tsx";
 import { ContextMenus } from "../app/contextmenu.tsx";
 import { RemoteContext } from "../devices/Remote.tsx";
 import { Adaptive } from "../phone/app/Adaptive.tsx";
@@ -16,7 +15,7 @@ export function previewRemote(app: Controller, into: HTMLElement): void {
   render(
     <App.Provider value={app}>
       <RemoteContext.Provider value={{ machineId: "preview", leave: () => {}, forget: () => {}, trouble: undefined }}>
-        <Adaptive desk={() => <Shell />} />
+        <Adaptive />
       </RemoteContext.Provider>
       <ContextMenus say={(text) => app.say(text)} />
     </App.Provider>,
