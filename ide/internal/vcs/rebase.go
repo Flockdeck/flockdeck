@@ -225,6 +225,66 @@ const amendCommand = "git commit --amend --quiet --allow-empty --no-verify -F"
 // hostMessage matches the name of a message file the host writes.
 var hostMessage = regexp.MustCompile(`^message-[0-9]+$`)
 
+// checkResume refuses to go on with op when what git saved for it would run a
+// program the host did not choose: an exec line in its todo list, or a merge
+// strategy that is not one of git's own, which git runs as git merge-<name>
+// and so as any alias of that name. Both are files in the repository that an
+// agent, a script or an unpacked repository can write, and neither is a
+// setting the write gate sees.
+func checkResume(ctx context.Context, dir string, op proto.Operation) error {
+	if err := checkTodo(ctx, dir, op); err != nil {
+		return err
+	}
+	return checkStrategy(ctx, dir, op)
+}
+
+// gitStrategies are the merge strategies git has built in.
+var gitStrategies = map[string]bool{"ort": true, "recursive": true, "resolve": true, "octopus": true, "ours": true, "subtree": true}
+
+// checkStrategy refuses a saved strategy that is not one of gitStrategies:
+// rebase-merge/strategy for a rebase, options.strategy in sequencer/opts for
+// a cherry-pick or revert. The host never saves one.
+func checkStrategy(ctx context.Context, dir string, op proto.Operation) error {
+	var saved []string
+	switch op {
+	case proto.OperationRebase:
+		path, err := gitPath(ctx, dir, "rebase-merge/strategy")
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if s := strings.TrimSpace(string(b)); s != "" {
+			saved = append(saved, s)
+		}
+	case proto.OperationCherryPick, proto.OperationRevert:
+		path, err := gitPath(ctx, dir, "sequencer/opts")
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		// Read by hand, so a value written in a way this does not follow
+		// (quoted, continued) is refused rather than missed.
+		for _, m := range strategyKey.FindAllStringSubmatch(string(b), -1) {
+			saved = append(saved, m[1])
+		}
+	}
+	for _, s := range saved {
+		if !gitStrategies[strings.TrimSpace(s)] {
+			return coded(proto.CodeConflict, fmt.Sprintf("the %s was saved with the merge strategy %q, which is not one of git's own, and git would run it as a program. Abort it, or continue it from a terminal if you trust it", op, s))
+		}
+	}
+	return nil
+}
+
+// strategyKey finds a strategy setting anywhere in sequencer/opts.
+var strategyKey = regexp.MustCompile(`(?im)\bstrategy[ \t]*=[ \t]*([^\r\n]*)`)
+
 // todoFiles are the lists git works through when an operation is continued.
 var todoFiles = map[proto.Operation]string{
 	proto.OperationRebase:     "rebase-merge/git-rebase-todo",

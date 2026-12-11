@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,7 +66,8 @@ func TestARewordedMessageIsNeverRun(t *testing.T) {
 	work, _ := repos(t)
 	onto, c := fiveCommits(t, work)
 	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
-	message := "x' ; touch '" + ran + "' ; echo '\n$(touch " + ran + ")"
+	// Redirections, which need no program on PATH.
+	message := "x' ; echo ran > '" + ran + "' ; echo '\n$(echo ran > " + ran + ")"
 	steps := []proto.RebaseStep{step(c[0], proto.RebaseReword, message)}
 	for _, id := range c[1:] {
 		steps = append(steps, step(id, proto.RebasePick))
@@ -76,7 +78,7 @@ func TestARewordedMessageIsNeverRun(t *testing.T) {
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("the message was run")
 	}
-	if got := git(t, work, "show", "-s", "--format=%B", "HEAD~4"); !strings.HasPrefix(got, "x' ; touch") {
+	if got := git(t, work, "show", "-s", "--format=%B", "HEAD~4"); !strings.HasPrefix(got, "x' ; echo ran") {
 		t.Errorf("message %q", got)
 	}
 }
@@ -218,12 +220,12 @@ func TestContinueRefusesACommandTheHostDidNotWrite(t *testing.T) {
 	write(t, filepath.Dir(todo), "todo", "break\n")
 	for _, line := range []string{
 		"exec echo ran > '" + ran + "'",
-		"x touch '" + ran + "'",
-		"  exec touch " + ran,
-		amendLine(filepath.Join(t.TempDir(), "message-1")) + " ; touch '" + ran + "'",
+		"x echo ran > '" + ran + "'",
+		"  exec echo ran > " + ran,
+		amendLine(filepath.Join(t.TempDir(), "message-1")) + " ; echo ran > '" + ran + "'",
 		amendLine(filepath.Join(t.TempDir(), "message-1")),
 		amendLine(filepath.Join(files, "notes")),
-		amendLine(filepath.Join(files, "message-1")) + " ; touch " + ran,
+		amendLine(filepath.Join(files, "message-1")) + " ; echo ran > " + ran,
 	} {
 		if err := gitx.WriteIndexWithTodo(work, todo, "rebase", "--interactive", head); err != nil {
 			t.Fatal(err)
@@ -231,11 +233,11 @@ func TestContinueRefusesACommandTheHostDidNotWrite(t *testing.T) {
 		// Written while the rebase is stopped, as anything in the repository can.
 		write(t, filepath.Join(gitDir, "rebase-merge"), "git-rebase-todo", line+"\n")
 		_, err := Continue(ctx, work)
+		if _, serr := os.Stat(ran); serr == nil {
+			t.Fatalf("%s ran", line)
+		}
 		if e := code(t, err, proto.CodeConflict); e == nil || !strings.Contains(e.Message, "did not write") {
 			t.Errorf("%s: %v", line, err)
-		}
-		if _, err := os.Stat(ran); err == nil {
-			t.Fatalf("%s ran", line)
 		}
 		if err := Abort(ctx, work); err != nil {
 			t.Fatal(err)
@@ -275,4 +277,67 @@ func TestARewordThatStopsForAConflictIsContinued(t *testing.T) {
 	if got := git(t, work, "log", "--format=%s", onto+"..HEAD"); got != "two\nthree, first" {
 		t.Errorf("log %q", got)
 	}
+}
+
+// A merge strategy saved for a rebase or a cherry-pick is run by git as
+// git merge-<name>, and so as an alias of that name: one that is not git's own
+// is not continued.
+func TestContinueRefusesAStrategyThatIsNotGits(t *testing.T) {
+	work, _ := repos(t)
+	ran := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	// A redirection, which needs no program on PATH.
+	git(t, work, "config", "alias.merge-evil", "!echo ran > '"+ran+"'")
+	gitDir := git(t, work, "rev-parse", "--absolute-git-dir")
+	onto := git(t, work, "rev-parse", "HEAD")
+	write(t, work, "a.txt", "two\n")
+	first := commitAll(t, work, "two")
+	write(t, work, "a.txt", "three\n")
+	second := commitAll(t, work, "three")
+	write(t, work, "b.txt", "b\n")
+	third := commitAll(t, work, "b")
+
+	resolve := func() {
+		write(t, work, "a.txt", "resolved\n")
+		git(t, work, "add", "a.txt")
+	}
+	refused := func(what string) {
+		t.Helper()
+		_, err := Continue(ctx, work)
+		if _, serr := os.Stat(ran); serr == nil {
+			t.Fatalf("%s: the strategy ran", what)
+		}
+		if e := code(t, err, proto.CodeConflict); e == nil || !strings.Contains(e.Message, "evil") {
+			t.Errorf("%s: %v", what, err)
+		}
+		if err := Abort(ctx, work); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res, err := rebase(work, onto, third, step(second, proto.RebasePick), step(first, proto.RebasePick), step(third, proto.RebasePick))
+	if err != nil || len(res.Conflicts) == 0 {
+		t.Fatal(res, err)
+	}
+	resolve()
+	write(t, filepath.Join(gitDir, "rebase-merge"), "strategy", "evil\n")
+	refused("rebase")
+
+	git(t, work, "switch", "-q", "-c", "side", onto)
+	write(t, work, "a.txt", "side\n")
+	commitAll(t, work, "side")
+	pick := exec.Command("git", "cherry-pick", second, third)
+	pick.Dir = work
+	if err := pick.Run(); err == nil {
+		t.Fatal("the cherry-pick did not stop")
+	}
+	resolve()
+	for _, opts := range []string{"[options]\n\tstrategy = evil\n", "[options]\n\tStrategy=\"ort\"\n"} {
+		write(t, filepath.Join(gitDir, "sequencer"), "opts", opts)
+		_, err := Continue(ctx, work)
+		if e := code(t, err, proto.CodeConflict); e == nil {
+			t.Errorf("%q: %v", opts, err)
+		}
+	}
+	write(t, filepath.Join(gitDir, "sequencer"), "opts", "[options]\n\tstrategy = evil\n")
+	refused("cherry-pick")
 }
