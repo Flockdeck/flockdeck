@@ -126,6 +126,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 // blobs in full, which the window keys a file's viewed mark on. Paths are
 // named from the top of the repository whatever diff.relative says, as git
 // apply reads them; -c, as --no-relative is newer than the git supported.
+// reads no working tree: always given a span of commits.
 var branchDiffArgs = []string{"-c", "diff.relative=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index"}
 
 // branchStat are the arguments of a branch diff's per-file counts, with the
@@ -302,11 +303,25 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 	return res, nil
 }
 
-// replacesUntracked is a file the merge of span adds that is in into's folder
-// but not tracked there, or "". git refuses to replace an untracked file but
-// takes an ignored one, such as a .env, as its to overwrite.
+// replacesUntracked is a file the merge of span adds that is in into's working
+// tree but not tracked there, or "", named from the top of the repository. git
+// refuses to replace an untracked file but takes an ignored one, such as a
+// .env, as its to overwrite. The merge takes in the whole branch, so a file
+// outside into's folder counts as well.
 func replacesUntracked(ctx context.Context, into, span string) (string, error) {
-	added, err := gitx.ReadOnly(ctx, into, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", span, "--")
+	prefix, err := repo(ctx, into)
+	if err != nil {
+		return "", err
+	}
+	top := into
+	for range strings.Count(prefix, "/") {
+		top = filepath.Dir(top)
+	}
+	// The names are read from the top, whatever the repository's
+	// diff.relative says.
+	// reads no working tree: span is a range of commits.
+	added, err := gitx.ReadOnly(ctx, top, "-c", "diff.relative=false", "diff", "--name-only", "-z", "--no-renames",
+		"--no-ext-diff", "--no-textconv", "--diff-filter=A", span, "--")
 	if err != nil {
 		return "", gitFailed(err)
 	}
@@ -315,7 +330,7 @@ func replacesUntracked(ctx context.Context, into, span string) (string, error) {
 		if p == "" {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(into, filepath.FromSlash(p))); err == nil {
+		if _, err := os.Lstat(filepath.Join(top, filepath.FromSlash(p))); err == nil {
 			there = append(there, p)
 		}
 	}
@@ -326,7 +341,7 @@ func replacesUntracked(ctx context.Context, into, span string) (string, error) {
 	for _, p := range there {
 		args = append(args, literal(p))
 	}
-	listed, err := gitx.ReadOnly(ctx, into, args...)
+	listed, err := gitx.ReadOnly(ctx, top, args...)
 	if err != nil {
 		return "", gitFailed(err)
 	}

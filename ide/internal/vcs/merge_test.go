@@ -99,6 +99,30 @@ func TestAResolvedMergeCanBeCommitted(t *testing.T) {
 	}
 }
 
+// The merge takes in the whole branch, so a project in a subfolder of its
+// repository is guarded against replacing an ignored file anywhere in it,
+// named from the top whatever the repository's diff.relative says.
+func TestASubfolderMergeIsBlockedByAnIgnoredFileAtTheTop(t *testing.T) {
+	main, side := branched(t)
+	write(t, main, ".gitignore", ".env\n")
+	write(t, main, "sub/x.txt", "x\n")
+	git(t, main, "add", "-A")
+	git(t, main, "commit", "-q", "-m", "ignore .env")
+	git(t, main, "config", "diff.relative", "true")
+	write(t, main, ".env", "the only copy\n")
+	git(t, side, "merge", "-q", "main")
+	write(t, side, ".env", "from the branch\n")
+	git(t, side, "add", "-f", ".env")
+	git(t, side, "commit", "-q", "-m", "add .env")
+	s, err := MergePreview(ctx, filepath.Join(side, "sub"), filepath.Join(main, "sub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(s.Blocked, ".env") {
+		t.Errorf("not blocked: %q", s.Blocked)
+	}
+}
+
 // git takes an ignored file as one it may overwrite. A branch that commits a
 // file the project folder has, untracked and ignored, would replace it with
 // nothing said and no way back: a .env, say, that a session added with -f.
