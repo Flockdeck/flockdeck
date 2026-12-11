@@ -451,7 +451,7 @@ test("the phone's worktrees say how far behind they are, rebase with the desk's 
 test("the phone says how each worktree merges, makes a worktree, and prunes a stale one", { timeout: 20000 }, async (t) => {
   const host = new FakeHost();
   host.addProject("orchard", "/o", { "a.ts": "a" });
-  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 }, { path: "/o-wt/gone", branch: "gone", prunable: true });
+  host.worktrees.push({ path: "/o-wt/moves", branch: "moves", ahead: 1 }, { path: "/o-wt/go\u202ene", branch: "gone", prunable: true });
   host.order.push({ path: "/o-wt/moves", clean: false });
   const app = new Controller(createClient(host.connect), memoryStorage(), 390);
   t.after(() => app.dispose());
@@ -472,7 +472,8 @@ test("the phone says how each worktree merges, makes a worktree, and prunes a st
 
   await settled(() => button(view.root, "Prune 1 stale").click());
   const dialog = () => view.root.querySelector<HTMLElement>('[role="dialog"]')!;
-  await until(() => /\/o-wt\/gone/.test(dialog()?.textContent ?? ""));
+  // A folder's name can hold any character: the dialog spells them out.
+  await until(() => (dialog()?.textContent ?? "").includes("/o-wt/go\\u{202e}ne"));
   await settled(() => button(dialog(), "Prune").click());
   await until(() => host.calls.some((c) => c.method === "vcs.worktrees.prune"));
 });

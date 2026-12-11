@@ -127,7 +127,7 @@ export function treeActions(app: Controller, c: TreeContext) {
       dialog: {
         kind: "confirm",
         title: `Prune ${stale.length} stale ${stale.length === 1 ? "entry" : "entries"}?`,
-        text: `Drops git's record of these missing folders: ${stale.map((w) => w.path).join(", ")}`,
+        text: `Drops git's record of these missing folders: ${stale.map((w) => visible(w.path)).join(", ")}`,
         action: "Prune",
         busy: "Pruning...",
         run: async () => {
