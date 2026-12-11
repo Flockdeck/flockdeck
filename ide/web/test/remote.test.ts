@@ -266,6 +266,89 @@ test("a reload takes the pairing up again", async () => {
   again.stop();
 });
 
+/** A page whose visibility the test sets. */
+function fakePage(visibilityState: "visible" | "hidden") {
+  const shown = new Set<() => void>();
+  const page = {
+    addEventListener() {},
+    removeEventListener() {},
+    document: {
+      visibilityState: visibilityState as string,
+      addEventListener: (_: string, l: () => void) => void shown.add(l),
+      removeEventListener: (_: string, l: () => void) => void shown.delete(l),
+    },
+  };
+  const show = () => {
+    page.document.visibilityState = "visible";
+    shown.forEach((l) => l());
+  };
+  return { page, show };
+}
+
+/** A timer the test fires by hand, and the waits it was asked for. */
+function fakeLater() {
+  const waits: number[] = [];
+  let next: (() => void) | undefined;
+  const later = (run: () => void, ms: number) => {
+    waits.push(ms);
+    next = run;
+    return () => void (next === run && (next = undefined));
+  };
+  const fire = () => {
+    const run = next;
+    next = undefined;
+    run?.();
+  };
+  return { waits, later, fire };
+}
+
+const soon = async (ok: () => boolean) => {
+  for (let i = 0; !ok(); i++) {
+    if (i > 1000) throw new Error("never happened");
+    await new Promise((r) => setImmediate(r));
+  }
+};
+
+async function waitingPairing(remote: Remote, expiresAt = "2999-01-01T00:00:00Z"): Promise<Machine> {
+  const m = { ...(await storedMachine(remote)), matched: true, expiresAt };
+  await remote.vault.savePending(m);
+  return m;
+}
+
+test("a hidden page does not poll for the answer, and polls at once when shown again", async (t) => {
+  const rig = fakeRemote(async () => Promise.reject(codeError("pending")), async () => fakeChannel().channel);
+  // A dial starts by opening the route token, before its first wait.
+  let dials = 0;
+  const vault = { ...rig.remote.vault, open: (b: Parameters<typeof rig.remote.vault.open>[0]) => (dials++, rig.remote.vault.open(b)) };
+  const remote = { ...rig.remote, vault };
+  const timers = fakeLater();
+  const view = fakePage("hidden");
+  const p = resumePairing(remote, await waitingPairing(remote), { later: timers.later, page: view.page });
+  t.after(() => p.stop());
+  await reach(p, "waiting");
+  timers.fire();
+  assert.equal(dials, 0);
+  view.show();
+  assert.equal(dials, 1);
+  // It goes on polling after that.
+  await soon(() => timers.waits.length === 2);
+});
+
+test("while the relay cannot be reached the polls space out up to a minute, and close up once the machine answers", async (t) => {
+  const answers = [...Array<Error>(7).fill(new RelayError(4004)), codeError("pending")];
+  let dials = 0;
+  const rig = fakeRemote(async () => Promise.reject(answers[dials++]), async () => fakeChannel().channel);
+  const timers = fakeLater();
+  const p = resumePairing(rig.remote, await waitingPairing(rig.remote), { later: timers.later, page: fakePage("visible").page });
+  t.after(() => p.stop());
+  await reach(p, "waiting");
+  for (let i = 1; i <= answers.length; i++) {
+    timers.fire();
+    await soon(() => timers.waits.length === i + 1);
+  }
+  assert.deepEqual(timers.waits, [3000, 6000, 12000, 24000, 48000, 60000, 60000, 60000, 3000]);
+});
+
 test("a passkey needs the user check, and its absence is allowed", async () => {
   let asked: PublicKeyCredentialCreationOptions | undefined;
   const made = await enrolPasskey("x", {
