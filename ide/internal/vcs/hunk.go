@@ -362,6 +362,7 @@ func hunkBody(patch string) string {
 // withOldName is path, and the name it had before span if span renamed or
 // copied it there, found as branchDiff finds renames.
 func withOldName(ctx context.Context, dir, span, path string) ([]string, error) {
+	// reads no working tree: span is a range of commits.
 	args := append(append([]string{}, branchDiffArgs...), "--name-status", "-z", span, "--")
 	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, args...)
 	if err != nil && !errors.Is(err, gitx.ErrTooLarge) {

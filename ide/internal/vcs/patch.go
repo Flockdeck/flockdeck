@@ -28,7 +28,7 @@ func Patch(ctx context.Context, dir string, paths []string) (proto.DiffResult, e
 	if err != nil {
 		return none, err
 	}
-	args := append(append([]string(nil), diffArgs...), lastCommit(ctx, dir, st), "--")
+	args := patchArgs(diffWorktree, lastCommit(ctx, dir, st), "--")
 	for _, p := range paths {
 		if err := visible(dir, p); err != nil {
 			return none, err

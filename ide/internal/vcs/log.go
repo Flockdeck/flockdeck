@@ -335,14 +335,39 @@ func parentOf(ctx context.Context, dir string, c proto.CommitInfo) string {
 // commits, or with one, between it and the working tree, without the ones
 // the checkout's listings hide. The commits are full ids.
 func changedBetween(ctx context.Context, dir string, ids ...string) ([]proto.CommitFile, bool, error) {
-	args := []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-		"--ignore-submodules=dirty", "--find-renames", "--relative", "--name-status", "-z"}
-	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(append(args, ids...), "--")...)
-	cut := errors.Is(err, gitx.ErrTooLarge)
-	if err != nil && !cut {
-		return nil, false, gitFailed(err)
+	command := diffCommits // reads no working tree: with two ids, switched below for one
+	if len(ids) == 1 {
+		command = diffWorktree
+	}
+	read := func(format string) (string, bool, error) {
+		args := slices.Concat([]string{"--no-optional-locks", command}, viewFlags, []string{format, "-z"}, ids, []string{"--"})
+		out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, args...)
+		cut := errors.Is(err, gitx.ErrTooLarge)
+		if err != nil && !cut {
+			return "", false, gitFailed(err)
+		}
+		return out, cut, nil
+	}
+	out, cut, err := read("--name-status")
+	if err != nil {
+		return nil, false, err
 	}
 	list := parseNameStatus(out)
+	if command == diffWorktree {
+		// diff-index names a file whose stat data is stale as changed; its
+		// counts compare content, and leave such a file out.
+		counts, countsCut, err := read("--numstat")
+		if err != nil {
+			return nil, false, err
+		}
+		if !countsCut {
+			changed := map[string]bool{}
+			for _, p := range numstatPaths(counts) {
+				changed[p] = true
+			}
+			list = slices.DeleteFunc(list, func(f proto.CommitFile) bool { return !changed[f.Path] })
+		}
+	}
 	hidden := files.Shielded(dir)
 	kept := []proto.CommitFile{}
 	for _, f := range list {
@@ -403,7 +428,8 @@ func CommitDiff(ctx context.Context, dir, rev, path string) (proto.DiffResult, e
 	if !found {
 		return res, nil
 	}
-	args := append(append([]string(nil), diffArgs...), parentOf(ctx, dir, d.CommitInfo), d.ID, "--", literal(path))
+	// reads no working tree: a commit and its parent.
+	args := patchArgs(diffCommits, parentOf(ctx, dir, d.CommitInfo), d.ID, "--", literal(path))
 	if from != "" {
 		args = append(args, literal(from))
 	}

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/jmwri/flockdeck/ide/internal/gittest"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/gitx"
 )
@@ -81,5 +82,29 @@ func TestOnlyALargeMergeDiffIsCut(t *testing.T) {
 	_, cut, err := branchDiff(ctx, side, "no-such-commit...HEAD", maxMergeDiff)
 	if err == nil || cut || errors.Is(err, gitx.ErrTooLarge) {
 		t.Fatalf("a failed diff: cut %v, %v", cut, err)
+	}
+}
+
+// The merge preview names the branch's last commit without checking its
+// signature: with log.showSignature set, git would run gpg.program.
+func TestThePreviewChecksNoSignature(t *testing.T) {
+	main, _ := repos(t)
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	_, marker := gittest.SignedHead(t, side)
+	// Set for the agent's worktree only, they pass the check of the project
+	// folder's config before a merge.
+	git(t, main, "config", "extensions.worktreeConfig", "true")
+	program := git(t, side, "config", "gpg.program")
+	git(t, side, "config", "--unset", "gpg.program")
+	git(t, side, "config", "--unset", "log.showSignature")
+	git(t, side, "config", "--worktree", "gpg.program", program)
+	git(t, side, "config", "--worktree", "log.showSignature", "true")
+	s, err := MergePreview(ctx, side, main)
+	if err != nil || s.Subject != "signed" {
+		t.Fatalf("subject %q, %v", s.Subject, err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the preview ran the repository's gpg.program")
 	}
 }

@@ -70,7 +70,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 	case s.Commits == 0:
 		s.Blocked = "There is nothing to merge."
 	}
-	if s.Subject, err = line(ctx, from, "log", "-1", "--format=%s", s.Commit, "--"); err != nil {
+	if s.Subject, err = line(ctx, from, "log", "-1", "--no-show-signature", "--format=%s", s.Commit, "--"); err != nil {
 		return s, err
 	}
 	span := s.IntoCommit + "..." + s.Commit
@@ -87,6 +87,7 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 			s.Added, s.Removed = s.Added+a, s.Removed+r
 		}
 	}
+	// reads no working tree: span is a range of commits.
 	if s.Diff, s.DiffFiles, s.DiffCut, err = reviewDiff(ctx, from, branchDiffArgs, span); err != nil {
 		return s, err
 	}
@@ -136,25 +137,23 @@ func MergePreview(ctx context.Context, from, into string) (proto.MergeState, err
 // blobs in full, which the window keys a file's viewed mark on. Paths are
 // named from the top of the repository whatever diff.relative says, as git
 // apply reads them; -c, as --no-relative is newer than the git supported.
-var branchDiffArgs = slices.Concat(diffGlobals, []string{"diff"}, diffFlags)
+// They are given commits only: a working tree is read with worktreeDiffArgs.
+var branchDiffArgs = slices.Concat(diffGlobals, []string{diffCommits}, reviewFlags)
 
 // worktreeDiffArgs are branchDiffArgs for a commit against the agent's
-// working tree. git diff would refresh the agent's index as it read, taking
-// index.lock under the agent's own git commands, --no-optional-locks or not;
-// diff-index never writes the index, and leaves out a file whose stat data is
-// stale but whose content is the same.
-var worktreeDiffArgs = slices.Concat(diffGlobals, []string{"diff-index"}, diffFlags)
+// working tree, through diff-index so the agent's index is left alone.
+var worktreeDiffArgs = slices.Concat(diffGlobals, []string{diffWorktree}, reviewFlags)
 
 var (
 	diffGlobals = []string{"-c", "diff.relative=false", "--no-optional-locks"}
-	diffFlags   = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--find-renames"}
+	reviewFlags = slices.Concat(diffFlags, []string{"--full-index"})
 )
 
 // branchStat are the arguments of a branch diff's per-file counts, with the
 // options the patch has, one file to a line: renames are not paired, as the
-// counts are read with no rename format.
+// counts are read with no rename format. span is a range of commits.
 func branchStat(span string, extra ...string) []string {
-	return statArgs(branchDiffArgs, span, extra...)
+	return statArgs(branchDiffArgs, span, extra...) // reads no working tree: span is commits
 }
 
 // statArgs are the per-file counts of the diff that args, branchDiffArgs or
@@ -164,8 +163,9 @@ func statArgs(args []string, span string, extra ...string) []string {
 }
 
 // branchDiff is the patch of span, of the paths given or of all, or cut when
-// it is over limit bytes.
+// it is over limit bytes. span is a range of commits.
 func branchDiff(ctx context.Context, dir, span string, limit int, paths ...string) (diff string, cut bool, err error) {
+	// reads no working tree: span is a range of commits.
 	args := append(append(append([]string{}, branchDiffArgs...), span, "--"), topLiterals(paths)...)
 	diff, err = gitx.ReadOnlyCapped(ctx, dir, limit, args...)
 	switch {
@@ -329,11 +329,27 @@ func Merge(ctx context.Context, from, into, commit, intoCommit string) (proto.Me
 	return res, nil
 }
 
-// replacesUntracked is a file the merge of span adds that is in into's folder
-// but not tracked there, or "". git refuses to replace an untracked file but
-// takes an ignored one, such as a .env, as its to overwrite.
+// replacesUntracked is a file the merge of span adds that is in into's working
+// tree but not tracked there, or "", named from the top of the repository. git
+// refuses to replace an untracked file but takes an ignored one, such as a
+// .env, as its to overwrite. The merge takes in the whole branch, so a file
+// outside into's folder counts as well.
 func replacesUntracked(ctx context.Context, into, span string) (string, error) {
-	added, err := gitx.ReadOnly(ctx, into, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", span, "--")
+	prefix, err := repo(ctx, into)
+	if err != nil {
+		return "", err
+	}
+	// prefix ends in a slash after each folder, so the top is that many
+	// folders up from into, once a trailing separator is gone.
+	top := filepath.Clean(into)
+	for range strings.Count(prefix, "/") {
+		top = filepath.Dir(top)
+	}
+	// The names are read from the top, whatever the repository's
+	// diff.relative says.
+	// reads no working tree: span is a range of commits.
+	added, err := gitx.ReadOnly(ctx, top, "-c", "diff.relative=false", "diff", "--name-only", "-z", "--no-renames",
+		"--no-ext-diff", "--no-textconv", "--diff-filter=A", span, "--")
 	if err != nil {
 		return "", gitFailed(err)
 	}
@@ -342,7 +358,7 @@ func replacesUntracked(ctx context.Context, into, span string) (string, error) {
 		if p == "" {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(into, filepath.FromSlash(p))); err == nil {
+		if _, err := os.Lstat(filepath.Join(top, filepath.FromSlash(p))); err == nil {
 			there = append(there, p)
 		}
 	}
@@ -353,7 +369,7 @@ func replacesUntracked(ctx context.Context, into, span string) (string, error) {
 	for _, p := range there {
 		args = append(args, literal(p))
 	}
-	listed, err := gitx.ReadOnly(ctx, into, args...)
+	listed, err := gitx.ReadOnly(ctx, top, args...)
 	if err != nil {
 		return "", gitFailed(err)
 	}

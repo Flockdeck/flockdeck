@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
@@ -20,8 +21,31 @@ const (
 	maxDiffRead = 16 << 20
 )
 
-var diffArgs = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
-	"--ignore-submodules=dirty", "--find-renames", "--src-prefix=a/", "--dst-prefix=b/", "--relative"}
+// diffFlags are the options of every diff the host reads: no colour, and no
+// program the repository's config names. Renames are found whatever
+// diff.renames says.
+var diffFlags = []string{"--no-color", "--no-ext-diff", "--no-textconv", "--find-renames"}
+
+// viewFlags are diffFlags for the checkout's own views: paths from the
+// checkout's folder, and a submodule's own uncommitted work left out.
+var viewFlags = slices.Concat(diffFlags, []string{"--ignore-submodules=dirty", "--src-prefix=a/", "--dst-prefix=b/", "--relative"})
+
+// The git commands a diff is read with. git diff rewrites the index when it
+// reads the working tree and finds a file's stat data stale, taking
+// index.lock under whoever else works in the checkout, an agent's git
+// commands among them, and --no-optional-locks does not stop it. The plumbing
+// commands never write the index, and leave out a file whose stat data is
+// stale but whose content is the same.
+const (
+	diffCommits  = "diff"       // reads no working tree: between commits, or with --cached the index
+	diffFiles    = "diff-files" // the index to the working tree
+	diffWorktree = "diff-index" // a commit to the working tree
+)
+
+// patchArgs are a patch read with command, one of those, and viewFlags.
+func patchArgs(command string, args ...string) []string {
+	return slices.Concat([]string{"--no-optional-locks", command, "--patch"}, viewFlags, args)
+}
 
 // emptyTree is what a diff is against before the first commit: the id of a
 // tree with nothing in it, which depends on the repository's object format.
@@ -96,13 +120,14 @@ func diffText(ctx context.Context, dir, path string, side Side) (string, error) 
 		text, err := gitx.Diff(dir, path)
 		return text, gitFailed(err)
 	}
-	args := append([]string(nil), diffArgs...)
-	switch {
-	case side == Staged:
-		args = append(args, "--cached")
-	case side == Unstaged:
+	var args []string
+	switch side {
+	case Staged:
+		args = patchArgs(diffCommits, "--cached") // reads no working tree: --cached
+	case Unstaged:
+		args = patchArgs(diffFiles)
 	default:
-		args = append(args, lastCommit(ctx, dir, st))
+		args = patchArgs(diffWorktree, lastCommit(ctx, dir, st))
 	}
 	args = append(args, "--")
 	// The index holds a rename under its new name only.

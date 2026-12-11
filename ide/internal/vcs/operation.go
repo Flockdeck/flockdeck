@@ -318,6 +318,7 @@ func Touched(ctx context.Context, dir string, span ...string) []string {
 	if len(span) == 0 {
 		return out
 	}
+	// reads no working tree: every caller passes commits.
 	args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--relative", "--no-ext-diff", "--no-textconv", "--end-of-options"}, span...)
 	names, err := gitx.ReadOnlyCapped(ctx, dir, maxStatus, append(args, "--")...)
 	if err != nil {
