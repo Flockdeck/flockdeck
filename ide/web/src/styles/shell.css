@@ -311,6 +311,15 @@ p {
   gap: var(--s-8);
   margin-top: var(--s-8);
 }
+.tag-label {
+  margin-left: var(--s-6);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--ok);
+  border-radius: 3px;
+  color: var(--ok);
+  font-size: 11px;
+  white-space: nowrap;
+}
 .push-warning {
   border-left: 3px solid var(--bad);
   padding: var(--s-4) var(--s-8);

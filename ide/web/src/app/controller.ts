@@ -4,6 +4,7 @@ import type { Change, LastCommit, PendingRequest, Project, RunConfig, Session, S
 import { browserNotifier, readSettings, writeSettings, type Notifier, type NotifySettings } from "../notify/notify.ts";
 import type { Answered } from "../phone/cards/model.ts";
 import type { RebaseSpec } from "../gitlog/Rebase.tsx";
+import type { NewTagSpec } from "../gitlog/NewTag.tsx";
 import type { ConnectionState, HostError, Transport } from "../net/transport.ts";
 import { defaults } from "../settings/model.ts";
 import { HostSettings } from "../settings/host.ts";
@@ -44,6 +45,7 @@ export type DialogSpec =
   | { kind: "rename"; title: string; value: string; label?: string; action?: string; run: (name: string) => Promise<void> }
   | { kind: "branches" }
   | { kind: "push" }
+  | ({ kind: "newTag" } & NewTagSpec)
   | ({ kind: "rebase" } & RebaseSpec)
   | { kind: "unsaved"; keys: string[]; then: () => void }
   | EditsDialog
