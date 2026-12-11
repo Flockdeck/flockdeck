@@ -75,13 +75,18 @@ test("a file marked viewed stays viewed until its diff changes, on this device",
   const file = (path: string, blobs: string, text: string) => `diff --git a/${path} b/${path}\nindex ${blobs} 100644\n@@ -1 +1 @@\n-a\n+${text}\n`;
   const [x, y] = branchFiles(file("x", "aaaa..bbbb", "b") + file("y", "cccc..dddd", "d"));
   assert.equal(x!.blobs, "aaaa..bbbb");
-  let marks = setViewed(storage, "k", readViewed(storage, "k"), x!, true);
+  let marks = setViewed(storage, "k", readViewed(storage, "k"), x!, true).marks;
   assert.ok(isViewed(readViewed(storage, "k"), x!), "the mark was not kept");
   assert.ok(!isViewed(marks, y!));
   // Marked by its blobs, not its text: the same lines with other blobs are a change.
   const [again] = branchFiles(file("x", "aaaa..eeee", "b"));
   assert.ok(!isViewed(marks, again!), "a file changed since it was viewed still counts as viewed");
-  marks = setViewed(storage, "k", marks, x!, false);
+  marks = setViewed(storage, "k", marks, x!, false).marks;
+  // A full storage keeps the mark for the page, and says it was not saved.
+  const full = { ...storage, setItem: () => { throw new DOMException("full", "QuotaExceededError"); } };
+  const held = setViewed(full, "k", marks, x!, true);
+  assert.equal(held.saved, false);
+  assert.ok(isViewed(held.marks, x!));
   assert.ok(!isViewed(marks, x!));
   storage.setItem("k", "{damaged");
   assert.equal(readViewed(storage, "k").size, 0);

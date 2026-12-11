@@ -62,7 +62,7 @@ export function treeActions(app: Controller, c: TreeContext) {
         // The folder may be gone though the branch was kept: its tabs close
         // whenever the tree is no longer listed.
         const now = await app.transport.call("vcs.worktrees.list", { projectId }).catch(() => undefined);
-        if (now && !now.worktrees.some((x) => x.path === w.path)) app.checkoutRemoved(w.path);
+        if (now && !now.worktrees.some((x) => x.path === w.path)) app.checkoutRemoved(w.path, projectId);
         await again();
       }
     };

@@ -14,6 +14,7 @@ import { TreeRow } from "../src/controls/index.ts";
 import { renamedIn } from "../src/files/ops.ts";
 import { treeKey } from "../src/app/arrows.ts";
 import { tabId } from "../src/app/layout.ts";
+import { viewedKey } from "../src/review/viewed.ts";
 
 const s = (name: string, checkout: string, filesTouched: string[], state = "idle") => ({ name, checkout, filesTouched, state }) as unknown as Session;
 
@@ -46,7 +47,10 @@ test("a removed worktree leaves nothing open on it", async () => {
   app.open({ kind: "diff", path: "a.txt", checkout: wt });
   app.open({ kind: "file", path: "a.txt", checkout: "" });
   app.store.set({ reviewCheckout: wt });
+  const marks = viewedKey(app.state.projectId ?? "", wt);
+  app.storage.setItem(marks, "[]");
   app.checkoutRemoved(wt);
+  assert.equal(app.storage.getItem(marks), null, "the removed worktree's viewed marks were kept");
   const tabs = app.state.layout.groups.flatMap((g) => g.tabs);
   assert.deepEqual(tabs.map((t) => ("checkout" in t ? t.checkout : "-")), [""]);
   assert.equal(app.state.checkout, "");

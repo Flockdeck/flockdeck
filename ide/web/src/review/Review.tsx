@@ -176,7 +176,11 @@ export function BranchDiff({ checkout }: { checkout: string }) {
                     <Checkbox
                       label="Viewed"
                       checked={isViewed(viewed, f)}
-                      onChange={(on) => setMarks({ key, marks: setViewed(app.storage, key, viewed, f, on) })}
+                      onChange={(on) => {
+                        const r = setViewed(app.storage, key, viewed, f, on);
+                        setMarks({ key, marks: r.marks });
+                        if (!r.saved) app.say("This device's storage is full, so the viewed marks last only until the page is closed.");
+                      }}
                     />
                   </div>
                 )}
