@@ -60,6 +60,9 @@ Features:
   the sessions come back after a restart of the computer. The first start
   turns this on for your user, with no administrator rights: the Run key
   on Windows, a LaunchAgent on macOS and an XDG autostart entry on Linux.
+  On Linux with the systemd user unit enabled, the unit alone starts it;
+  `flockdeck serve` exits 3 when a host is already running, and the unit
+  counts that as a clean stop rather than starting again.
   "Start Flockdeck when you sign in" in Settings, General turns it off,
   and so does `flockdeck autostart off`; `flockdeck autostart on|status`
   turn it on and say which it is. Only the computer itself can turn it
@@ -69,7 +72,13 @@ Features:
   Flockdeck", and its dialog says the sessions running now start again
   the next time Flockdeck starts. The settings page "Appearance, keys,
   terminal" is now General.
-
+- Pair a phone or browser by email: the device asks the relay for a link
+  sent to the account's verified address, and pairs as Watch with each
+  connected desktop that allows it, listed as added by email with a
+  notice. "Allow pairing by email", in Settings, Devices, or
+  `flockdeck remote email-pairing on|off`, is on by default; a paired
+  device can turn it off, and only the computer turns it on. Comparing the
+  safety codes confirms such a device, as for a link.
 - A project folder can hold several git repositories, such as a folder of
   related clones. Flockdeck finds each one up to three folders down, and
   git features work on the repository of the file open, or the one picked

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -143,5 +144,18 @@ func TestADamagedChoiceIsAnError(t *testing.T) {
 	}
 	if filepath.Base(choices.Path) != "autostart.json" {
 		t.Error(choices.Path)
+	}
+}
+
+// Uninstalling on Windows removes the Run key value the host added, so
+// nothing tries to start a removed program at sign-in.
+func TestTheUninstallerRemovesTheRunValue(t *testing.T) {
+	nsi, err := os.ReadFile(filepath.Join("..", "..", "build", "windows", "installer.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `DeleteRegValue HKCU "` + runPath + `" "` + runValue + `"`
+	if !strings.Contains(string(nsi), want) {
+		t.Errorf("the uninstaller lacks %s", want)
 	}
 }

@@ -6,8 +6,6 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-const runPath = `Software\Microsoft\Windows\CurrentVersion\Run`
-
 // System is where this computer keeps what starts at sign-in: the current
 // user's Run key, which needs no administrator.
 func System() (LoginItems, error) { return RunKey{Key: runKeyValues{}}, nil }

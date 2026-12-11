@@ -36,7 +36,8 @@ func TestALaunchAgentStartsTheCommand(t *testing.T) {
 }
 
 // An XDG autostart entry runs the command with no terminal, each argument
-// quoted as the desktop entry rules say.
+// quoted as the desktop entry rules say, and is skipped once the program is
+// gone.
 func TestADesktopEntryStartsTheCommand(t *testing.T) {
 	config := t.TempDir()
 	entry := DesktopEntry(config)
@@ -50,7 +51,7 @@ func TestADesktopEntryStartsTheCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"[Desktop Entry]\nType=Application\n", "\nExec=\"/opt/flock deck/flockdeck\" start\n", "\nTerminal=false\n"} {
+	for _, want := range []string{"[Desktop Entry]\nType=Application\n", "\nTryExec=/opt/flock deck/flockdeck\n", "\nExec=\"/opt/flock deck/flockdeck\" start\n", "\nTerminal=false\n"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the entry lacks %q:\n%s", want, b)
 		}

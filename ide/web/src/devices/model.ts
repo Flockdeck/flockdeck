@@ -51,8 +51,8 @@ export const emailPairingText = (on: boolean, machine: string): string =>
 export const compareThenOwner = "Compare codes, then make Owner";
 export const ownerAtComputer = "A device paired by email is made an Owner at the computer";
 
-/** Why a device cannot turn email pairing on. */
-export const emailPairingAtComputer = "Turn this on at the computer";
+/** Why a device cannot turn on a setting only the host's own computer turns on: pairing by email, starting at sign-in. */
+export const turnOnAtComputer = "Turn this on at the computer";
 
 export function inDesktopWindow(search = globalThis.location?.search ?? ""): boolean {
   return new URLSearchParams(search).get("window") === "app";
