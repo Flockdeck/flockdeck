@@ -76,7 +76,7 @@ export function More() {
         <StateDot state="idle" />
         <span class="phone-row-text">
           <b>Open the full IDE</b>
-          <span class="muted">made for wider screens. Phone layout in its status bar comes back here.</span>
+          <span class="muted">made for wider screens</span>
         </span>
         <span aria-hidden="true">›</span>
       </button>
