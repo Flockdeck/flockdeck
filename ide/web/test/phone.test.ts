@@ -14,7 +14,7 @@ import { counts, diffLines } from "../src/phone/review/diffLines.ts";
 import { optionsLine, startBlocked, suggestBranch } from "../src/phone/start/rules.ts";
 import { permissionModes } from "../src/sessions/model.ts";
 import { keyData, keys } from "../src/phone/term/keys.ts";
-import { sayData } from "../src/sessions/say.ts";
+import { sayData, TypedNotSent, typePrompt } from "../src/sessions/say.ts";
 import { readWebFile, ruleOf } from "./webfiles.ts";
 
 const session = (id: string, state: Session["state"], extra: Partial<Session> = {}): Session => ({
@@ -49,6 +49,20 @@ test("said text is followed by Enter, and cannot end its own paste", () => {
 
   // A marker hidden inside another one is taken apart too.
   assert.deepEqual(sayData("a\x1b[20\x1b[201~1~b", true), ["\x1b[200~a[20[201~1~b\x1b[201~", "\r"]);
+});
+
+test("a prompt whose Enter is lost says it was typed, so it is not typed twice; one that never arrived does not", async () => {
+  const typed: string[] = [];
+  const failing = (at: number) => async (data: string) => {
+    if (typed.length === at) throw new Error("The connection was lost");
+    typed.push(data);
+  };
+  await typePrompt(failing(-1), "one\ntwo", true);
+  assert.deepEqual(typed, ["\x1b[200~one\rtwo\x1b[201~", "\r"], "the lines of a pasted prompt stay");
+  typed.length = 0;
+  await assert.rejects(typePrompt(failing(1), "hi", false), (e: Error) => e instanceof TypedNotSent && /Press Enter there to send it\.$/.test(e.message));
+  typed.length = 0;
+  await assert.rejects(typePrompt(failing(0), "hi", false), (e: Error) => !(e instanceof TypedNotSent) && e.message === "The connection was lost");
 });
 
 test("said text carries no control keys", () => {
@@ -119,12 +133,15 @@ test("the card counter counts only the cards still open", () => {
   assert.deepEqual([...cardPositions([r("a", "sent"), r("b", "confirmed")])], []);
 });
 
-test("a phone that the machine refused says to pair again if revoked, not that the machine is off", () => {
+test("a phone that the machine refused says to pair again if revoked, one on another version to reload, not that the machine is off", () => {
   const seen = new Date(2026, 11, 8, 19, 51);
-  const [title, text] = unreachableText("jim-pc", seen, true);
+  const [title, text] = unreachableText("jim-pc", seen, "refused");
   assert.equal(title, "jim-pc refused this device");
-  assert.equal(text, "If this device was revoked, pair it again. Still retrying.");
-  const [offTitle, offText] = unreachableText("jim-pc", seen, false);
+  assert.equal(text, "jim-pc refused this device. If it was revoked, forget jim-pc here and pair it again. Still retrying.");
+  const [versionTitle, versionLine] = unreachableText("jim-pc", seen, "version");
+  assert.equal(versionTitle, "Update this page to continue");
+  assert.match(versionLine, /Reload the page\. If that does not help, update Flockdeck on jim-pc\.$/);
+  const [offTitle, offText] = unreachableText("jim-pc", seen, "unreachable");
   assert.equal(offTitle, "Cannot reach jim-pc");
   assert.match(offText, /^Last seen .*\. Check that it is on and online\.$/);
 });

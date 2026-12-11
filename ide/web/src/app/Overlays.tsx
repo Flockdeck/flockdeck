@@ -234,6 +234,13 @@ export function Disconnected() {
             {refused.current ? "Connect" : "Retry"}
           </Button>
           {dirty > 0 && <Button onClick={() => void copy(app.buffers.unsavedText()).then(setCopied)}>Copy unsaved text</Button>}
+          {remote?.trouble === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
+          {remote?.trouble === "refused" && (
+            <Button variant="danger" onClick={() => remote.forget()}>
+              Forget this machine
+            </Button>
+          )}
+          {remote && <Button onClick={() => remote.leave()}>Choose another machine</Button>}
         </>
       }
     >
@@ -243,7 +250,7 @@ export function Disconnected() {
           <Input label="New address" value={address} onInput={setAddress} error={addressError} />
         </form>
       ) : (
-        <div>{lostText(app.machine, remote?.refused ?? false, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
+        <div>{lostText(app.machine, remote?.trouble, "attempt" in conn ? conn.attempt : undefined, quit, inDesktopWindow())}</div>
       )}
       {dirty > 0 && (
         <div>

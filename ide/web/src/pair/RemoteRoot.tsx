@@ -10,6 +10,7 @@ import { createStore, useSelect, useStore, type Store } from "../app/store.ts";
 import { Banner, Button, Input, Dialog } from "../controls/index.ts";
 import { RemoteContext, sealedText } from "../devices/Remote.tsx";
 import { createClient } from "../net/client.ts";
+import { retryOnReturn } from "../net/wake.ts";
 import { remoteConnect, type Remote, type Trouble } from "../net/remote/connect.ts";
 import { granting } from "../net/remote/grant.ts";
 import { cleanName } from "../net/remote/text.ts";
@@ -33,8 +34,15 @@ type Incoming = Store<{ fragment: string | undefined }>;
 
 export const incomingLinks = (fragment: string | undefined): Incoming => createStore<{ fragment: string | undefined }>({ fragment });
 
-export function RemoteRoot({ remote, incoming }: { remote: Remote; incoming: Incoming }) {
+/**
+ * fromPush: the page was opened by a tap on a notification. The push does not
+ * say which machine sent it, so the only machine opens at once; with more, the
+ * list says one of them needs you. The window takes the mark out of the address.
+ */
+export function RemoteRoot({ remote, incoming, fromPush = false }: { remote: Remote; incoming: Incoming; fromPush?: boolean }) {
   const [screen, setScreen] = useState<Screen>({ at: "machines" });
+  // Once a machine is open, Back shows the list as it always does.
+  const [tapped, setTapped] = useState(fromPush);
   const { fragment } = useStore(incoming);
   const [badLink, setBadLink] = useState(false);
 
@@ -55,9 +63,10 @@ export function RemoteRoot({ remote, incoming }: { remote: Remote; incoming: Inc
         <Machines
           remote={remote}
           badLink={badLink}
+          fromPush={tapped}
           onLink={(link) => (setBadLink(false), setScreen({ at: "name", link }))}
           onResume={(m) => setScreen({ at: "pairing", pairing: resumePairing(remote, m) })}
-          onOpen={(machine) => setScreen({ at: "machine", machine })}
+          onOpen={(machine) => (setTapped(false), setScreen({ at: "machine", machine }))}
         />
       );
     case "name":
@@ -86,6 +95,7 @@ export function RemoteRoot({ remote, incoming }: { remote: Remote; incoming: Inc
 function Machines(p: {
   remote: Remote;
   badLink: boolean;
+  fromPush: boolean;
   onLink: (l: PairLink) => void;
   onResume: (m: Machine) => void;
   onOpen: (m: Machine) => void;
@@ -96,10 +106,10 @@ function Machines(p: {
   const [forgetting, setForgetting] = useState<Machine>();
   const load = () =>
     Promise.all([p.remote.vault.machines(), p.remote.vault.pending()]).then(
-      ([machines, pending]) => setHeld({ machines, pending }),
-      () => setError("Could not open browser storage. Pair from a normal window, not a private one."),
+      ([machines, pending]) => (setHeld({ machines, pending }), machines),
+      () => (setError("Could not open browser storage. Pair from a normal window, not a private one."), []),
     );
-  useEffect(() => void load(), []);
+  useEffect(() => void load().then((machines) => p.fromPush && machines.length === 1 && p.onOpen(machines[0]!)), []);
   const add = () => {
     const link = parseLink(pasted);
     if (link) p.onLink(link);
@@ -109,6 +119,7 @@ function Machines(p: {
     <main class="remote-page">
       <h1>Flockdeck</h1>
       {p.badLink && <Banner tone="error" title="That pairing link is incomplete. Make a new one." />}
+      {p.fromPush && (held?.machines.length ?? 0) > 1 && <Banner tone="info" title="One of these machines needs you. Open it to see what." />}
       {held?.machines.map((m) => (
         <div class="remote-actions" key={m.id}>
           <Button variant="primary" onClick={() => p.onOpen(m)}>
@@ -248,13 +259,14 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     );
     return { trouble, app: new Controller(transport, localStorage, innerWidth) };
   }, [machine.id]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const stop = retryOnReturn(window, () => live.app.transport.retryNow());
+    return () => {
+      stop();
       live.app.dispose();
       live.app.transport.close();
-    },
-    [live],
-  );
+    };
+  }, [live]);
   const grant = useMemo(() => granting(remote.secure, remote.vault, machine), [machine.id]);
   const { is } = useStore(live.trouble);
   const { conn, everConnected } = useSelect(live.app.store, (s) => ({ conn: s.conn, everConnected: s.everConnected }));
@@ -264,6 +276,8 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     else setAsking({ title: "Leave this machine?", text: "Unsaved text will be lost.", action: "Leave", run: onLeave });
   };
   const name = machine.name;
+  const forget = () =>
+    setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void remote.vault.forget(machine.id).then(onLeave) });
   const stop = is === "host_key";
   const [title, text] = stop
     ? ["This is not the machine you paired with", `The identity key of ${name} changed. Nothing was sent.`]
@@ -301,12 +315,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
         {is === "version" && <Button onClick={() => location.reload()}>Reload</Button>}
         {stop && (
           // Its stored keys name a machine that has changed.
-          <Button
-            variant="danger"
-            onClick={() =>
-              setAsking({ title: `Forget ${name}?`, text: "You will need a new pairing link.", action: "Forget", run: () => void remote.vault.forget(machine.id).then(leave) })
-            }
-          >
+          <Button variant="danger" onClick={forget}>
             Forget this machine
           </Button>
         )}
@@ -325,7 +334,7 @@ function Connected({ remote, machine, onLeave }: { remote: Remote; machine: Mach
     );
   return (
     <App.Provider value={live.app}>
-      <RemoteContext.Provider value={{ leave, refused: is === "refused", granting: grant }}>
+      <RemoteContext.Provider value={{ leave, forget, trouble: is, granting: grant }}>
         <Adaptive desk={() => <Shell />} />
         {/* Over the window, so unsaved text stays held beneath. */}
         {stop && <div class="remote-over">{screen}</div>}

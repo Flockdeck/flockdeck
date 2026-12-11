@@ -7,6 +7,7 @@ import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { decodeFrame, encodeFrame } from "../src/net/frames.ts";
 import { tokenIn } from "../src/net/socket.ts";
+import { retryOnReturn } from "../src/net/wake.ts";
 import { HostError, readAll, writeAll, type ConnectionState, type Transport } from "../src/net/transport.ts";
 import { fakeDesk, settle } from "./fakedesk.ts";
 
@@ -102,6 +103,40 @@ test("a restarted host leaves the unsaved text, and a new key reconnects", async
   assert.equal(x.t.state.status, "connected");
   assert.equal(x.app.buffers.get(fileKey(ref))!.text, "mine\n");
   x.done();
+});
+
+test("a lost connection is tried again at once when the page is shown or the network returns, not after the back-off", async () => {
+  const host = new FakeHost();
+  const t = createClient(host.connect, { backoff: [600] });
+  await until(t, "connected");
+  const document = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+  const page = Object.assign(new EventTarget(), { document });
+  const stop = retryOnReturn(page, () => t.retryNow());
+  const lose = async () => {
+    host.down = true;
+    host.disconnect();
+    await until(t, "disconnected");
+    host.down = false;
+  };
+  await lose();
+  // Still hidden: nothing to do yet.
+  document.dispatchEvent(new Event("visibilitychange"));
+  await settle();
+  assert.equal(t.state.status, "disconnected");
+  document.visibilityState = "visible";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await until(t, "connected");
+  for (const back of ["online", "pageshow"]) {
+    await lose();
+    page.dispatchEvent(new Event(back));
+    await until(t, "connected");
+  }
+  stop();
+  await lose();
+  page.dispatchEvent(new Event("online"));
+  await settle();
+  assert.equal(t.state.status, "disconnected", "nothing listens once stopped");
+  t.close();
 });
 
 test("a new address is taken only for this page", () => {

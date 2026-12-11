@@ -63,9 +63,9 @@ export function Cards(p: { session: Session; onTerminal: () => void; onBack: () 
         <Button variant="link" onClick={p.onTerminal}>
           Show the terminal
         </Button>
-        {open > 0 && <p class="muted">You can also answer it there.</p>}
+        {open > 0 && !app.watchOnly && <p class="muted">You can also answer it there.</p>}
       </div>
-      {asksQuestion && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
+      {asksQuestion && !app.watchOnly && <p class="muted">To type your own answer, or answer several questions, use the terminal.</p>}
       {open === 0 && (
         <Button onClick={p.onBack}>
           Back to sessions

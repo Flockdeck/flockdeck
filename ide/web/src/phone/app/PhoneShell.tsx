@@ -15,6 +15,7 @@ import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { Logo } from "../../controls/Icon.tsx";
 import { checkoutName } from "../../sessions/model.ts";
+import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { More } from "../more/More.tsx";
 import { Roster } from "../sessions/Roster.tsx";
@@ -113,7 +114,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
         <div class="phone-page">
           <h1>{conn.status === "outdated" ? "Update this page" : "This window's key no longer works"}</h1>
           <p>
-            {conn.status === "outdated" ? "The machine runs a newer version." : "Open the new address Flockdeck printed on the machine."}
+            {conn.status === "outdated" ? versionText(app.machine) : "Open the new address Flockdeck printed on the machine."}
           </p>
           <Button variant="primary" onClick={() => location.reload()}>
             Reload

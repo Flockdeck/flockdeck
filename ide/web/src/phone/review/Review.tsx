@@ -45,11 +45,12 @@ export function Review(p: { onOpen: (path: string) => void }) {
 function Merges() {
   const app = useApp();
   const { projectId } = useAppPick("projectId", "conn");
+  // A watching device may read the checks; listing worktrees is an owner's.
   const skip = app.watchOnly;
   const checks = useLoad(
     () => app.transport.call("checks.get", { projectId: projectId!, checkout: "" }).catch(() => undefined),
     [],
-    { skip, follow: (again) => [app.transport.on("check.changed", (r) => r.projectId === projectId && again())] },
+    { follow: (again) => [app.transport.on("check.changed", (r) => r.projectId === projectId && again())] },
   ).value;
   // A merge, or a worktree made or removed, changes which branches are left to merge.
   const trees =
