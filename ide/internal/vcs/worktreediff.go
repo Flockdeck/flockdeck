@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jmwri/flockdeck/ide/proto"
+	"github.com/jmwri/flockdeck/internal/gitx"
 )
 
 // WorktreeDiff lists the tracked files under the checkout that differ between
@@ -16,6 +17,11 @@ func WorktreeDiff(ctx context.Context, dir, ref string) (proto.WorktreeDiff, err
 	}
 	if _, err := repo(ctx, dir); err != nil {
 		return res, err
+	}
+	// Comparing with the working tree runs whatever clean filter the
+	// repository's own configuration names.
+	if err := gitx.UnsafeReadConfig(ctx, dir); err != nil {
+		return res, gitFailed(err)
 	}
 	id, err := resolveCommit(ctx, dir, ref)
 	if err != nil {

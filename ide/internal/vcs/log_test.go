@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -304,4 +305,22 @@ func TestWorktreeAgainstABranch(t *testing.T) {
 	}
 	_, err = WorktreeDiff(ctx, work, "--output=x")
 	code(t, err, proto.CodeNotFound)
+}
+
+// The working tree is not compared in a repository whose own config names a
+// clean filter, which git would run on a changed file.
+func TestWorktreeDiffRunsNoCleanFilter(t *testing.T) {
+	work, _ := repos(t)
+	marker := filepath.ToSlash(filepath.Join(t.TempDir(), "ran"))
+	write(t, work, ".gitattributes", "*.txt filter=x\n")
+	commitAll(t, work, "filter")
+	git(t, work, "config", "filter.x.clean", "echo ran >> '"+marker+"'; cat")
+	write(t, work, "a.txt", "changed\n")
+	_, err := WorktreeDiff(ctx, work, "HEAD")
+	if _, statErr := os.Stat(marker); statErr == nil {
+		t.Fatal("the comparison ran the repository's clean filter")
+	}
+	if err == nil {
+		t.Error("the comparison answered for a repository whose config runs a clean filter")
+	}
 }
