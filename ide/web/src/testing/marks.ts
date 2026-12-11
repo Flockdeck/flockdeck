@@ -69,25 +69,30 @@ const unnamed = /^(\s*)(describe|suite|test|it)(?:\.\w+)*\s*\(/;
 
 /**
  * Each test and suite of a node --test or vitest file, a test named by its
- * suites' names and its own. A suite holds the calls indented further than it
- * until one is not. A name the file builds, such as a template with ${} or a
- * string with an escape, cannot be read, and neither can the tests under it.
+ * suites' names and its own. A suite holds what comes after it until its
+ * brackets close, however the file is indented. A name the file builds, such
+ * as a template with ${} or a string with an escape, cannot be read, and
+ * neither can the tests under it.
  */
 export const jsTests: Finder = (lines) => {
   const out: Found[] = [];
-  const suites: { indent: number; name: string | undefined }[] = [];
+  // Each suite with how deep the brackets were where it was called.
+  const suites: { depth: number; name: string | undefined }[] = [];
+  const code = new Brackets();
   let n = 0;
   for (const text of lines) {
     n++;
-    const m = call.exec(text) ?? unnamed.exec(text);
+    const depth = code.depth;
+    const inCode = code.inCode;
+    code.scan(text);
+    while (suites.length && suites.at(-1)!.depth >= depth) suites.pop();
+    const m = inCode ? (call.exec(text) ?? unnamed.exec(text)) : null;
     if (!m) continue;
-    const [, space, kind, double, single, template] = m;
+    const [, , kind, double, single, template] = m;
     const raw = double ?? single ?? template;
-    const indent = space!.length;
-    while (suites.length && suites.at(-1)!.indent >= indent) suites.pop();
     const name = !raw || /\\/.test(raw) || (template !== undefined && raw.includes("${")) ? undefined : raw;
     if (kind === "describe" || kind === "suite") {
-      suites.push({ indent, name });
+      suites.push({ depth, name });
       out.push({ line: n });
       continue;
     }
@@ -96,6 +101,63 @@ export const jsTests: Finder = (lines) => {
   }
   return out;
 };
+
+/**
+ * How deep the brackets of a JavaScript or TypeScript file are, line by line,
+ * with what is inside strings, templates, comments and regular expressions
+ * not counted. Near enough for test files: a / is read as a regular
+ * expression after an operator or an opening bracket.
+ */
+class Brackets {
+  depth = 0;
+  // In a block comment, or in a template's text; each ${ in a template opens
+  // code that the } at this depth closes.
+  #comment = false;
+  #templates: number[] = [];
+  #inTemplate = false;
+
+  /** Whether the next line starts in code. */
+  get inCode() {
+    return !this.#comment && !this.#inTemplate;
+  }
+
+  scan(line: string): void {
+    let last = ""; // the last character of code that is not a space
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i]!;
+      if (this.#comment) {
+        if (c === "*" && line[i + 1] === "/") (this.#comment = false), i++;
+        continue;
+      }
+      if (this.#inTemplate) {
+        if (c === "\\") i++;
+        else if (c === "`") this.#inTemplate = false;
+        else if (c === "$" && line[i + 1] === "{") this.#templates.push(++this.depth), (this.#inTemplate = false), i++;
+        continue;
+      }
+      if (c === "/" && line[i + 1] === "/") return;
+      if (c === "/" && line[i + 1] === "*") {
+        this.#comment = true;
+        i++;
+        continue;
+      }
+      if (c === '"' || c === "'") {
+        for (i++; i < line.length && line[i] !== c; i++) if (line[i] === "\\") i++;
+      } else if (c === "/" && (last === "" || "(,=:[!&|?{};+-*%<>~^".includes(last))) {
+        for (i++, last = ""; i < line.length && line[i] !== "/"; i++) {
+          if (line[i] === "\\") i++;
+          else if (line[i] === "[") while (++i < line.length && line[i] !== "]") if (line[i] === "\\") i++;
+        }
+      } else if (c === "`") this.#inTemplate = true;
+      else if (c === "(" || c === "[" || c === "{") this.depth++;
+      else if (c === ")" || c === "]" || c === "}") {
+        if (c === "}" && this.#templates.at(-1) === this.depth) this.#templates.pop(), (this.#inTemplate = true);
+        this.depth = Math.max(0, this.depth - 1);
+      }
+      if (c !== " " && c !== "\t") last = c === "/" ? ")" : c;
+    }
+  }
+}
 
 /** Whether a file is one node --test or vitest would take as a test file. */
 export const isJsTest = (path: string) => /\.[cm]?[jt]sx?$/i.test(path) && /(^|\/)(test|tests|__tests__)\/|[._-](test|spec)\.[cm]?[jt]sx?$/i.test(path);

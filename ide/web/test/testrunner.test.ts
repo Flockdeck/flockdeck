@@ -279,6 +279,20 @@ test("which lines of a Go program and a JavaScript test file can run", () => {
     assert.deepEqual(jsTests([suite, '  it("works", () => {});', "});", 'it("alone", () => {});']).map((f) => f.name), [undefined, undefined, ["alone"]], `${suite} hides the names under it`);
   }
   assert.deepEqual(jsTests(['it.each([1])("takes %i", () => {', "  x();", "});"]), [{ line: 1, name: undefined }], "a test called through each has a line without a name");
+  const names = (lines: string[]) => jsTests(lines).map((f) => f.name?.join(" > "));
+  assert.deepEqual(names(['describe("math", () => {', 'it("adds", () => {});', "});", 'it("alone", () => {});']), [undefined, "math > adds", "alone"], "a suite holds its body however it is indented");
+  assert.deepEqual(names(['describe("a", () => { it("x", () => {}); });', '  it("b", () => {});']), [undefined, "b"], "a suite on one line ends with it");
+  assert.deepEqual(
+    names(['describe("p", () => {', "  const r = /[)}]/g;", '  const s = "})";', "  // })", "  /* }) */", '  it("q", () => {});', "});"]),
+    [undefined, "p > q"],
+    "brackets in a regular expression, a string or a comment are not counted",
+  );
+  assert.deepEqual(
+    names(['describe("t", () => {', "  const x = `${ {a: 1}.a })`;", "  const y = `", "  }) `;", '  it("u", () => {});', "});", 'it("v", () => {});']),
+    [undefined, "t > u", "v"],
+    "nor the text of a template, though its ${} is",
+  );
+  assert.deepEqual(names(['describe("d", () => {', "  const half = a / 2;", "  const q = (b) / (c);", '  it("e", () => {});', "});"]), [undefined, "d > e"], "a division is not a regular expression");
   assert.ok(isJsTest("src/parse.test.ts") && isJsTest("test/util.js") && isJsTest("a/__tests__/b.tsx") && isJsTest("x_spec.mjs"));
   assert.ok(!isJsTest("src/parse.ts") && !isJsTest("test/data.json"));
   assert.equal(finderOf("a/a_test.go"), goTests);
