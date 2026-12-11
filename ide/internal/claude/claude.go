@@ -208,14 +208,7 @@ func newID() string {
 }
 
 // validID keeps an id safe as part of a file name and as an argument.
-func validID(id string) bool {
-	if id == "" || len(id) > 64 || id[0] == '-' {
-		return false
-	}
-	return strings.IndexFunc(id, func(r rune) bool {
-		return !(r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
-	}) < 0
-}
+var validID = id.Valid
 
 // view is a copy of a session safe to hand out. The caller holds m.mu.
 func (s *session) view() proto.Session {

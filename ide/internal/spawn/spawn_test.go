@@ -302,6 +302,17 @@ func TestSilenceIsUnknown(t *testing.T) {
 	}
 }
 
+// The session id goes into the URL's query as it is, so one that could add a
+// parameter of its own, or none at all, stops the server before it starts.
+func TestMCPRefusesASessionIDThatIsNotAnID(t *testing.T) {
+	for _, session := range []string{"", "lead&hold=1", "lead#x", "-lead", "a b"} {
+		code := RunMCP(context.Background(), []string{"--endpoint", "http://127.0.0.1:1/spawn", "--session", session}, strings.NewReader(""), io.Discard, io.Discard)
+		if code != 2 {
+			t.Errorf("session %q: exit %d, want 2", session, code)
+		}
+	}
+}
+
 func TestToolsOverMCP(t *testing.T) {
 	team, _ := newTeam(t, t.TempDir(), true)
 	srv := httptest.NewServer(team.Handler("secret"))
