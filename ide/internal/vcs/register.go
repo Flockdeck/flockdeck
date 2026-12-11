@@ -193,7 +193,14 @@ func Register(srv *api.Server, resolve resolver, h History) {
 		})
 	handle(srv, resolve, h, "vcs.commit", true, func(p proto.CommitParams) proto.CheckoutParams { return p.CheckoutParams },
 		func(ctx context.Context, dir string, p proto.CommitParams) (proto.CommitResult, error) {
+			if p.Amend {
+				return Amend(ctx, dir, p.Paths, p.Message, p.ExpectedHead)
+			}
 			return Commit(ctx, dir, p.Paths, p.Message, p.ExpectedHead)
+		})
+	handle(srv, resolve, h, "vcs.lastCommit", false, same,
+		func(ctx context.Context, dir string, _ proto.CheckoutParams) (proto.LastCommit, error) {
+			return LastCommitOf(ctx, dir)
 		})
 	handle(srv, resolve, h, "vcs.fetch", true, same, output(Fetch))
 	handle(srv, resolve, h, "vcs.pull", true, same, output(Pull))

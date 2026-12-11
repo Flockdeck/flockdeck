@@ -201,17 +201,24 @@ func Show(ctx context.Context, dir, rev string) (proto.CommitDetail, error) {
 	if err != nil {
 		return res, err
 	}
+	if res.CommitInfo, res.Body, err = commitWithMessage(ctx, dir, id); err != nil {
+		return res, err
+	}
+	res.Files, res.Truncated, err = changedIn(ctx, dir, res.CommitInfo)
+	return res, err
+}
+
+// commitWithMessage is the commit of a full id, with its whole message.
+func commitWithMessage(ctx context.Context, dir, id string) (proto.CommitInfo, string, error) {
 	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, append(append([]string(nil), logArgs...), commitFormat(true), "-n", "1", id, "--")...)
 	if err != nil {
-		return res, gitFailed(err)
+		return proto.CommitInfo{}, "", gitFailed(err)
 	}
 	commits, bodies := parseCommits(out, true)
 	if len(commits) != 1 {
-		return res, coded(proto.CodeNotFound, "no commit called "+rev)
+		return proto.CommitInfo{}, "", coded(proto.CodeNotFound, "no commit called "+id)
 	}
-	res.CommitInfo, res.Body = commits[0], bodies[0]
-	res.Files, res.Truncated, err = changedIn(ctx, dir, res.CommitInfo)
-	return res, err
+	return commits[0], bodies[0], nil
 }
 
 // parentOf is what a commit is compared with: its first parent, or the empty
@@ -298,4 +305,36 @@ func CommitDiff(ctx context.Context, dir, rev, path string) (proto.DiffResult, e
 		args = append(args, literal(from))
 	}
 	return readDiff(ctx, dir, args)
+}
+
+// LastCommitOf is the checkout's last commit, with its whole message, and the
+// remote-tracking branches that already have it.
+func LastCommitOf(ctx context.Context, dir string) (proto.LastCommit, error) {
+	res := proto.LastCommit{Pushed: []string{}}
+	if _, err := repo(ctx, dir); err != nil {
+		return res, err
+	}
+	id, err := resolveCommit(ctx, dir, "HEAD")
+	if err != nil {
+		return res, coded(proto.CodeNotFound, "nothing is committed yet")
+	}
+	if res.CommitInfo, res.Message, err = commitWithMessage(ctx, dir, id); err != nil {
+		return res, err
+	}
+	out, err := gitx.ReadOnlyCapped(ctx, dir, maxLogRead, "for-each-ref", "--contains", id, "--format=%(refname)", "refs/remotes")
+	if err != nil && !errors.Is(err, gitx.ErrTooLarge) {
+		return res, gitFailed(err)
+	}
+	for name := range strings.SplitSeq(out, "\n") {
+		name = strings.TrimPrefix(strings.TrimSpace(name), "refs/remotes/")
+		// origin/HEAD only points at another of them.
+		if name == "" || strings.HasSuffix(name, "/HEAD") {
+			continue
+		}
+		if len(res.Pushed) == proto.MaxPushedBranches {
+			break
+		}
+		res.Pushed = append(res.Pushed, name)
+	}
+	return res, nil
 }

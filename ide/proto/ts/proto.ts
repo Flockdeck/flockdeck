@@ -209,6 +209,7 @@ export interface CommitInfo {
 export interface CommitParams extends PathsParams {
   message: string;
   expectedHead?: string;
+  amend?: boolean;
 }
 
 export interface CommitResult {
@@ -640,6 +641,11 @@ export interface LSPWorkspaceSymbols {
 export interface LSPWorkspaceSymbolsParams extends CheckoutParams {
   query: string;
   limit?: number;
+}
+
+export interface LastCommit extends CommitInfo {
+  message: string;
+  pushed: string[];
 }
 
 export interface LineRange {
@@ -1329,6 +1335,7 @@ export interface Methods {
   "vcs.unstage": { params: PathsParams; result: Empty };
   "vcs.hunk": { params: HunkParams; result: Empty };
   "vcs.commit": { params: CommitParams; result: CommitResult };
+  "vcs.lastCommit": { params: CheckoutParams; result: LastCommit };
   "vcs.fetch": { params: CheckoutParams; result: GitOutput };
   "vcs.pull": { params: CheckoutParams; result: GitOutput };
   "vcs.push": { params: PushParams; result: GitOutput };
@@ -1492,6 +1499,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "vcs.unstage": "owner",
   "vcs.hunk": "owner",
   "vcs.commit": "owner",
+  "vcs.lastCommit": "owner",
   "vcs.fetch": "owner",
   "vcs.pull": "owner",
   "vcs.push": "owner",

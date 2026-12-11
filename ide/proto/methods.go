@@ -80,6 +80,7 @@ var Methods = []Method{
 	owner("vcs.unstage", PathsParams{}, Empty{}),
 	owner("vcs.hunk", HunkParams{}, Empty{}),
 	owner("vcs.commit", CommitParams{}, CommitResult{}),
+	owner("vcs.lastCommit", CheckoutParams{}, LastCommit{}),
 	owner("vcs.fetch", CheckoutParams{}, GitOutput{}),
 	owner("vcs.pull", CheckoutParams{}, GitOutput{}),
 	owner("vcs.push", PushParams{}, GitOutput{}),

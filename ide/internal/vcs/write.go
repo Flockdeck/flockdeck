@@ -133,6 +133,23 @@ func Unstage(ctx context.Context, dir string, paths []string) error {
 // that may be staged. It fails with a conflict when expectedHead is set and the
 // branch has moved from it. The repository's hooks run.
 func Commit(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
+	return commit(ctx, dir, paths, message, expectedHead, false)
+}
+
+// Amend replaces the last commit, expectedHead, with one that has message and
+// also the paths as they are in the working tree. With no paths only the
+// message changes. A merge in progress is finished with Commit, not amended.
+func Amend(ctx context.Context, dir string, paths []string, message, expectedHead string) (proto.CommitResult, error) {
+	if expectedHead == "" {
+		return proto.CommitResult{}, coded(proto.CodeInvalid, "an amend names the commit it replaces")
+	}
+	if merging(ctx, dir) {
+		return proto.CommitResult{}, coded(proto.CodeConflict, "a merge is in progress: commit or abort it before amending")
+	}
+	return commit(ctx, dir, paths, message, expectedHead, true)
+}
+
+func commit(ctx context.Context, dir string, paths []string, message, expectedHead string, amend bool) (proto.CommitResult, error) {
 	var res proto.CommitResult
 	if strings.TrimSpace(message) == "" {
 		return res, coded(proto.CodeInvalid, "the commit message is empty")
@@ -140,7 +157,7 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	var st proto.StatusResult
 	var changes []proto.Change
 	var err error
-	if len(paths) == 0 && merging(ctx, dir) {
+	if len(paths) == 0 && (amend || merging(ctx, dir)) {
 		// A merge resolved to our side changes no file, and is committed all
 		// the same. What is staged is refused below.
 		st, err = Status(ctx, "", dir)
@@ -185,10 +202,19 @@ func Commit(ctx context.Context, dir string, paths []string, message, expectedHe
 	}
 	defer os.Remove(file)
 	all := func(proto.Change, string) bool { return true }
-	if inMerge {
+	args := []string{"commit", "--only", "-F", file}
+	if amend {
+		args = append(args, "--amend")
+	}
+	switch {
+	case inMerge:
 		err = gitx.WriteIndex(dir, "", "commit", "-F", file)
-	} else {
-		err = gitx.WriteIndex(dir, specs(changes, all), onStdin("commit", "--only", "-F", file)...)
+	case len(changes) == 0:
+		// An amend of the message alone: --only with no paths keeps the
+		// commit's files and leaves whatever is staged out.
+		err = gitx.WriteIndex(dir, "", args...)
+	default:
+		err = gitx.WriteIndex(dir, specs(changes, all), onStdin(args...)...)
 	}
 	if err != nil {
 		// git answers this with the whole of git status, which can read as if
