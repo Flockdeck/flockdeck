@@ -10,12 +10,12 @@ const key = (projectId: string) => "flockdeck.searchMask." + projectId;
 /** Shown in an empty mask field: what a mask looks like. */
 export const maskExample = "*.go, !vendor/";
 
-export const readMask = (storage: Storage, projectId: string): string => {
+const readMask = (storage: Storage, projectId: string): string => {
   const m = storage.getItem(key(projectId)) ?? "";
   return m.length <= MaxMaskBytes ? m : "";
 };
 
-export const writeMask = (storage: Storage, projectId: string, mask: string): void => storage.setItem(key(projectId), mask);
+const writeMask = (storage: Storage, projectId: string, mask: string): void => storage.setItem(key(projectId), mask);
 
 /** The project's mask, and what changes it and keeps the change. */
 export function useMask(projectId: string | undefined): [string, (mask: string) => void] {
