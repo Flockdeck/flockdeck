@@ -10,10 +10,14 @@ export interface Held {
   /** Shows the terminal in a container and returns what takes it out again. */
   mount(container: HTMLElement): () => void;
   find(query: string, back: boolean): void;
-  /** Changes the text size and sizes the PTY to what then fits. */
+  /** On a touch screen, a drag selects text instead of scrolling while on. */
+  selectByTouch(on: boolean): void;
+  /** Changes the text size and, if this window sizes the PTY, its size. */
   setFontSize(px: number): void;
-  /** Sizes the PTY to this window, as typing in it does. */
+  /** Makes this window the one that sizes the PTY, as typing in it does. */
   takeSize(): void;
+  /** Called with whether another window sizes the PTY, at once and on each change. */
+  onSizedElsewhere(listener: (elsewhere: boolean) => void): () => void;
   onMatches(listener: (index: number, count: number) => void): () => void;
   onError(listener: (message: string | undefined) => void): () => void;
   /** Called once the host has attached the terminal, at once if it has. */
@@ -25,6 +29,10 @@ export interface Inner extends Held {
   reattach(): void;
   dispose(): void;
 }
+
+/** What a find in a terminal says of its matches, nothing before a search: "2 of 5". */
+export const matchText = (query: string, count: [index: number, total: number] | undefined): string =>
+  !query || !count ? "" : count[1] === 0 ? "No matches" : `${count[0] + 1} of ${count[1]}`;
 
 export const all = new WeakMap<Controller, Map<string, Inner>>();
 

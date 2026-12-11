@@ -29,7 +29,7 @@ import { openCount } from "../cards/model.ts";
 import { createNav, tabs, tabNames, type Nav } from "./nav.ts";
 import { Connecting, Unreachable } from "./Offline.tsx";
 import { baseOf } from "../../files/ops.ts";
-import { onPushTap, tapTarget } from "./pushTap.ts";
+import { onPushTap, tapIsFor, tapTarget } from "./pushTap.ts";
 
 interface PhoneProps {
   /** Leaves the companion for the desktop client. */
@@ -81,7 +81,9 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   }, []);
   // A push notification tapped: acted on once the sessions are known.
   const [tapped, setTapped] = useState(!!fromPush);
-  useEffect(() => onPushTap(() => setTapped(true)), []);
+  // A tap for another machine is the remote window's to open.
+  const machineId = useContext(RemoteContext)?.machineId;
+  useEffect(() => onPushTap((tap) => tapIsFor(tap, machineId) && setTapped(true)), []);
   useEffect(() => {
     if (!tapped || !sessions) return;
     setTapped(false);

@@ -48,6 +48,9 @@ export async function typePrompt(input: (data: string) => Promise<unknown>, text
 export async function say(app: Controller, s: Session, text: string): Promise<void> {
   const why = whyNotSay(s);
   if (why) throw new Error(`${why}.`);
-  const bracketed = heldTerminal(app, s.termId!)?.term.modes.bracketedPasteMode ?? true;
+  const held = heldTerminal(app, s.termId!);
+  // Typing from this window makes it the one that sizes the terminal.
+  held?.takeSize();
+  const bracketed = held?.term.modes.bracketedPasteMode ?? true;
   await typePrompt((data) => app.transport.call("term.input", { id: s.termId!, data }), text, bracketed);
 }

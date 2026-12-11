@@ -52,6 +52,9 @@ export const raiseText = (machine: string) =>
 export const refusedText = (machine: string) =>
   `${machine} refused this device. If it was revoked, forget ${machine} here and pair it again.`;
 
+/** The relay turned the connection away at one of its limits (channel.md 8.6). */
+export const limitText = "Too many connections right now.";
+
 export function lostText(machine: string, trouble: Trouble, attempt: number | undefined, quit = false, inWindow = false): string {
   if (trouble === "version") return versionText(machine);
   const why = quit
@@ -61,7 +64,9 @@ export function lostText(machine: string, trouble: Trouble, attempt: number | un
       : `Flockdeck was quit on ${machine}, and its sessions were stopped. To use it again, run flockdeck serve on ${machine} and open the address it prints.`
     : trouble === "refused"
       ? refusedText(machine)
-      : "Your sessions are still running there.";
+      : trouble === "limit"
+        ? limitText
+        : "Your sessions are still running there.";
   return `${why} Reconnecting${attempt === undefined ? "" : `, attempt ${attempt}`}.`;
 }
 

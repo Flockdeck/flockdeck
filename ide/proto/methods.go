@@ -151,6 +151,7 @@ var Methods = []Method{
 	watch("push.unsubscribe", Empty{}, Empty{}),
 	watch("push.set", PushSetParams{}, Empty{}),
 	watch("push.test", IDParams{}, Empty{}),
+	watch("push.showing", PushShowingParams{}, Empty{}),
 
 	owner("remote.get", Empty{}, RemoteState{}),
 	owner("remote.set", RemoteSetParams{}, RemoteState{}),
@@ -197,6 +198,7 @@ var Events = []Event{
 	{"lsp.status", LSPServer{}},
 	{"lsp.diagnostics", LSPFileDiagnostics{}},
 	{"check.changed", CheckRun{}},
+	{"term.resized", TermResized{}},
 	{"review.changed", CheckoutParams{}},
 	{"runs.changed", ProjectParams{}},
 	{"team.changed", TeamState{}},

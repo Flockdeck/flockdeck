@@ -224,6 +224,7 @@ The TLS alert that reports a refused ALPN is not authenticated, so a relay can f
 | ALPN refused | "Update this page to continue", then retry with backoff |
 | Host closes during or just after the handshake | The machine refused this device |
 | Relay says the host is not connected | Machine unreachable, retry with backoff |
+| Relay says a limit is reached (close 4008, 8.6) | Too many connections right now, retry with backoff |
 
 A device must never delete its keys because of an error. A relay can cause any of these. Keys go only when the user chooses "Forget this machine".
 
@@ -264,7 +265,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `term.list` | Watch | |
 | `term.attach` | Watch | A Watch device cannot attach a shell opened with no project |
 | `term.input` | Owner | |
-| `term.resize` | Owner | |
+| `term.resize` | Owner | `by` names the window. The window that typed last sizes the terminal; the host keeps its name as `sizedBy` and sends `term.resized` to every window, and the others fit that size without sending one |
 | `term.close` | Owner | |
 | `runs.list` | Watch | The project's run configurations. The host keeps them in `runs.json` and never reads them from the repository. A Watch connection gets them without their commands, which can hold a secret. When `runs.json` could not be read at start, an Owner also gets `unreadable`, where the damaged file was moved; the list starts empty |
 | `runs.save` | Owner | A name and one line of command without control characters, and a folder of the checkout. Every change sends `runs.changed` with the project |
@@ -357,6 +358,7 @@ Watch methods only read, apart from the `push` methods, with which a device chan
 | `push.unsubscribe` | Watch | Needs a device; acts on the caller |
 | `push.set` | Watch | On the caller, or on any device for an Owner (8.8) |
 | `push.test` | Watch | On the caller, or on any device for an Owner; rate limited (8.8) |
+| `push.showing` | Watch | The sessions the calling window has on screen while its page is in view; kept until the connection closes (8.8) |
 | `remote.get` | Owner | |
 | `remote.set` | Owner | |
 | `remote.retry` | Owner | |
@@ -665,10 +667,12 @@ Push notifications need a service worker, which is delivered code that outlives 
 
 The worker delivered here (`sw.js`) is limited to this:
 
-- Handlers for `install`, `push` and `notificationclick`. No fetch handler, no cache, no storage and no imported script. A test reads the file for this.
+- Handlers for `install`, `push`, `notificationclick` and `pushsubscriptionchange`. No fetch handler, no cache, no storage and no imported script. A test reads the file for this.
+- Each machine registers it at a scope of its own, `/push/<machine id>/`, with a subscription of its own. The machine id is the one the browser's vault keeps (the host key's fingerprint); the worker reads it from its scope, so a push needs to carry nothing to say which machine sent it.
 - `push` shows the title "Flockdeck" and the body "Something needs you", and reads nothing the push carries.
-- `notificationclick` posts the fixed message `flockdeck-push-tap` to an open window and focuses it, or opens `/?from=push`. The page then shows the one session waiting, or the session list.
-- It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and unregistered when it is switched off on the last machine that used it.
+- `notificationclick` posts the fixed message `flockdeck-push-tap:<machine id>` to an open window and focuses it, or opens `/?from=push&machine=<machine id>`. The page opens that machine, and shows its one session waiting, or its session list. A window shows a machine's notifications as read, and closes them, once nothing on that machine waits and the page is in view.
+- `pushsubscriptionchange` subscribes again with the same key and tells an open page, which hands the host the new endpoint. A page also does that each time it connects, and subscribes again if the host dropped the device while the user still had push on.
+- It is registered only when the user switches on "Push to this device", with `updateViaCache: 'none'`, and that machine's registration is unregistered when push is switched off for it or the machine is forgotten.
 
 These rules describe the shipped `sw.js`, not what a changed web host could serve (section 2, "Delivered code"). Revoking a device deletes its push subscription (6.3) but cannot unregister the worker in that browser, which is then never pushed to.
 
@@ -683,7 +687,7 @@ Nothing may add `unsafe-inline` or `unsafe-eval` to `script-src`. `style-src` al
 
 The relay posts only to the known push services, counts the calls against the account's notification limit, and stores no subscription. A push has no body, so there is nothing to encrypt and nothing about a project, command or session can be in it.
 
-The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. They are the only writing methods a Watch device may call. The host sends at most one notification a minute to a device, and none while remote access is off. A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
+The host keeps a device's endpoint and what it asked to hear of (waiting, finished, error) in `devices.json`, so removing the device removes them. A device stores them with `push.subscribe` over the tunnel and removes them with `push.unsubscribe`. `push.set` and `push.test` act on the caller, or on any device for an Owner. They are the only writing methods a Watch device may call. The host sends a device at most one notification of each kind (waiting, finished, error) a minute, and none while remote access is off. One that comes within the minute is sent when the minute is up, a waiting one only if a session still waits then. No waiting notification is sent while a connected window shows that session with its page in view (`push.showing`). A notification the relay could not take (unreachable, 429 or 5xx) is tried again after 5 seconds, then twice as long each time up to a minute, and dropped 3 minutes after the first try. Only the newest waits for each device, and it counts as sent only once the relay took it. A test is sent at most once in five seconds to a device, and the tests Watch devices ask for at most once a minute between them, so they cannot use up the account's limit.
 
 The endpoint is a capability held by the device, the host and, for the length of a call, the relay. Whoever holds it and has the relay's key can make the browser show the fixed notification, and nothing else.
 

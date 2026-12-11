@@ -830,6 +830,10 @@ export interface PushSetParams {
   kinds: PushKinds;
 }
 
+export interface PushShowingParams {
+  sessions: string[];
+}
+
 export interface PushStatus {
   key: string;
   self: string;
@@ -1226,6 +1230,14 @@ export interface TermResizeParams {
   id: string;
   cols: number;
   rows: number;
+  by?: string;
+}
+
+export interface TermResized {
+  id: string;
+  cols: number;
+  rows: number;
+  by?: string;
 }
 
 export interface Terminal {
@@ -1233,6 +1245,7 @@ export interface Terminal {
   title: string;
   cols: number;
   rows: number;
+  sizedBy?: string;
 }
 
 export interface TerminalSettings {
@@ -1437,6 +1450,7 @@ export interface Methods {
   "push.unsubscribe": { params: Empty; result: Empty };
   "push.set": { params: PushSetParams; result: Empty };
   "push.test": { params: IDParams; result: Empty };
+  "push.showing": { params: PushShowingParams; result: Empty };
   "remote.get": { params: Empty; result: RemoteState };
   "remote.set": { params: RemoteSetParams; result: RemoteState };
   "remote.retry": { params: Empty; result: Empty };
@@ -1472,6 +1486,7 @@ export interface Events {
   "lsp.status": LSPServer;
   "lsp.diagnostics": LSPFileDiagnostics;
   "check.changed": CheckRun;
+  "term.resized": TermResized;
   "review.changed": CheckoutParams;
   "runs.changed": ProjectParams;
   "team.changed": TeamState;
@@ -1605,6 +1620,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "push.unsubscribe": "watch",
   "push.set": "watch",
   "push.test": "watch",
+  "push.showing": "watch",
   "remote.get": "owner",
   "remote.set": "owner",
   "remote.retry": "owner",

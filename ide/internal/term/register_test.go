@@ -3,6 +3,7 @@ package term
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"runtime"
 	"testing"
 
@@ -20,8 +21,14 @@ func TestMethodsOverAConnection(t *testing.T) {
 	var stream uint32
 	var output bytes.Buffer
 	closed := false
+	var resized []proto.TermResized
 	c := apitest.Connect(t, srv, context.Background(), proto.RoleOwner)
 	c.OnFrame = func(f proto.Frame) {
+		var n proto.Notification
+		var r proto.TermResized
+		if f.Type == proto.FrameControl && json.Unmarshal(f.Payload, &n) == nil && n.Event == "term.resized" && json.Unmarshal(n.Data, &r) == nil {
+			resized = append(resized, r)
+		}
 		if f.Type == proto.FrameData && f.Stream == stream {
 			output.Write(f.Payload)
 		}
@@ -52,7 +59,17 @@ func TestMethodsOverAConnection(t *testing.T) {
 	var att proto.TermAttachResult
 	call("term.attach", proto.IDParams{ID: term.ID}, &att)
 	stream = att.Stream
-	call("term.resize", proto.TermResizeParams{ID: term.ID, Cols: 100, Rows: 30}, nil)
+	call("term.resize", proto.TermResizeParams{ID: term.ID, Cols: 100, Rows: 30, By: "phone"}, nil)
+	// Told once: the same size from the same window is no news.
+	call("term.resize", proto.TermResizeParams{ID: term.ID, Cols: 100, Rows: 30, By: "phone"}, nil)
+	if want := []proto.TermResized{{ID: term.ID, Cols: 100, Rows: 30, By: "phone"}}; len(resized) != 1 || resized[0] != want[0] {
+		t.Fatalf("term.resized events %+v, want %+v", resized, want)
+	}
+	call("term.attach", proto.IDParams{ID: term.ID}, &att)
+	if att.Terminal.SizedBy != "phone" {
+		t.Errorf("an attach says the terminal was sized by %q, want phone", att.Terminal.SizedBy)
+	}
+	stream = att.Stream
 	line := "echo got-$((6*7))\r"
 	if runtime.GOOS == "windows" {
 		line = "echo got-$(6*7)\r" // PowerShell

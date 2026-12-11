@@ -57,6 +57,12 @@ const (
 
 type kind int
 
+// told is a device and a kind of notification, which has its own minute.
+type told struct {
+	device string
+	what   kind
+}
+
 const (
 	waiting kind = iota
 	finished
@@ -77,9 +83,11 @@ type Service struct {
 	mu     sync.Mutex
 	relay  Relay
 	states map[string]proto.SessionState // by session
-	sent   map[string]time.Time          // by device, when a push last went
-	busy   map[string]bool               // by device, a push is being sent
-	tested map[string]time.Time
+	sent   map[told]time.Time            // when a push of a kind last went to a device
+	busy   map[told]bool                 // a push of a kind is waiting its turn or being sent
+	// showing is the sessions each connection has on screen, by push.showing.
+	showing map[*api.Conn][]string
+	tested  map[string]time.Time
 	// watchTested is the last test any watching device asked for.
 	watchTested time.Time
 	wg          sync.WaitGroup
@@ -92,7 +100,7 @@ func New(devices Devices, logger *log.Logger) *Service {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	return &Service{devices: devices, log: logger, now: time.Now, sleep: sleep, ctx: ctx, stop: stop,
-		states: map[string]proto.SessionState{}, sent: map[string]time.Time{}, busy: map[string]bool{}, tested: map[string]time.Time{}}
+		states: map[string]proto.SessionState{}, sent: map[told]time.Time{}, busy: map[told]bool{}, showing: map[*api.Conn][]string{}, tested: map[string]time.Time{}}
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {
@@ -143,11 +151,11 @@ func (s *Service) Observe(event string, data any) {
 	}
 	switch {
 	case state == proto.StateWaiting:
-		s.notify(waiting)
+		s.notify(waiting, id)
 	case state == proto.StateFinished:
-		s.notify(finished)
+		s.notify(finished, id)
 	case state == proto.StateExited && code != nil && *code != 0:
-		s.notify(failed)
+		s.notify(failed, id)
 	}
 }
 
@@ -155,36 +163,85 @@ func wants(k proto.PushKinds, what kind) bool {
 	return what == waiting && k.Waiting || what == finished && k.Finished || what == failed && k.Error
 }
 
-// notify has each device that wants this kind told. A device that was told
-// within the last minute, or is being told now, is not told again: the browser
+// notify has each device that wants this kind told about session. A device
+// told of this kind within the last minute is told when the minute is up, and
+// one already waiting its turn or being told is not told twice: the browser
 // shows only the latest, and a notification has no content of its own.
-func (s *Service) notify(what kind) {
+// Nobody is told a session waits while someone has it on screen.
+func (s *Service) notify(what kind, session string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.relay == nil || s.ctx.Err() != nil {
+	if s.relay == nil || s.ctx.Err() != nil || what == waiting && s.shownLocked(session) {
 		return
 	}
 	relay, now := s.relay, s.now()
 	for _, d := range s.devices.PushDevices() {
-		if !wants(d.Sub.Kinds, what) || s.busy[d.ID] || now.Sub(s.sent[d.ID]) < between {
+		k := told{d.ID, what}
+		if !wants(d.Sub.Kinds, what) || s.busy[k] {
 			continue
 		}
-		s.busy[d.ID] = true
+		s.busy[k] = true
 		s.wg.Add(1)
-		go s.deliver(relay, d.ID, what)
+		go s.deliver(relay, k, max(0, between-now.Sub(s.sent[k])))
 	}
 }
 
-// deliver sends one notification to a device, again with backoff while the
-// relay cannot take it, and marks it sent once it went. Nothing is said while
-// remote access is off, nor once the device no longer wants this kind.
-func (s *Service) deliver(relay Relay, id string, what kind) {
+// shownLocked is whether a connected window has the session on screen.
+func (s *Service) shownLocked(session string) bool {
+	for _, shown := range s.showing {
+		for _, id := range shown {
+			if id == session {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// stillWaiting is whether a session waits that nobody has on screen.
+func (s *Service) stillWaiting() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, state := range s.states {
+		if state == proto.StateWaiting && !s.shownLocked(id) {
+			return true
+		}
+	}
+	return false
+}
+
+// show keeps what a connection has on screen until it closes.
+func (s *Service) show(c *api.Conn, sessions []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, known := s.showing[c]
+	s.showing[c] = sessions
+	if known || c == nil {
+		return
+	}
+	go func() {
+		<-c.Context().Done()
+		s.mu.Lock()
+		delete(s.showing, c)
+		s.mu.Unlock()
+	}()
+}
+
+// deliver sends one notification to a device once delay has passed, again
+// with backoff while the relay cannot take it, and marks it sent once it went.
+// Nothing is said while remote access is off, nor once the device no longer
+// wants this kind, nor, after a delay, of a wait that has ended.
+func (s *Service) deliver(relay Relay, k told, delay time.Duration) {
 	defer s.wg.Done()
 	defer func() {
 		s.mu.Lock()
-		delete(s.busy, id)
+		delete(s.busy, k)
 		s.mu.Unlock()
 	}()
+	if delay > 0 && (!s.sleep(s.ctx, delay) || k.what == waiting && !s.stillWaiting()) {
+		return
+	}
+	id, what := k.device, k.what
 	start, wait := s.now(), firstRetry
 	for {
 		// Read again each time: the device may have gone, subscribed anew, or
@@ -199,7 +256,7 @@ func (s *Service) deliver(relay Relay, id string, what kind) {
 		switch {
 		case err == nil:
 			s.mu.Lock()
-			s.sent[id] = s.now()
+			s.sent[k] = s.now()
 			s.mu.Unlock()
 			return
 		case errors.Is(err, tunnel.ErrDisabled), s.ctx.Err() != nil:
@@ -367,6 +424,14 @@ func Register(srv *api.Server, s *Service) {
 			return proto.Empty{}, api.Errorf(proto.CodeInvalid, "that is not a push endpoint")
 		}
 		return proto.Empty{}, s.devices.SetPush(id, &trust.PushSub{Endpoint: p.Endpoint, Kinds: p.Kinds})
+	}))
+	srv.Handle("push.showing", api.Func(func(ctx context.Context, c *api.Conn, p proto.PushShowingParams) (proto.Empty, error) {
+		// The machine's own windows count too: whoever looks has seen it.
+		if _, err := trust.Caller(ctx); err != nil {
+			return proto.Empty{}, err
+		}
+		s.show(c, p.Sessions)
+		return proto.Empty{}, nil
 	}))
 	srv.Handle("push.unsubscribe", api.Func(func(ctx context.Context, _ *api.Conn, _ proto.Empty) (proto.Empty, error) {
 		id, err := device(ctx)
