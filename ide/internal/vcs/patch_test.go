@@ -100,3 +100,20 @@ func TestAPatchThroughALinkOnDiskIsRefused(t *testing.T) {
 		t.Fatal("a patch wrote through a link")
 	}
 }
+
+// Only the modes in git's summary count: a file named like a mode is not a link.
+func TestLinkModesAreReadFromTheSummaryModesOnly(t *testing.T) {
+	for summary, want := range map[string]bool{
+		" create mode 120000 l\n":                true,
+		" delete mode 160000 m\n":                true,
+		" mode change 100644 => 120000 a.txt\n":  true,
+		" mode change 120000 => 100644 a.txt\n":  true,
+		" create mode 100644 120000\n":           false,
+		" mode change 100644 => 100755 160000\n": false,
+		" rename 120000 => b (100%)\n":           false,
+	} {
+		if linkOrModuleIn(summary) != want {
+			t.Errorf("%q: want %v", summary, want)
+		}
+	}
+}

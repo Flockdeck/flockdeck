@@ -51,17 +51,18 @@ func Patch(ctx context.Context, dir string, paths []string) (proto.DiffResult, e
 // summaryMode is a line of `git apply --summary` that names a file's mode:
 // " create mode 120000 l", " delete mode ...", " mode change 100644 => 120000 a".
 // git spells the modes itself, however the patch wrote them.
-var summaryMode = regexp.MustCompile(`^\s*(?:create mode|delete mode|mode change)\s+(.*)$`)
+var summaryMode = regexp.MustCompile(`^\s*(?:(?:create|delete) mode (\d+)|mode change (\d+) => (\d+)) `)
 
 // linkOrModuleIn says whether a summary names a link or a submodule mode.
+// Only the modes are looked at, not the file's name.
 func linkOrModuleIn(summary string) bool {
 	for line := range strings.SplitSeq(summary, "\n") {
 		m := summaryMode.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		for _, f := range strings.Fields(m[1]) {
-			if f == "120000" || f == "160000" {
+		for _, mode := range m[1:] {
+			if mode == "120000" || mode == "160000" {
 				return true
 			}
 		}
