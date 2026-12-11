@@ -149,3 +149,32 @@ func TestAFileThatGrewTooMuchIsRefusedPlainly(t *testing.T) {
 		t.Fatalf("the next read was refused: %+v", e)
 	}
 }
+
+// A file read again with the version the client holds, as a reconnect reads
+// every open file, opens no stream: the bytes are not sent twice.
+func TestAFileTheClientHoldsIsNotSentAgain(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.txt"), []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv, checkout := served(t, root, nil)
+	c := apitest.Connect(t, srv, context.Background(), proto.RoleWatch)
+	read := func(have string) proto.ReadResult {
+		t.Helper()
+		var r proto.ReadResult
+		if e := c.Call("files.read", proto.ReadParams{PathParams: proto.PathParams{CheckoutParams: checkout, Path: "a.txt"}, Have: have}, &r); e != nil {
+			t.Fatal(e)
+		}
+		return r
+	}
+	first := read("")
+	if first.Same || first.Stream == 0 || first.Version != Version([]byte("hello")) {
+		t.Fatalf("first read %+v", first)
+	}
+	if again := read(first.Version); !again.Same || again.Stream != 0 || again.Version != first.Version || again.Size != 5 {
+		t.Errorf("read with its version: %+v", again)
+	}
+	if other := read("stale"); other.Same || other.Stream == 0 {
+		t.Errorf("read with another version: %+v", other)
+	}
+}

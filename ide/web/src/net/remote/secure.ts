@@ -61,19 +61,36 @@ declare global {
 
 let loading: Promise<Secure> | undefined;
 
-/** Loads wasm_exec.js and secure.wasm from this origin, once. */
-export function loadSecure(): Promise<Secure> {
-  loading ??= (async () => {
-    await new Promise<void>((resolve, reject) => {
+/** How the page's own files are fetched; tests give their own. */
+export interface PageFiles {
+  script(src: string): Promise<void>;
+  wasm(): Promise<Response>;
+}
+
+const pageFiles: PageFiles = {
+  script: (src) =>
+    new Promise<void>((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/wasm_exec.js";
+      script.src = src;
       script.onload = () => resolve();
       script.onerror = () => reject(new Error("wasm_exec.js did not load"));
       document.head.append(script);
-    });
+    }),
+  wasm: () => fetch("/secure.wasm"),
+};
+
+/**
+ * Loads wasm_exec.js and secure.wasm from this origin, once. Both are asked
+ * for at once: on a phone each is a round trip before anything shows.
+ */
+export function loadSecure(files: PageFiles = pageFiles): Promise<Secure> {
+  loading ??= (async () => {
+    const fetching = files.wasm();
+    fetching.catch(() => {}); // seen below, once the script is in
+    await files.script("/wasm_exec.js");
     const go = new globalThis.Go();
     const ready = new Promise<void>((r) => (globalThis.flockdeckSecureReady = r));
-    const response = await fetch("/secure.wasm");
+    const response = await fetching;
     if (!response.ok) throw new Error("secure.wasm did not load");
     const { instance } = await WebAssembly.instantiateStreaming(response, go.importObject);
     void go.run(instance);

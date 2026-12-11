@@ -160,18 +160,38 @@ func TestBackoff(t *testing.T) {
 	var b Backoff
 	within := func(step time.Duration) {
 		t.Helper()
-		if d := b.Delay(); d < max(step/2, time.Second) || d > step {
+		if d := b.Delay(); d < step/2 || d > step {
 			t.Errorf("delay %v, want within the step %v", d, step)
 		}
 	}
-	for _, s := range []int{1, 2, 4, 8, 16, 32, 60, 60} {
-		within(time.Duration(s) * time.Second)
+	step := time.Second
+	for range 12 {
+		within(step)
+		step = min(step*3/2, time.Minute)
 	}
+	if step != time.Minute {
+		t.Fatalf("the step reached %v, want a minute", step)
+	}
+	within(time.Minute)
 	b.Ended(59 * time.Second)
 	within(time.Minute)
 	b.Ended(time.Minute)
 	within(time.Second)
-	within(2 * time.Second)
+	within(1500 * time.Millisecond)
+}
+
+// The first retry after a relay restart is spread over half a second, so
+// the devices and hosts it cut off do not all come back at the same moment.
+// Before, every one waited exactly a second.
+func TestBackoffSpreadsTheFirstRetry(t *testing.T) {
+	seen := map[time.Duration]bool{}
+	for range 100 {
+		var b Backoff
+		seen[b.Delay()] = true
+	}
+	if len(seen) < 50 {
+		t.Errorf("100 first delays took %d values, want them spread", len(seen))
+	}
 }
 
 // A restarting relay is tried every second or two for about a minute, once

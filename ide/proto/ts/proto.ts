@@ -28,6 +28,7 @@ export const MaxIgnoredPaths = 5;
 export const MaxConflictRegions = 50;
 export const MaxReviewFiles = 1000;
 export const TermReplaySize = 524288;
+export const DigestFrom = 1024;
 
 export const WSPath = "/ws";
 export const Subprotocol = "flockdeck.v1";
@@ -1251,10 +1252,15 @@ export interface PushSubscribeParams {
   kinds: PushKinds;
 }
 
+export interface ReadParams extends PathParams {
+  have?: string;
+}
+
 export interface ReadResult {
   stream: number;
   version: string;
   size: number;
+  same?: boolean;
 }
 
 export interface RebaseParams extends CheckoutParams {
@@ -1378,6 +1384,7 @@ export interface Request {
   id: number;
   method: string;
   params?: unknown;
+  have?: string;
 }
 
 export interface RequestAnswerParams {
@@ -1411,6 +1418,8 @@ export interface Response {
   id: number;
   result?: unknown;
   error?: Error;
+  digest?: string;
+  same?: boolean;
 }
 
 export interface RestartParams {
@@ -1944,7 +1953,7 @@ export interface Methods {
   "projects.setPullMode": { params: PullModeParams; result: Project };
   "projects.setFormatOnSave": { params: FormatOnSaveParams; result: Project };
   "files.tree": { params: PathParams; result: TreeResult };
-  "files.read": { params: PathParams; result: ReadResult };
+  "files.read": { params: ReadParams; result: ReadResult };
   "files.search": { params: SearchParams; result: StreamResult };
   "files.names": { params: CheckoutParams; result: NamesResult };
   "files.todos": { params: CheckoutParams; result: StreamResult };
@@ -1955,7 +1964,7 @@ export interface Methods {
   "files.copy": { params: MoveParams; result: Empty };
   "files.compareFolders": { params: MoveParams; result: FolderDiff };
   "files.delete": { params: PathParams; result: Empty };
-  "files.download": { params: PathParams; result: ReadResult };
+  "files.download": { params: ReadParams; result: ReadResult };
   "files.reveal": { params: PathParams; result: Empty };
   "files.upload": { params: WriteParams; result: StreamResult };
   "files.replacePreview": { params: ReplacePreviewParams; result: ReplacePreview };

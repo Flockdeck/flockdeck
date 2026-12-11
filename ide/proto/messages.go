@@ -91,13 +91,21 @@ type NamesResult struct {
 	Truncated bool     `json:"truncated"`
 }
 
+// ReadParams reads a file. Have is the version the client holds, if any.
+type ReadParams struct {
+	PathParams
+	Have string `json:"have,omitempty"`
+}
+
 // ReadResult announces a file whose bytes follow on Stream. Version is the
 // lowercase hex SHA-256 of the contents, so a client that saved a file knows
-// its new version.
+// its new version. Same means the version is the one the client said it has:
+// no stream is opened, and Stream is 0.
 type ReadResult struct {
 	Stream  uint32 `json:"stream"`
 	Version string `json:"version"`
 	Size    int64  `json:"size"`
+	Same    bool   `json:"same,omitempty"`
 }
 
 // WriteParams saves a file. ExpectedVersion is the version that was read, or

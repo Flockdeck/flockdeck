@@ -5,6 +5,7 @@ import {
   type Events, type HelloResult, type Methods,
 } from "../../../proto/ts/proto.ts";
 import { cleanName } from "./remote/text.ts";
+import { Answers, type Kept } from "./answers.ts";
 import { decodeFrame, encodeFrame, utf8, windowFrame, type Frame } from "./frames.ts";
 import { HostError, type ConnectionState, type EventName, type HostStream, type MethodName, type Transport } from "./transport.ts";
 
@@ -164,6 +165,10 @@ class Stream implements HostStream {
 interface Pending {
   resolve: (value: never) => void;
   reject: (error: Error) => void;
+  /** The method and params, under which a large answer is kept. */
+  key: string;
+  /** The answer kept for them when asked, whose digest the request named. */
+  kept: Kept | undefined;
 }
 
 export function createClient(connect: Connect, options: ClientOptions = {}): Transport {
@@ -183,6 +188,7 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   let readyAt: number | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
+  const answers = new Answers();
 
   const setState = (next: ConnectionState) => {
     state = next;
@@ -219,17 +225,32 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
   const request = (link: Link, method: string, params: unknown): Promise<never> =>
     new Promise((resolve, reject) => {
       const id = nextId++;
-      const payload = utf8(JSON.stringify({ id, method, params }));
+      // The params are written once: they serve as the key too.
+      const p = JSON.stringify(params);
+      const key = `${method} ${p}`;
+      const kept = answers.get(key);
+      const have = kept ? `,"have":${JSON.stringify(kept.digest)}` : "";
+      const payload = utf8(`{"id":${id},"method":${JSON.stringify(method)}${p === undefined ? "" : `,"params":${p}`}${have}}`);
       // The host reads no larger frame, and closes the connection on one.
       if (payload.length > MaxControl) return reject(new HostError("too_large", "That is too large to send to the host at once"));
-      link.pending.set(id, { resolve, reject });
+      link.pending.set(id, { resolve, reject, key, kept });
       link.socket.send(encodeFrame(FrameControl, 0, payload));
     });
 
+  type Message = {
+    id?: number;
+    result?: unknown;
+    error?: { code: HostError["code"]; message: string; detail?: string };
+    event?: string;
+    data?: unknown;
+    digest?: string;
+    same?: boolean;
+  };
   const control = (link: Link, payload: Uint8Array) => {
-    let msg: { id?: number; result?: unknown; error?: { code: HostError["code"]; message: string; detail?: string }; event?: string; data?: unknown };
+    let msg: Message;
+    const text = new TextDecoder().decode(payload);
     try {
-      msg = JSON.parse(new TextDecoder().decode(payload));
+      msg = JSON.parse(text);
     } catch {
       return;
     }
@@ -243,7 +264,14 @@ export function createClient(connect: Connect, options: ClientOptions = {}): Tra
     link.pending.delete(msg.id!);
     answered = link;
     if (msg.error) p.reject(new HostError(msg.error.code, msg.error.message, msg.error.detail));
-    else p.resolve((msg.result ?? {}) as never);
+    else if (msg.same) {
+      // Read again from the text, so no one shares the object with its next caller.
+      if (p.kept) p.resolve(((JSON.parse(p.kept.text) as Message).result ?? {}) as never);
+      else p.reject(new HostError("internal", "The host said the answer had not changed, but none was kept"));
+    } else {
+      if (msg.digest) answers.put(p.key, { digest: msg.digest, text });
+      p.resolve((msg.result ?? {}) as never);
+    }
     link.settled?.();
   };
 

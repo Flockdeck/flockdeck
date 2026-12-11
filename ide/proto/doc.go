@@ -20,6 +20,13 @@
 // payload is JSON: a request {id, method, params}, a response {id, result} or
 // {id, error}, or an event {event, data}.
 //
+// A result of DigestFrom bytes or more that opens no stream comes with a
+// digest of its JSON. A request may name, as have, the digest of the answer
+// it holds from the same method and params; if the new answer is the same,
+// the response is {id, digest, same: true} without the result. A reconnect
+// that reads everything again then costs little, as does a git status or a
+// folder read again after a change elsewhere.
+//
 // Terminal, file and search bytes travel on their own streams. The host
 // allocates every stream id (never 0) and returns it in a method's result.
 // Each direction of a stream starts with StreamWindow bytes of credit. A sender
