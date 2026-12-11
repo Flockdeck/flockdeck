@@ -14,7 +14,8 @@ import { FileTab } from "../src/files/FileTabs.tsx";
 import { TestsDock } from "../src/testing/TestsDock.tsx";
 import { byPackage, countsText, elapsedText, failedPicks, listed, places, testFuncOf, whyNoCoverage, whyNoTests } from "../src/testing/tests.ts";
 import { testAtCaret } from "../src/editor/testmarks.ts";
-import { finderOf, goMain, goTests, isJsTest, jsConfig, jsTests, mainConfig, newMainConfig } from "../src/testing/marks.ts";
+import { finderOf, goMain, goTests, isJsTest, jsConfig, jsTests, mainConfig, newMainConfig, runActions, type RunWindow } from "../src/testing/marks.ts";
+import type { RunConfig } from "../../proto/ts/proto.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -249,12 +250,19 @@ test("coverage is offered for go test and vitest, and counted by package", () =>
 test("which lines of a Go program and a JavaScript test file can run", () => {
   assert.deepEqual(goMain(["package main", "", "func helper() {}", "func main() {"]), [{ line: 3, name: undefined }, { line: 4, name: ["main"] }]);
   assert.deepEqual(goMain(["package lib", "func main() {"]), [{ line: 2, name: undefined }], "func main runs only in package main");
+  assert.deepEqual(goMain(["//go:build ignore", "", "package main", "func main() {"]), [{ line: 4, name: undefined }], "go run . does not build a file built only by name");
+  assert.deepEqual(goMain(["//go:build linux", "package main", "func main() {"]), [{ line: 3, name: ["main"] }]);
   assert.deepEqual(
     jsTests(jsFile.split("\n")).map((f) => [f.line, f.name?.join(" > ")]),
     [[2, undefined], [3, "math > adds (a + b)"], [4, undefined], [5, undefined], [7, "math > subtracts"], [9, "alone"]],
     "a suite named with ${} hides the names under it",
   );
   assert.deepEqual(jsTests(['it("a \\" b", f)']), [{ line: 1, name: undefined }], "a name with an escape is not read");
+  assert.deepEqual(jsTests(['it("adds " + n, () => eq(f("x"), 1));']), [{ line: 1, name: undefined }], "a name the file builds is not read");
+  for (const suite of ["describe.each([1, 2])(\"with %i\", () => {", "describe.concurrent.skip(\"x\", () => {", "describe(Parser, () => {"]) {
+    assert.deepEqual(jsTests([suite, '  it("works", () => {});', "});", 'it("alone", () => {});']).map((f) => f.name), [undefined, undefined, ["alone"]], `${suite} hides the names under it`);
+  }
+  assert.deepEqual(jsTests(['it.each([1])("takes %i", () => {', "  x();", "});"]), [{ line: 1, name: undefined }], "a test called through each has a line without a name");
   assert.ok(isJsTest("src/parse.test.ts") && isJsTest("test/util.js") && isJsTest("a/__tests__/b.tsx") && isJsTest("x_spec.mjs"));
   assert.ok(!isJsTest("src/parse.ts") && !isJsTest("test/data.json"));
   assert.equal(finderOf("a/a_test.go"), goTests);
@@ -323,4 +331,33 @@ test("func main's run mark runs the folder's go run configuration, made first if
   assert.deepEqual(host.runs.get(p.id)!.at(-1), { id: host.runs.get(p.id)!.at(-1)!.id, name: "go run cmd/tool", command: "go run .", folder: "cmd/tool" });
   assert.equal(host.calls.find((c) => c.method === "runs.start")!.params.id, host.runs.get(p.id)!.at(-1)!.id);
   assert.equal(host.calls.filter((c) => c.method === "runs.save").length, 1);
+});
+
+test("func main's run mark used twice quickly makes the folder's configuration once", async () => {
+  const configs: RunConfig[] = [];
+  let saves = 0;
+  const started: string[] = [];
+  const w: RunWindow = {
+    tests: { startOne: async () => {}, start: async () => {} } as unknown as RunWindow["tests"],
+    debug: { startTest: async () => {}, start: async () => {} },
+    runs: {
+      // The configuration is listed only once the save and the reload are done.
+      save: async (r) => {
+        saves++;
+        await new Promise((done) => setTimeout(done, 20));
+        configs.push({ ...r, id: `c${saves}` });
+      },
+      start: async (r) => void started.push(r.id),
+    },
+    configs: () => configs,
+    attempt: async (action) => (await action(), true),
+    say: () => {},
+    showRuns: () => {},
+  };
+  const marks = runActions(w, "cmd/tool/main.go")!;
+  marks.run(["main"], "run");
+  marks.run(["main"], "run");
+  await until(() => started.length === 2);
+  assert.equal(saves, 1);
+  assert.deepEqual(started, ["c1", "c1"]);
 });

@@ -41,22 +41,31 @@ export const goTests: Finder = (lines) => {
   return out;
 };
 
-/** Each func of a Go file, func main named when the package is main. */
+/**
+ * Each func of a Go file, func main named when the package is main. A file
+ * built only by name, such as a generator with //go:build ignore, is not the
+ * folder's program, so go run . would not run it.
+ */
 export const goMain: Finder = (lines) => {
   const out: Found[] = [];
   let main = false;
+  let ignored = false;
   let n = 0;
   for (const text of lines) {
     n++;
-    if (/^package main\b/.test(text)) main = true;
+    if (/^\/\/(go:build|\s*\+build)\b.*\bignore\b/.test(text)) ignored = true;
+    if (/^package main\b/.test(text)) main = !ignored;
     if (text.startsWith("func ")) out.push({ line: n, name: main && /^func main\(\)/.test(text) ? ["main"] : undefined });
   }
   return out;
 };
 
 // describe, suite, test and it, maybe with .only, .skip, .todo or
-// .concurrent, called with a quoted name first.
-const call = /^(\s*)(describe|suite|test|it)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(["'`])(.*?)\3\s*[,)]/;
+// .concurrent, called with a quoted name first and nothing added to it.
+const call = /^(\s*)(describe|suite|test|it)(?:\.(?:only|skip|todo|concurrent))?\s*\(\s*(?:"([^"]*)"|'([^']*)'|`([^`]*)`)\s*[,)]/;
+// Any other call of them, such as describe.each(...)("x"), it("a" + b) or
+// describe(Thing): a suite or a test whose name cannot be read.
+const unnamed = /^(\s*)(describe|suite|test|it)(?:\.\w+)*\s*\(/;
 
 /**
  * Each test and suite of a node --test or vitest file, a test named by its
@@ -70,12 +79,13 @@ export const jsTests: Finder = (lines) => {
   let n = 0;
   for (const text of lines) {
     n++;
-    const m = call.exec(text);
+    const m = call.exec(text) ?? unnamed.exec(text);
     if (!m) continue;
-    const [, space, kind, quote, raw] = m;
+    const [, space, kind, double, single, template] = m;
+    const raw = double ?? single ?? template;
     const indent = space!.length;
     while (suites.length && suites.at(-1)!.indent >= indent) suites.pop();
-    const name = /\\/.test(raw!) || (quote === "`" && raw!.includes("${")) || !raw ? undefined : raw;
+    const name = !raw || /\\/.test(raw) || (template !== undefined && raw.includes("${")) ? undefined : raw;
     if (kind === "describe" || kind === "suite") {
       suites.push({ indent, name });
       out.push({ line: n });
@@ -162,10 +172,12 @@ export function runActions(w: RunWindow, path: string): RunActions | undefined {
     };
   }
   if (find === goMain) {
-    // The folder's configuration, made first if it has none.
+    // The folder's configuration, made first if it has none, once however
+    // quickly the mark is used again.
+    let making: Promise<void> | undefined;
     const run = (_: string[], how: "run" | "debug") =>
       void w.attempt(async () => {
-        if (!mainConfig(w.configs(), dir)) await w.runs.save(newMainConfig(dir));
+        if (!mainConfig(w.configs(), dir)) await (making ??= w.runs.save(newMainConfig(dir)).finally(() => (making = undefined)));
         const c = mainConfig(w.configs(), dir);
         if (c) await (how === "run" ? w.runs.start(c) : w.debug.start(c));
       });
