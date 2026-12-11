@@ -205,3 +205,17 @@
 .branch-summary-list li {
   display: grid;
 }
+.diff-file-stat {
+  white-space: nowrap;
+}
+.review-cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-4) var(--s-8);
+}
+.review-group {
+  margin: var(--s-8) var(--s-8) var(--s-4);
+  font-size: inherit;
+}
