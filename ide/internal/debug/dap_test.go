@@ -31,6 +31,11 @@ func TestTheClientRefusesReverseRequestsAndOversizedMessages(t *testing.T) {
 	if _, err := ReadMessage(bufio.NewReader(strings.NewReader(strings.Repeat("X-Pad: 0123456789\r\n", 1000)))); !errors.Is(err, errTooLarge) {
 		t.Errorf("endless headers: %v", err)
 	}
+	// Small on the wire, many times larger decoded, whatever the command.
+	many := `{"seq":2,"type":"event","event":"output","body":[` + strings.Repeat("{},", maxValues) + `{}]}`
+	if _, err := ReadMessage(bufio.NewReader(strings.NewReader(fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(many), many)))); !errors.Is(err, errTooLarge) {
+		t.Errorf("a message of %d empty objects: %v", maxValues+1, err)
+	}
 	if err := c.call(context.Background(), "threads", nil, nil); err == nil {
 		t.Error("a call after the end went")
 	}
