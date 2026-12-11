@@ -188,3 +188,26 @@ func TestChunksAreSlicesOfThePatch(t *testing.T) {
 		t.Fatal("the chunks are not the patch")
 	}
 }
+
+// From a subfolder checkout, Flockdeck's state folder elsewhere in the same
+// repository is left out too: the shield is asked from the repository's top.
+func TestTheStateFolderIsLeftOutFromASubfolderCheckout(t *testing.T) {
+	main, _ := repos(t)
+	write(t, main, "sub/a.txt", "a\n")
+	commitAll(t, main, "sub")
+	side := filepath.Join(t.TempDir(), "side")
+	git(t, main, "worktree", "add", "-q", "-b", "side", side)
+	write(t, side, "state/host.json", "{\"secret\": 1}\n")
+	write(t, side, "sub/a.txt", "changed\n")
+	commitAll(t, side, "agent")
+	files.Protect(filepath.Join(side, "state"))
+	defer files.Protect(filepath.Join(side, "nothing"))
+
+	s, err := MergePreview(ctx, filepath.Join(side, "sub"), main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.DiffFiles) != 1 || s.DiffFiles[0].Path != "sub/a.txt" || s.DiffFiles[0].Rel != "a.txt" || strings.Contains(s.Diff, "secret") {
+		t.Fatalf("files %+v\n%s", s.DiffFiles, s.Diff)
+	}
+}

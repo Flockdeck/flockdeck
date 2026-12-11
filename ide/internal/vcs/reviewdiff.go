@@ -2,6 +2,7 @@ package vcs
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,17 +40,16 @@ func reviewDiff(ctx context.Context, dir string, diff []string, span string) (pa
 	if !cut && len(chunks) != len(stats) {
 		chunks = nil
 	}
-	hidden := files.Shielded(dir)
+	// The diff names files from the top, so the shield is asked from there:
+	// a state folder outside a subfolder checkout is left out too.
+	hidden := files.Shielded(topOf(dir, prefix))
 	var b strings.Builder
 	list = []proto.ReviewFile{}
 	for i, f := range stats {
+		if hidden(f.Path) || f.From != "" && hidden(f.From) {
+			continue
+		}
 		rel, inside := strings.CutPrefix(f.Path, prefix)
-		if inside && hidden(rel) {
-			continue
-		}
-		if from, in := strings.CutPrefix(f.From, prefix); f.From != "" && in && hidden(from) {
-			continue
-		}
 		if len(list) == proto.MaxReviewFiles {
 			return b.String(), list, true, nil
 		}
@@ -136,4 +136,13 @@ func fileChunks(text string, cut bool) []string {
 		chunks = chunks[:len(chunks)-1]
 	}
 	return chunks
+}
+
+// topOf is the top of the repository whose checkout at dir is the folder
+// prefix ("sub/", as git rev-parse --show-prefix gives it) below the top.
+func topOf(dir, prefix string) string {
+	for range strings.Count(prefix, "/") {
+		dir = filepath.Dir(dir)
+	}
+	return dir
 }
