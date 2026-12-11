@@ -31,7 +31,8 @@ Fixes:
 - An action on a file whose name is not UTF-8 is refused with a message,
   instead of reaching a different file. Such a name reaches the window
   with U+FFFD in place of its bad bytes, which names another file, and an
-  action on it reached that file when one existed.
+  action on it reached that file when one existed. A review comment on
+  such a file is refused too, since its path is quoted to the session.
 - A key typed in a file's tab just after an edit to the file in another
   view, such as a comparison beside it, is kept. The tab could put back
   the text from before the key, and then switch between the two texts

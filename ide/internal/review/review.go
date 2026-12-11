@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
+	"github.com/jmwri/flockdeck/ide/internal/files"
 	"github.com/jmwri/flockdeck/ide/internal/statefile"
 	"github.com/jmwri/flockdeck/ide/proto"
 	"github.com/jmwri/flockdeck/internal/store"
@@ -191,6 +192,9 @@ func checkRange(at proto.LineRange) error {
 	switch {
 	case at.Path == "" || len(at.Path) > maxPath || strings.ContainsAny(at.Path, "\x00\r\n"):
 		return api.Errorf(proto.CodeInvalid, "the comment names no file")
+	case files.NotUTF8(at.Path):
+		// Quoted to a session, a look-alike name could lead it to another file.
+		return api.Errorf(proto.CodeInvalid, files.NotUTF8Message)
 	case at.Side != proto.SideNew && at.Side != proto.SideOld:
 		return api.Errorf(proto.CodeInvalid, "the side is %q, not new or old", at.Side)
 	case at.Line < 1 || n < 1 || n > maxLines:
