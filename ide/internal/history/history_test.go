@@ -2,6 +2,7 @@ package history
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -218,6 +219,30 @@ func TestARestoreKeepsTheFileFirstSoItCanBeUndone(t *testing.T) {
 	}
 	if err := f.Restore(dir, "a.go", "999"); err != ErrNotFound {
 		t.Errorf("unknown version: %v", err)
+	}
+}
+
+// addRefused is a store that cannot keep anything new.
+type addRefused struct{ *DiskStore }
+
+func (addRefused) Add(Entry, []byte) error { return errors.New("disk full") }
+
+// A restore keeps the file first so that it can be undone. When it cannot keep
+// it, the file is left alone.
+func TestARestoreThatCannotKeepTheFileLeavesItAlone(t *testing.T) {
+	f := newFixture(t)
+	f.save("a.go", "first", you)
+	first := f.File(dir, "a.go")[0].ID
+	f.src.Put(dir, "a.go", []byte("changed outside")) // not seen yet
+	b, err := Open(Options{Store: addRefused{f.store}, Source: f.src, Now: func() time.Time { return f.now }, Limits: func() Limits { return f.lim }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Restore(dir, "a.go", first); err == nil {
+		t.Error("the restore went ahead without keeping the file")
+	}
+	if got := string(f.src.Get(dir, "a.go")); got != "changed outside" {
+		t.Errorf("the file holds %q, want it left as it was", got)
 	}
 }
 
