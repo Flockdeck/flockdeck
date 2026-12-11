@@ -780,14 +780,18 @@ export class Controller {
       }
       const live = t.kind === "file" || t.kind === "compare" || t.kind === "compareRef" || (t.kind === "diff" && !t.commit) || t.kind === "conflict";
       if (!live || t.checkout !== checkout || !within(t.path, path)) continue;
-      this.#forgetFile(t);
       const renamed: Tab | undefined = to !== undefined && t.kind === "file" ? { kind: "file", path: to + t.path.slice(path.length), checkout } : undefined;
-      // A renamed file keeps its place among the tabs, unless it is open there already.
+      // A renamed file keeps its place among the tabs, unless it is open there
+      // already, and its editor's caret and undo go with it.
       if (renamed && !open.has(tabId(renamed))) {
+        this.buffers.moved(fileKey(this.fileRef(t)), fileKey(this.fileRef(renamed)));
         const id = tabId(t);
         layout = { ...layout, groups: layout.groups.map((g) => ({ ...g, tabs: g.tabs.map((x) => (tabId(x) === id ? renamed : x)) })) };
         open.add(tabId(renamed));
-      } else layout = closeTab(layout, tabId(t));
+      } else {
+        this.#forgetFile(t);
+        layout = closeTab(layout, tabId(t));
+      }
     }
     this.setLayout(layout);
     // Files read for edits that no tab shows, such as a move's import edits.

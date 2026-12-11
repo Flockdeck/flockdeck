@@ -239,7 +239,8 @@ function create(box: Box, markers: boolean, stuck: boolean, text = box.current.t
       syntaxOf(p.path),
       intelligence(() => box.current.intelligence),
       look,
-      EditorView.contentAttributes.of({ "aria-label": p.path }),
+      // The file's path now, as a move changes it under a kept state.
+      EditorView.contentAttributes.of(() => ({ "aria-label": box.current.path })),
       writable.of(locked(p.readOnly)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged) {
@@ -291,7 +292,9 @@ export function CodeEditor(props: CodeEditorProps) {
     return () => {
       live = false;
       // Not for a file that was closed, which is why the editor is going.
-      if (buffers.get(props.id)) buffers.editors.set(props.id, { state: v.state, box });
+      // A file that moved keeps it under where it went, for the tab that follows it.
+      const to = buffers.get(props.id) ? props.id : buffers.takeMove(props.id);
+      if (to) buffers.editors.set(to, { state: v.state, box });
       v.destroy();
     };
   }, [props.id]);

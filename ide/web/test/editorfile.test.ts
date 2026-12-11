@@ -9,6 +9,9 @@ import { App } from "../src/app/ctx.ts";
 import { FileTab } from "../src/files/FileTabs.tsx";
 import { Dialogs } from "../src/app/Overlays.tsx";
 import { EditorView } from "@codemirror/view";
+import { undo } from "@codemirror/commands";
+import { useAppPick } from "../src/app/ctx.ts";
+import { tabId } from "../src/app/layout.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { fileKey } from "../src/files/buffers.ts";
@@ -78,6 +81,39 @@ test("a key typed after another view's edit is drawn, but before the editor take
   // not undone by the older edit the tab was drawn with.
   assert.equal(cm.state.sliceDoc(), "> one\ntwo\n");
   assert.equal(app.buffers.get(k)!.text, "> one\ntwo\n");
+});
+
+test("a file moved while open keeps its caret and undo in the tab that follows it", { timeout: 20000 }, async (t) => {
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/work/orchard", { "a.txt": "one\ntwo\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  // The active tab's editor, drawn again for the file the tab now shows.
+  function Active() {
+    useAppPick("layout");
+    const tab = app.activeTab();
+    return tab?.kind === "file" ? h(FileTab, { key: tabId(tab), tab }) : null;
+  }
+  app.open({ kind: "file", path: "a.txt", checkout: "" });
+  const view = await mount(h(App.Provider, { value: app }, h(Active, {})));
+  t.after(() => view.unmount());
+  const editor = () => {
+    const el = view.root.querySelector<HTMLElement>(".cm-editor");
+    return el && EditorView.findFromDOM(el);
+  };
+  await until(() => !!editor());
+  const k = fileKey(app.fileRef({ path: "a.txt", checkout: "" }));
+  await settled(() => editor()!.dispatch({ changes: { from: 0, insert: "> " }, selection: { anchor: 5 }, userEvent: "input.type" }));
+  assert.ok(await app.buffers.save(k));
+  await app.transport.call("files.rename", { projectId: p.id, checkout: "", path: "a.txt", to: "b.txt" });
+  await settled(() => app.pathMoved("", "a.txt", "b.txt"));
+  await until(() => editor()?.contentDOM.getAttribute("aria-label") === "b.txt");
+  const moved = editor()!;
+  assert.equal(moved.state.sliceDoc(), "> one\ntwo\n");
+  assert.equal(moved.state.selection.main.head, 5);
+  await settled(() => undo(moved));
+  assert.equal(app.buffers.get(fileKey(app.fileRef({ path: "b.txt", checkout: "" })))!.text, "one\ntwo\n");
 });
 
 const key = (init: KeyboardEventInit) => {
