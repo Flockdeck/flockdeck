@@ -771,6 +771,11 @@ export class Controller {
     return this.buffers.dirty().map((b) => fileKey(b.ref));
   }
 
+  /** Opens the project and folder a session works in, then does then. */
+  toSessionFolder(s: Pick<Session, "projectId" | "checkout">, then: () => void): void {
+    this.switchProject(s.projectId, () => (this.setCheckout(s.checkout), then()));
+  }
+
   setCheckout(checkout: string): void {
     this.store.set({ checkout, status: undefined, ...noCommit(), treeTick: this.state.treeTick + 1 });
     void this.#watchProject();

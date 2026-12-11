@@ -14,7 +14,7 @@ import { SpawnAsk } from "../../team/SpawnAsk.tsx";
 import { useStore, type Store } from "../../app/store.ts";
 import { Button } from "../../controls/index.ts";
 import { Logo } from "../../controls/Icon.tsx";
-import { checkoutName } from "../../sessions/model.ts";
+import { branchTitle, checkoutName } from "../../sessions/model.ts";
 import { versionText } from "../../devices/model.ts";
 import { RemoteContext, ViewOnly } from "../../devices/Remote.tsx";
 import { More } from "../more/More.tsx";
@@ -65,7 +65,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   const branchOf = screen?.kind === "branch" ? sessions?.find((s) => s.id === screen.sessionId) : undefined;
   const showBranch = (sessionId: string) => nav.set({ tab: "sessions", screen: { kind: "branch", sessionId } });
   // Its Review is of the session's project and folder.
-  const review = (s: Session) => app.switchProject(s.projectId, () => (app.setCheckout(s.checkout), nav.set({ tab: "review", screen: undefined })));
+  const review = (s: Session) => app.toSessionFolder(s, () => nav.set({ tab: "review", screen: undefined }));
   // One that ended leaves the list, and its screen goes with it.
   useEffect(() => {
     if (screen?.kind === "session" && sessions && !open) nav.set({ screen: undefined });
@@ -181,7 +181,7 @@ export function PhoneShell({ onFullIde, fromPush }: PhoneProps) {
   }
 
   return (
-    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && `${branchOf.name} on its branch`) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current}>
+    <Frame nav={nav} title={everConnected && !lost.current ? (open?.name ?? (branchOf && branchTitle(branchOf)) ?? (file && visible(baseOf(file.path))) ?? rootTitle()) : app.machine} offline={lost.current}>
       <ViewOnly />
       {body}
       <Dialogs />

@@ -147,6 +147,8 @@ Fixes:
   less: views that show the same merge or checks read them once, a burst
   of git changes is read once more rather than once each, and a merge card
   scrolled out of view waits until it is shown.
+- The dialog for pruning stale worktrees spells out control and direction
+  characters in the folder names it lists, as the rest of the window does.
 
 ## v1.0.10 (11 December 2026)
 
