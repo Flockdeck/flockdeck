@@ -39,7 +39,13 @@ func CompareFolders(dir, left, right string) (proto.FolderDiff, error) {
 		hidden := newShield(dir)
 		var sides [2]map[string]int64
 		for i, top := range tops {
-			// The folders themselves are not followed, as a copy's source is not.
+			// A link on the way, to .git or the state directory, is refused
+			// as for a copy; the folder itself is not followed.
+			top, err := guardGit(root, dir, top, false)
+			if err != nil {
+				return err
+			}
+			tops[i] = top
 			if fi, err := root.Lstat(top); err != nil {
 				return err
 			} else if !fi.IsDir() {
@@ -82,7 +88,25 @@ func CompareFolders(dir, left, right string) (proto.FolderDiff, error) {
 		return nil
 	})
 	slices.SortFunc(res.Entries, func(a, b proto.FolderEntry) int { return strings.Compare(a.Path, b.Path) })
+	res.Entries, res.Truncated = capEntries(res.Entries)
 	return res, err
+}
+
+// maxFolderDiffBytes keeps the answer well inside one control frame.
+const maxFolderDiffBytes = 512 << 10
+
+// capEntries is the first of entries that fit maxFolderDiffBytes and
+// proto.MaxFolderDiffEntries, and whether any were left out.
+func capEntries(entries []proto.FolderEntry) ([]proto.FolderEntry, bool) {
+	size := 0
+	for i, e := range entries {
+		// The path, quoted and escaped at worst, and the rest of the entry.
+		size += 2*len(e.Path) + 40
+		if i == proto.MaxFolderDiffEntries || size > maxFolderDiffBytes {
+			return entries[:i], true
+		}
+	}
+	return entries, false
 }
 
 // folderFiles is the plain files under top, by their path relative to it,

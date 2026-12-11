@@ -548,6 +548,7 @@ export interface FilesChanged extends CheckoutParams {
 export interface FolderDiff {
   entries: FolderEntry[];
   skipped?: number;
+  truncated?: boolean;
 }
 
 export interface FolderEntry {
@@ -2019,7 +2020,7 @@ export const methodRoles: Record<keyof Methods, Role> = {
   "files.create": "owner",
   "files.rename": "owner",
   "files.copy": "owner",
-  "files.compareFolders": "watch",
+  "files.compareFolders": "owner",
   "files.delete": "owner",
   "files.download": "owner",
   "files.reveal": "owner",

@@ -97,7 +97,7 @@ func TestRoles(t *testing.T) {
 // (the host checks whose).
 func TestMethodTable(t *testing.T) {
 	watch := map[string]bool{
-		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.compareFolders": true, "files.search": true, "files.names": true, "files.todos": true,
+		"hello": true, "projects.list": true, "files.tree": true, "files.read": true, "files.search": true, "files.names": true, "files.todos": true,
 		"history.list": true, "history.folder": true, "history.read": true,
 		"term.attach": true, "term.list": true, "runs.list": true, "sessions.list": true, "sessions.stats": true, "requests.list": true, "vcs.status": true, "vcs.diff": true,
 		"vcs.log": true, "vcs.show": true, "vcs.blame": true, "vcs.lineLog": true, "vcs.fileAt": true, "vcs.branches": true,

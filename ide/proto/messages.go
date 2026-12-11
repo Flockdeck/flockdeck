@@ -148,7 +148,13 @@ type FolderDiff struct {
 	Entries []FolderEntry `json:"entries"`
 	// Skipped counts the links and special files left out.
 	Skipped int `json:"skipped,omitempty"`
+	// Truncated is set when more files differ than are listed: at most
+	// MaxFolderDiffEntries, and fewer for long paths.
+	Truncated bool `json:"truncated,omitempty"`
 }
+
+// MaxFolderDiffEntries is the most files a folder comparison lists.
+const MaxFolderDiffEntries = 5000
 
 // FolderEntry is a file that differs, by its path under each folder.
 type FolderEntry struct {

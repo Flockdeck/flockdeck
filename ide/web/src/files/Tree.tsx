@@ -279,7 +279,8 @@ export function FileTree() {
 
   const mod = isMac() ? "Cmd" : "Ctrl";
   const picked = comparing?.root === root ? comparing : undefined;
-  const compareItems = (path: string, dir: boolean): MenuItem[] => [
+  // A folder comparison reads up to 256 MB, so it is an Owner's.
+  const compareItems = (path: string, dir: boolean): MenuItem[] => (dir && app.watchOnly ? [] : [
     {
       label: "Select for compare",
       separated: true,
@@ -292,7 +293,7 @@ export function FileTree() {
       ? [{ label: `Compare with ${baseOf(picked.path)}`, run: () => app.open({ kind: dir ? "compareFolders" : "compareFiles", checkout, path: picked.path, with: path }) }]
       : []),
     ...(!dir ? [{ label: "Compare with clipboard", run: () => void app.attempt(() => compareWithClipboard((t) => app.open(t), checkout, path)) }] : []),
-  ];
+  ]);
   const items = (path: string, entry: Entry | undefined): MenuItem[] => {
     const dir = !entry ? "" : entry.kind === "dir" ? path : dirOf(path);
     const disabled = app.readOnly;

@@ -33,7 +33,7 @@ var Methods = []Method{
 	owner("files.create", CreateParams{}, Empty{}),
 	owner("files.rename", MoveParams{}, Empty{}),
 	owner("files.copy", MoveParams{}, Empty{}),
-	watch("files.compareFolders", MoveParams{}, FolderDiff{}),
+	owner("files.compareFolders", MoveParams{}, FolderDiff{}),
 	owner("files.delete", PathParams{}, Empty{}),
 	owner("files.download", PathParams{}, ReadResult{}),
 	owner("files.reveal", PathParams{}, Empty{}),

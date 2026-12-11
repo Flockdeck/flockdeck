@@ -21,12 +21,13 @@ export function CompareFoldersTab({ tab }: { tab: Extract<Tab, { kind: "compareF
   const [left, right] = [tab.path || "the project", tab.with || "the project"];
   if (diff.error) return <Banner tone="error" title="Cannot compare the folders">{diff.error}</Banner>;
   if (!diff.value) return <Loading text="Comparing..." />;
-  const { entries, skipped } = diff.value;
+  const { entries, skipped, truncated } = diff.value;
   return (
     <div class="file-tab compare-folders">
       <p class="muted compare-notes">
-        {visible(right)} against {visible(left)}: {entries.length === 0 ? "no files differ" : entries.length === 1 ? "1 file differs" : `${entries.length} files differ`}.
+        {visible(right)} against {visible(left)}: {entries.length === 0 ? "no files differ" : truncated ? "more files differ than are listed" : entries.length === 1 ? "1 file differs" : `${entries.length} files differ`}.
         {skipped ? ` ${plural(skipped, "link or special file", "links or special files")} left out.` : ""}
+        {truncated ? ` Only the first ${entries.length} are listed.` : ""}
       </p>
       {entries.length === 0 && <Placeholder>The folders hold the same files.</Placeholder>}
       <ul class="diff-rows compare-folder-list">

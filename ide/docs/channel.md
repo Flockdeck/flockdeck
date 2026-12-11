@@ -255,7 +255,7 @@ A `vcs` method that writes the working tree, or makes a commit or a tag, first r
 | `files.create` | Owner | A file may start with `content`, at most 64 KB; local history keeps it |
 | `files.rename` | Owner | Local history keeps each file moved, up to 2000 of a folder, before and after |
 | `files.copy` | Owner | Copies a file or folder to `to`, where nothing is. Git's own folders inside are left out, and a link or special file refuses the copy. At most 10000 files and folders and 200 MB; local history keeps each file copied |
-| `files.compareFolders` | Watch | The files that differ between the folders at `path` and `to`: added, removed, changed, or unchecked when the 256 MB read for files of one size is spent. Git's own folders are left out, links and special files are counted, and each folder holds at most 10000 files |
+| `files.compareFolders` | Owner | The files that differ between the folders at `path` and `to`: added, removed, changed, or unchecked when the 256 MB read for files of one size is spent. Git's own folders are left out, links and special files are counted, and each folder holds at most 10000 files. A link on the way to either folder is refused if it leads into git's own folder or the state directory. At most 5000 files are listed, fewer for long paths, with `truncated` set |
 | `files.delete` | Owner | Local history keeps each file first, up to 2000 of a folder |
 | `files.download` | Owner | |
 | `files.reveal` | Owner | |

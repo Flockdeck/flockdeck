@@ -1,7 +1,11 @@
 package files
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jmwri/flockdeck/ide/proto"
@@ -63,5 +67,35 @@ func TestCompareFoldersRefuses(t *testing.T) {
 	} {
 		_, err := CompareFolders(dir, c.left, c.right)
 		wantCode(t, err, c.code)
+	}
+}
+
+// A link on the way to a folder is followed only where a copy's would be:
+// never into git's own folder.
+func TestCompareFoldersRefusesALinkThroughGit(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "a/f.txt", "a")
+	put(t, dir, ".git/objects/f.txt", "a")
+	if err := os.Symlink(".git", filepath.Join(dir, "l")); err != nil {
+		t.Skip("links cannot be made here:", err)
+	}
+	_, err := CompareFolders(dir, "l/objects", "a")
+	wantCode(t, err, proto.CodeInvalid)
+}
+
+func TestCompareFoldersListsAtMostWhatFitsOneAnswer(t *testing.T) {
+	var entries []proto.FolderEntry
+	for i := range proto.MaxFolderDiffEntries + 1 {
+		entries = append(entries, proto.FolderEntry{Path: strconv.Itoa(i), State: proto.FolderAdded})
+	}
+	if got, cut := capEntries(entries); len(got) != proto.MaxFolderDiffEntries || !cut {
+		t.Errorf("by count: %d, %v", len(got), cut)
+	}
+	long := []proto.FolderEntry{{Path: strings.Repeat("x", maxFolderDiffBytes/2)}, {Path: "y"}}
+	if got, cut := capEntries(long); len(got) != 0 || !cut {
+		t.Errorf("by size: %d, %v", len(got), cut)
+	}
+	if got, cut := capEntries(entries[:3]); len(got) != 3 || cut {
+		t.Errorf("a few: %d, %v", len(got), cut)
 	}
 }
