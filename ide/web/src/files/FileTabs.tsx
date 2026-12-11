@@ -21,7 +21,8 @@ import { compareWithClipboard } from "../compare/model.ts";
 import { bookmarksOf } from "../nav/places.ts";
 import { crumbPath } from "../sessions/model.ts";
 import { breakpointLooks, stoppedLine } from "../debug/debug.ts";
-import { spansIn, testActions } from "../testing/tests.ts";
+import { spansIn } from "../testing/tests.ts";
+import { runActions, type RunWindow } from "../testing/marks.ts";
 import { MaxFileSize, type BlameResult, type LSPAction, type LSPTextEdit } from "../../../proto/ts/proto.ts";
 import { plural, sentence, visible } from "../app/text.ts";
 import { OwnerButton } from "../app/owner.tsx";
@@ -120,6 +121,17 @@ function Crumbs(p: { path: string; checkout: string; symbols: Crumb[] }) {
 const sameCrumbs = (a: Crumb[], b: Crumb[]) => a.length === b.length && a.every((c, i) => c.name === b[i]!.name && c.line === b[i]!.line && c.col === b[i]!.col);
 
 /** What the editor of one file asks the language server, and what happens then. */
+/** What a file's run marks need from the window. */
+const runWindow = (app: Controller): RunWindow => ({
+  tests: app.tests,
+  debug: app.debug,
+  runs: app.runs,
+  configs: () => app.state.runs,
+  attempt: (action) => app.attempt(action),
+  say: (text) => app.say(text),
+  showRuns: () => app.open({ kind: "runs" }),
+});
+
 function intelligenceFor(app: Controller, ref: FileRef): Intelligence {
   return {
     async hover(at) {
@@ -396,7 +408,7 @@ export function FileTab({ tab }: { tab: FileTabOf<"file"> }) {
           breakpointLooks={breakpointLooks(debugging.breakpoints[tab.path] ?? [], debugging.unplaced[tab.path])}
           onBreakpointMenu={(line) => app.store.set({ dialog: { kind: "breakpoint", path: tab.path, line } })}
           templates={templates}
-          tests={tab.path.endsWith("_test.go") && !app.watchOnly && !app.readOnly ? testActions(app, tab.path) : undefined}
+          tests={!app.watchOnly && !app.readOnly ? runActions(runWindow(app), tab.path) : undefined}
           stopped={stoppedLine(debugging, tab.checkout, tab.path)}
           line={tab.line}
           col={tab.col}

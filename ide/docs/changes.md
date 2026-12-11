@@ -16,6 +16,35 @@ Features:
 - The Projects tab lists the ten projects closed most recently, with
   Reopen, and the notice after Close has Undo. Reopening a folder brings
   back its sessions.
+- Find in files has a key, Ctrl+Shift+F (Cmd+Shift+F on a Mac), as in
+  JetBrains IDEs. It opens Search on Text in files, already searching for
+  the selected text when that is on one line.
+- Join lines in the editor: Ctrl+Shift+J takes the next line onto the
+  caret's, or makes a selection's lines one. A comment's slashes on the
+  joined line go, and no space is left after an opening bracket or before
+  a closing one.
+- Toggle case in the editor: Ctrl+Shift+U (Cmd+Shift+U on a Mac) puts the
+  word at the caret, or the selection, in upper case, or back in lower case.
+- Comment keys in the editor, as in JetBrains IDEs: Ctrl+/ (Cmd+/)
+  comments or uncomments the lines, and Ctrl+Shift+/ (Cmd+Option+/ on a
+  Mac) puts a block comment round the selection or takes it away.
+- Find in folder..., on a folder in the file tree, opens Find in files
+  reading only that folder's files: the file mask starts as the folder,
+  and the project's kept mask is left as it was until the field is
+  changed.
+- More run marks in the editor's gutter. func main in a Go program runs
+  or debugs the folder's go run configuration, which the first click
+  makes if there is none. Each test in a node --test or vitest file runs
+  that test alone in the test runner, with the project's node --test or
+  vitest configuration, before any run has listed it; Ctrl+Shift+F10
+  (Ctrl+Shift+R on a Mac) runs the one the caret is in.
+- Paste from history: Ctrl+Shift+V (Cmd+Shift+V on a Mac) in the editor
+  lists the last 20 texts copied or cut in the editor, newest first, and
+  pastes the one chosen. They are kept in the window's memory only, and
+  are gone when it closes.
+- The editor's menu has Comment or uncomment, Join lines and Toggle case,
+  with their keys. In a browser tab, where the browser keeps Ctrl+Shift+J
+  for its console, the menu is the way to Join lines.
 
 Fixes:
 
@@ -50,6 +79,15 @@ Fixes:
   row's place in its folder or list, and the arrow keys, Home and End
   reach every row. Typing the start of a file's name in either list
   moves to that file, even when it is out of sight.
+- The desktop app in a release no longer has the webview's developer
+  tools or the webview's own right-click menu, and ignores the address of
+  a development server.
+- A JavaScript test file picked to run again is refused when its path,
+  once tidied, starts with "-", so it cannot reach node or vitest as an
+  option.
+- The file mask of Find and Replace in files reads `[0-9]` and `[!0-9]`
+  as one character of a class, or not of it, instead of as the text
+  itself. A backwards range such as `[9-0]` is refused, naming the glob.
 
 ## v1.0.11 (11 December 2026)
 

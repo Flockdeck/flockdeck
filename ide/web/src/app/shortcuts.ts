@@ -4,7 +4,7 @@
 import { bindingOf, comboOf, editorKeyList, editorKeyOf, shortcutList, type Bindings } from "../settings/model.ts";
 
 export type Action =
-  | { type: "commandBox"; chip: "Everything" | "Symbols" | "Recent files" | "Recent locations" | "Bookmarks" }
+  | { type: "commandBox"; chip: "Everything" | "Symbols" | "Text in files" | "Recent files" | "Recent locations" | "Bookmarks" }
   | { type: "go"; step: 1 | -1 }
   | { type: "toggleBookmark" }
   | { type: "mnemonicBookmark" }
@@ -42,6 +42,8 @@ export function actionFor(e: Key, focus: Focus, mac: boolean, changed: Bindings 
     switch (hit.id) {
       case "commandBox":
         return { type: "commandBox", chip: "Everything" };
+      case "findInFiles":
+        return { type: "commandBox", chip: "Text in files" };
       case "goToSymbol":
         return { type: "commandBox", chip: "Symbols" };
       case "recentFiles":

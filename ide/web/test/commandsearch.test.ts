@@ -8,6 +8,8 @@ import { Controller } from "../src/app/controller.ts";
 import { memoryStorage } from "../src/app/storage.ts";
 import { App } from "../src/app/ctx.ts";
 import { CommandBox } from "../src/search/CommandBox.tsx";
+import { findQuery } from "../src/search/search.ts";
+import { actionFor } from "../src/app/shortcuts.ts";
 import { createClient } from "../src/net/client.ts";
 import { FakeHost } from "../src/net/fake.ts";
 import { mount, settled, until, window } from "./dom.ts";
@@ -117,4 +119,30 @@ test("Everything finds settings, and symbols once a server of the checkout runs"
   const setting = [...view.root.querySelectorAll<HTMLElement>(".command-row")].find((r) => r.textContent!.includes("Inlay hints"))!;
   await settled(() => setting.click());
   assert.equal(app.activeTab()?.kind, "settings");
+});
+
+test("Ctrl+Shift+F searches the files for the selected text, when it is on one line", { timeout: 30000 }, async (t) => {
+  assert.deepEqual(actionFor({ code: "KeyF", key: "F", altKey: false, ctrlKey: true, metaKey: false, shiftKey: true }, "editor", false), {
+    type: "commandBox",
+    chip: "Text in files",
+  });
+  assert.deepEqual(actionFor({ code: "KeyF", key: "f", altKey: false, ctrlKey: false, metaKey: true, shiftKey: true }, "other", true), {
+    type: "commandBox",
+    chip: "Text in files",
+  });
+  assert.equal(findQuery("needle"), "needle");
+  assert.equal(findQuery("two\nlines"), undefined, "a selection of lines is not a search");
+  assert.equal(findQuery(""), undefined);
+
+  const host = new FakeHost();
+  const p = host.addProject("orchard", "/o", { "a.ts": "needle\nhay\n" });
+  const app = new Controller(createClient(host.connect), memoryStorage());
+  t.after(() => app.dispose());
+  await settled();
+  await settled(() => app.switchProject(p.id));
+  app.store.set({ command: { chip: "Text in files", query: "needle" } });
+  const view = await mount(h(App.Provider, { value: app }, h(CommandBox, {})));
+  t.after(() => view.unmount());
+  assert.equal(view.root.querySelector<HTMLInputElement>("input[role=combobox]")!.value, "needle");
+  await until(() => [...view.root.querySelectorAll(".command-row")].some((r) => r.textContent!.includes("a.ts:1")));
 });

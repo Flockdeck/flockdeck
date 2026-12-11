@@ -24,7 +24,16 @@ const (
 type TestPick struct {
 	Package string `json:"package"`
 	Test    string `json:"test,omitempty"`
+	// Name is a JavaScript test's name in parts, its suites' and its own,
+	// as the editor read them from the file, for a test the latest run did
+	// not list: the gutter's run mark beside a test that has not run yet.
+	Name []string `json:"name,omitempty"`
 }
+
+const (
+	// MaxTestNameParts is the most parts a picked test's Name has.
+	MaxTestNameParts = 20
+)
 
 // TestStartParams runs a test run configuration as the person was shown
 // it, all of it or only the tests picked.

@@ -60,6 +60,9 @@ export function sections<R>(query: string, list: Section<any, R>[]): R[] {
     .flatMap((s) => s.rows);
 }
 
+/** What Find in files starts with: the selected text, if it is on one line. */
+export const findQuery = (selected: string): string | undefined => (selected && !/[\r\n]/.test(selected) ? selected : undefined);
+
 /** ":42" goes to a line of the open file. */
 export const lineQuery = (q: string) => (/^:\d+$/.test(q) ? Number(q.slice(1)) : undefined);
 

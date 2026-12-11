@@ -4,7 +4,6 @@
 import type { Coverage, CoverSpan, FileCoverage, RunConfig, TestNode, TestOutput, TestPick, TestSummary, TestTree } from "../../../proto/ts/proto.ts";
 import { createStore, type Store } from "../app/store.ts";
 import type { Transport } from "../net/transport.ts";
-import { dirOf } from "../files/ops.ts";
 
 export interface TestsView {
   /** The latest run's state and counts, as every window gets them. */
@@ -301,18 +300,6 @@ export function whyNoTests(run: Pick<RunConfig, "command">): string | undefined 
 export function testFuncOf(line: string): string | undefined {
   const name = /^func ((?:Test|Fuzz|Example)\w*)\(/.exec(line)?.[1];
   return name === "TestMain" ? undefined : name;
-}
-
-/** What the editor of a _test.go file offers for its test functions. */
-export function testActions(app: { tests: Pick<Tests, "startOne">; debug: { startTest(dir: string, test: string): Promise<void> } }, path: string) {
-  const run = (test: string, how: "run" | "debug") => void (how === "run" ? app.tests.startOne(dirOf(path), test) : app.debug.startTest(dirOf(path), test));
-  return {
-    run,
-    items: (test: string) => [
-      { label: `Run ${test}`, run: () => run(test, "run") },
-      { label: `Debug ${test}`, run: () => run(test, "debug") },
-    ],
-  };
 }
 
 /** The nodes to list, depth first, each with its depth; with passed hidden, a passed node is left out with what is under it. */

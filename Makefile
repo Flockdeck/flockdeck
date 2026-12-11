@@ -30,7 +30,8 @@ build: web winres
 	go build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o $(BINARY) ./ide/cmd/flockdeck
 
 # The desktop window is its own module: it needs a webview toolkit, and the
-# host does not. Linux and macOS need cgo for it.
+# host does not. Linux and macOS need cgo for it. This build keeps the
+# webview's developer tools; a release's (ide/build/pack) leaves them out.
 app: winres
 	cd ide/cmd/flockdeck-app && CGO_ENABLED=$(if $(filter windows,$(shell go env GOOS)),0,1) go build -trimpath 		-ldflags "-s -w -X main.version=$(VERSION)$(if $(filter windows,$(shell go env GOOS)), -H=windowsgui)" 		-o ../../../flockdeck-app$(if $(filter windows,$(shell go env GOOS)),.exe,) .
 

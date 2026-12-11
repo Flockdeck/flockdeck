@@ -98,7 +98,12 @@ func jsPicks(kind jscmd.Kind, dir, at string, only []proto.TestPick, parts [][]s
 		if err != nil || p.Package == "" || strings.HasPrefix(p.Package, "-") || !filepath.IsLocal(filepath.FromSlash(p.Package)) || (p.Test != "" && parts[i] == nil) {
 			return nil, "", api.Errorf(proto.CodeInvalid, "pick a file and a test of this run")
 		}
-		if rel = filepath.ToSlash(rel); !slices.Contains(files, rel) {
+		// A file is an argument of its own: one that reads as an option, as
+		// x/../-r=evil would, is refused.
+		if rel = filepath.ToSlash(rel); strings.HasPrefix(rel, "-") {
+			return nil, "", api.Errorf(proto.CodeInvalid, "pick a file and a test of this run")
+		}
+		if !slices.Contains(files, rel) {
 			files = append(files, rel)
 		}
 		whole = whole || p.Test == ""

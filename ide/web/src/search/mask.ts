@@ -17,10 +17,25 @@ const readMask = (storage: Storage, projectId: string): string => {
 
 const writeMask = (storage: Storage, projectId: string, mask: string): void => storage.setItem(key(projectId), mask);
 
-/** The project's mask, and what changes it and keeps the change. */
-export function useMask(projectId: string | undefined): [string, (mask: string) => void] {
+/**
+ * The mask that takes every file under dir, a path from the top of the
+ * project, or undefined if a mask cannot say it: a mask splits at commas,
+ * trims spaces, reads a leading ! as leaving out, and *, ? and [ as
+ * wildcards.
+ */
+export function folderMask(dir: string): string | undefined {
+  const mask = dir.replace(/^\/+|\/+$/g, "") + "/";
+  if (mask === "/" || /[,*?[]/.test(mask) || mask.startsWith("!") || /^\s|\s\/|\/\s/.test(mask)) return undefined;
+  return new TextEncoder().encode(mask).length <= MaxMaskBytes ? mask : undefined;
+}
+
+/**
+ * The project's mask, and what changes it and keeps the change. start, as
+ * Find in folder gives, is used instead of the kept mask until it is changed.
+ */
+export function useMask(projectId: string | undefined, start?: string): [string, (mask: string) => void] {
   const app = useApp();
-  const [mask, setMask] = useState(() => (projectId ? readMask(app.storage, projectId) : ""));
+  const [mask, setMask] = useState(() => start ?? (projectId ? readMask(app.storage, projectId) : ""));
   return [
     mask,
     (m) => {

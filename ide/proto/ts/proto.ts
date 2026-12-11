@@ -1795,6 +1795,7 @@ export interface TestOutputParams {
 export interface TestPick {
   package: string;
   test?: string;
+  name?: string[];
 }
 
 export interface TestRunParams {

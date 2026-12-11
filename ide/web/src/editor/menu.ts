@@ -6,6 +6,17 @@ import { comboLabel, editorKey } from "../settings/model.ts";
 import { wordAt, type Intelligence } from "./lsp/extension.ts";
 import { asFile, posAt } from "./lsp/places.ts";
 import { formatCode } from "./lsp/format.ts";
+import { clips } from "./clips.ts";
+import { toggleComment } from "@codemirror/commands";
+import type { Command } from "@codemirror/view";
+import type { EditorKey } from "../settings/model.ts";
+import { joinLines, toggleCase } from "./textops.ts";
+
+const editing: [EditorKey, string, Command][] = [
+  ["comment", "Comment or uncomment", toggleComment],
+  ["joinLines", "Join lines", joinLines],
+  ["toggleCase", "Toggle case", toggleCase],
+];
 
 /**
  * Cut, copy, paste and select all, then what the language server can do at
@@ -30,11 +41,23 @@ export function editorItems(
       disabled: locked || !text,
       run: () =>
         void copyOrSay(text, say).then((ok) => {
-          if (ok) view.dispatch({ changes: { from, to }, userEvent: "delete.cut" });
+          if (ok) {
+            clips.add(text);
+            view.dispatch({ changes: { from, to }, userEvent: "delete.cut" });
+          }
           view.focus();
         }),
     },
-    { label: "Copy", hint: key("Mod+KeyC"), disabled: !text, run: () => void copyOrSay(text, say).then(() => view.focus()) },
+    {
+      label: "Copy",
+      hint: key("Mod+KeyC"),
+      disabled: !text,
+      run: () =>
+        void copyOrSay(text, say).then((ok) => {
+          if (ok) clips.add(text);
+          view.focus();
+        }),
+    },
     {
       label: "Paste",
       hint: key("Mod+KeyV"),
@@ -54,6 +77,8 @@ export function editorItems(
         view.focus();
       },
     },
+    // Also the way to them where a browser keeps the key, as Ctrl+Shift+J.
+    ...editing.map(([id, label, run]) => ({ label, hint: key(editorKey(id)), disabled: locked, separated: id === "comment", run: () => (run(view), view.focus()) })),
   ];
   if (on) {
     const word = wordAt(state, pos);
