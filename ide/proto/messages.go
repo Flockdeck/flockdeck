@@ -574,7 +574,7 @@ type CommitParams struct {
 
 // LastCommit is the commit an amend would replace. Pushed names the
 // remote-tracking branches that already have it, at most MaxPushedBranches;
-// an amend makes a new commit, so they would need a force push.
+// an amend makes a new commit, which a push to them refuses.
 type LastCommit struct {
 	CommitInfo
 	Message string   `json:"message"`

@@ -39,7 +39,7 @@ test("Amend fills in the last message, warns when it was pushed, and replaces th
 
   await settled(() => amendBox().click());
   assert.equal(box().value, "first\n\nwith a body");
-  assert.match(view.root.textContent ?? "", /Replaces "first", which is already on origin\/main\. Pushing the new commit there needs a force push\./);
+  assert.match(view.root.textContent ?? "", /Replaces "first", which is already on origin\/main\. Push will then be refused there; only a force push from a terminal replaces it\./);
   // With no file checked, an amend changes only the message.
   for (const c of view.root.querySelectorAll<HTMLInputElement>(".change input[type=checkbox]")) await settled(() => c.click());
   const amendButton = button(view.root, "Amend");

@@ -239,7 +239,7 @@ export function ChangesTool() {
         {amending && (
           <span class={amending.pushed.length > 0 ? "is-waiting" : "muted"} role="status">
             {amending.pushed.length > 0
-              ? `Replaces "${amending.subject}", which is already on ${amending.pushed.join(", ")}. Pushing the new commit there needs a force push.`
+              ? `Replaces "${amending.subject}", which is already on ${amending.pushed.join(", ")}. Push will then be refused there; only a force push from a terminal replaces it.`
               : `Replaces "${amending.subject}".`}
           </span>
         )}

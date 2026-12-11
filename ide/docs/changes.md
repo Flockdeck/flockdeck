@@ -10,8 +10,8 @@ Flockdeck/flockdeck.
 
 - "Amend last commit" in Changes replaces the last commit with the files you
   check and the message in the box, which it fills with the last message. It
-  says when that commit is already on a remote branch, since pushing the new
-  one needs a force push.
+  says when that commit is already on a remote branch, where Push will then
+  refuse the new one.
 - "Recent messages" beside the commit box offers the project's last 20
   commit messages again.
 - A checked file's menu in Changes has "Revert N checked files...", which
