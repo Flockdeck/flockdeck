@@ -39,7 +39,8 @@ export async function askForLink(remote: Remote, email: string): Promise<void> {
 
 export type DesktopState =
   | { step: "pairing" }
-  | { step: "done"; id: string; code: string[] }
+  /** sameName: a machine this device already has is called the same, with another identity (channel.md 5.5). */
+  | { step: "done"; id: string; code: string[]; sameName: boolean }
   /** This device has a pin for it already, which stays as it is. */
   | { step: "known"; id: string }
   | { step: "failed" };
@@ -73,6 +74,10 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
   const channels = new Set<Channel>();
   let state: EmailState = { step: "opening" };
   let stopped = false;
+  let halt = () => {};
+  // Rejects once the person leaves, so nothing waits on the relay after that.
+  const halted = new Promise<never>((_, reject) => (halt = () => reject(new Error("stopped"))));
+  halted.catch(() => {});
   const set = (next: EmailState) => {
     if (stopped) return;
     state = next;
@@ -84,7 +89,11 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
     const identity = await remote.vault.newIdentity(remote.secure, name);
     const seed = await remote.vault.open(identity.seed);
     const mine = remote.secure.publicKeys(seed, identity.edPublic);
-    const tunnel = await remote.tunnels("email-pair/connect", { session, host, fingerprint: toBase64url(mine.fingerprint) });
+    const tunnel = await Promise.race([remote.tunnels("email-pair/connect", { session, host, fingerprint: toBase64url(mine.fingerprint) }), halted]);
+    if (stopped) {
+      tunnel.close();
+      return { step: "failed" };
+    }
     const channel = await carry(
       tunnel,
       remote.secure.dialEmailPair({
@@ -100,6 +109,7 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
       const id = hostId(channel.host.fingerprint);
       // Closed before the request, so the desktop adds nothing.
       if (await remote.vault.machine(id)) return { step: "known", id };
+      if (stopped) return { step: "failed" };
       await channel.write(encode({ pair: { name } }));
       const pending = decode(await channel.read()).pending as Record<string, unknown> | undefined;
       const routeToken = text(pending?.routeToken);
@@ -113,7 +123,9 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
       };
       if (!decode(await channel.read()).verified) return { step: "failed" };
       await remote.vault.promote(record);
-      return { step: "done", id, code: remote.secure.safetyCode(channel.host, mine) };
+      const others = await remote.vault.machines();
+      const sameName = others.some((m) => m.name === record.name && m.id !== id);
+      return { step: "done", id, code: remote.secure.safetyCode(channel.host, mine), sameName };
     } finally {
       channel.close();
       channels.delete(channel);
@@ -123,7 +135,8 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
   const run = async () => {
     const bind = await remote.vault.bind();
     if (!bind) return set({ step: "failed", reason: emailLinkGone });
-    const reply = await remote.ask({ open: { link: code, bind: toBase64url(bind) } });
+    const reply = await Promise.race([remote.ask({ open: { link: code, bind: toBase64url(bind) } }), halted]);
+    if (stopped) return;
     const session = text(reply.session);
     const listed = Array.isArray(reply.desktops) ? (reply.desktops as { id?: unknown; name?: unknown }[]) : [];
     const desktops: Desktop[] = listed.map((d) => ({ name: cleanName(d.name, "unnamed desktop"), state: { step: "pairing" } }));
@@ -153,6 +166,7 @@ export function openEmailLink(remote: Remote, code: string, deviceName: string):
     },
     stop() {
       stopped = true;
+      halt();
       channels.forEach((c) => c.close());
     },
   };

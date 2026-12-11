@@ -9,7 +9,7 @@ import { Banner, Button, Dialog, Input, Placeholder, ErrorText, Switch } from ".
 import { ago } from "../sessions/model.ts";
 import { SafetyCode } from "./Code.tsx";
 import { Grant, type GrantAsk } from "./Grant.tsx";
-import { cascade, deviceName, dismiss, emailPairingText, noticeText, ownerOnly, turnOnAtComputer, unseen, who } from "./model.ts";
+import { cascade, compareThenOwner, deviceName, dismiss, emailPairingText, noticeText, ownerAtComputer, ownerOnly, turnOnAtComputer, unseen, who } from "./model.ts";
 import { RemoteContext } from "./Remote.tsx";
 
 export type Asked =
@@ -194,6 +194,8 @@ export function DeviceDialog({ asked, devs, onAsk }: { asked: Asked; devs: Devs;
 
 /** What an Owner may do with one device. */
 export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a: Asked) => void }) {
+  const remote = useContext(RemoteContext) !== undefined;
+  const byEmail = d.needsCode && d.role !== "owner";
   return (
     <>
       {d.pending ? (
@@ -201,8 +203,12 @@ export function DeviceActions({ device: d, onAsk }: { device: Device; onAsk: (a:
           Verify
         </Button>
       ) : (
-        <Button small onClick={() => onAsk({ kind: d.role === "owner" ? "lower" : "owner", device: d })}>
-          {d.role === "owner" ? "Make watch only" : "Make owner"}
+        <Button
+          small
+          disabledReason={byEmail && remote ? ownerAtComputer : undefined}
+          onClick={() => onAsk({ kind: d.role === "owner" ? "lower" : "owner", device: d })}
+        >
+          {d.role === "owner" ? "Make watch only" : byEmail ? compareThenOwner : "Make owner"}
         </Button>
       )}
       <Button small onClick={() => onAsk({ kind: "rename", device: d, name: deviceName(d) })}>

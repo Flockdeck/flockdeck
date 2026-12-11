@@ -32,11 +32,12 @@ import type { Tab } from "../../app/layout.ts";
 import { Histories, type HistoryView } from "../files/Histories.tsx";
 import { OwnerButton } from "../../app/owner.tsx";
 import { RepoPicker } from "../../repos/RepoPicker.tsx";
+import { PhoneAllChanges } from "./AllChanges.tsx";
 import { severalRepos } from "../../repos/repos.ts";
 
 export function Review(p: { onOpen: (path: string) => void }) {
   const app = useApp();
-  const { status, statusError, projectId, conn, repos } = useAppPick("status", "statusError", "projectId", "conn", "projects", "repos", "repo");
+  const { status, statusError, projectId, conn, repos } = useAppPick("status", "statusError", "projectId", "conn", "projects", "repos", "repo", "changesRepo", "checkout");
   // Kept here, so that the diff is still open on coming back from a view.
   const [diffOf, setDiffOf] = useState<string>();
   const [shown, setShown] = useState<HistoryView>();
@@ -56,6 +57,7 @@ export function Review(p: { onOpen: (path: string) => void }) {
 
   let body;
   if (!app.project) body = <Placeholder>{noProjectText(app.watchOnly)}</Placeholder>;
+  else if (app.grouped()) body = <PhoneAllChanges key={projectId} onOpen={p.onOpen} />;
   else if (noGit) body = <Placeholder>This folder is not a git repository</Placeholder>;
   else if (!status || status === "nogit") body = statusError ? <StatusError /> : <Loading text="Loading changes..." />;
   else body = <Changes key={projectId} onOpen={p.onOpen} />;

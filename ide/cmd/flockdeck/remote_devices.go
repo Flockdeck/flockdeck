@@ -64,7 +64,20 @@ func (c *remoteCmd) role(ctx context.Context, name string, role proto.Role) erro
 	if err != nil {
 		return err
 	}
-	if _, err := c.do(ctx, "role", trust.Request{ID: d.ID, Role: role}); err != nil {
+	q := trust.Request{ID: d.ID, Role: role}
+	if role == proto.RoleOwner && d.NeedsCode {
+		// Paired by email: the code is compared here before it can act.
+		if len(d.SafetyCode) != 8 {
+			return errors.New("the safety code could not be shown; run this on the computer itself")
+		}
+		fmt.Fprintf(c.out, "%q paired by email. Compare the safety code it shows with this one:\n", d.Name)
+		c.code([8]string(d.SafetyCode))
+		if !c.yes("Does the device show the same code?") {
+			return fmt.Errorf("%s stays Watch", d.Name)
+		}
+		q.Fingerprint = d.Fingerprint
+	}
+	if _, err := c.do(ctx, "role", q); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.out, "%s: %s\n", d.Name, roleName(role))

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/jmwri/flockdeck/ide/internal/id"
@@ -18,6 +19,14 @@ var (
 	// ErrLocalOnly: email pairing is turned on only at this computer.
 	ErrLocalOnly = errors.New("pairing by email can be turned on only at this computer")
 	errEmailOff  = errors.New("pairing by email is off")
+	// ErrOwnerAtComputer: a device paired by email becomes an Owner only at
+	// this computer, once its safety code has been compared there.
+	ErrOwnerAtComputer = errors.New("a device paired by email is made an Owner at the computer, after comparing its safety code")
+	// ErrEmailOnInTerminal keeps turning pairing by email on out of the IDE's
+	// own terminals, where a session could run it.
+	ErrEmailOnInTerminal = errors.New("pairing by email is turned on from a terminal outside the IDE, or in Settings; run this over SSH or in a console outside the IDE")
+	// ErrCodeUnchecked: the code compared is not the device's.
+	ErrCodeUnchecked = errors.New("compare the device's safety code, then make it an Owner")
 )
 
 // EmailPairing reports whether this machine takes devices paired by email.
@@ -36,13 +45,16 @@ func (s *Store) SetEmailPairing(on bool, by string) error {
 		s.mu.Unlock()
 		return err
 	}
+	refused := func(why string, err error) error {
+		s.mu.Unlock()
+		s.audit.Repeated(Entry{DeviceID: by, Action: ActionRefused, Target: ActionEmailPairing, Outcome: why})
+		return err
+	}
 	switch {
 	case on && by != Shell:
-		s.mu.Unlock()
-		return ErrLocalOnly
+		return refused("local_only", ErrLocalOnly)
 	case by != Shell && !s.isOwnerLocked(by):
-		s.mu.Unlock()
-		return ErrNotAllowed
+		return refused("not_owner", ErrNotAllowed)
 	}
 	was := s.data.EmailPairingOff
 	s.data.EmailPairingOff = !on
@@ -137,6 +149,7 @@ func (s *Store) emailPair(c Channel, m pairRequest) (pendingReply, error) {
 		s.data.Notices = notices
 		return pendingReply{}, err
 	}
-	s.audit.Write(Entry{DeviceID: Email, Action: ActionPair, Target: d.Name, Outcome: OutcomeOK})
+	fp := d.keys().Fingerprint()
+	s.audit.Write(Entry{DeviceID: Email, Action: ActionPair, Target: fmt.Sprintf("%s (key %x)", d.Name, fp[:8]), Outcome: OutcomeOK})
 	return pendingReply{RouteID: d.RouteID, RouteToken: b64.EncodeToString(token), Machine: s.o.Machine}, nil
 }

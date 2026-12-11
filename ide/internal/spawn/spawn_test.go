@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 	"io"
 	"maps"
 	"net/http/httptest"
@@ -17,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jmwri/flockdeck/ide/internal/statefile/statefiletest"
 
 	"github.com/jmwri/flockdeck/ide/internal/api"
 	"github.com/jmwri/flockdeck/ide/internal/gittest"
@@ -876,5 +877,55 @@ func TestAHelperAtAStartupPromptIsReported(t *testing.T) {
 	team.Event(proto.Session{ID: a, Name: "helper", State: proto.StateIdle}, "")
 	if out, _ := team.Result("lead", a); strings.Contains(out, "startup prompt") {
 		t.Errorf("still reported at the prompt once started: %q", out)
+	}
+}
+
+// A session working in a project folder of several repositories starts a
+// helper's worktree in the repository named, or in the one holding the file
+// it touched last, and is asked to name one when it has touched none.
+func TestAHelpersWorktreeIsOfARepositoryOfTheFolder(t *testing.T) {
+	root := gittest.MultiRepo(t)
+	dir := t.TempDir()
+	roles, err := OpenRoles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := Open(Options{StateDir: dir, Roles: roles, Checkout: &fakeCheckout{}, Project: func(string) (proto.Project, error) {
+		return proto.Project{ID: "p", Root: root, SpawnUnasked: true}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := lead
+	parent.Checkout = root
+	f := &fakeSessions{list: []proto.Session{parent}}
+	team.Bind(f)
+	spawn := func(p proto.Session, a SpawnArgs) (proto.SessionStartParams, error) {
+		a.Task = "work"
+		if _, err := team.Spawn(context.Background(), p, a); err != nil {
+			return proto.SessionStartParams{}, err
+		}
+		return f.started[len(f.started)-1], nil
+	}
+
+	if _, err := spawn(parent, SpawnArgs{Worktree: "first"}); err == nil || !strings.Contains(err.Error(), "api, libs/shared, web") {
+		t.Fatalf("with nothing touched: %v", err)
+	}
+	parent.FilesTouched = []string{"notes.md", "web/app.ts", "libs/shared/x.go", "notes2.md", "/elsewhere/y.go"}
+	got, err := spawn(parent, SpawnArgs{Worktree: "touched"})
+	if err != nil || got.Repo != "libs/shared" || got.Checkout != "" || got.NewBranch != "touched" {
+		t.Fatalf("after touching files: %+v, %v", got.CheckoutParams, err)
+	}
+	if got, err := spawn(parent, SpawnArgs{Worktree: "named", Repo: "api"}); err != nil || got.Repo != "api" {
+		t.Fatalf("with a repository named: %+v, %v", got.CheckoutParams, err)
+	}
+	if got, err := spawn(parent, SpawnArgs{Repo: "api"}); err != nil || got.Repo != "" || got.Checkout != root {
+		t.Fatalf("sharing the folder: %+v, %v", got.CheckoutParams, err)
+	}
+	// A session in a repository's own checkout makes its worktree there.
+	inRepo := parent
+	inRepo.Checkout = filepath.Join(root, "web")
+	if got, err := spawn(inRepo, SpawnArgs{Worktree: "own"}); err != nil || got.Repo != "" || got.Checkout != inRepo.Checkout {
+		t.Fatalf("from a repository's checkout: %+v, %v", got.CheckoutParams, err)
 	}
 }

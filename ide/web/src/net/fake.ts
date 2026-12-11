@@ -158,6 +158,14 @@ export class FakeHost {
     this.emit("device.changed", { ...d, safetyCode: [] });
     return d;
   }
+
+  /** A device paired by email: verified as Watch, with a safety code nobody has compared yet. */
+  emailDevice(name: string): Device {
+    const d: Device = { id: "d" + (this.devices.length + 1), name, role: "watch", addedBy: "email", addedAt: new Date().toISOString(), safetyCode: ["24680", "13579"], fingerprint: "f" + name, needsCode: true };
+    this.devices.push(d);
+    this.emit("device.changed", d);
+    return d;
+  }
   push: PushStatus = { key: "", self: "", devices: [] };
   audit: AuditEntry[] = [];
   terminals = new Map<string, Terminal & { output: string; input: string }>();
@@ -256,6 +264,10 @@ export class FakeHost {
    */
   repos: Repo[] | undefined;
   repoChanges = new Map<string, Change[]>();
+  /** Commits each repository's folder has to push. */
+  repoAhead = new Map<string, number>();
+  /** Methods answered only after this many ms, as a host running git would. */
+  took = new Map<string, number>();
   /** Every request received, newest last. */
   calls: { method: string; params: any }[] = [];
   /** Methods whose calls wait for release(), as a slow host's would. */
@@ -431,12 +443,14 @@ export class FakeHost {
     this.#streams.delete(id);
   }
 
-  #receive(link: Link, bytes: Uint8Array<ArrayBuffer>): void {
+  #receive(link: Link, bytes: Uint8Array<ArrayBuffer>, waited = false): void {
     const f = decodeFrame(bytes);
     if (!f) return this.#drop(link);
     if (f.type === FrameControl) {
       const { id, method, params, have } = JSON.parse(text(f.payload));
       if (this.holding.has(method)) return void this.#held.push(() => this.#receive(link, bytes));
+      const wait = this.took.get(method);
+      if (wait && !waited) return void setTimeout(() => this.#receive(link, bytes, true), wait);
       this.calls.push({ method, params });
       try {
         if (!link.greeted && method !== "hello") throw new HostError("invalid", "hello comes first");
@@ -554,7 +568,7 @@ export class FakeHost {
       if (this.repos) {
         const { repo, checkout } = inRepo();
         const changes = this.repoChanges.get(checkout) ?? [];
-        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: 0, behind: 0 }, head: "h-" + repo.path, changes };
+        return { checkout: { path: checkout, branch: repo.branch, projectId: p.projectId, dirty: changes.length > 0, ahead: this.repoAhead.get(checkout) ?? 0, behind: 0 }, head: "h-" + repo.path, changes };
       }
       return {
         checkout: {
@@ -957,6 +971,21 @@ export class FakeHost {
         return { url: "https://app.example/pair#1.r.s.f", expiresAt: new Date(Date.now() + this.pairingFor).toISOString(), qr: this.qrOf("https://app.example/pair#1.r.s.f") };
       case "devices.list":
         return { devices: this.devices, self: this.devices[0]?.id ?? "shell", notices: [], emailPairing: this.emailPairing };
+      case "devices.setRole": {
+        // As the host's trust.Store.SetRole: a device paired by email whose code
+        // nobody compared is made an Owner only at the computer, with the
+        // fingerprint listed beside the code compared.
+        const d = this.devices.find((x) => x.id === p.id && !x.pending);
+        if (!d) throw new HostError("not_found", "no such device");
+        if (p.role === "owner" && d.needsCode) {
+          if (!this.local) throw new HostError("forbidden", "a device paired by email is made an Owner at the computer, after comparing its safety code");
+          if (p.fingerprint !== d.fingerprint) throw new HostError("forbidden", "compare the device's safety code, then make it an Owner");
+          delete d.needsCode;
+        }
+        d.role = p.role;
+        this.emit("device.changed", d);
+        return {};
+      }
       case "devices.setEmailPairing":
         if (p.on && !this.local) throw new HostError("forbidden", "pairing by email can be turned on only at this computer");
         this.emailPairing = p.on;
@@ -1219,6 +1248,7 @@ export class FakeHost {
         if (this.repos) {
           const { checkout } = inRepo();
           this.repoChanges.set(checkout, (this.repoChanges.get(checkout) ?? []).filter((c) => !p.paths.includes(c.path)));
+          this.repoAhead.set(checkout, (this.repoAhead.get(checkout) ?? 0) + 1);
           return { commit: "c" + this.#nextId++ };
         }
         if (p.expectedHead && p.expectedHead !== this.head) throw new HostError("conflict", "The branch moved");
@@ -1259,6 +1289,10 @@ export class FakeHost {
       case "vcs.pushPlan":
         return this.pushPlan;
       case "vcs.push":
+        if (this.repos) {
+          this.repoAhead.delete(inRepo().checkout);
+          return { output: "" };
+        }
         if (this.pushRisk && p.confirm !== this.pushRisk) throw new HostError("conflict", "this push needs confirmation: " + this.pushRisk, this.pushRisk);
         if (this.pushError) throw new HostError("git", "git push failed", this.pushError);
         this.ahead = 0;

@@ -86,7 +86,7 @@ type Request struct {
 	Origin      string     `json:"clientOrigin,omitempty"`
 	Join        string     `json:"join,omitempty"`
 	Invite      string     `json:"invite,omitempty"`
-	PID         int        `json:"pid,omitempty"` // of the command, for pair
+	PID         int        `json:"pid,omitempty"` // of the command, for pair and email-pairing on
 	Fingerprint string     `json:"fingerprint,omitempty"`
 	Yes         bool       `json:"yes,omitempty"`
 	ID          string     `json:"id,omitempty"`
@@ -239,14 +239,27 @@ func (c *Control) Do(ctx context.Context, op string, q Request) (Reply, error) {
 	case "list":
 		var err error
 		r.Devices, err = s.List()
+		// With the codes, for role to compare a device paired by email's.
+		if keys, kerr := c.hostKeys(); err == nil && kerr == nil {
+			for i := range r.Devices {
+				code := secure.SafetyCode(keys, r.Devices[i].code)
+				r.Devices[i].SafetyCode = code[:]
+			}
+		}
 		return r, err
 	case "role":
-		return r, s.SetRole(q.ID, q.Role, Shell)
+		return r, s.SetRole(q.ID, q.Role, Shell, q.Fingerprint)
 	case "email-pairing":
 		var err error
 		switch q.EmailPairing {
-		case "on", "off":
-			err = s.SetEmailPairing(q.EmailPairing == "on", Shell)
+		case "on":
+			if q.PID <= 0 || (c.InTerminal != nil && c.InTerminal(q.PID)) {
+				s.audit.Repeated(Entry{DeviceID: Shell, Action: ActionRefused, Target: ActionEmailPairing, Outcome: "ide_terminal"})
+				return r, ErrEmailOnInTerminal
+			}
+			err = s.SetEmailPairing(true, Shell)
+		case "off":
+			err = s.SetEmailPairing(false, Shell)
 		case "":
 		default:
 			return r, errors.New(`email pairing is "on" or "off"`)

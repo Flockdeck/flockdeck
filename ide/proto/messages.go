@@ -1084,6 +1084,9 @@ type SetRoleParams struct {
 	ID    string      `json:"id"`
 	Role  Role        `json:"role"`
 	Grant *GrantProof `json:"grant,omitempty"`
+	// Fingerprint is the device's, as listed with the safety code the person
+	// compared. Making a device paired by email an Owner needs it.
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // DeviceKeys are a device's public keys, base64url, from which a client works
@@ -1269,9 +1272,11 @@ type SpawnRequest struct {
 	ProjectID string `json:"projectId"`
 	Task      string `json:"task"`
 	Worktree  string `json:"worktree,omitempty"` // new branch
-	Model     string `json:"model,omitempty"`
-	Role      string `json:"role"`
-	Mode      string `json:"mode,omitempty"` // permission mode; empty is the user's setting
+	// Repo is the repository the worktree is of, in a project folder of several.
+	Repo  string `json:"repo,omitempty"`
+	Model string `json:"model,omitempty"`
+	Role  string `json:"role"`
+	Mode  string `json:"mode,omitempty"` // permission mode; empty is the user's setting
 }
 
 // TeamState answers team.tree and travels with team.changed.
