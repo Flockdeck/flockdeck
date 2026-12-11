@@ -8,7 +8,7 @@ import { useApp, useAppPick } from "../app/ctx.ts";
 import type { Tab } from "../app/layout.ts";
 import { useLoad } from "../app/load.ts";
 import { useOpen } from "../app/open.ts";
-import { plural } from "../app/text.ts";
+import { plural, visible } from "../app/text.ts";
 import { BranchPick } from "./BranchPick.tsx";
 import { cherryPick, newBranch } from "./branchops.ts";
 import { errorText } from "../app/errors.ts";
@@ -82,8 +82,8 @@ export function GitLogTab({ tab }: { tab: TabOf<"gitLog"> }) {
         {page.commits.map((c) => (
           <div role="listitem" class="change" key={c.id} onContextMenu={(e) => menu.open(e, items(c))}>
             <div class="grow change-names">
-              <button type="button" class="change-path" title={c.subject} data-commit={c.id} onClick={() => show(c)}>
-                {c.subject}
+              <button type="button" class="change-path" title={visible(c.subject)} data-commit={c.id} onClick={() => show(c)}>
+                {visible(c.subject)}
               </button>
               <span class="list-line">
                 {byline(c)} · <span title={c.id}>{shortId(c.id)}</span>
@@ -135,7 +135,7 @@ export function CommitTab({ tab }: { tab: TabOf<"commit"> }) {
       </div>
       <div class="diff-rows">
         <div class="commit-message">
-          <b>{detail.subject}</b>
+          <b>{visible(detail.subject)}</b>
           {rest && <pre class="output">{rest}</pre>}
         </div>
         {detail.files.length === 0 && <Placeholder>This commit changed no files here.</Placeholder>}

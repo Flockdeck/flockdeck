@@ -8,7 +8,7 @@ import { refocus } from "../../app/dockfocus.ts";
 import { conflictWarning, mergeFacts, selfMerge } from "../model.ts";
 import { useMerge } from "../use.ts";
 import "../review.css";
-import { plural } from "../../app/text.ts";
+import { plural, visible } from "../../app/text.ts";
 
 const short = (commit: string) => commit.slice(0, 7);
 
@@ -41,7 +41,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
     app.store.set({
       dialog: {
         kind: "confirm",
-        title: `Merge ${shown.branch} into ${shown.into}?`,
+        title: `Merge ${visible(shown.branch)} into ${visible(shown.into)}?`,
         text: "",
         facts: mergeFacts(shown, remote ? `this device, on ${app.machine}` : "this computer"),
         note: warning && `${warning}. The conflicts are left in the project folder to resolve.`,
@@ -76,7 +76,7 @@ export function MergeCard({ checkout }: { checkout: string }) {
   return (
     <Card>
       <div class="merge-card" ref={card} tabIndex={-1}>
-        <b>Merge into {merge.into || "HEAD"}</b>
+        <b>Merge into {visible(merge.into) || "HEAD"}</b>
         {/* The desk has these in the Confirm merge tab. */}
         {app.state.width === "phone" && (
           <span class="muted">

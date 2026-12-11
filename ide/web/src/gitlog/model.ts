@@ -4,6 +4,7 @@ import type { MenuItem } from "../app/bits.tsx";
 import type { Tab } from "../app/layout.ts";
 import { day } from "../app/time.ts";
 import { baseOf } from "../files/ops.ts";
+import { visible } from "../app/text.ts";
 
 /** A commit id as people read it. */
 export const shortId = (id: string) => id.slice(0, 8);
@@ -29,7 +30,7 @@ export function logHeading(t: GitLogTab): string {
 }
 
 /** The choices of a branch pick: none, named first, then each branch. */
-export const branchOptions = (b: BranchList, first: string) => [{ value: "", label: first }, ...b.branches.map((name) => ({ value: name, label: name }))];
+export const branchOptions = (b: BranchList, first: string) => [{ value: "", label: first }, ...b.branches.map((name) => ({ value: name, label: visible(name) }))];
 
 export function gitLogTitle(t: GitLogTab): string {
   if (t.path) return `${baseOf(t.path)} git log`;

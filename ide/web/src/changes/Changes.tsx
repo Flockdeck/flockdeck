@@ -12,7 +12,7 @@ import { canUnstage, revertManyText } from "./diff.ts";
 import { recentByFirstLine, recentMessages } from "./messages.ts";
 import { shared } from "../trees/model.ts";
 import { checkoutName } from "../sessions/model.ts";
-import { aheadBehind, plural } from "../app/text.ts";
+import { aheadBehind, plural, visible } from "../app/text.ts";
 import { baseOf } from "../files/ops.ts";
 import { gitLogItem } from "../gitlog/model.ts";
 import { operate, operationText, underWay } from "../gitlog/ops.ts";
@@ -93,7 +93,7 @@ export function ChangesTool() {
     });
   };
 
-  const branch = status.checkout.branch;
+  const branch = visible(status.checkout.branch);
   const op = underWay(status);
   const position = aheadBehind(status.checkout);
 

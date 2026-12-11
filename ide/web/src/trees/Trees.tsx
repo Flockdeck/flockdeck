@@ -9,6 +9,7 @@ import { useLoad } from "../app/load.ts";
 import { branchError, checkoutName } from "../sessions/model.ts";
 import { shared, sharedText, sharedTitle, stateText, takenBranches } from "./model.ts";
 import { baseOf } from "../files/ops.ts";
+import { visible } from "../app/text.ts";
 
 export function Trees() {
   const app = useApp();
@@ -74,7 +75,7 @@ export function Trees() {
       dialog: {
         kind: "confirm",
         title: `Remove ${checkoutName({ checkout: w.path })}?`,
-        text: `Deletes the folder ${w.path}. Branch ${w.branch} is merged and stays.`,
+        text: `Deletes the folder ${w.path}. Branch ${visible(w.branch)} is merged and stays.`,
         action: "Remove",
         busy: "Removing...",
         danger: true,
@@ -105,7 +106,7 @@ export function Trees() {
   const problem = branch ? branchError(branch, takenBranches(list.worktrees, branches)) : undefined;
   // What a row shares with another working tree.
   const overlapText = (o: Overlap, path: string) => {
-    const other = nameOf(o.a === path ? o.b : o.a);
+    const other = visible(nameOf(o.a === path ? o.b : o.a));
     const files = o.conflicts ?? o.files;
     const what = files.length === 1 ? baseOf(files[0]!) : `${files.length} files`;
     return o.conflicts ? `will conflict with ${other} in ${what}` : `${what} shared with ${other}`;
@@ -149,7 +150,7 @@ export function Trees() {
             return (
               <tr key={w.path} onContextMenu={(e) => menu.open(e, rowItems(w))}>
                 <td title={w.path}>{checkoutName({ checkout: w.path })}</td>
-                <td>{w.branch}</td>
+                <td>{visible(w.branch)}</td>
                 <td title={here(w).map((s) => s.name).join(", ")}>{here(w).length}</td>
                 <td>{stateText(w)}</td>
                 <td class="is-waiting">
