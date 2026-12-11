@@ -11,7 +11,7 @@ Flockdeck/flockdeck.
 - Rename (Shift+F6) shows every file and line it changes before it changes
   anything, then saves the files, so local history keeps the version before
   each. A file with unsaved edits keeps the rename unsaved with them.
-- Alt+Enter (Cmd+. or Option+Enter on a Mac) offers the server's
+- Alt+Enter (Ctrl+Enter or Option+Enter on a Mac) offers the server's
   refactorings and Organize imports as well as its quick fixes. Only those
   that edit files in the checkout are offered.
 - Typing ( or , in a call shows its signature, with the argument being

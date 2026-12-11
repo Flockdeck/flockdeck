@@ -163,8 +163,9 @@ export const editorKeyList: { id: EditorKey; label: string; keys: string; mac?: 
   { id: "usages", label: "Find usages", keys: "Alt+F7" },
   { id: "rename", label: "Rename the symbol at the caret", keys: "Shift+F6" },
   // Option+Enter, as in JetBrains IDEs, also works on a Mac, but no Mac
-  // default uses Option alone: Cmd+. there, as in other editors.
-  { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Mod+Period", also: ["Alt+Enter"] },
+  // default uses Option alone. Cmd+. is Stop in Chrome's Mac menu (and the
+  // system's cancel key), so Ctrl+Enter, which no browser binds.
+  { id: "quickFix", label: "Quick fixes and refactorings", keys: "Alt+Enter", mac: "Ctrl+Enter", also: ["Alt+Enter"] },
   // Ctrl+P, the JetBrains key, is Search here.
   { id: "signatureHelp", label: "Show the parameters of the call", keys: "Mod+Shift+Space" },
 ];
@@ -202,10 +203,12 @@ export const editorKey = (id: EditorKey, mac = onMac()) => editorKeyOf(editorKey
  *   Ctrl+Z, X and M, and Ctrl+Option is VoiceOver's, so the editor's own Mac
  *   keys use Ctrl or Ctrl+Shift: Reformat is Ctrl+Shift+L, since
  *   Cmd+Option+L shows Chrome's downloads.
+ * - Cmd+. is Stop in Chrome's Mac menu (IDC_STOP in accelerators_cocoa.mm)
+ *   and cancels in macOS dialogs. Firefox's table was not read again for it.
  * - Safari's source was not read; the rules hold it to the same list.
  */
 const browser =
-  /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
+  /^Mod\+Alt\+(Shift\+)?Key[ABCDEFHIJKLMNPRSUZ]$|^Mod\+Alt\+Shift\+Bracket(Left|Right)$|^Mod\+(Shift\+)?(Key[WTNQRLFDJ]|Minus|Equal)$|^Mod\+Digit\d$|^Mod\+Shift\+Digit[0-6]$|^Mod\+Shift\+Bracket(Left|Right)$|^Mod\+KeyH$|^Mod\+Shift\+Key[ICOBP]$|^Mod\+Key[CVXZYAGO]$|^Mod\+Period$|^Alt\+F4$|^(Mod|Alt)\+(Shift\+)?F(5|11|12)$/;
 // What readline, shells and the CLI use.
 const shell = /^Alt\+(Shift\+)?Key[BFD]$/;
 

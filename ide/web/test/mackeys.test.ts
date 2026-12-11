@@ -107,9 +107,10 @@ test("no editor key on a Mac is Option with a key that types a character", () =>
   for (const k of editorKeyList) assert.ok(!/^Alt\+(Shift\+)?(Key|Digit|Minus|Equal|Bracket|Period)/.test(editorKeyOf(k, true)), `${k.id} is ${editorKeyOf(k, true)}`);
 });
 
-test("quick fixes are Alt+Enter, and on a Mac Cmd+. or Option+Enter; the signature is Ctrl or Cmd+Shift+Space", () => {
+test("quick fixes are Alt+Enter, and on a Mac Ctrl+Enter or Option+Enter, not Chrome's Stop; the signature is Ctrl or Cmd+Shift+Space", () => {
   const mac = editorWith(true);
-  mac.key("Period", { meta: true });
+  mac.key("Period", { meta: true }); // Stop in Chrome
+  mac.key("Enter", { ctrl: true });
   mac.key("Enter", { alt: true });
   mac.key("Space", { meta: true, shift: true });
   mac.key("F6", { shift: true });
