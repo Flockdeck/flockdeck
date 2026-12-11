@@ -10,6 +10,8 @@ Flockdeck/flockdeck.
 
 Features:
 
+- The session header's "Press Esc" is now "Interrupt". Its tooltip says
+  it sends Esc to Claude, which stops its turn.
 - A file path in a terminal, such as src/app.ts:12:5, opens in the
   editor at that line and column with Ctrl+click (Cmd+click on a Mac),
   when it is a file of the project. A session's terminal looks in the

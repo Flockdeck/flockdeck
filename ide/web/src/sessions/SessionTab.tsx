@@ -54,8 +54,8 @@ export function SessionTab({ sessionId }: { sessionId: string }) {
             </Button>
           )}
           <span class="grow" />
-          <OwnerButton small variant="link" disabledReason={whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
-            Press Esc
+          <OwnerButton small variant="link" hint="Sends Esc to Claude, which stops its turn" disabledReason={whyNoAttach(s)} onClick={() => void sendEscape(app, s)}>
+            Interrupt
           </OwnerButton>
           <OwnerButton
             small

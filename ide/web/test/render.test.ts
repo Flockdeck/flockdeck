@@ -45,13 +45,14 @@ test("Projects says why its buttons are off: not connected is not watch-only", a
   app.dispose();
 });
 
-test("the session header has an Esc button that sends Escape to the session's terminal", async () => {
+test("the session header's Interrupt sends Escape to the session's terminal, as its hint says", async () => {
   const host = new FakeHost();
   const p = host.addProject("orchard", "/work/orchard");
   const s = host.addSession(p.id, "Moves", { state: "working", termId: "t1" });
   const app = new Controller(createClient(host.connect), memoryStorage());
   await settle();
-  assert.match(render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id }))), />Press Esc</);
+  const html = render(h(App.Provider, { value: app }, h(SessionTab, { sessionId: s.id })));
+  assert.match(html, /title="Sends Esc to Claude, which stops its turn"[^>]*>Interrupt</);
   const sent: unknown[] = [];
   const call = app.transport.call.bind(app.transport);
   app.transport.call = ((method: string, params: unknown) => {
