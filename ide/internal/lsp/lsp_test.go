@@ -474,7 +474,7 @@ func TestPrepareRenameSaysWhatARenameWouldChange(t *testing.T) {
 	if got, err := on(2); err != nil || got.Placeholder != "Thing" || got.Range.Start.Line != 2 {
 		t.Errorf("a placeholder: %+v %v", got, err)
 	}
-	if _, err := on(1); codeOf(err) != proto.CodeNotFound {
+	if _, err := on(1); apitest.CodeOf(err) != proto.CodeNotFound {
 		t.Errorf("nothing to rename: %v", err)
 	}
 	// A server that cannot prepare leaves the rename to say.
